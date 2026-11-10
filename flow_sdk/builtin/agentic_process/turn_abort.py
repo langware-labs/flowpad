@@ -47,7 +47,8 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from flow_sdk.builtin.agentic_process._shared import _now_iso, _parse_iso_datetime
+from flow_sdk.builtin.agentic_process._shared import _now_iso
+from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import parse_iso_datetime as _parse_iso_datetime
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,

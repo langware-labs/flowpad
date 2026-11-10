@@ -3011,9 +3011,7 @@ class AgenticProcess(Entity):
         re-deriving that from a path — which it does not have — is impossible.
         Returned rather than fetched separately so the entity is loaded once.
         """
-        from flow_sdk.core import Entity  # noqa: PLC0415
         from flow_sdk.core.display_target import DisplayTargetKind  # noqa: PLC0415
-        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
         kind = str(payload.get("kind") or "")
         if kind == DisplayTargetKind.VFS:
@@ -6090,26 +6088,19 @@ class AgenticProcess(Entity):
 
     @action.post(action_name="set-hook")
     async def _http_set_hook(self) -> ApiSuccessResponse | ApiFailResponse:
-        body = await _read_json_body()
-        if isinstance(body, ApiFailResponse):
-            return body
-        try:
-            changed = await self.set_hook(body.get("event"))
-        except NotImplementedError as exc:
-            # An unsupported (harness, scope, event) cell. 501 rather than 400:
-            # the request is well-formed, this harness simply cannot serve it.
-            return ApiFailResponse(message=str(exc), status_code=501)
-        except (TypeError, ValueError) as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        return ApiSuccessResponse(data={"changed": changed})
+        return await self._http_hook_change(self.set_hook)
 
     @action.post(action_name="remove-hook")
     async def _http_remove_hook(self) -> ApiSuccessResponse | ApiFailResponse:
+        return await self._http_hook_change(self.remove_hook)
+
+    @staticmethod
+    async def _http_hook_change(change) -> ApiSuccessResponse | ApiFailResponse:
         body = await _read_json_body()
         if isinstance(body, ApiFailResponse):
             return body
         try:
-            changed = await self.remove_hook(body.get("event"))
+            changed = await change(body.get("event"))
         except NotImplementedError as exc:
             # An unsupported (harness, scope, event) cell. 501 rather than 400:
             # the request is well-formed, this harness simply cannot serve it.
@@ -7610,8 +7601,6 @@ class AgenticProcess(Entity):
         Bound to the target on display now; quiet — no turn starts. See
         ``display_context.py`` for how the agent receives it.
         """
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-
         if not isinstance(data, dict):
             return ApiFailResponse(message="data must be a JSON object", status_code=400)
         try:
@@ -7628,8 +7617,6 @@ class AgenticProcess(Entity):
     @action.get(action_name="display-context")
     async def display_context_action(self) -> "ApiResponse":
         """``{fresh, target, version, updated_at, data}`` — ``flow context display``."""
-        from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
-
         return ApiSuccessResponse(data=describe_display_context(self.context_data))
 
     @action.post(action_name="add-dir")
@@ -7640,8 +7627,6 @@ class AgenticProcess(Entity):
         / agents living under it become discoverable via ``get_asset_descriptors``
         without requiring a manual ``flow record index``.
         """
-        from flow_sdk.responses.response import ApiSuccessResponse
-
         if path not in (self.additional_dirs or []):
             self.additional_dirs = list(self.additional_dirs or []) + [path]
             await self.save()
@@ -7651,8 +7636,6 @@ class AgenticProcess(Entity):
     @action.post(action_name="remove-dir")
     async def remove_dir(self, path: str) -> "ApiResponse":
         """Remove a directory from additional_dirs. No-op if not present."""
-        from flow_sdk.responses.response import ApiSuccessResponse
-
         if path in (self.additional_dirs or []):
             self.additional_dirs = [d for d in (self.additional_dirs or []) if d != path]
             await self.save()

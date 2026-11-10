@@ -23,6 +23,20 @@ def _exit_code_attr(cmd) -> dict[str, str]:
     return {} if cmd.exit_code is None else {"exit-code": str(cmd.exit_code)}
 
 
+# /ops/<op> → the method that serves it.
+_OPS = {
+    "setup": "_setup_op",
+    "startup": "_startup_op",
+    "shutdown": "_shutdown_op",
+    "pause": "_pause_op",
+    "resume": "_resume_op",
+    "status": "_status_op",
+    "command": "_command_op",
+    "metrics": "_get_metrics_op",
+    "logs": "_get_logs_op",
+}
+
+
 class OpsActionsMixin:
     """ops dispatcher and command execution implementation for ComputeNode.
 
@@ -382,26 +396,10 @@ class OpsActionsMixin:
 
         op = request_info.sub_path.strip("/").lower()
         try:
-            if op == "setup":
-                return await self._setup_op()
-            elif op == "startup":
-                return await self._startup_op()
-            elif op == "shutdown":
-                return await self._shutdown_op()
-            elif op == "pause":
-                return await self._pause_op()
-            elif op == "resume":
-                return await self._resume_op()
-            elif op == "status":
-                return await self._status_op()
-            elif op == "command":
-                return await self._command_op()
-            elif op == "metrics":
-                return await self._get_metrics_op()
-            elif op == "logs":
-                return await self._get_logs_op()
-            else:
+            handler = _OPS.get(op)
+            if handler is None:
                 return ApiFailResponse(message=f"Unknown operation: {op}")
+            return await getattr(self, handler)()
         except Exception as e:
             return ApiFailResponse(message=str(e))
 
