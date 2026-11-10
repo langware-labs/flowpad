@@ -143,7 +143,7 @@ idx.add_function(RecordType.CLAUDE_SESSION, ti)                     # transcript
 await idx.index(IndexerOptions(verbose=False))
 ```
 
-The walk discovers projects, expands each project into its `CLAUDE_SESSION` nodes, and then — because `ti` is registered on `CLAUDE_SESSION` — feeds each session node's JSONL through the transcript indexer. `TranscriptIndexer` is an **async** walker; the FSIndexer accumulates async-walker calls inside each DFS chunk and awaits them on the main loop after the chunk returns (see the chunked-DFS note in `index_function.py`). This wiring is exercised in `tests/unit/test_fs_store/test_transcript_indexer.py` and the `scripts/analyze_this_session.py` / `scripts/bench_indexer.py` probes.
+The walk discovers projects, expands each project into its `CLAUDE_SESSION` nodes, and then — because `ti` is registered on `CLAUDE_SESSION` — feeds each session node's JSONL through the transcript indexer. `TranscriptIndexer` is an **async** walker; the FSIndexer accumulates async-walker calls inside each DFS chunk and awaits them on the main loop after the chunk returns (see the chunked-DFS note in `index_function.py`). This wiring is exercised in `tests/unit/test_fs_store/test_transcript_indexer.py` and the `scripts/analyze_this_session.py` probe.
 
 Two entry points therefore drive transcript-derived side effects:
 

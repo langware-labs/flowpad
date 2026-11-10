@@ -604,8 +604,7 @@ class SQLiteDBDriver(DBDriver):
         # Indexes only the project/system-scoped rows (mirrors the project
         # predicate in `_scope_sql_clause`) and leads with the GROUP BY columns
         # (project_id, type) so SQLite streams the aggregate straight from the
-        # index and skips the temp B-tree sort. ~25x on large indexes; see
-        # scripts/bench_project_type_counts.py.
+        # index and skips the temp B-tree sort. ~25x on large indexes.
         await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_entities_project_type_counts "
