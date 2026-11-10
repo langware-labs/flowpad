@@ -278,9 +278,8 @@ class HelpdeskConfig(BaseModel):
 # Roles a project invite may carry. The hub's ``can_assign`` is the authority
 # role-set grant policy remains authoritative; reject unknown roles up front.
 
-ProjectInviteRole = str
 PROJECT_INVITE_ROLES: tuple[str, ...] = tuple(role for role in ROLE_ORDER if role in ROLE_GRANTS["owner"])
-PROJECT_DEFAULT_INVITE_ROLE: ProjectInviteRole = "reader"
+PROJECT_DEFAULT_INVITE_ROLE: str = "reader"
 
 
 class ProjectInviteRoleError(ValueError):

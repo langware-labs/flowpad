@@ -319,15 +319,6 @@ class GateOutcome:
         return {"decision": decision, "subject_id": caught[0].subject_id(caught[1]) if caught else None}
 
 
-async def ask_gate(trigger: "Trigger", event: "FlowEvent") -> Optional[GateOutcome]:
-    """Compatibility adapter: ask the same compiled decision prefix as a real fire."""
-    if not getattr(trigger, "gate", None):
-        return None
-    from flow_sdk.automations.execution import AutomationMode, run_automation
-    execution = await run_automation(trigger, mode=AutomationMode.PREVIEW, event=event)
-    return execution.gate
-
-
 def _declined(trigger: "Trigger", event: "FlowEvent", gate: GateOutcome, *,
               is_test: bool = False, run_id: Optional[str] = None, wizard=None) -> None:
     """A fire the gate said no to: one row, its reason code, the decision — never the state."""

@@ -13,8 +13,6 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
-from flow_sdk.config import default_service_config
-from flow_sdk.core.urls.service_urls import urls_service
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agent_hook import AgentHook, HookScope
@@ -110,36 +108,6 @@ def save_settings(settings_path: Path, settings: dict[str, Any]) -> None:
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     with open(settings_path, "w", encoding="utf-8") as f:
         json.dump(settings, f, indent=2)
-
-
-def _resolve_backend_url() -> str:
-    """Resolve the backend URL, with desktop mode fallback."""
-    svc = default_service_config.service_urls_config
-    if svc and hasattr(svc, "api_url"):
-        return svc.api_url
-    # Desktop mode: service_urls_config is not set, use local server
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-    return f"http://localhost:{get_instance_settings().port}"
-
-
-def get_webhook_listen_url(backend_url: str | None = None) -> str:
-    """
-    Build the full webhook/listen endpoint URL.
-
-    Args:
-        backend_url: The FlowPad backend URL (defaults to service config api_url)
-
-    Returns:
-        Full URL to the webhook/listen endpoint (e.g., http://localhost:9007/api/v1/webhook/listen)
-    """
-    if backend_url is None:
-        backend_url = _resolve_backend_url()
-
-    # Build the webhook/listen endpoint path: /api/v1/webhook/listen
-    listen_path = f"{urls_service.api.api_prefix}/webhook/listen"
-
-    # Combine with backend_url to get full URL (strip to avoid trailing spaces)
-    return f"{backend_url}{listen_path}".strip()
 
 
 def generate_hook_command(hook_id: str, name: str | None = None) -> str:

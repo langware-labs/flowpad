@@ -246,15 +246,6 @@ async def set_published(entity: Entity, *, published: bool, project_id: str | No
 # ── install: a published row → a copy in THIS project ───────────────────────
 
 
-async def _default_worker() -> str:
-    from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
-
-    try:
-        return await resolve_default_worker_type()
-    except Exception:  # noqa: BLE001 — no selected harness yet: the .claude layout
-        return "claude"
-
-
 async def _source_root(origin) -> Path:
     """Where the published bytes are on THIS machine — the origin's own path for
     a local origin, a materialized checkout joined with ``rel_path`` otherwise."""

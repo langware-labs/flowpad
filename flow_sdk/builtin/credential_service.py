@@ -856,13 +856,10 @@ async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dic
 
 def _store_refusal(e: Exception) -> Optional[CredentialError]:
     """A store's own refusal as a fixable CredentialError, or None for anything else."""
-    from flow_sdk.builtin.credential_store import UnknownVault  # noqa: PLC0415
     from flow_sdk.secrets import StoreAccessDenied, StoreNeedsConnection  # noqa: PLC0415
 
     from flow_sdk.secrets.managers import UnknownSecretManager  # noqa: PLC0415
 
-    if isinstance(e, UnknownVault):
-        return CredentialError(str(e), code="unknown_vault")
     if isinstance(e, UnknownSecretManager):
         return CredentialError(str(e), code="unknown_secret_manager")
     from flow_sdk.secrets.errors import StoreToolMissing  # noqa: PLC0415

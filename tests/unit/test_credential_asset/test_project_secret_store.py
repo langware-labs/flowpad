@@ -16,7 +16,7 @@ from dotenv import dotenv_values
 
 from flow_sdk.assets.project_manifest import ManifestError, manifest_path, read_secret_vaults, set_secret_vault
 from flow_sdk.builtin.credential_service import CredentialError, fetch, publish, save_credential, set_credential_values
-from flow_sdk.builtin.credential_store import UnknownVault, project_vault, project_vaults
+from flow_sdk.builtin.credential_store import vaults_of
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec, SecretVaultSpec
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
@@ -83,7 +83,7 @@ async def test_vaults_travel_in_the_manifest_by_name(home, project, mount, team_
         "team": {"manager": "team", "config": {"path": str(team_file)}},
         "ops": {"manager": "team", "config": {"path": str(other)}},
     }
-    assert set(project_vaults(project)) == {"team", "ops"}
+    assert set(vaults_of(project)) == {"team", "ops"}
 
     set_secret_vault(mount, "ops", None)
     set_secret_vault(mount, "team", None)
@@ -96,13 +96,6 @@ async def test_an_unknown_manager_is_refused_and_nothing_is_written(home, projec
     with pytest.raises(ManifestError):
         set_secret_vault(mount, "", {"manager": "team", "config": {"path": "/tmp/x"}})
     assert not manifest_path(mount).exists()
-
-
-async def test_an_undeclared_vault_raises_unknown_vault(home, project, mount, team_file):
-    assert project_vault(project, "team") is not None
-    with pytest.raises(UnknownVault) as refused:
-        project_vault(project, "nope")
-    assert refused.value.code == "unknown_vault"
 
 
 async def test_secret_ref_is_a_vault_and_key():
