@@ -290,7 +290,7 @@ export function useClaudeErrorRecords() {
           tags: ['error', error.error_category],
           // First-class field, not the retired `metadata` blob: `metadata` is no
           // longer part of Task, so this fingerprint was being dropped on save
-          // and `LearningCard`'s `task.error_fingerprint` never saw it.
+          // and readers of `task.error_fingerprint` never saw it.
           error_fingerprint: error.fingerprint,
         });
         await task.save([projectTypeId]);

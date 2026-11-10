@@ -14,8 +14,7 @@ import { EventTooltipContent, getEventColor, getEventIcon, navigateToTranscript 
 import { FilterMaskIndicator } from './FilterMaskIndicator';
 
 // ---------------------------------------------------------------------------
-// EventListPanel — shared event list body used by both EventSnifferChip
-// popover and SessionEventsDialog.
+// EventListPanel — the event list body of the EventSnifferChip popover.
 // ---------------------------------------------------------------------------
 
 export interface EventListPanelProps {
