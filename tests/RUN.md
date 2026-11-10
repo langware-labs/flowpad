@@ -1,7 +1,7 @@
 # tests/ (loose files) - how to run
 
 **What**: the `tests/test_*.py` files that sit directly in `tests/` and belong to no sub-folder: `test_llm_index.py`, `test_llm_index_walk.py`, `test_pid_probe.py`, `test_semantic_lock.py`, `test_settings.py` (the latter is a shared config module for DEEP_TESTING gates, not a test suite). Tier: mock / in-process.
-Each sub-folder has its own RUN.md: `unit`, `api`, `cli`, `wiki`, `hub_tests`, `long_tests`, `pty_fuzz`, `isolation`, `hub_passthrough`, `e2e`, `first_launch_e2e`, `loginless_e2e`, `migration_e2e`. `fixtures`, `recordings`, `utils` hold no tests.
+Each sub-folder has its own RUN.md: `unit`, `api`, `cli`, `wiki`, `hub_tests`, `long_tests`, `pty_fuzz`, `isolation`, `hub_passthrough`, `e2e`, `first_launch_e2e`, `loginless_e2e`, `migration_e2e`. `fixtures`, `utils` hold no tests.
 
 ## Commands (repo root)
 ```bash

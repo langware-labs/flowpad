@@ -7,8 +7,7 @@
  * a turn on whichever is live (headless enqueues+drains, PTY types+Enter — and
  * `submit` gates PTY readiness itself, so there's no settle scaffolding here).
  *
- * Pure SDK API test, shaped like the pytest hammer (`tests/long_tests/
- * agentic_hammer.py`): make an AgenticProcess, then loop `switchMode()` +
+ * Pure SDK API test: make an AgenticProcess, then loop `switchMode()` +
  * `submit(token)` and assert the token lands as recorded output and the
  * `session_id` never drifts. No raw HTTP, no hand-rolled status checks: readiness
  * is `ap.waitForReady()` (the canonical transport-aware gate) and `submit()`
