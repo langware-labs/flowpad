@@ -27,7 +27,7 @@ export interface EntityActionsToolbarProps {
   variant?: Variant;
   /** Slot for caller-supplied actions before the toolbar's own (the bar's Record screen). */
   leading?: React.ReactNode;
-  /** Slot for caller-supplied extra trailing actions (e.g. <ExportEntityButton>). */
+  /** Slot for caller-supplied extra trailing actions. */
   trailing?: React.ReactNode;
   /**
    * Drop the favorite star. For a host that renders its OWN star because it
@@ -46,7 +46,7 @@ export interface EntityActionsToolbarProps {
  *
  * Share opens the ShareToConversationDialog. Favorite is the existing FavoriteStar
  * — persists a Bookmark(bookmark_type=favorite) that the desktop
- * renders. For export/download, compose <ExportEntityButton> (e.g. via `trailing`).
+ * renders.
  */
 export function EntityActionsToolbar({
   typeId,

@@ -448,8 +448,7 @@ function ContentPanelBody({
             <LlmSourcesView pointer={currentDock?.pointer} />
           </Suspense>
         );
-      // DESK only, same reason. No pointer: the screen is one question — see
-      // `llm-setup-pointer.ts`.
+      // DESK only, same reason. No pointer: the screen is one question.
       case ViewType.LLM_SETUP:
         return (
           <Suspense fallback={<PrimaryContentFallback />}>

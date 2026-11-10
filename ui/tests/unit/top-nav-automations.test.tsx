@@ -42,7 +42,6 @@ vi.mock('@src/components/top-nav-bar/use-entity-breadcrumbs', () => ({
 }));
 vi.mock('@src/components/top-nav-bar/TopBarActions', () => ({ TopBarActions: () => null }));
 vi.mock('@src/components/top-nav-bar/TopBarAskForHelp', () => ({ TopBarAskForHelp: () => null }));
-vi.mock('@src/components/top-nav-bar/NewChatButton', () => ({ NewChatButton: () => null }));
 vi.mock('@src/components/top-nav-bar/RuntimeChip', () => ({ RuntimeChip: () => null }));
 vi.mock('@src/components/top-nav-bar/ProjectSetupButton', () => ({ ProjectSetupButton: () => null }));
 vi.mock('@src/components/top-nav-bar/AppButton', () => ({ AppButton: () => null }));
