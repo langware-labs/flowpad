@@ -1,7 +1,6 @@
 """Cloud client package — all cloud HTTP + WebSocket communication lives here.
 
-Two transports talk to the hub, sharing one credential/expiry/error path. The
-package is organized into three groups (import from these in new code):
+Two transports talk to the hub, sharing one credential/expiry/error path:
 
   transport/  — how bytes move to the hub
       HubProxy (hub_proxy)  every HTTP request to the hub: verbatim forwarding + typed calls
@@ -11,34 +10,10 @@ package is organized into three groups (import from these in new code):
   events      — inbound WS bridge
       HubWsBridge (hub_ws_bridge)
 
-Top-level re-exports below keep the common names one import away; the original
-module paths (``cloud_client.client``, ``.ws_client``, ``.hub_bridge`` …) remain
-canonical so existing call sites and monkeypatches are unaffected.
+Import each name from its own module (``cloud_client.client``, ``.ws_client``,
+``.hub_bridge``, ``.shared.errors`` …); only the two client names are re-exported here.
 """
 
 from flow_sdk.cloud_client.client import ApiConfig, FlowpadClient
 
-__all__ = [
-    # transport
-    "ApiConfig",
-    "FlowpadClient",
-    # shared
-    "HubError",
-    # events
-    "HubWsBridge",
-    "hub_ws_bridge",
-]
-
-_LAZY = {
-    "HubError": ("flow_sdk.cloud_client.shared.errors", "HubError"),
-    "HubWsBridge": ("flow_sdk.cloud_client.hub_bridge", "HubWsBridge"),
-    "hub_ws_bridge": ("flow_sdk.cloud_client.hub_bridge", "hub_ws_bridge"),
-}
-
-
-def __getattr__(name: str):
-    target = _LAZY.get(name)
-    if target is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    import importlib
-    return getattr(importlib.import_module(target[0]), target[1])
+__all__ = ["ApiConfig", "FlowpadClient"]
