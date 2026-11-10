@@ -116,7 +116,6 @@ vi.mock('@src/components/mcp-app-preview/McpAppPreview', () => ({ McpAppPreview:
 vi.mock('@src/components/persistent-iframe', () => ({ default: () => null }));
 vi.mock('@src/components/display-toolbar', () => ({
   DisplayToolbar: ({ children }: React.PropsWithChildren) => <>{children}</>,
-  WebappDisplayToolbar: () => null,
 }));
 vi.mock('@src/components/ui/resizable', () => ({
   ResizablePanelGroup: ({ children }: React.PropsWithChildren) => <div>{children}</div>,

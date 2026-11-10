@@ -11,17 +11,6 @@ export interface FileItem {
   fsItem?: FSEntry;
 }
 
-export interface FilterConfig {
-  /** Unique filter identifier */
-  id: string;
-  /** Display label for the filter */
-  label: string;
-  /** Whether this filter is currently enabled */
-  enabled: boolean;
-  /** Filter function - returns true to show item, false to hide */
-  filterFn: (item: FileItem) => boolean;
-}
-
 export interface SimpleFileManagerProps {
   /** TypeId for the entity whose filesystem we're browsing */
   typeId: TypeId;

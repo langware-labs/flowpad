@@ -47,10 +47,3 @@ export const FILTER_DEFINITIONS: Record<FilterName, FilterDefinition> = {
 export function getAllFilterDefinitions(): FilterDefinition[] {
   return Object.values(FILTER_DEFINITIONS);
 }
-
-/**
- * Get specific filter definitions by their names
- */
-export function getFilterDefinitions(names: FilterName[]): FilterDefinition[] {
-  return names.map((name) => FILTER_DEFINITIONS[name]);
-}

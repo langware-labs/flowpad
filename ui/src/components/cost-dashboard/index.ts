@@ -2,8 +2,6 @@
  * Cost Dashboard components barrel export.
  */
 
-export { CostDashboard } from './CostDashboard';
-export { CostMetricCard } from './CostMetricCard';
 export { CostSparkline } from './CostSparkline';
 export { TimeCohortTabs } from './TimeCohortTabs';
 export { UsageBar } from './UsageBar';

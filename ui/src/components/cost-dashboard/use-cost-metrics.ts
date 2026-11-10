@@ -1,7 +1,7 @@
 /**
  * Shared hook for cost metrics data fetching and computation.
  *
- * Used by both CostDashboard (full panel) and UsageBar (condensed bar).
+ * Used by UsageBar (condensed bar).
  */
 
 import { useCostOverview } from '@src/hooks/use-cost-overview';
@@ -140,8 +140,7 @@ export function getSparklineData(
 /**
  * Shared hook that provides cost metrics data and time cohort state.
  *
- * Both CostDashboard and UsageBar mount this independently —
- * useCostOverview has module-level caching so no duplicate API calls.
+ * useCostOverview has module-level caching, so several mounts make no duplicate API calls.
  */
 export function useCostMetrics() {
   // Use full history so time cohorts (week/month/all) can diverge correctly.

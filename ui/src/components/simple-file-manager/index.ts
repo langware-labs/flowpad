@@ -1,5 +1,4 @@
 export { SimpleFileManager } from './SimpleFileManager';
-export { FileFilters } from './FileFilters';
-export { FilterName, FILTER_DEFINITIONS, getAllFilterDefinitions, getFilterDefinitions } from './filters';
+export { FilterName, FILTER_DEFINITIONS, getAllFilterDefinitions } from './filters';
 export type { FilterDefinition } from './filters';
-export type { FileItem, FilterConfig, SimpleFileManagerProps, SortDirection, SortField } from './types';
+export type { FileItem, SimpleFileManagerProps, SortDirection, SortField } from './types';
