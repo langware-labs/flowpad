@@ -8,8 +8,7 @@
  *   main:   ask {text, files}     → a prompt for the popout (agent page request line)
  *   main:   focus                 → the popout raises itself
  *
- * Client-side only, like the popout handoff (tabs/popout-handoff.ts): a window
- * is a per-client concept. `File` objects survive the structured clone.
+ * Client-side only: a window is a per-client concept. `File` objects survive the structured clone.
  */
 export const ASSISTANT_CHANNEL = 'flowpad-assistant';
 

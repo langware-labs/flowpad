@@ -802,7 +802,7 @@ In: base-Entity tab membership (`tabbed` / `tab_order` / `last_active_at`),
 the generic `tabs` + `activate` wire contract, the unified `TabStrip`
 extracted from `TabbedTerminal`, preview-tab semantics, the global strip
 section, viewer-store membership retirement (U1), the `win/` layout with
-`openDockInWindow` and the popout handoff protocol, and the browser testing
+`openDockInWindow`, and the browser testing
 matrix (§11).
 
 Out (explicit): ~~U3~~ (dead — bucket B dissolved), U4 (cross-type SQL
@@ -959,24 +959,21 @@ content is the entire window. No app chrome, no strip, no tab close X.
   detach (the crash-path cleanup). Never add a `beforeunload` shell-kill — it
   would tear down a shell the main window still shows.
 
-## 8. Popout handoff protocol
+## 8. Popout: no handoff
 
 No backend window registry (rejected — a window is a per-client concept and
-connection ids are reconnect-fragile). Entirely client-side:
+connection ids are reconnect-fragile), and no client-side handoff either: the
+`flowpad-win-ready` BroadcastChannel announce had no listener in the origin
+window and was removed.
 
 ```
 origin: openDockInWindow(pointer)            # win window opens
 win:    loaders run → view mounts/attaches   # PTY multi-attach is legal
-win:    BroadcastChannel('flowpad-win-ready').postMessage({key})  # fire-and-forget
-origin: on matching key → navigate away via resolveActive
 ```
 
-- Deep-linked `win/` URLs (no opener): the signal has no listener — a no-op
-  by construction; the window must never block on an acknowledgment.
 - The origin strip chip is **untouched** by popout (`tabbed` is membership,
-  not placement). Clicking it later legally re-opens the tab in the main
-  window too — shared shells already support multi-client attach
-  (collaboration rooms).
+  not placement). The tab stays reachable in the main window too — shared
+  shells already support multi-client attach (collaboration rooms).
 
 ## 9. Decision log (three review rounds)
 
@@ -1053,8 +1050,8 @@ tab identity:
   `useActiveViewer.ts:92` fix, cutover (delete `useActiveTerminals.ts`, drop
   shim + alias). Gate: all existing tab/terminal suites green per step.
 - **P3.3 — `win/`**: `Layout.WIN`, url-builder table refactor, routes +
-  `FocusLayout`, `openDockInWindow`, Electron carve-out, handoff module.
-  Gate: 3-layout URL round-trips, `windowMode`, morph, handoff unit tests.
+  `FocusLayout`, `openDockInWindow`, Electron carve-out.
+  Gate: 3-layout URL round-trips, `windowMode`, morph.
 - **P3.4 — browser matrix (§11) validated live**; stable rows codified as
   `.md.ts` e2e tests.
 
