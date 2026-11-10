@@ -14,41 +14,15 @@ from pathlib import Path
 from typing import Any
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.fs_store.fs_ref import FSRef
-from flow_sdk.fs_store.indexer import FSIndexer
-from flow_sdk.fs_store.indexer.functions.claude_projects import _is_claude_encoded_ref, claude_projects_fn
 from flow_sdk.fs_store.indexer.functions.codex_projects import (
     _read_codex_projects_from_config,
-    codex_projects_fn,
 )
 from flow_sdk.fs_store.operations.project_cleanup import summarize
 from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
-from flow_sdk.fs_store.record_types import RecordType
-from flow_sdk.fs_store.scope import Scope
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.utils.serialization import iso_to_datetime
 
 PROJECT_RESOURCE_TYPE = "system_resource_claude_project"
-
-
-def _project_indexer() -> FSIndexer:
-    """Build the project-only slice of the canonical FS indexer."""
-    idx = FSIndexer(
-        roots=[
-            FSRef(
-                get_instance_settings().user_home,
-                record_type=RecordType.USER_HOME_FOLDER,
-                scope=Scope.USER.value,
-            )
-        ]
-    )
-    idx.add_function(RecordType.USER_HOME_FOLDER, claude_projects_fn)
-    idx.add_function(RecordType.USER_HOME_FOLDER, codex_projects_fn)
-    return idx
-
-
-def _is_claude_project_ref(path: Path) -> bool:
-    return _is_claude_encoded_ref(path)
 
 
 def _iso_from_mtime(ts: float | None) -> str | None:

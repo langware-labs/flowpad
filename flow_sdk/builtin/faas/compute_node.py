@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 import os
-import platform
 import sys
 import uuid
 from contextlib import asynccontextmanager
@@ -537,47 +536,6 @@ class ComputeNode(
             value: The value to set, or None to remove the variable
         """
         return await self.compute_provider.set_env(self.verified_node_provider_id, name, value)
-
-    @staticmethod
-    def get_os_env_var(name: str) -> str | None:
-        """Get environment variable from the OS, reading directly from registry on Windows.
-
-        On Windows, os.environ only contains values that were set when the process started.
-        Environment variables set via 'setx' are stored in the registry but not visible to
-        running processes until they restart. This function reads directly from the registry
-        to get the current values.
-
-        On macOS/Linux, falls back to os.getenv() as there's no system-wide registry.
-
-        Args:
-            name: The environment variable name to retrieve
-
-        Returns:
-            The value if found, None otherwise
-        """
-        import os
-
-        from flow_sdk.config import PLATFORM_WINDOWS
-
-        system = platform.system().lower()
-
-        if system == PLATFORM_WINDOWS:
-            try:
-                import winreg
-
-                # Read from user environment variables (HKEY_CURRENT_USER\Environment)
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment") as key:
-                    value, _ = winreg.QueryValueEx(key, name)
-                    return value if value else None
-            except FileNotFoundError:
-                # Key or value doesn't exist in registry
-                return None
-            except Exception:
-                # Other error reading registry
-                return None
-
-        # Non-Windows: use os.getenv (no registry on macOS/Linux)
-        return os.getenv(name)
 
     async def get_machine_id(self) -> str:
         """Get the unique machine ID of the compute node.

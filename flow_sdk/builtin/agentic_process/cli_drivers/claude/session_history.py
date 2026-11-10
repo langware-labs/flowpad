@@ -12,7 +12,6 @@ Public API preserved:
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -23,7 +22,6 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowElementType,
 )
 from flow_sdk.transcript_analyzer import AgentTranscriptFile
-from flow_sdk.transcript_analyzer._helpers import extract_text
 from flow_sdk.transcript_analyzer.process_entry import ProcessEntry
 from flow_sdk.transcript_analyzer.resolver import (
     TranscriptNotFoundError,
@@ -62,35 +60,6 @@ def get_session_jsonl_path(session_id: str, project_path: Path | None = None) ->
         return resolve_session_jsonl("claude", session_id)
     except TranscriptNotFoundError:
         return None
-
-
-def _extract_text_content(content: Any) -> str:
-    """Legacy helper for flattening Claude message content."""
-    if not isinstance(content, (str, list)):
-        return ""
-    return extract_text(content)
-
-
-def _load_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
-    """Read JSONL objects from ``path``; malformed or missing files return what can be read."""
-    rows: list[dict[str, Any]] = []
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                if limit is not None and len(rows) >= limit:
-                    break
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    raw = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(raw, dict):
-                    rows.append(raw)
-    except OSError:
-        return []
-    return rows
 
 
 def load_session_history(session_id: str) -> list[FlowData]:

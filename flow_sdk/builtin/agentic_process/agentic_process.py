@@ -2417,16 +2417,6 @@ class AgenticProcess(Entity):
         object.__setattr__(self, "project_id", project_id)
         self.add_shared_context_entities(TypeId(type=BuiltinEntityType.PROJECT.value, id=project_id))
 
-    def _force_rebind_workdir(self, workdir: str) -> None:
-        """Bypass the binding-freeze and set ``workdir`` unconditionally.
-
-        Use only when the caller has confirmed the new path is correct
-        (e.g. the on-disk transcript moved). Most heal/upsert paths must
-        leave ``workdir`` alone on session-bound processes — see the freeze
-        comment at the top of this class.
-        """
-        object.__setattr__(self, "workdir", workdir)
-
     # NOTE: per-subclass project-id projection that used to live here moved
     # to ``Entity.get_implicit_private_context_entities`` in the base. Every
     # entity with ``project_id`` set now gets the project chip in its
@@ -6970,13 +6960,6 @@ class AgenticProcess(Entity):
         ``cli_cmd``/``to_shell_string``) — no vendor type leaks out.
         """
         return get_driver(self.worker_type).cli_options(self)
-
-    @property
-    def agent_options(self) -> "AgentOptions":
-        """The launch bundle for this process — prompt, model, skills, dirs,
-        permissions. Preferred spelling; ``cli_options`` stays as the alias the
-        driver layer is named after."""
-        return self.cli_options
 
     @property
     def cmd_line(self) -> str:

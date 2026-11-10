@@ -23,7 +23,3 @@ class WebDomain(Entity):
     _api_visible: ClassVar[bool] = True
 
     _unique: ClassVar[List[str]] = ["domain"]
-
-    @classmethod
-    async def get_by_domain(cls, domain: str) -> Optional["WebDomain"]:
-        return await cls.get_one({"domain": domain})
