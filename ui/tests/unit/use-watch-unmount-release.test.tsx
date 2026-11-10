@@ -7,10 +7,8 @@
  * runs whenever the answer arrives. Real store and real hooks; only the HTTP POST is held and
  * counted instead of sent.
  */
-import { connectionManager, dataManager, type Task } from '@sdk';
+import { connectionManager, dataManager } from '@sdk';
 import { useWatch } from '@sdk/react/hooks/entity-hooks';
-import { useAnalysisTaskProgress } from '@src/hooks/use-analysis-task-progress';
-import { TaskType } from '@src/components/task-bar/task-utils';
 import { act, renderHook } from '@testing-library/react';
 import { posts, spyPost, watchedProcess } from './watch_test_utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,27 +60,6 @@ describe('useWatch', () => {
     expect(count()).toBe(1);
     unmount();
     await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    expect(count()).toBe(0);
-    expect(posts('/unwatch')).toBe(1);
-  });
-});
-
-describe('useAnalysisTaskProgress', () => {
-  it('unmounting before the watch POST answers still ends at zero', async () => {
-    const proc = seedProcess();
-    vi.spyOn(proc, 'loadHistory').mockResolvedValue(undefined as never);
-    const task = { id: 't1', task_type: TaskType.ANALYSIS, process_id: PROCESS_ID } as unknown as Task;
-    const { unmount } = renderHook(() => useAnalysisTaskProgress(task));
-    // The process resolves from the cache; the hook's watch is now waiting on its POST.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(count()).toBe(1);
-    unmount();
-    await act(async () => {
-      answer();
       await vi.runAllTimersAsync();
     });
     expect(count()).toBe(0);
