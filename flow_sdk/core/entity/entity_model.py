@@ -3112,10 +3112,6 @@ class Entity(DBEntity):
                         self.id,
                         tab_exc,
                     )
-        # Invalidate authorization cache since entity properties have changed
-        from ..auth.auth_cache import get_auth_cache
-
-        get_auth_cache().invalidate_entity(self.typeid)
         return self
 
     async def _prepare_for_storage(self, scope_root: "Path | None" = None):
@@ -3319,7 +3315,6 @@ class Entity(DBEntity):
             await self.unshare(recursive=False)
 
         # Invalidate cache before deletion
-        from ..auth.auth_cache import get_auth_cache
         from ..cache.entity_cache import entity_cache, uname_cache
 
         entity_cache.invalidate_entity_cache(self.typeid)
@@ -3327,9 +3322,6 @@ class Entity(DBEntity):
         # Invalidate uname cache if entity has a uname
         if hasattr(self, "uname") and self.uname:
             uname_cache.invalidate(self.get_type(), self.uname)
-
-        # Invalidate authorization cache since entity is being deleted
-        get_auth_cache().invalidate_entity(self.typeid)
 
         # Cleanup wiki edges that reference this entity on either side.
         # Best-effort — log on failure so a wiki hiccup never blocks deletes.

@@ -556,11 +556,7 @@ class DBEntity(DBBaseRecord):
             if role_params:
                 for key, value in role_params.items():
                     setattr(existing_role, key, value)
-            result = await self._db.update_relationship(existing_role)
-            from flow_sdk.core.auth.auth_cache import get_auth_cache
-
-            get_auth_cache().clear()
-            return result
+            return await self._db.update_relationship(existing_role)
 
         # Create new role relationship
         role = RoleRelationship(is_final=is_final_role, invitation=invitation)
@@ -568,12 +564,7 @@ class DBEntity(DBBaseRecord):
         if role_params:
             for key, value in role_params.items():
                 setattr(role, key, value)
-        result = await self.save_relationship(to_e, role, RelationshipDirection.Incoming, create)
-        # Clear entire auth cache since role changes can affect child entity permissions
-        from flow_sdk.core.auth.auth_cache import get_auth_cache
-
-        get_auth_cache().clear()
-        return result
+        return await self.save_relationship(to_e, role, RelationshipDirection.Incoming, create)
 
     async def get_roles(
         self, to_e: Union[TypeId, DBEntity], scope: List[TypeId] | None = None
@@ -794,64 +785,6 @@ class DBEntity(DBBaseRecord):
             return self.expand.is_private
         return None
 
-    @classmethod
-    async def create_fulltext_index(cls, vector_field: str):
-        await cls._db.create_entity_fulltext_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def drop_fulltext_index(cls, vector_field: str):
-        await cls._db.drop_entity_fulltext_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def query_fulltext_index(
-        cls: type[DBEntityType],
-        query: str,
-        num_of_results: int,
-        fulltext_field: str,
-        entities_filter: QueryFilter | None = None,
-        source_entity: TypeId | None = None,
-    ) -> Tuple[List[DBEntityType], List[float]]:
-        if not entities_filter:
-            entities_filter = QueryFilter(type=cls.get_type())
-        if not entities_filter.type:
-            entities_filter.type = cls.get_type()
-        return await cls._db.query_entity_fulltext_index(
-            query,
-            num_of_results,
-            cls.get_type(),
-            fulltext_field,
-            entities_filter,
-            source_entity,
-        )
-
-    @classmethod
-    async def create_vector_index(cls, vector_field: str):
-        await cls._db.create_entity_vector_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def drop_vector_index(cls, vector_field: str):
-        await cls._db.drop_entity_vector_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def query_vector_index(
-        cls: type[DBEntityType],
-        query: str,
-        num_of_results: int,
-        vector_field: str,
-        entities_filter: QueryFilter | None = None,
-        source_entity: TypeId | None = None,
-    ) -> Tuple[List[DBEntityType], List[float]]:
-        if not entities_filter:
-            entities_filter = QueryFilter(type=cls.get_type())
-        return await cls._db.query_entity_vector_index(
-            query,
-            num_of_results,
-            cls.get_type(),
-            vector_field,
-            entities_filter,
-            source_entity,
-        )
-
     @staticmethod
     async def notify_deleted(typeid: TypeId) -> None:
         """Tell watching clients ``typeid`` is gone — the one DELETE op every delete path sends."""
@@ -1034,10 +967,6 @@ class DBEntity(DBBaseRecord):
         for rel in incoming:
             await self._db.delete_relationship(rel)
             removed += 1
-        if removed:
-            from flow_sdk.core.auth.auth_cache import get_auth_cache
-
-            get_auth_cache().clear()
         return removed
 
     async def remove_role(self, removed_entity_typeid: TypeId, roles_filter: QueryFilter | None = None) -> int:
@@ -1047,11 +976,6 @@ class DBEntity(DBBaseRecord):
             if rel.from_typeid == removed_entity_typeid:
                 await self._db.delete_relationship(rel)
                 deleted += 1
-        # Clear entire auth cache since role removals can affect child entity permissions
-        if deleted > 0:
-            from flow_sdk.core.auth.auth_cache import get_auth_cache
-
-            get_auth_cache().clear()
         return deleted
 
     @classmethod

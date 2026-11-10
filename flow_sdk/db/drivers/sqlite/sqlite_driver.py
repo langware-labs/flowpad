@@ -12,7 +12,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal, Optional, Sequence, Set, Tuple
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal, Optional, Sequence, Set
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
@@ -3231,71 +3231,3 @@ class SQLiteDBDriver(DBDriver):
                 entities.sort(key=lambda e, f=field: self._sort_key(field_of(e, f)), reverse=reverse)
 
         return entities
-
-    # ==================== Index Operations (No-op for SQLite) ====================
-
-    async def create_entity_fulltext_index(self, entity_type: str, fulltext_field: str):
-        pass
-
-    async def drop_entity_fulltext_index(self, entity_type: str, fulltext_field: str):
-        pass
-
-    async def query_entity_fulltext_index(
-        self,
-        query_string: str,
-        num_of_results: int,
-        entity_type: str,
-        fulltext_field: str,
-        entities_filter: QueryFilter,
-        source_entity: TypeId | None = None,
-    ):
-        return []
-
-    async def create_entity_vector_index(self, entity_type: str, vector_field: str):
-        pass
-
-    async def drop_entity_vector_index(self, entity_type: str, vector_field: str):
-        pass
-
-    async def query_entity_vector_index(
-        self,
-        query: str,
-        num_of_results: int,
-        entity_type: str,
-        vector_field: str,
-        entities_filter: QueryFilter,
-        source_entity: TypeId | None = None,
-    ) -> Tuple[List[DBBaseRecord], List[float]]:
-        return [], []
-
-    async def create_relationship_fulltext_index(self, relationship_type: str, fulltext_field: str):
-        pass
-
-    async def drop_relationship_fulltext_index(self, relationship_type: str, fulltext_field: str):
-        pass
-
-    async def query_relationship_fulltext_index(
-        self,
-        query: str,
-        num_of_results: int,
-        relationship_type: str,
-        fulltext_field: str,
-        relationships_filter: QueryFilter,
-    ):
-        return []
-
-    async def create_relationship_vector_index(self, relationship_type: str, vector_field: str):
-        pass
-
-    async def drop_relationship_vector_index(self, relationship_type: str, vector_field: str):
-        pass
-
-    async def query_relationship_vector_index(
-        self,
-        query: str,
-        num_of_results: int,
-        relationship_type: str,
-        vector_field: str,
-        relationships_filter: QueryFilter,
-    ) -> Tuple[List[DBBaseRecord], List[float]]:
-        return [], []

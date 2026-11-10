@@ -1,4 +1,4 @@
-from typing import ClassVar, List, Tuple, TypeVar
+from typing import ClassVar, List, TypeVar
 
 from pydantic import ConfigDict
 
@@ -30,47 +30,3 @@ class DBRelationship(DBBaseRelationship):
 
     async def update(self: DBRelationshipType) -> DBRelationshipType:
         return await self._db.update_relationship(self)
-
-    @classmethod
-    async def create_fulltext_index(cls, vector_field: str):
-        await cls._db.create_relationship_fulltext_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def drop_fulltext_index(cls, vector_field: str):
-        await cls._db.drop_relationship_fulltext_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def query_fulltext_index(
-        cls: type[DBRelationshipType],
-        query: str,
-        num_of_results: int,
-        fulltext_field: str,
-        relationships_filter: QueryFilter | None = None,
-    ) -> Tuple[List[DBRelationshipType], List[float]]:
-        if not relationships_filter:
-            relationships_filter = QueryFilter(type=cls.get_type())
-        return await cls._db.query_relationship_fulltext_index(
-            query, num_of_results, cls.get_type(), fulltext_field, relationships_filter
-        )
-
-    @classmethod
-    async def create_vector_index(cls, vector_field: str):
-        await cls._db.create_relationship_vector_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def drop_vector_index(cls, vector_field: str):
-        await cls._db.drop_relationship_vector_index(cls.get_type(), vector_field)
-
-    @classmethod
-    async def query_vector_index(
-        cls: type[DBRelationshipType],
-        query: str,
-        num_of_results: int,
-        vector_field: str,
-        relationships_filter: QueryFilter | None = None,
-    ) -> Tuple[List[DBRelationshipType], List[float]]:
-        if not relationships_filter:
-            relationships_filter = QueryFilter(type=cls.get_type())
-        return await cls._db.query_relationship_vector_index(
-            query, num_of_results, cls.get_type(), vector_field, relationships_filter
-        )

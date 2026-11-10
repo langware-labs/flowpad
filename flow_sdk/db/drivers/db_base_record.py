@@ -1,4 +1,3 @@
-import logging
 from datetime import datetime
 from typing import (
     Any,
@@ -10,9 +9,6 @@ from typing import (
     TypeVar,
     Union,
     cast,
-    get_args,
-    get_origin,
-    get_type_hints,
 )
 from weakref import WeakKeyDictionary
 
@@ -357,32 +353,6 @@ class DBBaseRecord(BaseModel):
     @property
     def typeid(self) -> TypeId:
         return TypeId(type=self.get_type(), id=self.id)
-
-    @classmethod
-    async def create_vector_index(cls, vector_field: str):
-        raise NotImplementedError("create_vector_index is not implemented for this class")
-
-    @classmethod
-    async def create_fulltext_index(cls, vector_field: str):
-        raise NotImplementedError("create_fulltext_index is not implemented for this class")
-
-    @classmethod
-    async def validate_index_creation(cls):
-        # go through all the class fields and validate the vector and full text indexes
-        annotations = get_type_hints(cls, include_extras=True)
-        for field_name, annotation in annotations.items():
-            if field_name in DBBaseRecord.model_fields.keys() or not cls.is_db_attribute(field_name):
-                # Skip simple fields or fields that are not stored in the DB
-                continue
-            annotations_to_check = get_args(annotation) if get_origin(annotation) is Union else [annotation]
-            for ann in annotations_to_check:
-                if hasattr(ann, "__metadata__"):
-                    if VectorSearch in ann.__metadata__:
-                        logging.info(f"Creating vector index for {cls.__name__}:{field_name}")
-                        await cls.create_vector_index(field_name)
-                    if FullTextSearch in ann.__metadata__:
-                        logging.info(f"Creating fulltext index for {cls.__name__}:{field_name}")
-                        await cls.create_fulltext_index(field_name)
 
 
 class DBBaseRelationship(DBBaseRecord):

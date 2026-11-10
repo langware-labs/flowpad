@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
-from typing import AsyncIterator, Awaitable, Callable, Generic, List, Optional, Tuple
+from typing import AsyncIterator, Awaitable, Callable, Generic, List, Optional
 
 from pydantic import BaseModel
 
@@ -205,72 +205,6 @@ class DBDriver(Generic[RecordType]):
             )
             for row in rows
         ]
-
-    async def create_entity_fulltext_index(self, entity_type: str, fulltext_field: str):
-        raise NotImplementedError("create_entity_fulltext_index is not implemented")
-
-    async def drop_entity_fulltext_index(self, entity_type: str, fulltext_field: str):
-        raise NotImplementedError("drop_entity_fulltext_index is not implemented")
-
-    async def query_entity_fulltext_index(
-        self,
-        query_string: str,
-        num_of_results: int,
-        entity_type: str,
-        fulltext_field: str,
-        entities_filter: QueryFilter,
-        source_entity: TypeId | None = None,
-    ):
-        raise NotImplementedError("query_entity_fulltext_index is not implemented")
-
-    async def create_entity_vector_index(self, entity_type: str, vector_field: str):
-        raise NotImplementedError("create_entity_vector_index is not implemented")
-
-    async def drop_entity_vector_index(self, entity_type: str, vector_field: str):
-        raise NotImplementedError("drop_entity_vector_index is not implemented")
-
-    async def query_entity_vector_index(
-        self,
-        query: str,
-        num_of_results: int,
-        entity_type: str,
-        vector_field: str,
-        entities_filter: QueryFilter,
-        source_entity: TypeId | None = None,
-    ) -> Tuple[List[RecordType], List[float]]:
-        raise NotImplementedError("query_entity_vector_index is not implemented")
-
-    async def create_relationship_fulltext_index(self, relationship_type: str, fulltext_field: str):
-        raise NotImplementedError("create_relationship_fulltext_index is not implemented")
-
-    async def drop_relationship_fulltext_index(self, relationship_type: str, fulltext_field: str):
-        raise NotImplementedError("drop_relationship_fulltext_index is not implemented")
-
-    async def query_relationship_fulltext_index(
-        self,
-        query: str,
-        num_of_results: int,
-        relationship_type: str,
-        fulltext_field: str,
-        relationships_filter: QueryFilter,
-    ):
-        raise NotImplementedError("query_relationship_fulltext_index is not implemented")
-
-    async def create_relationship_vector_index(self, relationship_type: str, vector_field: str):
-        raise NotImplementedError("create_relationship_vector_index is not implemented")
-
-    async def drop_relationship_vector_index(self, relationship_type: str, vector_field: str):
-        raise NotImplementedError("drop_relationship_vector_index is not implemented")
-
-    async def query_relationship_vector_index(
-        self,
-        query: str,
-        num_of_results: int,
-        relationship_type: str,
-        vector_field: str,
-        relationships_filter: QueryFilter,
-    ) -> Tuple[List[RecordType], List[float]]:
-        raise NotImplementedError("query_relationship_vector_index is not implemented")
 
     async def open(self):
         raise NotImplementedError("open is not implemented")

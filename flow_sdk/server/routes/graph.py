@@ -65,13 +65,11 @@ async def handle_reset_action(request: Request):
     db_reset_profile.load_entities_indexes = data.get("load_entities_indexes", False)
     db_driver = get_db_driver()
     await db_driver.clean_all_db(db_reset_profile)
-    # Clear caches after database reset to prevent stale entities and auth results
-    from flow_sdk.core.auth.auth_cache import get_auth_cache
+    # Clear caches after database reset to prevent stale entities
     from flow_sdk.core.cache.entity_cache import entity_cache, uname_cache
 
     entity_cache.clear()
     uname_cache.clear()
-    get_auth_cache().clear()
     return ApiSuccessResponse[bool](data=True)
 
 
