@@ -4,7 +4,6 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { Trans } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { CliLogViewer } from './CliLogViewer';
-import { ClaudeContextViewer } from './ClaudeContextViewer';
 import { ClaudeErrorsViewer } from './ClaudeErrorsViewer';
 import { ClaudeTasksViewer } from './ClaudeTasksViewer';
 import { FsRecordsScannerViewer } from './FsRecordsScannerViewer';
@@ -149,8 +148,6 @@ export function LensViewer() {
       return <ClaudeErrorsViewer initialStatusSlug={lensParts.ref} />;
     case 'cli/log':
       return <CliLogViewer />;
-    case 'claude/context':
-      return <ClaudeContextViewer />;
     case 'fs-records/scan':
       return <FsRecordsScannerViewer />;
     case 'fs-records/llm-indexers':

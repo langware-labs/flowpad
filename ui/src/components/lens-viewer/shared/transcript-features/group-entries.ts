@@ -12,7 +12,7 @@ import type {
 } from '@sdk';
 import { isOperation, isToolUse } from '@sdk';
 
-import type { UnifiedEntry, UnifiedRole } from './types';
+import type { UnifiedEntry } from './types';
 
 /** Strip the `:usage` or `:usage:dim_N` suffix the python parser appends to UsageEntry ids. */
 function baseId(id: string): string {
@@ -343,9 +343,4 @@ function payloadToHaystack(payload: unknown): string {
 
 function stableStringify(value: unknown): string {
   try { return JSON.stringify(value) ?? ''; } catch { return ''; }
-}
-
-/** Convenience role test for filters. */
-export function roleIs(entry: UnifiedEntry, ...roles: UnifiedRole[]): boolean {
-  return roles.includes(entry.role);
 }

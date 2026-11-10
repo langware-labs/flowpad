@@ -86,16 +86,6 @@ export function formatEntryTime(entry: UnifiedEntry): string {
   return formatTime(resolveEntryTimestamp(entry));
 }
 
-/** Pluck the assistant turn's body text (no tool calls). */
-export function getEntryText(entry: UnifiedEntry): string {
-  return entry.text ?? '';
-}
-
-/** True iff the user turn has any visible text body (not just tool_result). */
-export function hasUserText(entry: UnifiedEntry): boolean {
-  return entry.role === 'user' && !!(entry.text && entry.text.trim().length);
-}
-
 /**
  * Filter-chip key for an operation. Catch-all `tool_use` rows surface their
  * raw tool name so MCP / unknown tools each get their own chip; semantic

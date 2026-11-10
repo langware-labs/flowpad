@@ -29,23 +29,6 @@ const isExecutableScript = (language: string) => {
 /** Only picks the default view; what a region IS is decided by the backend. */
 const SNIPPET_MARKER = /^\s*(?:#|\/\/|--)\s*%%\s*flowpad:(?:hidden|init|snippet)\b/m;
 
-/**
- * TODO: How do we want to sync the editor changes into the agent if at all?
- *
- * Placeholder for notifying the agent about file changes.
- * This could be used to:
- * - Update agent context with file changes
- * - Keep agent state in sync with file system
- *
- * @param operation - The type of operation (e.g., 'write', 'delete')
- * @param path - The file path that changed
- * @param content - The new content (for write operations)
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const notifyAgentOnChange = (_operation: string, _path: string, _content?: string) => {
-  // Empty placeholder - design TBD
-};
-
 export interface EditorFileData {
   path: string;
   content?: string;
@@ -475,9 +458,6 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
 
       // Mark as saved (writeBack already calls markClean internally)
       onFileSaved();
-
-      // Notify agent about the change (placeholder for future design)
-      notifyAgentOnChange('write', effectiveFilePath, currentContent);
     } catch (error) {
       console.error('[EditorPane] 💾 Error saving file:', effectiveFilePath, error);
       // Keep asterisk on if save fails

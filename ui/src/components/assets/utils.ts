@@ -7,6 +7,3 @@ export function recordProjectIdForPath(path: string | null | undefined): string 
   if (!path) return null;
   return uuidv5(`project:${path}`, uuidv5.DNS);
 }
-
-/** @deprecated Use recordProjectIdForPath, and never for ScopeFilter.projects. */
-export const projectIdForPath = recordProjectIdForPath;
