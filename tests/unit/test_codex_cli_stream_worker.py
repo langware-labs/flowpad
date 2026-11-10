@@ -247,7 +247,6 @@ async def test_stream_is_teed_to_transcript(tmp_path: Path, monkeypatch: pytest.
     text = transcript.read_text(encoding="utf-8")
     assert '"type": "thread.started"' in text
     assert '"type": "turn.completed"' in text
-    assert worker.manages_history() is True
 
 
 @pytest.mark.asyncio

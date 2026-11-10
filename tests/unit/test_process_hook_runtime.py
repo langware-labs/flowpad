@@ -8,7 +8,6 @@ from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.assets.directory import AssetDir
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.code_agentic_worker import _local_plugin_configs
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import _BUILTIN_HOOKS, ClaudeDriver
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
@@ -153,7 +152,6 @@ def test_plugin_dirs_propagate_through_every_claude_context_consumer():
 
     assert _flag_values(options.cli_cmd(), "--plugin-dir") == plugin_dirs
     assert _flag_values(stream_options.cli_cmd(), "--plugin-dir") == plugin_dirs
-    assert _local_plugin_configs(context.plugin_dirs) == [{"type": "local", "path": path} for path in plugin_dirs]
     assert "plugin_dirs" not in options.to_json()
     assert ClaudeAgentOptions.from_json({"plugin_dirs": ["/persisted"]}).plugin_dirs == []
     assert "plugin_dirs" not in context.to_persistable_dict()

@@ -157,9 +157,6 @@ class JsonlTeeStreamWorker(AgenticWorker):
     def get_session_id(self) -> str | None:
         return self._session_id
 
-    def manages_history(self) -> bool:
-        return True
-
     async def execute(self, prompt: str, context: AgenticContext) -> AsyncIterator[FlowData]:
         name = type(self).__name__
         self._process_run_id = None

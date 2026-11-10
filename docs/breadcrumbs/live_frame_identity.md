@@ -191,8 +191,7 @@ watermark premise really is false, and now it has a lever.
   same-element-type entries into one element, and a start tag's attributes are
   fixed when it opens — so a run of several assistant entries is named by its
   **first**. Alternating user/assistant turns give every entry its own element.
-  Closing the gap needs a per-entry `group_id` (the shape
-  `code_agentic_worker.py:351` already mints per content block), which splits
+  Closing the gap needs a per-entry `group_id`, which splits
   merged bubbles into one per entry — a visible rendering change, deliberately
   out of scope.
 

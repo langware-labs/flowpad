@@ -485,11 +485,6 @@ class ClaudeCLIStreamWorker(AgenticWorker):
     def get_session_id(self) -> str | None:
         return self._session_id
 
-    def manages_history(self) -> bool:
-        # Claude writes its own JSONL; session_history.load_session_history
-        # rehydrates from it on demand.
-        return True
-
     # ── Internals ─────────────────────────────────────────────────────────────
 
     @staticmethod

@@ -252,10 +252,6 @@ class CodexCLIStreamWorker(AgenticWorker):
     def get_session_id(self) -> str | None:
         return self._session_id
 
-    def manages_history(self) -> bool:
-        # Process-local transcript is read by codex_session_history.
-        return True
-
     # ── Internals ─────────────────────────────────────────────────────────────
 
     def _build_spawn(

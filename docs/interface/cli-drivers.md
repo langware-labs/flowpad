@@ -99,14 +99,9 @@ no-op defaults a concrete worker overrides.
 | Method | Default | Notes |
 | --- | --- | --- |
 | `execute(prompt, context) -> AsyncIterator[FlowData]` | abstract | Streams FlowData chunks |
-| `pause()` / `resume()` | no-op | |
-| `inject(message)` (async) | no-op | Mid-turn message |
 | `close_session()` (async) | no-op | Cancel the in-flight turn — vendor channel first, kill as backstop |
 | `cancelled_gracefully -> bool` | `False` | True when `close_session()` stopped the turn via the vendor's own cancellation channel (the vendor recorded its own abort), so the cancel choke point skips the duplicate flowpad sidecar marker |
 | `get_session_id() -> str \| None` | `None` | Vendor session id once known |
-| `get_history() -> list[FlowData] \| None` | `None` | |
-| `set_history(history)` | no-op | |
-| `manages_history() -> bool` | `False` | |
 
 ### `AgentOptions` (~:687) — the shell/argv command builder
 
@@ -221,8 +216,7 @@ process-hook, process-MCP, naming and asset-inventory groups, is §0 of
 
 ## Per-CLI matrix
 
-Package files (one line each — same layout in all three, claude adds `hook_to_flowdata.py`
-and a `cli_worker.py`/`code_agentic_worker.py` PTY pair):
+Package files (one line each — same layout in all three, claude adds `hook_to_flowdata.py`):
 
 | File | Role |
 | --- | --- |

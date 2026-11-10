@@ -3,9 +3,6 @@
 Re-exports the public surface so callers can
 ``from flow_sdk.builtin.agentic_process.cli_drivers.claude import
 ClaudeDriver, ClaudeAgentOptions, ...`` without knowing the per-file layout.
-
-``ClaudeCodeAgenticWorker`` is wrapped in ``try/except ImportError`` because
-its ``claude_agent_sdk`` dependency is optional.
 """
 
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
@@ -24,18 +21,10 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import (
     ClaudeCLIStreamWorker,
 )
 
-try:
-    from flow_sdk.builtin.agentic_process.cli_drivers.claude.code_agentic_worker import (
-        ClaudeCodeAgenticWorker,
-    )
-except ImportError:  # claude_agent_sdk is optional
-    ClaudeCodeAgenticWorker = None  # type: ignore[assignment]
-
 __all__ = [
     "CANCEL_GRACE_SECONDS",
     "ClaudeCLIStreamWorker",
     "ClaudeAgentOptions",
-    "ClaudeCodeAgenticWorker",
     "ClaudeDriver",
     "convert_event",
     "convert_line",

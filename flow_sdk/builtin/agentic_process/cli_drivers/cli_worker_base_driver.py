@@ -870,9 +870,8 @@ class AgenticWorker(ABC):
     """Minimal worker interface for agentic execution.
 
     Workers implement ``execute(prompt, context)`` to stream FlowData chunks.
-    Optional methods (``pause``, ``resume``, ``inject``, ``close_session``,
-    ``get_session_id``, ``manages_history``) are no-ops by default; concrete
-    workers override what makes sense for their CLI.
+    Optional methods (``close_session``, ``get_session_id``) are no-ops by
+    default; concrete workers override what makes sense for their CLI.
     """
 
     def turn_failure(self):  # (LaunchError, evidence) a turn ended with — taken once per turn; None by default
@@ -893,29 +892,11 @@ class AgenticWorker(ABC):
         """Execute prompt and stream FlowData responses."""
         raise NotImplementedError
 
-    def pause(self) -> None:
-        pass
-
-    def resume(self) -> None:
-        pass
-
-    async def inject(self, message: str) -> None:
-        pass
-
     async def close_session(self) -> None:
         pass
 
     def get_session_id(self) -> str | None:
         return None
-
-    def get_history(self) -> list[FlowData] | None:
-        return None
-
-    def set_history(self, history: list[FlowData]) -> None:
-        pass
-
-    def manages_history(self) -> bool:
-        return False
 
     @property
     def cancelled_gracefully(self) -> bool:

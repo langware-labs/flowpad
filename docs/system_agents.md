@@ -202,7 +202,7 @@ The worker every headless Claude turn runs (`flow_sdk/builtin/agentic_process/cl
 comes from `ClaudeAgentOptions` (`claude/cli.py`) — embedded sub-agents ride `--agents`, the composed
 system prompt `--append-system-prompt-file` (`docs/agent/system-prompt-layers.md`).
 
-There is also `ClaudeCodeAgenticWorker` (`flow_sdk/builtin/agentic_process/cli_drivers/claude/code_agentic_worker.py`), written against the `claude_agent_sdk` Python package. **It is not wired:** no driver instantiates it, and `claude_agent_sdk` is not a declared dependency (its wheel bundles a ~215 MB CLI binary, which is why it was not adopted). The worker that needs no vendor CLI is the hidden `deepagents` vendor (`cli_drivers/deepagents/`) — see `worker_spec/AgenticWorkerSpec.md` §0.
+The worker that needs no vendor CLI is the hidden `deepagents` vendor (`cli_drivers/deepagents/`) — see `worker_spec/AgenticWorkerSpec.md` §0.
 
 ### Results
 
