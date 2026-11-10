@@ -2,8 +2,7 @@
 converter used by the print-mode AgenticProcess path.
 
 Fixture events mirror the shapes emitted by Claude CLI 2.1.116 in
-``--output-format stream-json`` mode; captured empirically by
-``scripts/verify_stream_json.py``.
+``--output-format stream-json`` mode, captured empirically.
 """
 
 from __future__ import annotations
