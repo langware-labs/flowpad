@@ -190,11 +190,6 @@ class DriveSource(ObjectSource):
         """A ``fileId`` is Drive-wide; the account (else the row) scopes it."""
         return binding.account_key or binding.source_id or cls.provider
 
-    @classmethod
-    def changes_from(cls, page_token: str) -> str:
-        """The cursor that resumes the change log at ``page_token``."""
-        return _CHANGES + page_token
-
     # ── what the application asks ───────────────────────────────────────────
     @classmethod
     def origin_id_for(cls, row: Any, ref: str, root: Any) -> str:

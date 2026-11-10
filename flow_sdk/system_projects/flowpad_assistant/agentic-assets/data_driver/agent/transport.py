@@ -303,13 +303,7 @@ def send_result_from(receipt: dict) -> dict:
     }
 
 
-def recorded_ids(receipt: dict[str, Any]) -> list[str]:
-    """Provider ids a receipt claims — for tests and diagnostics."""
-    ids = receipt.get("external_ids")
-    return [str(i) for i in ids] if isinstance(ids, list) else []
-
-
 __all__ = [
     "DEFAULT_DEADLINE_SECONDS", "DEFAULT_SEND_DEADLINE_SECONDS", "RECEIPT_FILENAME", "SEND_RECEIPT_FILENAME",
-    "HarnessWorker", "accepted_fields", "fetch_instruction", "read_receipt", "recorded_ids", "send_instruction", "send_result_from",
+    "HarnessWorker", "accepted_fields", "fetch_instruction", "read_receipt", "send_instruction", "send_result_from",
 ]

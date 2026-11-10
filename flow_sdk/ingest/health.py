@@ -39,29 +39,6 @@ class SourceHealth(StrEnum):
     TRANSIENT_ERROR = "transient_error"
 
 
-#: Worst-of precedence for rolling child cursor health up onto a DataSource.
-#: A source with one broken feed is not "ok", and a config error outranks a
-#: transient one because it is the state that needs a person.
-_PRECEDENCE = {
-    SourceHealth.CONFIG_ERROR: 3,
-    SourceHealth.TRANSIENT_ERROR: 2,
-    SourceHealth.NEVER_SYNCED: 1,
-    SourceHealth.OK: 0,
-}
-
-
-def worst_of(healths) -> SourceHealth:
-    """The health a parent should report given its children's."""
-    worst = SourceHealth.OK
-    seen = False
-    for h in healths:
-        seen = True
-        value = SourceHealth(h)
-        if _PRECEDENCE[value] > _PRECEDENCE[worst]:
-            worst = value
-    return worst if seen else SourceHealth.NEVER_SYNCED
-
-
 class SourceError(Exception):
     """A classified failure raised by a driver.
 
@@ -83,38 +60,11 @@ class SourceError(Exception):
     def transient(cls, code: str, detail: str = "") -> "SourceError":
         return cls(SourceHealth.TRANSIENT_ERROR, code, detail)
 
-    @classmethod
-    def for_no_status(cls, reason: str, *, not_configured_code: str) -> "SourceError":
-        """A failure with no HTTP status at all: the backend is not configured
-        or the caller is signed out — a person's to fix — else the connection
-        dropped and the next tick is the retry."""
-        if "not configured" in (reason or ""):
-            return cls.config(not_configured_code, reason)
-        return cls.transient("network", reason)
-
-    @classmethod
-    def for_status(cls, status: int, hint: str = "") -> "SourceError":
-        """THE status→health table. One copy, because a second one diverges:
-        a 429 read as permanent parks a source forever over a rate limit."""
-        detail = f"HTTP {status}{f' — {hint}' if hint else ''}"
-        if status in (401, 403):
-            return cls.config("unauthorized", detail)
-        if status == 404:
-            return cls.config("not_found", detail)
-        if status == 429:
-            # Transient by definition: the next due tick IS the retry, which is
-            # why no backoff budget is introduced here.
-            return cls.transient("rate_limited", detail)
-        if 400 <= status < 500:
-            return cls.config("client_error", detail)
-        return cls.transient("server_error", detail)
-
 
 def classify(exc: BaseException) -> tuple[SourceHealth, str, str]:
     """``(health, code, detail)`` for any exception a driver may surface.
 
-    Drivers raise pre-classified ``SourceError``s (see ``ingest/http.py``);
-    anything else reaching here is unrecognised, and an unrecognised failure is
+    Drivers raise pre-classified ``SourceError``s; anything else reaching here is unrecognised, and an unrecognised failure is
     transient — guessing "permanent" would silently stop a working source.
     """
     if isinstance(exc, SourceError):

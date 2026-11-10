@@ -214,11 +214,6 @@ def project_unread(
     return UnreadProjection(total=total, by_conversation=flags, counts=counts)
 
 
-def count_unread(**rows) -> int:
-    """The badge count alone — :func:`project_unread` for callers that need only the number."""
-    return project_unread(**rows).total
-
-
 #: Ids per message read: well under SQLite's bound-parameter limit.
 _MESSAGE_READ_CHUNK = 500
 

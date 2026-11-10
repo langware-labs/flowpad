@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
-from flow_sdk.ingest.health import SourceError, SourceHealth, classify, worst_of
+from flow_sdk.ingest.health import SourceError, SourceHealth, classify
 
 NOW = datetime(2026, 7, 31, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -88,38 +88,6 @@ def test_poll_interval_has_a_floor():
 
     with pytest.raises(pydantic.ValidationError):
         _source(poll_interval_seconds=5)
-
-
-def test_health_rollup_is_worst_of():
-    assert worst_of([]) is SourceHealth.NEVER_SYNCED
-    assert worst_of([SourceHealth.OK, SourceHealth.OK]) is SourceHealth.OK
-    assert worst_of([SourceHealth.OK, SourceHealth.TRANSIENT_ERROR]) is SourceHealth.TRANSIENT_ERROR
-    # A config error outranks a transient one — it is the state needing a person.
-    assert worst_of([SourceHealth.TRANSIENT_ERROR, SourceHealth.CONFIG_ERROR]) is SourceHealth.CONFIG_ERROR
-    assert worst_of([SourceHealth.OK, SourceHealth.NEVER_SYNCED]) is SourceHealth.NEVER_SYNCED
-
-
-@pytest.mark.parametrize(
-    "status,expected,code",
-    [
-        (401, SourceHealth.CONFIG_ERROR, "unauthorized"),
-        (403, SourceHealth.CONFIG_ERROR, "unauthorized"),
-        (404, SourceHealth.CONFIG_ERROR, "not_found"),
-        (422, SourceHealth.CONFIG_ERROR, "client_error"),
-        # Rate limiting is TRANSIENT. Read as permanent it would park the
-        # source forever over a temporary throttle — the divergence that
-        # existed while three drivers each kept their own copy of this table.
-        (429, SourceHealth.TRANSIENT_ERROR, "rate_limited"),
-        (500, SourceHealth.TRANSIENT_ERROR, "server_error"),
-        (503, SourceHealth.TRANSIENT_ERROR, "server_error"),
-    ],
-)
-def test_status_classification_has_one_table(status, expected, code):
-    err = SourceError.for_status(status)
-    assert err.health is expected, f"HTTP {status} classified {err.health}, expected {expected}"
-    assert err.code == code
-    # …and classify() must agree, since it is what sync.py actually calls.
-    assert classify(err)[0] is expected
 
 
 @pytest.mark.parametrize(

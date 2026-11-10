@@ -213,7 +213,7 @@ async def test_first_pass_enumerates_then_takes_a_start_token(driver, tmp_path):
     # Enumerate, THEN ask where the log starts; downloads follow and cannot affect that window.
     assert drive.calls[:2] == ["/files", "/changes/startPageToken"]
     assert sorted(drive.calls[2:]) == ["/files/f1", "/files/f2"]
-    assert result.cursor == DriveSource.changes_from("T1")
+    assert result.cursor == "changes:T1"
 
 
 async def test_a_google_doc_is_exported_not_downloaded(driver, tmp_path):
@@ -257,10 +257,10 @@ async def test_a_name_that_would_traverse_is_reduced_to_one_path_component(drive
 async def test_a_later_pass_follows_the_log_and_never_enumerates(driver, tmp_path):
     drive = _Drive(changes=[{"fileId": "f9", "file": _file("f9", "new.txt")}])
     with local_http_server(drive) as base:
-        result = await driver.traverse(_source(tmp_path, base), _view(cursor=DriveSource.changes_from("T1")))
+        result = await driver.traverse(_source(tmp_path, base), _view(cursor="changes:T1"))
     assert "/files" not in drive.calls, "a source that walks is a folder source wearing a Drive hat"
     assert [Path(r).name for r in result.refs] == ["new.txt"]
-    assert result.cursor == DriveSource.changes_from("T2")
+    assert result.cursor == "changes:T2"
 
 
 async def test_a_delta_leaves_what_it_did_not_mention_alone(driver, tmp_path):
@@ -313,7 +313,7 @@ async def test_the_cache_sidecar_index_keeps_a_removal_the_manifest_does_not_kno
     cache.mkdir()
     (cache / ".gdrive-index.json").write_text(json.dumps({"one.txt": "f1"}))
     with local_http_server(_Drive(changes=[{"fileId": "f1", "removed": True}])) as base:
-        result = await driver.traverse(_source(tmp_path, base), _view(cursor=DriveSource.changes_from("T1")))
+        result = await driver.traverse(_source(tmp_path, base), _view(cursor="changes:T1"))
     assert [Path(t).name for t in result.tombstones] == ["one.txt"]
 
 

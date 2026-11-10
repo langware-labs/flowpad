@@ -85,7 +85,7 @@ class TestArchiveRevive:
 
 class TestUnreadUsesTheSameLatest:
     def test_a_backfill_counts_the_newest_message_not_the_last(self):
-        from flow_sdk.stream_inbox import count_unread
+        from flow_sdk.stream_inbox import project_unread
 
         conv = _conv(("newest", _iso(10)), ("oldest", _iso(0)))
         messages = {
@@ -93,10 +93,10 @@ class TestUnreadUsesTheSameLatest:
             "oldest": _fm("oldest", is_read=True),
         }
         # Reading `refs[-1]` would find the READ oldest message and count 0.
-        assert count_unread(
+        assert project_unread(
             conversations=[conv], fm_by_id=messages, invitations=[],
             self_ids=set(), viewer_email=None, now=BASE,
-        ) == 1
+        ).total == 1
 
 
 def _fm(mid: str, *, is_read: bool):

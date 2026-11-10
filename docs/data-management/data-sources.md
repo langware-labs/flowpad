@@ -244,7 +244,7 @@ up. A Slack source whose bot was never invited is neither disabled nor broken;
 it is `setup`, and that state has to be representable.
 
 One behavioural rule: **`config_error` stops polling, `transient_error`
-never does.** `SourceError.for_status` is the one status→health table — a 429
+never does.** `error_for_status` (`flow_sdk/sources/http.py`) is the one status→error table — a 429
 read as permanent would park a source forever over a rate limit. Anything a
 driver raises that is not a `SourceError` classifies as transient: guessing
 "permanent" on an error never seen before would silently stop a working source.
