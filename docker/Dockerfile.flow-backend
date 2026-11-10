@@ -27,9 +27,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 #
 # Caveat worth knowing: the other three are NOT really floating. This layer is
 # cached, so each machine freezes whatever npm served on ITS build day, with the
-# version recorded nowhere. Four other install sites are unpinned too
-# (tests/long_tests/stress_matrix, scripts/docker_login_poc, and both
-# .github/actions), so moving a pin here moves it for one rig of five.
+# version recorded nowhere. Three other install sites are unpinned too
+# (tests/long_tests/stress_matrix and both .github/actions), so moving a pin
+# here moves it for one rig of four.
 RUN npm install -g \
       @anthropic-ai/claude-code@2.1.197 \
       @openai/codex \

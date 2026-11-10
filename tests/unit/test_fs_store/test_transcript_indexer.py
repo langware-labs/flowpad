@@ -446,7 +446,7 @@ async def test_indexer_freshness_skip_avoids_redispatch(
 
 @pytest.mark.asyncio
 async def test_probe_session_end_to_end_scenario(tmp_path: Path, clean_db) -> None:
-    """End-to-end scenario lifted from scripts/analyze_this_session.py.
+    """End-to-end scenario lifted from a probe of a live session.
 
     Mirrors the realistic pre-state we found probing a live session:
       - AgenticProcess for the session is already in the DB (was created

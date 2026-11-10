@@ -15,9 +15,7 @@
 #
 # node:22-bookworm-slim carries node (for the Claude CLI, which needs no Python)
 # and neither of the two binaries under test — verified: python3, python, git and
-# even curl are all absent from it. The repo's own scripts/docker_login_poc
-# Dockerfile uses the same base and has to `apt-get install python3`, which is
-# the same fact from the other direction.
+# even curl are all absent from it.
 #
 # It is nonetheless ASSERTED rather than assumed, three times below: a base image
 # that quietly gains python or git turns this whole test into a green run that

@@ -29,9 +29,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 #
 # Caveat worth knowing: the other three are NOT really floating. This layer is
 # cached, so each machine freezes whatever npm served on ITS build day, with the
-# version recorded nowhere. Four other install sites are unpinned too
-# (tests/long_tests/stress_matrix, scripts/docker_login_poc, and both
-# .github/actions), so moving a pin here moves it for one rig of five.
+# version recorded nowhere. Three other install sites are unpinned too
+# (tests/long_tests/stress_matrix and both .github/actions), so moving a pin
+# here moves it for one rig of four.
 # DELIBERATELY NO @anthropic-ai/claude-code. This image exists to prove a
 # wizard can install it: the wizard's precondition (`command -v claude`) has to
 # genuinely fail on a machine that genuinely lacks it, and an image that ships
