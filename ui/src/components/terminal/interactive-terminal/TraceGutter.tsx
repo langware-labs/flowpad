@@ -27,16 +27,12 @@ function formatTimeAgo(timestamp: string): string {
 
 interface TraceGutterProps {
   entries: TraceGutterEntry[];
-  totalTraceEvents: number;
-  historicalCount: number;
-  liveCount: number;
   viewportY: number;
   rows: number;
   cellHeight: number;
   expanded: boolean;
   onOpen: () => void;
   onClose: () => void;
-  hideCounter?: boolean;
 }
 
 interface RowGroup {
@@ -58,13 +54,9 @@ export const TraceGutter = React.memo(function TraceGutter({
   viewportY,
   rows,
   cellHeight,
-  totalTraceEvents,
-  historicalCount,
-  liveCount,
   expanded,
   onOpen,
   onClose,
-  hideCounter = false,
 }: TraceGutterProps) {
   const { t } = useLingui();
 
@@ -123,15 +115,6 @@ export const TraceGutter = React.memo(function TraceGutter({
       >
         {/* Dot column */}
         <div className="absolute inset-0">
-          {/* Total event count badge — always visible at the top */}
-          {!hideCounter && (
-            <EventCountBadge
-              total={totalTraceEvents}
-              historicalCount={historicalCount}
-              liveCount={liveCount}
-              onOpen={onOpen}
-            />
-          )}
           {rowGroups.map((group) => (
             <GutterDot
               key={group.row}
@@ -186,48 +169,6 @@ export const TraceGutter = React.memo(function TraceGutter({
     </TooltipProvider>
   );
 });
-
-function EventCountBadge({
-  total,
-  historicalCount,
-  liveCount,
-  onOpen,
-}: {
-  total: number;
-  historicalCount: number;
-  liveCount: number;
-  onOpen: () => void;
-}) {
-  const { t } = useLingui();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          className={cn(
-            'absolute left-1/2 top-0 flex -translate-x-1/2 items-center justify-center',
-            total > 0 && 'cursor-pointer rounded hover:bg-accent',
-          )}
-          style={{ width: GUTTER_WIDTH, height: 18 }}
-          onClick={total > 0 ? onOpen : undefined}
-        >
-          <span
-            className="rounded px-0.5 font-mono font-semibold leading-none text-muted-foreground"
-            style={{ fontSize: 10 }}
-          >
-            {historicalCount > 0 ? `${historicalCount} + ${liveCount}` : `${total}`}
-          </span>
-        </div>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={4} className="text-xs">
-        {total === 0 ? (
-          <Trans>No trace events captured yet</Trans>
-        ) : (
-          `${total} trace event${total === 1 ? '' : 's'} captured`
-        )}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 function GutterDot({
   group,

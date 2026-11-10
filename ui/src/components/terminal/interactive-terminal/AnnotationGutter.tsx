@@ -15,12 +15,10 @@ interface AnnotationGutterProps {
   viewportY: number;
   rows: number;
   cellHeight: number;
-  scrollToLine: (absoluteLine: number) => void;
   createBookmark: (absoluteLine: number, content: string) => Promise<void>;
   createComment: (absoluteLine: number, content: string) => Promise<void>;
   deleteBookmark: (element: AnnotationElement) => Promise<void>;
   onHoverRow?: (absRow: number | null) => void;
-  hideCounter?: boolean;
 }
 
 const GUTTER_WIDTH = 24;
@@ -208,12 +206,10 @@ export const AnnotationGutter = React.memo(function AnnotationGutter({
   viewportY,
   rows,
   cellHeight,
-  scrollToLine,
   createBookmark,
   createComment,
   deleteBookmark,
   onHoverRow,
-  hideCounter = false,
 }: AnnotationGutterProps) {
   if (cellHeight <= 0) return null;
 
@@ -234,7 +230,6 @@ export const AnnotationGutter = React.memo(function AnnotationGutter({
         className="relative shrink-0"
         style={{ width: GUTTER_WIDTH, height: rows * cellHeight }}
       >
-        {!hideCounter && <AnnotationIndexSquare elements={elements} scrollToLine={scrollToLine} />}
         {Array.from({ length: rows }, (_, r) => {
           const absoluteLine = viewportY + r;
           const group = rowGroupMap.get(r) ?? [];
@@ -256,93 +251,6 @@ export const AnnotationGutter = React.memo(function AnnotationGutter({
     </TooltipProvider>
   );
 });
-
-/** Count badge + click → popup list of all annotations with scroll-to navigation. */
-export function AnnotationIndexSquare({
-  elements,
-  scrollToLine,
-  triggerClassName,
-}: {
-  elements: AnnotationElement[];
-  scrollToLine: (absoluteLine: number) => void;
-  triggerClassName?: string;
-}) {
-  const { t } = useLingui();
-  const { navigation } = useDockNavigation();
-  const { agenticProcessTypeId } = useContext();
-  const [open, setOpen] = useState(false);
-  const total = elements.length;
-
-  const bookmarkCount = elements.filter((e) => e.kind === 'bookmark').length;
-  const commentCount = elements.filter((e) => e.kind === 'comment').length;
-  const promptCount = elements.filter((e) => e.kind === 'prompt').length;
-
-  const tooltipParts: string[] = [];
-  if (bookmarkCount > 0) tooltipParts.push(`${bookmarkCount} bookmark${bookmarkCount === 1 ? '' : 's'}`);
-  if (commentCount > 0) tooltipParts.push(`${commentCount} comment${commentCount === 1 ? '' : 's'}`);
-  if (promptCount > 0) tooltipParts.push(`${promptCount} prompt${promptCount === 1 ? '' : 's'}`);
-  const tooltipText = total === 0 ? t`No annotations yet` : tooltipParts.join(', ');
-
-  const defaultTriggerClass =
-    'absolute left-1/2 top-0 z-10 flex -translate-x-1/2 cursor-pointer items-center justify-center rounded bg-muted/60 hover:bg-muted';
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <div
-          className={triggerClassName ?? defaultTriggerClass}
-          style={triggerClassName ? undefined : { width: GUTTER_WIDTH, height: 18 }}
-          title={tooltipText}
-        >
-          <span className="font-mono font-semibold leading-none text-muted-foreground" style={{ fontSize: 10 }}>
-            {total}
-          </span>
-        </div>
-      </PopoverTrigger>
-      <PopoverContent side="left" align="start" className="w-56 p-1.5">
-        <p className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <Trans>Annotations</Trans>
-        </p>
-        {total === 0 ? (
-          <p className="px-1.5 py-1 text-xs text-muted-foreground">
-            <Trans>No annotations yet</Trans>
-          </p>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            {elements.map((el, i) => {
-              const Icon = getElementIcon(el.kind);
-              const color = getElementColor(el.kind);
-              const line =
-                (el.bookmark?.data?.line as number | undefined) ?? (el.annotation?.data?.line as number | undefined);
-              const planFilePath =
-                el.kind === 'plan'
-                  ? ((el.annotation?.data as Record<string, unknown>)?.file_path as string | undefined)
-                  : undefined;
-              return (
-                <button
-                  key={el.bookmark?.id ?? el.annotation?.id ?? i}
-                  type="button"
-                  className="flex w-full items-start gap-1.5 rounded px-1.5 py-1 text-start hover:bg-accent"
-                  onClick={() => {
-                    if (planFilePath && agenticProcessTypeId) {
-                      navigation.openPlan(agenticProcessTypeId, planFilePath);
-                    } else if (line !== undefined) {
-                      scrollToLine(line);
-                    }
-                    setOpen(false);
-                  }}
-                >
-                  <Icon className={cn('mt-px h-3 w-3 shrink-0', color)} />
-                  <span className="truncate text-xs text-foreground">{getElementSnippet(el)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 interface AnnotationCellProps {
   row: number;

@@ -1823,16 +1823,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     <FrozenWhenHidden active={active}>
                       <TraceGutter
                         entries={gutterEntries}
-                        totalTraceEvents={totalTraceEvents}
-                        historicalCount={historicalCount}
-                        liveCount={liveCount}
                         viewportY={viewportY}
                         rows={rows}
                         cellHeight={metricsCellHeight}
                         expanded={gutterExpanded}
                         onOpen={() => setGutterExpanded(true)}
                         onClose={() => setGutterExpanded(false)}
-                        hideCounter
                       />
                     </FrozenWhenHidden>
                   </div>
@@ -1859,12 +1855,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                         viewportY={viewportY}
                         rows={rows}
                         cellHeight={metricsCellHeight}
-                        scrollToLine={scrollAnnotationToLine}
                         createBookmark={createBookmark}
                         createComment={createComment}
                         deleteBookmark={deleteBookmark}
                         onHoverRow={onAnnotationHoverRow}
-                        hideCounter
                       />
                     </FrozenWhenHidden>
                   </div>
