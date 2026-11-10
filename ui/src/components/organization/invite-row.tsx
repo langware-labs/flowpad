@@ -2,7 +2,7 @@
  * The one invite control — an address, a role, Send — used wherever an organization or team is
  * shared with someone.
  *
- * Extracted from `org-detail-panel` because there are now two places that share an org: the graph
+ * Extracted from the org drawer because there are now two places that share an org: the graph
  * drawer it came from, and the plain People & teams page. Two copies of an invite box is two role
  * pickers that drift apart, and the role picker is the part with a rule in it.
  *

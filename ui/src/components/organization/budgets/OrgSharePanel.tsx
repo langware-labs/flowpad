@@ -4,7 +4,7 @@
  *
  * The page it sits on is about the MONEY — org, teams, people, and how much each may spend. This
  * is the other half of running an organization, and until now it existed only in the Organization
- * WorldView's drawer (`org-detail-panel`), which is the advanced view. So the plain page could
+ * WorldView's drawer, which is the advanced view. So the plain page could
  * create teams and divide budgets but had no way to hand the organization to anybody, which is the
  * first thing an owner wants to do with one.
  *
