@@ -30,7 +30,6 @@ from flow_sdk.builtin.agent_cloud_deploy import _UNSET, DeployRequest
 from flow_sdk.builtin.asset_menu import BrowsingOptions
 from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.builtin.project_secrets import SecretsUseMineRequest
-from flow_sdk.builtin.worker_sessions import get_worker_sessions
 from flow_sdk.config import PLATFORM_WIN32, StorageProvider
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import migrate_presence_shaped_members
@@ -2536,12 +2535,6 @@ class Project(SetupSkippable, Entity):
             )
             data["menu"] = menu.to_row()
         return ApiSuccessResponse(data=data)
-
-    @action.get(action_name="get-worker-sessions")
-    async def _get_worker_sessions_action(self):
-        """Get worker sessions for current directory."""
-        sessions = get_worker_sessions()
-        return ApiSuccessResponse(data=sessions)
 
     # ── Context folders (Folder entities linked via context buckets) ────────
 

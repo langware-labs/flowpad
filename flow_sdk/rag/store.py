@@ -10,11 +10,6 @@ heading path and its text — the parts a citation is made of.
 embeds nothing. ``add`` skips ids it knows; ``remove_document`` takes a whole file's chunks out
 in one statement. Nothing here ever rebuilds from scratch.
 
-Contrast ``flow_sdk/builtin/knowledge_base/`` — the other usearch user in this process. It
-gzips its whole index into one entity blob and re-adds every vector on any change, which is
-why this is a separate store rather than an extension of it. It is NOT superseded by this
-module: it is still a registered entity with live HTTP actions, and nothing here replaces it.
-
 **Dimensions are pinned at creation.** A vector of a different width is not a smaller answer,
 it is a different space, and mixing two is silently meaningless. The store records its model
 and width on first write and refuses anything else, so changing either is an explicit rebuild.

@@ -64,7 +64,6 @@ def _hits() -> dict[str, list[tuple[int, str]]]:
 #: Source still holding slugs outside ALLOWED when this guard was added (2026-10-29). This documents
 #: the debt: once every one is fixed the strict xfail goes red -- drop the marker then.
 KNOWN_OFFENDERS = [
-    "flow_sdk/builtin/agent_config.py:20 (LLMConfig.model Literal)",
     "flow_sdk/builtin/agentic_process/cli_drivers/hub_endpoint_binding.py:658,660 (_TEST_MODELS)",
     "flow_sdk/config.py:836,837 (search_model, search_compression_model)",
     "flow_sdk/external_apis/llm/simple_llm/completion.py:168 (default model)",
