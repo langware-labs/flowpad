@@ -355,13 +355,13 @@ export function ConversationView({
   useEffect(() => {
     // The hub page reads the hub itself; there is no local copy to pull into.
     if (!conversationId || isHubOnly()) return;
-    void syncConversationMessages(conversationId, agentId ?? undefined).catch(() => {
+    void syncConversationMessages(conversationId).catch(() => {
       // Hub offline / not configured — the local query still renders what we
       // already have; avoid surfacing transient sync failures to the user.
     });
     // Re-sync when the pointer set changes so brand-new replies pull through.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, conversationId, pointers.map((p) => p.id).join(',')]);
+  }, [conversationId, pointers.map((p) => p.id).join(',')]);
 
   // Implement Plan lifecycle — spawn + watch + open. See `useImplementPlan.ts`
   // for the full lifecycle docs. The hook returns `runImplementPlan` to wire
@@ -941,9 +941,7 @@ export function ConversationView({
     try {
       await Promise.allSettled([
         // Pulling the hub into the local copy is the desktop's; the hub page reads the hub itself.
-        ...(isHubOnly()
-          ? []
-          : [fetchConversations(agentId ?? undefined), syncConversationMessages(conversationId, agentId ?? undefined)]),
+        ...(isHubOnly() ? [] : [fetchConversations(agentId ?? undefined), syncConversationMessages(conversationId)]),
         refreshMembers(),
       ]);
       await refetch();

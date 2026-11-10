@@ -118,15 +118,6 @@ export const attentionHeadline = (reason: AttentionReason): string => {
   return headline ? i18n._(headline) : attentionText(reason);
 };
 
-/** What to do next: for a sign-in, the one sentence that says what nothing-arrives means; else the kind's. */
-export const attentionNext = (reason: AttentionReason): string => {
-  if (reason.need) {
-    const title = needTitle(reason.need);
-    return i18n._(msg`Nothing arrives until ${title} is connected. Press Setup — it takes a minute.`);
-  }
-  return i18n._(ATTENTION[reason.kind].next);
-};
-
 /** The verbs a surface offers for a source, the recovering one first; none when it listens. */
 export const attentionVerbs = (reason: AttentionReason | null): AttentionVerb[] => {
   if (!reason) return [];

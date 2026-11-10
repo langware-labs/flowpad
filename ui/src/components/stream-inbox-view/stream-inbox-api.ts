@@ -1,11 +1,6 @@
 import { ActionInfo, Agent, dataManager } from '@sdk';
 import type { ConversationScope } from './channel-owner';
 
-export interface FetchResult {
-  created: number;
-  ids: string[];
-}
-
 export interface UpdateResult {
   id: string;
   is_read: boolean;
@@ -27,25 +22,13 @@ export async function updateMessage(
   return dataManager.callAction<typeof patch, UpdateResult>(action);
 }
 
-export interface OpenResult {
-  task_id: string | null;
-  conversation_id: string | null;
-}
-
-/** Materialize the task for a FlowMessage (downloads bundle if task missing locally). */
-export async function openStreamInboxMessage(messageId: string): Promise<OpenResult | null> {
-  const action = new ActionInfo('stream-inbox-open', 'flow_message', messageId, 'GET');
-  return dataManager.callAction<null, OpenResult>(action);
-}
-
 /**
  * Pull new/changed hub messages for ONE conversation into the local store.
  * The backend (`conversation-message-sync`) lists the conversation's child
  * FlowMessages in a single request and refreshes only the stale ones (LWW by
- * updated_date), so the local live query reflects the hub on resolve. Replaces
- * the old per-message backfill loop (one `openStreamInboxMessage` per pointer).
+ * updated_date), so the local live query reflects the hub on resolve.
  */
-export async function syncConversationMessages(conversationId: string, agentId?: string): Promise<void> {
+export async function syncConversationMessages(conversationId: string): Promise<void> {
   const action = new ActionInfo('conversation-message-sync', null, null, 'POST');
   // The route reads only `conversation_id`; scoping there is the hub's authorization.
   action.bodyParameters = { conversation_id: conversationId };

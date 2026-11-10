@@ -16,13 +16,10 @@ import {
   GitBranch,
   Globe,
   Loader2,
-  Maximize2,
-  Minimize2,
   Package,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
-import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { notify } from '@src/notifications';
@@ -299,7 +296,6 @@ function AttachmentReviewDialog({
   }, []);
 
   const [selectedId, setSelectedId] = useState(initialAttachmentId);
-  const [fullscreen, setFullscreen] = useState(false);
   // Reopening the dialog (or clicking a different chip) re-pins the clicked one.
   useEffect(() => {
     if (open) setSelectedId(initialAttachmentId);

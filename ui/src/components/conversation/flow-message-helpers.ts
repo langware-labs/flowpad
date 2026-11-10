@@ -2,16 +2,6 @@ import { Plan, Spec, TypeId, type FlowMessage } from '@sdk';
 import { AttachmentType } from '@sdk/entities/flow-message';
 
 /**
- * True when the FlowMessage carries a Spec TypeId either inside its
- * `sharedContextEntities` list or as a TYPE_ID attachment. Used by
- * `MessageBubble` to decide whether to render the Implement Plan / Open
- * Plan Implementation Session affordance on a given bubble.
- */
-export function flowMessageHasSpec(fm: FlowMessage | null | undefined): boolean {
-  return !!flowMessageSpecTypeId(fm);
-}
-
-/**
  * Return the first Spec TypeId carried by this FlowMessage (whether on its
  * `sharedContextEntities` list or as a TYPE_ID attachment), or null when
  * none. `MessageBubble` uses this to wire the View Plan / Implement Plan
