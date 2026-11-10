@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
 import { clickPrintedLink, printLink, printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 /** A solid red 4×4 PNG, so the lightbox has real bytes to show. */
@@ -485,13 +486,7 @@ async function newPage(
   baseURL: string | undefined,
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL, permissions: ['clipboard-read', 'clipboard-write'] });
-  await context.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* no storage */
-    }
-  });
+  await skipLlmSetup(context);
   return { context, page: await context.newPage() };
 }
 

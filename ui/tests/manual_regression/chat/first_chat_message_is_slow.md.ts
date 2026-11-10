@@ -8,15 +8,10 @@
  */
 import { expect, test } from '@playwright/test';
 import { gotoLanding } from './helpers';
+import { skipLlmSetup } from '../_shared/conversation';
 
 test('first home message immediately acknowledges submit and opens chat', async ({ page }) => {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   await gotoLanding(page);
 
   const prompt =

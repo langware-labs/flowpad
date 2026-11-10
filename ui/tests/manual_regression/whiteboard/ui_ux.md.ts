@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import * as fs from 'fs';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 
@@ -68,13 +69,7 @@ async function openWhiteboardListExpanded(page: Page, projectId: string, whitebo
 test.describe('Whiteboard — UI / UX (U1–U4)', () => {
   test('U1: tree row carries the ChartNetwork icon', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const projectId = await pickProjectId(request);
     const { id, assetRef } = await createWhiteboard(
       request,
@@ -103,13 +98,7 @@ test.describe('Whiteboard — UI / UX (U1–U4)', () => {
 
   test('U2: whiteboard list shows whiteboards only', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     // Create in the same project scope the list route reads. Entity.store()
     // updates the searchable record before this POST returns.
     const projectId = await pickProjectId(request);
@@ -189,13 +178,7 @@ test.describe('Whiteboard — UI / UX (U1–U4)', () => {
 
   test('U4: pasted image lives in board.json data.files', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `ui-u4-${Date.now() % 10000}`);
     await openEditor(page, id);
 

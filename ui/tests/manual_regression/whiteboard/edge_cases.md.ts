@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import * as fs from 'fs';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 
@@ -43,13 +44,7 @@ const TWO_BOXES_ARROW = [
 test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   test('E1: idle does not loop the debounced save (no repeated writes without onChange)', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `e1-${Date.now() % 10000}`);
     await openEditor(page, id);
 
@@ -74,13 +69,7 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
 
   test('E2: close without save (documented behavior, no pass/fail gate)', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `e2-${Date.now() % 10000}`);
     await openEditor(page, id);
 
@@ -117,13 +106,7 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
 
   test('E3: crash-mid-edit recovery preserves saved elements', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `e3-${Date.now() % 10000}`);
     await openEditor(page, id);
     await injectAndSave(page, TWO_BOXES_ARROW);
@@ -154,13 +137,7 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
 
   test('E4: large board (100 rects) persists all elements + mermaid block', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `e4-${Date.now() % 10000}`);
     await openEditor(page, id);
 

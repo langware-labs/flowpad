@@ -8,6 +8,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { gotoLanding, submitFromLanding } from './helpers';
+import { skipLlmSetup } from '../_shared/conversation';
 
 test('home prompt → close chat emits no 401', async ({ page }) => {
   const consoleErrors: string[] = [];
@@ -21,13 +22,7 @@ test('home prompt → close chat emits no 401', async ({ page }) => {
     }
   });
 
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   // Home submissions open a Vibe tab. Its chip's X in the global strip is the
   // user-facing close path for its process tab.
   await gotoLanding(page, 'advanced');

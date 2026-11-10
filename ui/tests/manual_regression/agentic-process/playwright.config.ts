@@ -1,19 +1,3 @@
-import { defineConfig, devices } from '@playwright/test';
+import base from '../general/playwright.config';
 
-export default defineConfig({
-  testDir: '.',
-  testMatch: '*.md.ts',
-  timeout: 60_000,
-  expect: { timeout: 20_000 },
-  fullyParallel: false,
-  retries: 0,
-  workers: 1,
-  reporter: 'list',
-  use: {
-    baseURL: `http://localhost:${process.env.VITE_PORT || '4097'}`,
-    headless: true,
-    trace: 'retain-on-first-failure',
-    launchOptions: { slowMo: 50 },
-  },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-});
+export default { ...base, expect: { timeout: 20_000 } };

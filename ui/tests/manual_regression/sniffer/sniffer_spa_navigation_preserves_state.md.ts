@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 
@@ -20,13 +21,7 @@ async function snifferHook(request: APIRequestContext) {
 test.describe('Sniffer — default-off survives SPA navigation', () => {
   test('1: default-off sniffer state is unchanged after SPA navigation', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const errors: string[] = [];
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());

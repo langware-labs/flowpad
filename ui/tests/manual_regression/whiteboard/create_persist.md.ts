@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import * as fs from 'fs';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 
@@ -78,13 +79,7 @@ test.describe('Whiteboard — Create + Persist (C1–C5)', () => {
 
   test('C1: create opens the whiteboard editor', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     // Whiteboards are created via the API/editor route (the asset-browser tree
     // renders a curated root set — agent/skill/markdown/spec — and does not offer
     // a whiteboard quick-create toolbar entry). Create then open the editor.
@@ -96,13 +91,7 @@ test.describe('Whiteboard — Create + Persist (C1–C5)', () => {
 
   test('C2–C3: files on disk + frontmatter id present (after first save)', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `c2-board-${Date.now() % 10000}`);
     await openEditor(page, id);
     // Folder materializes lazily on first save — trigger one. The save writes
@@ -140,13 +129,7 @@ test.describe('Whiteboard — Create + Persist (C1–C5)', () => {
 
   test('C4: draw + autosave writes board.json (>=2 elements) + thumbnail', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `c4-board-${Date.now() % 10000}`);
     await openEditor(page, id);
     await injectAndSave(page, TWO_BOXES_ARROW);
@@ -183,13 +166,7 @@ test.describe('Whiteboard — Create + Persist (C1–C5)', () => {
 
   test('C5: reload preserves content', async ({ page, request }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
     const { id, assetRef } = await createWhiteboard(request, `c5-board-${Date.now() % 10000}`);
     await openEditor(page, id);
     await injectAndSave(page, TWO_BOXES_ARROW);

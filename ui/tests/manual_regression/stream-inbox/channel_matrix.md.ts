@@ -9,6 +9,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { REPO_ROOT, apiContext, apiOrigin, configuredFileEnv } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
 
@@ -126,13 +127,7 @@ function streamInboxPath(owner: Owner): string {
 }
 
 async function open(page: Page, route: string) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(route);
 }
 

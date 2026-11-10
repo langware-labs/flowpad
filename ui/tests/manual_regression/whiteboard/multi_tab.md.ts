@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import * as fs from 'fs';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 
@@ -13,13 +14,7 @@ async function createWhiteboard(request: APIRequestContext, name: string) {
 }
 
 async function openBoard(page: Page, id: string) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(`/dock/assets/editor/chart/typeid/chart-${id}`);
   await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => typeof (window as any).__chartApi === 'object' && (window as any).__chartApi, null, {

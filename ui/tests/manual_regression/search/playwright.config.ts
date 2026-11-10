@@ -1,5 +1,5 @@
-import { defineConfig, devices } from '@playwright/test';
 import { apiOrigin } from '../_shared/api';
+import base from '../general/playwright.config';
 
 // Propagate the shared instance-aware backend origin to Playwright workers.
 process.env.API_URL ||= apiOrigin();
@@ -13,25 +13,4 @@ process.env.API_URL ||= apiOrigin();
  * Run:
  *   npx playwright test --config ui/tests/manual_regression/search/playwright.config.ts
  */
-export default defineConfig({
-  testDir: '.',
-  testMatch: '*.md.ts',
-  timeout: 60_000,
-  expect: { timeout: 15_000 },
-  fullyParallel: false,
-  retries: 0,
-  workers: 1,
-  reporter: 'list',
-  use: {
-    baseURL: `http://localhost:${process.env.VITE_PORT || '4097'}`,
-    headless: true,
-    trace: 'retain-on-first-failure',
-    launchOptions: { slowMo: 50 },
-  },
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-  ],
-});
+export default base;

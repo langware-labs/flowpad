@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 const exists = (p: string) =>
@@ -30,13 +31,7 @@ async function menu(page: Page, suffix: string, item: string) {
 }
 
 test('the Files tree is a file manager', async ({ page, request }) => {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* no storage in a sandboxed frame */
-    }
-  });
+  await skipLlmSetup(page);
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flowpad-docs-crud-')));
   for (const f of ['docs/a.md', 'docs/b.md', 'notes/n.md']) {
     await fs.mkdir(path.dirname(path.join(root, f)), { recursive: true });

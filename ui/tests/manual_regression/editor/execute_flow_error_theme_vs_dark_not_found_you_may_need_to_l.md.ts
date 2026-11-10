@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { skipLlmSetup } from '../_shared/conversation';
 
 function realConsoleErrors(errors: string[]): string[] {
   return errors.filter(
@@ -13,13 +14,7 @@ function realConsoleErrors(errors: string[]): string[] {
 test.describe('Execute flow view loads without theme errors (FLOWPAD-1668)', () => {
   test('execute-flow dock loads without vs-dark / theme console errors', async ({ page }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+    await skipLlmSetup(page);
 
     const errors: string[] = [];
     page.on('console', (msg) => {

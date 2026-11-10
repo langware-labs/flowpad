@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { parse } from 'dotenv';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const cwd = process.cwd();
 const ROOT = existsSync(path.resolve(cwd, 'ui/package.json')) ? cwd : path.resolve(cwd, '..');
@@ -222,13 +223,7 @@ async function cleanup(agentId: string, gmailCreated: string, env: NodeJS.Proces
 }
 
 async function openAgentStreamInbox(page: Page, agentId: string): Promise<void> {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(`/dock/agent/${agentId}/stream_inbox`);
   await expect(page.getByTestId('agent-stream-inbox-view')).toBeVisible();
 }

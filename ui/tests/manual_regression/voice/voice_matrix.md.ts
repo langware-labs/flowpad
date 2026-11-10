@@ -22,6 +22,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { apiContext } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const CLIP = process.env.VOICE_CLIP_WAV || '';
 /** The microphone's recording: the question after a pause long enough for the voice's greeting. */
@@ -79,13 +80,7 @@ test.afterAll(async () => {
 });
 
 async function openStreamInbox(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(`/dock/agent/${agentId}/stream_inbox`);
   await expect(page.getByTestId('attached-channels')).toBeVisible();
 }

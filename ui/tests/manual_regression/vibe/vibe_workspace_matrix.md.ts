@@ -28,6 +28,7 @@ import {
   showPort,
   showTypeId,
 } from './_helpers';
+import { skipLlmSetup } from '../_shared/conversation';
 
 
 /** Create a markdown in the fixture project and append a grep-able marker to its
@@ -55,13 +56,7 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
   test('VW-01/VW-15: legacy display links canonicalize to one shell workspace tab', async ({ page, request }) => {
     const fixture = await createVibeFixture(request, 'vibe-entry');
     try {
-      await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+      await skipLlmSetup(page);
       await page.goto(`/dock/display/agentic_process-${fixture.processId}?viewMode=vibe&matrix=legacy`);
 
       await expect(page).toHaveURL(processUrlRe(fixture.processId));
@@ -266,13 +261,7 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
     try {
       const source = await seedMarkedMarkdown(request, fixture.projectId, createdIds, 'vibe-origin-source', 'VW17_ORIGINAL');
 
-      await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+      await skipLlmSetup(page);
       // A project's document outside its project (the bare `/dock/assets/…` form)
       // is the GLOBAL assets scope. Discuss is the viewer's one Chat toggle
       // (983df222b) and needs no tab project: the chat runs in the doc's project,

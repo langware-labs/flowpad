@@ -15,6 +15,7 @@
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { apiContext } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const PER_SOURCE = 60;
 /** The stream inbox lists one page of conversations at a time (STREAM_INBOX_PAGE_SIZE); 120 fill it. */
@@ -97,13 +98,7 @@ test.afterAll(async () => {
 });
 
 async function openStreamInbox(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto('/dock/stream_inbox');
 }
 

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { apiContext } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const SCREEN = '/dock/data-sources';
 
@@ -66,13 +67,7 @@ test.afterAll(async () => {
 });
 
 async function openScreen(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(SCREEN);
   await expect(page.getByTestId('data-sources-view')).toBeVisible();
 }

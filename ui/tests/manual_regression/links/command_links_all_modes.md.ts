@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
 import { printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
+import { skipLlmSetup } from '../_shared/conversation';
 
 const API = apiBase();
 const PROFILE = { browser: 'chrome', profile: 'Profile 7' };
@@ -225,13 +226,7 @@ test.afterAll(async () => {
 
 async function newPage(browser: Browser, baseURL: string | undefined): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL, permissions: ['clipboard-read', 'clipboard-write'] });
-  await context.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* no storage */
-    }
-  });
+  await skipLlmSetup(context);
   const page = await context.newPage();
   // The tester's own browsers would make the list depend on the machine: one known profile.
   await page.route('**/api/v1/browser-profiles', (route) =>

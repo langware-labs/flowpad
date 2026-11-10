@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { apiBase } from '../_shared/api';
+import { skipLlmSetup } from '../_shared/conversation';
 
 export const API = apiBase();
 
@@ -96,13 +97,7 @@ export async function showPort(
 }
 
 export async function openVibe(page: Page, processId: string): Promise<void> {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('llm-setup-modal-seen', 'true');
-    } catch {
-      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
-    }
-  });
+  await skipLlmSetup(page);
   await page.goto(`/dock/vibe/agentic_process-${processId}`);
   // Deliberately NOT asserting the URL stayed on the process dock. The display is
   // an address now, so a cold landing on a process that already has a pin is
