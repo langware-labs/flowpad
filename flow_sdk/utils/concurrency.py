@@ -1,47 +1,10 @@
 import asyncio
 import os
-from typing import Any, Callable, Literal, Sequence, TypeVar, overload
+from typing import Literal, overload
 
 import anyio
 
 recommended_concurrency_limit = min(32, (os.cpu_count() or 1) + 4)
-
-
-class AsyncEventEmitter:
-    def __init__(self):
-        self._listeners: dict[str, list[Callable[..., Any]]] = {}
-
-    def on(self, event_name: str, callback: Callable[..., Any]) -> None:
-        """Registers an async listener for a specific event."""
-        if event_name not in self._listeners:
-            self._listeners[event_name] = []
-        self._listeners[event_name].append(callback)
-
-    def off(self, event_name: str, callback: Callable[..., Any]) -> None:
-        """Removes a specific listener for a specific event."""
-        if event_name in self._listeners:
-            try:
-                self._listeners[event_name].remove(callback)
-                # Clean up if no listeners remain for the event
-                if not self._listeners[event_name]:
-                    del self._listeners[event_name]
-            except ValueError:
-                pass  # Ignore if the callback was not found
-
-    async def emit(self, event_name: str, *args: Any, **kwargs: Any) -> None:
-        """Emits an event and calls all registered async listeners."""
-        for callback in self._listeners.get(event_name, []):
-            if asyncio.iscoroutinefunction(callback):
-                await callback(*args, **kwargs)
-            else:
-                callback(*args, **kwargs)
-
-
-T = TypeVar("T")
-
-
-def filter_none_from_list(lst: Sequence[T | None]) -> list[T]:
-    return [item for item in lst if item is not None]
 
 
 @overload

@@ -9,7 +9,6 @@ from typing import Iterable, Optional, Sequence, Tuple
 
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
-from .file_system import ROOT_FOLDER
 from .git_usable import EXIT_NOT_FOUND, NOT_USABLE_MESSAGE, git_usable
 
 logger = logging.getLogger(__name__)
@@ -34,23 +33,6 @@ def _git_token_auth(token: Optional[str]) -> Tuple[list[str], Optional[dict]]:
     if not token:
         return [], {**os.environ, **NO_PROMPT_ENV}
     return list(CREDENTIAL_HELPER_ARGS), {**os.environ, GIT_TOKEN_ENV: token, **NO_PROMPT_ENV}
-
-
-commit_hash = None  # Global variable to store the commit hash
-
-
-def git_root_folder():
-    app_root = ROOT_FOLDER
-    app_root = Path(app_root).resolve().parent
-    return str(app_root)
-
-
-def git_commit_hash():
-    global commit_hash
-    if commit_hash is not None:
-        return commit_hash
-    commit_hash = _sync(git_root_folder(), "rev-parse", "--short", "HEAD")
-    return commit_hash
 
 
 # ── Per-repo git operations ───────────────────────────────────────────────────

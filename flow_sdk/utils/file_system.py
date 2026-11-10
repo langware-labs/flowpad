@@ -1,5 +1,3 @@
-import contextlib
-import os
 import tempfile
 from pathlib import Path
 
@@ -74,53 +72,3 @@ def __root_folder():
 
 
 ROOT_FOLDER = __root_folder()
-
-
-@contextlib.contextmanager
-def cwd_as_folder(folder):
-    """
-    A context manager that temporarily changes the current working directory to the provided folder.
-    """
-    cwd = os.getcwd()
-    os.chdir(folder)
-    try:
-        yield
-    finally:
-        os.chdir(cwd)
-
-
-def cwd_as_root_folder():
-    return cwd_as_folder(ROOT_FOLDER)
-
-
-def _get_plugins_folder():
-    flowpad_folder = _get_flowpad_folder()
-    plugins_folder = os.path.join(flowpad_folder, "plugins")
-    return plugins_folder
-
-
-def _get_hub_folder():
-    flowpad_folder = _get_flowpad_folder()
-    hub_folder = os.path.join(flowpad_folder, "hub")
-    return hub_folder
-
-
-def get_manifest_folder(name: str):
-    plugin_folder = _get_plugins_folder()
-    return os.path.join(plugin_folder, name)
-
-
-def _get_builtin_folder():
-    hub_folder = _get_hub_folder()
-    builtin_entities_path = os.path.join(hub_folder, "builtin")
-    return builtin_entities_path
-
-
-def _get_flowpad_folder():
-    return ROOT_FOLDER
-
-
-def get_instances_folder():
-    builtin_folder = _get_builtin_folder()
-    builtin_entities_path = os.path.join(builtin_folder, "instances")
-    return builtin_entities_path

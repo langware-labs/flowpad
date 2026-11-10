@@ -328,7 +328,7 @@ if __name__ == "__main__":
 # `CliResult.of_process` keeps only the last OUTPUT_CAP characters of a stream
 # by default — right for a record a person reads, wrong here. These executors
 # feed `git show` (a whole file's content), diffs, `status --porcelain` and JSON
-# that `module_rpc` parses. Cut to its last 8 KB, a file reads as its own tail
+# that callers parse. Cut to its last 8 KB, a file reads as its own tail
 # and a JSON document stops parsing.
 
 _BIG = "A" * 20_000 + "END"

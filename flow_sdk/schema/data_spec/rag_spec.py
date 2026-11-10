@@ -1,9 +1,8 @@
 """The two values a RAG index passes around: a chunk going in, a hit coming out.
 
 Both are ``DataSpec`` — frozen and ``extra="forbid"`` from the base — because they cross a
-process boundary. A RAG implementation is a script in an asset folder, called over the module
-protocol (``flow_sdk/utils/module_rpc.py``), so these shapes are literally what gets serialized
-to JSON and back. A misspelled key must fail on arrival rather than yield a hit with no text.
+process boundary. A RAG implementation is a script in an asset folder, so these shapes are
+literally what gets serialized to JSON and back. A misspelled key must fail on arrival rather than yield a hit with no text.
 
 Stdlib + pydantic only, like the rest of ``data_spec`` — ``spec.py`` must stay importable from
 ``flow_sdk/builtin/*`` with no cycle. That is why the digests below are computed here rather
