@@ -318,10 +318,3 @@ class OpenCodeParser:
             )
         return out
 
-
-class OpenCodeStreamParser(OpenCodeParser):
-    """Headless stdout tee (``TranscriptFormat.OPENCODE_STREAM``)."""
-
-
-class OpenCodeSessionParser(OpenCodeParser):
-    """Projection of the vendor store (``TranscriptFormat.OPENCODE_SESSION``)."""

@@ -375,14 +375,6 @@ class CopilotParser:
         return f"{self.session_id or 'copilot'}:{line_index}"
 
 
-class CopilotStreamParser(CopilotParser):
-    """Parser for process-local Copilot stdout JSONL."""
-
-
-class CopilotEventsParser(CopilotParser):
-    """Parser for ``~/.copilot/session-state/<id>/events.jsonl``."""
-
-
 def _data(raw: dict) -> dict[str, Any]:
     data = raw.get("data")
     return data if isinstance(data, dict) else {}

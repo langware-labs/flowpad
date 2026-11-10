@@ -666,18 +666,6 @@ class AgentTranscriptFile:
                     continue
             yield e
 
-    def latest_tool_use(self, tool_name: str) -> ToolUseEntry | None:
-        """Return the most recent ``ToolUseEntry`` whose ``tool_name`` matches.
-
-        Reverse-iterates ``entries`` so the first match wins. Returns the
-        actual subclass instance (e.g. ``ExitPlanModeEntry`` for
-        ``tool_name="ExitPlanMode"``) when applicable.
-        """
-        for e in reversed(self.entries):
-            if isinstance(e, ToolUseEntry) and e.tool_name == tool_name:
-                return e
-        return None
-
     @property
     def prompts(self) -> list[UserMessageEntry]:
         """User-typed prompts in chronological order.

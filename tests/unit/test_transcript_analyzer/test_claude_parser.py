@@ -74,19 +74,14 @@ def test_entry_kind_breakdown(claude_jsonl):
     }
 
 
-def test_latest_tool_use_resolves_exit_plan_mode(claude_jsonl):
+def test_latest_plan_resolves_exit_plan_mode(claude_jsonl):
     t = AgentTranscriptFile("claude", claude_jsonl)
-    plan = t.latest_tool_use("ExitPlanMode")
+    plan = t.latest_plan
     assert plan is not None
     assert isinstance(plan, ExitPlanModeEntry)
     assert plan.plan_file_path == "/Users/sample/.claude/plans/sample-plan-name.md"
     assert plan.plan_text.startswith("# Sample plan")
     assert plan.tool_use_id == "toolu_sample_plan_001"
-
-
-def test_latest_tool_use_for_unknown_tool_returns_none(claude_jsonl):
-    t = AgentTranscriptFile("claude", claude_jsonl)
-    assert t.latest_tool_use("DoesNotExist") is None
 
 
 def test_unknown_entry_carries_raw_data(claude_jsonl):

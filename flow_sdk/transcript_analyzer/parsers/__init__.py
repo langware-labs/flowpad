@@ -6,9 +6,9 @@ from ..formats import TranscriptFormat
 from .base import Parser
 from .claude import ClaudeParser
 from .codex import CodexParser, CodexRolloutParser, CodexStreamParser
-from .copilot import CopilotEventsParser, CopilotParser, CopilotStreamParser
-from .deepagents import DeepAgentsParser, DeepAgentsStreamParser
-from .opencode import OpenCodeParser, OpenCodeSessionParser, OpenCodeStreamParser
+from .copilot import CopilotParser
+from .deepagents import DeepAgentsParser
+from .opencode import OpenCodeParser
 from .workflow import WorkflowParser
 
 _REGISTRY: dict[str, type[Parser]] = {
@@ -33,11 +33,11 @@ _BY_FORMAT: dict[TranscriptFormat, type[Parser]] = {
     TranscriptFormat.CLAUDE_JSONL: ClaudeParser,
     TranscriptFormat.CODEX_ROLLOUT: CodexRolloutParser,
     TranscriptFormat.CODEX_STREAM: CodexStreamParser,
-    TranscriptFormat.COPILOT_EVENTS: CopilotEventsParser,
-    TranscriptFormat.COPILOT_STREAM: CopilotStreamParser,
-    TranscriptFormat.DEEPAGENTS_STREAM: DeepAgentsStreamParser,
-    TranscriptFormat.OPENCODE_SESSION: OpenCodeSessionParser,
-    TranscriptFormat.OPENCODE_STREAM: OpenCodeStreamParser,
+    TranscriptFormat.COPILOT_EVENTS: CopilotParser,
+    TranscriptFormat.COPILOT_STREAM: CopilotParser,
+    TranscriptFormat.DEEPAGENTS_STREAM: DeepAgentsParser,
+    TranscriptFormat.OPENCODE_SESSION: OpenCodeParser,
+    TranscriptFormat.OPENCODE_STREAM: OpenCodeParser,
 }
 
 
@@ -65,14 +65,9 @@ __all__ = [
     "CodexParser",
     "CodexRolloutParser",
     "CodexStreamParser",
-    "CopilotEventsParser",
     "CopilotParser",
-    "CopilotStreamParser",
     "DeepAgentsParser",
-    "DeepAgentsStreamParser",
     "OpenCodeParser",
-    "OpenCodeSessionParser",
-    "OpenCodeStreamParser",
     "WorkflowParser",
     "get_parser_class",
 ]

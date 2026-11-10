@@ -235,8 +235,7 @@ def test_stream_proposed_plan_becomes_exit_plan_mode_entry(tmp_path):
     # The original AssistantMessageEntry is still present (synthesis is additive).
     assert any(isinstance(x, AssistantMessageEntry) for x in t.entries)
 
-    # `latest_tool_use("ExitPlanMode")` and `latest_plan` both return it.
-    assert t.latest_tool_use("ExitPlanMode") is e
+    # `latest_plan` returns it.
     assert t.latest_plan is e
 
 

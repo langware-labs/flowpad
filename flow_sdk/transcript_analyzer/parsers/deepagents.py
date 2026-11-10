@@ -169,6 +169,3 @@ class DeepAgentsParser:
             )
         return out or [MetaEntry(meta_kind="usage", payload=raw, **base)]
 
-
-class DeepAgentsStreamParser(DeepAgentsParser):
-    """The runner's stdout tee (``TranscriptFormat.DEEPAGENTS_STREAM``)."""

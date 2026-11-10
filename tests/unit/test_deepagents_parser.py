@@ -24,7 +24,7 @@ from flow_sdk.transcript_analyzer.entries import (
     UserMessageEntry,
 )
 from flow_sdk.transcript_analyzer.parsers import get_parser_class
-from flow_sdk.transcript_analyzer.parsers.deepagents import DeepAgentsParser, DeepAgentsStreamParser
+from flow_sdk.transcript_analyzer.parsers.deepagents import DeepAgentsParser
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
 SESSION = "0b8f6d2e-6c1f-4d0a-9d55-3f2f6c1a7e10"
@@ -41,7 +41,7 @@ def _feed(*events: dict) -> list:
 
 def test_the_parser_is_registered_by_worker_and_by_format():
     assert get_parser_class("deepagents") is DeepAgentsParser
-    assert get_parser_class("anything", TranscriptFormat.DEEPAGENTS_STREAM) is DeepAgentsStreamParser
+    assert get_parser_class("anything", TranscriptFormat.DEEPAGENTS_STREAM) is DeepAgentsParser
 
 
 def test_session_model_and_messages():
