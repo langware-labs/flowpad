@@ -71,7 +71,7 @@ refreshed client reconstructs.
    (`[E2 80][94]` → em-dash lost; `[E2][80 94]` is fine; also bites 4-byte
    chars like `𐀀` split `[3][1]`). Root cause: `Utf8ToUtf32.decode()` counts
    stashed interim bytes by value-truthiness, and `0x80 & 0x3F === 0`.
-   Reported upstream with repro (`xterm-utf8-split-repro.mjs`):
+   Reported upstream:
    **https://github.com/xtermjs/xterm.js/issues/6003**. Found via real Claude
    session streams (em-dash, `›`, and ZWJ are all `E2 80 xx`).
    **Design rule:** a replayer must decode

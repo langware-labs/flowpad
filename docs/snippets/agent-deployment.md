@@ -288,7 +288,7 @@ again in the same terminal. The app adopts a running loop after its own restart 
 runs), starts it again if it dies (a Ctrl-C counts), and stops it when the deployment stops serving or
 the agent is switched off. `run_locally(snippet=path)` runs that file instead. Proven by
 `tests/long_tests/test_local_deployment_process.py` (two agents' deployments, two terminals, each
-answering its own chat) and live in a browser by `tests/e2e/deployment_process_validate.cjs`.
+answering its own chat).
 
 ## From TypeScript and HTTP
 
