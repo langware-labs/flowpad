@@ -456,11 +456,6 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Record<string, unknown>;
   }
 
-  /** Change (or clear, with null) the agent that answers on this box. */
-  async setMainAgent(mainAgentId: string | null): Promise<Deployment> {
-    return new Deployment((await this.post('set_main_agent', { main_agent_id: mainAgentId })) as IDeployment);
-  }
-
   /** Set one launch override of the main agent here; `null` resets it to the agent's definition. */
   async setMainAgentOverride(field: MainAgentOverrideField, value: string | string[] | null): Promise<void> {
     await this.post('set_main_agent_override', { field, value });

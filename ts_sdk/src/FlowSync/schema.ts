@@ -173,16 +173,4 @@ export class JSONSchemaParser {
     return this.schema.properties ? this.schema.properties[propertyName] : null;
   }
 
-  getPropertyType(propertyName: string): JSONSchemaType | null {
-    const property = this.getProperty(propertyName);
-    return property && property.type ? property.type : null;
-  }
-
-  isPropertyRequired(propertyName: string): boolean {
-    return this.schema.required ? this.schema.required.includes(propertyName) : false;
-  }
-
-  parseAllProperties(): Record<string, JSONSchemaProperty> {
-    return this.schema.properties || {};
-  }
 }

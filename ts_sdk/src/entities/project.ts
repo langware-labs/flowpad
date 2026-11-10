@@ -1372,20 +1372,6 @@ export class Project extends APIEntity<Project> {
     return (await dataManager.callAction<void, ProjectSetupRun>(actionInfo)) ?? null;
   }
 
-  /** Send this project's files to its cloud repository (`POST project/<id>/share {via: hub_repo}`),
-   *  so another machine or a sandbox can check it out with nothing but a cloud sign-in. Linked
-   *  first when it is not yet; sent again on every call. Throws with the backend's reason. */
-  async publishFiles(): Promise<void> {
-    const actionInfo = new ActionInfo('share', Project.type, this.id, 'POST');
-    actionInfo.bodyParameters = { via: 'hub_repo' };
-    try {
-      await dataManager.callAction<{ via: string }, unknown>(actionInfo);
-    } catch (err: unknown) {
-      const ax = err as { response?: { data?: { message?: string } }; message?: string };
-      throw new Error(ax.response?.data?.message ?? ax.message ?? "The project's files could not be sent.");
-    }
-  }
-
   /** A launched project, present and checked out on THIS machine (`POST project/<id>/launch-ensure`):
    *  mirrored from the hub when there is no row, materialized from its origin when there is no
    *  checkout, returned as is otherwise. Throws with the backend's reason. */
@@ -1426,14 +1412,6 @@ export class Project extends APIEntity<Project> {
     const result = (await dataManager.callAction<void, ProjectLoadResult>(actionInfo)) ?? null;
     notifyProjectLoad(result);
     return result;
-  }
-
-  /** Phase one of an open: the app's last READY verdict, only while it still answers where it runs —
-   *  else null (load it). Never starts anything. */
-  static async validateLoad(projectId: string, asset: string, display = ''): Promise<ProjectLoadResult | null> {
-    const actionInfo = new ActionInfo('load-state', Project.type, projectId, 'GET');
-    actionInfo.queryParameters = { asset, validate: 'true', ...(display ? { display } : {}) };
-    return (await dataManager.callAction<void, ProjectLoadResult>(actionInfo)) ?? null;
   }
 
   /** The declared home page resolved to its asset (`GET project/<id>/home-page`),
@@ -1514,20 +1492,6 @@ export class Project extends APIEntity<Project> {
   }
 
   /**
-   * Get all artifacts for this project
-   * @returns Array of Artifact instances
-   */
-  async getArtifacts(): Promise<Artifact[]> {
-    const query = new QueryRequest({
-      type: Artifact.type,
-      scope: [this.typeId],
-    });
-
-    const results = await dataManager.query<Artifact>(query);
-    return results;
-  }
-
-  /**
    * Setup desktop environment connections for this project.
    * Links the project to @local workspace, @local agent, and @local compute node.
    * Should be called after creating/opening a project in desktop mode.
@@ -1580,21 +1544,6 @@ export class Project extends APIEntity<Project> {
     return !!this.host_member_id && local === this.host_member_id;
   }
 
-  /** True when the member's last_seen_at is within `windowMs` of now. */
-  isMemberOnline(memberId: string, windowMs: number = 30_000): boolean {
-    const m = this.presence.find((x) => x.member_id === memberId);
-    if (!m || !m.last_seen_at) return false;
-    const t = Date.parse(m.last_seen_at);
-    if (Number.isNaN(t)) return false;
-    return Date.now() - t < windowMs;
-  }
-
-  /** Shareable URL — `<origin>/join/<CODE>`. Empty if no code yet. */
-  get joinUrl(): string {
-    if (typeof window === 'undefined' || !this.session_code) return '';
-    return `${window.location.origin}/join/${this.session_code}`;
-  }
-
   /**
    * Ensure this project has a collaboration code + host. Idempotent.
    * If there's no code yet, generates one, marks the caller as host, seeds
@@ -1622,20 +1571,6 @@ export class Project extends APIEntity<Project> {
       this.presence = result.presence as ProjectMember[];
     }
     return this.presence.find((m) => m.member_id === memberId) ?? null;
-  }
-
-  /** Presence ping — bumps last_seen_at on the backend. */
-  async heartbeatCollaboration(memberId: string): Promise<ProjectMember[] | null> {
-    const info = new ActionInfo('heartbeat-collaboration', Project.type, this.typeId.id, 'POST');
-    info.bodyParameters = { member_id: memberId };
-    const result = await dataManager.callAction<{ member_id: string }, { ok: boolean; presence: ProjectMember[] }>(
-      info,
-    );
-    if (result && Array.isArray(result.presence)) {
-      this.presence = result.presence;
-      return result.presence;
-    }
-    return null;
   }
 
   /**

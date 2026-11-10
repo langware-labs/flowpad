@@ -54,20 +54,6 @@ export class Page extends APIEntity<Page> implements IPage {
     await this.post<AnyEntity>('analyze', { context });
   }
 
-  addFunc(funcTitle: string, funcContent?: any): void {
-    const content = this.raw_content
-      ? JSON.parse(this.raw_content)
-      : { root: { children: [], type: 'root', version: 1 } };
-    content.root.children.push({
-      children: [{ info: funcTitle, content: funcContent, type: 'fence', version: 1 }],
-      format: '',
-      type: 'paragraph',
-      version: 1,
-      textStyle: '',
-    });
-    this.raw_content = JSON.stringify(content);
-  }
-
   public async get_related_workspace(): Promise<Workspace | undefined> {
     if (this.tags?.includes('profile')) return undefined;
     return super.get_related_workspace();

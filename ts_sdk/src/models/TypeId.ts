@@ -255,30 +255,6 @@ export class TypeId {
     return null;
   }
 
-  /**
-   * Extract property name from a property ID (property.value format)
-   * Matches backend: hub type_id.py::TypeId.prop_id_name (property)
-   */
-  get propIdName(): string | null {
-    if (isValidPropId(this.identifier)) {
-      const match = this.identifier.match(propIdPattern);
-      return match ? match[1] : null;
-    }
-    return null;
-  }
-
-  /**
-   * Extract property value from a property ID (property.value format)
-   * Matches backend: hub type_id.py::TypeId.prop_id_value (property)
-   */
-  get propIdValue(): string | null {
-    if (isValidPropId(this.identifier)) {
-      const match = this.identifier.match(propIdPattern);
-      return match ? match[2] : null;
-    }
-    return null;
-  }
-
   equals(other: TypeId | null | undefined) {
     if (!other) {
       return false;

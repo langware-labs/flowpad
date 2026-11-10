@@ -138,12 +138,6 @@ export class StubXtermAdapter implements IXtermAdapter {
 
   private lines = new Map<number, string>();
 
-  injectLine(bufferIndex: number, text: string): void {
-    this.lines.set(bufferIndex, text);
-    this.bufferLength = Math.max(this.bufferLength, bufferIndex + 1);
-    this.scrollState.bufferLength = this.bufferLength;
-  }
-
   getBufferLength()                         { return this.bufferLength; }
   getScrollState()                          { return { ...this.scrollState }; }
   getDimensions()                           { return { ...this.dimensions }; }

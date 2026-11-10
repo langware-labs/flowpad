@@ -7,7 +7,6 @@ import { dataContext } from '../FlowSync/context';
 import { ContextEntitiesEnum } from '../FlowSync/context';
 import { Project } from '../entities/project';
 import { FlowpadDiagnosis } from '../entities/flowpad-diagnosis';
-import { QueryRequest } from '../FlowSync/query';
 import { TypeId } from '../models/TypeId';
 import { connectionManager } from '../websocket';
 import { projectScope, scopeIncludesDependencies, scopeIncludesUser, scopeProjectIds, type ScopeFilter } from '../utils/scope-filter';
@@ -725,14 +724,6 @@ export class SystemToolsService extends EventEmitter {
   }
 
   // ---- System diagnoses (flowpad_diagnosis) --------------------------------
-
-  /** List all recorded diagnoses, newest first when a created timestamp exists. */
-  async getDiagnoses(): Promise<FlowpadDiagnosis[]> {
-    const rows = await FlowpadDiagnosis.query<FlowpadDiagnosis>(
-      new QueryRequest({ type: FlowpadDiagnosis.type, scope: [] }),
-    );
-    return rows.sort((a, b) => new Date(b.created_date ?? 0).getTime() - new Date(a.created_date ?? 0).getTime());
-  }
 
   /** Delete a diagnosis by id. */
   async deleteDiagnosis(id: string): Promise<void> {

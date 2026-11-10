@@ -1013,7 +1013,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
             // Initialize pty-sync session (adapter + VirtualTerminal)
             ptySyncRef.current.initialize(term);
             const adapter = ptySyncRef.current.getSnapshot().adapter;
-            if (adapter) harnessRef.current = new XTermHarness(term, adapter);
+            if (adapter) harnessRef.current = new XTermHarness(term);
 
             // Init Phase-1 segment for trace event row bucketing.
             // startTime is set to now; recalibrated below once shell entity loads.

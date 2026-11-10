@@ -97,47 +97,8 @@ export class FlowDataStream extends EventEmitter {
     return this._parent;
   }
 
-  get lastSubstream(): FlowDataStream | null {
-    return this._substreams.length > 0 ? this._substreams[this._substreams.length - 1].stream : null;
-  }
-
   get substreams(): readonly FlowDataStream[] {
     return this._substreams.map((s) => s.stream);
-  }
-
-  get isPendingWrite(): boolean {
-    if (this.items.length < 2) return false;
-    const currentItem = this.items[this.items.length - 1];
-    const previousItem = this.items[this.items.length - 2];
-    if (!previousItem.ready) return false;
-    if (currentItem.elementType === FlowElementTypes.WRITE && previousItem.elementType === FlowElementTypes.WRITE) {
-      if (currentItem.attributes.path != previousItem.attributes.path) return true;
-      else return false;
-    }
-    if (previousItem.elementType === FlowElementTypes.WRITE && currentItem.elementType !== FlowElementTypes.WRITE) {
-      return true;
-    }
-    return false;
-  }
-
-  getPendingWriteContent(): { path?: string; rawDataContent?: string } {
-    if (!this.isPendingWrite) {
-      return { path: undefined, rawDataContent: undefined };
-    }
-    const previousItem = this.items[this.items.length - 2];
-    const path = previousItem.attributes.path;
-    const itemsWrite = [];
-    for (let i = this.items.length - 2; i >= 0; i--) {
-      const item = this.items[i];
-      if (item.elementType === FlowElementTypes.WRITE && item.attributes.path === path) {
-        itemsWrite.push(item);
-      } else {
-        break;
-      }
-    }
-
-    const contentRawData = itemsWrite.reverse().reduce((acc, item) => acc + ((item.rawData as string) ?? ''), '');
-    return { path: path, rawDataContent: contentRawData };
   }
 
   addSubstream(stream: FlowDataStream, filter?: SubstreamFilter): void {
@@ -154,22 +115,6 @@ export class FlowDataStream extends EventEmitter {
       this.emit('complete', source);
     });
     this.emit('substream-added', stream);
-  }
-
-  removeSubstream(id: string): void {
-    this._invalidateItems();
-    const index = this._substreams.findIndex((s) => s.id === id);
-    if (index !== -1) {
-      const substream = this._substreams[index];
-      substream.stream._parent = null;
-      substream.stream.removeAllListeners('data');
-      substream.stream.removeAllListeners('complete');
-      this._substreams.splice(index, 1);
-    }
-  }
-
-  getSubstream(id: string): FlowDataStream | undefined {
-    return this._substreams.find((s) => s.id === id)?.stream;
   }
 
   append(items: FlowData | FlowData[]): void {
@@ -688,10 +633,6 @@ export class FlowDataStream extends EventEmitter {
     }
   }
 
-  get renderCounter(): number {
-    return this._renderCounter;
-  }
-
   forceRender(): void {
     console.log(`[FlowDataStream] forceRender called on stream '${this.name}' (id: ${this.id})`, {
       oldCounter: this._renderCounter,
@@ -722,21 +663,8 @@ export class FlowDataStream extends EventEmitter {
     return this.items.filter(predicate);
   }
 
-  filterByTag(tag: FlowElementType): FlowData[] {
-    return this.items.filter((fd) => fd.elementType === tag);
-  }
-
-  filterByTags(tags: FlowElementType[]): FlowData[] {
-    const tagSet = new Set(tags);
-    return this.items.filter((fd) => tagSet.has(fd.elementType));
-  }
-
   find(predicate: (fd: FlowData) => boolean): FlowData | undefined {
     return this.items.find(predicate);
-  }
-
-  findByTag(tag: FlowElementType): FlowData | undefined {
-    return this.items.find((fd) => fd.elementType === tag);
   }
 
   findLast(predicate: (fd: FlowData) => boolean): FlowData | undefined {
@@ -747,10 +675,6 @@ export class FlowDataStream extends EventEmitter {
       }
     }
     return undefined;
-  }
-
-  findLastByTag(tag: FlowElementType): FlowData | undefined {
-    return this.findLast((fd) => fd.elementType === tag);
   }
 
   forEach(callback: (fd: FlowData, index: number) => void): void {

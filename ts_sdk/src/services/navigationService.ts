@@ -93,25 +93,6 @@ class Navigator {
     }
   }
 
-  navigateToLogout(_returnToUrl: string = window.location.origin) {
-    void dataContext.setActiveEntityTypeId(null);
-    void cloudManager.logout();
-  }
-
-  navigateToLanding(shouldReload: boolean = false) {
-    const url = `${config.SUBPATH}/`;
-    void dataContext.setActiveEntityTypeId(null);
-    // Note: Components should use React Router's useNavigate() to update the URL
-    // This method only updates dataContext. For URL updates, use navigate('/') in components.
-    if (shouldReload) {
-      document.location.replace(url);
-    }
-  }
-
-  navigateBack() {
-    history.back();
-  }
-
   /**
    * Set a bootstrap error to be displayed by the UI
    * @param message - Error message to display
@@ -155,21 +136,6 @@ class Navigator {
       history.replaceState({ url: urlPath }, '', urlPath);
     }
     window.dispatchEvent(new PopStateEvent('popstate'));
-  }
-
-  async popState(url: string) {
-    await this.setActiveEntityByPath(url);
-  }
-
-  private async setActiveEntityByPath(urlPath: string): Promise<boolean> {
-    const potentialTypeId = this.potentialTypeId(urlPath);
-    if (potentialTypeId) {
-      await dataContext.setActiveEntityTypeId(potentialTypeId);
-      return true;
-    } else {
-      await dataContext.setActiveEntityTypeId(null);
-      return false;
-    }
   }
 
   checkAndRemoveQueryParam(queryParam: string) {

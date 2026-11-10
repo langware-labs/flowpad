@@ -676,12 +676,6 @@ class CloudManager extends EventEmitter {
     return lazyAssets.refresh(LazyAsset.CloudStatus);
   }
 
-  /** @deprecated Listen to login_status_changed / connection_status_changed instead. */
-  async handleAuthExpired(reason = 'rejected'): Promise<void> {
-    await this._setLoggedOut();
-    this.emit('auth_expired', { reason, message: this._connection.error ?? '' });
-  }
-
   // --- public read API ---
 
   get isLoggedIn() {
@@ -725,12 +719,6 @@ class CloudManager extends EventEmitter {
   }
   get hubWsVerified() {
     return this._connection.status === 'verified';
-  }
-  get hubWsStatus(): HubConnectionStatus {
-    return this._connection.status;
-  }
-  get hubWsError(): string | null {
-    return this._connection.error;
   }
   get cloudStatus(): CloudStatusData {
     return {

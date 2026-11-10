@@ -226,12 +226,6 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     return (await dataManager.callAction<unknown, WebAppSetupState>(info)) ?? null;
   }
 
-  /** The app's record, read now (`GET micro_app/<id>/lifecycle`). */
-  async readLifecycle(): Promise<WebAppLifecycle | null> {
-    const info = new ActionInfo('lifecycle', WebApp.type, this.typeId.id, 'GET');
-    return (await dataManager.callAction<void, WebAppLifecycle>(info)) ?? null;
-  }
-
   /** Bring the app up (opening it means: make it work); answers its record. Idempotent on the backend. */
   async up(display = '', wait = false): Promise<WebAppLifecycle | null> {
     const info = new ActionInfo('up', WebApp.type, this.typeId.id, 'POST');

@@ -1,7 +1,6 @@
-import { dataManager } from '../APIEntity';
-import { ActionInfo, TypeId } from '../models';
+import { TypeId } from '../models';
 import { DownloadOptions } from '../models/FSOptions';
-import { fsManager, BrowseResult, SymlinkResolveResult } from '../services/fsService';
+import { fsManager, SymlinkResolveResult } from '../services/fsService';
 import { VFSPath } from '../utils/vfs-path';
 
 /**
@@ -97,26 +96,6 @@ export class FSEntry {
   }
 
   /**
-   * Legacy method for backward compatibility
-   * @deprecated Use download() instead
-   */
-  async fetchContent(): Promise<string | undefined> {
-    try {
-      const actionInfo = new ActionInfo(
-        `fs/download/${this.vfs_file_name}`,
-        this.vfsPath.type || undefined,
-        this.vfsPath.id || undefined,
-        'GET',
-        true,
-      );
-      const response: string = await dataManager.callAction<undefined, string>(actionInfo);
-      return response;
-    } catch (e) {
-      console.error('Failed to fetch fs entry content: ', e);
-    }
-  }
-
-  /**
    * Download file content using FSManager
    * @param options - Download options (encoding, asBlob, etc.)
    * @returns File content as string or Blob
@@ -145,27 +124,10 @@ export class FSEntry {
   }
 
   /**
-   * Get parent directory listing using FSManager
-   * @returns BrowseResult with directory contents
-   * @throws Error if listing fails
-   */
-  async getParentDirectory(): Promise<BrowseResult> {
-    const parentPath = this.vfsPath.parent.entitySubPath || '/';
-    return await fsManager.listDirectory(this.parentTypeId, parentPath);
-  }
-
-  /**
    * Check if this item is a symbolic link
    */
   get isSymlink(): boolean {
     return this.symlink_target != null;
-  }
-
-  /**
-   * Get the symlink target path (if this is a symlink)
-   */
-  get symlinkTarget(): string | undefined {
-    return this.symlink_target;
   }
 
   /**

@@ -576,13 +576,6 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return this.visible === false;
   }
 
-  /** Instance soft-close (also updates the local flag). */
-  async closeTab(): Promise<Tab[]> {
-    const rows = await Tab.closeById(this.id);
-    this.visible = false;
-    return rows;
-  }
-
   /** Instance rename (also updates the local name). */
   async rename(name: string): Promise<Tab[]> {
     const rows = await Tab.renameById(this.id, name);

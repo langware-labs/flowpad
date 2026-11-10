@@ -274,22 +274,6 @@ export class EntityEnv {
   // =========================================================================
 
   /**
-   * Check if a variable name is valid (uppercase letters, numbers, underscores)
-   */
-  static isValidName(name: string): boolean {
-    return /^[A-Z0-9_]+$/.test(name);
-  }
-
-  /**
-   * Validate variable name or throw error
-   */
-  static validateName(name: string): void {
-    if (!this.isValidName(name)) {
-      throw new Error('Environment variable name must contain only uppercase letters, numbers, and underscores');
-    }
-  }
-
-  /**
    * Check if a variable type requires confidential storage (SOD)
    */
   static isConfidential(varType: EnvVarType): boolean {

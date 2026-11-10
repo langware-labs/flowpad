@@ -68,16 +68,8 @@ export class SDKConfig implements ISDKConfig {
     return `${wsProtocol}://${this.api_host}${portSuffix}${API_PREFIX}/connect/ws`;
   }
 
-  get isDevelopment(): boolean {
-    return this.deploy_env.toLowerCase() === 'development';
-  }
-
   get isLocal(): boolean {
     return this.deploy_env.toLowerCase() === 'local';
-  }
-
-  get isProduction(): boolean {
-    return this.deploy_env.toLowerCase() === 'production';
   }
 
   // Legacy compatibility properties

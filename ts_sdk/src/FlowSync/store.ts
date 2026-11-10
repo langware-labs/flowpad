@@ -518,10 +518,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     return info;
   }
 
-  get schemaLoaded() {
-    return Object.keys(this.schemas).length > 0;
-  }
-
   private onConnectionOpen() {
     // The backend lost its watch registrations with the socket: register every watched key
     // again under the new connection_id, once per key. The counts stay — they are the
@@ -1591,13 +1587,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     return query;
   }
 
-  public async registerType(entity_type: string): Promise<boolean> {
-    const endpoint = `${GRAPH_API_PREFIX}/register_type`;
-    return (await apiClient.post<any>(endpoint, {
-      entity_type: entity_type,
-    })) as any;
-  }
-
   public async save<U extends T>(selfTypeId: TypeId, scope: TypeId[] = [], entityJson?: IEntity): Promise<U> {
     const ref = this.entities.get(selfTypeId);
     if (!ref) {
@@ -2542,14 +2531,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       is_private: exp1?.is_private ?? exp2?.is_private,
       expansions: this.mergeArrays(exp1?.expansions, exp2?.expansions),
     };
-  }
-
-  /**
-   * Check if this instance matches the global store
-   */
-  public isSingleton(): boolean {
-    //@ts-ignore
-    return this === window['store'];
   }
 
   /**

@@ -28,18 +28,4 @@ export class JsonFileService {
   async writeJson(path: string, data: unknown): Promise<void> {
     await this.computeNode.saveJsonFile(path, data);
   }
-
-  /**
-   * Read a JSON file, modify it with a callback, and write it back.
-   * @param path - Absolute path to the JSON file
-   * @param modifier - Callback function that modifies the data
-   * @returns The modified data
-   */
-  async modifyJson<T = unknown>(path: string, modifier: (data: T) => T | void): Promise<T> {
-    const data = await this.readJson<T>(path);
-    const modified = modifier(data);
-    const result = modified !== undefined ? modified : data;
-    await this.writeJson(path, result);
-    return result;
-  }
 }

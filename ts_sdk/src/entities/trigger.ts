@@ -4,10 +4,8 @@ import { QueryRequest } from '../FlowSync/query';
 import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { HttpMethod } from '../models/ApiUrl';
-import { TypeId } from '../models/TypeId';
 import { parseTarget, targetOf } from '../tags/EventBus';
-import { HookEventData, TriggerAction, RelationshipSubAction } from './agent-hook-enums';
-import { AgentHook } from './agent-hook';
+import { HookEventData, TriggerAction } from './agent-hook-enums';
 import type {
   BusMap,
   AutomationCheck,
@@ -634,62 +632,4 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return true;
   }
 
-  /**
-   * Get all agent hooks connected to this trigger
-   */
-  async getAgentHooks(): Promise<AgentHook[]> {
-    if (!this.id) {
-      throw new Error('Cannot get agent hooks for unsaved Trigger');
-    }
-
-    const action = new ActionInfo('agent_hook', Trigger.type, this.id, 'GET' as HttpMethod);
-    const response = await dataManager.callAction<undefined, AgentHook[]>(action);
-
-    if (response && Array.isArray(response)) {
-      return response.map((data: any) => new AgentHook(data));
-    }
-    return [];
-  }
-
-  /**
-   * Connect this trigger to an agent hook
-   */
-  async connectToAgentHook(agentHook: AgentHook | TypeId): Promise<void> {
-    if (!this.id) {
-      throw new Error('Cannot connect unsaved Trigger');
-    }
-
-    const hookId = agentHook instanceof AgentHook ? agentHook.id : agentHook.id;
-    if (!hookId) {
-      throw new Error('Cannot connect to AgentHook without ID');
-    }
-
-    const action = new ActionInfo('agent_hook', Trigger.type, this.id, 'POST' as HttpMethod);
-    action.subpath = RelationshipSubAction.ADD;
-    action.bodyParameters = {
-      agent_hook_id: { type: AgentHook.type, id: hookId },
-    };
-    await dataManager.callAction(action);
-  }
-
-  /**
-   * Disconnect this trigger from an agent hook
-   */
-  async disconnectFromAgentHook(agentHook: AgentHook | TypeId): Promise<void> {
-    if (!this.id) {
-      throw new Error('Cannot disconnect unsaved Trigger');
-    }
-
-    const hookId = agentHook instanceof AgentHook ? agentHook.id : agentHook.id;
-    if (!hookId) {
-      throw new Error('Cannot disconnect from AgentHook without ID');
-    }
-
-    const action = new ActionInfo('agent_hook', Trigger.type, this.id, 'POST' as HttpMethod);
-    action.subpath = RelationshipSubAction.REMOVE;
-    action.bodyParameters = {
-      agent_hook_id: { type: AgentHook.type, id: hookId },
-    };
-    await dataManager.callAction(action);
-  }
 }

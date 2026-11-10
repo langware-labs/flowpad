@@ -63,11 +63,6 @@ class ToplogManager {
     return this._enabled;
   }
 
-  /** Snapshot of the active tags. */
-  activeTags(): string[] {
-    return Array.from(this._active);
-  }
-
   /** Current state as the backend serializes it. */
   state(): { enabled: boolean; filter: Record<string, boolean>; persist: boolean } {
     const filter: Record<string, boolean> = {};

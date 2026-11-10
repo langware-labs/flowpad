@@ -191,13 +191,6 @@ export class Credential extends APIEntity<Credential> implements ICredential {
     return Object.keys(this.vars ?? {});
   }
 
-  /** The variables needed by themselves; a `ONE_OF` group is weighed with `missingNeeds`. */
-  get requiredVarNames(): string[] {
-    return Object.entries(this.vars ?? {})
-      .filter(([, v]) => isRequired(v))
-      .map(([k]) => k);
-  }
-
   /** Ask whoever shared this credential for access to `vault` — a `secret_access_request` share
    *  reply in the conversation it arrived through (names only, never a value). */
   async requestSecretAccess(vault: string): Promise<void> {

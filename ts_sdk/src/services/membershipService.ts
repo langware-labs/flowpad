@@ -5,7 +5,6 @@ import { ApiResponse } from '../ApiResponse';
 import { EntityTypes } from '../schema/types';
 import { dataContext, TypeId } from '../FlowSync';
 import { ActionInfo, IMembershipRequest, Membership } from '../models';
-import { navigator } from './navigationService';
 
 /**
  * Direct member selector — one of these keys identifies the member to act on.
@@ -154,31 +153,6 @@ class MembershipService {
       await dataManager.callAction<MembershipRoleUpdate, ApiResponse<void>>(actionInfo);
     } catch (error) {
       console.error('Failed to update Membership', error);
-    }
-  }
-
-  async removeMembership(entity_typeId: TypeId, membership: Membership) {
-    if (!membership.user_id && !membership.user_email && !membership.invitation_id) {
-      console.error('At least one of user_id, user_email, or invitation_id is required');
-      return;
-    }
-
-    try {
-      // Remove sends identifiers directly — ``{user_id}`` / ``{user_email}`` /
-      // ``{invitation_id}`` — instead of the legacy ``{member_through, value}``
-      // envelope. The hub still accepts both shapes during the transition.
-      const payload: MembershipIdentifiers = this.determineMembershipIdentifiers(membership);
-
-      const actionInfo = new ActionInfo('members', entity_typeId.type, entity_typeId.id, 'DELETE');
-      actionInfo.hubReflect = true; // membership change is hub-owned — reflect to the hub
-      actionInfo.bodyParameters = payload as any;
-      await dataManager.callAction<MembershipIdentifiers, ApiResponse<void>>(actionInfo);
-      // if the user removed himself from the entity, navigate to the landing page
-      if (membership.user_id === dataContext.user?.id) {
-        void navigator.navigateToLanding(true);
-      }
-    } catch (error) {
-      console.error('Failed to remove Membership', error);
     }
   }
 

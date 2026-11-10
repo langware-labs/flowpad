@@ -378,12 +378,6 @@ export class FlowData<T = any> extends EventEmitter implements IFlowData<T> {
   get error(): boolean {
     return this._error;
   }
-  get lastChunk(): string {
-    return this.last_chunk;
-  }
-  get lastChunkLength(): number {
-    return this.last_chunk.length;
-  }
   /**
    * Computed property: dataType comes from 'data-type' attribute, defaults to string if missing
    */
@@ -499,35 +493,6 @@ export class FlowData<T = any> extends EventEmitter implements IFlowData<T> {
     return typeof id === 'string' && id ? id : null;
   }
 
-  /**
-   * Get the parsed data as JSON object (only valid when dataType is Object)
-   */
-  getJsonData(): T {
-    if (this.dataType !== FlowDataType.Object) {
-      throw new Error(`Cannot get JSON data for event of type ${this.dataType}`);
-    }
-    return typeof this.data === 'string' ? JSON.parse(this.data) : this.data;
-  }
-
-  /**
-   * Get the data as text string (only valid when dataType is String)
-   */
-  getTextData(): string {
-    if (this.dataType !== FlowDataType.String) {
-      throw new Error(`Cannot get text data for event of type ${this.dataType}`);
-    }
-    return String(this.data);
-  }
-
-  /**
-   * Get the data as entity object (only valid when dataType is Entity)
-   */
-  getEntityData(): T {
-    if (this.dataType !== FlowDataType.Entity) {
-      throw new Error(`Cannot get entity data for event of type ${this.dataType}`);
-    }
-    return this.data;
-  }
   get contentLength(): number {
     if (typeof this.data === 'object' && this.data !== null && 'content' in this.data) {
       return (this.data as any).content?.length || 0;
@@ -562,18 +527,6 @@ export class FlowData<T = any> extends EventEmitter implements IFlowData<T> {
     }
   }
   /**
-   * Reconstructs the outer XML representation of this FlowData element
-   * Format: <flow-{tagName} attr1="val1" attr2="val2">{rawData}</flow-{tagName}>
-   */
-  get outerXML(): string {
-    const attrs = Object.entries(this.attributes)
-      .map(([key, value]) => `${key}="${value}"`)
-      .join(' ');
-    const attrsString = attrs ? ` ${attrs}` : '';
-    return `<flow-${this.xmlTagName}${attrsString}>${this.rawData}</flow-${this.xmlTagName}>`;
-  }
-
-  /**
    * Nice string representation of the FlowData
    * Format: [index] type: "summary..." (length)
    */
@@ -587,17 +540,6 @@ export class FlowData<T = any> extends EventEmitter implements IFlowData<T> {
 
     return `FlowData ▤ ${sourceInfo} [${this.index}] ${this.xmlTagName} (${this.dataType},${lengthInfo}) : ${preview} -- ${readyMarker}${errorMarker}`;
   }
-  toLog(): string {
-    const contentLength = this.contentLength;
-    const lengthInfo = contentLength > 0 ? ` (${contentLength}ch)` : '';
-    const readyMarker = this.ready ? ' ✓' : '⏳';
-    const errorMarker = this.error ? ' ❌' : '';
-    const sourceInfo = `[${this.source}]`;
-    const preview = this.content.slice(0, this.stringPreviewLength);
-
-    return ` ▤ ${sourceInfo} (${this.dataType},${lengthInfo}) : ${preview} -- ${readyMarker}${errorMarker}`;
-  }
-
   /**
    * Create a FlowData instance from a JSON object (for JSONL reader).
    * Maps backend serialization format to frontend FlowData.

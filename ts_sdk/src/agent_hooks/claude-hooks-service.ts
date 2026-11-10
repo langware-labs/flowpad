@@ -8,7 +8,6 @@ import type { HookItem } from '../entities/compute-node/system-profile';
 import { JsonFileService } from '../resource_management/json-file-service';
 import type {
   ClaudeSettings,
-  ClaudeMatcherGroup,
   ClaudeHookEntry,
   FlowMetadata,
   HookIdentifier,
@@ -293,17 +292,6 @@ export class ClaudeHooksService {
         error: err instanceof Error ? err.message : 'Failed to delete hook',
       };
     }
-  }
-
-  /**
-   * Get all hooks for a specific event type from a settings file.
-   * @param sourceFile - Path to the settings.json file
-   * @param eventType - Event type to filter by
-   * @returns Array of matcher groups for the event type
-   */
-  async getHooksForEventType(sourceFile: string, eventType: string): Promise<ClaudeMatcherGroup[]> {
-    const settings = await this.jsonService.readJson<ClaudeSettings>(sourceFile);
-    return settings.hooks?.[eventType] ?? [];
   }
 
   /**

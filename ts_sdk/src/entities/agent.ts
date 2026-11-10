@@ -763,16 +763,10 @@ export class Agent extends APIEntity<Agent> {
   /**
    * The Agent's mailbox and the local source polling it.
    *
-   * An Agent HOLDS a mailbox; it is not one. These five are the whole of the
+   * An Agent HOLDS a mailbox; it is not one. These are the whole of the
    * Agent's mail surface — everything else about a mailbox (its allowlist, its
    * lifecycle) belongs to `AgentMailbox`, which this hydrates.
    */
-  /** Move this project-less agent into a project (`Agent.move_to_project`). */
-  async moveToProject(projectId: string): Promise<void> {
-    await this.post('move_to_project', { project_id: projectId });
-    this.project_id = projectId;
-  }
-
   async mailboxState(): Promise<AgentMailboxState> {
     if (this.mailboxOnHub) {
       const data = await this.hubMailbox<{ mailbox?: HubMailboxDescriptor | null; offered?: boolean }>('', 'GET');
@@ -806,11 +800,6 @@ export class Agent extends APIEntity<Agent> {
       return this.hubMailboxState(await this.hubMailbox<HubMailboxDescriptor>('configure', 'POST', policy));
     }
     return normalizeAgentMailboxState(await this.post<AgentMailboxStateWire>('configure_mailbox', { ...options }));
-  }
-
-  /** Release the address for good. Distinct from disabling, on purpose. */
-  async releaseMailbox(): Promise<{ agent_id: string; released: boolean }> {
-    return this.post<{ agent_id: string; released: boolean }>('release_mailbox');
   }
 
   /** The hub's own `agent/<id>/mailbox[/<verb>]` door — the hub page's transport. */

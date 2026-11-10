@@ -1381,11 +1381,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return this.post<DisplayContextState>('set-display-context', { data });
   }
 
-  /** The display context as the agent sees it; `fresh: false` when nothing current is stored. */
-  async getDisplayContext(): Promise<DisplayContextState> {
-    return this.get<DisplayContextState>('display-context');
-  }
-
   // ── Prompt queue (backend-owned; these are thin action wrappers) ───────────
   // The backend writes the queue file, runs the drain, and pushes the new
   // `queue` state back via `data_op`. These methods never mutate `this.queue`

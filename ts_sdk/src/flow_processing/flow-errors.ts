@@ -58,14 +58,6 @@ export class FlowErrorUtils {
     return this.createError(FlowError.INVALID_JSON_FORMAT, originalError.toString());
   }
 
-  static createEntityError(details?: string): Error {
-    return this.createError(FlowError.ENTITY_LOAD_FAILED, details);
-  }
-
-  static isFlowError(error: Error, errorType: FlowError): boolean {
-    return error.message.includes(errorType);
-  }
-
   /**
    * Create a standardized FlowErrorEvent object
    */
@@ -81,19 +73,5 @@ export class FlowErrorUtils {
       flowData,
       originalError,
     };
-  }
-
-  /**
-   * Create FlowErrorEvent from an Error object
-   */
-  static fromError(originalError: unknown, error: FlowError, flowData?: FlowData): FlowErrorEvent {
-    const message =
-      originalError instanceof Error
-        ? originalError.message
-        : typeof originalError === 'string'
-          ? originalError
-          : String(originalError);
-
-    return this.createErrorEvent(error, message, flowData, originalError instanceof Error ? originalError : undefined);
   }
 }

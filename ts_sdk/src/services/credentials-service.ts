@@ -246,13 +246,6 @@ export interface SecretFetchResult {
 /** A credential test's state, as a receiver reports it to the sender — never its detail. */
 export type CredentialTestState = CredentialTestResult['state'];
 
-/** Whether a vault is reachable from this computer. */
-export interface SecretVaultCheck {
-  vault: string;
-  ready: boolean;
-  reason: string;
-}
-
 /** What "use mine" copied into a deployment's store, and what this computer does not hold. Names only. */
 export interface UseMineResult {
   copied: string[];
@@ -416,24 +409,11 @@ export class CredentialsService {
     return this.vaultWrite('vault-set', { project_id: projectId, name, spec: vault });
   }
 
-  /** Forget the project's vault `name` (the manager keeps its secrets); answers every vault left. */
-  async removeVault(projectId: string, name: string): Promise<Record<string, SecretVault>> {
-    return this.vaultWrite('vault-remove', { project_id: projectId, name });
-  }
-
   private async vaultWrite(verb: string, body: Record<string, unknown>): Promise<Record<string, SecretVault>> {
     const action = this.action(verb, 'POST');
     action.bodyParameters = body;
     const res = await dataManager.callAction<unknown, { vaults?: Record<string, SecretVault> }>(action);
     return res?.vaults ?? {};
-  }
-
-  /** Is `vault` reachable from this computer (manager installed, signed in)? */
-  async checkVault(projectId: string, vault: string): Promise<SecretVaultCheck> {
-    const action = this.action('vault-check', 'POST');
-    action.bodyParameters = { project_id: projectId, vault };
-    const res = await dataManager.callAction<unknown, Partial<SecretVaultCheck>>(action);
-    return { vault, ready: res?.ready ?? false, reason: res?.reason ?? '' };
   }
 
   /** Copy this computer's values of credential `name` into `vault`, recording each variable's
@@ -501,13 +481,6 @@ export class CredentialsService {
     return (await dataManager.callAction<unknown, SealedSealResult>(action)) as SealedSealResult;
   }
 
-  /** Which members of the conversation can receive values here: `{user_id: 'ok' | 'no_key'}`. */
-  async sealedReceivers(conversationId: string): Promise<Record<string, 'ok' | 'no_key'>> {
-    const action = this.action('sealed/receivers', 'GET');
-    action.queryParameters = { conversation_id: conversationId };
-    return ((await dataManager.callAction<unknown, Record<string, 'ok' | 'no_key'>>(action)) ?? {}) as Record<string, 'ok' | 'no_key'>;
-  }
-
   /** The conversation's secured transfers in ONE read: this device's cards and the sender's transfers. */
   async sealedState(conversationId: string): Promise<{ incoming: SealedCard[]; sent: SealedSent[] }> {
     const action = this.action('sealed/state', 'GET');
@@ -528,13 +501,6 @@ export class CredentialsService {
     const action = this.action('sealed/track', 'POST');
     action.bodyParameters = { typeid, conversation_id: conversationId };
     await dataManager.callAction(action);
-  }
-
-  /** The sender's transfers in the conversation, and who filled / declined / is pending. */
-  async sealedSent(conversationId: string): Promise<SealedSent[]> {
-    const action = this.action('sealed/sent', 'GET');
-    action.queryParameters = { conversation_id: conversationId };
-    return ((await dataManager.callAction<unknown, SealedSent[]>(action)) ?? []) as SealedSent[];
   }
 
   async sealedFill(conversationId: string, messageId: string, projectId?: string | null): Promise<{ filled: string[]; credential: string }> {

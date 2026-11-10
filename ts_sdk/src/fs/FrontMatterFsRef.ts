@@ -25,12 +25,6 @@ export class FrontMatterFsRef extends FSRef {
     super(path, typeId, 'file', readOnly);
   }
 
-  /** Create a FrontMatterFsRef from an existing FSRef (same path/typeId). */
-  static fromFSRef(ref: FSRef): FrontMatterFsRef {
-    const json = ref.toJSON();
-    return new FrontMatterFsRef(json.path, new TypeId(json.type_id), json.read_only);
-  }
-
   /** Read the file from disk and populate name, description, markdown. */
   async load(): Promise<void> {
     const document = await this.readDocument();

@@ -433,24 +433,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   }
 
   /**
-   * Set the conversation-scoped ``git_sharing_enabled`` default (asset shares
-   * ride Git-origin metadata when true, copied bytes when false). Same transport
-   * as {@link rename}: the generic entity update (``PUT /graph/conversation/<id>``
-   * with ``{git_sharing_enabled}``) opted into hub reflection, so for a shared
-   * (``remote``) conversation the local backend forwards it to the hub, which
-   * persists the authoritative value; the peer's local mirror converges on its
-   * next conversation-list sync (``_upsert_hub_conversation_metadata``). Any
-   * participant may flip it — the latest submitted value wins.
-   */
-  async setGitSharingEnabled(enabled: boolean): Promise<void> {
-    const action = new ActionInfo('update', this.typeId.type, this.typeId.id, 'PUT');
-    action.bodyParameters = { git_sharing_enabled: enabled };
-    action.hubReflect = true;
-    await dataManager.callAction<unknown, unknown>(action);
-    this.git_sharing_enabled = enabled;
-  }
-
-  /**
    * Fan out an "install in project" pick to the whole conversation: install
    * EVERY attachment of this conversation into ``projectId``. Backs binding a
    * conversation to a project so all its current assets (and, via the reception

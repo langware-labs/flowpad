@@ -187,23 +187,6 @@ export class WatchQueryMap<T> {
   }
 
   /**
-   * @deprecated Use getWatchedQuery() instead and access properties directly
-   * This method will be removed in a future version
-   */
-  public getWatchCallbacks(request: QueryRequest): {
-    callbacks?: Set<(entities: T[]) => void | Promise<void>>;
-    results?: T[];
-  } {
-    const watchedQuery = this.getWatchedQuery(request);
-    if (!watchedQuery) return {};
-
-    return {
-      callbacks: watchedQuery.getCallbacks(),
-      results: watchedQuery.results,
-    };
-  }
-
-  /**
    * Update results for a specific query and notify all callbacks
    */
   public updateQueryResults(request: QueryRequest, results: T[]): void {

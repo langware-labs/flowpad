@@ -167,11 +167,6 @@ export class PtyConnection {
     return this._attached;
   }
 
-  /** True if this connection is fully attached to the given PTY. */
-  isAttachedTo(ptyId: string): boolean {
-    return this.started && this._attached && this._attachedPtyId === ptyId;
-  }
-
   /**
    * True when attach is complete AND the WS is live.
    * Equivalent to the old shell.connected.
@@ -395,11 +390,6 @@ export class PtyConnection {
     return () => this._eventFireListeners.delete(fn);
   }
 
-  /** Drop all buffered fires (does not affect listeners or watchers). */
-  clearEventFires(): void {
-    this._eventFires.length = 0;
-  }
-
   private _feedLineBuffer(decoded: string): void {
     this._lineBuffer += decoded;
     while (this._lineBuffer.length > 0) {
@@ -573,11 +563,6 @@ export class PtyConnection {
     this._viewSize = null;
   }
 
-  /** The size the view on screen claims, or null when no view does. */
-  get viewSize(): { cols: number; rows: number } | null {
-    return this._viewSize;
-  }
-
   private async _sendResize(cols: number, rows: number, repaint = false): Promise<boolean> {
     const { ActionInfo } = await import('../../models/index.js');
     const { dataManager } = await import('../../APIEntity.js');
@@ -742,21 +727,6 @@ export class PtyConnection {
   }
 
   // ── Fast cross-platform PTY ping ──────────────────────────────────────────
-
-  async testPty(): Promise<boolean> {
-    if (!this.started || !this.computeNodeId || !this.shellId) return false;
-    const { ActionInfo } = await import('../../models/index.js');
-    const { dataManager } = await import('../../APIEntity.js');
-    const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
-    action.subpath = 'ping';
-    action.bodyParameters = { shell_id: this.shellId };
-    try {
-      const result = await dataManager.callActionOverWS<any, any>(action);
-      return result?.data?.alive === true;
-    } catch {
-      return false;
-    }
-  }
 
   // ── Orphan buffer flush (called after _reattach succeeds) ─────────────────
 

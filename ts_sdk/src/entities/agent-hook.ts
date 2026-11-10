@@ -108,25 +108,4 @@ export class AgentHook extends APIEntity<AgentHook> implements IAgentHook {
     };
     await dataManager.callAction(action);
   }
-
-  /**
-   * Disconnect a trigger from this agent hook
-   */
-  async removeTrigger(trigger: Trigger | TypeId): Promise<void> {
-    if (!this.id) {
-      throw new Error('Cannot remove trigger from unsaved AgentHook');
-    }
-
-    const triggerId = trigger instanceof Trigger ? trigger.id : trigger.id;
-    if (!triggerId) {
-      throw new Error('Cannot remove trigger without ID');
-    }
-
-    const action = new ActionInfo('trigger_action', AgentHook.type, this.id, 'POST' as HttpMethod);
-    action.subpath = RelationshipSubAction.REMOVE;
-    action.bodyParameters = {
-      trigger_id: { type: Trigger.type, id: triggerId },
-    };
-    await dataManager.callAction(action);
-  }
 }

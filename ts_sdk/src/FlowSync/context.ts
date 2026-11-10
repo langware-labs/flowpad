@@ -30,7 +30,6 @@ import { AuthError, AuthEventType, authManager } from './auth';
 import {
   getContextEntityFromLocalStorage,
   loadContextState,
-  saveContextState,
   setContextEntityToLocalStorage,
 } from './context-local-storage';
 import { EntityFactory } from './factory';
@@ -330,16 +329,6 @@ class DataContext extends EventEmitter {
   setWarnings(warnings: UserWarning[]): void {
     runInAction(() => {
       this._warnings = warnings;
-    });
-    this.emit(ContextEventType.CONTEXT_CHANGED);
-  }
-
-  /**
-   * Clear all warnings
-   */
-  clearWarnings(): void {
-    runInAction(() => {
-      this._warnings = [];
     });
     this.emit(ContextEventType.CONTEXT_CHANGED);
   }
@@ -1038,11 +1027,6 @@ class DataContext extends EventEmitter {
   get activeShell(): Shell | null {
     if (!this.activeShellId) return null;
     return dataManager.getByTypeIdFromCache<Shell>(new TypeId(EntityTypes.Shell, this.activeShellId)) ?? null;
-  }
-
-  // @ts-ignore - Intentionally unused, reserved for future use
-  private _saveStateToLocalStorage() {
-    this.persistedState = saveContextState(this.persistedState, this);
   }
 
   // @ts-ignore - Intentionally unused, reserved for future use

@@ -559,17 +559,6 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     return allowed.includes(action) || allowed.includes(`${this.getType()}.${action}`);
   }
 
-  addToAllowedActions(action: ActionType) {
-    this.setExpansion('permissions');
-    if (this.isAllowedAction(action)) return;
-    if (this.expand && !this.expand.allowed_actions) {
-      this.expand.allowed_actions = [];
-    }
-    if (!this.expand?.allowed_actions?.includes(action)) {
-      this.expand?.allowed_actions?.push(action);
-    }
-  }
-
   get readOnly(): boolean {
     if (!this.saved) return false;
     return !this.isAllowedAction('update');
@@ -588,27 +577,6 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   get canDelete(): boolean {
     if (!this.saved) return false;
     return this.isAllowedAction('delete');
-  }
-
-  get canGetRelatedWorkspace(): boolean {
-    if (!this.saved) return false;
-    return this.isAllowedAction('get_related_workspace');
-  }
-
-  get scopeWorkspaces(): TypeId[] {
-    if (!this.expand?.auth_scopes) {
-      return [];
-    }
-    const workspaces: TypeId[] = [];
-    this.expand?.auth_scopes.forEach((scope) => {
-      scope.forEach((raw) => {
-        const tid = new TypeId(raw);
-        if (tid.type === EntityTypes.Workspace) {
-          workspaces.push(tid);
-        }
-      });
-    });
-    return workspaces;
   }
 
   constructor(entityJson: any = {}) {
@@ -1298,26 +1266,6 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     const info = new ActionInfo('resolve-display-target', this.typeId.type, this.typeId.id, 'POST');
     info.bodyParameters = { link };
     return (await dataManager.callAction<unknown, ShowTarget>(info)) ?? null;
-  }
-
-  /**
-   * Open / set up this entity — the reception hook reused for the open-an-existing
-   * surfaces (artifact favorites/cards/chips, skill run). Returns the DisplayTarget
-   * to navigate to (`openDisplayTarget`): the entity itself, or a spawned Vibe setup
-   * session. `projectId` optionally overrides the entity's own project binding.
-   *
-   * Named for the backend hook (`Entity.setup_on_receive`) rather than the wire
-   * action, which stays `setup`. A bare `setup` here collided with two real,
-   * differently-shaped subclass actions — `Capability.setup` (a type-specific
-   * `@action.post("setup")` returning a CapabilityCheck) and
-   * `ComputeNode.setup` (a different endpoint entirely, `ops/setup`, returning
-   * the provider id). This one had no callers, so it is the one that moved.
-   */
-  public async setupOnReceive(projectId?: string | null): Promise<ReceiveShowTarget | null> {
-    const info = new ActionInfo('setup', this.typeId.type, this.typeId.id, 'POST');
-    info.bodyParameters = { project_id: projectId ?? null };
-    const res = await dataManager.callAction<unknown, { show?: ReceiveShowTarget | null }>(info);
-    return res?.show ?? null;
   }
 
   /**

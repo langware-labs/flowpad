@@ -288,14 +288,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.isActive && this.health === 'transient_error';
   }
 
-  /** Mirrors DataSource.is_due — why a source that looks configured sits idle. */
-  get isDue(): boolean {
-    if (!this.isActive) return false;
-    if (this.health === 'config_error') return false;
-    if (!this.next_poll_at) return true;
-    return new Date(this.next_poll_at).getTime() <= Date.now();
-  }
-
   /** Every MessageChannel and where it is routed. */
   static async channels(): Promise<MessageChannelRow[]> {
     const info = new ActionInfo('channels', DataSource.type, null, 'GET');

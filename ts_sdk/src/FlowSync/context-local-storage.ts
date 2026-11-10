@@ -23,27 +23,6 @@ export function typeIdStateToStorageState(typeIdState: { [key: string]: TypeId }
   return storageState;
 }
 
-export function saveContextState(
-  persistedState: { [key: string]: TypeId },
-  contextInstance: any,
-): { [key: string]: TypeId } {
-  const storageState: { [key: string]: string } = typeIdStateToStorageState(persistedState);
-  // Save all computed
-  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(contextInstance))) {
-    // Check if it's a getter
-    if (typeof descriptor.get === 'function') {
-      // Call the getter to get the value
-      const value = descriptor.get.call(contextInstance);
-      if (value instanceof TypeId) {
-        // Save TypeId as string
-        storageState[key] = value.toString();
-      }
-    }
-  }
-  localStorage.setItem(STORAGE_ITEM_KEY, JSON.stringify(storageState));
-  return storageStateToTypeIdState(storageState);
-}
-
 export function loadContextState(): { [key: string]: TypeId } {
   // Load state from local storage into persistedState, not directly into observables
   const storedState = localStorage.getItem(STORAGE_ITEM_KEY);

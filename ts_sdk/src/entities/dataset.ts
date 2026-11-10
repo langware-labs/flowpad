@@ -323,11 +323,6 @@ export class Dataset extends APIEntity<Dataset> implements IDataset {
     return typeof this.spec === 'string' ? null : (this.spec?.rows?.[0]?.output ?? null);
   }
 
-  /** The registered kind every row is, when `spec` names one; else null. */
-  get specKind(): string | null {
-    return typeof this.spec === 'string' ? this.spec : null;
-  }
-
   /** The kind each row is — its `input` — for a named spec too: the backend resolves it
    *  (`row_kind`); an inline spec answers here directly. A row is one instance: `<rowKind>.id.<row id>`. */
   get rowKind(): string | null {

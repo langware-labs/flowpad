@@ -1,10 +1,8 @@
 import { EventEmitter } from 'events';
 import { ActionInfo } from '../../models/ActionInfo';
-import { dataContext } from '../../FlowSync/context';
 import { dataManager } from '../../APIEntity';
 import { OAuthMessage } from '../../websocket';
 import { TypeId } from '../../models/TypeId';
-import { EntityEnv, EnvVarType, oauthProviderDisplayName } from '../../models/env_var';
 import { connectionManager } from '../../websocket';
 import { BrowserAuthWindow, MockAuthWindow, OAuthWindow } from './oauth-window';
 
@@ -309,51 +307,6 @@ export class OAuthService {
       OAuthService.instance = new OAuthService();
     }
     return OAuthService.instance;
-  }
-
-  public async generateOauthRequestInfo(
-    provider: string,
-    targetEntity?: TypeId,
-    sharedEntityVarName?: string,
-  ): Promise<OAuthClientRequestInfo> {
-    // Return mock OAuth request info for test providers
-    if (provider === 'test_oauth' || provider === 'test_provider') {
-      return {
-        provider: provider,
-        auth_url: 'https://mock-oauth-provider.com/auth',
-        oauth_request_id: `test-oauth-request-${Date.now()}`,
-      };
-    }
-
-    try {
-      const actionInfo = new ActionInfo('oauth');
-
-      // Set target entity if provided - this will be part of the path
-      if (targetEntity) {
-        actionInfo.targetEntity = targetEntity;
-      }
-
-      actionInfo.subpath = [provider, 'auth'];
-      if (sharedEntityVarName) {
-        actionInfo.queryParameters = {
-          shared_entity_var_name: sharedEntityVarName,
-        };
-      }
-
-      const response = await dataManager.callAction<unknown, OAuthClientRequestInfo>(actionInfo);
-
-      if (!response || !response.auth_url) {
-        console.error(`[OAuthService] Invalid OAuth response for ${provider}: missing auth_url`);
-        throw new Error(`Invalid OAuth response for ${provider}: missing auth_url`);
-      }
-
-      return response;
-    } catch (error) {
-      console.error(`[OAuthService] Error starting OAuth flow for ${provider}:`, error);
-      throw new Error(
-        `Failed to start OAuth flow for ${provider}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-    }
   }
 
   public async createOAuthPopupWindow(authUrl: string, provider: string): Promise<OAuthWindow | null> {
@@ -773,36 +726,6 @@ export class OAuthService {
       console.error(`[OAuthService] Error checking connection status for ${provider}:`, error);
       return ConnectionStatus.DISCONNECTED;
     }
-  }
-
-  /**
-   * Get available OAuth providers
-   * @returns Promise<OAuthProvider[]> - List of available providers
-   */
-  public async getAvailableProviders(): Promise<OAuthProvider[]> {
-    // Get current user's TypeId
-    const userTypeId = dataContext.userTypeId;
-    if (!userTypeId) {
-      console.error('[OAuthService] No user TypeId available to fetch OAuth providers');
-      return [];
-    }
-
-    const entityEnv = new EntityEnv(userTypeId);
-    const response = await entityEnv.getTable();
-
-    // Transform EntityEnvVars to OAuthProvider[]
-    const providers: OAuthProvider[] = response.values
-      .filter((envVar) => envVar.var_type === EnvVarType.OAUTH_PROVIDER_ID)
-      .map((envVar) => {
-        return {
-          name: envVar.name,
-          display_name: oauthProviderDisplayName(envVar),
-          // Icon is stored in visible_value field
-          icon: envVar.visible_value || undefined,
-        };
-      });
-
-    return providers;
   }
 }
 

@@ -1,7 +1,5 @@
-import { APIEntity, dataManager, registerEntity } from '../APIEntity';
-import { isApiError } from '../ApiResponse';
+import { APIEntity, registerEntity } from '../APIEntity';
 import { EntityMerge } from '../IEntity';
-import { ActionInfo } from '../models/ActionInfo';
 import { IWebDomain } from './web-domain-types';
 export type * from './web-domain-types';
 
@@ -23,20 +21,5 @@ export class WebDomain extends APIEntity<WebDomain> implements IWebDomain {
     this.domain = entity.domain || '';
     this.verified = entity.verified;
     this.service_endpoint_id = entity.service_endpoint_id ?? null;
-  }
-
-  public static async getByName(name: string): Promise<WebDomain | undefined> {
-    const actionInfo = new ActionInfo('get-by-name', WebDomain.type);
-    actionInfo.queryParameters = { domain: name };
-    try {
-      return await dataManager.callAction<null, WebDomain>(actionInfo);
-    } catch (error) {
-      if (isApiError(error) && error.response?.status === 404) {
-        console.log(`Web domain not found: ${name}`);
-      } else {
-        console.error(`Error getting web domain by name: ${name}:`, error);
-      }
-      return undefined;
-    }
   }
 }

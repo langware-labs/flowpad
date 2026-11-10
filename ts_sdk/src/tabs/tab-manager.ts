@@ -364,16 +364,6 @@ export class TabManager {
     if (tab) await this.close(tab.id);
   }
 
-  async renameTarget(target: TypeId | string, name: string): Promise<void> {
-    const tab = await this.resolveTargetFromStore(target);
-    if (tab) await this.rename(tab.id, name);
-  }
-
-  async syncTargetName(target: TypeId | string, name: string): Promise<void> {
-    const tab = await this.resolveTargetFromStore(target);
-    if (tab && tab.name !== name) await this.setName(tab.id, name);
-  }
-
   async syncDockName(tabHash: string | null | undefined, name: string | null | undefined): Promise<void> {
     const trimmed = name?.trim();
     if (!tabHash || !trimmed) return;

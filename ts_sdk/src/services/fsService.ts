@@ -358,22 +358,6 @@ export class FSManager {
   }
 
   /**
-   * Download a file as a readable stream (for large files)
-   * @param typeid - Entity TypeId
-   * @param path - File path to download
-   * @returns ReadableStream or null
-   * @throws Error if streaming fails
-   */
-  async downloadAsStream(typeid: TypeId, path: string): Promise<ReadableStream<Uint8Array> | null> {
-    const actionInfo = this.createFSAction(typeid, 'download', path, 'GET');
-    actionInfo.isRawResponse = true;
-    actionInfo.responseType = 'stream';
-
-    const stream = await dataManager.callAction<undefined, ReadableStream<Uint8Array>>(actionInfo);
-    return stream;
-  }
-
-  /**
    * Download directory as ZIP archive
    * @param typeid - Entity TypeId
    * @param path - Directory path to download (default: "/")
@@ -693,34 +677,6 @@ export class FSManager {
   }
 
   /**
-   * Create a symbolic link
-   * @param typeid - Entity TypeId
-   * @param symlinkPath - Path where symlink will be created
-   * @param targetPath - Path to target (VFS path or absolute)
-   * @param relative - Create relative symlink (default: true)
-   * @returns FSEntry of created symlink
-   */
-  async createSymlink(
-    typeid: TypeId,
-    symlinkPath: string,
-    targetPath: string,
-    relative: boolean = true,
-  ): Promise<FSEntry> {
-    if (symlinkPath.endsWith('/')) {
-      throw new Error('Symlink path must include a filename');
-    }
-
-    const actionInfo = this.createFSAction(typeid, 'create_symlink', symlinkPath, 'POST');
-    actionInfo.queryParameters = {
-      target_path: targetPath,
-      relative: relative.toString(),
-    };
-
-    const item = await dataManager.callAction<undefined, FSEntry>(actionInfo);
-    return new FSEntry(item);
-  }
-
-  /**
    * Resolve a symbolic link to get its target
    * @param typeid - Entity TypeId
    * @param symlinkPath - Path to the symlink
@@ -729,26 +685,6 @@ export class FSManager {
   async resolveSymlink(typeid: TypeId, symlinkPath: string): Promise<SymlinkResolveResult> {
     const actionInfo = this.createFSAction(typeid, 'resolve_symlink', symlinkPath, 'GET');
     return await dataManager.callAction<undefined, SymlinkResolveResult>(actionInfo);
-  }
-
-  /**
-   * Import an external folder or file by creating a symlink to it
-   * This creates a symlink at the root of the entity's VFS pointing to an external path
-   * @param typeid - Entity TypeId
-   * @param externalPath - Absolute path to the external folder/file to import
-   * @param linkName - Optional name for the symlink (defaults to basename of external path)
-   * @returns FSEntry of the created symlink
-   */
-  async importItem(typeid: TypeId, externalPath: string, linkName?: string): Promise<FSEntry> {
-    // Use empty path since symlink will be created at root
-    const actionInfo = this.createFSAction(typeid, 'import_item', '', 'POST');
-    actionInfo.queryParameters = {
-      external_path: externalPath,
-      ...(linkName && { link_name: linkName }),
-    };
-
-    const item = await dataManager.callAction<undefined, FSEntry>(actionInfo);
-    return new FSEntry(item);
   }
 }
 

@@ -47,11 +47,6 @@ export class CollaborationRoom
     this.presence = entity.presence ?? [];
   }
 
-  /** Convenience: list of agentic_process TypeIds in this room's context. */
-  get agenticProcessIds(): string[] {
-    return this.contextOfType('agentic_process').map((t) => t.id);
-  }
-
   // NOTE: project_id projection moved server-side. See
   // ``Entity.get_implicit_private_context_entities`` (Python).
 

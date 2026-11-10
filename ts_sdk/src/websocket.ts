@@ -403,11 +403,6 @@ export class ConnectionManager extends EventEmitter {
     this.connect().catch(() => undefined);
   }
 
-  public resetReconnectState() {
-    this.reconnectAttempts = 0;
-    this.isReconnecting = false;
-  }
-
   /**
    * Permanently tear down this manager and its socket.
    *
