@@ -281,9 +281,3 @@ export function pickLiveActivity(
   if (unattended && !isTerminal(unattended)) return unattended;
   return scoped ?? unattended;
 }
-
-/** How many activities are live — for a caller that needs the count and not the rows. */
-export function useActivityCount(): number {
-  useActivityHydration();
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot).length;
-}

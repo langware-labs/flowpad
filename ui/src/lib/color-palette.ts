@@ -20,15 +20,6 @@ export interface PaletteSwatch {
   hex: string;
 }
 
-/** Theme backgrounds the palette is verified against (styles/index.css). */
-export const THEME_BACKGROUNDS = {
-  light: '#ffffff',
-  dark: '#0a0a0a',
-} as const;
-
-/** WCAG 1.4.11 non-text minimum. */
-export const MIN_CONTRAST = 3.0;
-
 /** WCAG 1.4.3 minimum for normal-size text. */
 export const MIN_CONTRAST_TEXT = 4.5;
 

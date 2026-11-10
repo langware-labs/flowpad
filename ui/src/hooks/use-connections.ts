@@ -2,8 +2,6 @@ import { LazyAsset } from '@sdk/lazy';
 import { useLazyAsset } from '@sdk/react/hooks/useLazyAsset';
 import { type TypeId } from '@sdk';
 
-export const CONNECTIONS_KEY = ['lazy', LazyAsset.Connections] as const;
-
 /**
  * Every connection this box has, as one cached read.
  *

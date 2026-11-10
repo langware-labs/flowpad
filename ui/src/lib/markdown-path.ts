@@ -22,10 +22,6 @@ export function markdownPathRe(): RegExp {
   return new RegExp(`\\.(?:${exts.map(escapeRe).join('|')})$`, 'i');
 }
 
-/** @deprecated the set is registry-derived; use `isMarkdownDocumentPath`. Kept
- *  as the unbound-registry regex for callers that still import it. */
-export const MARKDOWN_PATH_RE = /\.(?:md|markdown|mdx|mdo|md\.out)$/i;
-
 export function isMarkdownDocumentPath(path?: string | null): boolean {
   return Boolean(path && markdownPathRe().test(path));
 }

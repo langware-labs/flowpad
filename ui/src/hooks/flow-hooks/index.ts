@@ -5,7 +5,6 @@ export { useActiveViewer } from './useActiveViewer';
 export { useEntityData, type UseEntityDataResult } from './useEntityData';
 export { useDataStreamText } from './useDataStreamText';
 export { useCurrentArtifacts } from './useCurrentArtifacts';
-export { useCurrentDeployments } from './useCurrentDeployments';
 export { useViewerStore } from './useViewerStore';
 export { useProcessCheckpoints } from './useProcessCheckpoints';
 export { appBrowserUrl, hostBrand, useAppDisplay, useAppWebappId } from './useAppDisplay';

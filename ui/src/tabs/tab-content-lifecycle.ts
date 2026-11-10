@@ -264,10 +264,6 @@ export function registerTabContentAdapter(viewType: string, adapter: TabContentA
   adapters.set(viewType, adapter);
 }
 
-export function unregisterTabContentAdapter(viewType: string): void {
-  adapters.delete(viewType);
-}
-
 export async function setupTab(dock: DockPointer, options: SetupTabOptions = {}): Promise<TabSetupResult> {
   const key = dock.tabHash;
   const adapter = adapterFor(dock, options);

@@ -2001,11 +2001,6 @@ export class DockPointer implements IDockPointer {
     return isWorldViewProjection(pointer) ? pointer : null;
   }
 
-  /** Split a retired entity-rooted WORLDVIEW pointer for redirect compatibility. */
-  static parseWorldViewPointer(pointer: string | undefined): { type: string; id: string } | null {
-    return DockPointer.parseGraphPointer(pointer);
-  }
-
   /**
    * Create a DockPointer for the docs knowledge browser at
    * `/dock/k-browser/<method>/<value>`. Mirrors the editor addressing grammar:
@@ -2057,7 +2052,7 @@ export class DockPointer implements IDockPointer {
   static parseLensPointer(pointer: string): LensPointerParts | null {
     const parts = pointer.split('/');
     // Two-segment lenses (category/type, no ref) are valid — e.g.
-    // `fs-records/scan`, `fs-records/llm-indexers`, `cli/log`, `claude/context`.
+    // `fs-records/scan`, `fs-records/llm-indexers`, `cli/log`.
     // Three-or-more-segment lenses additionally carry a ref (e.g.
     // `claude/transcript/<sessionId>`).
     if (parts.length < 2) return null;
@@ -2824,18 +2819,6 @@ export class DockPointer implements IDockPointer {
   }
 
   /**
-   * Convert to URL segments (for building URLs)
-   */
-  toUrlSegments(): { viewType: ViewType; pointer?: string; layout: Layout; page: PageId } {
-    return {
-      viewType: this.viewType!,
-      pointer: this.urlParts.pointer,
-      layout: this.layout,
-      page: this.page,
-    };
-  }
-
-  /**
    * This dock as it is SERIALIZED — the stored pointer with the host put back as
    * path segments where it can nest, and the query options that go with that
    * choice. The inverse of `fromUrl`'s lift.
@@ -2924,32 +2907,4 @@ export class DockPointer implements IDockPointer {
       this.options.slot = value;
     }
   }
-}
-
-/**
- * Compute the project-scoped DockPointer for a terminal tab rendered inside
- * the Project (collaboration) view. Prefers the AgenticProcess when the tab
- * is a Claude session; falls back to the plain Shell.
- *
- * The room id is required — tabs inside a collaboration room always belong
- * to one. Keep `process.dockPointer` untouched — this function is the seam.
- */
-export function getProcessProjectDockPointer(
-  tab: { shell?: { id?: string } | null; agenticProcess?: { id?: string } | null },
-  projectId: string,
-  roomId: string,
-): DockPointer {
-  if (tab.agenticProcess?.id) {
-    return DockPointer.forProject(projectId, {
-      roomId,
-      tab: new TypeId('agentic_process', tab.agenticProcess.id),
-    });
-  }
-  if (tab.shell?.id) {
-    return DockPointer.forProject(projectId, {
-      roomId,
-      tab: new TypeId('shell', tab.shell.id),
-    });
-  }
-  return DockPointer.forProject(projectId, { roomId });
 }

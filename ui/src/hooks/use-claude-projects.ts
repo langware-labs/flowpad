@@ -19,7 +19,6 @@ export function useProjectList(options: { enabled?: boolean; workspace?: string 
   return { projects: result.data?.projects ?? NO_PROJECTS, totalCount: result.data?.total_count ?? 0,
     isLoading: result.isLoading, error: result.error?.message ?? null, refetch: result.reload };
 }
-export const useClaudeProjectList = useProjectList;
 
 interface UseClaudeProjectResourcesOptions { includeSessions?: boolean; enabled?: boolean; pollInterval?: number }
 export function useClaudeProjectResources(projectEncodedName: string | null, options: UseClaudeProjectResourcesOptions = {}) {
@@ -39,31 +38,6 @@ export function useClaudeProjectResources(projectEncodedName: string | null, opt
     invalidate: () => { void lazyAssets.client.invalidateQueries({
       queryKey: lazyAssets.key(LazyAsset.ProjectResources, params), exact: true, refetchType: 'none',
     }); },
-  };
-}
-
-/**
- * Combined hook that provides both project list and selected project resources.
- * This is the main hook to use for the Projects tab UI.
- */
-export function useClaudeProjects(selectedProjectEncodedName: string | null = null) {
-  const projectList = useProjectList();
-  const projectResources = useClaudeProjectResources(selectedProjectEncodedName);
-
-  return {
-    // Project list (fast, ~50ms)
-    projects: projectList.projects,
-    totalCount: projectList.totalCount,
-    isLoadingProjects: projectList.isLoading,
-    projectsError: projectList.error,
-    refetchProjects: projectList.refetch,
-
-    // Selected project resources (lazy, ~100ms when selected)
-    selectedProject: projectResources.data,
-    isLoadingResources: projectResources.isLoading,
-    resourcesError: projectResources.error,
-    refetchResources: projectResources.refetch,
-    invalidateResources: projectResources.invalidate,
   };
 }
 

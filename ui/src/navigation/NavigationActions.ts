@@ -1123,20 +1123,6 @@ export class NavigationActions {
     this.openDock(pointer, options);
   }
 
-  /** Open an AgenticProcess in a terminal tab. Route loader calls open(). */
-  async openProcessTab(processId: string, options?: Record<string, string>): Promise<void> {
-    const process = AgenticProcess.getByIdFromCache(processId) ?? (await AgenticProcess.getById(processId));
-    if (!process) return;
-    this.openDock(process.terminalDockPointer, options);
-  }
-
-  /** Open a plain Shell in a terminal tab. */
-  async openShellTab(shellId: string): Promise<void> {
-    const shell = Shell.getByIdFromCache(shellId) ?? (await Shell.getById(shellId));
-    if (!shell) return;
-    this.openDock(shell.dockPointer);
-  }
-
   /**
    * Resolve a worker/session/thread id and navigate to it.
    * Backend auto-discovers worker_type. Returns null when the id is unknown

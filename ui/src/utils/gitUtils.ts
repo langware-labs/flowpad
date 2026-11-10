@@ -6,7 +6,7 @@
  * runs the same git commands the clone will.
  */
 
-import { ActionInfo, dataContext, dataManager, Folder, gitOriginFromUrl, TypeId, type GitOrigin } from '@sdk';
+import { Folder, TypeId, type GitOrigin } from '@sdk';
 import apiClient from '@sdk/client';
 
 /**
@@ -92,44 +92,5 @@ export const hasGitHubRepoAccess = async (
   } catch (error) {
     console.error('Error checking git remote access:', error);
     return null;
-  }
-};
-
-interface GitHubBranch {
-  name: string;
-  protected: boolean;
-}
-
-/**
- * Fetches available branches for a GitHub repository
- * @param gitUrl - The Git repository URL
- * @returns Promise<GitHubBranch[]> - Array of branch objects, or empty array on error
- */
-export const fetchGitHubBranches = async (gitUrl: string): Promise<GitHubBranch[]> => {
-  if (!gitUrl) return [];
-  const gitOrigin = gitOriginFromUrl(gitUrl);
-  if (!gitOrigin) return [];
-
-  try {
-    // The user typeid must be passed so the backend's _get_github_token can
-    // look up the SOD credential under the signed-in user. Without it, the
-    // call hits as anonymous and 401s on private repos.
-    const userTypeId = dataContext.userTypeId;
-    const actionInfo = new ActionInfo('repo', userTypeId?.type ?? null, userTypeId?.id ?? null, 'POST');
-    actionInfo.subpath = 'branches';
-    actionInfo.bodyParameters = {
-      git_origin: gitOrigin,
-    };
-
-    const result = await dataManager.callAction(actionInfo);
-    if (Array.isArray(result)) {
-      return result as GitHubBranch[];
-    }
-
-    console.warn('Unexpected response from GitHub branches fetch:', result);
-    return [];
-  } catch (error) {
-    console.error('Error fetching GitHub branches:', error);
-    return [];
   }
 };

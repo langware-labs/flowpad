@@ -157,10 +157,3 @@ export function enhanceFlowData(flowData: FlowData): UIFlowData {
 
   return enhanced;
 }
-
-/**
- * Convert FlowData array to enhanced UI FlowData array
- */
-export function enhanceFlowDataArray(flowDataArray: FlowData[]): UIFlowData[] {
-  return flowDataArray.map(enhanceFlowData);
-}
