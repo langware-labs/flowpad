@@ -24,7 +24,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
+from typing import Any, AsyncIterator, ClassVar, Mapping, Optional
 
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
@@ -224,17 +224,6 @@ class TelegramSource(MessageSource):
             resume_cursor=self.resume_at(after) if after else None,
         )
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem | ReactionItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     def _update_item(self, update: dict) -> Optional[MessageItem | ReactionItem]:
         if isinstance(update.get("message"), dict):
             return self._item(update["message"])
@@ -428,14 +417,6 @@ class TelegramSource(MessageSource):
         if sent_file is not None:
             update["attachments"] = _as_sent(item.data.attachments, sent_file)
         return item if not update else MessageItem(origin=item.origin, data=item.data.model_copy(update=update))
-
-    # ── transport ───────────────────────────────────────────────────────────
-    def _key_of(self, origin: object) -> str:
-        if not isinstance(origin, CloudOrigin):
-            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
-        if origin != self.origin(origin.key):
-            raise ValueError(f"{origin!r} is outside this source's scope")
-        return origin.key
 
     def _token(self) -> str:
         secret = self.credentials.values.get("bot_token")

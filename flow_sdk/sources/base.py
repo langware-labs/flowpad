@@ -194,6 +194,27 @@ class Source:
         a provider's ids are unique in: a channel, a feed). No I/O."""
         return self._scope.origin(key, *within)
 
+    def _key_of(self, origin: object) -> str:
+        """The key of an origin this source would produce — exactly what ``origin(key)`` gives,
+        so a source that narrows its scope by default is answered like any other."""
+        if not isinstance(origin, CloudOrigin):
+            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
+        if origin != self.origin(origin.key):
+            raise ValueError(f"{origin!r} is outside this source's scope")
+        return origin.key
+
+    async def iterate(
+        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
+    ) -> AsyncGenerator[SourceItemSpec, None]:
+        """Every item of ``fetch``, page after page. Only a source that has ``fetch`` is listable."""
+        cursor: Optional[str] = None
+        while True:
+            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
+            for item in page.items:
+                yield item
+            if (cursor := page.next_cursor) is None:
+                return
+
     # ── session ─────────────────────────────────────────────────────────────
     async def __aenter__(self) -> "Source":
         if self._session is not None:
@@ -352,26 +373,6 @@ class CollectionSource(Source, ABC):
             items=tuple(self._item(key, raw) for key, raw in entries),
             next_cursor=None if last is None else _paging.encode(last, token),
         )
-
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[SourceItemSpec, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
-    def _key_of(self, origin: object) -> str:
-        """The key of an origin this source would produce — exactly what ``origin(key)`` gives,
-        so a source that narrows its scope by default is answered like any other."""
-        if not isinstance(origin, CloudOrigin):
-            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
-        if origin != self.origin(origin.key):
-            raise ValueError(f"{origin!r} is outside this source's scope")
-        return origin.key
 
     def _check_query(self, query: object) -> None:
         if query is None:

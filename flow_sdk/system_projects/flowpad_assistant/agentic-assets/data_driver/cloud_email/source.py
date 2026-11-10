@@ -29,7 +29,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
+from typing import Any, ClassVar, Mapping, Optional, Protocol
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
@@ -270,17 +270,6 @@ class CloudEmailSource(EmailAddressing, MessageSource):
             items.append(self._item(full or message))
         return ChangePage(items=tuple(items))
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     def _item(self, message: dict) -> MessageItem:
         """One hub ``EmailMessage``. ``sender`` arrives structured (``{address, name}``) — the hub
         normalizes it, so nothing here re-parses a header."""
@@ -365,13 +354,6 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         if not in_thread:
             raise NotFound(f"no message in thread {thread_key} to continue")
         return self.origin(str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"]))
-
-    def _key_of(self, origin: object) -> str:
-        if not isinstance(origin, CloudOrigin):
-            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
-        if origin != self.origin(origin.key):
-            raise ValueError(f"{origin!r} is outside this source's scope")
-        return origin.key
 
 
 class _Mark:

@@ -25,7 +25,7 @@ import html
 import json
 import re
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Union
+from typing import Annotated, Any, ClassVar, Mapping, Optional, Union
 
 from pydantic import StringConstraints
 
@@ -236,17 +236,6 @@ class TeamsSource(MessageSource):
         return await self._graph(
             "GET", f"teams/{team}/channels/{channel}/messages", params={"$top": str(limit), "$expand": "replies"}
         )
-
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
 
     def _item(self, container: str, root: dict, message: dict) -> MessageItem:
         message_id, root_id = str(message["id"]), str(root.get("id") or message["id"])

@@ -351,17 +351,6 @@ class DriveSource(ObjectSource):
             return await self._changes(limit, token)
         raise InvalidCursor("not a Drive cursor")
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[FileItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     async def _start(self) -> str:
         """Where the change log starts — asked AFTER the enumeration, never before (module docstring)."""
         start = (await self._request("GET", "/changes/startPageToken", self._drive_params())).json()

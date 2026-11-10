@@ -474,17 +474,6 @@ class SlackSource(MessageSource):
         messages.sort(key=lambda m: _ts_key(str(m["ts"])), reverse=True)
         return ChangePage(items=tuple(self._item(channel, m) for m in messages if _ts_key(str(m["ts"])) < before.timestamp()))
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     def _item(self, channel: str, message: dict) -> MessageItem:
         ts = str(message["ts"])
         author = str(message.get("user") or message.get("bot_id") or "")

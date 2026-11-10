@@ -18,7 +18,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional
+from typing import Annotated, Any, ClassVar, Mapping, Optional
 
 from pydantic import StringConstraints
 
@@ -156,17 +156,6 @@ class GitSource(ObjectSource):
         if offset + limit < len(changes):
             return ChangePage(items=items, removed=removed, moved=moved, next_cursor=f"{_DIFF}{before}:{after}:{offset + limit}")
         return ChangePage(items=items, removed=removed, moved=moved, resume_cursor=_AT + after)
-
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[FileItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
 
     async def _position(self, cursor: Optional[str]) -> tuple[str, str, int]:
         """``(before, after, offset)`` for a cursor: a traversal from the beginning diffs the

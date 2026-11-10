@@ -40,7 +40,7 @@ import binascii
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any, AsyncGenerator, ClassVar, Literal, Mapping, Optional, Union
+from typing import Any, ClassVar, Literal, Mapping, Optional, Union
 
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.sources import http
@@ -342,17 +342,6 @@ class GithubPrSource(MessageSource):
             f"ended-{key}-{state}", key, line, "", when, head.get("html_url"), raw=head, subject=title, ends=True, mark=_MARKS.get(state),
             conversation_marks=marks,
         )]
-
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
 
     def _tail(self, since: Optional[datetime], extra: str) -> list[str]:
         tail = [f"repo:{r}" for r in self.repos]

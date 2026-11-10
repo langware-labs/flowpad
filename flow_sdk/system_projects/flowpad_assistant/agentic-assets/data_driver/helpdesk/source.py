@@ -30,7 +30,7 @@ from __future__ import annotations
 import heapq
 import json
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
+from typing import Annotated, Any, ClassVar, Mapping, Optional, Protocol, Union
 
 from pydantic import StringConstraints
 
@@ -316,17 +316,6 @@ class HelpdeskSource(MessageSource):
                         heapq.heapreplace(held, entry)
         held.sort(key=lambda entry: entry[:2], reverse=True)
         return ChangePage(items=tuple(item for _w, _a, item in held))
-
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
 
     def _desk_required(self) -> None:
         if not self.desk:

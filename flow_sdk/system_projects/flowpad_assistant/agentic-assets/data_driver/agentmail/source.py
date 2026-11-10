@@ -19,7 +19,7 @@ import base64
 from contextlib import asynccontextmanager
 from datetime import datetime
 from email.utils import getaddresses, parseaddr
-from typing import Annotated, Any, AsyncGenerator, AsyncIterator, Mapping, Optional
+from typing import Annotated, Any, AsyncIterator, Mapping, Optional
 from urllib.parse import quote
 
 from pydantic import StringConstraints
@@ -167,17 +167,6 @@ class AgentMailSource(EmailAddressing, MessageSource):
         older.sort(key=lambda pair: pair[0], reverse=True)
         return ChangePage(items=tuple(self._item(m) for _w, m in older[:limit]))
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     def _item(self, message: dict) -> MessageItem:
         """``message_id`` is the RFC 5322 id — AgentMail's own key — so identity is stable across
         re-fetches and across any other transport that sees the same mail."""
@@ -281,14 +270,6 @@ class AgentMailSource(EmailAddressing, MessageSource):
         if not in_thread:
             raise NotFound(f"no message in thread {thread} to continue")
         return str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"])
-
-    # ── transport ───────────────────────────────────────────────────────────
-    def _key_of(self, origin: object) -> str:
-        if not isinstance(origin, CloudOrigin):
-            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
-        if origin != self.origin(origin.key):
-            raise ValueError(f"{origin!r} is outside this source's scope")
-        return origin.key
 
     async def _api(self, verb: str, path: str, **kwargs: Any) -> dict:
         secret = self.credentials.values.get("api_key")

@@ -32,7 +32,7 @@ from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parsedate_to_datetime
 from functools import partial
-from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Sequence
+from typing import Any, AsyncIterator, ClassVar, Mapping, Optional, Sequence
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.config import SourceConfig
@@ -195,17 +195,6 @@ class GmailSource(EmailAddressing, MessageSource):
             resume_cursor=token,
         )
 
-    async def iterate(
-        self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
-    ) -> AsyncGenerator[MessageItem, None]:
-        cursor: Optional[str] = None
-        while True:
-            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
-            for item in page.items:
-                yield item
-            if (cursor := page.next_cursor) is None:
-                return
-
     async def find_reply(self, message_id: str) -> Optional[MessageItem]:
         """The newest inbox message whose ``In-Reply-To`` names ``message_id``, or ``None``."""
         snapshot = await self._imap(find_reply_inbox, self._mailbox(), message_id)
@@ -344,13 +333,6 @@ class GmailSource(EmailAddressing, MessageSource):
             raise AccessDenied(f"Gmail refused the login: {exc}") from exc
         except (imaplib.IMAP4.error, EOFError) as exc:
             raise SourceUnavailable(f"IMAP: {exc}") from exc
-
-    def _key_of(self, origin: object) -> str:
-        if not isinstance(origin, CloudOrigin):
-            raise TypeError(f"expected CloudOrigin, got {type(origin).__name__}")
-        if origin != self.origin(origin.key):
-            raise ValueError(f"{origin!r} is outside this source's scope")
-        return origin.key
 
     def _thread_of(self, conversation: object) -> str:
         prefix, _, thread = self._key_of(conversation).rpartition(":")
