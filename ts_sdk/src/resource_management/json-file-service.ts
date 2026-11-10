@@ -43,10 +43,3 @@ export class JsonFileService {
     return result;
   }
 }
-
-/**
- * Create a JsonFileService instance for a compute node.
- */
-export function createJsonFileService(computeNode: ComputeNode): JsonFileService {
-  return new JsonFileService(computeNode);
-}

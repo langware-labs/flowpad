@@ -84,9 +84,6 @@ export interface CloudLoginResult {
   user: User;
 }
 
-// Back-compat alias — older imports still reach for this.
-export type HubWsStatus = HubConnectionStatus;
-
 interface DesktopInfoSeed {
   cloud_login_available?: boolean;
   cloud_url?: string | null;
@@ -1017,8 +1014,5 @@ class CloudManager extends EventEmitter {
 export const cloudManager = new CloudManager();
 export const cloudLogin = () => cloudManager.login();
 export const cloudLogout = () => cloudManager.logout();
-export const getCloudStatus = (): Promise<CloudStatusData | null> =>
-  // Hub mode: `/cloud/status` is not implemented on the hub backend (404).
-  isHubOnly() ? Promise.resolve(null) : apiClient.get<CloudStatusData>('/cloud/status');
 
 export default cloudManager;

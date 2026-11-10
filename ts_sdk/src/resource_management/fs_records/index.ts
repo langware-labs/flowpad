@@ -9,15 +9,8 @@
 export { Scope as FsScope } from './scope';
 export { StorageLayout } from './storage-layout';
 export { RecordType } from './record-types';
-export { type FsRecordRef, fsRecordRefToDict, fsRecordRefFromDict } from './fs-record-ref';
-export {
-  ResourceStatus,
-  type ResourceRecord,
-  recordStem,
-  parseRecordStem,
-  resourceRecordToDict,
-  resourceRecordFromDict,
-} from './resource-record';
+export { type FsRecordRef } from './fs-record-ref';
+export { ResourceStatus, type ResourceRecord, recordStem } from './resource-record';
 
 // ── Registry ───────────────────────────────────────────
 export { RecordTypeRegistry, fsRecordTypeRegistry, type FsRecordConstructor } from './record-type-registry';

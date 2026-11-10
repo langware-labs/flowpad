@@ -17,7 +17,6 @@ import { ConnectionManager } from '../websocket';
  *  `flow_sdk/schema/data_spec/_kinds.py` PRIMITIVES plus the one-element list
  *  form the authoring grammar accepts (`["string"]`). */
 export const DATASET_FIELD_KINDS = ['string', 'int', 'float', 'bool'] as const;
-export type DatasetFieldKind = (typeof DATASET_FIELD_KINDS)[number] | [(typeof DATASET_FIELD_KINDS)[number]];
 
 /** A typed value from what a person typed, by the shape's kind — the inverse of
  *  the authoring form. Same job the backend's `FieldHints.coerce` does for

@@ -21,20 +21,6 @@ export enum JobExecutionStatus {
   UNKNOWN = 'unknown',
 }
 
-export enum JobFilter {
-  ALL = 'all',
-  RUNNING = 'running',
-  COMPLETED = 'completed',
-  ERROR = 'error',
-}
-
-export enum JobStatus {
-  PENDING = 'pending',
-  RUNNING = 'running',
-  COMPLETED = 'completed',
-  FAILED = 'failed',
-}
-
 export enum JobDeploymentStatus {
   /** Job is newly created */
   NEW = 'new',

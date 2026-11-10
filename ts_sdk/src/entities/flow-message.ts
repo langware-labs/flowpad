@@ -9,11 +9,6 @@ import type { ItReplyMeta } from './agent';
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
 
-export enum DeliveryMode {
-  EMAIL = 'email',
-  REPO = 'repo',
-}
-
 export enum AttachmentType {
   TYPE_ID = 'type_id',
   FILE = 'file',
@@ -694,17 +689,6 @@ export interface InstallAttachmentsResult {
   failed: string[];
   /** Why each failed row failed, keyed by MessageAttachment id. */
   errors: Record<string, string>;
-}
-
-/** Install every attachment of one message into a project — the review
- *  dialog's "Install all" for a message that has no conversation. */
-export async function installMessageAttachments(
-  flowMessageId: string,
-  projectId: string,
-): Promise<InstallAttachmentsResult> {
-  const action = new ActionInfo('install-attachments', FlowMessage.type, flowMessageId, 'POST');
-  action.bodyParameters = { project_id: projectId };
-  return (await dataManager.callAction<{ project_id: string }, InstallAttachmentsResult>(action))!;
 }
 
 /** URL for downloading a local FlowMessage as a `.flowmsg` bundle. */

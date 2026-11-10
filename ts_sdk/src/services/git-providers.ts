@@ -71,27 +71,6 @@ async function _fetchReposPage(provider: GitProvider, page: number): Promise<Lis
   return res;
 }
 
-/**
- * Returns the full list of repositories the user has access to via the given
- * provider. Walks pages sequentially using the server-supplied next_page
- * cursor; with per_page=100 a 500-repo account takes 5 sequential round-trips.
- *
- * Guarantees:
- *  - Starts the walk from page 1, then advances using `first.next_page` (so the
- *    second request hits the page the server pointed at, not a hardcoded `2`).
- *  - Monotonicity: each next cursor must be strictly greater than the current
- *    page; otherwise the walk stops. This prevents a misbehaving server from
- *    pinning us in an infinite loop.
- *  - Partial success: if a mid-walk fetch throws (transient 5xx, network blip)
- *    the accumulated pages so far are still returned, so the picker shows what
- *    we know rather than an empty list. The first-page error still propagates
- *    so the caller can render an explicit error state.
- *  - Safety cap at 50 pages (≈5000 repos).
- */
-export function getRepos(provider: GitProvider): Promise<RepoSummary[]> {
-  return lazyAssets.load(LazyAsset.GitRepos, { provider });
-}
-
 export async function fetchRepos(provider: GitProvider): Promise<RepoSummary[]> {
   const first = await _fetchReposPage(provider, 1);
   const all: RepoSummary[] = [...first.repos];
@@ -203,10 +182,6 @@ export async function fetchBranches(repo: { git_origin: GitOrigin }): Promise<Br
   }
   console.warn('[git-providers] unexpected /repo/branches response shape', res);
   return [];
-}
-
-export function getInvitations(provider: GitProvider): Promise<RepoInvitation[]> {
-  return lazyAssets.load(LazyAsset.GitInvitations, { provider });
 }
 
 export async function fetchInvitations(provider: GitProvider): Promise<RepoInvitation[]> {

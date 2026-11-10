@@ -32,27 +32,7 @@ export type {
   ParsedTranscript,
 } from './entries';
 
-export {
-  isUserMessage,
-  isAssistantMessage,
-  isToolUse,
-  isToolResult,
-  isFileWrite,
-  isFileEdit,
-  isFileRead,
-  isShellCommand,
-  isSearch,
-  isWebFetch,
-  isTodoUpdate,
-  isAgentSpawn,
-  isSkillCall,
-  isOperation,
-  isSystem,
-  isSummary,
-  isMeta,
-  isTokenUsage,
-  isUnknown,
-} from './entries';
+export { isUserMessage, isToolUse, isAgentSpawn, isSkillCall, isOperation, isMeta } from './entries';
 
 export { TranscriptFormat, TranscriptSource } from './entries';
 

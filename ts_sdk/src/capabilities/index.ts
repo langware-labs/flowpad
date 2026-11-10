@@ -18,7 +18,6 @@ export const CapabilityKinds = {
 } as const;
 
 export type CapabilityKindKey = keyof typeof CapabilityKinds;
-export type CapabilityKindValue = (typeof CapabilityKinds)[CapabilityKindKey];
 
 /**
  * ``AgenticProcess.worker_type`` → the harness capability that provides its CLI.

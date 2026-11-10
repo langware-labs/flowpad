@@ -743,7 +743,6 @@ export async function fetchSystemProfileFromComputeNode(computeNodeId: string): 
   );
 }
 
-
 /**
  * Open a file or directory in the system's default application via compute node.
  *
@@ -1271,11 +1270,3 @@ export async function fetchClaudeContextFromComputeNode(
   }
 }
 
-/**
- * Clear all skill usage counters from ~/.claude.json.
- */
-export async function clearAllSkillUsage(computeNodeId: string): Promise<number> {
-  const actionInfo = new ActionInfo('clear-skill-usage', 'compute_node', computeNodeId, 'GET');
-  const result = await dataManager.callAction<undefined, { cleared?: number } | null>(actionInfo);
-  return result?.cleared ?? 0;
-}

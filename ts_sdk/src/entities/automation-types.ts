@@ -203,9 +203,6 @@ export interface AutomationSummary {
 export const placeOf = (row: Pick<AutomationSummary, 'place'>): AutomationPlace =>
   row.place ?? { kind: 'local', label: 'This computer' };
 
-/** Whether a row lives on the hub (acted on with `hubReflect`). */
-export const isHubRow = (row: Pick<AutomationSummary, 'source'> | null | undefined): boolean => row?.source === 'hub';
-
 /** What *Run once now* answers. The run continues in the background unless `background` is false;
  * `Trigger.run(run_id)` answers it while it is still running and after. */
 export interface RunOnceStarted {

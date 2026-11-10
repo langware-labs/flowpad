@@ -67,11 +67,3 @@ export function charWidth(codePoint: number): 0 | 1 | 2 {
   return 1;
 }
 
-export function stringWidth(s: string): number {
-  let width = 0;
-  // for...of iterates codepoints, handling surrogate pairs automatically
-  for (const char of s) {
-    width += charWidth(char.codePointAt(0)!);
-  }
-  return width;
-}

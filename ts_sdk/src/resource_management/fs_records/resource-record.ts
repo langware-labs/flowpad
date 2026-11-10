@@ -68,31 +68,3 @@ export interface ResourceRecord extends IResource {
 export function recordStem(type: string, id: string): string {
   return `${type}-${id}`;
 }
-
-/**
- * Parse a stem string back into { type, id }.
- * Returns null if the stem does not contain a hyphen. Tolerates the legacy
- * `{type}-@{id}` shape (retired uname-sigil separator) by stripping a leading
- * `@` off the id — parity with Python `parse_record_stem`.
- */
-export function parseRecordStem(stem: string): { type: string; id: string } | null {
-  const idx = stem.indexOf('-');
-  if (idx < 0) return null;
-  let id = stem.slice(idx + 1);
-  if (id.startsWith('@')) id = id.slice(1); // legacy {type}-@{id}
-  return { type: stem.slice(0, idx), id };
-}
-
-/** Convert a ResourceRecord (or partial) to a plain dict. */
-export function resourceRecordToDict(record: Partial<ResourceRecord>): Record<string, unknown> {
-  const d: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(record)) {
-    if (v !== undefined) d[k] = v;
-  }
-  return d;
-}
-
-/** Hydrate a plain dict into a partial ResourceRecord. */
-export function resourceRecordFromDict(data: Record<string, unknown>): Partial<ResourceRecord> {
-  return data as Partial<ResourceRecord>;
-}

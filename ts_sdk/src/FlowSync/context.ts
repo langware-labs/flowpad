@@ -57,14 +57,6 @@ export const UIEvents = {
   NAVIGATE_TO_ENTITY: 'navigate-to-entity',
 } as const;
 
-export type UIEventType = (typeof UIEvents)[keyof typeof UIEvents];
-
-export interface PluginEntry {
-  manifest?: PluginManifest;
-  personalInstall?: Plugin;
-  workspaceInstall?: Plugin;
-}
-
 export enum ContextEntitiesEnum {
   CurrentWorkspaceTypeId = 'CurrentWorkspaceTypeId',
   CurrentProjectTypeId = 'CurrentProjectTypeId',

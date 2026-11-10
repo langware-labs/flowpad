@@ -6,8 +6,6 @@ import { dataContext } from '../FlowSync/context';
 import { ComputeNodeSize } from './compute-node';
 import { ISiteConfig } from './siteconfig';
 
-export const DEFAULT_SEARCH_NUM_RESULTS = 1;
-export const DEFAULT_SEARCH_AND_FETCH_RESULTS_MAX_OUTPUT_TOKENS = 5000;
 export enum SearchMode {
   FAST = 'fast',
   DEEP = 'deep',
@@ -59,21 +57,6 @@ export interface IAgentConfig {
   planning_enabled?: boolean;
   execution_enabled?: boolean;
   machine_size?: ComputeNodeSize;
-}
-
-/** Shape of an AgentRecord fetched via fs-records (read-only, from disk). */
-export interface IAgentRecord {
-  id: string;
-  name: string;
-  type: string;
-  description?: string;
-  prompt?: string;
-  model?: string;
-  permission_mode?: string;
-  max_turns?: number;
-  tools?: string[];
-  path?: string;
-  kind?: AgentKind;
 }
 
 /**

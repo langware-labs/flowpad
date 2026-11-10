@@ -4,7 +4,7 @@ import { dataManager } from '../APIEntity';
 import { ApiResponse } from '../ApiResponse';
 import { EntityTypes } from '../schema/types';
 import { dataContext, TypeId } from '../FlowSync';
-import { ActionInfo, IMembershipRequest, Membership, MentionSendInfo, UserRole } from '../models';
+import { ActionInfo, IMembershipRequest, Membership } from '../models';
 import { navigator } from './navigationService';
 
 /**
@@ -22,91 +22,6 @@ interface MembershipIdentifiers {
 
 interface MembershipRoleUpdate extends MembershipIdentifiers {
   roles: string[];
-}
-
-class RolesLabel {
-  getRole(role: string | undefined) {
-    switch (role) {
-      case 'owner':
-      case 'admin':
-        return 'admin';
-      case 'editor':
-        return 'editor';
-      case 'reader':
-        return 'reader';
-      case 'runner':
-        return 'runner';
-      default:
-        return 'visitor';
-    }
-  }
-
-  getRoleDescription(role: UserRole) {
-    switch (role) {
-      case 'owner':
-      case 'admin':
-        return 'Full Access';
-      case 'editor':
-        return 'Can edit';
-      case 'reader':
-        return 'Can view';
-      case 'runner':
-        return 'Can run';
-      default:
-        return role; // TODO this is temp till role hierarchy is implemented. Then it should change to throwing an error or writing 'Fix me please';
-      // return 'Fix me please';
-    }
-  }
-
-  getRoleDescriptionHelpText(role: UserRole) {
-    switch (role) {
-      case 'owner':
-      case 'admin':
-        return 'Can edit and share with others.';
-      case 'editor':
-        return 'Can edit, but not share with others.';
-      case 'reader':
-        return 'Cannot edit or share with others.';
-      case 'runner':
-        return 'Can run without viewing';
-      default:
-        return 'This should throw an error';
-    }
-  }
-
-  getLocalMemberDescription(role: UserRole, entityType: string): string {
-    let roleDescription;
-    switch (role) {
-      case 'owner':
-      case 'admin':
-        roleDescription = 'full access';
-        break;
-      case 'editor':
-        roleDescription = 'edit access';
-        break;
-      case 'reader':
-        roleDescription = 'view access';
-        break;
-      case 'runner':
-        roleDescription = 'run access';
-        break;
-      default:
-        roleDescription = 'view access';
-    }
-    return `You have ${roleDescription} to this ${entityType}`;
-  }
-}
-
-class MentionService {
-  async sendMention(entity: any, mentionPayload: MentionSendInfo): Promise<void> {
-    try {
-      const actionInfo = new ActionInfo('send_mention', entity.type, entity.id, 'POST');
-      actionInfo.bodyParameters = mentionPayload as any;
-      await dataManager.callAction<MentionSendInfo, undefined>(actionInfo);
-    } catch (e) {
-      console.error('Failed to send mention: ', e);
-    }
-  }
 }
 
 class MembershipService {
@@ -306,6 +221,4 @@ class MembershipService {
   }
 }
 
-export const mentionService = new MentionService();
-export const rolesLabel = new RolesLabel();
 export const membershipService = new MembershipService();

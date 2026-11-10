@@ -14,14 +14,6 @@ export interface ServiceRuntimeDescriptor {
   start_cmd?: string;
 }
 
-export function isServiceRuntime(service: ServiceRuntimeDescriptor): service is Required<ServiceRuntimeDescriptor> {
-  return Boolean(service.id && service.port && service.start_cmd);
-}
-
-export function canStartService(service: ServiceRuntimeDescriptor): boolean {
-  return Boolean(service.port && service.start_cmd);
-}
-
 /**
  * Error thrown when service control operation fails.
  */

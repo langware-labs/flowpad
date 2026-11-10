@@ -2,12 +2,7 @@ export * from './survey-types';
 
 // Machine status types are now in entities/compute-node/machine-status.ts
 // Re-export for backwards compatibility
-export {
-  ComputeNodeSize,
-  ComputeNodeSizeLabels,
-  MachineStatusUtils,
-  ServiceStatusEnum,
-} from '../entities/compute-node/machine-status';
+export { ComputeNodeSize, ComputeNodeSizeLabels } from '../entities/compute-node/machine-status';
 export type {
   ComputeNodeInfo,
   MachineStatus,

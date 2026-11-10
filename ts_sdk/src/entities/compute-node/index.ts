@@ -33,16 +33,15 @@ export type {
 } from './compute-node-types';
 
 // Export machine status types for monitoring compute nodes
-export { ComputeNodeSize, ComputeNodeSizeLabels, MachineStatusUtils, ServiceStatusEnum } from './machine-status';
+export { ComputeNodeSize, ComputeNodeSizeLabels } from './machine-status';
 export type { ComputeNodeInfo, MachineStatus, NetworkConnection, ProcessInfo } from './machine-status';
 
 // Export service control utilities for managing artifact processes
-export { canStartService, isServiceRuntime, ServiceControlError } from './service-control';
+export { ServiceControlError } from './service-control';
 export type { ServiceRuntimeDescriptor } from './service-control';
 
 // Export system profile types for Claude Code environment information
 export {
-  clearAllSkillUsage,
   fetchAllSkillsFromComputeNode,
   fetchClaudeContextFromComputeNode,
   fetchCostOverviewFromComputeNode,

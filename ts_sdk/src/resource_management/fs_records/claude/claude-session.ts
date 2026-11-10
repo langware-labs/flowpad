@@ -51,9 +51,6 @@ export interface ClaudeSessionRecordData {
   source_file?: string | null;
 }
 
-/** @deprecated Use ClaudeSessionRecordData */
-export type ClaudeSessionFsRecordData = ClaudeSessionRecordData;
-
 export class ClaudeSessionRecord extends FsRecord {
   static override _recordType = RecordType.CLAUDE_SESSION;
   static override _readOnly = true;

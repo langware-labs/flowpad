@@ -131,13 +131,6 @@ function sentReply(data: unknown): SentReply {
   return { id: typeof id === 'string' && id ? id : null };
 }
 
-export async function refreshNotifications(projectPath?: string): Promise<void> {
-  const action = new ActionInfo('refresh', 'notification', null, 'POST');
-  action.bodyParameters = { project_path: projectPath ?? '' };
-  await dataManager.callAction(action);
-}
-
-
 /**
  * Reply into the cloud channel a conversation came from (Gmail, later Slack).
  *

@@ -16,11 +16,10 @@ export { FlowDataEvents, FlowEvents } from './flow-events';
 export type { FlowDataChunk } from './flow-events';
 
 // Parser utilities
-export { decodeXMLEntities, KeyGenerator, parseAttributes, waitForChunks } from './xml-utilities';
+export { decodeXMLEntities, parseAttributes, waitForChunks } from './xml-utilities';
 
 // Specialized FlowData types
 export { ShellCmdFlowData as ShellInputFlowData } from './flow-data-types/shell-input';
-export type { ShellCmd } from './flow-data-types/shell-input';
 export { ShellOutputFlowData } from './flow-data-types/shell-output';
 export type { ShellOutput } from './flow-data-types/shell-output';
 
@@ -31,7 +30,7 @@ export { FlowDataStream } from './flow-data-stream';
 export { FlowDataStreamReader } from './flow-data-stream-reader';
 
 // Export new type-safe enums and types
-export { DATA_TYPE_ALIASES, FlowDataAttribute } from './flow-data';
+export { FlowDataAttribute } from './flow-data';
 
 // Export streamable types utilities
 export { isStreamableElementType, STREAMABLE_ELEMENT_TYPES } from './flow-element-types';

@@ -143,10 +143,6 @@ export interface OAuthClientRequestInfo {
   oauth_request_id: string;
 }
 
-export interface OAuthCallbackResponse {
-  installed_plugins: any[];
-}
-
 /** The backend's own message for a failed OAuth call.
  *
  * These paths fail for reasons the user can act on ("no token yet", "this

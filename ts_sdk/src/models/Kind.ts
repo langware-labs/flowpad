@@ -29,8 +29,6 @@ export const ARTIFACT_KINDS = {
   CONTENT_DATA: 'content.data',
 } as const;
 
-export type CoreArtifactKind = (typeof ARTIFACT_KINDS)[keyof typeof ARTIFACT_KINDS];
-
 /** Normalize a kind for storage and reject values outside the dot grammar. */
 export function normalizeKind(value: string): string {
   if (typeof value !== 'string') {

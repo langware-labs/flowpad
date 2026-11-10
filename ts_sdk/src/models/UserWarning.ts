@@ -252,22 +252,6 @@ export function createHarnessLoginWarning(reason: string): UserWarning {
 }
 
 /**
- * Create a warning shown when the OS keychain access for app-secrets has
- * not been approved yet. Clicking it opens the SecretApprovalDialog via
- * `secretApprovalGate.request()`.
- */
-export function createSecretsNotEnabledWarning(): UserWarning {
-  return {
-    id: WARNING_IDS.SECRETS_NOT_ENABLED,
-    icon: 'Key',
-    color: 'yellow',
-    message: 'Keychain access not enabled',
-    description: 'Approve OS keychain access so Flowpad can store login tokens and app secrets.',
-    targetView: ViewType.AI_CONFIG,
-  };
-}
-
-/**
  * Create a warning shown while the hook sniffer is actually installed in the
  * harness settings file — every coding-agent session on this machine reports
  * its hook events to Flowpad. Clicking it turns the sniffer off (routed to the

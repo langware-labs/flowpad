@@ -1,5 +1,3 @@
-import { FlowDataType } from './flow-data';
-
 /**
  * XML parsing utilities for attribute extraction and data type determination
  */
@@ -35,34 +33,6 @@ export function parseAttributes(tagString: string): Record<string, string> {
   }
 
   return attributes;
-}
-
-/**
- * Determine the appropriate data type for the content
- */
-export function determineDataType(content: string, eventType: string): FlowDataType | 'json' | 'text' | 'unknown' {
-  // Try to detect JSON content
-  if (content.trim().startsWith('{') || content.trim().startsWith('[')) {
-    try {
-      JSON.parse(content);
-      return FlowDataType.Object;
-    } catch {
-      // Not valid JSON, fall through to other checks
-    }
-  }
-
-  // Entity types are typically result, env-var, checkpoint events with structured data
-  if (['result', 'env-var', 'checkpoint'].includes(eventType)) {
-    return FlowDataType.Entity;
-  }
-
-  // System events that should be treated specially
-  if (['status', 'focus', 'mode'].includes(eventType)) {
-    return 'unknown'; // Keeps this for debugging these specific types
-  }
-
-  // Most flow events default to string (content, chunk, test events, etc.)
-  return FlowDataType.String;
 }
 
 /**
@@ -126,20 +96,4 @@ export function decodeXMLEntities(text: string | null | undefined): string {
     return text;
   }
   return text.replace(/&(?:amp|lt|gt);/g, (entity) => XML_CONTENT_ENTITIES[entity]);
-}
-
-/**
- * Generate a unique key for event identification
- */
-export class KeyGenerator {
-  private keyCounter: number = 0;
-
-  generateKey(): string {
-    this.keyCounter += 1;
-    return `k${this.keyCounter}`;
-  }
-
-  reset(): void {
-    this.keyCounter = 0;
-  }
 }

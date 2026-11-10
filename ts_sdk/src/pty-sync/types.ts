@@ -26,15 +26,6 @@ export interface TerminalCoord {
 
 // ─── Line record ─────────────────────────────────────────────────────────────
 
-export interface LineRecord {
-  lineNumber: number;
-  bufferIndex: number;
-  chunkSeq: number;
-  timestamp: number;
-  content: string;
-  isWrapped: boolean;
-}
-
 // ─── Terminal geometry ───────────────────────────────────────────────────────
 
 export interface TerminalDimensions {
@@ -62,12 +53,6 @@ export enum CoordSpace {
   BufferIndex = 'bufferIndex',
   Timestamp   = 'timestamp',
   PixelY      = 'pixelY',
-}
-
-export enum VisibilityState {
-  AboveViewport = 'above',
-  Visible       = 'visible',
-  BelowViewport = 'below',
 }
 
 // ─── Environment setup ───────────────────────────────────────────────────────
@@ -109,23 +94,7 @@ export interface ValidationResult {
   failures: Array<{ field: string; expected: unknown; actual: unknown }>;
 }
 
-export interface ValidationReport {
-  seed: number;
-  env: EnvSetup;
-  totalChecked: number;
-  totalPassed: number;
-  results: ValidationResult[];
-}
-
 // ─── Test sequence ───────────────────────────────────────────────────────────
-
-export interface TestSequence {
-  description: string;
-  terminalCols: number;
-  terminalRows: number;
-  chunks: OutputChunk[];
-  expectedSnapshots?: CoordSnapshot[];
-}
 
 export interface CoordSnapshot {
   querySpace: CoordSpace;
@@ -167,46 +136,5 @@ export interface SimulationReport {
 
 // ─── PlaybackHarness types ───────────────────────────────────────────────────
 
-export interface PlaybackValidationReport {
-  totalRows: number;
-  matchedRows: number;
-  failures: Array<{ bufferRow: number; predicted: string; actual: string | null }>;
-}
-
 // ─── Bridge function ─────────────────────────────────────────────────────────
 
-/**
- * Convert SimulationReport → EnrichedSequence so existing validate() callers
- * work unchanged.
- */
-export function simulationReportToEnrichedSequence(
-  report: SimulationReport,
-  chunks: OutputChunk[],
-): EnrichedSequence {
-  const { env } = report;
-
-  // Index packetResults by seq for O(1) lookup (avoid O(chunks²) find)
-  const resultBySeq = new Map(report.packetResults.map(r => [r.seq, r]));
-
-  const enrichedChunks: EnrichedChunk[] = chunks.map(chunk => {
-    const packetResult = resultBySeq.get(chunk.seq);
-    const expectedLines: ExpectedLineCoord[] = [];
-
-    if (packetResult) {
-      for (const row of packetResult.rows) {
-        if (row.logicalLine !== null && row.status !== 'overwritten') {
-          expectedLines.push({
-            logicalLine: row.logicalLine,
-            bufferRow: row.bufferRow,
-            timestamp: packetResult.timestamp,
-            pixelY: row.bufferRow * env.cellHeight,
-          });
-        }
-      }
-    }
-
-    return { chunk, expectedLines };
-  });
-
-  return { env, chunks: enrichedChunks };
-}

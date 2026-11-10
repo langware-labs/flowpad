@@ -75,12 +75,3 @@ export const FlowDataEvents = {
 // Export all event values as arrays for runtime validation
 export const FLOW_EVENT_NAMES = Object.values(FlowEvents);
 export const FLOW_DATA_EVENT_NAMES = Object.values(FlowDataEvents);
-
-// Helper function to check if an event name is valid
-export function isValidFlowEvent(eventName: string): boolean {
-  return FLOW_EVENT_NAMES.includes(eventName as any);
-}
-
-export function isValidFlowDataEvent(eventName: string): boolean {
-  return FLOW_DATA_EVENT_NAMES.includes(eventName as any);
-}

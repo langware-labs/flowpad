@@ -54,18 +54,6 @@ export enum FlowDataAttribute {
   FRONTEND_EV_SOURCE_TYPE = 'frontend-ev-source-type',
 }
 
-/**
- * Mapping of data-type string aliases to FlowDataType enum values
- * Handles various representations from backend/XML
- */
-export const DATA_TYPE_ALIASES: Record<string, FlowDataType> = {
-  json: FlowDataType.Object,
-  object: FlowDataType.Object,
-  entity: FlowDataType.Entity,
-  text: FlowDataType.String,
-  string: FlowDataType.String,
-} as const;
-
 export interface IFlowData<T = any> {
   elementType: FlowElementType; // Use this instead of tagName
   dataType: FlowDataType | null;
@@ -674,10 +662,5 @@ export class FlowData<T = any> extends EventEmitter implements IFlowData<T> {
     return flowData;
   }
 }
-
-// Type aliases for common use cases
-export type StringFlowData = FlowData<{ content: string }>;
-export type ObjectFlowData<T extends object = any> = FlowData<T>;
-export type EntityFlowData<T = any> = FlowData<T>;
 
 // Backward compatibility alias

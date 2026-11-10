@@ -40,14 +40,6 @@ export interface ComputeNodeInfo {
 }
 
 /**
- * Service status enum indicating whether a service is running or not.
- */
-export enum ServiceStatusEnum {
-  RUNNING = 'RUNNING',
-  NOT_RUNNING = 'NOT_RUNNING',
-}
-
-/**
  * Information about a running process on the compute node.
  */
 export interface ProcessInfo {
@@ -110,70 +102,3 @@ export interface MachineStatus {
   /** Full path to the sandbox home directory */
   home_path?: string | null;
 }
-
-/**
- * Utility functions for working with MachineStatus data.
- * Provides helpers for querying and analyzing compute node status.
- */
-export const MachineStatusUtils = {
-  /**
-   * Get the process info for a specific port from machine status data.
-   * Uses NetworkConnection.pid to find the corresponding ProcessInfo.
-   * @param status - The machine status data
-   * @param port - The port number to look up
-   * @returns The ProcessInfo for the process owning the port, or undefined if not found
-   */
-  getProcessByPort(status: MachineStatus, port: number): ProcessInfo | undefined {
-    const connection = status.network.find((conn) => conn.port === port);
-    if (!connection) return undefined;
-
-    return status.processes.find((proc) => proc.pid === connection.pid);
-  },
-
-  /**
-   * Get the network connection info for a specific port.
-   * @param status - The machine status data
-   * @param port - The port number to look up
-   * @returns The NetworkConnection for the port, or undefined if not found
-   */
-  getConnectionByPort(status: MachineStatus, port: number): NetworkConnection | undefined {
-    return status.network.find((conn) => conn.port === port);
-  },
-
-  /**
-   * Get all network connections for a specific process.
-   * @param status - The machine status data
-   * @param pid - The process ID to look up
-   * @returns All NetworkConnections owned by the process
-   */
-  getConnectionsByProcess(status: MachineStatus, pid: number): NetworkConnection[] {
-    return status.network.filter((conn) => conn.pid === pid);
-  },
-
-  /**
-   * Get all processes sorted by CPU usage (descending).
-   * @param status - The machine status data
-   * @returns Processes sorted by CPU usage
-   */
-  getProcessesByCpu(status: MachineStatus): ProcessInfo[] {
-    return [...status.processes].sort((a, b) => b.cpu_percent - a.cpu_percent);
-  },
-
-  /**
-   * Get all processes sorted by memory usage (descending).
-   * @param status - The machine status data
-   * @returns Processes sorted by memory usage
-   */
-  getProcessesByMemory(status: MachineStatus): ProcessInfo[] {
-    return [...status.processes].sort((a, b) => b.memory_mb - a.memory_mb);
-  },
-
-  /**
-   * Get all listening ports.
-   * @param status - The machine status data
-   * @returns Network connections with LISTEN status
-   */
-  getListeningPorts(status: MachineStatus): NetworkConnection[] {
-    return status.network.filter((conn) => conn.status === 'LISTEN');
-  },
-};

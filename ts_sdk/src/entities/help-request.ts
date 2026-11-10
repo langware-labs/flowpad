@@ -99,11 +99,6 @@ export async function helpRequestPreview(
   return res ?? { title: '', items: [] };
 }
 
-/** The context captured for a request and not shared yet. */
-export async function helpRequestContext(conversationId: string): Promise<HelpContextItem[]> {
-  return (await helpRequestHeld(conversationId)).items;
-}
-
 /** The held context, and whether the request is still private (nobody to share it with yet). */
 export async function helpRequestHeld(conversationId: string): Promise<{ items: HelpContextItem[]; private: boolean }> {
   const action = new ActionInfo('help-request-context', 'conversation', conversationId, 'POST');

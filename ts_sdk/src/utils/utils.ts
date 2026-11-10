@@ -220,36 +220,6 @@ export class XMLChunkParser {
   }
 }
 
-export function processXml(xmlContent: string, tagPrefix: string | null = null): XMLChunkParserEvent[] {
-  const parser = new XMLChunkParser(tagPrefix);
-  const events = parser.processChunk(xmlContent);
-  const merged = new Map<string, XMLChunkParserEvent>();
-  const order: (XMLChunkParserEvent | string)[] = [];
-
-  for (const e of events) {
-    if (e.key === null) {
-      // Root events: do not aggregate, push directly
-      order.push(e);
-      continue;
-    }
-    if (!merged.has(e.key)) {
-      merged.set(e.key, {
-        event: e.event,
-        args: e.args ? { ...e.args } : null,
-        content: e.content,
-        key: e.key,
-      });
-      order.push(e.key);
-    } else {
-      merged.get(e.key)!.content += e.content;
-    }
-  }
-
-  return order
-    .map((item) => (typeof item === 'string' ? merged.get(item)! : item))
-    .filter((ev) => ev.content.trim() || Object.keys(ev.args || {}).length !== 0);
-}
-
 export const detectLanguage = (path: string) => {
   const extension = path.split('.').pop()?.toLowerCase();
 
@@ -360,17 +330,6 @@ export const downloadFile = (file: { name: string; content: Blob }) => {
   setTimeout(() => {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, 0);
-};
-
-export const downloadFileFromUrl = (url: string) => {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = url;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    document.body.removeChild(a);
   }, 0);
 };
 

@@ -85,9 +85,3 @@ export interface DiagnosisSpec {
   started_at: string;
   elapsed_ms: number;
 }
-
-/** Something is wrong and someone else owns the fix — mirrors `DiagnosisSpec.reportable`. */
-export function isReportable(d: Pick<DiagnosisSpec, 'status' | 'cause'>): boolean {
-  if (d.status === 'ok' || d.status === 'informational') return false;
-  return d.cause === 'flowpad' || d.cause === 'dependency' || d.cause === 'unknown';
-}

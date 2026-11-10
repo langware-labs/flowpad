@@ -87,11 +87,6 @@ export function extractSessionId(hookData: HookEventData): string | null {
   return hookData.session_id ?? null;
 }
 
-/** Extract the tool name from hook event data. */
-export function getToolName(hookData: HookEventData): string | null {
-  return hookData.tool_name ?? null;
-}
-
 /**
  * Get a single-line plain-text summary for a hook event.
  *

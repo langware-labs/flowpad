@@ -526,19 +526,6 @@ export function getDisplayStatus(p: StatusBearingProcess): ProcessStatus | Worke
 }
 
 /**
- * UI Component payload from flow-ui instruction
- */
-export interface UIComponentPayload {
-  ui_id: string;
-  uri?: string;
-  page?: string;
-  params: Record<string, unknown>;
-  schema?: Record<string, unknown>;
-  blocking: boolean;
-  content?: string;
-}
-
-/**
  * Parsed UI URI components
  */
 export interface ParsedUIUri {
@@ -550,23 +537,3 @@ export interface ParsedUIUri {
   component?: string;
 }
 
-/**
- * Parse a UI URI into its components.
- *
- * URI format: ui://<entity_vfs>?page=<page>&component=<component>
- *
- * @param uri - The URI to parse (e.g., "ui://compute_node-@local/.flow/system_skills/onboarding?page=index&component=hello-flowpad")
- * @returns Parsed URI components
- */
-export function parseUIUri(uri: string): ParsedUIUri {
-  // Strip ui:// prefix
-  const withoutProtocol = uri.replace(/^ui:\/\//, '');
-  const [entityPart, queryPart] = withoutProtocol.split('?');
-
-  const params = new URLSearchParams(queryPart || '');
-  return {
-    entityVfs: entityPart,
-    page: params.get('page') || undefined,
-    component: params.get('component') || undefined,
-  };
-}

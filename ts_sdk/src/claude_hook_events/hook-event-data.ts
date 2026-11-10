@@ -3,14 +3,6 @@
  * Fields match the JSON input schema from Claude Code hooks.
  */
 
-/** Token usage information. */
-export interface UsageInfo {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_creation_input_tokens?: number;
-  cache_read_input_tokens?: number;
-}
-
 /**
  * Provider-agnostic model for hook event data.
  * Covers all Claude Code hook event types.

@@ -9,12 +9,6 @@ import { secretApprovalGate } from './secretApprovalGate';
 
 export type BootstrapErrorType = 'config' | 'network' | 'server';
 
-export interface BootstrapError {
-  message: string;
-  status: number;
-  type: BootstrapErrorType;
-}
-
 /**
  * Hardcoded dock keyword - appears in URL as /dock/...
  * Not flexible by design for security, validation, and clarity

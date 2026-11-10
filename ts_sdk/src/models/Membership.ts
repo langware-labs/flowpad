@@ -5,8 +5,6 @@ export type { Role as UserRole } from './roles';
 import type { Role } from './roles';
 export type MembershipStatus = 'pending' | 'approved';
 
-export type InvitationMethod = 'id' | 'email' | 'invitation';
-
 export interface Membership {
   user_id: string;
   user_email: string;
@@ -34,10 +32,4 @@ export interface IMembershipRequest {
 export interface MentionSendInfo {
   target_entity_typeid: string;
   message?: string;
-}
-
-export interface PendingMention {
-  targetTypeId?: TypeId;
-  typeid?: TypeId;
-  label: string;
 }

@@ -39,5 +39,3 @@ export class ConnectionsService {
     return data?.connections ?? [];
   }
 }
-
-export const connectionsService = new ConnectionsService({ type: 'compute_node', id: '@local' });

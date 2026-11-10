@@ -7,7 +7,6 @@
  */
 
 export const FLOWPAD_ASSISTANT_PROJECT_UNAME = 'flowpad_assistant';
-export const FLOWPAD_ASSISTANT_PROJECT_NAME = 'Flowpad Assistant';
 
 /**
  * The local helpdesk PORTAL checkout — not SDK-shipped, but app-managed the

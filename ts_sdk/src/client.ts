@@ -38,8 +38,6 @@ function generateCurlCommand(request: AxiosRequestConfig) {
 
 export const GRAPH_API_PREFIX = config.API_PREFIXES.graph;
 
-export const CURRENT_USER = config.API_PREFIXES.currentUser;
-
 export const apiStats = new APIStats();
 
 export function clearStats() {

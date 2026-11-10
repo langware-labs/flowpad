@@ -3,15 +3,6 @@ import { FlowDataAttribute } from '../flow-data';
 import { FlowElementTypes } from '../flow-element-types';
 
 /**
- * Shell command data structure for shell-input FlowData elements
- */
-export interface ShellCmd {
-  command: string;
-  sessionId: string;
-  timestamp: number;
-}
-
-/**
  * Specialized FlowData for shell command input
  * Replaces the legacy ShellCommand class
  */

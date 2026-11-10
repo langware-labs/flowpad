@@ -37,10 +37,6 @@ export interface WizardLaunchRequest {
   wizardData?: WizardData;
 }
 
-export interface WizardLaunchContext extends WizardLaunchRequest {
-  wizardId: string;
-}
-
 export type WizardLauncher = <T = unknown>(
   request: WizardLaunchRequest,
 ) => Promise<WizardProcessResult<T>>;

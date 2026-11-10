@@ -8,7 +8,7 @@
  * Importing this module is also what registers those classes — registration is
  * a module-level side effect, so the barrel is load-bearing, not decorative.
  */
-export { ClaudeSessionRecord, ClaudeSessionFsRecord, type ClaudeSessionRecordData, type ClaudeSessionFsRecordData } from './claude-session';
+export { ClaudeSessionRecord, ClaudeSessionFsRecord, type ClaudeSessionRecordData } from './claude-session';
 export { ClaudeHookFsRecord } from './claude-hook';
 
 // Claude settings.json records (user/project/local)

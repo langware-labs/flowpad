@@ -380,28 +380,10 @@ export type GenericEntry =
 // ── Type guards ─────────────────────────────────────────────────────────────
 
 export const isUserMessage = (e: GenericEntry): e is UserMessageEntry => e.kind === 'user_message';
-export const isAssistantMessage = (e: GenericEntry): e is AssistantMessageEntry => e.kind === 'assistant_message';
 export const isToolUse = (e: GenericEntry): e is ToolUseEntry => e.kind === 'tool_use';
-export const isToolResult = (e: GenericEntry): e is ToolResultEntry => e.kind === 'tool_result';
-export const isFileWrite = (e: GenericEntry): e is FileWriteEntry => e.kind === 'file_write';
-export const isFileEdit = (e: GenericEntry): e is FileEditEntry => e.kind === 'file_edit';
-export const isFileRead = (e: GenericEntry): e is FileReadEntry => e.kind === 'file_read';
-export const isShellCommand = (e: GenericEntry): e is ShellCommandEntry => e.kind === 'shell_command';
-export const isFlowCommand = (e: GenericEntry): e is FlowCommandEntry => e.kind === 'flow_command';
-export const isArtifact = (e: GenericEntry): e is ArtifactEntry => e.kind === 'artifact';
-export const isCompaction = (e: GenericEntry): e is CompactionEntry => e.kind === 'compaction';
-export const isSearch = (e: GenericEntry): e is SearchEntry => e.kind === 'search';
-export const isWebFetch = (e: GenericEntry): e is WebFetchEntry => e.kind === 'web_fetch';
-export const isTodoUpdate = (e: GenericEntry): e is TodoUpdateEntry => e.kind === 'todo_update';
 export const isAgentSpawn = (e: GenericEntry): e is AgentSpawnEntry => e.kind === 'agent_spawn';
 export const isSkillCall = (e: GenericEntry): e is SkillCallEntry => e.kind === 'skill_call';
-export const isWorkerUnavailable = (e: GenericEntry): e is WorkerUnavailableEntry =>
-  e.kind === 'worker_unavailable';
-export const isSystem = (e: GenericEntry): e is SystemEntry => e.kind === 'system';
-export const isSummary = (e: GenericEntry): e is SummaryEntry => e.kind === 'summary';
 export const isMeta = (e: GenericEntry): e is MetaEntry => e.kind === 'meta';
-export const isTokenUsage = (e: GenericEntry): e is TokenUsageEntry => e.kind === 'token_usage';
-export const isUnknown = (e: GenericEntry): e is UnknownEntry => e.kind === 'unknown';
 
 /** True for any kind that represents a discrete agent operation (file/shell/web/etc). */
 export const isOperation = (e: GenericEntry): boolean =>

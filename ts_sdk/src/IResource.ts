@@ -28,19 +28,3 @@ export interface IResource {
   /** User/agent who last modified this resource */
   updated_by?: string;
 }
-
-/**
- * Type guard to check if an object implements IResource
- */
-export function isResource(obj: unknown): obj is IResource {
-  return (
-    typeof obj === 'object' &&
-    obj !== null &&
-    'id' in obj &&
-    typeof (obj as IResource).id === 'string' &&
-    'type' in obj &&
-    typeof (obj as IResource).type === 'string' &&
-    'name' in obj &&
-    typeof (obj as IResource).name === 'string'
-  );
-}

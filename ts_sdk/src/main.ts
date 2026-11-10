@@ -316,21 +316,3 @@ if (window && window.console) {
   (window as any).apiClient = apiClient;
   (window as any).dataManager = dataManager;
 }
-
-export function simpleTextLexicalJson(text: string): any {
-  return {
-    root: {
-      children: [
-        {
-          children: [{ text: text, type: 'text', version: 1 }],
-          format: '',
-          type: 'paragraph',
-          version: 1,
-          textStyle: '',
-        },
-      ],
-      type: 'root',
-      version: 1,
-    },
-  };
-}
