@@ -4,7 +4,6 @@ import { SharedTaskView } from '@src/components/task-bar/SharedTaskView';
 import { PRIORITY_CONFIG, STATUS_LABELS, statusLabel } from '@src/components/task-bar/constants';
 import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@src/components/task-bar/task-utils';
 import { Input } from '@src/components/ui/input';
-import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { useParentTask } from '@src/hooks/use-parent-task';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -68,12 +67,7 @@ function toDateInput(v?: Date | string | null): string {
  * section carrying only the child's own data (status, assignee, attachments), so
  * nothing is repeated between the two.
  */
-export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorProps) {
-  const { entity: discoveredTask } = useEntityByPath<Task>(
-    providedTask ? null : Task.type,
-    providedTask ? null : fsRef,
-  );
-  const task = providedTask ?? discoveredTask;
+export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
   const { navigation } = useDockNavigation();
 
   // Keyed on the STABLE typeId so a metadata save() (which hands back a new

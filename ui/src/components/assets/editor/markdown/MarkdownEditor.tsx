@@ -179,63 +179,6 @@ interface MarkdownEditorProps {
   wikiLinkTarget?: WikiLinkTarget;
 }
 
-/**
- * Generic markdown editor.
- *
- * - The compact document row starts with mode selection; edit tools expand inline.
- * - Shows a Properties block only when the file has YAML frontmatter.
- * - Fields are rendered dynamically from whatever keys exist in the frontmatter.
- * - Body is rendered by Milkdown (view/review/editor) or Monaco (markdown).
- * - The chosen mode is persisted across docs via the EDITOR_MODE preference.
- * - `variant='plain'` collapses all of that to a read-only body + a 3-item header.
- */
-export function MarkdownEditor({
-  fsRef,
-  editEntity,
-  chatTarget,
-  headerExtras,
-  headerLeading,
-  extraSideTabs,
-  onRequestChange,
-  changeMarks,
-  commentLayer,
-  showLearningMode,
-  learningPanel,
-  onDelete,
-  deleteLabel,
-  reloadKey,
-  fragment,
-  missingFileCopy,
-  variant,
-  plainHeaderActions,
-  wikiLinkTarget,
-}: MarkdownEditorProps) {
-  return (
-    <MarkdownEditorContent
-      fsRef={fsRef}
-      sourcePath={fsRef.path}
-      editEntity={editEntity}
-      chatTarget={chatTarget}
-      headerExtras={headerExtras}
-      headerLeading={headerLeading}
-      extraSideTabs={extraSideTabs}
-      onRequestChange={onRequestChange}
-      changeMarks={changeMarks}
-      commentLayer={commentLayer}
-      showLearningMode={showLearningMode}
-      learningPanel={learningPanel}
-      onDelete={onDelete}
-      deleteLabel={deleteLabel}
-      reloadKey={reloadKey}
-      fragment={fragment}
-      missingFileCopy={missingFileCopy}
-      variant={variant}
-      plainHeaderActions={plainHeaderActions}
-      wikiLinkTarget={wikiLinkTarget}
-    />
-  );
-}
-
 // ── In-doc anchor links ───────────────────────────────────────────────────────
 // Milkdown's heading-id slugifier disagrees with the GFM slugs hand-authored
 // TOCs use (it keeps `.`, `/`, en-dashes), so getElementById usually misses.
@@ -272,9 +215,18 @@ function goToSlug(slug: string, smooth = true): void {
 
 // ── Editor content ────────────────────────────────────────────────────────────
 
-function MarkdownEditorContent({
+/**
+ * Generic markdown editor.
+ *
+ * - The compact document row starts with mode selection; edit tools expand inline.
+ * - Shows a Properties block only when the file has YAML frontmatter.
+ * - Fields are rendered dynamically from whatever keys exist in the frontmatter.
+ * - Body is rendered by Milkdown (view/review/editor) or Monaco (markdown).
+ * - The chosen mode is persisted across docs via the EDITOR_MODE preference.
+ * - `variant='plain'` collapses all of that to a read-only body + a 3-item header.
+ */
+export function MarkdownEditor({
   fsRef,
-  sourcePath,
   editEntity,
   chatTarget,
   headerExtras,
@@ -293,28 +245,8 @@ function MarkdownEditorContent({
   variant,
   plainHeaderActions,
   wikiLinkTarget,
-}: {
-  fsRef: FSRef;
-  sourcePath: string;
-  editEntity?: MarkdownEditorProps['editEntity'];
-  chatTarget: string | null;
-  headerExtras?: MarkdownEditorProps['headerExtras'];
-  headerLeading?: MarkdownEditorProps['headerLeading'];
-  extraSideTabs?: ExtraSideTab[];
-  onRequestChange?: MarkdownEditorProps['onRequestChange'];
-  changeMarks?: MarkdownEditorProps['changeMarks'];
-  commentLayer?: MarkdownEditorProps['commentLayer'];
-  showLearningMode?: boolean;
-  learningPanel?: React.ReactNode;
-  onDelete?: MarkdownEditorProps['onDelete'];
-  deleteLabel?: MarkdownEditorProps['deleteLabel'];
-  reloadKey?: string | number;
-  fragment?: string;
-  missingFileCopy?: MarkdownEditorProps['missingFileCopy'];
-  variant?: MarkdownEditorProps['variant'];
-  plainHeaderActions?: MarkdownEditorProps['plainHeaderActions'];
-  wikiLinkTarget?: MarkdownEditorProps['wikiLinkTarget'];
-}) {
+}: MarkdownEditorProps) {
+  const sourcePath = fsRef.path;
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const nested = useNestedHost();

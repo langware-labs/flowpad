@@ -6,7 +6,6 @@ import {
 } from '@src/components/assets/editor/markdown/MarkdownEditor';
 import type { ExtraSideTab } from '@src/components/milkdown-editor/EditorWithSidePanel';
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
-import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -22,12 +21,8 @@ import { useNestedHost } from '../nested-host';
 interface SkillAssetEditorProps {
   /** FSRef to the skill folder. SKILL.md is resolved via child(). */
   fsRef: FSRef;
-  /**
-   * Pre-resolved skill entity. Passed by `<EntityResolutionGate>` from
-   * `AssetEditorRouter`. When omitted (direct-mount callers), the editor
-   * falls back to `useEntityByPath` for backwards compatibility.
-   */
-  skill?: Skill;
+  /** Pre-resolved skill entity, passed by `<EntityResolutionGate>` from `AssetEditorRouter`. */
+  skill: Skill;
   /** Wiki page/namespace to retain for links when this asset is Wiki-rendered. */
   wikiLinkTarget?: WikiLinkTarget;
 }
@@ -39,12 +34,7 @@ interface SkillAssetEditorProps {
  * into its folder tree (see the `skillFolder` adapter) — there is no second
  * tree here.
  */
-export function SkillAssetEditor({ fsRef, skill: providedSkill, wikiLinkTarget }: SkillAssetEditorProps) {
-  const { entity: discoveredSkill } = useEntityByPath<Skill>(
-    providedSkill ? null : Skill.type,
-    providedSkill ? null : fsRef,
-  );
-  const skill = providedSkill ?? discoveredSkill;
+export function SkillAssetEditor({ fsRef, skill, wikiLinkTarget }: SkillAssetEditorProps) {
   const { navigation } = useDockNavigation();
 
   // Everything below is keyed on the STABLE typeId string, never the `skill`

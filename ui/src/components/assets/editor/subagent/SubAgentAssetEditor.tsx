@@ -2,7 +2,6 @@ import {
   MarkdownEditor,
   type WikiLinkTarget,
 } from '@src/components/assets/editor/markdown/MarkdownEditor';
-import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { SubAgent, AgentKind, FSRef } from '@sdk';
@@ -19,12 +18,8 @@ import { PublishedToggle } from '@src/components/assets/editor/PublishedToggle';
 interface SubAgentAssetEditorProps {
   /** FSRef to the subagent .md file. */
   fsRef: FSRef;
-  /**
-   * Pre-resolved agent entity. Passed by `<EntityResolutionGate>` from
-   * `AssetEditorRouter`. When omitted, the editor falls back to
-   * `useEntityByPath` for backwards compatibility with direct-mount callers.
-   */
-  agent?: SubAgent;
+  /** Pre-resolved agent entity, passed by `<EntityResolutionGate>` from `AssetEditorRouter`. */
+  agent: SubAgent;
   /** Wiki page/namespace to retain for links when this asset is Wiki-rendered. */
   wikiLinkTarget?: WikiLinkTarget;
 }
@@ -35,21 +30,7 @@ interface SubAgentAssetEditorProps {
  * `fsRef.vpath` (the file's compute-node-rooted VFS path) — the same surface
  * every other doc gets.
  */
-export function SubAgentAssetEditor({
-  fsRef,
-  agent: providedAgent,
-  wikiLinkTarget,
-}: SubAgentAssetEditorProps) {
-  const { entity: discoveredAgent } = useEntityByPath<SubAgent>(
-    providedAgent ? null : SubAgent.type,
-    providedAgent ? null : fsRef,
-  );
-  const agent = providedAgent ?? discoveredAgent;
-  // Prefer the entity-derived doc (built from agent.asset_ref) once the entity
-  // resolves. Falls back to the URL-derived fsRef while loading. Both resolve
-  // to the same file post mount-path fix, but the entity-derived ref is the
-  // explicit source of truth.
-  const editorRef = fsRef;
+export function SubAgentAssetEditor({ fsRef, agent, wikiLinkTarget }: SubAgentAssetEditorProps) {
   // chatTarget MUST be the entity's TypeId — MarkdownEditor builds `new TypeId(chatTarget)`
   // and uses it as docTypeId. Passing a path here is what caused the "Invalid typeId" crash.
   const chatTarget = agent ? agent.typeId.toString() : null;
@@ -103,7 +84,7 @@ export function SubAgentAssetEditor({
           the rich editor owns and may re-create. */}
       <div className="min-h-0 flex-1" {...tagAttrs('AgentInstructions', 'input')}>
         <MarkdownEditor
-          fsRef={editorRef}
+          fsRef={fsRef}
           editEntity={agent}
           headerLeading={agent ? <PublishedToggle entity={agent} /> : null}
           chatTarget={chatTarget}
