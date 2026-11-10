@@ -114,15 +114,6 @@ class UserHubCredentials(BaseModel):
         """Compatibility alias for LoginData-like payloads."""
         return cls.from_login_payload(payload)
 
-    def to_login_payload(self) -> dict[str, Any]:
-        """Return a LoginData-shaped dict."""
-        return {
-            "token": self.api_key,
-            "expires": self.expires_at,
-            "refresh_token": self.refresh_token,
-            "user": self.user,
-        }
-
     def is_expired(self, leeway_seconds: float = 0.0) -> bool:
         """Return true when credentials are locally expired."""
         if self.expires_at is None:

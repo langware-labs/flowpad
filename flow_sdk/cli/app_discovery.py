@@ -108,11 +108,6 @@ def discover_webapps(root: str | Path, query: str = "", max_depth: int = 6) -> l
     return sorted(candidates, key=lambda c: (c.score, -_path_depth(root_path, Path(c.path))), reverse=True)
 
 
-def best_webapp(root: str | Path, query: str = "", max_depth: int = 6) -> WebAppCandidate | None:
-    candidates = discover_webapps(root, query=query, max_depth=max_depth)
-    return candidates[0] if candidates else None
-
-
 def _iter_files(root: Path, filename: str, *, max_depth: int) -> Iterable[Path]:
     def walk(directory: Path, depth: int) -> Iterable[Path]:
         if depth > max_depth:

@@ -198,15 +198,6 @@ def _warn_once_deprecated_alias(name: str) -> None:
     )
 
 
-# Legacy mode-check helpers — kept for any external callers that import them.
-def _is_test_mode() -> bool:
-    return _resolve_instance_name_from_env() == "test"
-
-
-def _is_dev_mode() -> bool:
-    return _resolve_instance_name_from_env() == "dev"
-
-
 __all__ = [
     "InstanceSettings",
     "BaseInstanceSettings",

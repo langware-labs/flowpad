@@ -267,13 +267,6 @@ def enable_secrets() -> bool:
     return True
 
 
-def disable_secrets() -> None:
-    """Remove the consent marker. Idempotent. Does NOT delete the keychain
-    Fernet key or the sodot file — that's a manual cleanup so users don't
-    lose secrets from a misclick."""
-    get_instance_settings().consent_marker_path.unlink(missing_ok=True)
-
-
 def read_secret(name: str) -> str | None:
     """Read a secret value from the per-instance sod. SDK-only; never
     exposed via HTTP. Returns None when secrets aren't enabled."""

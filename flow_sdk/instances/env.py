@@ -22,8 +22,6 @@ import os
 from . import paths
 from .model import InstanceKind, LauncherRecord, Role
 
-DEFAULT_HUB_URL = "http://localhost:8093"
-
 
 def default_email(name: str) -> str:
     """``<name>@local.test`` — a contract: ``tests/hub_tests/*`` derive it."""
@@ -33,10 +31,6 @@ def default_email(name: str) -> str:
 def default_password(name: str) -> str:
     """``<name>-pw-1234`` — a contract: hard-coded as ``f"{BOB_INSTANCE}-pw-1234"``."""
     return f"{name}-pw-1234"
-
-
-def default_hub_url() -> str:
-    return os.environ.get("FLOWPAD_HUB_URL") or DEFAULT_HUB_URL
 
 
 def render(rec: LauncherRecord, *, password: str) -> str:

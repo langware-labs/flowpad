@@ -137,7 +137,6 @@ class BaseInstanceSettings:
     db_dir: Path
     db_path: Path
     tasks_dir: Path
-    skill_rules_dir: Path
     schema_dir: Path
     records_data_dir: Path
 
@@ -145,7 +144,6 @@ class BaseInstanceSettings:
     logs_dir: Path
     monitor_log_path: Path
     stream_inbox_last_fetch_path: Path
-    conversation_last_sync_path: Path
     transcript_cursors_path: Path
     worker_history_cache_path: Path
 
@@ -161,9 +159,7 @@ class BaseInstanceSettings:
     claude_skills_dir: Path
     claude_agents_dir: Path
     claude_projects_dir: Path
-    claude_commands_dir: Path
     claude_plans_dir: Path
-    claude_workflows_dir: Path
     # NOT a Claude Code directory — ``~/.claude/docs`` was flowpad's own
     # invention. Markdown is ``AssetClass.DOCS``, so the user's docs live at
     # ``<user_home>/docs``; kept in this dataclass (rather than derived) so the
@@ -173,7 +169,6 @@ class BaseInstanceSettings:
     claude_history_path: Path
     claude_mcp_json_path: Path
     claude_settings_json_path: Path
-    claude_managed_settings_path: Path
 
     # Codex (~/.codex). User-level — shared across instances unless overridden.
     codex_home: Path
@@ -308,7 +303,6 @@ class BaseInstanceSettings:
             db_dir=instance_dir,
             db_path=db_path,
             tasks_dir=instance_dir / "tasks",
-            skill_rules_dir=instance_dir / "skill_rules",
             schema_dir=instance_dir / "schema",
             records_data_dir=instance_dir / "records_data",
             logs_dir=instance_dir / "logs",
@@ -316,7 +310,6 @@ class BaseInstanceSettings:
             # as a placeholder under the canonical logs dir.
             monitor_log_path=instance_dir / "logs" / "monitor.log",
             stream_inbox_last_fetch_path=instance_dir / "stream_inbox.json",
-            conversation_last_sync_path=instance_dir / "conversation_sync.json",
             transcript_cursors_path=instance_dir / "transcript_cursors.json",
             worker_history_cache_path=instance_dir / "worker_history_cache.sqlite",
             toplog_config_path=instance_dir / "toplog.json",
@@ -328,9 +321,7 @@ class BaseInstanceSettings:
             claude_skills_dir=claude_home / "skills",
             claude_agents_dir=claude_home / "agents",
             claude_projects_dir=claude_home / "projects",
-            claude_commands_dir=claude_home / "commands",
             claude_plans_dir=claude_home / "plans",
-            claude_workflows_dir=claude_home / "workflows",
             # ``~/docs`` is prod's. Every other instance sharing the user's home
             # (``oss``, ``dev-1``, an e2e ``test-*``) keeps its user docs in its own
             # instance dir — a test that leaves a document behind otherwise leaves
@@ -348,7 +339,6 @@ class BaseInstanceSettings:
             claude_history_path=claude_home / "history.jsonl",
             claude_mcp_json_path=claude_home / "mcp.json",
             claude_settings_json_path=claude_home / "settings.json",
-            claude_managed_settings_path=claude_home / "managed-settings.json",
             codex_home=codex_home,
             codex_sessions_dir=codex_home / "sessions",
             codex_config_path=codex_home / "config.toml",
@@ -443,31 +433,10 @@ class BaseInstanceSettings:
         return (Path(env) if env else Path.home() / ".config") / "opencode"
 
     @staticmethod
-    def _resolve_records_root(flow_home: Path, default_subdir: str) -> Path:
-        """Legacy resolver: ``<flow_home>/<default_subdir>``. Kept for any
-        external caller that still references it. New code uses
-        ``_resolve_records_root_in(instance_dir)``."""
-        env = os.environ.get(ENV_FS_RECORD_PATH)
-        return Path(env) if env else flow_home / default_subdir
-
-    @staticmethod
     def _resolve_records_root_in(instance_dir: Path) -> Path:
         """``<instance_dir>/records`` with FS_RECORD_PATH override."""
         env = os.environ.get(ENV_FS_RECORD_PATH)
         return Path(env) if env else instance_dir / "records"
-
-    @staticmethod
-    def _resolve_db_dir(flow_home: Path, default_subdir: str) -> Path:
-        """Legacy resolver — kept for back-compat. New code uses
-        ``instance_dir`` directly as the db parent."""
-        return flow_home / default_subdir
-
-    @staticmethod
-    def _resolve_db_path(db_dir: Path) -> Path:
-        """Legacy resolver: ``<db_dir>/flowpad_db``. Kept for back-compat.
-        New code uses ``_resolve_db_path_in(instance_dir)``."""
-        env = os.environ.get(ENV_SQLITE_DATABASE_PATH)
-        return Path(env) if env else db_dir / "flowpad_db"
 
     @staticmethod
     def _resolve_db_path_in(instance_dir: Path) -> Path:
