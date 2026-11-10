@@ -40,7 +40,6 @@ from flow_sdk.db.drivers.db_driver import (
 from flow_sdk.db.drivers.path_model import NodeConnection, NodesPath
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp, order_terms
 from flow_sdk.db.load_context import lenient_entity_load
-from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
 
 
@@ -1309,12 +1308,6 @@ class SQLiteDBDriver(DBDriver):
                 metas.append({**payload, "type": rtype, "id": rid})
             return metas
 
-    async def create_db(self):
-        """Create database tables."""
-        if self.engine:
-            async with self.engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-
     def get_transaction_factory(self) -> Callable[[], TransactionHandler]:
         """Return factory for creating transaction handlers."""
 
@@ -1341,43 +1334,6 @@ class SQLiteDBDriver(DBDriver):
         """Rollback a transaction."""
         await handler.rollback()
         await handler.close()
-
-    def validate_schema(self, schemas: List[Dict[str, Any]]) -> None:
-        """Validate that entity schemas match database schema.
-
-        Checks that all base fields from DBBaseRecord are either:
-        - Direct columns in EntitySchema, OR
-        - Stored in the data JSON column
-
-        Raises ValueError if base fields are lost (not in columns and excluded from JSON).
-        """
-        # Get EntitySchema column names
-        entity_columns = {col.name for col in EntitySchema.__table__.columns}
-
-        # Get base fields from DBBaseRecord (these should be in columns or JSON data)
-        # Already imported at top
-
-        base_fields = set(DBBaseRecord.model_fields.keys())
-
-        # Fields that are excluded from JSON data by _get_entity_data_dict
-        # (base_fields are excluded - see line 1227-1232)
-        excluded_from_json = base_fields
-
-        # Check each base field
-        problematic_fields = []
-        for field_name in base_fields:
-            in_columns = field_name in entity_columns
-            in_json = field_name not in excluded_from_json
-
-            if not in_columns and not in_json:
-                problematic_fields.append(field_name)
-
-        if problematic_fields:
-            raise ValueError(
-                f"Schema validation failed: The following base fields are not stored in database columns "
-                f"and are excluded from JSON data, causing data loss: {', '.join(problematic_fields)}. "
-                f"These fields should either be added as columns to EntitySchema or included in the JSON data."
-            )
 
     async def _get_session(self) -> AsyncSession:
         """Get a database session. Auto-opens if not already open."""
@@ -2388,24 +2344,7 @@ class SQLiteDBDriver(DBDriver):
                 )
                 await session.execute(query)
 
-    async def create_relationship(self, from_e: TypeId, to_e: TypeId, rel_type: str) -> DBBaseRecord:
-        """Create a new relationship."""
-        rel_model = self.registry.get(rel_type)
-        if not rel_model:
-            raise ValueError(f"Unknown relationship type {rel_type}")
-        rel = rel_model(from_typeid=from_e, to_typeid=to_e, type=rel_type)
-        return await self.save_relationship(rel)
-
     # ==================== Relationship Queries ====================
-
-    async def get_relationship_by_id(self, rid: str) -> Optional[DBBaseRelationship]:
-        """Get relationship by ID."""
-        async with self._session_ctx(write=False) as session:
-            result = await session.execute(select(RelationshipSchema).where(RelationshipSchema.id == rid))
-            schema = result.scalar_one_or_none()
-            if not schema:
-                return None
-            return self._schema_to_relationship(schema)
 
     async def get_all_relationships(self, relationships_filter: QueryFilter) -> List[DBBaseRelationship]:
         """Get all relationships matching filter."""
@@ -2421,25 +2360,6 @@ class SQLiteDBDriver(DBDriver):
             relationships = [r for r in relationships if self._relationship_matches_filter(r, relationships_filter)]
 
         return relationships
-
-    async def get_relationships(
-        self,
-        of_typeid: TypeId,
-        relationships_filter: QueryFilter,
-        connections_filter: QueryFilter,
-        direction: RelationshipDirection = RelationshipDirection.Both,
-    ) -> List[DBBaseRelationship]:
-        """Get relationships of an entity in specified direction."""
-        incoming = []
-        outgoing = []
-
-        if direction in [RelationshipDirection.Both, RelationshipDirection.Incoming]:
-            incoming = await self.get_incoming_relationships(of_typeid, relationships_filter, connections_filter)
-
-        if direction in [RelationshipDirection.Both, RelationshipDirection.Outgoing]:
-            outgoing = await self.get_outgoing_relationships(of_typeid, relationships_filter, connections_filter)
-
-        return incoming + outgoing
 
     async def get_incoming_relationships(
         self, to_typeid: TypeId, relationships_filter: QueryFilter, from_filter: QueryFilter
@@ -2552,108 +2472,6 @@ class SQLiteDBDriver(DBDriver):
         paths = await self._build_nodes_paths_batched(all_edge_lists)
 
         return paths
-
-    async def get_paths_with_filters(
-        self,
-        from_filter: QueryFilter,
-        rel_filter: QueryFilter,
-        to_filter: QueryFilter,
-        is_direct_relationship_only: bool,
-    ) -> List[NodesPath]:
-        """Get all paths between entities matching filters."""
-        # Get candidate source and target nodes
-        from_entities = await self.get_all(from_filter, None)
-        to_entities = await self.get_all(to_filter, None)
-
-        all_paths = []
-        for from_entity in from_entities:
-            for to_entity in to_entities:
-                if from_entity.id == to_entity.id:
-                    continue
-                paths = await self._get_paths_with_rel_filter(
-                    rel_filter,
-                    from_entity.typeid,
-                    to_entity.typeid,
-                    is_direct_relationship_only,
-                )
-                all_paths.extend(paths)
-
-        return all_paths
-
-    async def _get_paths_with_rel_filter(
-        self,
-        rel_filter: QueryFilter,
-        from_typeid: TypeId,
-        to_typeid: TypeId,
-        is_direct_relationship_only: bool = False,
-    ) -> List[NodesPath]:
-        """Get paths with relationship filter applied during traversal."""
-        # Load role graph into memory with filter
-        graph = await self._load_relationship_graph_with_filter(rel_filter)
-        paths = []
-
-        # Special case: from and to are the same (self-loop)
-        if from_typeid.id == to_typeid.id:
-            for edge in graph.get(from_typeid.id, []):
-                if edge["to_id"] == from_typeid.id:
-                    node_path = await self._build_nodes_path([edge])
-                    if node_path:
-                        paths.append(node_path)
-            return paths
-
-        # BFS to find all paths for non-self-loop cases
-        queue = [(from_typeid.id, [from_typeid.id], [])]
-        visited_paths = set()
-
-        while queue:
-            current_id, path_nodes, path_edges = queue.pop(0)
-
-            if current_id == to_typeid.id and path_edges:
-                path_key = tuple(path_nodes)
-                if path_key not in visited_paths:
-                    visited_paths.add(path_key)
-                    node_path = await self._build_nodes_path(path_edges)
-                    if node_path:
-                        paths.append(node_path)
-                continue
-
-            if is_direct_relationship_only and len(path_nodes) > 1:
-                continue
-
-            for edge in graph.get(current_id, []):
-                next_id = edge["to_id"]
-                if next_id not in path_nodes or next_id == to_typeid.id:
-                    queue.append((next_id, path_nodes + [next_id], path_edges + [edge]))
-
-        return paths
-
-    async def _load_relationship_graph_with_filter(self, rel_filter: QueryFilter) -> Dict[str, List[dict]]:
-        """Load relationships into adjacency list with filter applied."""
-        graph = defaultdict(list)
-        async with self._session_ctx(write=False) as session:
-            query = select(RelationshipSchema)
-            if rel_filter.type:
-                query = query.where(RelationshipSchema.type == rel_filter.type)
-            result = await session.execute(query)
-            for rel in result.scalars():
-                # Build edge dict for graph traversal
-                edge = {
-                    "id": rel.id,
-                    "from_id": rel.from_id,
-                    "to_id": rel.to_id,
-                    "to_type": rel.to_type,
-                    "from_role": rel.from_role,
-                    "to_role": rel.to_role,
-                    "is_child": rel.is_child,
-                    "is_final": rel.is_final,
-                }
-                # Check filter match using expression evaluator
-                if rel_filter.match:
-                    # Use edge dict as attributes for evaluation
-                    if not self._evaluate_expression(rel_filter.match, edge):
-                        continue
-                graph[rel.from_id].append(edge)
-        return graph
 
     # ==================== Children/Tree Operations ====================
 
@@ -2838,26 +2656,6 @@ class SQLiteDBDriver(DBDriver):
 
         return peers
 
-    async def get_joint_resource(
-        self, e1: TypeId, e2: TypeId, joint_resource_filter: QueryFilter
-    ) -> Optional[DBBaseRecord]:
-        """Find common resource between two entities."""
-        # Get reachable nodes from both entities
-        nodes1 = await self._get_reachable_nodes(e1.id)
-        nodes2 = await self._get_reachable_nodes(e2.id)
-
-        common = nodes1.intersection(nodes2)
-        for node_id in common:
-            # Get entity and check filter
-            async with self._session_ctx(write=False) as session:
-                result = await session.execute(select(EntitySchema).where(EntitySchema.id == node_id))
-                schema = result.scalar_one_or_none()
-                if schema:
-                    entity = self._schema_to_entity(schema)
-                    if self._entity_matches_filter(entity, joint_resource_filter):
-                        return entity
-        return None
-
     async def clean_all_db(self, reset_profile: DBResetProfile | None = None):
         """Clean database with optional selective reset."""
         async with self._session_ctx() as session:
@@ -2906,36 +2704,6 @@ class SQLiteDBDriver(DBDriver):
         role_rel.set_mapping(from_role, "owner")
         role_rel.is_child = True
         return await self.save_relationship(role_rel, known_new=known_new)
-
-    async def _find_by_unique_fields(self, entity: DBBaseRecord, session: AsyncSession) -> Optional[EntitySchema]:
-        """Find existing entity with same unique field values."""
-        for field in entity.unique_fields():
-            field_value = getattr(entity, field, None)
-            if field_value is None:
-                continue
-
-            # Check standard columns (including uname which has a dedicated column)
-            if field in ["id", "namespace", "key", "uname"]:
-                column = getattr(EntitySchema, field)
-                result = await session.execute(
-                    select(EntitySchema).where(
-                        column == field_value,
-                        EntitySchema.type == entity.get_type(),
-                    )
-                )
-            else:
-                # Check in JSON data (for custom unique fields on subclasses)
-                result = await session.execute(
-                    select(EntitySchema).where(
-                        EntitySchema.type == entity.get_type(),
-                        text(f"{json_path_sql(field)} = :value").bindparams(value=str(field_value)),
-                    )
-                )
-
-            existing = result.scalar_one_or_none()
-            if existing:
-                return existing
-        return None
 
     async def _check_unique_constraints(self, entity: DBBaseRecord, session: AsyncSession):
         """Check unique field constraints.
@@ -3097,28 +2865,6 @@ class SQLiteDBDriver(DBDriver):
             return None
         paths = await self._build_nodes_paths_batched([edges])
         return paths[0] if paths else None
-
-    async def _get_reachable_nodes(self, start_id: str, max_depth: int = 10) -> Set[str]:
-        """Get all nodes reachable through role relationships."""
-        visited = set()
-        queue = [(start_id, 0)]
-
-        while queue:
-            current_id, depth = queue.pop(0)
-            if current_id in visited or depth > max_depth:
-                continue
-            visited.add(current_id)
-
-            async with self._session_ctx(write=False) as session:
-                result = await session.execute(
-                    select(RelationshipSchema).where(
-                        RelationshipSchema.from_id == current_id, RelationshipSchema.type == "role"
-                    )
-                )
-                for rel in result.scalars():
-                    queue.append((rel.to_id, depth + 1))
-
-        return visited
 
     @staticmethod
     def _compute_type_uname(entity_type: str, uname: str | None) -> str | None:

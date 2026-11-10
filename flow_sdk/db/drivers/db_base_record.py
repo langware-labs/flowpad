@@ -1,5 +1,4 @@
 import logging
-import uuid
 from datetime import datetime
 from typing import (
     Any,
@@ -355,20 +354,6 @@ class DBBaseRecord(BaseModel):
         """Fields that must not ride a share bundle — exactly ``PRIVATE``."""
         return cls._sharing_boundaries().not_in_bundle
 
-    def db_json(self, **kwargs):
-        keys_to_remove = [key for key, _ in self.__dict__.items() if key.startswith("_")]
-        keys_to_remove.extend(self._db_exclude)
-        db_exclude_keys = [key for key, _ in self.__dict__.items() if self.is_db_excluded(key)]
-        keys_to_remove.extend(db_exclude_keys)
-        # Pydantic computed fields are read-only properties; persisting them and
-        # round-tripping back through Record.sync_from_entity → meta_dict →
-        # Entity.from_record blows up on setattr to the computed property.
-        keys_to_remove.extend(getattr(type(self), "model_computed_fields", {}).keys())
-
-        # Dump the current instance's data skipping custom serializers like in Entity
-        data = self.model_dump(context={"skip_api_serializer": True}, exclude_none=True, exclude=set(keys_to_remove))
-        return data
-
     @property
     def typeid(self) -> TypeId:
         return TypeId(type=self.get_type(), id=self.id)
@@ -403,20 +388,6 @@ class DBBaseRecord(BaseModel):
 class DBBaseRelationship(DBBaseRecord):
     from_typeid: Optional[TypeId] = None
     to_typeid: Optional[TypeId] = None
-
-
-def is_valid_id(uuid_to_test):
-    if not isinstance(uuid_to_test, str):
-        return False
-    try:
-        # Convert the string to a UUID and check if it's a valid UUID4
-        uuid_obj = uuid.UUID(uuid_to_test, version=4)
-    except ValueError:
-        # If there's a ValueError, it's not a valid UUID
-        return False
-
-    # Check if the 'urn' representation matches the input, ensuring its UUID4
-    return str(uuid_obj) == uuid_to_test
 
 
 # Backward-compat alias — `BuiltinEntityType` is now the single canonical

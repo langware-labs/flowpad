@@ -64,10 +64,10 @@ from flow_sdk.core.entity.projected_fields import derived_field_names
 from flow_sdk.db import DBEntity
 from flow_sdk.db.db_entity import EntityExpansion
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
-from flow_sdk.db.drivers.db_driver import PROVEN_NEW_ROW, RelationshipDirection
+from flow_sdk.db.drivers.db_driver import PROVEN_NEW_ROW
 from flow_sdk.db.drivers.query import ExpressionNode, OrderType, QueryFilter, QueryOp
 from flow_sdk.db.load_context import lenient_entity_load, lenient_load_active
-from flow_sdk.flowpad_types.enums import AuthRole, ExpansionType
+from flow_sdk.flowpad_types.enums import AuthRole, ExpansionType, RelationshipDirection
 from flow_sdk.fs_store.asset_occurrences import AssetOccurrence, asset_occurrence_dicts
 from flow_sdk.fs_store.exceptions import AssetRefLookupError
 from flow_sdk.fs_store.origin.field import OriginField

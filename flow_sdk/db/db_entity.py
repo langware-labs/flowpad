@@ -6,19 +6,15 @@ from typing import (
     ClassVar,
     List,
     Optional,
-    Sequence,
     Tuple,
     Type,
     TypeVar,
     Union,
-    get_args,
-    get_origin,
     overload,
 )
 
 from pydantic import BaseModel, Field, model_validator
 
-from flow_sdk import service_log
 from flow_sdk.api.api_types.api_field import NoDBAPIField, Sharing
 from flow_sdk.api.api_types.messages import DataOpMessage, OperationType
 from flow_sdk.db.db_relationship import DBRelationshipType
@@ -28,7 +24,6 @@ from flow_sdk.db.drivers.path_model import NodesPath
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.db.load_context import lenient_entity_load
 from flow_sdk.db.relationship_model import (
-    InvitedThroughRelationship,
     Relationship,
 )
 from flow_sdk.db.rolerelationship import RoleRelationship
@@ -216,27 +211,6 @@ class DBEntity(DBBaseRecord):
             self.typeid,
             to_entity,
         )
-
-    async def get_roles_paths(
-        self,
-        to_typeid: TypeId,
-        is_direct_relationship_only: bool = False,
-    ) -> List[NodesPath]:
-        return await self._db.get_paths(
-            RoleRelationship.get_type(),
-            self.typeid,
-            to_typeid,
-            is_direct_relationship_only,
-        )
-
-    async def get_joint_entity(
-        self: DBEntityType,
-        to_e: TypeId,
-        joint_resource_filter: Optional[QueryFilter] = None,
-    ) -> Optional[DBEntityType]:
-        if not joint_resource_filter:
-            joint_resource_filter = QueryFilter()
-        return await self._db.get_joint_resource(self.typeid, to_e, joint_resource_filter)
 
     def apply_field_updates(self, fields: dict):
         if "expand" in fields:
@@ -523,39 +497,6 @@ class DBEntity(DBBaseRecord):
         except Exception as e:
             raise DeletionFailedException(self.typeid, message=f"An error occurred during deletion: {str(e)}")
 
-    @classmethod
-    def is_list_attr(cls, attr_name) -> bool:
-        # Get the annotation of the field
-        annotation = cls.model_fields[attr_name].annotation
-
-        # Recursively checks if the inner type is or contains a subclass of DBEntity
-        def contains_db_entity(typ) -> bool:
-            if get_origin(typ) is Union:
-                # If it's a Union, check each type in the Union
-                return any(contains_db_entity(arg) for arg in get_args(typ))
-            if isinstance(typ, type):
-                # If it's a class, check if it's a subclass of DBEntity
-                return issubclass(typ, DBEntity)
-            return False
-
-        # Handle Optional and Union cases, extract the actual types
-        if get_origin(annotation) is Union:
-            union_args = get_args(annotation)
-            # Filter out NoneType if it's an Optional or Union with None
-            non_none_args = [arg for arg in union_args if arg is not type(None)]
-            if len(non_none_args) == 1:
-                annotation = non_none_args[0]  # If there's only one remaining type, use it
-
-        # Check if the base type is List
-        if get_origin(annotation) is list:
-            # Extract the inner type of the list
-            list_args = get_args(annotation)
-            if list_args:
-                inner_type = list_args[0]
-                # Use the recursive function to check if it contains a subclass of DBEntity
-                return contains_db_entity(inner_type)
-        return False
-
     async def _get_direct_role(self, from_typeid: TypeId, from_role: str, to_role: str) -> Optional[RoleRelationship]:
         """
         Find an existing role relationship with the specified from_role and to_role
@@ -633,31 +574,6 @@ class DBEntity(DBBaseRecord):
 
         get_auth_cache().clear()
         return result
-
-    async def replace_role(self: DBEntityType, to_e: DBEntityType, to_role: str) -> bool:
-        try:
-            await self.remove_role(to_e.typeid)
-        except Exception as e:
-            service_log.error(f"Failed to remove role from the current entity: {e}")
-            return False
-
-        try:
-            await self.grant_role(to_e, to_role=to_role)
-            # Invalidate authorization cache since role was replaced
-            # (grant_role already invalidates, but do it here for clarity)
-            from flow_sdk.core.auth.auth_cache import get_auth_cache
-
-            get_auth_cache().invalidate_entity(self.typeid)
-            get_auth_cache().invalidate_user(to_e.id)
-            return True
-        except Exception as e:
-            service_log.error(f"Failed to grant role to the new entity: {e}")
-            return False
-
-    async def get_roles_on_target(
-        self, to_e: TypeId, scope: List[TypeId] | None = None
-    ) -> Tuple[List[str], List[List[TypeId]], DBEntity | None]:
-        return await self._get_roles(to_e, scope)
 
     async def get_roles(
         self, to_e: Union[TypeId, DBEntity], scope: List[TypeId] | None = None
@@ -748,10 +664,6 @@ class DBEntity(DBBaseRecord):
         if last_role and current_path_role != role_start_path_marker:
             return last_role, scope_typeid_list
         return None
-
-    async def save_invitethrough_relationship(self, to_e: DBEntity, invited_to_role: str) -> InvitedThroughRelationship:
-        rel = InvitedThroughRelationship(invited_to_role=invited_to_role)
-        return await self.save_relationship(to_e, rel)
 
     @overload
     async def save_relationship(
@@ -964,45 +876,6 @@ class DBEntity(DBBaseRecord):
     ) -> List[DBEntityType]:
         return await cls._db.get_peers(typeid, rel_type, direction, peer_type)
 
-    @classmethod
-    async def get_entity_with_role_on(
-        cls: type[DBEntityType],
-        entity_p: Union[DBEntity, TypeId],
-        is_direct_relationship_only: bool = False,
-    ) -> DBEntityType:
-        parents = await cls.get_entities_with_role_on(entity_p, is_direct_relationship_only)
-        if len(parents) == 0:
-            raise ValueError(f"No parent {cls.get_type()} found for db_entity {entity_p}")
-        all_parent_same = all([p == parents[0] for p in parents])
-        if not all_parent_same:
-            raise ValueError(f"Multiple {cls.get_type()} parents found for db_entity {entity_p}")
-        return parents[0]
-
-    @classmethod
-    async def get_entities_with_role_on(
-        cls: type[DBEntityType],
-        entity_p: Union[DBEntity, TypeId, Sequence[DBEntity], List[TypeId]],
-        is_direct_relationship_only: bool = False,
-    ) -> List[DBEntityType]:
-        from_filter = QueryFilter(type=cls.get_type())
-        rel_filter = QueryFilter(type=RoleRelationship.get_type())
-
-        if isinstance(entity_p, Sequence):
-            if len(entity_p) == 0:
-                return []
-            entity_p_ids = [entity.id for entity in entity_p]
-            to_filter = QueryFilter(
-                match=ExpressionNode(op=QueryOp.IN, operands=["id", entity_p_ids]),
-                type=entity_p[0].type,
-            )
-        else:
-            to_filter = QueryFilter.parse({"id": entity_p.id}, entity_p.type)
-
-        paths = await cls._db.get_paths_with_filters(from_filter, rel_filter, to_filter, is_direct_relationship_only)
-        starts = [path.start for path in paths]
-        unique_by_id = {start.id: start for start in starts}
-        return list(unique_by_id.values())
-
     # Children API
     async def add_child(
         self, child: DBEntityType, role_params: Optional[dict] = None, notify: bool = True
@@ -1194,26 +1067,6 @@ class DBEntity(DBBaseRecord):
         """
         return await cls._db.get_ancestor(entity_typeid, cls.get_type())
 
-    async def get_child(self) -> Optional[DBEntity]:
-        match_expression = ExpressionNode(op=QueryOp.EQ, operands=["is_child", True])
-        relationships_filter = QueryFilter(type=RoleRelationship.get_type(), match=match_expression)
-        relationships = await self.get_outgoing_relationships(relationships_filter)
-        matching_children = []
-
-        for rel in relationships:
-            if not rel.to_typeid:
-                service_log.error(f"Relationship {rel.id} has no to_typeid")
-                continue
-            child_entity = await self.get_by_typeid(rel.to_typeid)
-            matching_children.append(child_entity)
-
-        if len(matching_children) == 0:
-            return None
-        elif len(matching_children) == 1:
-            return matching_children[0]
-        else:
-            raise ValueError("Multiple children found")
-
     async def get_children(
         self,
         relationship_filter: QueryFilter | None = None,
@@ -1231,63 +1084,10 @@ class DBEntity(DBBaseRecord):
             child_filter=child_filter,
         )
 
-    @classmethod
-    async def get_children_of_source(
-        cls: type[DBEntityType],
-        source_entity: TypeId,
-        relationship_filter: QueryFilter | None = None,
-        child_filter: QueryFilter | None = None,
-    ) -> List[EntityChild[DBEntityType]]:
-        if not child_filter:
-            child_filter = QueryFilter()
-        child_filter.type = cls.get_type()
-        return await cls._db.get_children(
-            root=source_entity,
-            relationship_filter=relationship_filter,
-            child_filter=child_filter,
-        )
-
     async def get_children_sub_tree(
         self, children_filter: QueryFilter | None = None, depth: Optional[int] = None
     ) -> List[DBEntity]:
         return await self._db.get_children_sub_tree(self.typeid, children_filter, depth)
-
-    @classmethod
-    async def get_children_sub_tree_of_source(
-        cls: type[DBEntityType],
-        source_entity: TypeId,
-        child_filter: QueryFilter | None = None,
-    ) -> List[DBEntityType]:
-        if not child_filter:
-            child_filter = QueryFilter()
-        child_filter.type = cls.get_type()
-        return await cls._db.get_children_sub_tree(root=source_entity, children_filter=child_filter)
-
-    async def get_parent(self) -> Optional[DBEntity]:
-        from_filter = QueryFilter()
-        rel_filter = QueryFilter.parse({"is_child": True}, RoleRelationship.get_type())
-        to_filter = QueryFilter.parse({"id": self.id}, self.get_type())
-        paths = await self._db.get_paths_with_filters(from_filter, rel_filter, to_filter, True)
-        if len(paths) == 0:
-            return None
-        elif len(paths) == 1:
-            return await paths[0].start
-        else:
-            raise ValueError(f"Multiple parents found for db_entity {self.typeid}")
-
-    async def get_parents_path(self, from_filter: QueryFilter | None = None) -> List[DBEntity]:
-        if not from_filter:
-            from_filter = QueryFilter()
-        # Currently we require is_final to be False for authorization purposes
-        # This is not a strict requirement for the last node in the path
-        rel_filter = QueryFilter.parse({"is_child": True, "is_final": False}, RoleRelationship.get_type())
-        to_filter = QueryFilter.parse({"id": self.id}, self.get_type())
-        paths = await self._db.get_paths_with_filters(from_filter, rel_filter, to_filter, False)
-        longest_path_nodes = []
-        for path in paths:
-            if len(path.distinct_nodes) > len(longest_path_nodes):
-                longest_path_nodes = path.distinct_nodes
-        return longest_path_nodes
 
     async def add_dependency(
         self: DBEntityType,

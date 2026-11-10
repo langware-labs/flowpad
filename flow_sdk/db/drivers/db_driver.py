@@ -12,8 +12,7 @@ from flow_sdk._compat import UTC
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, DBBaseRecord, EntityChild, EntityLocation, RecordType
 from flow_sdk.db.drivers.path_model import NodesPath
 from flow_sdk.db.drivers.query import QueryFilter
-from flow_sdk.flowpad_types.enums import BuiltInConstant, RelationshipDirection
-from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.flowpad_types.enums import BuiltInConstant
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.entity_factory import type_registry as _entity_registry
 from flow_sdk.settings import is_desktop
@@ -61,15 +60,6 @@ class DBResetProfile(BaseModel):
             if instance not in self.instances_to_keep:
                 self.instances_to_keep.append(instance)
 
-    def remove_instance(self, instance: TypeId):
-        """
-        Removes an instance from the instances_to_keep list, if it exists.
-        """
-        if instance in self.instances_to_keep:
-            self.instances_to_keep.remove(instance)
-            return True
-        return False
-
 
 class DBConfig:
     def __init__(
@@ -98,12 +88,6 @@ class DBConfig:
         self.database = database
         self.commit_immediately = commit_immediately
         self.debug_commit_immediately = debug_commit_immediately
-
-    @property
-    def connection_string(self):
-        if self.uri:
-            return self.uri
-        return f"neo4j://{self.host}:{self.port}"
 
 
 class DBDriver(Generic[RecordType]):
@@ -202,14 +186,6 @@ class DBDriver(Generic[RecordType]):
         record.updated_by = None
         record.updated_date = None
 
-    def validate_schema(self, schemas):
-        """Validate that entity schemas match database schema.
-
-        Default implementation does nothing. Override in specific drivers (e.g., SQLite)
-        if schema validation is needed.
-        """
-        pass
-
     async def get_entity_locations(self, entity_type: str, *, active_only: bool = False) -> list[EntityLocation]:
         """Location projection; drivers may avoid constructing complete entities."""
         rows = await self.get_all(QueryFilter(type=entity_type))
@@ -295,9 +271,6 @@ class DBDriver(Generic[RecordType]):
         relationships_filter: QueryFilter,
     ) -> Tuple[List[RecordType], List[float]]:
         raise NotImplementedError("query_relationship_vector_index is not implemented")
-
-    async def create_db(self):
-        raise NotImplementedError("create_db is not implemented")
 
     async def open(self):
         raise NotImplementedError("open is not implemented")
@@ -431,18 +404,6 @@ class DBDriver(Generic[RecordType]):
     async def get_all_relationships(self, relationships_filter: QueryFilter):
         raise NotImplementedError("get_all_relationships is not implemented")
 
-    async def get_relationship_by_id(self, rid: str) -> RecordType | None:
-        raise NotImplementedError("get_relationship_by_id is not implemented")
-
-    async def get_relationships(
-        self,
-        of_typeid: TypeId,
-        relationships_filter: QueryFilter,
-        connections_filter: QueryFilter,
-        direction: RelationshipDirection = RelationshipDirection.Both,
-    ):
-        raise NotImplementedError("get_relationships is not implemented")
-
     async def get_incoming_relationships(
         self,
         to_typeid: TypeId,
@@ -459,15 +420,6 @@ class DBDriver(Generic[RecordType]):
     ):
         raise NotImplementedError("get_outgoing_relationships is not implemented")
 
-    async def get_paths_with_filters(
-        self,
-        from_filter: QueryFilter,
-        rel_filter: QueryFilter,
-        to_filter: QueryFilter,
-        is_direct_relationship_only: bool,
-    ) -> List[NodesPath]:
-        raise NotImplementedError("get_paths_with_filters is not implemented")
-
     async def get_paths(
         self,
         rel_type: str,
@@ -476,12 +428,6 @@ class DBDriver(Generic[RecordType]):
         is_direct_relationship_only: bool = False,
     ) -> List[NodesPath]:
         raise NotImplementedError("get_paths is not implemented")
-
-    async def get_joint_resource(self, e1: TypeId, e2: TypeId, joint_resource_filter: QueryFilter):
-        raise NotImplementedError("get_joint_resource is not implemented")
-
-    async def create_relationship(self, from_e: TypeId, to_e: TypeId, rel_type: str) -> RecordType:
-        raise NotImplementedError("create_relationship is not implemented")
 
     async def save_relationship(self, relationship: RecordType, create: bool = True):
         raise NotImplementedError("save_relationship is not implemented")
@@ -504,14 +450,6 @@ class DBDriver(Generic[RecordType]):
         self, root: TypeId, relationship_filter: QueryFilter | None = None, child_filter: QueryFilter | None = None
     ) -> List[EntityChild]:
         raise NotImplementedError("get_children is not implemented")
-
-    def _add_role_mapping(self, from_entity: TypeId, to_entity: TypeId, from_role: str, to_role: str) -> RecordType:
-        role_rel_model = SchemaRegistry.get_entity_cls("role")
-        if not role_rel_model:
-            raise ValueError("Role relationship model not found")
-        role_rel = role_rel_model(from_typeid=from_entity, to_typeid=to_entity)
-        role_rel.set_mapping(from_role, to_role)
-        return role_rel
 
     async def get_ancestor(self, type_id: TypeId, ancestor_type):
         raise NotImplementedError("get_ancestor is not implemented")
