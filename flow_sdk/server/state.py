@@ -9,7 +9,7 @@ import time
 from collections import deque
 from typing import Any, Dict
 
-from .reporters import BufferReporter, ReporterRegistry, WebSocketReporter
+from .reporters import BufferReporter, ReporterRegistry
 
 # Shared state for login
 login_result: Dict[str, Any] | None = None
@@ -108,12 +108,10 @@ prompt_received = threading.Event()
 
 # Hook reporters
 buffer_reporter = BufferReporter(max_size=100)
-ws_reporter = WebSocketReporter()
 
 # Reporter registry - manages active reporters
 reporter_registry = ReporterRegistry()
 reporter_registry.add(buffer_reporter)
-reporter_registry.add(ws_reporter)
 
 # The project a provisioned box should OPEN — once, then forgotten.
 #
