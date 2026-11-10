@@ -15,10 +15,8 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-from flow_sdk.external_apis.search.web_search import (
-    DEFAULT_SEARCH_AND_FETCH_RESULTS_MAX_OUTPUT_TOKENS,
-    DEFAULT_SEARCH_NUM_RESULTS,
-)
+DEFAULT_SEARCH_NUM_RESULTS = 1
+DEFAULT_SEARCH_AND_FETCH_RESULTS_MAX_OUTPUT_TOKENS = 5000
 
 if TYPE_CHECKING:
     pass

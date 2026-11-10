@@ -202,7 +202,7 @@ class LLMClient:
             raise
 
     def _as_json(self, text: str) -> dict:
-        from flow_sdk.external_apis.llm.utils.utils import clean_fenced_completion  # noqa: PLC0415
+        from flow_sdk.external_apis.llm.fenced import clean_fenced_completion  # noqa: PLC0415
 
         cleaned = clean_fenced_completion(text)
         try:
