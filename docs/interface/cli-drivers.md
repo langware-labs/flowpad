@@ -222,7 +222,7 @@ process-hook, process-MCP, naming and asset-inventory groups, is §0 of
 ## Per-CLI matrix
 
 Package files (one line each — same layout in all three, claude adds `hook_to_flowdata.py`
-and a `cli_worker.py`/`code_agentic_worker.py` PTY pair; codex adds `session_detection.py`):
+and a `cli_worker.py`/`code_agentic_worker.py` PTY pair):
 
 | File | Role |
 | --- | --- |

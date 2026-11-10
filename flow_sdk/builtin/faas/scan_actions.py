@@ -474,7 +474,7 @@ class ScanActionsMixin:
     async def _scan_create_process(self) -> ApiResponse:
         """Create a new idle AgenticProcess on this ComputeNode.
 
-        POST body: { context, result, visible, theme } (same shape as CreateProcessRequest)
+        POST body: { context, result, visible, theme }
 
         Returns:
             AgenticProcess entity data
