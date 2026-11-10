@@ -9,7 +9,6 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { tryParseDock } from '@src/navigation/try-parse-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { CountBubble, StatChip } from './StatChips';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { issueState } from '@src/components/items/item-state';
 import type { AssetCounterGroup } from './types';
@@ -185,28 +184,6 @@ export const hubIssueCounterGroup: AssetCounterGroup<Issue> = {
     },
   ],
 };
-
-/**
- * The home's Issues chip: `Issues ● n errors ● n warnings`, opening the issues table. Rendered only
- * while something is open — Home shows no banners and no empty chip.
- */
-export function IssuesSummaryChip() {
-  const { navigation } = useDockNavigation();
-  const { issues } = useIssues();
-  const counts = useMemo(() => countIssues(issues), [issues]);
-  if (!showIssuesChip(counts)) return null;
-  return (
-    <StatChip
-      label={<Trans>Issues</Trans>}
-      onClick={() => navigation.openAssetList(hubIssueCounterGroup.id, 'all')}
-      data-testid={`summary-chip-${hubIssueCounterGroup.id}`}
-    >
-      {counts.errors > 0 && <CountBubble value={counts.errors} tone="error" testId="issues-chip-errors" />}
-      {counts.warnings > 0 && <CountBubble value={counts.warnings} tone="warning" testId="issues-chip-warnings" />}
-    </StatChip>
-  );
-}
-
 /** A subject page's open issues, in place: a red (error) or amber (warning) banner with its fix. */
 export function IssueBanners({ typeid, className }: { typeid: string; className?: string }) {
   const { issues } = useIssues();

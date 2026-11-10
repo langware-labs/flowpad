@@ -3,14 +3,6 @@
  */
 
 /**
- * Tab identifiers in the Hooks Manager
- */
-export enum HooksManagerTab {
-  HOOKS = 'hooks',
-  TRIGGERS = 'triggers',
-}
-
-/**
  * Toast message titles
  */
 export enum ToastTitle {

@@ -19,8 +19,6 @@ export interface WikiModalTarget {
 
 const store = createOverlayStore<WikiModalTarget>();
 export const useWikiModalStore = store.useStore;
-export const closeWikiModal = store.close;
-
 /** Pop the wiki page `wikiword` in a modal, optionally scrolled to a heading
  *  `fragment`. Pass `space` only for a page outside the shipped docs. */
 export function openWikiModal(wikiword: string, space?: string, fragment?: string): void {

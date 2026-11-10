@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import { AgenticProcess, QueryFilter, QueryRequest } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useWorkerHistory, type WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
-import { toMs } from '@src/utils/process-recency';
+import { toMs } from '@sdk';
 import { useMultiTypeSearch } from '@src/components/spotlight/useMultiTypeSearch';
 import { terminalProfile } from '@src/components/spotlight/profiles';
 import type { SearchResult } from '@src/hooks/use-record-search';
 import { partsAroundQuery, partsFromFtsSnippet, type MatchPart } from './matchSnippet';
 import { pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
-import { isAllScope, scopeIncludesUser, scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { isAllScope, scopeIncludesUser, scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 /**
  * Filters + grouping for the Chats history side-menu. Built on the existing
@@ -95,11 +95,6 @@ function processFor(entry: WorkerHistoryEntry): AgenticProcess | null {
     ? (AgenticProcess.getByIdFromCache<AgenticProcess>(entry.agentic_process_id) ?? null)
     : null;
 }
-
-export function isFavorite(entry: WorkerHistoryEntry): boolean {
-  return processFor(entry)?.favorite_index != null;
-}
-
 /** A worker-history entry passes the project scope. `all` shows everything;
  *  `user` shows only unscoped entries; `project`/`filter` match by project_id
  *  (plus unscoped when the scope includes user). */

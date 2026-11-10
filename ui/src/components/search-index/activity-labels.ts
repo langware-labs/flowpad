@@ -22,11 +22,6 @@ const FALLBACK_LABEL: PhaseLabel = { bare: msg`Working`, trailing: msg`Working`,
 function labelFor(activity: SystemActivity): PhaseLabel {
   return (PHASE_LABELS as Record<string, PhaseLabel>)[activity] ?? FALLBACK_LABEL;
 }
-
-export function phaseLabel(activity: SystemActivity): string {
-  return i18n._(labelFor(activity).bare);
-}
-
 export function phaseLabelTrailing(activity: SystemActivity): string {
   return i18n._(labelFor(activity).trailing);
 }

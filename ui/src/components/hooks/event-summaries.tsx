@@ -433,15 +433,6 @@ const EVENT_TYPE_CONFIGS: Record<string, EventSummaryConfig> = {
   WorktreeRemove: { oneLiner: WorktreeRemoveOneLiner },
   rules_executed: { oneLiner: RulesExecutedOneLiner },
 };
-
-/** Resolve the config for a given event (tool_name takes priority) */
-export function getEventConfig(event: SnifferEvent): EventSummaryConfig | null {
-  const toolName = event.hook_data?.tool_name;
-  if (toolName && TOOL_CONFIGS[toolName]) return TOOL_CONFIGS[toolName];
-  if (EVENT_TYPE_CONFIGS[event.event_type]) return EVENT_TYPE_CONFIGS[event.event_type];
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // Generic fallback (for unregistered tools / events)
 // ---------------------------------------------------------------------------

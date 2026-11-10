@@ -9,8 +9,6 @@ export const HOME_BACKGROUND_FILE = 'home.png';
 export const HOME_STRINGS_FILE = 'string.json';
 /** Full project-relative paths, derived from the dir + filenames. */
 export const HOME_BACKGROUND_PATH = `${HOME_CUSTOMIZATION_DIR}/${HOME_BACKGROUND_FILE}`;
-export const HOME_STRINGS_PATH = `${HOME_CUSTOMIZATION_DIR}/${HOME_STRINGS_FILE}`;
-
 export interface HomeCustomization {
   /** `.flow/customization/string.json` `home_title`, or null. Overrides the greeting. */
   homeTitle: string | null;

@@ -22,14 +22,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@src/lib/utils';
-
-interface StatusIndicatorProps {
-  status: ProcessStatus;
-  showLabel?: boolean;
-  size?: 'sm' | 'md' | 'lg';
-  className?: string;
-}
-
 interface StatusConfig {
   icon: LucideIcon;
   color: string;
@@ -224,50 +216,11 @@ export function getStatusLabel(p: StatusBearingProcess): string {
   return resolveConfig(display).label;
 }
 
-/** Tailwind color class for the display status of a process. */
-export function getStatusColor(p: StatusBearingProcess): string {
-  const display = getDisplayStatus(p);
-  if (!display) return processStatusConfig[ProcessStatus.NEW].color;
-  return resolveConfig(display).color;
-}
-
-/** Icon component for the display status of a process. */
-export function getStatusIcon(p: StatusBearingProcess): LucideIcon {
-  const display = getDisplayStatus(p);
-  if (!display) return processStatusConfig[ProcessStatus.NEW].icon;
-  return resolveConfig(display).icon;
-}
-
 const sizeConfig = {
   sm: { icon: 'h-3 w-3', text: 'text-xs', gap: 'gap-1' },
   md: { icon: 'h-4 w-4', text: 'text-sm', gap: 'gap-1.5' },
   lg: { icon: 'h-5 w-5', text: 'text-base', gap: 'gap-2' },
 };
-
-export function StatusIndicator({ status, showLabel = false, size = 'md', className }: StatusIndicatorProps) {
-  const config = processStatusConfig[status] ?? processStatusConfig[ProcessStatus.NEW];
-  const sizes = sizeConfig[size];
-  const Icon = config.icon;
-
-  return (
-    <div className={cn('flex items-center', sizes.gap, className)}>
-      <Icon className={cn(sizes.icon, config.color, config.animate && 'animate-spin')} />
-      {showLabel && <span className={cn(sizes.text, config.color, 'font-medium')}>{config.label}</span>}
-    </div>
-  );
-}
-
-export function StatusBadge({ status, className }: { status: ProcessStatus; className?: string }) {
-  const config = processStatusConfig[status] ?? processStatusConfig[ProcessStatus.NEW];
-  const Icon = config.icon;
-
-  return (
-    <div className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5', config.bgColor, className)}>
-      <Icon className={cn('h-3.5 w-3.5', config.color, config.animate && 'animate-spin')} />
-      <span className={cn('text-xs font-medium', config.color)}>{config.label}</span>
-    </div>
-  );
-}
 
 /**
  * Unified indicator that picks the right config based on ``getDisplayStatus``.

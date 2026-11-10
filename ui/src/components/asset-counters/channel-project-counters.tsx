@@ -1,13 +1,11 @@
 import { Trans } from '@lingui/react/macro';
-import { InboundWebhooks, Project, ViewType, type InboundNumber } from '@sdk';
+import { InboundWebhooks, ViewType, type InboundNumber } from '@sdk';
 import { useMemo } from 'react';
 import { channelState } from '@src/components/items/item-state';
 import { servedPage } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useInboundClaims } from '@src/components/inbound/use-inbound';
-import { roleOf } from '@src/components/items/role';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { useProjects } from '@src/hooks/use-projects';
 import { crossCounters } from './axes';
 import type { AssetCounterGroup } from './types';
 
@@ -45,31 +43,5 @@ export const channelCounterGroup: AssetCounterGroup<InboundNumber> = {
     { key: 'channel', header: <Trans>Channel</Trans>, cell: (n) => channelName(n), className: 'w-[40%]' },
     { key: 'sender', header: <Trans>Number</Trans>, cell: (n) => n.claim.sender ?? n.claim.claim?.key ?? '' },
     { key: 'rules', header: <Trans>Rules</Trans>, cell: (n) => n.rules.length },
-  ],
-};
-
-export const projectCounterGroup: AssetCounterGroup<Project> = {
-  id: 'projects',
-  type: Project.type,
-  useCounters: () => {
-    const { projects, isLoading } = useProjects();
-    return useMemo(
-      () => crossCounters({ label: <Trans>Projects</Trans>, items: projects ?? [], isLoading }),
-      [projects, isLoading],
-    );
-  },
-  itemKey: (p) => p.id,
-  searchText: (p) => p.name ?? '',
-  itemPointer: (p) => p.dockPointer,
-  role: roleOf,
-  card: (p) => ({
-    title: p.name,
-    icon: iconForType(Project.type),
-    role: roleOf(p),
-    at: { date: p.updated_date },
-  }),
-  columns: [
-    { key: 'project', header: <Trans>Project</Trans>, cell: (p) => p.name, className: 'w-[60%]' },
-    { key: 'updated', header: <Trans>Updated</Trans>, cell: (p) => String(p.updated_date ?? '') },
   ],
 };

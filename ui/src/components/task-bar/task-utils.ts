@@ -1,15 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { dataContext, type Task, TaskKind, VFSPath } from '@sdk';
 import { isTaskArchived } from '@src/components/task-bar/constants';
-import { DockPointer } from '@src/navigation/DockPointer';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { SkillsScope } from '@src/components/assets/editor/skill/skillEditorUtils';
-
-export const TaskEventType = {
-  TASK_CREATED: 'task_created',
-  TASK_UPDATED: 'task_updated',
-} as const;
-
 export const TaskStatus = {
   TO_DO: 'to_do',
   IN_PROGRESS: 'in_progress',
@@ -88,56 +81,12 @@ export const TaskType = {
   HOOK_CREATION: 'hook_creation',
 } as const;
 
-export function isSkillCreationTask(task: Task): boolean {
-  return task.task_type === TaskType.SKILL_CREATION;
-}
-
-export function isAnalysisTask(task: Task): boolean {
-  return task.task_type === TaskType.ANALYSIS;
-}
-
-export function isClassificationTask(task: Task): boolean {
-  return task.task_type === TaskType.CLASSIFICATION;
-}
-
-/** Task types produced by "act according to classification" (phase 2). */
-const ACTION_TASK_TYPES: ReadonlySet<string> = new Set([
-  TaskType.SKILL_CREATION,
-  TaskType.MEMORY_CREATION,
-  TaskType.RULE_CREATION,
-  TaskType.HOOK_CREATION,
-]);
-
-export function isActionTask(task: Task): boolean {
-  return ACTION_TASK_TYPES.has(task.task_type ?? '');
-}
-
-export interface ClassificationInfo {
-  category: string;
-  title: string;
-  command: string;
-}
-
-/** Extract classification result from a completed classification task. */
-export function getClassificationInfo(task: Task): ClassificationInfo | null {
-  if (task.task_type !== TaskType.CLASSIFICATION) return null;
-  const { classification_category: category, classification_title: title, classification_command: command } = task;
-  if (typeof category !== 'string' || typeof title !== 'string' || typeof command !== 'string') return null;
-  return { category, title, command };
-}
-
 /** Get the analysis report machine path from a task, or null. The fields are
  *  only ever written by analysis-producing flows (analysis tasks and the
  *  Analyze Status wizard), so no task_type gate. */
 export function getAnalysisPath(task: Task): string | null {
   return task.analysis_path ?? null;
 }
-
-/** Get the analysis JSON machine path from a task, or null. */
-export function getAnalysisJsonPath(task: Task): string | null {
-  return task.analysis_json_path ?? null;
-}
-
 /** True when an Analyze Status run left its stamps on a (non-analysis) task —
  *  a process to watch plus a report to open. Lights the AnalysisProgressRow. */
 export function hasStatusAnalysis(task: Task): boolean {
@@ -254,20 +203,4 @@ export function getStatusBadgeClass(status: string): string {
     default:
       return 'bg-gray-100 text-gray-800';
   }
-}
-
-/**
- * Get a displayable type label from the task.
- * Checks active_form, task_type_label, or task_type field.
- */
-export function getTaskTypeLabel(task: Task): string | null {
-  if (task.active_form) return task.active_form;
-  if (task.task_type_label) return task.task_type_label;
-  if (task.task_type && task.task_type !== TaskType.TASK && task.task_type !== 'task') {
-    return task.task_type
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-  }
-  return null;
 }

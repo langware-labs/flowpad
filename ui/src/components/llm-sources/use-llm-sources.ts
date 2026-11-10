@@ -134,15 +134,6 @@ export function hubFunded(status: LLMFundingStatus | null | undefined): { kind: 
     pick && isHubKind(endpointOf(status, pick)?.kind) ? [{ kind, typeid: pick.endpoint_typeid }] : [],
   );
 }
-
-export function sourcesOfKind(
-  status: LLMFundingStatus | null | undefined,
-  kind: string,
-  funding: LLMFundingKind,
-): LLMSource[] {
-  return (status?.sources?.[kind] ?? []).filter((s) => endpointOf(status, s)?.kind === funding);
-}
-
 /** `harness.claude.cli` → `claude`. */
 export function workerOf(kind: string): string {
   return kind.split('.')[1] ?? kind;
