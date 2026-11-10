@@ -90,14 +90,6 @@ interface EntityExecutionPanelProps {
    */
   processType: ProcessKind;
   className?: string;
-  /**
-   * Optional host-owned process creation seam. Omit to keep the established
-   * local ComputeNode.createProcess flow. Deployed Agent chat injects the
-   * Hub's Agent.useDeployment flow and still returns a normal AgenticProcess.
-   */
-  createProcess?: () => Promise<AgenticProcess>;
-  /** Constrain process discovery to one cloud Deployment. */
-  deploymentId?: string;
   /** `vibe` when this panel's process owns the vibe Display beside it: a link click shows there. */
   linkSurface?: LinkSurface;
   /**
@@ -107,13 +99,6 @@ interface EntityExecutionPanelProps {
    * is picked up from `useProcessesForTarget`.
    */
   onProcessCreated?: (process: AgenticProcess) => Promise<void> | void;
-  /**
-   * Caret line (1-indexed, on-disk) from the host editor. Rendered as a left-side
-   * "line N" badge in the panel header. Null/undefined hides the badge.
-   */
-  cursorLine?: number | null;
-  /** Tooltip for the settings button. Defaults to "Settings". */
-  settingsLabel?: string;
   /** Tooltip for the new-session button. Defaults to "New execution". */
   newSessionLabel?: string;
   /** Tooltip for the history button. Defaults to "Execution history". */
@@ -170,8 +155,6 @@ interface EntityExecutionPanelProps {
    * not two.
    */
   leadingSlot?: React.ReactNode | ((actions: { startNewSession: () => void }) => React.ReactNode);
-  /** Host actions rendered at the bottom of the settings popover (Vibe's "Open terminal"). */
-  settingsActions?: React.ReactNode;
   /** Placeholder for the composer textbox. Defaults to "Ask about this doc…". */
   placeholder?: string;
   /**
@@ -181,12 +164,6 @@ interface EntityExecutionPanelProps {
    * image paste. Off by default so other panel surfaces are unchanged.
    */
   allowAttachments?: boolean;
-  /** Whether pasted images may upload into the process input directory. */
-  allowImagePaste?: boolean;
-  /** Show the process Asset Manager control. */
-  showAssetManager?: boolean;
-  /** Show the project selector inside Settings. */
-  showProjectSetting?: boolean;
   /** Show the launching agent in the settings popover (Vibe). */
   showAgentSetting?: boolean;
   /**
@@ -312,12 +289,8 @@ export function EntityExecutionPanel({
   target,
   processType,
   className,
-  createProcess,
-  deploymentId,
   linkSurface,
   onProcessCreated,
-  cursorLine,
-  settingsLabel = 'Settings',
   newSessionLabel = 'New execution',
   historyLabel = 'Execution history',
   historyTriggerLabel,
@@ -330,12 +303,8 @@ export function EntityExecutionPanel({
   emptyStateText = 'Ask about this document. The conversation will persist.',
   headerLabel,
   leadingSlot,
-  settingsActions,
   placeholder,
   allowAttachments = false,
-  allowImagePaste = true,
-  showAssetManager = true,
-  showProjectSetting = true,
   showAgentSetting = false,
   dense = false,
   defaultProjectId,
@@ -363,7 +332,6 @@ export function EntityExecutionPanel({
   // 1. Pull all processes attached to this target; sort newest-first for picker + auto-select.
   const { processes, isLoading: listLoading } = useProcessesForTarget(targetStr, {
     processType,
-    deploymentId,
   });
   const targetProcesses = useMemo(() => byRecency(processes), [processes]);
   // What this panel binds to: the whole target, or one context of it.
@@ -703,33 +671,28 @@ export function EntityExecutionPanel({
           if (createInFlightRef.current) return;
           createInFlightRef.current = true;
           try {
-            let newProcess: AgenticProcess;
-            if (createProcess) {
-              newProcess = await createProcess();
-            } else {
-              const computeNode = await ComputeNode.getById('@local');
-              if (!computeNode) throw new Error('No local compute node');
-              newProcess = await computeNode.createProcess(
-                {
-                  workdir: effectiveWorkdir ?? undefined,
-                  projectId: pendingProjectId ?? effectiveProjectId ?? undefined,
-                  targetVfsPath: targetStr,
-                  processType,
-                  ...(contextKey !== undefined ? { contextKey } : {}),
-                  ...processContext,
-                  ...(effectiveModel ? { model: effectiveModel } : {}),
-                  ...(effectiveWorkerType ? { workerType: effectiveWorkerType } : {}),
-                  // pty-poll: interactive PTY worker, no stream-json print mode.
-                  ...(isPtyPoll ? {} : { outputFormat: 'stream-json' }),
-                },
-                // pty-poll: spawn the interactive PTY right away (visible=true
-                // auto-start) so the first prompt() lands on a live worker.
-                // print: declare the headless transport (pty_mode=false) — the
-                // backend defaults pty_mode to true when omitted, which would put
-                // the print-mode chat on a PTY worker.
-                isPtyPoll ? { visible: true } : { pty_mode: false },
-              );
-            }
+            const computeNode = await ComputeNode.getById('@local');
+            if (!computeNode) throw new Error('No local compute node');
+            const newProcess = await computeNode.createProcess(
+              {
+                workdir: effectiveWorkdir ?? undefined,
+                projectId: pendingProjectId ?? effectiveProjectId ?? undefined,
+                targetVfsPath: targetStr,
+                processType,
+                ...(contextKey !== undefined ? { contextKey } : {}),
+                ...processContext,
+                ...(effectiveModel ? { model: effectiveModel } : {}),
+                ...(effectiveWorkerType ? { workerType: effectiveWorkerType } : {}),
+                // pty-poll: interactive PTY worker, no stream-json print mode.
+                ...(isPtyPoll ? {} : { outputFormat: 'stream-json' }),
+              },
+              // pty-poll: spawn the interactive PTY right away (visible=true
+              // auto-start) so the first prompt() lands on a live worker.
+              // print: declare the headless transport (pty_mode=false) — the
+              // backend defaults pty_mode to true when omitted, which would put
+              // the print-mode chat on a PTY worker.
+              isPtyPoll ? { visible: true } : { pty_mode: false },
+            );
             if (onProcessCreated) await onProcessCreated(newProcess);
             for (const ref of pendingAttachedRefs) {
               try {
@@ -761,7 +724,6 @@ export function EntityExecutionPanel({
     },
     [
       activeProcess,
-      createProcess,
       sending,
       targetStr,
       effectiveProjectId,
@@ -943,7 +905,6 @@ export function EntityExecutionPanel({
         onPickSession={selectSession}
         onDeleteSession={handleDeleteOne}
         onClearAll={handleClearAll}
-        cursorLine={cursorLine ?? null}
         leadingSlot={typeof leadingSlot === 'function' ? leadingSlot({ startNewSession }) : leadingSlot}
         newSessionLabel={newSessionLabel}
         historyLabel={historyLabel}
@@ -957,22 +918,21 @@ export function EntityExecutionPanel({
         noPastSessionsLabel={noPastSessionsLabel}
         settingsSlot={
           <>
-            {showAssetManager && <AssetManagerButton process={activeProcess} />}
+            <AssetManagerButton process={activeProcess} />
             <ExecutionSettingsPopover
               activeProcess={activeProcess}
               projectId={
                 activeProcess ? (activeProcess.project_id ?? null) : (pendingProjectId ?? effectiveProjectId ?? null)
               }
               onProjectChange={setPendingProjectId}
-              showProject={showProjectSetting}
+              showProject
               agent={showAgentSetting ? launchingAgent : null}
               modelControl={modelSettingsNode}
               workerControl={workerSettingsNode}
-              actions={settingsActions}
               trigger={
                 <button
                   type="button"
-                  title={settingsLabel}
+                  title="Settings"
                   className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                   data-testid="entity-execution-settings"
                 >
@@ -1053,7 +1013,7 @@ export function EntityExecutionPanel({
         placeholder={placeholder}
         // Before the first send there is no process to upload into: with
         // attachments on, a pasted image becomes a chip sent with the text.
-        onPasteImages={allowImagePaste && (activeProcess || !allowAttachments) ? handlePasteImages : undefined}
+        onPasteImages={activeProcess || !allowAttachments ? handlePasteImages : undefined}
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
@@ -1109,7 +1069,6 @@ function ExecutionHistoryHeader({
   onPickSession,
   onDeleteSession,
   onClearAll,
-  cursorLine,
   settingsSlot,
   leadingSlot,
   newSessionLabel,
@@ -1129,7 +1088,6 @@ function ExecutionHistoryHeader({
   onPickSession: (id: string) => void;
   onDeleteSession: (id: string, title: string) => void;
   onClearAll: () => void;
-  cursorLine: number | null;
   settingsSlot?: React.ReactNode;
   /** Optional node rendered on the LEFT of the header row (e.g. a title / home button). */
   leadingSlot?: React.ReactNode;
@@ -1276,11 +1234,6 @@ function ExecutionHistoryHeader({
       {leadingSlot}
       {historyOnLeft && historyDropdown}
       {historyOnLeft && afterHistorySlot}
-      {cursorLine != null && (
-        <span className="text-[11px] tabular-nums text-muted-foreground" data-testid="entity-execution-line-badge">
-          <Trans>line {cursorLine}</Trans>
-        </span>
-      )}
       <div className="flex-1" />
       {onNewSession && (
         <button

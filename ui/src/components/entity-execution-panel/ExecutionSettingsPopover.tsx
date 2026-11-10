@@ -23,8 +23,6 @@ interface ExecutionSettingsPopoverProps {
   showProject?: boolean;
   /** The agent this session was launched through; the row opens its page. */
   agent?: Agent | null;
-  /** Host-supplied actions under the settings (e.g. Vibe's "Open terminal"). */
-  actions?: ReactNode;
   trigger: ReactNode;
 }
 
@@ -36,7 +34,6 @@ export function ExecutionSettingsPopover({
   workerControl,
   showProject = true,
   agent,
-  actions,
   trigger,
 }: ExecutionSettingsPopoverProps) {
   const { t } = useLingui();
@@ -118,7 +115,6 @@ export function ExecutionSettingsPopover({
               <Trans>Show tool calls</Trans>
             </span>
           </label>
-          {actions}
         </div>
       </PopoverContent>
     </Popover>

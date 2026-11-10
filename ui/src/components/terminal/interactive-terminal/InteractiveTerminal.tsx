@@ -145,8 +145,6 @@ interface InteractiveTerminalProps {
   embedded?: boolean;
   /** Called by the close button shown in ProcessToolbar when embedded=true. */
   onClose?: () => void;
-  /** Called whenever the worker session ID changes (or becomes null). */
-  onWorkerSessionId?: (sessionId: string | null) => void;
 }
 
 /**
@@ -165,7 +163,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   process: propProcess,
   embedded,
   onClose,
-  onWorkerSessionId,
 }) => {
   // _flow is used only in the React.memo comparator below
   void _flow;
@@ -312,11 +309,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       shellId: process.shell_id ?? null,
     });
   }, [liveStartFailure, process]);
-
-  // Notify parent when the worker session ID becomes known (or clears)
-  useEffect(() => {
-    onWorkerSessionId?.(process?.session_id ?? null);
-  }, [process?.session_id, onWorkerSessionId]);
 
   // The view's watch, held while the process is live and the view is mounted. Leaving either
   // way also gives back the launch-time lease its opener took (launch-watch.ts).
