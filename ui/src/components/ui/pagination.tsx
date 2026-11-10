@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 import { cn } from '../../lib/utils';
@@ -81,23 +81,4 @@ const PaginationNext = ({ className, ...props }: React.ComponentProps<typeof Pag
 };
 PaginationNext.displayName = 'PaginationNext';
 
-const PaginationEllipsis = ({ className, ...props }: React.ComponentProps<'span'>) => {
-  const { t } = useLingui();
-  return (
-    <span aria-hidden className={cn('flex h-9 w-9 items-center justify-center', className)} {...props}>
-      <MoreHorizontal className="h-4 w-4" />
-      <span className="sr-only">{t`More pages`}</span>
-    </span>
-  );
-};
-PaginationEllipsis.displayName = 'PaginationEllipsis';
-
-export {
-  Pagination,
-  PaginationContent,
-  PaginationLink,
-  PaginationItem,
-  PaginationPrevious,
-  PaginationNext,
-  PaginationEllipsis,
-};
+export { Pagination, PaginationContent, PaginationLink, PaginationItem, PaginationPrevious, PaginationNext };
