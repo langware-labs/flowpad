@@ -191,7 +191,7 @@ class WhatsAppConfig(SourceConfig):
     group: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
 
 
-class WhatsAppSource(MessageSource):
+class WhatsAppSource(http.HttpSession, MessageSource):
 
     Config = WhatsAppConfig
     provider = "whatsapp"
@@ -359,14 +359,6 @@ class WhatsAppSource(MessageSource):
         if not secret or not offered:
             return False
         return hmac.compare_digest("sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(), offered)
-
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     # ── inbound: the webhook ────────────────────────────────────────────────
     def events_from_webhook(self, payload: Any) -> list[DataSourceEvent]:

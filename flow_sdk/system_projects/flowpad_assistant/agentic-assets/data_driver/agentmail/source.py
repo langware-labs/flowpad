@@ -68,7 +68,7 @@ class AgentMailConfig(SourceConfig):
     base_url: str = ""
 
 
-class AgentMailSource(EmailAddressing, MessageSource):
+class AgentMailSource(http.HttpSession, EmailAddressing, MessageSource):
 
     Config = AgentMailConfig
     provider = "agentmail"
@@ -106,11 +106,6 @@ class AgentMailSource(EmailAddressing, MessageSource):
 
     async def _open(self) -> None:
         self._client = http.client(REQUEST_TIMEOUT_SECONDS)
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     # ── read ────────────────────────────────────────────────────────────────
     def query(self) -> MessageQuery:

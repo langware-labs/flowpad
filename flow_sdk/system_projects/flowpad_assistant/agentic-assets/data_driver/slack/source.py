@@ -197,7 +197,7 @@ class SlackConfig(SourceConfig):
     user_id: str = ""
 
 
-class SlackSource(MessageSource):
+class SlackSource(http.HttpSession, MessageSource):
 
     Config = SlackConfig
     provider = "slack"
@@ -303,14 +303,6 @@ class SlackSource(MessageSource):
         return MessageData(text=text, conversation=self.origin(thread, channel) if thread else self.channel_origin(channel)), None
 
     # ── session ─────────────────────────────────────────────────────────────
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
     # ── read ────────────────────────────────────────────────────────────────
     async def fetch(
         self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None

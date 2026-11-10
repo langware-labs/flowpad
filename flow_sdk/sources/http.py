@@ -34,6 +34,21 @@ def client(timeout: float = REQUEST_TIMEOUT_SECONDS) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout, follow_redirects=True)
 
 
+class HttpSession:
+    """Mixin for a source that talks over one client for the whole session, held on ``_client``.
+    List it before the family base; a source with more to set up overrides ``_open``."""
+
+    _client: Any = None
+
+    async def _open(self) -> None:
+        self._client = client()
+
+    async def _close(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+
 def rate_limited(headers: Optional[Mapping[str, str]]) -> bool:
     """Whether a response's headers say "slow down": a ``Retry-After``, or no requests left in the
     window (``X-RateLimit-Remaining: 0`` / ``RateLimit-Remaining: 0``). A provider that answers a
@@ -194,4 +209,4 @@ async def paginate(
             return
 
 
-__all__ = ["REQUEST_TIMEOUT_SECONDS", "client", "error_for_status", "next_link", "paginate", "rate_limited", "request", "request_json", "stream"]
+__all__ = ["REQUEST_TIMEOUT_SECONDS", "HttpSession", "client", "error_for_status", "next_link", "paginate", "rate_limited", "request", "request_json", "stream"]

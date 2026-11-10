@@ -101,7 +101,7 @@ class TeamsConfig(SourceConfig):
     base_url: str = ""
 
 
-class TeamsSource(MessageSource):
+class TeamsSource(http.HttpSession, MessageSource):
 
     Config = TeamsConfig
     provider = "teams"
@@ -162,14 +162,6 @@ class TeamsSource(MessageSource):
         root = str(thread_key or "").strip() or str(in_reply_to or "").strip()
         conversation = self.origin(root, container) if root else self.channel_origin(container)
         return TeamsMessageData(text=text, subject=None if root else (subject or None), conversation=conversation), None
-
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     # ── read ────────────────────────────────────────────────────────────────
     async def fetch(

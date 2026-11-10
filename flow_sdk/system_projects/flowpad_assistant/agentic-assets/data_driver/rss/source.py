@@ -54,7 +54,7 @@ class RssConfig(SourceConfig):
     feed_url: Annotated[str, StringConstraints(pattern=r"^https?://")]
 
 
-class RssSource(RecordSource, CollectionSource):
+class RssSource(http.HttpSession, RecordSource, CollectionSource):
 
     Config = RssConfig
     provider = "rss"
@@ -80,11 +80,6 @@ class RssSource(RecordSource, CollectionSource):
 
     async def _open(self) -> None:
         self._client, self._feeds = http.client(), {}
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     async def get(self, origin: CloudOrigin) -> Optional[SourceItemSpec]:
         self._require_open()

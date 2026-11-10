@@ -44,7 +44,7 @@ class HackerNewsConfig(SourceConfig):
     base_url: str = ""
 
 
-class HackerNewsSource(RecordSource, CollectionSource):
+class HackerNewsSource(http.HttpSession, RecordSource, CollectionSource):
 
     Config = HackerNewsConfig
     provider = "hackernews"
@@ -64,11 +64,6 @@ class HackerNewsSource(RecordSource, CollectionSource):
 
     async def _open(self) -> None:
         self._client, self._entries = http.client(), None
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     def query(self) -> None:
         """The changed-ids feed takes no parameters: ``types`` and ``min_score`` filter what it hydrates."""

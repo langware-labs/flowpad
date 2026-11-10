@@ -130,7 +130,7 @@ class TelegramConfig(SourceConfig):
     base_url: str = ""
 
 
-class TelegramSource(MessageSource):
+class TelegramSource(http.HttpSession, MessageSource):
 
     Config = TelegramConfig
     provider = "telegram"
@@ -189,14 +189,6 @@ class TelegramSource(MessageSource):
     @property
     def base_url(self) -> str:
         return str(self.config.get("base_url") or DEFAULT_BASE_URL).rstrip("/")
-
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     # ── read ────────────────────────────────────────────────────────────────
     def query(self) -> None:

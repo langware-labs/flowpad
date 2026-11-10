@@ -90,7 +90,7 @@ class JiraConfig(SourceConfig):
     jql: str = DEFAULT_JQL
 
 
-class JiraSource(RecordSource, CollectionSource):
+class JiraSource(http.HttpSession, RecordSource, CollectionSource):
 
     Config = JiraConfig
     provider = "jira"
@@ -113,14 +113,6 @@ class JiraSource(RecordSource, CollectionSource):
     def origin(self, key: str, *within: str) -> CloudOrigin:
         """An issue id is unique within its site."""
         return super().origin(key, *(within or (self.site,)))
-
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     # ── read ────────────────────────────────────────────────────────────────
     async def fetch(

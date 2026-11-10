@@ -161,7 +161,7 @@ class GithubPrConfig(SourceConfig):
     base_url: str = GITHUB_API_BASE
 
 
-class GithubPrSource(MessageSource):
+class GithubPrSource(http.HttpSession, MessageSource):
 
     Config = GithubPrConfig
     provider = "github_pr"
@@ -242,14 +242,6 @@ class GithubPrSource(MessageSource):
         return MessageData(text=text, conversation=self.conversation_origin(pr)), None
 
     # ── session ─────────────────────────────────────────────────────────────
-    async def _open(self) -> None:
-        self._client = http.client()
-
-    async def _close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
     # ── read ────────────────────────────────────────────────────────────────
     async def fetch(
         self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
