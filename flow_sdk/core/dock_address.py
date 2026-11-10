@@ -10,9 +10,8 @@ could address an entity or a file but never a *screen*.
 
 This module mirrors the half the backend consumes: the view vocabulary, the
 retirement map, the per-view facts needed to VALIDATE an address, and the
-URL build/parse pair. Viewer chrome (``title`` / ``iconName`` / ``tabLocation``
-/ ``canAddAsTab``) stays TypeScript-only — a duplicated row nobody reads is
-drift waiting to happen (the same rule ``asset_editor.py`` follows for
+URL build/parse pair. Viewer chrome (``title`` / ``iconName``) stays
+TypeScript-only — a duplicated row nobody reads is drift waiting to happen (the same rule ``asset_editor.py`` follows for
 ``editorForPath``).
 
 **Tab identity is deliberately NOT mirrored.** ``DockPointer.tabHash`` is the

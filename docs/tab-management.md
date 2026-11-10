@@ -703,8 +703,7 @@ DockPointer.ts`, ~30 constructors) crossed with the **ViewType registry**
 - **(C) Inherently transient — never persisted.** Diff hashes, webapp ports,
   scan page, lens/transcripts, settings/stream_inbox/search/home. These are the
   **URL-dock transient tab**: present while the URL points at them, target
-  optional, gone on navigation. `VIEWER_REGISTRY.canAddAsTab:false` is
-  effectively today's bucket-C marker.
+  optional, gone on navigation.
 
 ## 4. What the Part-1 model gives for free vs. needs extension
 

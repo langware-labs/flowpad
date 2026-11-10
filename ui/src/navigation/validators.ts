@@ -1,11 +1,4 @@
-import { VIEW_SLOTS, ViewSlot, ViewType } from '../types/ViewType';
-
-/**
- * Validate view slot string
- */
-export function isValidViewSlot(slot: string): slot is ViewSlot {
-  return Object.values(VIEW_SLOTS).includes(slot as ViewSlot);
-}
+import { ViewType } from '../types/ViewType';
 
 /**
  * Validate pointer for a given view type

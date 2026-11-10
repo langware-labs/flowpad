@@ -38,8 +38,7 @@ export { useSideWindows, type SideWindowsController } from './useSideWindows';
 export type { FileOptions, TabOptions } from './types';
 
 // Constants
-export { DOCK_KEYWORD, VIEW_SLOTS } from '../types/ViewType';
-export type { ViewSlot } from '../types/ViewType';
+export { DOCK_KEYWORD } from '../types/ViewType';
 
 // Utilities (for advanced use cases)
 export {
@@ -53,7 +52,7 @@ export {
   stripDockPortion,
 } from './url-builder';
 export type { ParsedBasePath, ParsedDockUrl } from './url-builder';
-export { isValidView, isValidViewSlot } from './validators';
+export { isValidView } from './validators';
 
 // Error handling
 export { NavigationError, NavigationErrorType } from './NavigationError';

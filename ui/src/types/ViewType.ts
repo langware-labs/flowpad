@@ -17,19 +17,6 @@ export { ViewType };
 export { DOCK_KEYWORD };
 
 /**
- * Valid view slots that can appear in URLs
- * Extensible - add new slots here as needed
- */
-export const VIEW_SLOTS = {
-  TAB: 'tab',
-  ACTIVE_VIEW: 'activeView',
-} as const;
-
-/**
- * Type alias for view slot values
- */
-export type ViewSlot = (typeof VIEW_SLOTS)[keyof typeof VIEW_SLOTS];
-/**
  * Type alias for view type string values
  */
 export type ViewTypeValue = `${ViewType}`;
@@ -62,10 +49,6 @@ export interface ViewerMeta {
    * map would have flagged four working icons as typos.
    */
   iconName: LucideExportName;
-  /** Where this viewer renders: 'overview' tab or dedicated tab */
-  tabLocation: 'overview' | 'dedicated';
-  /** Can this viewer be manually added as a tab? */
-  canAddAsTab: boolean;
   /**
    * How the content panel frames this surface: `'fullbleed'` takes over the whole
    * panel (no tab strip) — a landing like Home; `'workspace'` (default when
@@ -127,8 +110,6 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.HOME]: {
     title: msg`Home`,
     iconName: 'Home',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     chrome: 'fullbleed',
   },
   // Hub entity list by type (page=hub). Standard workspace chrome; the pointer
@@ -136,21 +117,15 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.HUB_RECORDS]: {
     title: msg`Records`,
     iconName: 'ListChecks',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   // Hub single-entity viewer (page=hub). Pointer = `<type>/<id>`.
   [ViewType.HUB_ENTITY]: {
     title: msg`Entity`,
     iconName: 'FileText',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.SYSTEM_PROFILE]: {
     title: msg`System Profile`,
     iconName: 'Activity',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   // ANALYSIS / CHAT / REASONING / UNSUPPORTED deliberately have NO row. A registry
   // row is what makes a view addressable (see `addressable` in the Python
@@ -162,83 +137,57 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.SHELL]: {
     title: msg`Worker`,
     iconName: 'Terminal',
-    tabLocation: 'overview',
-    canAddAsTab: true,
   },
   [ViewType.EDITOR]: {
     title: msg`Code Editor`,
     iconName: 'Code',
-    tabLocation: 'overview',
-    canAddAsTab: true,
   },
   [ViewType.WEB_APP]: {
     title: msg`Web App`,
     iconName: 'Globe',
-    tabLocation: 'overview',
-    canAddAsTab: true,
     focusChrome: 'browser',
   },
   [ViewType.APP]: {
     title: msg`App`,
     iconName: 'Globe',
-    tabLocation: 'overview',
     // Not manually openable: an app is reached by showing/running one, never by
     // picking "App" from a menu — its pointer is a specific artifact.
-    canAddAsTab: false,
   },
   [ViewType.DIFF]: {
     title: msg`Diff Viewer`,
     iconName: 'GitCompare',
-    tabLocation: 'overview',
-    canAddAsTab: false, // Only opened via checkpoint clicks, not manually
   },
   [ViewType.ARTIFACTS]: {
     title: msg`Artifacts`,
     iconName: 'ListCheck',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.MARKDOWN]: {
     title: msg`Markdown`,
     iconName: 'FileText',
-    tabLocation: 'overview',
-    canAddAsTab: false,
   },
   [ViewType.DOCS]: {
     title: msg`Docs`,
     iconName: 'BookOpen',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.ASSISTANCE]: {
     title: msg`Assistance`,
     iconName: 'Hand',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.SURVEY]: {
     title: msg`Survey`,
     iconName: 'ListChecks',
-    tabLocation: 'overview',
-    canAddAsTab: false,
   },
   [ViewType.HOOKS]: {
     title: msg`Hooks`,
     iconName: 'Webhook',
-    tabLocation: 'dedicated',
-    canAddAsTab: false, // Only accessible via dev menu, not as dock tab
   },
   [ViewType.MACHINE]: {
     title: msg`Machine`,
     iconName: 'Cpu',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.EXPLORER]: {
     title: msg`Files`,
     iconName: 'FolderOpen',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     scopeKeyed: true,
   },
   // ViewType.SKILLS removed — Skills folded into the Assets browser
@@ -248,14 +197,10 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.AI_CONFIG]: {
     title: msg`AI Configuration`,
     iconName: 'Settings',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.SHOW]: {
     title: msg`Show`,
     iconName: 'Eye',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   // A question waiting on a person. Never a tab: it replaces the content area
   // (dock) or is the whole window (`win/`, when no tab was listening), and it
@@ -263,16 +208,12 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.ASK]: {
     title: msg`Ask`,
     iconName: 'MessageCircleQuestion',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     // No workspace frame around the question; the rail and tab strip stay.
     chrome: 'fullbleed',
   },
   [ViewType.APPS]: {
     title: msg`App`,
     iconName: 'Sparkles',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     // Pointer is `<uname>/<routerPath>`: the app is the host, its internal route
     // is sub-state the guest repoints on every `navigate-app` message.
     foldsSubPointer: true,
@@ -280,26 +221,18 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.GRAPH]: {
     title: msg`Graph`,
     iconName: 'Workflow',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.WORLDVIEW]: {
     title: msg`WorldView`,
     iconName: 'GitGraph',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.ORGANIZATION]: {
     title: msg`Organization`,
     iconName: 'Building2',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.TAG]: {
     title: msg`Tag Graph`,
     iconName: 'Hash',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     // <tag> in the pointer is in-view focus navigation — every focused
     // tag folds into one tab chip (PREFERENCES precedent).
     foldsPointer: true,
@@ -307,8 +240,6 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.CREDENTIALS]: {
     title: msg`Credentials`,
     iconName: 'KeyRound',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     // The pointer is internal tab + project selection, so every combination
     // folds into one chip rather than spawning a tab per tab (PREFERENCES
     // precedent).
@@ -319,8 +250,6 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.LLM_ENDPOINTS]: {
     title: msg`LLM Endpoints`,
     iconName: 'Waypoints',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     foldsPointer: true,
   },
   // Hub token plan (page=hub). Pointer = the scope (`me` | `team[/<id>]` | `org`):
@@ -328,8 +257,6 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.TOKEN_PLAN]: {
     title: msg`Token plan`,
     iconName: 'Gauge',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     foldsPointer: true,
   },
   // What funds this machine's harnesses (page=desk, NOT hub: a device token, a stored key
@@ -340,18 +267,14 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     // An LLM is not a key — a source may be a device login or a hub endpoint. Sparkles is
     // the LLM glyph (LLM_SETUP wears it too).
     iconName: 'Sparkles',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     foldsPointer: true,
   },
-  // The chooser `flow llm set auto` opens when the box can fund nothing. `canAddAsTab` is
-  // false: it is a one-question screen you pass through once, not somewhere to keep open —
-  // LLM_SOURCES is the screen you come back to.
+  // The chooser `flow llm set auto` opens when the box can fund nothing. It is a one-question
+  // screen you pass through once, not somewhere to keep open — LLM_SOURCES is the screen you
+  // come back to.
   [ViewType.LLM_SETUP]: {
     title: msg`Set up LLM`,
     iconName: 'Sparkles',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     foldsPointer: false,
   },
   // The Flowpad Assistant popped out of its floating window. Never a tab: it is
@@ -359,8 +282,6 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.ASSISTANT]: {
     title: msg`Flowpad Assistant`,
     iconName: 'MessageCircle',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     chrome: 'fullbleed',
   },
   // A process shown as the Vibe workspace: chat + Display + its nested child tabs.
@@ -369,81 +290,57 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.VIBE]: {
     title: msg`Vibe`,
     iconName: 'Sparkles',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     hostsTabs: true,
   },
   // Inbound routing (page=hub AND desk): the hub's webhook claims and where each one's messages go. No pointer.
   [ViewType.INBOUND]: {
     title: msg`Channels`,
     iconName: 'Webhook',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   // Machines (page=hub): sandboxes and connected computers. No pointer.
   [ViewType.MACHINES]: {
     title: msg`Machines`,
     iconName: 'Monitor',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.SUBGRAPH]: {
     title: msg`Subgraph`,
     iconName: 'Workflow',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     foldsPointer: true,
   },
   [ViewType.K_BROWSER]: {
     title: msg`Knowledge Browser`,
     iconName: 'Brain',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.LENS]: {
     title: msg`Lens`,
     iconName: 'Eye',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   // ViewType.SESSION removed — legacy /dock/session URLs redirect to
   // /dock/shell/<agentic_process>. The old live-workflow viewer is gone.
   [ViewType.TASKS]: {
     title: msg`Tasks`,
     iconName: 'CheckSquare',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.SETTINGS]: {
     title: msg`Settings`,
     iconName: 'Settings',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.PREFERENCES]: {
     title: msg`Preferences`,
     iconName: 'Settings',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     foldsPointer: true,
   },
   [ViewType.AGENTIC_PROCESS]: {
     title: msg`Process`,
     iconName: 'Monitor',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.LIVE_SESSION]: {
     title: msg`Live Session`,
     iconName: 'Activity',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.HELPDESK]: {
     title: msg`Help desk`,
     iconName: 'LifeBuoy',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     // Reading a guide must not mint a tab per article — the portal is one
     // destination. NOT `chrome: 'fullbleed'`, which would drop the tab chip
     // entirely (DockPointer.tabHash returns null for it).
@@ -452,14 +349,10 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.SEARCH]: {
     title: msg`Search`,
     iconName: 'SearchIcon',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.AUTOMATIONS]: {
     title: msg`Automations`,
     iconName: 'Zap',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     // The pointer is the place — the list, `runs`, `bus` (automations-pointer.ts) —
     // so every level folds into one chip.
     foldsPointer: true,
@@ -467,22 +360,16 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.CAPABILITIES]: {
     title: msg`Capabilities`,
     iconName: 'BadgeCheck',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.GRAPH_WORKFLOWS]: {
     title: msg`Graph Workflows`,
     iconName: 'Workflow',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   // `Antenna` matches DATA_SOURCE.icon in the backend TypeInfo, so the tab chip
   // and the type glyph (which comes from the registry via iconForType) agree.
   [ViewType.DATA_SOURCES]: {
     title: msg`Data sources`,
     iconName: 'Antenna',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     // The pointer is the drivers list / one driver nested under the sources
     // (data-sources-pointer.ts), so every level folds into one chip.
     foldsPointer: true,
@@ -490,22 +377,16 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.ASSET_LIST]: {
     title: msg`Assets`,
     iconName: 'Table',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   // `Brain` matches RAG_INDEX.icon in the backend TypeInfo, so the tab chip and the type glyph
   // (which comes from the registry via iconForType) agree.
   [ViewType.RAG]: {
     title: msg`Search indexes`,
     iconName: 'Brain',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.SCHEMA_TREE]: {
     title: msg`Data model`,
     iconName: 'ListTree',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     // A project's screen: the project is the address's scope, so there is one chip per
     // project and the pointer (the kinds unfolded down to the selection) stays in it.
     scopeKeyed: true,
@@ -513,45 +394,31 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.PROCESS_RUNS]: {
     title: msg`Runs`,
     iconName: 'History',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.PLAN]: {
     title: msg`Plan`,
     iconName: 'FileText',
-    tabLocation: 'overview',
-    canAddAsTab: false,
   },
   [ViewType.ASSETS]: {
     title: msg`Assets`,
     iconName: 'BookOpen',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     scopeKeyed: true,
   },
   [ViewType.PROJECT]: {
     title: msg`Collaboration`,
     iconName: 'Users',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
   },
   [ViewType.AGENT]: {
     title: msg`Agent`,
     iconName: 'Bot',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.STREAM_INBOX]: {
     title: msg`Stream Inbox`,
     iconName: 'Mail',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.CONVERSATION]: {
     title: msg`Conversation`,
     iconName: 'MessageSquare',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
     // Pointer is `<conversationId>[/message/<messageId>]`: the message is a
     // selected bubble inside the conversation, the same kind of sub-state
     // `thread`/`agentId` already ride as options.
@@ -560,26 +427,18 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.SPEC]: {
     title: msg`Spec`,
     iconName: 'FileText',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.GRAPH_CONTEXT]: {
     title: msg`Context`,
     iconName: 'BrainCircuit',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.DIAGNOSIS]: {
     title: msg`Diagnosis`,
     iconName: 'Stethoscope',
-    tabLocation: 'dedicated',
-    canAddAsTab: false,
   },
   [ViewType.DESKTOP]: {
     title: msg`Desktop`,
     iconName: 'LayoutGrid',
-    tabLocation: 'dedicated',
-    canAddAsTab: true,
     // One Desktop tab per scope: the global desktop (`desktop|all`) and a
     // project-scoped one (`desktop|project:<id>`) are distinct chips, and the
     // scope persists on the stored pointer so reopen restores the filter.

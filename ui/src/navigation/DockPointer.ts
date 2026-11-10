@@ -27,7 +27,7 @@ import {
   type IDockPointer,
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
-import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
+import { ViewType, VIEWER_REGISTRY } from '../types/ViewType';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -2320,7 +2320,6 @@ export class DockPointer implements IDockPointer {
       this.viewType === other.viewType &&
       this.pointer === other.pointer &&
       this.page === other.page &&
-      this.slot === other.slot &&
       this.layout === other.layout &&
       JSON.stringify(this.options) === JSON.stringify(other.options)
     );
@@ -2882,29 +2881,6 @@ export class DockPointer implements IDockPointer {
    */
   toString(): string {
     const optionsStr = this.options && Object.keys(this.options).length > 0 ? ` (${JSON.stringify(this.options)})` : '';
-    return `DockPointer(${this.viewType}/${this.pointer}, slot: ${this.slot}${optionsStr})`;
-  }
-
-  /**
-   * Get the current slot from options, defaulting to TAB if not set
-   */
-  get slot(): ViewSlot {
-    const slotValue = this.options?.slot;
-    if (!slotValue || !Object.values(VIEW_SLOTS).includes(slotValue as ViewSlot)) {
-      return VIEW_SLOTS.TAB;
-    }
-    return slotValue as ViewSlot;
-  }
-
-  /**
-   * Set the slot in options (validated)
-   */
-  set slot(value: ViewSlot) {
-    if (!Object.values(VIEW_SLOTS).includes(value)) {
-      throw new Error(`Invalid slot: ${value}. Must be one of: ${Object.values(VIEW_SLOTS).join(', ')}`);
-    }
-    if (this.options) {
-      this.options.slot = value;
-    }
+    return `DockPointer(${this.viewType}/${this.pointer}${optionsStr})`;
   }
 }

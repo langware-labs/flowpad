@@ -24,8 +24,8 @@ export enum PageId {
   HUB = 'hub',
 }
 
-/** Type-guard: is `value` a known page id? Data-driven like `isValidView` /
- *  `isValidViewSlot`, so it tracks the enum automatically as pages are added. */
+/** Type-guard: is `value` a known page id? Data-driven like `isValidView`,
+ *  so it tracks the enum automatically as pages are added. */
 export function isValidPage(value: string | undefined | null): value is PageId {
   return value != null && Object.values(PageId).includes(value as PageId);
 }
