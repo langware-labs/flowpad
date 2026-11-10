@@ -1,5 +1,3 @@
-import hashlib
-import logging
 import random
 import string
 from datetime import datetime, timedelta
@@ -14,7 +12,6 @@ from fastapi import HTTPException
 from pydantic import field_validator, model_validator
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Sharing
-from flow_sdk.builtin.visitor import Visitor
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.type_id import TypeId
@@ -108,17 +105,6 @@ def recipient_user_id(value: object) -> str | None:
     return candidate if is_valid_uuid(candidate) else None
 
 
-def hash_password(salt: str, password: str) -> str:
-    """Hash a password with the given salt using SHA256."""
-    return hashlib.sha256(f"{salt}{password}".encode()).hexdigest()
-
-
-class UserAlreadyExistsException(Exception):
-    def __init__(self, message: str):
-        self.message = message
-        super().__init__(self.message)
-
-
 def flags_of_labels(labels) -> dict[str, bool]:
     """The two flags a legacy user ``labels`` list carried."""
     labels = labels or ()
@@ -183,17 +169,6 @@ class User(Entity):
         if not self.salt_:
             self.salt_ = str("".join(random.sample(char_set * 6, 10)))
 
-    def hash_password(self, password: str):
-        if not self.salt_:
-            raise ValueError("Salt not set")
-        self.hashed_password_ = hash_password(salt=self.salt_, password=password)
-
-    def api_user(self) -> "User":
-        """Return a sanitized copy of the user without sensitive fields"""
-        self.salt_ = None
-        self.hashed_password_ = None
-        return self
-
     def to_participant(self, override_name: str | None = None) -> dict:
         name = override_name.strip() if override_name and override_name.strip() else (self.name or self.email or "")
         return {
@@ -232,7 +207,7 @@ class User(Entity):
 
         Send paths stamp either the cloud user id
         (``current_sender_participant`` when cloud-logged-in) or the local
-        desktop user id (``local_sender_identity``, logged-out sends) — so any
+        desktop user id (logged-out sends) — so any
         "is this message self-sent" check must accept both.
         """
         ids: set[str] = set()
@@ -265,27 +240,6 @@ class User(Entity):
         update-local-user-name).
         """
         return await cls.get_one({"uname": "local"})
-
-    @classmethod
-    async def local_sender_identity(
-        cls, override_name: str | None = None
-    ) -> tuple[str | None, str]:
-        """Return ``(sender_id, sender_name)`` for outbound messages.
-
-        Single source of truth for the resolution chain used by share-task,
-        ask-for-assistance, start-conversation, add-message, and
-        headless replies:
-
-        * ``sender_id`` ← local desktop user's id (None if no local user)
-        * ``sender_name`` ← ``override_name.strip()`` if non-empty, else
-          ``local_user.name`` (synced from ``git config user.name``), else
-          ``local_user.email``, else ``""``.
-        """
-        local_user = await cls.get_local()
-        if local_user:
-            participant = local_user.to_participant(override_name)
-            return participant.get("user_id") or None, participant.get("name") or ""
-        return None, ""
 
     def identity_tokens(self) -> set[str]:
         """The lowercased identity tokens a participant may match this contact
@@ -394,23 +348,6 @@ class User(Entity):
         # given; callers here always pass an email, so this is non-None.
         assert contact is not None
         return contact
-
-    async def migrate_visitor_to_user(self, visitor_typeid: TypeId):
-        try:
-            visitor = await Visitor.get_by_typeid(visitor_typeid)
-            if not visitor:
-                return
-            await self.attach_child(visitor.typeid)
-            await visitor.save()
-            children = await visitor.get_children()
-            for child in children:
-                await self.attach_child(child.value)
-                await visitor.detach_child(child.value.typeid)
-                # the chat belongs to the user now, we don't want it to be available to random visitors
-                child.value.visitor_roles = []
-                await child.value.save()
-        except Exception as e:
-            logging.error(f"Error migrating visitor to user: {e}")
 
     async def generate_api_key(
         self,

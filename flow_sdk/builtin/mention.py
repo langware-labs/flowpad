@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from typing import ClassVar, List, Optional, Union
+from typing import ClassVar, Optional, Union
 
 from fastapi import HTTPException
 
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.builtin.user import User
-from flow_sdk.core import Entity, QueryFilter
+from flow_sdk.core import Entity
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.type_id import TypeId
 
@@ -20,21 +20,6 @@ class Mention(Entity):
     target_url_path: Optional[str] = APIField(None)
     sent: Optional[bool] = APIField(False)
     _api_visible: ClassVar[bool] = True
-
-    @classmethod
-    async def get_mention_for_sending_email(
-        cls: type[Mention],
-        typeid: TypeId,
-    ) -> List[Mention]:
-        _filter = QueryFilter.parse(
-            {
-                "mentioned_in_entity_type": typeid.type,
-                "mentioned_in_entity_id": typeid.id,
-                "sent": False,
-            },
-            BuiltinEntityType.MENTION.value,
-        )
-        return await cls.get_all(entities_filter=_filter)
 
     async def save(self, owner: Union[Entity, TypeId, None] = None, notify: bool = True) -> Mention:
         mentioned_in = await Entity.get_by_typeid(

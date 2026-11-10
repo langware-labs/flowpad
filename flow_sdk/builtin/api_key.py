@@ -8,7 +8,6 @@ from typing import ClassVar, List, Optional
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.core import Entity, action
-from flow_sdk.core.entity import Entity as EntityBase
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
@@ -79,20 +78,6 @@ class ApiKey(Entity):
 
     # Private cache for binded entity
     _binded_entity: Optional[Entity] = None
-
-    async def get_binded_entity(self) -> Optional[Entity]:
-        """
-        Get the entity this API key is bound to (cached).
-
-        Returns:
-            The bound entity or None if not found
-        """
-        if self._binded_entity is not None:
-            return self._binded_entity
-
-        bind_typeid = TypeId(self.bind_typeid)
-        self._binded_entity = await Entity.get_by_typeid(bind_typeid)
-        return self._binded_entity
 
     @classmethod
     async def get_by_hash(cls, key_hash: str) -> Optional["ApiKey"]:
@@ -177,102 +162,6 @@ class ApiKey(Entity):
             return default_service_config.is_local_or_development
 
         return False
-
-    def add_ip(self, raw_ip: str) -> bool:
-        """
-        Add an IP address to the whitelist (hashes it before storage).
-
-        Args:
-            raw_ip: Raw IP address string
-
-        Returns:
-            True if added, False if already exists
-        """
-        ip_hash = api_key_hash(raw_ip)
-        if ip_hash not in self.allowed_ip_hashes:
-            self.allowed_ip_hashes.append(ip_hash)
-            return True
-        return False
-
-    def remove_ip(self, raw_ip: str) -> bool:
-        """
-        Remove an IP address from the whitelist.
-
-        Args:
-            raw_ip: Raw IP address string
-
-        Returns:
-            True if removed, False if not found
-        """
-        ip_hash = api_key_hash(raw_ip)
-        if ip_hash in self.allowed_ip_hashes:
-            self.allowed_ip_hashes.remove(ip_hash)
-            return True
-        return False
-
-    def add_machine_id(self, raw_machine_id: str) -> bool:
-        """
-        Add a machine ID to the whitelist (hashes it before storage).
-
-        Args:
-            raw_machine_id: Raw machine ID string
-
-        Returns:
-            True if added, False if already exists
-        """
-        machine_hash = api_key_hash(raw_machine_id)
-        if machine_hash not in self.allowed_machine_id_hashes:
-            self.allowed_machine_id_hashes.append(machine_hash)
-            return True
-        return False
-
-    def remove_machine_id(self, raw_machine_id: str) -> bool:
-        """
-        Remove a machine ID from the whitelist.
-
-        Args:
-            raw_machine_id: Raw machine ID string
-
-        Returns:
-            True if removed, False if not found
-        """
-        machine_hash = api_key_hash(raw_machine_id)
-        if machine_hash in self.allowed_machine_id_hashes:
-            self.allowed_machine_id_hashes.remove(machine_hash)
-            return True
-        return False
-
-    def validate_ip(self, raw_ip: str) -> bool:
-        """
-        Validate if an IP is allowed.
-
-        Args:
-            raw_ip: Raw IP address string
-
-        Returns:
-            True if whitelist is empty (all allowed) or IP is in whitelist
-        """
-        if not self.allowed_ip_hashes:
-            return True
-        ip_hash = api_key_hash(raw_ip)
-        return ip_hash in self.allowed_ip_hashes
-
-    def validate_machine_id(self, raw_machine_id: str | None) -> bool:
-        """
-        Validate if a machine ID is allowed.
-
-        Args:
-            raw_machine_id: Raw machine ID string or None
-
-        Returns:
-            True if whitelist is empty (all allowed) or machine ID is in whitelist
-        """
-        if not self.allowed_machine_id_hashes:
-            return True
-        if not raw_machine_id:
-            return False  # Whitelist exists but no machine ID provided
-        machine_hash = api_key_hash(raw_machine_id)
-        return machine_hash in self.allowed_machine_id_hashes
 
     async def save(self, someone_typeid: TypeId | None = None, notify: bool = True):
         """
