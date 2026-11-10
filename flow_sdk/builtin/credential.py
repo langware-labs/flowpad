@@ -34,6 +34,8 @@ from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.secrets.requirements import SecretRequirements
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
+import logging
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.deployment import Deployment
@@ -148,8 +150,6 @@ class Credential(SetupSkippable, Entity):
     @property
     def has_test(self) -> bool:
         """A ``test.json`` sits beside ``credential.json`` — a stat, not a parse: every status read asks it."""
-        from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
-
         folder = self.folder
         return folder is not None and (folder / CredentialSpec.TEST_FILE).is_file()
 
@@ -163,7 +163,6 @@ class Credential(SetupSkippable, Entity):
         ``None``: none declared, or the file is unreadable."""
         import json  # noqa: PLC0415
 
-        from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
 
         folder = self.folder
         if folder is None:
@@ -271,8 +270,6 @@ class Credential(SetupSkippable, Entity):
         this credential points into opens it with ``receive_error`` (code ``no_vault``), which the page shows
         with Report. A fetch that cannot run (no access yet, not signed in to the manager) is reported as
         ``receive_fetch`` and the page offers Fetch / Request access; nothing here stops the credential opening."""
-        import logging  # noqa: PLC0415
-
         from flow_sdk.builtin.credential_service import get_project  # noqa: PLC0415
         from flow_sdk.core.display_target import _entity_payload  # noqa: PLC0415
 
@@ -303,8 +300,6 @@ class Credential(SetupSkippable, Entity):
         """Fetch from the project's vaults the values this computer does not hold yet — never overwrite one it
         has. ``{fetched, missing, denied}`` (names only), ``{"error": code}`` when the fetch could not run, or
         ``{"fetched": []}`` when nothing was missing. Never raises."""
-        import logging  # noqa: PLC0415
-
         from flow_sdk.builtin.credential_resolver import resolve_project_secrets  # noqa: PLC0415
         from flow_sdk.builtin.credential_service import CredentialError, fetch  # noqa: PLC0415
         from flow_sdk.builtin.credential_store import Placement  # noqa: PLC0415

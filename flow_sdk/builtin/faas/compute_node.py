@@ -787,8 +787,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         report too, as failing — "it should be running" is the declaration's promise. An agent placement
         that is not serving (paused, or only a place processes are spawned through) promises nothing.
         """
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.builtin.service_endpoint import ServiceEndpoint  # noqa: PLC0415
         from flow_sdk.schema.data_spec.health_spec import EndpointHealth, NodeHealth  # noqa: PLC0415
 
@@ -1468,7 +1466,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         refreshed — the folders this node materialized — so a caller cannot aim the
         overwrite anywhere else.
         """
-        import asyncio  # noqa: PLC0415
         import shutil  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
 

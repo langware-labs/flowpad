@@ -34,6 +34,7 @@ converges through :meth:`find_existing`, never through a key baked into the id.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
@@ -44,9 +45,13 @@ from flow_sdk._compat import UTC
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.agentic_process.system_prompt import launch_surface_fields
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core import Entity, action
+from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT
 from flow_sdk.schema.data_spec.deployment_secrets_spec import DeploymentSecretsSpec, hub_store
+from flow_sdk.schema.data_spec.deployment_timeline_spec import DeploymentCode
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.service_endpoint_spec import EndpointDeclaration
 from flow_sdk.schema.types import EntityType
@@ -345,8 +350,6 @@ class Deployment(Entity):
     @property
     def element_type(self) -> Optional[str]:
         """What this places — the type of its parent (``agent``, ``project``, ``compute_node``…), or None."""
-        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
-
         try:
             return TypeId(str(self.parent_type_id)).type if self.parent_type_id else None
         except (ValueError, TypeError):
@@ -635,8 +638,6 @@ class Deployment(Entity):
     def reconcile_soon(cls, parent_type_id: str) -> None:
         """Run :meth:`reconcile_with_hub` in the background — the caller answers with the local rows now.
         One reconcile per parent at a time: a second ask while one runs joins it."""
-        import asyncio  # noqa: PLC0415
-
         key = str(parent_type_id)
         running = _RECONCILES.get(key)
         if running is not None and not running.done():
@@ -763,9 +764,7 @@ class Deployment(Entity):
         like ``machine-enroll``. Nothing is cached here; the client caches.
         """
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.cloud_client.transport.hub_http import hub_base_url  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if not hub_base_url():
             return ApiFailResponse(message="Sign in to the hub to deploy to the cloud", status_code=409)
@@ -785,7 +784,6 @@ class Deployment(Entity):
         ``kind: "none"`` with an empty ``exhausted`` — never a guessed allocation or default.
         """
         from flow_sdk.cloud_client.transport.hub_http import hub_base_url  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if not self.remote:
             return ApiSuccessResponse(data={"kind": "none", "endpoint_typeid": "", "name": "", "exhausted": ""})
@@ -806,7 +804,6 @@ class Deployment(Entity):
         with an agent placed in a box.
         """
         from flow_sdk.builtin.service_endpoint import ServiceEndpoint  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if self.remote:
             from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
@@ -828,7 +825,6 @@ class Deployment(Entity):
         ``.parse`` — the constructor does the parsing.
         """
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
         if self._element is not None:
             return self._element
@@ -892,8 +888,6 @@ class Deployment(Entity):
 
     async def _stop_process(self) -> None:
         """End this deployment's process here, if it runs."""
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.builtin import deployment_process  # noqa: PLC0415
 
         if deployment_process.alive(self):
@@ -957,7 +951,6 @@ class Deployment(Entity):
         and not the one it answered.
         """
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         # Quiet: the page that asked shows this read's failure itself, in the hub's words (a machine still being
         # set up, paused, gone); the app-wide "Cloud Request Failed" warning for the same call only alarms.
@@ -972,7 +965,6 @@ class Deployment(Entity):
     async def _hub_action(self, verb: str) -> dict[str, Any]:
         """POST one action on this placement's hub row; the row itself comes back down the bridge."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
         try:
@@ -986,9 +978,6 @@ class Deployment(Entity):
     @action.post(action_name="pause")
     async def pause_action(self):
         """`POST /deployment/<id>/pause` — stop this placement's machine."""
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-
         try:
             paused = await self.pause()
         except HubError as exc:
@@ -1001,9 +990,6 @@ class Deployment(Entity):
 
     async def _answer(self, verb: str, run):
         """One envelope for the placement verbs: a caller error keeps its status, a hub failure is a 502."""
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-
         try:
             return ApiSuccessResponse(data=await run())
         except DeploymentActionError as exc:
@@ -1046,7 +1032,6 @@ class Deployment(Entity):
         overrides go with the old one."""
         from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else None) or {}
@@ -1068,7 +1053,6 @@ class Deployment(Entity):
         from flow_sdk.builtin import agent_places  # noqa: PLC0415
         from flow_sdk.builtin.agent_schedule import ScheduleError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else None) or {}
@@ -1113,7 +1097,6 @@ class Deployment(Entity):
         """
         from flow_sdk.builtin.deployment_timeline import timeline  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         request_info = get_current_request_info()
         raw_limit = str((request_info.get_param("limit") if request_info else None) or "")
@@ -1160,10 +1143,6 @@ class Deployment(Entity):
     @action.get(action_name="process")
     async def process_action(self):
         """`GET /deployment/<id>/process` — a local deployment's process: its file, its terminal, its pid."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-
         if not self.is_local:
             return ApiFailResponse(message="only a local deployment runs a process here", status_code=400)
         return ApiSuccessResponse(data=(await asyncio.to_thread(self._local_process)).model_dump(mode="json"))
@@ -1172,8 +1151,6 @@ class Deployment(Entity):
     async def code_action(self):
         """`GET /deployment/<id>/code` — the text of the Python file a local deployment runs."""
         from flow_sdk.builtin import deployment_process  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.deployment_timeline_spec import DeploymentCode  # noqa: PLC0415
 
         if not self.is_local:
             return ApiFailResponse(message="only a local deployment runs a file here", status_code=400)
@@ -1187,8 +1164,6 @@ class Deployment(Entity):
         """`POST /deployment/<id>/save_code {text}` — write the file; it runs from the next (re)start."""
         from flow_sdk.builtin import deployment_process  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.deployment_timeline_spec import DeploymentCode  # noqa: PLC0415
 
         request_info = get_current_request_info()
         text = ((await request_info.get_post_data()) or {}).get("text") if request_info else None
@@ -1202,10 +1177,7 @@ class Deployment(Entity):
     async def restart_action(self):
         """`POST /deployment/<id>/restart` — stop the loop; the supervisor runs the file again at once
         (this write is what tells it), in the same terminal."""
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.builtin import deployment_process  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if not self.is_local or not self.serving:
             return ApiFailResponse(message="only a running local deployment restarts", status_code=400)
@@ -1460,7 +1432,6 @@ async def adopt_deployment_action():
     from flow_sdk.builtin import agent_places  # noqa: PLC0415
     from flow_sdk.builtin.agent_schedule import ScheduleError  # noqa: PLC0415
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-    from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
     request_info = get_current_request_info()
     if not request_info or not request_info.target_entity_typeid:

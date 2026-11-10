@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, field_validator
 
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.schema.data_spec.credential_contract import is_valid_environment
 from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
@@ -177,8 +178,6 @@ def _main_typeid(ctx: DeployContext) -> Optional[str]:
 
 async def _plan(ctx: DeployContext) -> None:
     # The hub makes a new placement for a plan that names none: a redeploy names the one it continues.
-    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-
     async def plan(deployment_id: Optional[str]):
         return await ctx.project.plan_deployment(
             ctx.environment,
@@ -264,7 +263,6 @@ def dependency_blockers(data: Any) -> list[str]:
 
 async def _start_machine(ctx: DeployContext) -> None:
     from flow_sdk.builtin.cloud_deploy import deploy_entity_to_cloud, wait_until_placed  # noqa: PLC0415
-    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
     from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
     try:

@@ -12,6 +12,7 @@ behind. No function here returns a value.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from contextlib import contextmanager
@@ -33,6 +34,7 @@ from flow_sdk.builtin.credential_store import (
     user_scope,
     write_value,
 )
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.schema.data_spec.credential_contract import (
     CREDENTIAL_SCOPES,
     DEFAULT_ENVIRONMENT,
@@ -344,7 +346,6 @@ async def set_credential_values(
 async def shipped_templates() -> list["Credential"]:
     """The catalogue: every credential Flowpad ships as a template, by name."""
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_contract import SCOPE_SYSTEM  # noqa: PLC0415
 
     match = ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_SYSTEM])
@@ -527,7 +528,6 @@ async def _release_orphaned_bindings(env_vars: list[str]) -> None:
     person's deployment config, never touched here."""
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     if not env_vars:
         return
@@ -712,7 +712,6 @@ async def _project_declaring(names: Iterable[str]) -> Optional["Project"]:
     this computer, with no main agent, while the box holds exactly the project it was opened for. ``None`` when
     no project, or more than one, declares them: never a guess."""
     from flow_sdk.builtin.credential_resolver import declared_vars  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_contract import SCOPE_PROJECT  # noqa: PLC0415
 
     wanted = set(names)
     if not wanted:
@@ -757,8 +756,6 @@ async def _verify_readers(names: list[str]) -> dict[str, str]:
     that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
     that account IS the placed values. ``{source name: "ready" | detail}`` — a verify that fails is reported,
     never raised."""
-    import asyncio  # noqa: PLC0415
-
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
@@ -782,8 +779,6 @@ async def _verify_readers(names: list[str]) -> dict[str, str]:
 async def teardown_sources() -> dict[str, str]:
     """Every source on this machine undoes what it set up at its provider (``DataSource.teardown``) --
     what a deployment's machine does just before the hub destroys it. ``{source name: report}``."""
-    import asyncio  # noqa: PLC0415
-
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
@@ -857,7 +852,6 @@ async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dic
 def _store_refusal(e: Exception) -> Optional[CredentialError]:
     """A store's own refusal as a fixable CredentialError, or None for anything else."""
     from flow_sdk.secrets import StoreAccessDenied, StoreNeedsConnection  # noqa: PLC0415
-
     from flow_sdk.secrets.managers import UnknownSecretManager  # noqa: PLC0415
 
     if isinstance(e, UnknownSecretManager):

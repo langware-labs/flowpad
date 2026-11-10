@@ -143,7 +143,6 @@ async def refresh_policy_for(source) -> bool:
     copy was taken stayed admitted. The serve loop calls this before the gate on every message, at
     most once per ``POLICY_REFRESH_SECONDS`` per source, so mail costs no more than one Hub read a window.
     """
-    import logging  # noqa: PLC0415
     import time  # noqa: PLC0415
 
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415

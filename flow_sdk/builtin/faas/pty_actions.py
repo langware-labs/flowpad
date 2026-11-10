@@ -658,8 +658,6 @@ class PtyActionsMixin:
           - uuid (optional): Specific record UUID to discover
           - project (optional): Project path for O(1) lookup (used by ClaudeSessionRecord)
         """
-        import asyncio
-
         request_info = get_current_request_info()
         if not request_info:
             return ApiFailResponse(message="No request info available")

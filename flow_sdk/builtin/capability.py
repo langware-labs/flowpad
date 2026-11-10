@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import weakref
 from typing import Any, ClassVar
 
@@ -419,8 +420,6 @@ class Capability(Entity):
         """
         if self.auth_mode != "api":
             return
-        import logging
-
         previous = self.api_provider
         self.auth_mode, self.api_provider = "device", None
         await self.save(notify=True)
@@ -605,8 +604,6 @@ class Capability(Entity):
         this object, which is how a harness signed out outside Flowpad kept reading
         "signed in". Saving here means no caller can forget it.
         """
-        import logging
-
         if self.login_state in (DeviceLoginState.AWAITING_USER, DeviceLoginState.STARTING):
             return  # a login is in flight; don't clobber it
 

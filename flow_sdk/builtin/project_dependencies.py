@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Optional
 from flow_sdk.assets import flow_json
 from flow_sdk.fs_store.origin.fs_origin import safe_join
 from flow_sdk.fs_store.path_utils import canonical_posix_path, is_path_under
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.flow_json_spec import (
     AssetFlowJsonSpec,
     DeclaredDependency,
@@ -52,6 +53,7 @@ from flow_sdk.schema.data_spec.flow_json_spec import (
     expand_file_target,
     parse_source,
 )
+from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
 if TYPE_CHECKING:
@@ -178,8 +180,6 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
 
 
 async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
-    import asyncio  # noqa: PLC0415
-
     from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
     from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
@@ -337,7 +337,6 @@ async def _ref(
     of its own (a value, a single-file asset, a record source) or one already inside the project."""
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
     from flow_sdk.dependencies.resolve import NotResolved, resolve_ref  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
     async def fetch_project(project_id: str, path: str) -> None:
         # Index the published folder without activating sibling agent/channel definitions.
@@ -500,7 +499,6 @@ async def _from_link(project: "Project", dep: FlowDependency, via: Optional[str]
     """A status read's answer for a dependency resolved before: its link, while the
     folder is still there and still the same source. No network, no git."""
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.utils.git import _in_another_instance  # noqa: PLC0415
 
     link = _link_for(project, dep.name, via)
@@ -557,7 +555,6 @@ async def dependency_project(state: DependencyState, *, create: bool = False) ->
     from flow_sdk.assets.project_manifest import manifest_path  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
-    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
     if state.state != "ready":
         return None
@@ -896,7 +893,6 @@ def _declarer(
     *, label: Optional[str] = None,
 ) -> DependencyDeclarer:
     from flow_sdk.dependencies.resolve import typeid_of  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
     return DependencyDeclarer(
         asset=typeid, name=name, type=TypeId(typeid).type if typeid else None, path=path, label=label, via_path=via_path,
@@ -1092,7 +1088,6 @@ async def source_candidates(project: "Project", *, asset: str) -> list[str]:
     """Existing project sources plus source identities reachable through its dependency graph."""
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.dependencies.resolve import asset_type_of, typeid_of  # noqa: PLC0415
-    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
     await asset_holder(project, asset)
     candidates = {str(source.typeid) for source in await DataSource.get_all({"project_id": str(project.id)})}

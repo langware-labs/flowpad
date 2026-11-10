@@ -642,8 +642,6 @@ async def stamp_api_model(context, process: "AgenticProcess") -> None:
     OpenRouter) would not recognise. Failures are logged and swallowed — a broken
     override must not take down a turn that device-login auth would have run.
     """
-    import logging  # noqa: PLC0415
-
     try:
         await apply_api_model_to_options(context, process)
     except Exception:

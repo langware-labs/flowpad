@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
@@ -957,7 +958,6 @@ async def _setup_shell(command: str, *, timeout_seconds: float, workdir: Path, e
     (``connected`` is ready), same exit codes, on every OS. Everything else goes to *inner*, the
     run's shell."""
     import json  # noqa: PLC0415
-    import time  # noqa: PLC0415
 
     from flow_sdk.core.compute.exec import run_shell  # noqa: PLC0415
 
@@ -1089,8 +1089,6 @@ async def skip_requirement(project: "Project", typeid: str, *, scope: str = SKIP
     * ``always`` — the requirement stops existing: its ROOTS are uninstalled (a source, an agent, a credential the
       project authored; a dependency leaves flow.json), with every credential they installed, and the removal is
       STAGED in git for the person to commit. Only when every root is the project's own (``can_skip_always``)."""
-    import time  # noqa: PLC0415
-
     from flow_sdk.core.setup.derive import skip_detail  # noqa: PLC0415
     from flow_sdk.core.setup.skip_mark import write_setup_skip  # noqa: PLC0415
     from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec  # noqa: PLC0415

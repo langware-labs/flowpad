@@ -35,6 +35,7 @@ from pydantic import computed_field
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -143,7 +144,6 @@ class RagIndex(Entity):
         """
         from flow_sdk.builtin.folder import Folder
         from flow_sdk.fs_store.path_utils import canonical_posix_path
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
         if not path:
             return ApiFailResponse(message="path is required")
@@ -167,7 +167,6 @@ class RagIndex(Entity):
         entity survives (another project may link it) and the directory is never touched.
         """
         from flow_sdk.fs_store.path_utils import canonical_posix_path
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
         if not path:
             return ApiFailResponse(message="path is required")

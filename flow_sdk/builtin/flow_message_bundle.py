@@ -50,6 +50,7 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.origin.field import ORIGIN_ADAPTER
 from flow_sdk.fs_store.record_paths import parse_record_stem, record_stem
+from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.utils.archive import is_zip_filename
@@ -1006,7 +1007,6 @@ async def _reindex_root(root: Path, record_type, *, types=None, project_id: str 
     from flow_sdk.fs_store.fs_ref import FSRef
     from flow_sdk.fs_store.indexer import IndexerOptions
     from flow_sdk.fs_store.indexer.builtin import build_default_indexer
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
 
     # Scope follows the root's ``record_type`` — the FSRef provenance convention
     # (docs/fs-ref.md): USER_HOME_FOLDER → user, REAL_PROJECT_CWD/CWD_ROOT →
@@ -1049,8 +1049,6 @@ async def _reindex_received_assets(project_root: Path, types, *, project_id: str
     owning project) is threaded onto the root ref so received rows are stamped
     with it instead of landing projectless.
     """
-    from flow_sdk.fs_store.record_types import RecordType
-
     await _reindex_root(project_root, RecordType.REAL_PROJECT_CWD, types=tuple(types) or None, project_id=project_id)
 
 
@@ -1076,7 +1074,6 @@ async def _reindex_git_origin_scopes(
     git_origin stamp) materializes. A canonical/top-level placement has no prefix
     and is already covered by the project-root walk.
     """
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     scopes: dict[Path, set] = {}
@@ -1151,7 +1148,6 @@ async def index_attachments(attachments: "list[ReceivedAsset]", *, project_id: s
     attachments index via their own restore path and are never passed in.
     """
     from flow_sdk.builtin.message_attachment import AttachmentScope  # noqa: PLC0415
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     # A repo asset's nested children (of any repo type) ride inside its folder as
@@ -1322,8 +1318,6 @@ async def _restore_git_transfer_entry(
     else None. That id is the one the receiver's own folder carries — a git checkout brings no sender id
     (``.flow/`` is not committed), so the sender's id would name nothing on this machine."""
     from flow_sdk.builtin.fs_origin_driver import get_origin_driver  # noqa: PLC0415
-    from flow_sdk.fs_store.origin.field import ORIGIN_ADAPTER  # noqa: PLC0415
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     if not isinstance(transfer, dict) or transfer.get("transfer_mode") not in (_TRANSFER_MODE_GIT, _TRANSFER_MODE_BOTH):
@@ -1427,8 +1421,6 @@ async def _index_git_checkout(entry_type: str, local_root: Path, origin, info, p
     """Index the asset of a git share from the checkout it was opened in, and
     what its type declares it needs from the same checkout (``received_with``)
     — in ONE walk over the checkout when the asset's own type is among those."""
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
-
     companions = tuple(dict.fromkeys(info.received_with)) if info is not None else ()
     seen = (str(local_root), getattr(origin, "head_commit", None) or "")
     if entry_type not in companions:
@@ -1611,7 +1603,6 @@ async def _stamp_origins(
     A malformed entry is dropped rather than persisted raw.
     """
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.origin.field import ORIGIN_ADAPTER  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     for entry_type, entry_id in received_entries:
@@ -2301,7 +2292,6 @@ def _rewrite_file_attachments(fm_data: dict, tmp_root: Path, fm_id: str) -> None
     ``/fs/download/`` resolves identically on both sides. Inline-text PROMPT
     attachments are passed through.
     """
-    from flow_sdk.fs_store.type_id import TypeId
     from flow_sdk.storage import get_entity_embedded_storage
 
     fm_typeid = TypeId(type="flow_message", id=fm_id)

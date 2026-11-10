@@ -38,6 +38,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 
 from flow_sdk.builtin import deployment_process
+from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
+from flow_sdk.schema.types import EntityType
 
 logger = logging.getLogger(__name__)
 #: The deployment's console — one plain line per thing that happened, printed on the terminal of the
@@ -297,8 +299,6 @@ class TurnEngine:
         *process* runs the turn on a process the caller already routed (the block
         runner keeps its own per-session map); otherwise the session's process here.
         """
-        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
-
         answer = None
         async for event in self._turn(turn, process, stream=False):
             if event.answer is not None:
@@ -319,7 +319,6 @@ class TurnEngine:
         )
         from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result  # noqa: PLC0415
         from flow_sdk.builtin.deployment import AgentUnavailable  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         def done(answer: "PromptResult") -> TurnEvent:
             return TurnEvent("done", answer.text or "", answer=answer)
@@ -991,7 +990,6 @@ async def answer_one(engine: TurnEngine, message, *, source=None, session: Optio
     if source is None:
         source = await message._source()
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
-    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import display_name_of  # noqa: PLC0415
 
     agent = engine.agent
@@ -1449,7 +1447,6 @@ class AgentServer:
         from flow_sdk.builtin.data_source import DataSource, SourceStatus  # noqa: PLC0415
         from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
         from flow_sdk.ingest.bus_sources import principal_channel_for  # noqa: PLC0415
-        from flow_sdk.schema.types import EntityType  # noqa: PLC0415
         from flow_sdk.tasks.cos import sync_tasks_channel  # noqa: PLC0415
         from flow_sdk.tasks.identity import ref_kind  # noqa: PLC0415
 

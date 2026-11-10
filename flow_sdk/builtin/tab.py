@@ -41,6 +41,8 @@ from flow_sdk.builtin.tab_order import (
 from flow_sdk.core import Entity
 from flow_sdk.core.dock_address import VIEW_META, PageId, ViewType, parse_view_type
 from flow_sdk.core.entity.projected_fields import ProjectedFields
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.types import EntityType
 
 logger = logging.getLogger(__name__)
@@ -381,8 +383,6 @@ class Tab(ProjectedFields, Entity):
 
     @classmethod
     def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:
-        from flow_sdk.schema.types import EntityType
-
         return ("name",) if current_data.get("target_type") == EntityType.AGENTIC_PROCESS else ()
 
     async def reconcile_target_name(self, target=None) -> None:
@@ -511,11 +511,6 @@ async def _load_status_targets(
     is omitted so the reaper treats its tabs as "could not determine" and leaves
     them alone, exactly like the old per-tab ``except: continue`` fail-open.
     """
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     by_type_id: dict[tuple[str, str], object] = {}
@@ -1437,11 +1432,6 @@ async def _load_remote_targets(
     seed: "dict[tuple[str, str], object] | None" = None,
 ) -> "dict[tuple[str, str], object]":
     """Batch-load content targets needed by the tab cloud-state projection."""
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     by_type_id = dict(seed or {})
@@ -1618,7 +1608,6 @@ async def _existing_projects(ids: "set[str]") -> "set[str] | None":
     if not ids:
         return set()
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     try:
         rows = await Project.get_all(
@@ -1862,8 +1851,6 @@ async def broadcast_tabs_changed() -> None:
 
 
 async def _list_response(project: str | None, **extra: object):
-    from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
-
     tabs = await _build_tab_list(project)
     return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs], **extra})
 
@@ -1932,8 +1919,6 @@ async def _http_list_all(cls):
     sessions view (``/dev``) and the footer projects-chip need. This is the single
     unscoped projection (via the ``tab`` action, refreshed on the ``tabs_changed``
     ping) that replaces the old reactive ``tab?visible=true`` entity query."""
-    from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
-
     tabs, target_map = await _visible_tabs_sorted_with_targets()
     remote_target_map = await _load_remote_targets(tabs, target_map)
     await _resolve_tab_projects(tabs, remote_target_map)
@@ -2019,12 +2004,6 @@ async def _http_close(self: Tab):
 async def _with_children(tabs: list[Tab]) -> list[Tab]:
     """``tabs`` plus every visible tab nested under one of them — what closing them
     closes (a host closes with its children; nesting is one level deep)."""
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
-
     ids = [tab.id for tab in tabs]
     if not ids:
         return []
@@ -2083,12 +2062,6 @@ async def _http_close_many(
     persist all membership flips, broadcast once, and only then acknowledge.
     Target teardown remains background work, matching the single-close seam.
     """
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
-
     ids = list(dict.fromkeys(str(tab_id) for tab_id in tab_ids if tab_id))
     if not ids:
         return await _list_response(project)

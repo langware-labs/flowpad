@@ -1849,8 +1849,6 @@ class FsRecordsActionsMixin:
         narrow Codex/Copilot — those surface in the list via the UI's own
         project filter.
         """
-        from pathlib import Path  # noqa: PLC0415
-
         import flow_sdk.fs_store.indexer.registrations  # noqa: F401 — auto-register
         from flow_sdk.core.network.resource_tracker import broadcast_progress  # noqa: PLC0415
         from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415
@@ -2086,8 +2084,6 @@ class FsRecordsActionsMixin:
         (``SKILL.md``, ``agent.json``…) so the new asset is discoverable by a
         disk-walking scan. Bridges the gap that ``sync_to_db`` (DB row +
         metadata shadow only) leaves for the FSRecord create path."""
-        from pathlib import Path  # noqa: PLC0415
-
         from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415
         from flow_sdk.fs_store.origin.local_origin import local_origin_for_path  # noqa: PLC0415
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415

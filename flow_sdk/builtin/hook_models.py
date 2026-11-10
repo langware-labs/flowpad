@@ -23,6 +23,7 @@ from pydantic import BaseModel, PrivateAttr
 from flow_sdk._compat import StrEnum
 from flow_sdk.builtin.change_event import ChangeEvent
 from flow_sdk.claude_hook_events.hook_event_data import HookEventData as HookEventData
+from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.utils.process_tree import CAN_KILLPG, kill_process_tree
 
@@ -392,7 +393,6 @@ class RunAgentActionHandler(TriggerActionHandler):
     ) -> Any:
         from flow_sdk.builtin.agent import Agent  # noqa: PLC0415 — entity layer imports this module
         from flow_sdk.builtin.agent_serve import workdir_for  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         prompt = str(getattr(action, "prompt", "") or "").strip()
         if not prompt:
@@ -503,8 +503,6 @@ class PromptProcessActionHandler(TriggerActionHandler):
         action: Optional["TriggerAction"] = None,
         changes: Optional[list["ChangeEvent"]] = None,
     ) -> Any:
-        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
-
         prompt = str(getattr(action, "prompt", "") or "").strip()
         if not prompt:
             raise ValueError(f"PROMPT_PROCESS on {getattr(trigger, 'name', '?')!r} has no prompt")

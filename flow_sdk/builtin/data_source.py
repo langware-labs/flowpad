@@ -17,7 +17,9 @@ aspirational, and is exactly the phase-1 (credential-free) path.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from math import ceil
@@ -42,6 +44,7 @@ from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.data_driver_spec import ReflectMode
+from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_CREDENTIAL, NEED_SETUP, SetupNeedSpec
 from flow_sdk.schema.data_spec.source_item_spec import SourceItemSpec
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
@@ -1726,7 +1729,6 @@ class DataSource(SetupSkippable, Entity):
 
     async def recent_items(self, limit: int = 20) -> list[dict]:
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
         rows = (
             await SourceItem.get_all(
@@ -1904,8 +1906,6 @@ class DataSource(SetupSkippable, Entity):
     async def route_action(self) -> ApiResponse:
         """GET /api/v1/graph/data_source/{id}/route — the hub webhook that delivers to this channel (its URL,
         whom it claims, where it delivers, how deliveries went) and the places it can be pointed at."""
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
 
         claims, places = await asyncio.gather(_hub_claims(), self.route_places())
@@ -1929,8 +1929,6 @@ class DataSource(SetupSkippable, Entity):
         Connect — or ``polls`` when the source fetches its own — and who answers it (``answered_by``: ``agent``,
         ``deployment`` or ``nobody``). The caller's hub claims whose channel is not on this instance are listed too,
         with no source."""
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
         from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
@@ -2011,8 +2009,6 @@ class DataSource(SetupSkippable, Entity):
         """POST /api/v1/graph/data_source/{id}/add_route ``{"place": <deployment id>}`` — ALSO deliver this channel's
         messages to one of its agent's cloud placements: a second hub claim for the same proven sender (the first
         is its proof), targeted at that machine's copy of this channel. Each place answers on its own."""
-        import asyncio  # noqa: PLC0415
-
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
         place = str((await self._body()).get("place") or "")
@@ -2052,7 +2048,6 @@ class DataSource(SetupSkippable, Entity):
         stored here — config, allowed senders, credential values — and the answer goes back without the
         secrets. Never raises for an outcome."""
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
         from flow_sdk.sources import setup_steps as steps  # noqa: PLC0415
         from flow_sdk.sources.setup_steps import SourceUpdateSpec, setup_steps, step_probes  # noqa: PLC0415
 
@@ -2111,8 +2106,6 @@ class DataSource(SetupSkippable, Entity):
     async def _verify_step(self, *, check: bool):
         """The driver's own verify, as a step: ``check`` reads the status, the call re-runs it (and makes
         the source active when it passes)."""
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-
         if check:
             owed = self.setup_owed()
             return ReturnedValue.not_yet(owed) if owed else ReturnedValue.satisfied(self.status)
@@ -2123,7 +2116,6 @@ class DataSource(SetupSkippable, Entity):
     async def _answered_step(self, *, check: bool):
         """Someone answers what arrives: the owning agent has a local deployment serving on this computer
         (``Agent.run_locally``, which a call here starts when none is)."""
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
         from flow_sdk.stream_inbox.projection import owning_agent  # noqa: PLC0415
 
         agent = await owning_agent(self)
@@ -2141,11 +2133,7 @@ class DataSource(SetupSkippable, Entity):
         """Prove inbound plus our recorded reply in its conversation, optionally pinned to an external id.
         A recorded outbound proves provider acceptance, not a recipient's delivery/read receipt.
         Without ``check``, the existing human-typing wait applies."""
-        import asyncio  # noqa: PLC0415
-        import time  # noqa: PLC0415
-
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
         from flow_sdk.sources.setup_steps import FirstTurnProofSpec  # noqa: PLC0415
 
         allowed = {"".join(ch for ch in s if ch.isalnum()) for s in (self.allowed_senders or [])}
@@ -2199,11 +2187,7 @@ class DataSource(SetupSkippable, Entity):
         ``since`` (ISO-8601; else after the source was verified). The proof a connected source hears its
         channel; a reply is not required (``first-turn`` is that). Without ``check`` it waits up to ``wait``
         seconds, at a human pace."""
-        import asyncio  # noqa: PLC0415
-        import time  # noqa: PLC0415
-
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
 
         after = iso_to_utc(since) if since else self.verified_at
         if since and after is None:
@@ -2211,7 +2195,6 @@ class DataSource(SetupSkippable, Entity):
         if after is not None and after.tzinfo is None:
             after = after.replace(tzinfo=timezone.utc)
 
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
         by_source = ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)])
         match = (
@@ -2329,7 +2312,6 @@ class DataSource(SetupSkippable, Entity):
         is empty) lets the hub answer the provider's handshake itself."""
         import secrets  # noqa: PLC0415
 
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
         from flow_sdk.schema.data_spec.webhook_spec import WEBHOOK_ROUTE  # noqa: PLC0415
         from flow_sdk.sources.setup_steps import SourceUpdateSpec  # noqa: PLC0415
 

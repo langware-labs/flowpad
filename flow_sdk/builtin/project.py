@@ -1,10 +1,12 @@
 import asyncio
 import dataclasses
+import json
 import logging
 import ntpath
 import os
 import random
 import re
+import shutil
 import string
 import sys
 import tempfile
@@ -30,6 +32,7 @@ from flow_sdk.builtin.agent_cloud_deploy import _UNSET, DeployRequest
 from flow_sdk.builtin.asset_menu import BrowsingOptions
 from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.builtin.project_secrets import SecretsUseMineRequest
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.config import PLATFORM_WIN32, StorageProvider
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import migrate_presence_shaped_members
@@ -39,6 +42,7 @@ from flow_sdk.core.project_status import changes_status as _changes_status
 from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.flowpad_types.enums.auth_enums import ROLE_GRANTS, ROLE_ORDER
 from flow_sdk.fs_store.operations.all_projects import invalidate_projects_cache
 from flow_sdk.fs_store.origin.field import as_project_origin
@@ -57,6 +61,10 @@ from flow_sdk.request_context.methods import (
 )
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
+from flow_sdk.schema.data_spec.credential_contract import normalize_environment
+from flow_sdk.schema.data_spec.flow_json_spec import parse_source
+from flow_sdk.schema.data_spec.git_share_spec import GitShare
+from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
 from flow_sdk.schema.data_spec.share_request_spec import ShareVia
 from flow_sdk.schema.data_spec.share_result_spec import (
     ShareFailedSpec,
@@ -160,8 +168,6 @@ def _detach_git_history(repo_root: Path) -> None:
     checkout with no ``.git`` (already detached, re-entered) is fine — this is
     idempotent by design, since setup may be retried.
     """
-    import shutil  # noqa: PLC0415
-
     root = Path(repo_root).resolve()
     git_dir = root / ".git"
     if git_dir.is_symlink():
@@ -651,9 +657,6 @@ class Project(SetupSkippable, Entity):
         here we surface only a flag (home background) or a repo-relative path
         (brand logos) so the UI knows what to ask for.
         """
-        import json  # noqa: PLC0415
-        from pathlib import Path  # noqa: PLC0415
-
         default = {"home_title": None, "has_home_background": False, "brand": None}
         root = self.fs_storage_mount_path
         if not root:
@@ -1392,8 +1395,6 @@ class Project(SetupSkippable, Entity):
         the base derives ``uuid5(type:id)`` from a non-uuid slug, which would
         reintroduce a v5 project id.
         """
-        from flow_sdk.api.api_types.identifier import is_valid_entity_id
-
         rid = data.get("id") or ""
         if rid and is_valid_entity_id(rid):
             return rid
@@ -1405,7 +1406,6 @@ class Project(SetupSkippable, Entity):
         WRITTEN to; the env files the project declares (``set-env-files``) are only read."""
         from flow_sdk.builtin.credential_store import project_scope  # noqa: PLC0415
         from flow_sdk.builtin.env_local_store import env_local_path  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.credential_contract import normalize_environment  # noqa: PLC0415
 
         return env_local_path(project_scope(self).root, normalize_environment(environment))
 
@@ -1452,8 +1452,6 @@ class Project(SetupSkippable, Entity):
 
         The one natural-key read shared by ``find_by_cwd``, the create hook and
         the save-time warning. Mounts are written canonical, so no scan."""
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
         matches = await cls.get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.EQ, operands=["fs_storage_mount_path", canonical]))
         )
@@ -1468,8 +1466,6 @@ class Project(SetupSkippable, Entity):
         """Projects whose mount is a PARENT folder of ``path``, nearest first — one indexed IN query
         over the parents, not one query per level. Shared by the nesting refusal and the dependency
         resolver (an asset folder inside a project is that project's, never a project of its own)."""
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
         parents = [str(parent) for parent in PurePosixPath(path).parents]
         matches = await cls.get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["fs_storage_mount_path", parents]))
@@ -1825,7 +1821,6 @@ class Project(SetupSkippable, Entity):
     async def git_share(self) -> "GitShare":
         """Whether this project's git is shared with its members, as the hub reports it."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.git_share_spec import GitShare  # noqa: PLC0415
 
         if not self.remote:
             return GitShare()
@@ -1869,7 +1864,6 @@ class Project(SetupSkippable, Entity):
         """Stop sharing this project's git: members can no longer fetch or push through the
         hub. Their clones keep what they have, and the GitHub repo is untouched."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.git_share_spec import GitShare  # noqa: PLC0415
 
         origin = await self._github_origin()
         share = GitShare.from_hub(await HubProxy.call("DELETE", BuiltinEntityType.PROJECT, str(self.id), "git_share"))
@@ -2062,7 +2056,6 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
         from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
         from flow_sdk.builtin.user import User  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse  # noqa: PLC0415
 
         local = await User.get_local()
         someone_typeid = str(local.typeid) if local else None
@@ -2287,8 +2280,6 @@ class Project(SetupSkippable, Entity):
         """FSRef pointing to the project working directory."""
         if not self.fs_storage_mount_path:
             return None
-        from pathlib import Path
-
         from flow_sdk.fs_store.fs_ref import FSRef
 
         return FSRef(Path(self.fs_storage_mount_path))
@@ -2609,8 +2600,6 @@ class Project(SetupSkippable, Entity):
         key = project_name_key(name)
         if not key:
             return None
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
         # Names are stored as typed; LIKE (case-insensitive) with the separators widened
         # to "%" narrows to the candidates, and the key decides.
         candidates = await cls.get_all(
@@ -2689,7 +2678,6 @@ class Project(SetupSkippable, Entity):
         replaces the hub's name — the receiver's choice when it is taken here."""
         from flow_sdk.app.actions.membership_sync import materialize_remote_membership_entity  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
             payload = await HubProxy.call("GET", BuiltinEntityType.PROJECT, project_id)
@@ -2708,9 +2696,6 @@ class Project(SetupSkippable, Entity):
         """A shared project's link: hydrate it from the hub, then hand the UI
         the "X shared a project with you" set-up (``setup_git`` + origin), the
         project itself when it is installed here, or why it can't open."""
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec  # noqa: PLC0415
-
         try:
             project = await cls.hydrate_from_hub(entity_id, someone_typeid)
         except HubError as e:
@@ -2726,10 +2711,7 @@ class Project(SetupSkippable, Entity):
     async def _name_taken_link(cls, row: dict, taken: DuplicateProjectNameError) -> "ProjectOpenLinkSpec | None":
         """The set-up link of a hub project whose name another project here holds:
         the usual one, plus that project and a free name to offer instead."""
-        import json  # noqa: PLC0415
-
         from flow_sdk.fs_store.serializer.hub import HubSerializer  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec  # noqa: PLC0415
 
         data = HubSerializer.unwire(cls, row)
         origin = as_project_origin(data.get("origin"))
@@ -2752,9 +2734,6 @@ class Project(SetupSkippable, Entity):
         ``None`` when it has no origin to clone from. X is whoever invited this
         user, read from the hub roster — which is cached on the row, so the "not set up
         here" warning names the same person when it reopens the set-up."""
-        import json  # noqa: PLC0415
-
-        from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec  # noqa: PLC0415
         from flow_sdk.server.routes._hub_reflect import mirror_hub_response_into_local  # noqa: PLC0415
 
         origin = as_project_origin(self.origin)
@@ -2823,8 +2802,6 @@ class Project(SetupSkippable, Entity):
                     f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); "
                     "projects do not nest"
                 )
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
         below = await type(self).get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["fs_storage_mount_path", f"{mount}/%"]))
         )
@@ -2937,7 +2914,6 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
         from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.credential_contract import normalize_environment  # noqa: PLC0415
 
         body: dict[str, Any] = {
             "environment": normalize_environment(environment or DEFAULT_CLOUD_ENVIRONMENT),
@@ -3008,7 +2984,6 @@ class Project(SetupSkippable, Entity):
         """`POST /project/<id>/secrets_use_mine {names}` — copy this computer's values for those variables into
         the project's hub store (write-only). Names come back, never a value."""
         from flow_sdk.builtin.project_secrets import use_mine  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
             return ApiSuccessResponse(data=await use_mine(self, list(body.names)))
@@ -3027,7 +3002,6 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
         from flow_sdk.builtin.agent_cloud_deploy import DeployRunning  # noqa: PLC0415
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         request_info = get_current_request_info()
@@ -3174,7 +3148,6 @@ class Project(SetupSkippable, Entity):
         loopback ports, and the answer is every endpoint of that placement — so
         the ids the hub adopts are these, and its ``service`` hop lands on these rows.
         """
-        from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
         from flow_sdk.builtin.webapp_placement import expose_project_endpoints  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
@@ -3248,7 +3221,6 @@ class Project(SetupSkippable, Entity):
     async def preview_dependencies(self, *, asset: str, sources: list[str]) -> "list[DependencyState]":
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
         from flow_sdk.dependencies.resolve import typeid_of  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.flow_json_spec import parse_source  # noqa: PLC0415
 
         candidates = set(await self.dependency_candidates(asset=asset))
         for source in sources:
@@ -3394,7 +3366,6 @@ class Project(SetupSkippable, Entity):
         (``""`` clears a label/description). Nothing is fetched or installed: a required
         package that is now missing shows up as a warning, like any other."""
         from flow_sdk.assets import flow_json  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.flow_json_spec import parse_source  # noqa: PLC0415
 
         if not self.fs_storage_mount_path:
             raise ValueError("this project has no folder to hold a flow.json")
@@ -3723,8 +3694,6 @@ class Project(SetupSkippable, Entity):
         """
         if not path:
             return ApiFailResponse(message="path is required")
-        from pathlib import Path
-
         from flow_sdk.builtin.folder import Folder
 
         canonical = canonical_posix_path(path)
@@ -3905,8 +3874,6 @@ class Project(SetupSkippable, Entity):
         already holds a folder of that name — never auto-suffixed: a move must land where
         the user was told it would.
         """
-        import shutil  # noqa: PLC0415
-
         from flow_sdk.builtin.faas.project_list import invalidate_project_list_cache  # noqa: PLC0415
         from flow_sdk.config import workspace_root_for_id  # noqa: PLC0415
 
@@ -3949,7 +3916,6 @@ class Project(SetupSkippable, Entity):
         """
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
         from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
         for cls, field in ((AgenticProcess, "workdir"), (Trigger, "workdir"), (Trigger, "watch_path")):
             # LIKE narrows by prefix; ``is_path_under`` is the segment-safe check.
@@ -3986,7 +3952,6 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.builtin.process_lifecycle import ProcessStatus, is_running  # noqa: PLC0415
         from flow_sdk.builtin.shell import Shell, ShellStatus  # noqa: PLC0415
         from flow_sdk.builtin.tab import Tab, _resolve_tab_projects, broadcast_tabs_changed  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
         pid = str(self.id)
         folder = canonical_posix_path(self.fs_storage_mount_path or "")
@@ -4027,8 +3992,6 @@ class Project(SetupSkippable, Entity):
         project, including shadow-only ones with no row (the delete reads rows from the
         DB and uses this only for those, and for a folder unindex). Malformed records and
         the project's own are skipped. Blocking — it reads every record on the instance."""
-        import json  # noqa: PLC0415
-
         from flow_sdk.fs_store import get_default_records_root  # noqa: PLC0415
 
         pid = str(self.id)
@@ -4128,9 +4091,6 @@ class Project(SetupSkippable, Entity):
         (``_sweep_shadow_orphans``), so the delete never reads every record on the
         instance while the person waits.
         """
-        import logging  # noqa: PLC0415
-        import shutil  # noqa: PLC0415
-
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
         from flow_sdk.fs_store import FSRecord, get_default_records_data_root  # noqa: PLC0415
         from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex, clear_harness_state  # noqa: PLC0415

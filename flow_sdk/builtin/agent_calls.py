@@ -26,6 +26,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from flow_sdk.schema.types import EntityType
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 
 logger = logging.getLogger(__name__)
@@ -83,7 +84,6 @@ async def ring(source, call: IncomingCall) -> bool:
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.agent_serve import TurnEngine, answers_here  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
-    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
 
     owner = await owner_of(source)
@@ -131,7 +131,6 @@ async def answer_call(engine, source, call: IncomingCall) -> Optional[str]:
 async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: dict) -> Optional[str]:
     from flow_sdk.builtin.agent_serve import Turn, admits  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
-    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import end_conversation  # noqa: PLC0415
 
     if not admits(source, call.caller):

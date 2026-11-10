@@ -94,8 +94,6 @@ def start_app_command(folder: Path, port: int) -> Optional[str]:
 
 def start_app_check(folder: Path, port: int) -> bool:
     """The app's own ``check``: True when it has none, or when ``start_app.py check <port>`` exits 0."""
-    import subprocess  # noqa: PLC0415
-
     if not (Path(folder) / START_APP).is_file():
         return True
     try:

@@ -15,6 +15,8 @@ from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
+from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
@@ -446,7 +448,6 @@ class Conversation(ProjectedFields, Entity):
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and
         order its projection (``message_ids`` / ``message_count`` / ``attachment_count``) is built from."""
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
         kids = await self.get_children(
             child_filter=QueryFilter(type=FlowMessage.get_type(), order_by={"created_date": "asc"})
@@ -884,8 +885,6 @@ class Conversation(ProjectedFields, Entity):
 
         if self.origin_project_id:
             return True
-        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
-
         for mine in ({"outbound": True}, {"delivery_status": DeliveryStatus.PENDING_SEND.value}):
             # Any one is enough -- a conversation I wrote in usually holds several of mine.
             if await FlowMessage.get_all(QueryFilter(match={"conversation_id": str(self.id), **mine}, limit=1)):
@@ -986,8 +985,6 @@ class Conversation(ProjectedFields, Entity):
             from_jsonl,
             message_pointers,
         )
-        from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
-
         rec = from_jsonl(default_jsonl_path(self.id), parent_id="", record_id=self.id, parent_type=RecordType.PROJECT)
         owed = []
         for ptr in message_pointers(rec):
@@ -1038,8 +1035,6 @@ class Conversation(ProjectedFields, Entity):
             from_jsonl,
             message_pointers,
         )
-        from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
-
         candidate_ids: set[str] = set()
         try:
             rec = from_jsonl(

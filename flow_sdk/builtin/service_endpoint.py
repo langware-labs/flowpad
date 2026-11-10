@@ -35,6 +35,7 @@ from urllib.parse import quote
 
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
+from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.health_spec import (
     BuiltinCheck,
     CommandCheck,
@@ -156,7 +157,6 @@ class ServiceEndpoint(Entity):
 
     async def _routes_state(self, timeout: float) -> tuple[str, str]:
         """An audience proxy is as alive as its worst route; one that routes nothing has nothing to fail."""
-        import asyncio  # noqa: PLC0415
         from pathlib import Path  # noqa: PLC0415
 
         async def state_of(route) -> tuple[str, str]:
@@ -280,7 +280,6 @@ class ServiceEndpoint(Entity):
         from fastapi.responses import RedirectResponse  # noqa: PLC0415
 
         from flow_sdk.instance_settings.runtime import get_assigned_compute_node  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if not self.supports_direct_access:
             return ApiFailResponse(message="this endpoint does not support direct access", status_code=409)
@@ -348,7 +347,6 @@ class ServiceEndpoint(Entity):
         ``load_id``: the document the report came from; a report for an older one decides nothing.
         """
         from flow_sdk.core.webapp import coordinator  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         app = await self._webapp_of(route)
         if app is None or not app.asset_ref:
@@ -367,7 +365,6 @@ class ServiceEndpoint(Entity):
         that failed says so in ``probe_error``.
         """
         from flow_sdk.core.webapp_probe import probe_webapp  # noqa: PLC0415
-        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         if self.remote:
             return ApiFailResponse(message="this endpoint runs on another machine", status_code=409)
@@ -452,8 +449,6 @@ async def _http_state(port: int, path: str, timeout: float) -> tuple[str, str]:
 
 async def _command_state(cmd: str, timeout: float) -> tuple[str, str]:
     """``alive`` when *cmd* exits 0 on this machine within *timeout* (a check that never answers is failing)."""
-    import asyncio  # noqa: PLC0415
-
     process = await asyncio.create_subprocess_shell(
         cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
     )

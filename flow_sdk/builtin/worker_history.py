@@ -16,6 +16,7 @@ Adding a new worker is a one-line addition to ``WORKER_HISTORY_PROVIDERS``.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -66,8 +67,6 @@ _LAST_TS_TAIL_BYTES = 65536
 
 def _last_content_timestamp(path: Path, mtime: float) -> datetime:
     """Last in-content ``timestamp`` for a worker JSONL, falling back to mtime."""
-    import json  # noqa: PLC0415
-
     try:
         with open(path, "rb") as fh:
             size = fh.seek(0, 2)  # seek to end → file size, no extra stat()
@@ -328,8 +327,6 @@ def _build_history_latest_prompt_index() -> dict[str, str]:
     """
     # Read ~/.claude/history.jsonl directly. The ClaudeHistoryEntryFsRecord
     # subclass was deleted; this inline reader replaces its .discover().
-    import json
-
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
     index: dict[str, str] = {}
@@ -771,8 +768,6 @@ def _collect_copilot_entries_sync(
 
 
 def _copilot_stats(jsonl_path: Path) -> tuple[Optional[int], Optional[str]]:
-    import json
-
     count = 0
     last_user: Optional[str] = None
     try:

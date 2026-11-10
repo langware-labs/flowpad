@@ -67,6 +67,10 @@ from flow_sdk.schema.data_spec.dataset_spec import (  # noqa: F401 — enums re-
 # row stamps) and the indexer's reader agree by construction.
 from flow_sdk.schema.data_spec.layout import ROW_META, ROWS_DIR  # noqa: F401 — re-exported
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.schema.data_spec.layout import dataset_layout_for
+from flow_sdk.schema.data_spec.layout import FolderLayout
+from flow_sdk.schema.data_spec.value_ref import parse_ref
+from flow_sdk.schema.data_spec.declared import kind_in
 
 #: What `rows` holds: paths, folders and cells — never file CONTENTS.
 ARTIFACT_ROW = DEFAULT_DATASET_SPEC.row_type()
@@ -411,8 +415,6 @@ class Dataset(ProjectedFields, Entity):
     def _index(self) -> List[Dict[str, Any]]:
         """Per-row scalars from the folder — the cheap read (one
         ``row.json`` per dir), never the typed payloads."""
-        from flow_sdk.schema.data_spec.layout import dataset_layout_for  # noqa: PLC0415
-
         if self.data_layout != DataLayoutEnum.IO_FOLDER or not self.asset_ref:
             return []
         return dataset_layout_for(self.data_layout).index(self._rows_root(), dataset_id=self.id)
@@ -506,8 +508,6 @@ class Dataset(ProjectedFields, Entity):
 
     def set_data(self, row_id: str, data: dict) -> None:
         """Replace one row's free ``data`` (a suite tag, a note) -- its inputs and golds untouched."""
-        from flow_sdk.schema.data_spec.layout import dataset_layout_for  # noqa: PLC0415
-
         with self._lock():
             written = dataset_layout_for(self.data_layout).set_data(self._rows_root(), row_id, dict(data), dataset_id=self.id)
         self._tell("put", [self._key_of(written, row_id)])
@@ -747,8 +747,6 @@ class Dataset(ProjectedFields, Entity):
         return ids, warnings
 
     def _append_here(self, rows: list[dict], by: Optional[str]) -> list[str]:
-        from flow_sdk.schema.data_spec.layout import dataset_layout_for  # noqa: PLC0415
-
         with self._lock():
             typed, seen, refused = [], {"links": {}}, []
             for n, raw in enumerate(rows, 1):
@@ -981,8 +979,6 @@ class Dataset(ProjectedFields, Entity):
         return ids[0], keys[0], warnings
 
     def _put_here(self, key: str, row: dict, expected: Optional[str], by: Optional[str]) -> str:
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         with self._lock():
             row, _ = self._prepare_put(key, row, expected, {"by": by})
             rid = FolderLayout().put_row(self._rows_root(), key, row, dataset_id=self.id)
@@ -1052,8 +1048,6 @@ class Dataset(ProjectedFields, Entity):
         return await self._write_through(_pairs(rows), by, expected, served, lambda: self._put_many_here(rows, expected, by))
 
     def _put_many_here(self, rows: list[dict], expected: Optional[dict[str, str]], by: Optional[str]) -> list[str]:
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         keyed, layout, folder = self._keyed(rows), FolderLayout(), self._rows_root()
         with self._lock():
             ready, _ = self._prepare_many(keyed, expected or {}, {"by": by})
@@ -1340,8 +1334,6 @@ class Dataset(ProjectedFields, Entity):
         """Of the rows ``keys`` a lenient sync would remove, the ones something still references
         (``{key: "used by ..."}``) -- and so the ones it keeps. A row kept keeps what IT references in
         turn, so this narrows the going set until it stops changing."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         layout, folder = FolderLayout(), self._rows_root()
         dirs = [ex_dir for ex_dir in (layout.row_dir(folder, key, dataset_id=self.id) for key in keys) if ex_dir is not None]
         users, going, held = self._users(dirs), {ex_dir.name for ex_dir in dirs}, {}
@@ -1360,8 +1352,6 @@ class Dataset(ProjectedFields, Entity):
         not hold each other back (a parent and its children go in one call). The rows that could
         reference these are read once for the whole call, and not at all when no schema links to
         this dataset's kind."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         self._typed_rows_or_raise()
         layout, folder = FolderLayout(), self._rows_root()
         with self._lock():
@@ -1390,8 +1380,6 @@ class Dataset(ProjectedFields, Entity):
     @_reads_rows
     def row(self, row_id: str) -> Optional[dict]:
         """One row with its slots' VALUES (not paths) -- what an editor shows. None if absent."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         row_type = self._typed_rows_or_raise()
         layout = FolderLayout()
         ex_dir = layout.row_dir(self._rows_root(), row_id, dataset_id=self.id)
@@ -1465,7 +1453,6 @@ class Dataset(ProjectedFields, Entity):
         ``records`` are RECORDS the caller already read, by reference (``{ref: record as a dict}``): a
         link to one is followed into it, its fields read as a row's ``input``."""
         from flow_sdk.datasets.links import find_row  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.value_ref import parse_ref  # noqa: PLC0415
 
         owner, cache, folders = self._owner(), {}, {}
 
@@ -1489,7 +1476,6 @@ class Dataset(ProjectedFields, Entity):
         """``match`` with its sub-queries answered (``query.with_subqueries``): each asks this dataset,
         or the one dataset of the kind it names, for the values a path takes in the rows that match."""
         from flow_sdk.datasets.query import Many, expression, field_of, with_subqueries  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.declared import kind_in  # noqa: PLC0415
 
         def values(path: str, sub: Any, of: Optional[str]) -> list:
             source = self
@@ -1625,8 +1611,6 @@ class Dataset(ProjectedFields, Entity):
     def read_rows(self) -> list:
         """Every row read as the declared shape (raises on a row that does not fit -- ``validate_rows``
         names them one by one)."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout  # noqa: PLC0415
-
         return FolderLayout().read(self._rows_root(), self._typed_rows_or_raise(), dataset_id=self.id)
 
     def score(self) -> dict:
@@ -1652,7 +1636,6 @@ class Dataset(ProjectedFields, Entity):
         name, or the bare one a schema of the project defines (``gtm.icp``) -- read from disk alone,
         like ``at``. The REST twin is ``GET /kinds/<kind>/datasets``."""
         from flow_sdk.datasets.links import datasets_for_kind  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.declared import kind_in  # noqa: PLC0415
 
         return [cls.at(folder) for folder in datasets_for_kind(kind_in(Path(owner), kind) or kind, owner)]
 
@@ -1671,8 +1654,6 @@ class Dataset(ProjectedFields, Entity):
         ``limit``, ``offset``, ``expand`` -- or the match itself), the same names top-level (the
         filter's win), and beside them ``q``, ``group_by`` / ``expand`` (a list, or names separated by
         commas), ``metrics`` (JSON ``{name: "<op>:<path>"}``) and ``week_start``."""
-        import json  # noqa: PLC0415
-
         params = get_current_request_info().request_parameters or {}
 
         def listed(value: Any) -> Optional[list]:
@@ -1730,7 +1711,6 @@ class Dataset(ProjectedFields, Entity):
         only when a path could reach one; a script reads them through ``flow_sdk.local_client``."""
         from flow_sdk.datasets.links import record_type_of  # noqa: PLC0415
         from flow_sdk.datasets.query import asked_paths, field_of  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.value_ref import parse_ref  # noqa: PLC0415
 
         paths = asked_paths(asked["match"], asked["order_by"] if not asked.get("group_by") else None,
                             asked.get("group_by"), asked.get("metrics"), asked.get("expand"))

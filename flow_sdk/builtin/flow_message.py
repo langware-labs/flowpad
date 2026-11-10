@@ -244,8 +244,6 @@ IMAGE_FILE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".s
 
 def is_image_filename(name: str) -> bool:
     """True when ``name`` ends in an image extension the UI renders inline."""
-    from pathlib import Path  # noqa: PLC0415
-
     return Path(name).suffix.lower() in IMAGE_FILE_EXTENSIONS
 
 

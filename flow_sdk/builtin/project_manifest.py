@@ -292,7 +292,6 @@ async def install_published(project, request: dict, *, overwrite: bool = False) 
     from flow_sdk.core.display_target import entity_target  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.project_manifest_spec import PublishedAssetSpec  # noqa: PLC0415
 
     request = request if isinstance(request, dict) else {}
     try:

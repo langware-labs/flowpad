@@ -196,8 +196,6 @@ def why_not_ready(row: Optional[dict]) -> str:
     ("not signed in, or the sign-in expired — sign in again (…)"), else empty. The step already names it."""
     if not row or row.get("state") == "connected":
         return ""
-    from flow_sdk.schema.data_spec.credential_status_spec import CredentialStatusRowSpec  # noqa: PLC0415
-
     spec = CredentialStatusRowSpec.model_validate(row)
     missing = set(spec.missing)
     return next((v.why for v in spec.vars if v.env_var in missing and v.why), "") or next(

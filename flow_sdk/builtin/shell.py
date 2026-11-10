@@ -33,11 +33,11 @@ from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.utils.serialization import now_epoch_ms
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
         AgentOptions,
         WorkerExecutionInfo,
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
     from flow_sdk.builtin.faas.pty_session import Pty
     from flow_sdk.fs_store.type_id import TypeId
+    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
 logger = logging.getLogger(__name__)
 
@@ -1144,8 +1145,6 @@ class Shell(Entity):
         never reports success it did not observe. A shell with no live terminal
         is the other case entirely: nothing started, so ``ran`` is False.
         """
-        from flow_sdk.schema.data_spec.returned_value_spec import CliResult  # noqa: PLC0415
-
         executor = str(self.typeid)
         marker = self.new_marker()
         loop = asyncio.get_running_loop()
@@ -1663,8 +1662,6 @@ class Shell(Entity):
         POST body: {command: str}. ``returncode`` is the process's own exit;
         ``exit_code`` is the verdict (``OK`` only for a 0).
         """
-        from flow_sdk.schema.data_spec.returned_value_spec import CliResult  # noqa: PLC0415
-
         request_info = get_current_request_info()
         body = await request_info.get_post_data() if request_info else {}
         command = body.get("command")

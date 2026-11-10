@@ -1357,8 +1357,6 @@ class Trigger(ProjectedFields, Entity):
         """One run by its id (``RunOnceStarted.run_id``, or a row of ``runs``), with its agent run's
         outcome. A test run whose history row is not written yet answers ``status: "running"``; None
         when the id names nothing."""
-        from datetime import datetime, timezone  # noqa: PLC0415
-
         from flow_sdk.automations.run_once import running  # noqa: PLC0415
         from flow_sdk.automations.runs import fold, join_processes  # noqa: PLC0415
         from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
@@ -1450,8 +1448,6 @@ class Trigger(ProjectedFields, Entity):
         if not self.path:
             return ApiFailResponse(message="This automation has no rule code: only agent rules from a rule folder do.",
                                    status_code=404)
-        from pathlib import Path
-
         from flow_sdk.assets.directory import AssetDir
 
         directory = AssetDir(Path(self.path))
