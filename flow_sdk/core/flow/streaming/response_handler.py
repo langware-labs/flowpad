@@ -535,13 +535,6 @@ class StreamingResponseHandler(CallbackHandler):
                 if queue and queue in self._queues:
                     self._queues.remove(queue)
 
-    async def _get_next_chunk(
-        self, consumer_queue: asyncio.Queue[QueueChunk], timeout: float | None = None
-    ) -> QueueChunk:
-        """Get the next chunk, prioritizing UX queue over consumer queue."""
-        chunk = await get_from_queues(self._ux_queue, consumer_queue, timeout=timeout)
-        return chunk
-
     def get_history(self) -> str:
         """Everything broadcast so far, as one string.
 
@@ -553,95 +546,3 @@ class StreamingResponseHandler(CallbackHandler):
         if len(parts) > 1:
             parts[:] = ["".join(parts)]
         return parts[0] if parts else ""
-
-
-class IteratorCallbackHandler(CallbackHandler):
-    """Callback handler that collects responses into an async iterator."""
-
-    def __init__(self):
-        self.queue: asyncio.Queue[str | Exception | None] = asyncio.Queue()
-        self._done = False
-
-    async def on_new_chunk(self, chunk: str):
-        """Called when a new chunk is received."""
-        await self.queue.put(chunk)
-
-    async def on_chat(self, chunk: str):
-        """Called when chat content is received."""
-        await self.queue.put(chunk)
-
-    async def on_end(self):
-        """Called when the response is finished."""
-        await self.queue.put(None)
-        self._done = True
-
-    async def on_error(self, error: Exception):
-        """Called when an error is received."""
-        await self.queue.put(error)
-        self._done = True
-
-    async def on_user_message(self, message: str):
-        """Called when a new user message is received."""
-        pass
-
-    async def on_flow_data(self, flow_data: "FlowData"):
-        """Called when flow data is received."""
-        pass
-
-    async def on_status(self, status: str):
-        """Called when a new status is received."""
-        pass
-
-    async def on_ux_status(self, status: str, delay_ms: float = 1000.0):
-        """Called when UX status is updated."""
-        pass
-
-    async def on_focus(self, focus: str, args: dict[str, str] | None = None):
-        """Called when a new focus is received."""
-        pass
-
-    async def on_new_sources(self, sources: list[str]):
-        """Called when new sources are received."""
-        pass
-
-    async def on_trace(self, message: str, level: Literal["info", "warning", "error"] = "info"):
-        """Called when a trace message is received."""
-        pass
-
-    async def on_shell_input(self, command: str, workdir: str):
-        """Called when a shell input is received."""
-        pass
-
-    async def on_shell_output(self, content: str, channel: str):
-        """Called when shell output is received."""
-        pass
-
-    async def on_result(self, result: "FlowData"):
-        """Called when a result is received."""
-        pass
-
-    async def on_cached_message(self, cached_message: str):
-        """Called when a cached message is received."""
-        pass
-
-    async def on_llm_end(self):
-        """Called when the LLM has finished generating the response."""
-        pass
-
-    async def on_state(self, key: str, data: dict):
-        """Called when flow state data is updated."""
-        pass
-
-    async def on_reasoning(self, chunk: str):
-        """Called when reasoning content is received."""
-        pass
-
-    async def iterate(self) -> AsyncGenerator[str, None]:
-        """Async generator that yields chunks from the queue."""
-        while True:
-            item = await self.queue.get()
-            if item is None:
-                break
-            if isinstance(item, Exception):
-                raise item
-            yield item

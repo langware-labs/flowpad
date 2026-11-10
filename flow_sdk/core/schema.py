@@ -22,47 +22,6 @@ _entity_schema_map_cache: Optional[Dict[str, Dict[str, Any]]] = None
 _all_type_payloads_cache: Dict[bool, List[Dict[str, Any]]] = {}
 
 
-def compare_json_schemas(src: Dict[str, Any], dst: Dict[str, Any]) -> Dict[str, Any]:
-    """Compare two JSON schemas and return the delta.
-
-    Args:
-        src: Source JSON schema
-        dst: Destination JSON schema
-
-    Returns:
-        Delta schema containing differences between src and dst
-    """
-    delta = {"type": dst.get("type", "object"), "properties": {}, "required": []}
-
-    src_properties = src.get("properties", {})
-    dst_properties = dst.get("properties", {})
-
-    # Find properties only in src
-    for key in src_properties:
-        if key not in dst_properties:
-            delta["properties"][key] = src_properties[key]
-
-    # Find properties only in dst
-    for key in dst_properties:
-        if key not in src_properties:
-            delta["properties"][key] = dst_properties[key]
-            if key in dst.get("required", []):
-                delta["required"].append(key)
-
-    # Find properties in both but different
-    for key in src_properties:
-        if key in dst_properties and src_properties[key] != dst_properties[key]:
-            delta["properties"][key] = dst_properties[key]
-            if key in dst.get("required", []):
-                delta["required"].append(key)
-
-    # Clean up required list if empty
-    if not delta["required"]:
-        del delta["required"]
-
-    return delta
-
-
 def filter_properties_with_underscore(json_schema: Dict[str, Any]) -> Dict[str, Any]:
     """Filter out properties that end with underscore from JSON schema.
 
@@ -205,22 +164,6 @@ def get_full_schema(allow_cache: bool = True) -> List[Dict[str, Any]]:
     _full_schema_cache = all_schemas
     _entity_schema_map_cache = None
     return all_schemas
-
-
-def get_public_schema(allow_cache: bool = True) -> List[Dict[str, Any]]:
-    """Get schemas for public entity types only (filters get_full_schema()).
-
-    Args:
-        allow_cache: If True, use cached schema if available. Passed to get_full_schema().
-
-    Returns:
-        List of JSON schemas for public entity types
-    """
-    all_schemas = get_full_schema(allow_cache=allow_cache)
-    public_types = set(SchemaRegistry.get_public_entity_types())
-    return [
-        schema for schema in all_schemas if schema.get("properties", {}).get("type", {}).get("const") in public_types
-    ]
 
 
 def invalidate_schema_cache() -> None:
