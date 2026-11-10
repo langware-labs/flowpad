@@ -32,7 +32,7 @@ import {
 import { useInvalidateBudgets } from './use-budgets';
 
 export interface EndpointControlsProps {
-  /** A typeid or bare uuid — normalized before every hub call, the way `MembersTable` documents. */
+  /** A typeid or bare uuid — normalized before every hub call. */
   endpointId: string;
   /** Which level of org -> team -> person this row is; decides what an empty list is seeded with. */
   scope: BudgetScope;

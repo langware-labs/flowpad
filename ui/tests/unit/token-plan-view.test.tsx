@@ -40,9 +40,6 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', async (importOriginal
   ...(await importOriginal<Record<string, unknown>>()),
   useLlmEndpoints: () => ({ endpoints: h.endpoints, refetch: vi.fn() }),
 }));
-vi.mock('@src/components/token-plan/SetBudgetSheet', () => ({
-  SetBudgetSheet: ({ open }: { open: boolean }) => (open ? <div data-testid="sheet-open" /> : null),
-}));
 
 import { LLMEndpoint, PageId, ViewType } from '@sdk';
 

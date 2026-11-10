@@ -1,7 +1,6 @@
 /**
- * The hub-home primary card. Shared because `TokenPlanCard` renders as a
- * sibling inside the same grid as the WorldView and Organization buttons —
- * three copies of this string drift visibly, side by side, on the first
+ * The hub-home primary card. Shared because the cards render as siblings in
+ * one grid — copies of this string drift visibly, side by side, on the first
  * styling change.
  */
 export const HUB_HOME_CARD =

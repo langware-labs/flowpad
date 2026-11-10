@@ -83,7 +83,7 @@ export function indexByEmail(members: readonly MemberBudget[]): Map<string, Memb
 
 async function addOne(poolId: string, draft: PersonDraft): Promise<void> {
   // The hub hands out typeids (`llm_endpoint-<uuid>`) while an action URL takes the bare uuid --
-  // a typeid in the path answers 422, and it is the same normalisation `MembersTable` documents.
+  // a typeid in the path answers 422.
   const created = await llmEndpointsService.allocate(endpointIdFromTypeId(poolId), {
     name: draft.name.trim() || draft.email,
     limits: { cost_usd_total: draft.budget } as never,
