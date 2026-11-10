@@ -284,18 +284,6 @@ export function detectRenderCycle(events: PtyEvent[]): boolean {
   return names.has('CLR-SCROLLBACK') && names.has('CLR-SCREEN') && names.has('CURSOR-HOME');
 }
 
-/** Return true if the b64 chunk contains ESC[3J (clear scrollback). */
-export function containsClearScrollback(b64: string): boolean {
-  try {
-    const bin = atob(b64);
-    for (let i = 0; i <= bin.length - 4; i++) {
-      if (bin.charCodeAt(i) === 0x1b && bin.charCodeAt(i+1) === 0x5b &&
-          bin.charCodeAt(i+2) === 0x33 && bin.charCodeAt(i+3) === 0x4a) return true;
-    }
-    return false;
-  } catch { return false; }
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Base64-encode raw bytes. Encodes in 32KB blocks so large chunks neither

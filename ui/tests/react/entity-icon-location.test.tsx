@@ -1,11 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AgenticProcess } from '@sdk';
 import { TooltipProvider } from '@src/components/ui/tooltip';
-import {
-  EntityIcon,
-  EntityIconWithSub,
-} from '@src/components/graph-view/ui/EntityIcon';
+import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
 
 function renderWithTooltips(node: React.ReactNode) {
   return render(<TooltipProvider delayDuration={0}>{node}</TooltipProvider>);
@@ -173,30 +169,5 @@ describe('EntityIcon location treatment', () => {
     );
     expect(container.querySelector('[data-entity-location="local"]')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.queryByRole('img')).toBeNull();
-  });
-
-  it('attaches the vendor badge only to the type stack and isolates remote blue', () => {
-    const process = new AgenticProcess({
-      id: '00000000-0000-4000-8000-000000000001',
-      worker_type: 'claude',
-      remote: true,
-    });
-    const { container } = renderWithTooltips(
-      <EntityIconWithSub
-        entity={process}
-        typeStackClassName="text-amber-500"
-        aria-label="Agentic process"
-      />,
-    );
-
-    const composite = container.querySelector('[data-entity-location="cloud"]')!;
-    expect(composite.children[0]).toHaveAttribute('data-location-glyph', 'cloud');
-    const typeStack = composite.querySelector('[data-entity-type-icon]')!;
-    const stack = typeStack.firstElementChild!;
-    expect(stack.children).toHaveLength(2);
-    expect(stack.children[0]).toHaveClass('text-cloud');
-    expect(stack.children[1]).not.toHaveClass('text-cloud');
-    expect(stack).toHaveClass('text-amber-500');
-    expect(composite).toHaveAccessibleName('Agentic process, Available on cloud');
   });
 });

@@ -48,7 +48,3 @@ export function iconDataUriForType(type: string): string {
   cache.set(type, dataUri);
   return dataUri;
 }
-
-export function clearIconCache(): void {
-  cache.clear();
-}

@@ -351,17 +351,6 @@
   }
 }
 
-/* inline emit popover on a selected tag pill */
-.graph-workflows .afl-emitpop {
-  margin-top: 7px;
-  background: var(--paper);
-  border: 1px solid var(--afl-edge);
-  border-radius: 10px;
-  padding: 8px;
-  box-shadow: 0 12px 28px -12px hsl(0 0% 0% / 0.45);
-  text-align: start;
-}
-
 /* ---- edges ----------------------------------------------------------- */
 .graph-workflows .react-flow__edge-path {
   transition: stroke 0.2s;
@@ -563,26 +552,6 @@
 }
 .graph-workflows .side .hop.errored {
   border-color: var(--afl-warn);
-}
-.graph-workflows .side .chain-chip {
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  border-radius: 999px;
-  padding: 2px 9px;
-  text-transform: uppercase;
-}
-.graph-workflows .side .chain-chip.running {
-  background: var(--rubric);
-  color: var(--paper);
-}
-.graph-workflows .side .chain-chip.complete {
-  background: var(--paper-2);
-  color: var(--ink-soft);
-}
-.graph-workflows .side .chain-chip.tripped {
-  background: var(--afl-err);
-  color: var(--paper);
 }
 
 /* ---- node drawer (atlas reading drawer) ------------------------------- */

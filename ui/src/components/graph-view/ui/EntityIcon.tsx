@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro';
-import type { APIEntity, AnyEntity } from '@sdk';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { glyphActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { WikiTip } from '@src/components/wiki-tip';
@@ -8,8 +7,6 @@ import { cn } from '@src/lib/utils';
 import { Cloud, GitBranch, HardDrive, type LucideProps } from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactElement, ReactNode } from 'react';
 import { iconForType } from '../icons/iconRegistry';
-import { IconWithBadge } from '../icons/IconWithBadge';
-import { subIconForEntity } from '../icons/subIconRegistry';
 
 export type EntityIconDensity = 'default' | 'compact';
 
@@ -46,15 +43,6 @@ export type EntityIconProps = Omit<LucideProps, 'ref' | 'type' | 'size'> &
     containerClassName?: string;
     showLocationTooltip?: boolean;
   };
-
-export type EntityIconWithSubProps = EntityLocationLinkProps & {
-  entity: AnyEntity;
-  density?: EntityIconDensity;
-  containerClassName?: string;
-  typeStackClassName?: string;
-  showLocationTooltip?: boolean;
-  'aria-label'?: string;
-};
 
 type EntityLocation = 'cloud' | 'local' | 'unknown';
 
@@ -282,51 +270,6 @@ export function EntityIcon({
         data-entity-type-icon
         aria-hidden="true"
       />
-    </EntityIconFrame>
-  );
-}
-
-/**
- * Entity icon with its per-instance sub-icon badge (when the type has a selector
- * — see {@link subIconForEntity}). Requires the entity INSTANCE (not just a type
- * string). Degrades to a plain base icon when there's no sub-icon.
- */
-export function EntityIconWithSub({
-  entity,
-  density = 'default',
-  containerClassName,
-  typeStackClassName,
-  showLocationTooltip = true,
-  gitUrl,
-  gitLabel,
-  cloudUrl,
-  onRevealLocal,
-  'aria-label': ariaLabel,
-}: EntityIconWithSubProps): ReactElement {
-  const typeSize = density === 'compact' ? 14 : 16;
-
-  return (
-    <EntityIconFrame
-      remote={entity.remote}
-      density={density}
-      typeSize={typeSize}
-      containerClassName={containerClassName}
-      showLocationTooltip={showLocationTooltip}
-      gitUrl={gitUrl}
-      gitLabel={gitLabel}
-      cloudUrl={cloudUrl}
-      onRevealLocal={onRevealLocal}
-      ariaLabel={ariaLabel}
-      ariaHidden={false}
-    >
-      <span data-entity-type-icon aria-hidden="true">
-        <IconWithBadge
-          Base={iconForType(entity.getType())}
-          Badge={subIconForEntity(entity)}
-          className={cn(density === 'compact' ? 'h-3.5 w-3.5' : 'h-4 w-4', typeStackClassName)}
-          baseClassName={entity.remote === true ? 'text-cloud' : undefined}
-        />
-      </span>
     </EntityIconFrame>
   );
 }
