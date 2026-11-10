@@ -20,6 +20,7 @@ import httpx
 import pytest
 import websockets
 
+from tests.long_tests._server_helpers import wait_for_server
 from tests.test_settings import test_service_config
 
 pytestmark = pytest.mark.skipif(
@@ -41,20 +42,6 @@ def _server_env(port: int, db_path: str, flow_home: str, instance_name: str) -> 
     return env
 
 
-async def _wait_for_server(base_url: str, timeout: float = 30.0) -> None:
-    deadline = time.monotonic() + timeout
-    async with httpx.AsyncClient() as client:
-        while time.monotonic() < deadline:
-            try:
-                resp = await client.get(f"{base_url}/health/status")
-                if resp.status_code == 200:
-                    return
-            except httpx.ConnectError:
-                pass
-            await asyncio.sleep(0.2)
-    raise TimeoutError(f"Server at {base_url} did not become ready within {timeout}s")
-
-
 @pytest.fixture()
 async def live_wizard_server(allocate_ports, tmp_path):
     port, = allocate_ports()
@@ -72,7 +59,7 @@ async def live_wizard_server(allocate_ports, tmp_path):
     )
 
     try:
-        await _wait_for_server(base_url)
+        await wait_for_server(base_url)
         yield port, base_url, env
     finally:
         proc.terminate()

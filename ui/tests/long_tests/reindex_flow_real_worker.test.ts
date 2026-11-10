@@ -28,6 +28,7 @@ import * as path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSdkRealm } from '../_sdk_realm';
+import { waitHealthy } from '../utils/instance';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const INSTANCE = process.env.TEST_INSTANCE || 'reindexflow';
@@ -44,22 +45,6 @@ let systemTools: any;
 let fsManager: any;
 let TypeId: any;
 let COMPUTE: any;
-
-async function waitHealthy(port: number, budgetMs: number): Promise<boolean> {
-  const deadline = Date.now() + budgetMs;
-  while (Date.now() < deadline) {
-    try {
-      const r = await fetch(`http://localhost:${port}/api/v1/health/status`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      if (r.ok) return true;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return false;
-}
 
 function isClaudeUnavailable(content: string): boolean {
   return /(hit your limit|weekly limit|usage limit|rate limit|quota|too many requests|overloaded)/i.test(content);

@@ -35,22 +35,9 @@ import httpx
 import pytest
 
 from tests.hub_tests._assignment import assert_auto_assigned
+from tests.hub_tests._guest import read_env_local
 
 REPO_APP = Path(__file__).resolve().parents[2].parent / "flowpad-app"
-
-
-def _read_env_local(repo: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    path = repo / ".env.local"
-    if not path.exists():
-        return out
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
 
 
 async def _alice_and_bob(hub_base_url: str, hub_login_payload: dict):
@@ -67,7 +54,7 @@ async def _alice_and_bob(hub_base_url: str, hub_login_payload: dict):
     # a half-logged-in state that share() rejects.
     login_as(hub_login_payload)
 
-    app_env = _read_env_local(REPO_APP)
+    app_env = read_env_local(REPO_APP)
     bob_email = os.environ.get("BOB_EMAIL") or app_env.get("FLOWPAD_CLOUD_USER_EMAIL")
     bob_pw = os.environ.get("BOB_PW") or app_env.get("FLOWPAD_CLOUD_USER_PASSWORD")
     if not bob_email or not bob_pw:

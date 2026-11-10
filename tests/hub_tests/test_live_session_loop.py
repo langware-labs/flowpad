@@ -51,28 +51,15 @@ from flow_sdk.builtin.remote_worker_session import (
     RemoteWorkerSessionStatus as S,
 )
 from tests.hub_tests._assignment import assert_auto_assigned
+from tests.hub_tests._guest import read_env_local
 
 pytestmark = pytest.mark.timeout(60)  # do not increase timeout without approval
 
 REPO_APP = Path(__file__).resolve().parents[2].parent / "flowpad-app"
 
 
-def _read_env_local(repo: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    path = repo / ".env.local"
-    if not path.exists():
-        return out
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
-
-
 async def _bob_headers(hub_base_url: str) -> dict:
-    app_env = _read_env_local(REPO_APP)
+    app_env = read_env_local(REPO_APP)
     bob_email = os.environ.get("BOB_EMAIL") or app_env.get("FLOWPAD_CLOUD_USER_EMAIL")
     bob_pw = os.environ.get("BOB_PW") or app_env.get("FLOWPAD_CLOUD_USER_PASSWORD")
     if not bob_email or not bob_pw:

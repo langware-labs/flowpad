@@ -23,6 +23,7 @@ import * as path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSdkRealm } from '../_sdk_realm';
+import { waitHealthy } from '../utils/instance';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const INSTANCE = process.env.TEST_INSTANCE || 'credfill';
@@ -35,20 +36,6 @@ let sdk: any;
 let disposeSdkRealm: (() => void) | undefined;
 let tmpRoot = '';
 let backendEnv: NodeJS.ProcessEnv = {};
-
-async function waitHealthy(port: number, budgetMs: number): Promise<boolean> {
-  const deadline = Date.now() + budgetMs;
-  while (Date.now() < deadline) {
-    try {
-      const r = await fetch(`http://localhost:${port}/api/v1/health/status`, { signal: AbortSignal.timeout(2000) });
-      if (r.ok) return true;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return false;
-}
 
 /** `flow <args>` in `cwd`, as the instance's own CLI, its agent on the mock worker. Nobody at the terminal. */
 function flow(cwd: string, transcripts: string, ...args: string[]): { code: number; out: string } {

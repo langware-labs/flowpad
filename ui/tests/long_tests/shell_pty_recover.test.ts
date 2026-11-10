@@ -20,6 +20,7 @@ import { apiClient, ComputeNode, ConnectionManager, GRAPH_API_PREFIX } from '@sd
 import { v4 as uuidv4 } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiTestSetup, get_local_compute_node, getTestSignupInfo } from '../utils/test-utils';
+import { decodePtyData } from '../utils/instance';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,13 +43,6 @@ interface AttachContent {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Decode base64 PTY data to UTF-8 string. */
-function decodePtyData(base64: string): string {
-  const binaryStr = atob(base64);
-  const bytes = new Uint8Array(binaryStr.length);
-  for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-}
 
 /**
  * Register a PTY output listener for `shellId`, resolve when `keyword` appears.

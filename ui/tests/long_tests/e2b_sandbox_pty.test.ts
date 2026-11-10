@@ -17,6 +17,7 @@ import { apiClient, ComputeNode, ConnectionManager, dataContext, dataManager, GR
 import { v4 as uuidv4 } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { decodePtyData } from '../utils/instance';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,13 +33,6 @@ interface PtyOutputMsg {
 // ---------------------------------------------------------------------------
 // Helpers (same shape as shell_pty_recover.test.ts so test patterns stay consistent)
 // ---------------------------------------------------------------------------
-
-function decodePtyData(base64: string): string {
-  const binaryStr = atob(base64);
-  const bytes = new Uint8Array(binaryStr.length);
-  for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-}
 
 function waitForPtyKeyword(
   manager: ConnectionManager,

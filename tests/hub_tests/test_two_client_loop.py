@@ -46,25 +46,11 @@ import pytest
 import websockets
 
 from tests.hub_tests._assignment import assert_auto_assigned
+from tests.hub_tests._guest import read_env_local
 
 REPO_OSS = Path(__file__).resolve().parents[2]
 REPO_APP = Path(__file__).resolve().parents[2].parent / "flowpad-app"
 STOP_AT = 20
-
-
-def _read_env_local(repo: Path) -> dict[str, str]:
-    """Tiny KEY=value parser — no dotenv dependency."""
-    out: dict[str, str] = {}
-    path = repo / ".env.local"
-    if not path.exists():
-        return out
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
 
 
 async def _login(hub_base_url: str, email: str, password: str) -> tuple[str, dict]:
@@ -84,8 +70,8 @@ def _make_ws_url(hub_base_url: str) -> str:
 @pytest.mark.asyncio
 async def test_two_client_loop(hub_base_url):
     """Alice + Bob ping-pong loop using immediate assignment, STOP_AT=20."""
-    oss_env = _read_env_local(REPO_OSS)
-    app_env = _read_env_local(REPO_APP)
+    oss_env = read_env_local(REPO_OSS)
+    app_env = read_env_local(REPO_APP)
     alice_email = os.environ.get("ALICE_EMAIL") or oss_env.get("FLOWPAD_CLOUD_USER_EMAIL")
     alice_pw = os.environ.get("ALICE_PW") or oss_env.get("FLOWPAD_CLOUD_USER_PASSWORD")
     bob_email = os.environ.get("BOB_EMAIL") or app_env.get("FLOWPAD_CLOUD_USER_EMAIL")

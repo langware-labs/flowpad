@@ -282,6 +282,7 @@ from tests.api.conftest import (  # noqa: F401, E402
     drain_background_tasks,
     reset_db_for_testclient,
 )
+from tests.long_tests._server_helpers import hub_and_node  # noqa: F401, E402
 
 
 @pytest.fixture()

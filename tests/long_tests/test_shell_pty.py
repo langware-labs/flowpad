@@ -29,12 +29,13 @@ pytestmark = pytest.mark.skipif(
 )
 import sys
 import tempfile
-import time
 import uuid
 
 import httpx
 import pytest
 import websockets
+
+from tests.long_tests._server_helpers import server_env, wait_for_server
 
 # ---------------------------------------------------------------------------
 # Live server fixture
@@ -44,32 +45,6 @@ def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def _server_env(port: int, db_path: str) -> dict:
-    env = os.environ.copy()
-    env["SQLITE_DATABASE_PATH"] = db_path
-    env["MINIHUB_HOST"] = "127.0.0.1"
-    env["LOCAL_SERVER_PORT"] = str(port)
-    env["FLOWPAD_SKIP_LOCK"] = "true"
-    env["FLOWPAD_SKIP_DOTENV"] = "true"
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    env["PYTHONPATH"] = f"{repo_root}{os.pathsep}{env.get('PYTHONPATH', '')}"
-    return env
-
-
-async def _wait_for_server(base_url: str, timeout: float = 30.0) -> None:
-    deadline = time.monotonic() + timeout
-    async with httpx.AsyncClient() as client:
-        while time.monotonic() < deadline:
-            try:
-                resp = await client.get(f"{base_url}/health/status")
-                if resp.status_code == 200:
-                    return
-            except httpx.ConnectError:
-                pass
-            await asyncio.sleep(0.2)
-    raise TimeoutError(f"Server at {base_url} did not become ready within {timeout}s")
 
 
 @pytest.fixture()
@@ -82,7 +57,7 @@ async def pty_live_server():
     tmp_db.close()
     db_path = tmp_db.name
 
-    env = _server_env(port, db_path)
+    env = server_env(port, db_path)
     proc = subprocess.Popen(
         [sys.executable, "-m", "flow_sdk.server.run"],
         env=env,
@@ -91,7 +66,7 @@ async def pty_live_server():
     )
 
     try:
-        await _wait_for_server(base_url)
+        await wait_for_server(base_url)
         yield port, base_url
     finally:
         proc.terminate()

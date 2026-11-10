@@ -29,22 +29,9 @@ import pytest
 import websockets
 
 from tests.hub_tests._assignment import assert_auto_assigned
+from tests.hub_tests._guest import read_env_local
 
 REPO_APP = Path(__file__).resolve().parents[2].parent / "flowpad-app"
-
-
-def _read_env_local(repo: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    path = repo / ".env.local"
-    if not path.exists():
-        return out
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
 
 
 def _make_ws_url(hub_base_url: str) -> str:
@@ -66,7 +53,7 @@ async def test_share_with_recipients(hub_base_url, hub_login_payload, isolated_h
     # Bob's creds come from the cycle env, with the sibling flowpad-app repo as
     # a local-development fallback. There is no second SDK identity in-process;
     # we drive bob over raw HTTP.
-    app_env = _read_env_local(REPO_APP)
+    app_env = read_env_local(REPO_APP)
     bob_email = os.environ.get("BOB_EMAIL") or app_env.get("FLOWPAD_CLOUD_USER_EMAIL")
     bob_pw = os.environ.get("BOB_PW") or app_env.get("FLOWPAD_CLOUD_USER_PASSWORD")
     if not bob_email or not bob_pw:

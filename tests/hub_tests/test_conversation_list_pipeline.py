@@ -35,23 +35,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.hub_tests._guest import read_env_local
+
 # The cycle env holds the second hub user's (bob's) credentials. The sibling
 # flowpad-app checkout remains a local-development fallback.
 REPO_APP = Path(__file__).resolve().parents[2].parent / "flowpad-app"
-
-
-def _read_env_local(repo: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    path = repo / ".env.local"
-    if not path.exists():
-        return out
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        out[k.strip()] = v.strip().strip('"').strip("'")
-    return out
 
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]
@@ -328,7 +316,7 @@ async def test_assignment_through_same_pipeline(hub_base_url, hub_login_payload)
     if not recipient_email:
         pytest.skip("hub login payload lacked an email; can't test invitation flow")
 
-    app_env = _read_env_local(REPO_APP)
+    app_env = read_env_local(REPO_APP)
     sender_email = os.environ.get("BOB_EMAIL") or app_env.get("FLOWPAD_CLOUD_USER_EMAIL")
     sender_pw = os.environ.get("BOB_PW") or app_env.get("FLOWPAD_CLOUD_USER_PASSWORD")
     if not sender_email or not sender_pw:

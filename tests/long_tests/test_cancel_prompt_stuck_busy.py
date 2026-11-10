@@ -28,13 +28,11 @@ Run:
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 
-import httpx
 import pytest
 
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
+from tests.long_tests._server_helpers import create_print_mode_process
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -45,8 +43,6 @@ pytestmark = [
     pytest.mark.asyncio,
 ]
 
-HUB_URL = os.environ.get("FLOWPAD_HUB_URL")
-
 # A task long enough that the turn is reliably still mid-flight when the
 # cancel lands (multiple Write tool calls), mirroring the vibe repro prompt.
 LONG_TASK = (
@@ -54,60 +50,6 @@ LONG_TASK = (
     "pages, a shared CSS file, and a JS photo carousel. Write every file "
     "fully, one at a time."
 )
-
-
-@pytest.fixture
-async def hub_and_node():
-    """Yields (httpx.AsyncClient, compute_node_id). Skips if hub isn't reachable."""
-    if not HUB_URL:
-        pytest.skip(
-            "FLOWPAD_HUB_URL not set — point this e2e test at a DEDICATED instance "
-            "(scripts/instance_ctl.sh launch <name>), never the main dev backend."
-        )
-    client = httpx.AsyncClient(base_url=HUB_URL, timeout=httpx.Timeout(10.0, read=120.0))
-    try:
-        try:
-            r = await client.get("/api/v1/graph/bootstrap", params={"domain": "localhost"})
-        except httpx.ConnectError:
-            await client.aclose()
-            pytest.skip(f"hub not reachable at {HUB_URL}")
-        if r.status_code != 200:
-            await client.aclose()
-            pytest.skip(f"hub bootstrap {r.status_code}")
-        data = r.json().get("data") or {}
-        node = data.get("default_compute_node") or {}
-        cnid = node.get("id")
-        if not cnid:
-            await client.aclose()
-            pytest.skip("no default compute node in bootstrap")
-        yield client, cnid
-    finally:
-        await client.aclose()
-
-
-async def _create_print_mode_process(hub_client, compute_node_id: str, workdir: str) -> str:
-    body = {
-        "context": {
-            "workdir": workdir,
-            "output_format": "stream-json",
-            "permission_mode": "bypassPermissions",
-            "model": ModelTier.SM.value,
-        },
-        "visible": False,
-        # Headless print-mode transport — the vibe chat's exact configuration
-        # (`useStartVibeSession` passes pty_mode=False).
-        "pty_mode": False,
-    }
-    r = await hub_client.post(
-        f"/api/v1/graph/compute_node/{compute_node_id}/createProcess",
-        json=body,
-    )
-    assert r.status_code == 200, f"createProcess {r.status_code}: {r.text[:500]}"
-    payload = r.json()
-    proc = payload.get("data") or payload
-    pid = proc.get("id")
-    assert pid, f"no process id in payload: {payload}"
-    return pid
 
 
 async def _get_busy(hub_client, process_id: str) -> tuple[bool | None, str | None]:
@@ -126,7 +68,7 @@ async def test_cancel_prompt_clears_busy(hub_and_node, run_workdir):
     ``worker_status: "working"`` off the dead turn's transcript tail.
     """
     hub_client, compute_node_id = hub_and_node
-    process_id = await _create_print_mode_process(hub_client, compute_node_id, str(run_workdir))
+    process_id = await create_print_mode_process(hub_client, compute_node_id, str(run_workdir))
 
     # Fire the turn and keep the stream open in the background — the vibe UI
     # holds the prompt stream for the whole turn; the cancel must land while
