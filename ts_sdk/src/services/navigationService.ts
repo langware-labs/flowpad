@@ -1,6 +1,6 @@
 import { runInAction } from 'mobx';
 import { config } from '../config';
-import { dataContext, isTypeId, TypeId } from '../FlowSync';
+import { dataContext, TypeId } from '../FlowSync';
 import { isHubOnly } from '../utils/hub-runtime';
 import { cloudManager } from './cloud_login';
 import { resolveLoginCallbackUrl } from './login_callback';
@@ -16,29 +16,6 @@ export type BootstrapErrorType = 'config' | 'network' | 'server';
 export const DOCK_KEYWORD = 'dock' as const;
 
 class Navigator {
-  potentialTypeId(url: string) {
-    // Skip micro-app URLs (they have their own routing)
-    if (url.includes('/api/v1/graph/micro_app/')) {
-      return null;
-    }
-
-    // Extract last type and id from URL, handling subpath prefix, DOCK_KEYWORD suffix, trailing slash, and any even number of intermediate path segments
-    const match = url.match(
-      new RegExp(`^${config.SUBPATH}/(?:[^/]+/[^/]+/)*([^/]+)/([^/]+)(?:/${DOCK_KEYWORD}/.*)?/?$`),
-    );
-    if (!match) {
-      return null;
-    }
-
-    const potentialTypeId = `${match[1]}${TypeId.DELIMITER}${match[2]}`;
-
-    if (!isTypeId(potentialTypeId)) {
-      console.warn('Ignoring invalid url path', url);
-      return null;
-    }
-    return new TypeId(potentialTypeId);
-  }
-
   // Function to append multiple query parameters to a URL
   appendParams(baseUrl: string, params: Record<string, string | undefined>): string {
     const filteredParams = Object.entries(params).filter(([, value]) => value !== undefined);

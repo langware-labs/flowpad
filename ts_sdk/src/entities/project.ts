@@ -42,7 +42,7 @@ import type {
 } from './agent';
 import type { ActivityProgressSpec } from '../activity';
 import { type ConversationParticipant } from './conversation';
-import { ComputeNode } from './compute_node';
+import { ComputeNode } from './compute-node';
 import { GitWorkdir } from './git-workdir';
 import { Workspace } from './workspace';
 import { Wiki } from './wiki';

@@ -50,26 +50,6 @@ export interface IWSRestOptions {
   timeout?: number;
 }
 
-// interface EchoMessage extends BaseMessage {
-//   messageType: "echo";
-//   text: string;
-// }
-
-// interface PingMessage extends BaseMessage {
-//   messageType: "ping";
-//   text: string;
-// }
-
-// interface PongMessage extends BaseMessage {
-//   messageType: "pong";
-//   text: string;
-// }
-
-// interface HangupMessage extends BaseMessage {
-//   messageType: "hangup";
-//   text: string;
-// }
-
 type ITypeId = string | { type: string; id: string };
 
 interface EntityMessage extends BaseMessage {

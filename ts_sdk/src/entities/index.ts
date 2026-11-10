@@ -12,9 +12,6 @@ export * from './agent-hook';
 export * from './agent-hook-enums';
 export * from './comment';
 export * from './compute-node';
-// Legacy exports for backwards compatibility
-export * from './compute_enum';
-export * from './compute_node';
 export * from './graph-workflow-node';
 export * from './graph-workflow';
 export * from './graph-workflow-run';

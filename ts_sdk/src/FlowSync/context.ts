@@ -12,7 +12,7 @@ import type { Visitor } from '../entities/visitor';
 import type { WebDomain } from '../entities/web-domain';
 import type { AgenticProcess } from '../process/agentic-process';
 import { APIEntity, dataManager, type AnyEntity } from '../APIEntity';
-import type { ComputeNode } from '../entities/compute_node';
+import type { ComputeNode } from '../entities/compute-node';
 import type { Project } from '../entities/project';
 import type { User } from '../entities/user';
 import type { Shell } from '../entities/shell';

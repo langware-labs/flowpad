@@ -8,11 +8,10 @@ import { sdkConfig } from './config/index';
 import { SubAgent, ComputeNode, Project, User, Visitor, WebDomain } from './entities';
 import { loadIconPacks } from './icons/registry';
 import type { IconPackSpec } from './icons/types';
-import { dataContext, isTypeId, TypeId } from './FlowSync';
+import { dataContext, TypeId } from './FlowSync';
 import { snifferManager } from './services/snifferManager';
 import { markHubModeReady, setSupportedPagesForHubMode } from './utils/hub-runtime';
 import { RuntimeKind } from './utils/runtime';
-import { ActionInfo } from './models';
 import { navigator } from './services/navigationService';
 // import { authService } from './services/authService';
 import { ContextEntitiesEnum } from './FlowSync/context';
@@ -165,7 +164,6 @@ export async function initSdk(params?: {
       // happens without a reload, so the two paths cannot drift.
       await applyBootstrapUser(bootstrapInfo);
       await dataContext.initContext();
-      //await acceptInvitation(url); // TODO Handle this
       // Expose introspection hooks for manual_regression specs (and for
       // hands-on debugging). ``window.context`` mirrors the dataContext
       // singleton so specs can read ``window.context.snifferHook``,
@@ -253,40 +251,6 @@ export function asyncSdkInit(): Promise<void> {
     ]);
     performance.mark?.('sdk:async:settled');
   })());
-}
-
-// @ts-ignore - Intentionally unused, reserved for future use
-async function _acceptInvitation(url: URL): Promise<TypeId | undefined> {
-  try {
-    const invitationId = url.searchParams.get('invitation-id');
-    if (invitationId) {
-      const queryParams = { 'invitation-id': invitationId };
-      const invited_target_typeid: TypeId | undefined = await accept(queryParams);
-      if (!invited_target_typeid) {
-        throw new Error('Invalid response from accept');
-      }
-      if (isTypeId(invited_target_typeid)) {
-        const invited_target_typeid_to_redirect: TypeId = new TypeId(invited_target_typeid);
-        await dataContext.setActiveEntityTypeId(invited_target_typeid_to_redirect);
-        return invited_target_typeid;
-      } else {
-        throw new Error('Invalid type id: ' + invited_target_typeid.toString());
-      }
-    }
-  } catch (error: any) {
-    const msg = error.message ?? 'Invitation could not be accepted';
-    console.error(msg);
-  }
-}
-async function accept(queryParams: any): Promise<TypeId | undefined> {
-  try {
-    const actionInfo = new ActionInfo('members/accept', '', undefined, 'GET');
-    actionInfo.queryParameters = queryParams;
-    return await dataManager.callAction<any, TypeId>(actionInfo);
-  } catch (error) {
-    console.error('Failed to accept', error);
-    return undefined;
-  }
 }
 
 export interface SignupInfo {

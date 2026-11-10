@@ -28,12 +28,6 @@ export class ApiUrl {
     } else {
       this._prefix = '';
     }
-    // ;
-    // if (useGraphPrefix) {
-    //     this._prefix = `${ApiUrl.API_PREFIX}${ApiUrl.GRAPH_PREFIX}`;
-    // } else {
-    //     this._prefix = ApiUrl.API_PREFIX;
-    // }
   }
 
   public get method(): HttpMethod {

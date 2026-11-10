@@ -325,8 +325,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       () => this.emit(RECENT_ENTITY_EDITS_CHANGED),
     );
     this.attach_connection_manager(ConnectionManager.getInstance());
-    // Schedule the repeated function call every 5 seconds
-    //setInterval(() => this.onSaveAllDirty(), this.saveIntervalMs);
   }
 
   public attach_connection_manager(manager: ConnectionManager) {
@@ -1309,15 +1307,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
 
   public async waitForTypeId(typeId: TypeId): Promise<T | null> {
     const ref = this.getRef(typeId);
-    // if (ref.status === 'READY') {
-    //   if (!ref.entity) {
-    //     throw new Error('Entity not found but ready');
-    //   }
-    //   return ref.entity as T;
-    // }
-    // if (ref.status === 'ERROR') {
-    //   return null;
-    // }
     const p = new Promise<T | null>((resolve, reject) => {
       ref.entityPendingPromises.push({ resolve, reject });
     });

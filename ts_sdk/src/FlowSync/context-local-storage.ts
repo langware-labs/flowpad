@@ -15,14 +15,6 @@ export function storageStateToTypeIdState(storageState: { [key: string]: string 
   return typeIdState;
 }
 
-export function typeIdStateToStorageState(typeIdState: { [key: string]: TypeId }): { [key: string]: string } {
-  const storageState: { [key: string]: string } = {};
-  for (const key in typeIdState) {
-    storageState[key] = typeIdState[key].toString();
-  }
-  return storageState;
-}
-
 export function loadContextState(): { [key: string]: TypeId } {
   // Load state from local storage into persistedState, not directly into observables
   const storedState = localStorage.getItem(STORAGE_ITEM_KEY);

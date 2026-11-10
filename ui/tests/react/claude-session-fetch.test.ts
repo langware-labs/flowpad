@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { dataManager } from '@sdk';
-import { ClaudeSessionFsRecord } from '@sdk/resource_management/fs_records/claude/claude-session';
+import { ClaudeSessionRecord } from '@sdk/resource_management/fs_records/claude/claude-session';
 
 // Spy on the real dataManager.callAction instead of mocking the entire module
 let callActionSpy: ReturnType<typeof vi.spyOn>;
@@ -13,7 +13,7 @@ afterEach(() => {
   callActionSpy?.mockRestore();
 });
 
-describe('ClaudeSessionFsRecord.fetchTranscript', () => {
+describe('ClaudeSessionRecord.fetchTranscript', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     callActionSpy.mockResolvedValue(undefined as any);
@@ -26,7 +26,7 @@ describe('ClaudeSessionFsRecord.fetchTranscript', () => {
     ];
     callActionSpy.mockResolvedValueOnce(mockEntries as any);
 
-    const result = await ClaudeSessionFsRecord.fetchTranscript('sid');
+    const result = await ClaudeSessionRecord.fetchTranscript('sid');
 
     expect(callActionSpy).toHaveBeenCalledTimes(1);
     const action = callActionSpy.mock.calls[0][0];
@@ -41,7 +41,7 @@ describe('ClaudeSessionFsRecord.fetchTranscript', () => {
   it('fetchTranscript_passes_project_option', async () => {
     callActionSpy.mockResolvedValueOnce([] as any);
 
-    await ClaudeSessionFsRecord.fetchTranscript('sid', { project: '/my/project' });
+    await ClaudeSessionRecord.fetchTranscript('sid', { project: '/my/project' });
 
     const action = callActionSpy.mock.calls[0][0];
     expect(action.queryParameters).toEqual({ session_id: 'sid', project: '/my/project' });
@@ -50,7 +50,7 @@ describe('ClaudeSessionFsRecord.fetchTranscript', () => {
   it('fetchTranscript_returns_empty_on_error', async () => {
     callActionSpy.mockRejectedValueOnce(new Error('network failure'));
 
-    const result = await ClaudeSessionFsRecord.fetchTranscript('sid');
+    const result = await ClaudeSessionRecord.fetchTranscript('sid');
 
     expect(result).toEqual([]);
   });
@@ -58,7 +58,7 @@ describe('ClaudeSessionFsRecord.fetchTranscript', () => {
   it('fetchTranscript_returns_empty_when_null_result', async () => {
     callActionSpy.mockResolvedValueOnce(null as any);
 
-    const result = await ClaudeSessionFsRecord.fetchTranscript('sid');
+    const result = await ClaudeSessionRecord.fetchTranscript('sid');
 
     expect(result).toEqual([]);
   });

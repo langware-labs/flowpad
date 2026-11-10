@@ -22,8 +22,3 @@ export const ProcessKind = {
 } as const;
 
 export type ProcessKind = (typeof ProcessKind)[keyof typeof ProcessKind];
-
-/** @deprecated Renamed to ProcessKind (2026-06-12). */
-export const ProcessType = ProcessKind;
-/** @deprecated Renamed to ProcessKind (2026-06-12). */
-export type ProcessType = ProcessKind;

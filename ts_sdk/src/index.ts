@@ -21,7 +21,6 @@ export * from './FlowSync/index';
 export * from './main';
 export * from './IEntity';
 export * from './IResource';
-export * from './main';
 export * from './models/index';
 export * from './resource_management/index';
 export * from './services/index';

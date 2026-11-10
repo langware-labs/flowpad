@@ -149,8 +149,7 @@ One Claude Code session transcript is an `FSRecord` of type `claude_session`
 functions in `flow_sdk/fs_store/indexer/functions/claude_sessions.py` (walker,
 stats, status, transcript, discovery) plus the extractor in
 `flow_sdk/assets/types/claude_sessions.py`. Only the TypeScript SDK still has a
-`ClaudeSessionRecord` class with a deprecated `ClaudeSessionFsRecord` alias
-(§10).
+`ClaudeSessionRecord` class (§10).
 
 ### Source on Disk
 
@@ -904,8 +903,7 @@ backend routes `/fs-records/<segment>` by record type. Verbatim excerpt,
 ### ClaudeSessionRecord
 
 `ts_sdk/src/resource_management/fs_records/claude/claude-session.ts` exports
-`ClaudeSessionRecord` as the canonical class and keeps
-`ClaudeSessionFsRecord` as a deprecated alias. (This class exists only in
+`ClaudeSessionRecord` as the canonical class. (This class exists only in
 TypeScript; Python has no session record subclass, see §2.)
 
 ```typescript
@@ -914,9 +912,6 @@ export class ClaudeSessionRecord extends FsRecord {
   static override _readOnly = true;
   static override _storageLayout = StorageLayout.FILE;
 }
-
-/** @deprecated Use ClaudeSessionRecord */
-export const ClaudeSessionFsRecord = ClaudeSessionRecord;
 ```
 
 The TypeScript data shape includes session stats, `jsonl_path`, `start_time`,
@@ -986,7 +981,7 @@ record lookup.
 | File                                                                 | Role                                                               |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `ts_sdk/src/resource_management/fs_records/fs-record.ts`             | Client-side `FsRecord` base                                        |
-| `ts_sdk/src/resource_management/fs_records/claude/claude-session.ts` | `ClaudeSessionRecord` and deprecated `ClaudeSessionFsRecord` alias |
+| `ts_sdk/src/resource_management/fs_records/claude/claude-session.ts` | `ClaudeSessionRecord` |
 | `ts_sdk/src/process/agentic-process.ts`                              | Client-side `AgenticProcess` entity wrapper                        |
 | `ts_sdk/src/process/agentic-types.ts`                                | `ProcessStatus`, `WorkerStatus`, `WorkerMode`, readiness helpers   |
 | `ts_sdk/src/IEntity.ts`                                              | Base entity interface with legacy VFS fields                       |

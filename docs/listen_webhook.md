@@ -266,7 +266,7 @@ XML stream parser — state machine:
 
 File: `ts_sdk/src/flow_processing/flow-events.ts`
 
-Stream-level events: `DATA`, `DATA_START`, `DATA_END`, `STREAM_START`, `STREAM_END`, `STREAM_CANCEL`, `EXECUTION_STATUS`, `RENDER`, `ERROR`
+Stream-level events: `DATA`, `DATA_START`, `DATA_END`, `STREAM_START`, `STREAM_END`, `STREAM_CANCEL`, `SEND_STATUS`, `RENDER`, `ERROR`
 
 FlowData instance events: `CHUNK`, `PARSED`, `READY`, `ERROR`
 
@@ -389,7 +389,7 @@ AgenticProcess.flowDataStream
 
 File: `ui/src/hooks/use-agentic-process-stream.ts` — subscribes to `flowDataStream` `data` / `clear` events and returns a memoized `FlowData[]` snapshot (consumed by `ui/src/components/entity-execution-panel/EntityExecutionPanel.tsx`)
 
-File: `ui/src/hooks/flow-hooks/useDataStreamText.ts` — tracks individual FlowData streaming progress (CHUNK → READY)
+File: `ts_sdk/src/react/hooks/useDataStreamText.ts` — tracks individual FlowData streaming progress (CHUNK → READY)
 
 File: `ui/src/components/flowdata-renderer/FlowDataRenderer.tsx` — enhances FlowData with UI properties, routes to component by `elementType`
 

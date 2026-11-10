@@ -143,7 +143,4 @@ export class ClaudeSessionRecord extends FsRecord {
   }
 }
 
-/** @deprecated Use ClaudeSessionRecord */
-export const ClaudeSessionFsRecord = ClaudeSessionRecord;
-
 fsRecordTypeRegistry.register(ClaudeSessionRecord._recordType, ClaudeSessionRecord as any);
