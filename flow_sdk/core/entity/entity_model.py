@@ -75,7 +75,7 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
 
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
-from .entity_env.env_types import EntityEnvVars, EnvVar, EnvVarType
+from .entity_env.env_types import EntityEnvVars, EnvVar
 
 EntityType = TypeVar("EntityType", bound="Entity")
 
@@ -1962,10 +1962,6 @@ class Entity(DBEntity):
         await existing.delete()
         return True
 
-    async def is_favorited(self) -> bool:
-        """Is this entity currently favorited by the current user?"""
-        return (await self._favorite_bookmark()) is not None
-
     @staticmethod
     def api_visible_by_type(entity_type: str):
         return SchemaRegistry.is_api_visible(entity_type)
@@ -2076,12 +2072,6 @@ class Entity(DBEntity):
         return f"{self.__repr_name__()}: {{{super().__str__()}}}"
 
     @property
-    def current_config(self):
-        from flow_sdk.request_context.methods import get_current_service_config  # noqa: PLC0415
-
-        return get_current_service_config()
-
-    @property
     def fs_storage(self):
         from flow_sdk.request_context.methods import get_entity_storage  # noqa: PLC0415
 
@@ -2099,13 +2089,6 @@ class Entity(DBEntity):
             raise ValueError(f"Entity blob storage not found for {self.typeid}")
         return entity_storage
 
-    @staticmethod
-    def new_entity(entity_type: str, **kwargs) -> Entity:
-        model = SchemaRegistry.get_entity_cls(entity_type)
-        if not model:
-            raise ValueError(f"New entity create error : Model not found for entity type {entity_type}")
-        return model(**kwargs)
-
     def set_fields(self, fields: dict):
         for key, value in fields.items():
             setattr(self, key, value)
@@ -2117,12 +2100,6 @@ class Entity(DBEntity):
     @classmethod
     def is_entity(cls: type[EntityType], db_entity: DBEntity) -> TypeGuard[EntityType]:
         return isinstance(db_entity, cls)
-
-    @classmethod
-    def assert_type(cls: type[EntityType], db_entity: DBEntity) -> EntityType:
-        if not cls.is_entity(db_entity):
-            raise ValueError(f"Entity is not of type {cls.get_type()}")
-        return db_entity
 
     @classmethod
     async def update_by_id(cls: Type[EntityType], eid: str, fields: dict):
@@ -2264,12 +2241,6 @@ class Entity(DBEntity):
         for field_name in field_names:
             value = blob_index_entity.get(field_name)
             setattr(self, field_name, value)
-
-    @property
-    def vfs_fs_root_path(self) -> str:
-        if not self.fs_storage:
-            return ""
-        return self.fs_storage.vfs_root_path
 
     @property
     def vfs_embedded_root_path(self) -> str:
@@ -3526,30 +3497,6 @@ class Entity(DBEntity):
         await public_entity.grant_role(self.typeid, to_role=public_role)
         return self
 
-    async def get_public_data_role(self) -> List[str]:
-        from flow_sdk.builtin.group import Group  # noqa: PLC0415
-
-        # Make sure the public entity is a child of the saved entity
-        public_entity = await Group.get_public_group()
-        public_role, _ = await self.get_roles(public_entity.typeid)
-        return public_role
-
-    async def enable_public_access(self: EntityType) -> EntityType:
-        from flow_sdk.builtin.group import Group  # noqa: PLC0415
-
-        # Grant the public entity the specified role
-        public_entity = await Group.get_public_group()
-        await self.grant_role(public_entity.typeid)
-        return self
-
-    async def disable_public_access(self: EntityType) -> EntityType:
-        from flow_sdk.builtin.group import Group  # noqa: PLC0415
-
-        # Remove the role from the public entity
-        public_entity = await Group.get_public_group()
-        await self.remove_role(public_entity.typeid)
-        return self
-
     def has_tag(self, name: str) -> bool:
         """Whether this entity carries ``name`` or a tag under it (``crm`` finds ``crm.lead``)."""
         return any(tag_is_within(tag, name) for tag in self.tags)
@@ -3937,36 +3884,6 @@ class Entity(DBEntity):
                 triggers.append(trigger)
 
         return triggers
-
-    async def save_oauth_credentials(self, oauth_name: str, credentials: str, foreign_key: str = None) -> None:
-        from flow_sdk.request_context.methods import set_user_credentials  # noqa: PLC0415
-
-        await set_user_credentials(self, oauth_name, credentials, foreign_key)
-
-        if self.env_vars is None:
-            self.env_vars = EntityEnvVars[EnvVar]()
-
-        existing_env_var = self.env_vars.get_var(oauth_name)
-        if not existing_env_var:
-            # Already imported at top
-
-            new_env_var = EnvVar(
-                name=oauth_name,
-                description=f"OAuth credentials for {oauth_name}",
-                var_type=EnvVarType.OAUTH_TOKEN,
-                ref_type=BuiltinEntityType.USER,
-                ref_name=oauth_name,  # ref_name must match the credentials name for get_user_credentials to find it
-            )
-
-            self.env_vars.append(new_env_var)
-            await self.update()
-        else:
-            # Always ensure ref_type and ref_name are set correctly (handles env vars created through other paths)
-            # Already imported at top
-
-            existing_env_var.ref_type = BuiltinEntityType.USER
-            existing_env_var.ref_name = oauth_name
-            await self.update()
 
     async def remove_oauth_credentials(self, provider_id: str) -> bool:
         # This method is only valid for User entities
