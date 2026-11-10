@@ -24,12 +24,12 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { notify } from '@src/notifications';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
-import { iconForEntity } from '../EntityChip';
 import { AssetInstallActions } from './AssetInstallActions';
 import { isCloudOnlyProject, ProjectInstallAction } from './ProjectInstallAction';
 import { ProjectPreview } from './ProjectPreview';
 import { StagedAssetViewer } from './StagedAssetViewer';
 import { ReviewShell, ReviewSource } from './ReviewShell';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 
 /** Where the asset's content actually comes from — the reviewer's trust signal.
  *  Derived from the MA row: a git transfer carries only the remote (installing
@@ -97,7 +97,7 @@ const typeWordOf = (type?: string): string => {
 };
 // Raw files have no backend TypeInfo icon — use the generic File glyph
 // (sanctioned call-site special-case, mirroring FlowMessageBubble's chip).
-const iconFor = (ma: MessageAttachment) => (ma.asset_type === 'file' ? File : iconForEntity(ma.asset_type ?? ''));
+const iconFor = (ma: MessageAttachment) => (ma.asset_type === 'file' ? File : iconForType(ma.asset_type ?? ''));
 
 /** Invisible per-attachment live subscription. The `attachments` prop rides the
  *  conversation-wide QUERY, and WS UPDATE ops don't notify query watchers — so
@@ -207,7 +207,7 @@ interface AssetReviewDialogProps {
  */
 function ProjectReviewDialog({ open, onClose, project }: AssetReviewDialogProps & { project: ProjectReviewRef }) {
   const { t } = useLingui();
-  const Icon = iconForEntity(Project.type);
+  const Icon = iconForType(Project.type);
   const row = project.entityRow ?? null;
   return (
     <Dialog

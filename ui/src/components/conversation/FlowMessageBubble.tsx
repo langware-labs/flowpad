@@ -56,7 +56,7 @@ import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
 import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
-import { ContextEntityChip, EntityChip, iconForEntity } from './EntityChip';
+import { ContextEntityChip, EntityChip } from './EntityChip';
 import { CredentialValueLock } from './CredentialValueLock';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { chipStateFor } from './useMessageAttachments';
@@ -92,6 +92,7 @@ import { FormAnswersCard } from './FormAnswersCard';
 import type { AnswersEntry, MessageForm } from './message-form';
 import type { ProcessCall, ReturnedValue } from '@sdk';
 import { messageDirection } from './message-direction';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 
 /** How long a sender may delete their own message on a hub conversation — the backend's
  *  `OWN_MESSAGE_DELETE_WINDOW`; the hub enforces it. */
@@ -153,7 +154,7 @@ export function DownloadAttachmentsButton({
         {typeChips.length > 0 && (
           <span className="mt-1 flex flex-wrap gap-1" aria-label={t`Attached asset types`}>
             {typeChips.map((chip) => {
-              const Icon = chip.type === 'file' ? File : iconForEntity(chip.type);
+              const Icon = chip.type === 'file' ? File : iconForType(chip.type);
               return (
                 <span
                   key={chip.key}

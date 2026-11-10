@@ -67,24 +67,7 @@ interface EntityChipProps {
 }
 
 /**
- * Per-entity-type icon registry. Re-used by surfaces that render entities
- * (chips, tab strips). Add new entry types here as they appear.
- *
- * `skill` and `markdown` are tab content kinds, not entities, but they
- * render in the same tab strip — keeping them here means the strip and any
- * entity chip stay visually consistent.
- */
-/** Icon for an entity type from the SchemaRegistry (backend TypeInfo.icon is
- *  the single source of truth), with the generic document glyph as fallback. */
-export function iconForEntity(type: string): LucideIcon {
-  // Guarded: dataManager may be uninitialized in isolated unit tests that mount
-  // a component before bootstrap/loadTypes ran.
-  const name = dataManager?.iconForType?.(type);
-  return (name && lucideByName(name)) || FileText;
-}
-
-/**
- * Backwards-compatible map facade over {@link iconForEntity}. Reads icons from
+ * Map facade over the SchemaRegistry's per-type icons. Reads icons from
  * the SchemaRegistry (no hardcoded list); ``ICON_BY_TYPE[type]`` and
  * ``ICON_BY_TYPE.task`` both resolve a LucideIcon, or undefined when the type
  * has no backend icon (so callers can fall back).

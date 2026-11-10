@@ -1,7 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { dataManager, type AgenticProcess, type TypeId } from '@sdk';
-import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
+import { ContextEntityChip, chipStyleFor } from '@src/components/conversation/EntityChip';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 
 const isSource = (type: string) => type === 'conversation' || type === 'flow_message';
 /** The callbacks this session set for later (`flow process schedule`) — linked both ways, shown here. */
@@ -54,7 +55,7 @@ function SourceChip({ tid }: { tid: TypeId }) {
 /** One chip for several items of one type (messages, callbacks): the type's icon and a count; click lists
  *  them, each opening its own. */
 function CountChip({ type, items }: { type: keyof typeof COUNTED; items: TypeId[] }) {
-  const Icon = iconForEntity(type);
+  const Icon = iconForType(type);
   const { label, slug } = COUNTED[type];
   return (
     <DropdownMenu>
