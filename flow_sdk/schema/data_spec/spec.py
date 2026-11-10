@@ -143,25 +143,6 @@ class DataSpec(BaseModel):
             return data
         return _compile(_normalize_form(data))
 
-    @classmethod
-    def authoring_form(cls) -> Any:
-        """What this shape looks like, in the authoring form.
-
-        NOT called ``shape``: a spec may legitimately declare a field of that
-        name (``ResolvedSecrets.shape``), and a method sharing
-        a field's name silently wins — the same collision that once made
-        ``ComputeOp.check()`` call a field and drop it from the document.
-
-        The inverse of ``parse``, and a classmethod for the same reason
-        ``parse`` is one: a round trip whose two halves live at different
-        altitudes — one on the class, one a module function you must import —
-        reads as two unrelated facilities rather than one contract.
-
-        This is the ONE accessor. ``model_json_schema()`` is pydantic's
-        rendering, for tools; this is ours, and it is what a document holds.
-        """
-        return to_authoring_form(cls)
-
     def save(self, root: "Any", *, carrier: "Any" = None) -> str:
         """Write this value into *root*; return the folder's id.
 

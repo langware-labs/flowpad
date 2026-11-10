@@ -23,13 +23,6 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry, TypeInfo
 logger = logging.getLogger(__name__)
 
 
-def render_entity_frontmatter(entity: Any, fields: dict[str, Any]) -> str:
-    """Render domain frontmatter; identity is stored by ``AssetCapsule``."""
-    from flow_sdk.assets.frontmatter import _render_frontmatter  # noqa: PLC0415
-
-    return _render_frontmatter(fields)
-
-
 def declared_type_infos(module: Any) -> list[TypeInfo]:
     """Every distinct ``TypeInfo`` bound at module scope, in definition order.
 

@@ -102,28 +102,6 @@ def render_index_md(data: IndexMdJson) -> str:
 # ── On-disk helpers ───────────────────────────────────────────────────────────
 
 
-def write_pair(folder: Path, data: IndexMdJson, json_path: Path | None = None) -> tuple[Path, Path]:
-    """Write canonical JSON and rendered markdown, each with atomic replacement.
-
-    ``json_path`` defaults to ``folder/index.md.json`` (sidecar layout). Pass
-    a path under ``<records_data>/markdown_index/<id>/`` to keep the JSON
-    internal-only — that's the entity record-folder layout we want long-term.
-
-    Returns (md_path, json_path).
-    """
-    md_path = folder / "index.md"
-    if json_path is None:
-        json_path = folder / "index.md.json"
-
-    json_path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write_text(json_path, data.model_dump_json(indent=2))
-
-    md_path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write_text(md_path, render_index_md(data))
-
-    return md_path, json_path
-
-
 def load_index_md_json(path: Path) -> IndexMdJson | None:
     """Read the canonical JSON form. Returns None if missing / unparseable."""
     try:

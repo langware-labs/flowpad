@@ -27,7 +27,6 @@ from flow_sdk.assets.frontmatter import (
     _extract_frontmatter,
     _yaml_load,
 )
-from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.schema.data_spec.skill_spec import SkillSpec
@@ -136,18 +135,3 @@ def derive_skill(data: dict, root: Path, header_raw: dict) -> None:
         data["metadata"] = fields
 
 
-def get_skill(uid: str) -> FSRecord | None:
-    """O(1) lookup of a SKILL record by id."""
-    from flow_sdk.fs_store.record_paths import is_record_dir, shadow_dir_for  # noqa: PLC0415
-    folder = shadow_dir_for(RecordType.SKILL, uid)
-    if is_record_dir(folder):
-        try:
-            return load_skill_record(folder)
-        except OSError:
-            return None
-    return None
-
-
-def load_skill_record(path: str | Path) -> FSRecord:
-    """Load a skill record from a live skill folder or a shadow records folder."""
-    return FSRecord.load_record(path)

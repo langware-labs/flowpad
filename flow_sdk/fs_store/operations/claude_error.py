@@ -4,12 +4,10 @@ Free-function module over ``FSRecord(type='claude_error')``. Exposes:
 - ``ErrorStatus`` / ``ErrorCategory`` enums
 - ``Fix`` value object (cloud fix suggestion)
 - ``get_by_fingerprint(fp)`` lookup
-- ``sync_from_debug_logs(...)`` placeholder (full impl deferred)
 """
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.fs_store.fs_record import FSRecord
@@ -62,9 +60,3 @@ def get_by_fingerprint(fingerprint: str) -> FSRecord | None:
     return FSRecord.load_or_none(RecordType.CLAUDE_ERROR, _rec_id_for_fingerprint(fingerprint))
 
 
-def sync_from_debug_logs(*args: Any, **kwargs: Any) -> dict:
-    """Parse ~/.claude/debug/*.txt and upsert claude_error records.
-
-    NOT YET RESTORED. Returns an empty summary.
-    """
-    return {"synced": 0, "skipped": 0, "errors": 0}

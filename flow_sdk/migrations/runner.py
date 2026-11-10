@@ -141,11 +141,6 @@ def _resolve_recipe(version: str) -> Recipe | None:
 
 # Back-compat: external callers / tests that import the old function name
 # still expect a directory pointing at the skill recipe.
-def _resolve_recipe_dir(version: str) -> Path | None:
-    recipe = _resolve_recipe(version)
-    return recipe.skill_dir if recipe else None
-
-
 def _resolve_status_dir() -> Path:
     """Return the per-instance status directory via InstanceSettings.
 

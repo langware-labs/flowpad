@@ -390,10 +390,6 @@ def state_in_tree(root: Path, entry: PublishedAssetSpec) -> str:
 # ── deps.json — what this project INSTALLED ─────────────────────────────────
 
 
-def parse_deps(text: str) -> DependenciesSpec:
-    return _parse(text, DependenciesSpec, DEPS_MAIN)  # type: ignore[return-value]
-
-
 def read_deps(root: Path) -> Optional[DependenciesSpec]:
     return _read(deps_path(root), DependenciesSpec)  # type: ignore[return-value]
 
