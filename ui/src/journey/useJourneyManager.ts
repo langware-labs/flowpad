@@ -6,7 +6,7 @@ import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewMode } from '@src/contexts/view-mode-context';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import type { JourneyPresentDock } from '@sdk';
 import type { UseJourneyResult } from './use-journey';
 import { ACT_FAILED_TAG, actTarget, runAct } from './act';

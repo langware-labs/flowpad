@@ -1,6 +1,6 @@
 import { dataContext, TypeId } from '@sdk';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 import { vfsLocatorForComputeNode } from '@src/navigation/vfs-locator';
 
 function normalizeRel(path: string | null | undefined): string {

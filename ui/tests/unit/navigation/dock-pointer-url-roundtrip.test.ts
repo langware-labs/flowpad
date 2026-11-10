@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Layout, PageId, TypeId, ViewType } from '@sdk';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { CAPABILITY_PARAM, DockPointer } from '@src/navigation/DockPointer';
 import { ViewMode } from '@src/contexts/view-mode-context';
 

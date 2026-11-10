@@ -2,7 +2,7 @@ import { tabManager } from '@sdk';
 import { highlightTab } from '@src/tabs/tab-highlight';
 import { DockPointer } from './DockPointer';
 import { ViewType } from '../types/ViewType';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 
 /** The dock as it is presented inside `projectId` — the same address a tab or a URL carries. */
 export function placeDockInProject(dock: DockPointer, projectId: string | null | undefined): DockPointer {

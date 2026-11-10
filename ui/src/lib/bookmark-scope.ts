@@ -1,5 +1,5 @@
 import type { Bookmark } from '@sdk';
-import { isAllScope, projectIdInScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { isAllScope, projectIdInScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 /**
  * Does a favorite/folder bookmark belong in the given scope?

@@ -18,7 +18,7 @@ import { useDocCommentThreads, type DocThread } from '@src/hooks/use-doc-comment
 import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer, TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import { useDocChangesStore } from '@src/components/assets/editor/changes/use-doc-changes-store';
 import { buildCommentsPrompt, isReady } from './send';
 

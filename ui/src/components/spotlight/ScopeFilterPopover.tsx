@@ -3,7 +3,7 @@ import { Filter } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
-import { isAllScope, scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { isAllScope, scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 interface ScopeFilterPopoverProps {
   scope: ScopeFilter;

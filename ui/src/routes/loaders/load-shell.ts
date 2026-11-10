@@ -63,7 +63,7 @@ export function processRouteCarry(dock: DockPointer, extra: Partial<ProcessRoute
   return { scope: dock.scopeFilter, viewMode: dock.viewMode, options: dock.options, ...extra };
 }
 import { ViewType } from '@sdk';
-import { projectScope, scopeFilterEqual, type ScopeFilter } from '@src/lib/scope-filter';
+import { projectScope, scopeFilterEqual, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { redirect } from 'react-router';
 import { errorStatus } from '@src/lib/error-message';
 import { perfLog, perfTime } from './_perf';

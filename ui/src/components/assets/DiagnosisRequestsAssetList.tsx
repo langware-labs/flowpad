@@ -14,7 +14,7 @@ import { formatWhen, requestAction } from '@src/components/assets/editor/diagnos
 import { type ListedRequest, requestsInScope } from '@src/components/browseable-tree/adapters/diagnosisRequestRoot';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useAction } from '@src/hooks/use-action';
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 
 export interface DiagnosisRequestsAssetListProps {

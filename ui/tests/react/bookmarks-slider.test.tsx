@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Bookmark } from '@sdk';
-import { allScope, filterScope, projectScope, userScope } from '@src/lib/scope-filter';
+import { allScope, filterScope, projectScope, userScope } from '@sdk/utils/scope-filter';
 import { bookmarkInScope } from '@src/lib/bookmark-scope';
 import { AnchoredMenu } from '@src/components/ui/anchored-menu';
 

@@ -10,7 +10,7 @@
 import { dataManager, Project, Tab } from '@sdk';
 import { lazyAssets } from '@sdk/lazy';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const SID = '11111111-1111-4111-8111-111111111111';

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { DockPointer } from '@src/navigation/DockPointer';
 import type { Browseable, BrowseableRoot, ToolbarAction } from '@src/components/browseable-tree/types';
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 
 /**
  * Context handed to a `MultiSelectAction.run`: the scope root the selection

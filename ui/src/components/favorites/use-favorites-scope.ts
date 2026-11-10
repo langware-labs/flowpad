@@ -3,7 +3,7 @@ import { ScopeFilterIconBar } from '@src/components/scope-filter/ScopeFilterIcon
 import { useDefaultScopeFilter } from '@src/hooks/use-default-scope-filter';
 import { useProject } from '@src/hooks/useProject';
 import { bookmarkInScope } from '@src/lib/bookmark-scope';
-import { scopeFilterKey } from '@src/lib/scope-filter';
+import { scopeFilterKey } from '@sdk/utils/scope-filter';
 import { createElement, useCallback, type ReactNode } from 'react';
 
 /**

@@ -2,7 +2,7 @@ import { useRecordSearch, type SearchFilters, type SearchResult } from '@src/hoo
 import { cn } from '@src/lib/utils';
 import { dataManager } from '@sdk';
 import { SearchResultCard } from '@src/components/record-search-bar/SearchResultCard';
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';

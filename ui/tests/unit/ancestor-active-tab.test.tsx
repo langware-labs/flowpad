@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 
 import { DockPointer } from '@src/navigation/DockPointer';
-import { ALL_SCOPE_FILTER } from '@src/lib/scope-filter';
+import { ALL_SCOPE_FILTER } from '@sdk/utils/scope-filter';
 
 let currentDock: DockPointer | null = null;
 vi.mock('@src/navigation/useDockNavigation', () => ({

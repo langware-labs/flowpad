@@ -27,9 +27,9 @@ import {
   projectScope,
   scopeIncludesUser,
   unionAssetBucket,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { isProjectHomeSurface } from './asset-body-content';
-import type { AssetScopeBucket, ScopeFilter } from '@src/lib/scope-filter';
+import type { AssetScopeBucket, ScopeFilter } from '@sdk/utils/scope-filter';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { assetTypeRoot } from '@src/components/browseable-tree/adapters/assetTypeRoot';

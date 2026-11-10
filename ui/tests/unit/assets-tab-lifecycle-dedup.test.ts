@@ -9,7 +9,7 @@
 import { Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { resetTabContentLifecycleForTests, setupTab } from '@src/tabs/tab-content-lifecycle';
-import { projectScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { projectScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Single-project ("active project") scopes. Ids must be valid entity ids (UUID

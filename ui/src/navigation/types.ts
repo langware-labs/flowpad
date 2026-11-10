@@ -1,4 +1,4 @@
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 
 /**
  * Options for tab navigation

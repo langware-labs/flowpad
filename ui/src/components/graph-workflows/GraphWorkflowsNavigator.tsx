@@ -13,7 +13,7 @@ import { NavigatorPanel } from '@src/components/navigator-panel/NavigatorPanel';
 import type { NavigatorDescriptor } from '@src/components/navigator-panel/types';
 import { ScopeFilterIconBar } from '@src/components/scope-filter/ScopeFilterIconBar';
 import { useProject } from '@src/hooks/useProject';
-import { defaultScopeFilter, type ScopeFilter } from '@src/lib/scope-filter';
+import { defaultScopeFilter, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { DockPointer, useDockNavigation } from '@src/navigation';
 import { ViewType } from '@src/types/ViewType';
 import './graph-workflows.css';

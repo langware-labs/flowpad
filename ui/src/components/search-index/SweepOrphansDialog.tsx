@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 import { useIndexStatus, type IndexStatusPerType } from '@src/hooks/use-index-status';
-import { applyScopeToParams, type ScopeFilter } from '@src/lib/scope-filter';
+import { applyScopeToParams, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { Ghost, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';

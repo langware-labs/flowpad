@@ -1,7 +1,7 @@
 import { lazyAssets, LazyAsset } from '@sdk/lazy';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { canonicalPath, isOpenableProjectPath, selectProjectContext } from '@src/components/project-selector';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { useDockNavigation, useIsHomeSurface } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockForProjectEntry } from '@src/tabs/project-entry';

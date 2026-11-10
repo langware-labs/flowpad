@@ -6,7 +6,7 @@ import { Trans } from '@lingui/react/macro';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { usePreference } from '@src/hooks/use-preference';
-import { allScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { allScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
 import { fsFolderNodeId, fsRootNodeId } from '@src/components/browseable-tree/adapters/fsFolderRoot';
 import { FilterName, getAllFilterDefinitions, SimpleFileManager } from '../simple-file-manager';

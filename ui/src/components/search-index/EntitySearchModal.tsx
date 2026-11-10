@@ -3,7 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import apiClient from '@sdk/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { AssetDataTable } from '@src/components/assets/AssetDataTable';
-import { applyScopeToParams, type ScopeFilter } from '@src/lib/scope-filter';
+import { applyScopeToParams, type ScopeFilter } from '@sdk/utils/scope-filter';
 import type { SearchResult } from '@src/hooks/use-record-search';
 import { navigateToResult } from '@src/navigation/record-type-nav';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';

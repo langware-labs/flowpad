@@ -9,7 +9,7 @@ import {
   userScope,
   scopeFilterEqual,
   scopeFilterKey,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 
 describe('applyFilterToParams (unified ScopeFilter wire format)', () => {
   it('default DEFAULT_ASSET_FILTER serializes user=true & projects=', () => {

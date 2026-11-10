@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { childrenForPrefix, markdownFolderRoot } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
 import { DEFAULT_ASSET_FILTER } from '@src/components/assets/assetFilter';
-import { allScope, filterScope } from '@src/lib/scope-filter';
+import { allScope, filterScope } from '@sdk/utils/scope-filter';
 import type { AssetTypeInfo } from '@src/hooks/use-asset-types';
 
 const VAULT_ABS = '/Users/me/proj';

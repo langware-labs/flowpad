@@ -52,7 +52,7 @@ import {
   scopeProjectIds,
   userScope,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { useProjectList } from '@src/hooks/use-claude-projects';
 
 const BASE = '/graph/compute_node/@local/fs-records';

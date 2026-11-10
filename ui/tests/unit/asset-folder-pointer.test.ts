@@ -5,7 +5,7 @@ import {
   DEFAULT_ASSET_FILTER,
   applyFilterToParams,
 } from '@src/components/assets/assetFilter';
-import { userScope } from '@src/lib/scope-filter';
+import { userScope } from '@sdk/utils/scope-filter';
 
 describe('DockPointer.forAssetFolder', () => {
   it('builds a pointer with typeid and relPath', () => {

@@ -17,7 +17,7 @@ import {
   unionAssetBucket,
   userScope,
   type AssetScopeBucket,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 
 describe('unionAssetBucket', () => {
   it('adds a project-scoped asset to the project list', () => {

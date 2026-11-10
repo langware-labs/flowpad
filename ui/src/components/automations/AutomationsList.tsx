@@ -14,7 +14,7 @@ import { Button } from '@src/components/ui/button';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
 import { useDefaultScopeFilter } from '@src/hooks/use-default-scope-filter';
-import { projectIdInScope } from '@src/lib/scope-filter';
+import { projectIdInScope } from '@sdk/utils/scope-filter';
 import {
   useAutomations,
   useRunOnce,

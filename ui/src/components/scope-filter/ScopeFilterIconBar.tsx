@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import React, { useMemo } from 'react';
 import { Filter, FolderTree, Layers, User } from 'lucide-react';
-import { scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { ProjectPickerModal } from '@src/components/assets/ProjectPickerModal';
 import { ScopeBar, type ScopeBarOption } from '@src/components/ui/scope-bar';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useEntityOps } from '@sdk/react/hooks';
 import type { TypeId } from '@sdk';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
-import { scopeFilterKey, type ScopeFilter } from '@src/lib/scope-filter';
+import { scopeFilterKey, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 /**
  * useAssetTreeRefresh — reactivity only (no state, no decisions).

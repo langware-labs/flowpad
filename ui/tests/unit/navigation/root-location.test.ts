@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Layout, PageId, ViewType } from '@sdk';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockTarget } from '@src/tags/dock-target';
 

@@ -10,7 +10,7 @@ import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 
 /**
  * Under what an automation answered (the Daily usage summary): Ask about this -- an assistant session with

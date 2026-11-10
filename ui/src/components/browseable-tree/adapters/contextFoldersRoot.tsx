@@ -1,6 +1,6 @@
 import { TypeId } from '@sdk';
 import { FolderTree } from 'lucide-react';
-import type { ScopeFilter } from '@src/lib/scope-filter';
+import type { ScopeFilter } from '@sdk/utils/scope-filter';
 import type { Browseable, BrowseableRoot } from '@src/components/browseable-tree/types';
 import { fsFolderNode } from './fsFolderRoot';
 

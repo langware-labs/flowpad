@@ -4,8 +4,8 @@ import { useChatHistory } from '@src/components/chats-navigator/useChatHistory';
 import type { WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
 import { useRecordSearch, type SearchResult } from '@src/hooks/use-record-search';
 import { isResultNavigable, resultTypeId } from '@src/navigation/record-type-nav';
-import { pinnedProjectId, projectIdInScope, type ScopeFilter } from '@src/lib/scope-filter';
-import { toMs } from '@src/utils/process-recency';
+import { pinnedProjectId, projectIdInScope, type ScopeFilter } from '@sdk/utils/scope-filter';
+import { toMs } from '@sdk';
 
 export type RecentActivityItem =
   | {

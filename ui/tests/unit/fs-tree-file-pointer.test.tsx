@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TypeId, VFSPath } from '@sdk';
 import { ViewType } from '@src/types/ViewType';
-import { allScope } from '@src/lib/scope-filter';
+import { allScope } from '@sdk/utils/scope-filter';
 
 // The tree lists through `fsStore` — stub the store, keep the rest of the SDK
 // real (TypeId / VFSPath do the pointer math under test).

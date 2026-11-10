@@ -8,7 +8,7 @@ import { OpenProjectComponent } from '@src/components/open-project-component/ope
 import { persistRemoteToLocalMapping } from '@src/components/conversation/apply-project-choice';
 import { useProjectMapping } from '@src/components/conversation/useProjectMapping';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import { useProjects } from '@src/hooks/use-projects';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';

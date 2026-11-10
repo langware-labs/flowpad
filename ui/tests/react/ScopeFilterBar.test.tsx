@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi } from 'vitest';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
-import { userScope, projectScope } from '@src/lib/scope-filter';
+import { userScope, projectScope } from '@sdk/utils/scope-filter';
 
 describe('ScopeFilterBar', () => {
   it('renders three scope buttons', () => {

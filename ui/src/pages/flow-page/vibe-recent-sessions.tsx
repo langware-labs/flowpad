@@ -9,7 +9,7 @@ import { iconForType, labelForType } from '@src/components/graph-view/icons/icon
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
 import type { WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
-import { ALL_SCOPE_FILTER, defaultScopeFilter, type ScopeFilter } from '@src/lib/scope-filter';
+import { ALL_SCOPE_FILTER, defaultScopeFilter, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { navigateToResult } from '@src/navigation/record-type-nav';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';

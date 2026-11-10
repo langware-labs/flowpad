@@ -37,7 +37,7 @@ vi.mock('@src/components/agent-layout/agent-layout', () => ({
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
 
 import { dataContext, lazyAssets, Project, type TypeId } from '@sdk';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { ViewType } from '@src/types/ViewType';
 import {
   useProjectOpener,

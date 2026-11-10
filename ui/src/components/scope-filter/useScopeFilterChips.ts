@@ -7,7 +7,7 @@ import {
   scopeProjectIds,
   userScope,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 
 /**
  * Single source of truth for the scope-filter behavior, shared by the pill

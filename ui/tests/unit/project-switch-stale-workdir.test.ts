@@ -12,7 +12,7 @@
  *      still-committed project is a no-op.
  */
 import { dataContext, Project } from '@sdk';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { adoptScopeProject } from '@src/routes/loaders/load-dock-pointer';
 import { loadProjectRoute } from '@src/routes/loaders/load-project';

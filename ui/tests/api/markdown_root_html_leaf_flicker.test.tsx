@@ -19,7 +19,7 @@ import { ComputeNode, Project, apiClient, type AssetCatalog } from '@sdk';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markdownFolderNodeId, markdownFolderRoot } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
 import { useBrowseableTree } from '@src/components/browseable-tree/useBrowseableTree';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { dockPointerForFile } from '@src/navigation/local-file-pointer';
 import { apiTestSetup, getTestSignupInfo, trackCreatedRows } from '../utils/test-utils';
 

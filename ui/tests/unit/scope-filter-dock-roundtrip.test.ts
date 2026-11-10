@@ -22,7 +22,7 @@ import {
   scopeFilterToDockOptions,
   userScope,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 

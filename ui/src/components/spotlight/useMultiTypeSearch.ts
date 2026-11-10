@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import apiClient from '@sdk/client';
 import type { SearchResult } from '@src/hooks/use-record-search';
-import { applyScopeToParams, scopeFilterKey, type ScopeFilter } from '@src/lib/scope-filter';
+import { applyScopeToParams, scopeFilterKey, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 const SEARCH_PATH = '/graph/compute_node/@local/fs-records/search';
 const PER_TYPE_LIMIT = 25;

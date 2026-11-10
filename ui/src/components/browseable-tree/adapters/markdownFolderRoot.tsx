@@ -28,7 +28,7 @@ import {
   scopeIncludesUser,
   scopeProjectIds,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { DEFAULT_ASSET_FILTER } from '@src/components/assets/assetFilter';
 import type { AssetFilter } from '@src/components/assets/assetFilter';
 

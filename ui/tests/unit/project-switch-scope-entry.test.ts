@@ -24,7 +24,7 @@
  *      project into context (delegation to `loadProject`).
  */
 import { ContextEntitiesEnum, dataContext, Tab, tabManager, TypeId, type Project, type TabRow } from '@sdk';
-import { allScope, projectScope } from '@src/lib/scope-filter';
+import { allScope, projectScope } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { dockForGlobalEntry, dockForProjectEntry, lastKnownTab, leaveProjectScope } from '@src/tabs/project-entry';

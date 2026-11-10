@@ -18,7 +18,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { loadShellRoute } from '@src/routes/loaders/load-shell';
 import { ViewMode } from '@src/contexts/view-mode-context';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
 /** Run a loader and return the redirect Response it throws (null if none). */

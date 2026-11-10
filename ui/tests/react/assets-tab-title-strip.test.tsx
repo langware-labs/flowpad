@@ -18,7 +18,7 @@ import {
   projectScope,
   userScope,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { TabStrip } from '@src/components/tabs/TabStrip';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { setDev } from '@src/contexts/view-mode-context';

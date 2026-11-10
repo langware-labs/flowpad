@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAllProjects } from '@src/hooks/use-all-projects';
 import { useActiveWorkspace } from '@src/hooks/use-workspaces';
-import { filterScope, projectScope, scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { filterScope, projectScope, scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 import type { SearchScopeMode } from '@src/components/record-search-bar/SearchScopeToggle';
 
 interface UseGlobalSearchScopeOptions {

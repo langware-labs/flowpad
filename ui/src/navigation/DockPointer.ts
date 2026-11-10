@@ -61,7 +61,7 @@ import {
   withScopeFilterOptions,
   withoutScopeFilterOptions,
   type ScopeFilter,
-} from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
 import { dockOptionsToSideWindows, withSideWindowsOptions, type SideWindowsState } from '@src/lib/side-windows';
 import type { ViewMode } from '@src/contexts/view-mode-context';
 import { DEFAULT_WORLDVIEW_COLOR_MODE, type WorldViewColorMode } from '@src/types/WorldViewColorMode';
@@ -478,7 +478,7 @@ export class DockPointer implements IDockPointer {
    * The scope filter carried by this dock's options, or null when none is set
    * (so callers apply their own default). This is the single generic accessor
    * for scope-in-URL across every dock — the option-key grammar lives entirely
-   * in `lib/scope-filter.ts` (`dockOptionsToScopeFilter`); no dock reads the raw
+   * in `@sdk/utils/scope-filter` (`dockOptionsToScopeFilter`); no dock reads the raw
    * `scope`/`user`/`projects` keys itself.
    */
   get scopeFilter(): ScopeFilter | null {

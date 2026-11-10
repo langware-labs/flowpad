@@ -5,7 +5,7 @@ import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { buildSharedAndPrivateContextSection } from '@src/components/conversation/prompt-building';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import type { WorkerType as ConversationWorkerType } from '@src/components/conversation/conversation-session-constants';
 import type { WorkerType } from '@src/hooks/use-transcript';
 import { SESSION_TYPE_BY_WORKER } from './transcript-utils';

@@ -5,7 +5,7 @@
  * option-key grammar in a dock URL; every dock goes through
  * `DockPointer.sideWindows` / `DockPointer.withSideWindows`, which delegate
  * here — no surface constructs or parses those keys itself. Mirrors the
- * `scopeFilter` pattern in `lib/scope-filter.ts` (getter + builder + serde).
+ * `scopeFilter` pattern in `@sdk/utils/scope-filter` (getter + builder + serde).
  *
  * Ids are OPAQUE, view-specific strings (terminal `SideTabId`, markdown
  * `chat`/`backlinks`/`runs`/`revisions`, …). A session dock and an asset dock

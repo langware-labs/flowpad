@@ -18,7 +18,7 @@ import { useAllProjects } from '@src/hooks/use-all-projects';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { notify } from '@src/notifications';
 import { useDefaultScopeFilter } from '@src/hooks/use-default-scope-filter';
-import { scopeIncludesUser, scopeProjectIds } from '@src/lib/scope-filter';
+import { scopeIncludesUser, scopeProjectIds } from '@sdk/utils/scope-filter';
 import { Button } from '@src/components/ui/button';
 import { ScrollArea } from '@src/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';

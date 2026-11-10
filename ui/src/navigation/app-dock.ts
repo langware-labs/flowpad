@@ -5,7 +5,7 @@ import type { AppRuntime } from '@src/hooks/flow-hooks';
 export type { AppRuntime };
 import type { DockPointer } from './DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import { withoutScopeFilterOptions } from '@src/lib/scope-filter';
+import { withoutScopeFilterOptions } from '@sdk/utils/scope-filter';
 
 export const APP_RUNTIME_PARAM = 'runtime';
 /** The app's mount on the endpoint that serves it, when that is a placement's audience proxy. */

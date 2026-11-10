@@ -2,7 +2,7 @@ import { Agent, TypeId, isTypeId, type DependencyState } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockForDisplayTarget } from '@src/navigation/display-target-pointer';
 import { isAppType } from '@src/navigation/app-dock';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 
 export const PROVIDER_PROJECT_PARAM = 'providerProject';
 export const CONSUMER_PROJECT_PARAM = 'consumerProject';

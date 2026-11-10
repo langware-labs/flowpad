@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { HardDrive, User as UserIcon } from 'lucide-react';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { allScope, projectScope, userScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { allScope, projectScope, userScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fsFolderRoot } from '@src/components/browseable-tree/adapters/fsFolderRoot';
 import { contextFoldersRoot } from '@src/components/browseable-tree/adapters/contextFoldersRoot';

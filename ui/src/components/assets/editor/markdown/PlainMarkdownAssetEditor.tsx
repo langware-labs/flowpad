@@ -7,7 +7,7 @@ import type { ProcessEntry } from '@src/components/process-runs/process-run-stor
 import { useProcessesForTarget } from '@src/components/entity-execution-panel';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
-import { toMs } from '@src/utils/process-recency';
+import { toMs } from '@sdk';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useSideWindows } from '@src/navigation/useSideWindows';

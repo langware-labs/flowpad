@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { dockPointerForFile } from '@src/navigation/local-file-pointer';
 import { placeDockInProject } from '@src/navigation/present-dock-tab';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 
 const PROJECT = '2a1e40da-9221-4ea4-82f3-18a0928a4654';
 const SNIPPET = '/private/var/folders/t7/x/T/flowpad-snippets/20261013-090944-7c47d1.py';

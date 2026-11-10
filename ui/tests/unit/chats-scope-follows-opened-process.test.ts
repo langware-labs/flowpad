@@ -23,7 +23,7 @@
 import { AgenticProcess, dataManager, instancePreferences, PrefKey } from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { loadShellRoute } from '@src/routes/loaders/load-shell';
 import * as loadProcessModule from '@src/routes/loaders/load-process';
 import { connectionManager } from '@sdk';

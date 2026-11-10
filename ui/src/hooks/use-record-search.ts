@@ -2,7 +2,7 @@ import type { SearchRow } from './search-row';
 import { useEffect, useRef, useState } from 'react';
 import apiClient from '@sdk/client';
 import { RecordType } from '@sdk/resource_management/fs_records';
-import { applyScopeToParams, scopeFilterKey, type ScopeFilter } from '@src/lib/scope-filter';
+import { applyScopeToParams, scopeFilterKey, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 const SEARCH_PATH = '/graph/compute_node/@local/fs-records/search';
 const DEFAULT_SEARCH_LIMIT = 20;

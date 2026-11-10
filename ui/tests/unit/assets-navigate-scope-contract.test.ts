@@ -10,7 +10,7 @@
  * preserves the scope; switching scope is the only thing that changes the tab.
  */
 import { DockPointer } from '@src/navigation/DockPointer';
-import { projectScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { projectScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { describe, expect, it } from 'vitest';
 
 // project-scope ids must be valid entity ids (UUID v4/v5); the dock-URL codec

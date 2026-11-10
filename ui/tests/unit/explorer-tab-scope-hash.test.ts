@@ -8,7 +8,7 @@
  */
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import { allScope, projectScope, userScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { allScope, projectScope, userScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { Tab } from '@sdk';
 import { describe, expect, it } from 'vitest';
 

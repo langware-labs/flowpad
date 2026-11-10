@@ -5,7 +5,7 @@ import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { buildSharedAndPrivateContextSection } from '@src/components/conversation/prompt-building';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import apiClient from '@sdk/client';
 import { useEntity } from '@sdk/react/hooks';
 import { useLastWorkerType } from '@src/components/terminal/openers/useLastWorkerType';

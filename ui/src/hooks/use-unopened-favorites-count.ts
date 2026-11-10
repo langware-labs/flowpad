@@ -1,7 +1,7 @@
 import { Bookmark, QueryRequest } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { isHubOnly } from '@src/navigation/hub-runtime';
-import { defaultScopeFilter } from '@src/lib/scope-filter';
+import { defaultScopeFilter } from '@sdk/utils/scope-filter';
 import { bookmarkInScope } from '@src/lib/bookmark-scope';
 import { useContext } from './useContext';
 import { canNavigateFavorite } from '@src/navigation/favorite-nav';

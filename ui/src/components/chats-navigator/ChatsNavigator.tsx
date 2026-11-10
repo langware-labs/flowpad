@@ -11,7 +11,7 @@ import { useOpenTabTargetIds } from '@src/tabs/use-tab-manager';
 import { useProject } from '@src/hooks/useProject';
 import { useContext } from '@src/hooks/useContext';
 import { notify } from '@src/notifications';
-import { defaultScopeFilter, type ScopeFilter } from '@src/lib/scope-filter';
+import { defaultScopeFilter, type ScopeFilter } from '@sdk/utils/scope-filter';
 import type { WorkerHistoryEntry, WorkerType } from '@src/hooks/useWorkerHistory';
 import { pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';

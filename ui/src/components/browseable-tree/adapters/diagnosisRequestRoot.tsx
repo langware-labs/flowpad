@@ -8,7 +8,7 @@ import {
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import type { Browseable } from '@src/components/browseable-tree/types';
 import { useAction } from '@src/hooks/use-action';
-import { isAllScope, scopeIncludesUser, scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { isAllScope, scopeIncludesUser, scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 
 /**

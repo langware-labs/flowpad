@@ -2,8 +2,8 @@
 // (useProcess/useProcessStream/useProcessActions/…) retired with the Flow
 // engine — everything here operates on AgenticProcess / FlowData.
 export { useActiveViewer } from './useActiveViewer';
-export { useEntityData, type UseEntityDataResult } from './useEntityData';
-export { useDataStreamText } from './useDataStreamText';
+export { useEntityData, type UseEntityDataResult } from '@sdk/react/hooks/useEntityData';
+export { useDataStreamText } from '@sdk/react/hooks/useDataStreamText';
 export { useCurrentArtifacts } from './useCurrentArtifacts';
 export { useViewerStore } from './useViewerStore';
 export { useProcessCheckpoints } from './useProcessCheckpoints';

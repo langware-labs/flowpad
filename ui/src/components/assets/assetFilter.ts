@@ -3,11 +3,11 @@
  * Lifted to AssetsPage so it persists across type-sidebar switches.
  *
  * The universal scope shape (ScopeFilter) and the URL serializer
- * (applyScopeToParams) live in @src/lib/scope-filter — they're shared with
+ * (applyScopeToParams) live in @sdk/utils/scope-filter — they're shared with
  * the records-scanner page and any future surface that filters by user/
  * project scope.
  */
-import { applyScopeToParams, scopeProjectIds, userScope, type ScopeFilter } from '@src/lib/scope-filter';
+import { applyScopeToParams, scopeProjectIds, userScope, type ScopeFilter } from '@sdk/utils/scope-filter';
 
 export interface AssetFilter {
   /** Free-text search query (debounced in the hook). */

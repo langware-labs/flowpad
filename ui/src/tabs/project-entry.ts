@@ -1,5 +1,5 @@
 import { DockPointer } from '@src/navigation/DockPointer';
-import { allScope, projectScope } from '@src/lib/scope-filter';
+import { allScope, projectScope } from '@sdk/utils/scope-filter';
 import { tabHostFor } from '@src/navigation/tab-hosts';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';

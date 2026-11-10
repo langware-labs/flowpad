@@ -45,8 +45,8 @@ import {
   pinnedProjectId,
   projectScope,
   unionAssetBucket,
-} from '@src/lib/scope-filter';
-import type { AssetScopeBucket, ScopeFilter } from '@src/lib/scope-filter';
+} from '@sdk/utils/scope-filter';
+import type { AssetScopeBucket, ScopeFilter } from '@sdk/utils/scope-filter';
 import { useEntity } from '@sdk/react/hooks';
 import { useIndexStatus } from '@src/hooks/use-index-status';
 import { ViewType } from '@src/types/ViewType';
@@ -394,7 +394,7 @@ export function AssetsPage() {
   }, [isProjectView, projectSeedScope, effectiveFilter.scope, refreshIdxStatus, resetAndRescan]);
 
   // URL-first scope write: scope is a dock option (serialized once, in
-  // lib/scope-filter). Writing the URL is the single source of truth —
+  // @sdk/utils/scope-filter). Writing the URL is the single source of truth —
   // `urlScope` re-derives it on the next render.
   const openScoped = useCallback(
     (scope: ScopeFilter) => {

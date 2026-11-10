@@ -1,6 +1,6 @@
 import { AgenticProcess, lastChatQuery } from '@sdk';
 import { useProject } from '@sdk/react/hooks';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useCallback, useRef } from 'react';
 

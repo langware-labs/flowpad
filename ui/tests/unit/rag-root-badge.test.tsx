@@ -20,7 +20,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { TypeId } from '@sdk';
-import { allScope } from '@src/lib/scope-filter';
+import { allScope } from '@sdk/utils/scope-filter';
 
 const { listDirectory, invalidate, ragRoots } = vi.hoisted(() => ({
   listDirectory: vi.fn(),

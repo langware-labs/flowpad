@@ -5,7 +5,7 @@
  */
 import { AgenticProcess, dataContext, Project, resolveTabProject, tabOwnerProject, TypeId, type TabProjectTarget } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { ViewType } from '@src/types/ViewType';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

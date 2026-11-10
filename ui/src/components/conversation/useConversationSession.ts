@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticProcess, Conversation, FlowMessage, ProcessKind, TypeId, isProcessFailed } from '@sdk';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { mostRecentProcess } from '@sdk';
 import { resolveWorkdir } from './apply-project-choice';
 import type { WorkerType } from './conversation-session-constants';
 import { SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';

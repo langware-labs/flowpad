@@ -4,7 +4,7 @@ import { redirect } from 'react-router';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockForDisplayTarget } from '@src/navigation/display-target-pointer';
 import { isAppType } from '@src/navigation/app-dock';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import { ambientLoadProjectId, registerLoadRedirect } from '@src/routes/loaders/load-redirects';
 import { agentSessionDock } from '@src/components/agents/use-agent-launcher';
 import { PROVIDER_PROJECT_PARAM, HOME_AGENT_PARAM } from './dependency-home';

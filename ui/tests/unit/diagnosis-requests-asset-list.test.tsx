@@ -23,7 +23,7 @@ vi.mock('@src/hooks/use-action', () => ({
 }));
 
 import { DiagnosisRequestsAssetList } from '@src/components/assets/DiagnosisRequestsAssetList';
-import { projectScope } from '@src/lib/scope-filter';
+import { projectScope } from '@sdk/utils/scope-filter';
 import type { DockPointer } from '@src/navigation/DockPointer';
 
 describe('DiagnosisRequestsAssetList', () => {

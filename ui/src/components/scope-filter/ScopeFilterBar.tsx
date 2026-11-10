@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import React, { useMemo } from 'react';
-import { scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
+import { scopeProjectIds, type ScopeFilter } from '@sdk/utils/scope-filter';
 import { ProjectPickerModal } from '@src/components/assets/ProjectPickerModal';
 import { ScopeBar, type ScopeBarOption } from '@src/components/ui/scope-bar';
 import { useScopeFilterChips, type ScopeMode } from './useScopeFilterChips';

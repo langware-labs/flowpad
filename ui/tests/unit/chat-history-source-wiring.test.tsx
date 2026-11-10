@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useWorkerHistory, type WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
-import { ALL_SCOPE_FILTER } from '@src/lib/scope-filter';
+import { ALL_SCOPE_FILTER } from '@sdk/utils/scope-filter';
 
 vi.mock('@src/hooks/useWorkerHistory', async (orig) => ({
   ...(await orig<typeof import('@src/hooks/useWorkerHistory')>()),
