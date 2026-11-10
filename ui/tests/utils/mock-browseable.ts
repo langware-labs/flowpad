@@ -1,6 +1,6 @@
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import type { Browseable, BrowseableRoot, ToolbarAction } from './types';
+import type { Browseable, BrowseableRoot, ToolbarAction } from '@src/components/browseable-tree/types';
 
 /**
  * Mock Browseable data for tests and dev playgrounds.

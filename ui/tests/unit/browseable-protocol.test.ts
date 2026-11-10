@@ -6,7 +6,7 @@ import {
   createMockRoot,
   createMockTree,
   mockPointerFor,
-} from '@src/components/browseable-tree/MockBrowseable';
+} from '../utils/mock-browseable';
 import type { Browseable, BrowseableRoot } from '@src/components/browseable-tree/types';
 
 describe('Browseable protocol', () => {

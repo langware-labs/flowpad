@@ -4,7 +4,8 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import { BrowseableTree, createMockBrowseable, mockPointerFor } from '@src/components/browseable-tree';
+import { BrowseableTree } from '@src/components/browseable-tree';
+import { createMockBrowseable, mockPointerFor } from '../../utils/mock-browseable';
 import type { Browseable, BrowseableRoot, ToolbarAction } from '@src/components/browseable-tree';
 
 // ---- inline factories (mirror the directory-tree test conventions) ----

@@ -6,7 +6,8 @@ import { createEvent, fireEvent, render, screen, waitFor } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { BrowseableTree, createMockBrowseable, mockPointerFor } from '@src/components/browseable-tree';
+import { BrowseableTree } from '@src/components/browseable-tree';
+import { createMockBrowseable, mockPointerFor } from '../utils/mock-browseable';
 import type { Browseable, BrowseableRoot } from '@src/components/browseable-tree';
 
 function rootWith(children: Browseable[]): BrowseableRoot {

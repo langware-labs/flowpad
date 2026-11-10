@@ -6,7 +6,7 @@ import {
   mockDelayFor,
   mockShouldError,
   mockPointerFor,
-} from '@src/components/browseable-tree/MockBrowseable';
+} from '../utils/mock-browseable';
 
 describe('MockBrowseable determinism', () => {
   it('same seed produces identical root ids and labels', () => {
