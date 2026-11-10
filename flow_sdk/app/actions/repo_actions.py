@@ -109,12 +109,6 @@ def _role_from_permissions(perms: Any) -> str:
 # and lead-character so the value can't escape the URL path.
 _GITHUB_SLUG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 
-# A safe git ref name. Disallows leading dash (which would be parsed as a git
-# CLI option), `..`, `~`, `^`, `:`, `?`, `*`, `[`, `\`, control chars. GitHub
-# enforces a stricter subset than git itself, but this is good enough to keep
-# argv clean.
-_GIT_REF_NAME_RE = re.compile(r"^(?!-)[A-Za-z0-9._/-]+$")
-
 
 def _safe_slug(value: str | None) -> str | None:
     """Return value if it matches the safe slug regex, else None."""

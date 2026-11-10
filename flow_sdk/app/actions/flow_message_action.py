@@ -90,11 +90,6 @@ def _body_status_value(status: str | BodyStatus | None) -> str | None:
     return status.value if isinstance(status, BodyStatus) else status
 
 
-def _meaningful_name(title: str) -> str:
-    name = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    return name[:60] or "untitled"
-
-
 def _participant_value(participant: dict, *keys: str) -> Optional[str]:
     if not isinstance(participant, dict):
         return None
@@ -117,20 +112,6 @@ def _participant_label(participant: dict) -> str:
         or _participant_value(participant, "email", "user_email")
         or "unknown"
     )
-
-
-def participant_identity_key(participant: dict) -> str:
-    """Canonical identity key for a participant: ``user_id || email || name``,
-    lowercased. Mirrors the frontend ``participantKey`` (``use-contacts.ts``) so
-    the backend scan/matcher and the UI agree on "the same person".
-    """
-    value = (
-        _participant_value(participant, "user_id", "user_id")
-        or _participant_value(participant, "email", "user_email")
-        or _participant_value(participant, "name", "user_name")
-        or ""
-    )
-    return value.strip().lower()
 
 
 async def _learn_address_book(members: list[dict]) -> int:
@@ -887,21 +868,6 @@ async def _hard_delete_local_conversation(conv: Conversation) -> None:
         await conv.delete()
     except Exception as e:  # noqa: BLE001
         logger.warning("[conv-hard-delete] %s entity delete failed: %s", cid[:8], e)
-
-
-def _is_invitation_conversation(conv: Conversation) -> bool:
-    """A conversation row that surfaces an invitation: it was materialized
-    from a hub Invitation's embedded ``conversation`` payload AND the local
-    user has not yet been added to ``members`` (i.e. hasn't accepted).
-    """
-    if not conv:
-        return False
-    # The invitation pipeline materializes the conversation with a single
-    # FlowMessage of kind='invitation'. The first-message kind isn't stored
-    # on the Conversation row, so we infer the invitation state via the
-    # local Invitation entity instead — there's exactly one invitation per
-    # conversation in the new pipeline.
-    return False
 
 
 async def _classify_archived_delete(conv: Conversation, current_user_id: Optional[str]) -> str:

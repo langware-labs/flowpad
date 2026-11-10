@@ -411,16 +411,3 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
 
     _recovery_task = asyncio.create_task(_loop(), name="pty-recovery")
 
-
-async def stop_recovery_task() -> None:
-    """Stop the periodic watchdog (best-effort)."""
-    import asyncio
-
-    global _recovery_task
-    if _recovery_task is not None and not _recovery_task.done():
-        _recovery_task.cancel()
-        try:
-            await _recovery_task
-        except asyncio.CancelledError:
-            pass
-    _recovery_task = None

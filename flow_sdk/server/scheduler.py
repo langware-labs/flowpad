@@ -129,11 +129,6 @@ def stop_scheduler():
         logger.info("Trigger scheduler stopped")
 
 
-async def acquire_job_registration_lock():
-    """Acquire lock for thread-safe job registration."""
-    return _job_registration_lock
-
-
 async def prune_orphan_scheduler_jobs() -> int:
     """Remove APScheduler jobs whose id no longer maps to a live trigger entity.
 

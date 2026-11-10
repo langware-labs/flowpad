@@ -16,9 +16,6 @@ from starlette.responses import JSONResponse, Response
 
 logger = logging.getLogger(__name__)
 
-# Default request timeout in seconds (5 minutes)
-DEFAULT_REQUEST_TIMEOUT = 300
-
 
 class CatchAllExceptionMiddleware(BaseHTTPMiddleware):
     """Outermost middleware — catches unhandled exceptions and returns ApiFailResponse."""

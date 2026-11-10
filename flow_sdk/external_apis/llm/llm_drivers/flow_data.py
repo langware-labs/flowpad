@@ -355,26 +355,6 @@ class FlowData(BaseModel):
         elem_type = _validate_element_type(self.element_type or "result")
         return f"</flow-{elem_type}>\n"
 
-    def set_flow_value(self, value: Any) -> "FlowData":
-        """Set flow_value and return self for chaining."""
-        self.flow_value = value
-        return self
-
-    def set_attribute(self, key: str, value: str) -> "FlowData":
-        """Set attribute and return self for chaining."""
-        self.attributes[key] = value
-        return self
-
-    def set_data_type(self, data_type: FlowDataType) -> "FlowData":
-        """Set the data-type attribute and return self for chaining."""
-        self.attributes["data-type"] = data_type
-        return self
-
-    def set_element_type(self, element_type: str) -> "FlowData":
-        """Set the element-type attribute and return self for chaining."""
-        self.attributes["element-type"] = element_type
-        return self
-
     def generate_group_id(self) -> str:
         """
         Generate a unique group-id for this FlowData and set it in attributes.
@@ -389,19 +369,6 @@ class FlowData(BaseModel):
         group_id = base64.b64encode(f"{time.time()}{random.random()}".encode())[:8].decode("utf-8")
         self.attributes["group-id"] = group_id
         return group_id
-
-    def set_group_id(self, group_id: str) -> "FlowData":
-        """
-        Set the group-id attribute and return self for chaining.
-
-        Args:
-            group_id: The group ID to set
-
-        Returns:
-            self for method chaining
-        """
-        self.attributes["group-id"] = group_id
-        return self
 
     def matches(self, other: "FlowData") -> bool:
         """

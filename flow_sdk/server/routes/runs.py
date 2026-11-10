@@ -19,7 +19,6 @@ from stored fields only.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -181,8 +180,3 @@ async def get_run_artifact(process_id: str, key: str, name: str):
         return ApiFailResponse(message=found)
     return ApiSuccessResponse(data=found)
 
-
-def run_record_path(process_id: str) -> Path:
-    from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
-
-    return shadow_dir_for("agentic_process", process_id)

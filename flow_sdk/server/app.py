@@ -1113,45 +1113,6 @@ async def icon_pack_file(kind: str, asset_path: str):
     return FileResponse(target, media_type="image/svg+xml", headers={"Content-Security-Policy": "script-src 'none'"})
 
 
-# ── Root-level public files ──────────────────────────────────────────────────
-# Files in ``ui/public/`` end up at the root of the built ``dist/`` (and thus
-# at the root of ``flow_sdk/server/static/``). These are referenced from places
-# the JS bundle can't fingerprint — ``index.html`` itself (favicon, og:image)
-# and the ``ws-test.html`` dev page. JSX-imported icons live in
-# ``ui/src/assets/`` instead and are served via the hashed ``/assets/`` mount.
-#
-# Explicit list (no broad ``mount("/", ...)``) keeps the public surface
-# auditable: adding a new file requires editing this set.
-_PUBLIC_ROOT_FILES: tuple[str, ...] = ("favicon.ico", "logo.png", "ws-test.html")
-
-
-def _serve_public_file(name: str):
-    """Build a GET handler that returns ``static_root / name`` or 404."""
-    static_root = _assets_path.parent if _assets_path else None
-
-    async def _handler():
-        from fastapi.responses import FileResponse, HTMLResponse
-
-        if static_root is None:
-            return HTMLResponse(content="not found", status_code=404)
-        candidate = static_root / name
-        if not candidate.exists():
-            return HTMLResponse(content="not found", status_code=404)
-        return FileResponse(candidate)
-
-    return _handler
-
-
-if _assets_path and _assets_path.exists():
-    for _public_name in _PUBLIC_ROOT_FILES:
-        app.add_api_route(
-            f"/{_public_name}",
-            _serve_public_file(_public_name),
-            methods=["GET"],
-            include_in_schema=False,
-        )
-
-
 # ── Mount SDK static files (/sdk/flowpad-sdk.js) ─────────────────────────────
 def _get_sdk_path() -> Path | None:
     if getattr(sys, "frozen", False):
@@ -1215,22 +1176,10 @@ def _print_startup_timing():
     print("\n" + "=" * 60)
     print("SERVER STARTUP TIMING REPORT")
     print("=" * 60)
-
-    start = _startup_times.get("module_import_start", 0)
-
-    # Phase timings
-    phases = [
-        ("build_and_init", "before_build", "after_app_init"),
-    ]
-
-    total_measured = 0
-    for phase_name, before_key, after_key in phases:
-        if before_key in _startup_times and after_key in _startup_times:
-            elapsed = _startup_times[after_key] - _startup_times[before_key]
-            total_measured += elapsed
-            print(f"  {phase_name:<20} {elapsed * 1000:7.2f} ms")
-
-    module_to_app = _startup_times["after_app_init"] - start
+    if "before_build" in _startup_times:
+        elapsed = _startup_times["after_app_init"] - _startup_times["before_build"]
+        print(f"  {'build_and_init':<20} {elapsed * 1000:7.2f} ms")
+    module_to_app = _startup_times["after_app_init"] - _startup_times.get("module_import_start", 0)
     print("-" * 60)
     print(f"  {'Total (import->ready)':<20} {module_to_app * 1000:7.2f} ms")
     print("=" * 60 + "\n")

@@ -773,20 +773,6 @@ async def _poll_device_until_done(
             return ApiSuccessResponse(message="GitHub connected")
 
 
-def cancel_github_device_flow(state: str) -> bool:
-    """Signal a running github device-flow poll to abort.
-
-    Returns True if the session was found and a cancel signal was raised.
-    The background task will exit at its next loop iteration (within
-    poll_interval seconds), broadcast an ERROR LlmConfigMessage, and remove
-    itself from ``_desktop_oauth_sessions``."""
-    session = _desktop_oauth_sessions.get(state)
-    if session is None or session.cancel_event is None:
-        return False
-    session.cancel_event.set()
-    return True
-
-
 async def cancel_desktop_oauth_flow(state: str) -> bool:
     """Cancel the exact local session, independent of provider name."""
     session = _desktop_oauth_sessions.get(state)

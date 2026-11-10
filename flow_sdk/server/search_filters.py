@@ -89,16 +89,6 @@ class ScopeFilter:
         deps = str(params.get("deps") or "").strip().lower() in ("true", "1", "yes")
         return cls(user=user, projects=projects, deps=deps)
 
-    def to_query_dict(self) -> dict[str, str]:
-        """Inverse of ``from_query_params`` for outbound URLs."""
-        out = {
-            "user": "true" if self.user else "false",
-            "projects": ",".join(self.projects),
-        }
-        if self.deps:
-            out["deps"] = "true"
-        return out
-
 
 def _dedupe(values) -> tuple[str, ...]:
     seen: set[str] = set()

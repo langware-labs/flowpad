@@ -629,9 +629,6 @@ def normalize_hub_response(action_name: str, hub_resp: Any) -> Any:
     return out
 
 
-_MISSING = object()
-
-
 async def mirror_hub_response_into_local(entity: Entity, action_name: str, hub_resp: Any) -> None:
     """Write hub-provided state back into the local entity row.
 

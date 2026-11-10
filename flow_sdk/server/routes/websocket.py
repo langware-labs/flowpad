@@ -209,73 +209,6 @@ async def broadcast(message: str):
         remove_registry_connection(connection_id)
 
 
-async def send_entity_notification(entity_type: str, entity_id: str, op: str, entity_data: dict = None):
-    """
-    Send entity change notification.
-
-    For CREATE: broadcasts to all connected clients
-    For UPDATE/DELETE: sends only to explicit watchers
-
-    Args:
-        entity_type: Entity type (project, user, etc.)
-        entity_id: Entity ID
-        op: Operation type (create, update, delete)
-        entity_data: Entity data dict (for create/update)
-    """
-    try:
-        from flow_sdk.app.actions.watch_registry import get_watched_by
-
-        entity_key = f"{entity_type}:{entity_id}"
-        logger.debug(f"Entity notification: {entity_key}, op={op}")
-
-        # Build notification message with TypeId format for to_entity
-        message = {
-            "message_type": "data_op_msg",
-            "message_id": str(uuid4()),
-            "to_entity": f"{entity_type}-{entity_id}",
-            "op": op,
-        }
-
-        # Include data for create/update
-        if op in ["create", "update"] and entity_data:
-            message["data"] = entity_data
-
-        message_json = json.dumps(message)
-
-        # Determine recipients
-        active_conns = get_active_connections()
-        recipients = None
-
-        if op == "create":
-            # Broadcast creates to all connected clients
-            recipients = set(active_conns.keys())
-            logger.debug(f"Broadcasting {op} to {len(recipients)} clients")
-        else:
-            # Send updates/deletes only to explicit watchers
-            recipients = get_watched_by(entity_key)
-            logger.debug(f"Sending {op} to {len(recipients)} watchers of {entity_key}")
-
-        if not recipients:
-            logger.debug(f"No recipients for {entity_key} ({op})")
-            return
-
-        # Send to all recipients
-        sent_count = 0
-        for connection_id in recipients:
-            ws = active_conns.get(connection_id)
-            if ws:
-                try:
-                    await ws.send_text(message_json)
-                    sent_count += 1
-                except Exception as e:
-                    logger.error(f"Failed to send {op} notification to {connection_id}: {e}")
-
-        logger.info(f"Sent {op} notification for {entity_key} to {sent_count}/{len(recipients)} clients")
-
-    except Exception as e:
-        logger.error(f"Error sending entity notification: {e}", exc_info=True)
-
-
 _tab_ready_tasks: "set[asyncio.Task]" = set()
 
 
@@ -707,7 +640,3 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
             f"Remaining connections: {len(_active_connections)}"
         )
 
-
-def get_connection_count() -> int:
-    """Get count of active connections."""
-    return len(_active_connections)
