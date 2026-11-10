@@ -44,7 +44,6 @@ ALLOWLIST: dict[str, int] = {
     "builtin/trigger.py": 1,  # Trigger.every(): the automations screen and the boot sweep of stale rows
     "builtin/worker_history.py": 2,
     "core/capabilities/summary.py": 1,
-    "db/drivers/sqlite/benchmark.py": 3,
     "fs_store/indexer/roots.py": 1,
     "fs_store/operations/all_projects.py": 2,
     "graph_workflow_manager/manager.py": 2,
