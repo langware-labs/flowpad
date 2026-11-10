@@ -20,12 +20,11 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-import requests
 import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
-    bad_response_message as _bad_response_message,
+    json_response as _json_response,
 )
 from flow_sdk.cli.commands._common import (
     discover_port as _discover_port,
@@ -90,17 +89,7 @@ def list_context(
     url = f"http://127.0.0.1:{port}/api/v1/agent/context"
     params = {"connection_id": connection_id} if connection_id else None
 
-    try:
-        resp = _local_get(url, params=params, timeout=5)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, params=params, timeout=5), url)
 
     if resp.status_code == 200 and body.get("ok"):
         _ok(

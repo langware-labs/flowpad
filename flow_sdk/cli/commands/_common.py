@@ -199,6 +199,23 @@ def bad_response_message(resp: "requests.Response") -> str:
     return f"Bad response (status {resp.status_code}): {resp.text[:200]}"
 
 
+def json_response(send: "Callable[[], requests.Response]", url: str) -> "tuple[requests.Response, Any]":
+    """Make one request and parse its JSON body. A transport error or a body that is not JSON is exit 5.
+
+    ``send`` is a thunk so the call goes through the caller's own transport alias.
+    """
+    import requests
+
+    try:
+        resp = send()
+    except requests.exceptions.RequestException as e:
+        fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
+    try:
+        return resp, resp.json()
+    except ValueError:
+        fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", bad_response_message(resp))
+
+
 def graph_url(port: int, path: str) -> str:
     """The local graph endpoint for ``path`` (``"project"``, ``"skill/<id>/show"``, …)."""
     return f"http://127.0.0.1:{port}/api/v1/graph/{path}"

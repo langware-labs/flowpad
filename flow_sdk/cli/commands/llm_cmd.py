@@ -54,13 +54,13 @@ from flow_sdk.cli.commands._common import (
     backend_frames as _backend_frames,
 )
 from flow_sdk.cli.commands._common import (
-    bad_response_message as _bad_response_message,
-)
-from flow_sdk.cli.commands._common import (
     discover_port as _discover_port,
 )
 from flow_sdk.cli.commands._common import (
     fail as _fail,
+)
+from flow_sdk.cli.commands._common import (
+    json_response as _json_response,
 )
 from flow_sdk.cli.commands._common import (
     local_post as _local_post,
@@ -96,14 +96,7 @@ def _call(method: str, url: str, **kwargs: Any) -> dict:
 
     Every failure mode ends in ``_fail`` so a caller never has to check twice.
     """
-    try:
-        resp = _local_request(method, url, timeout=30, **kwargs)
-    except requests.exceptions.RequestException as exc:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {exc}")
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
+    resp, body = _json_response(lambda: _local_request(method, url, timeout=30, **kwargs), url)
     # ``SUCCESS`` exactly, matching ``_common.post_graph_json`` -- accepting a missing status
     # would have let the two transports judge the same body differently.
     if resp.status_code != 200 or str(body.get("status", "")).upper() != "SUCCESS":

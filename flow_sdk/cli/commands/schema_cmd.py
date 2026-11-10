@@ -9,15 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import requests
 import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
     _graph_json,
-)
-from flow_sdk.cli.commands._common import (
-    bad_response_message as _bad_response_message,
 )
 from flow_sdk.cli.commands._common import (
     caller_abs_path as _caller_abs_path,
@@ -33,6 +29,9 @@ from flow_sdk.cli.commands._common import (
 )
 from flow_sdk.cli.commands._common import (
     graph_url as _graph_url,
+)
+from flow_sdk.cli.commands._common import (
+    json_response as _json_response,
 )
 from flow_sdk.cli.commands._common import (
     local_get as _local_get,
@@ -71,16 +70,7 @@ def list_views() -> None:
     """
     port = _discover_port()
     url = f"http://127.0.0.1:{port}/api/v1/agent/schema/views"
-    try:
-        resp = _local_get(url, timeout=10)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, timeout=10), url)
     if resp.status_code == 200 and body.get("ok"):
         _ok({"views": body.get("views") or []})
         return
@@ -94,16 +84,7 @@ def list_views() -> None:
 def list_schema() -> None:
     port = _discover_port()
     url = f"http://127.0.0.1:{port}/api/v1/agent/schema"
-    try:
-        resp = _local_get(url, timeout=10)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, timeout=10), url)
     if resp.status_code == 200 and body.get("ok"):
         _ok({"types": body.get("types") or []})
         return
@@ -124,16 +105,7 @@ def info_schema(
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "type name is required")
     port = _discover_port()
     url = f"http://127.0.0.1:{port}/api/v1/agent/schema/{type_name}"
-    try:
-        resp = _local_get(url, timeout=5)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, timeout=5), url)
     if resp.status_code == 200 and body.get("ok"):
         _ok({"type": body.get("type") or {}})
         return

@@ -19,18 +19,17 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn, Optional
 
-import requests
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import (
-    bad_response_message as _bad_response_message,
-)
 from flow_sdk.cli.commands._common import (
     discover_port as _discover_port,
 )
 from flow_sdk.cli.commands._common import (
     fail as _fail,
+)
+from flow_sdk.cli.commands._common import (
+    json_response as _json_response,
 )
 from flow_sdk.cli.commands._common import (
     local_get as _local_get,
@@ -117,16 +116,7 @@ def index_record(
     duration_ms = 0.0
 
     for params in calls:
-        try:
-            resp = _local_post(url, params=params, timeout=120)
-        except requests.exceptions.RequestException as e:
-            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-            return
-        try:
-            out = resp.json()
-        except ValueError:
-            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-            return
+        resp, out = _json_response(lambda: _local_post(url, params=params, timeout=120), url)
 
         if resp.status_code != 200 or out.get("status") != "SUCCESS":
             # Map the generic graph envelope onto the CLI's stable error codes.
@@ -464,16 +454,7 @@ def search_record(
     url = f"http://127.0.0.1:{port}/api/v1/search"
     params = {"q": query, "limit": fetch_limit}
 
-    try:
-        resp = _local_get(url, params=params, timeout=15)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, params=params, timeout=15), url)
 
     if resp.status_code != 200 or body.get("status") != "SUCCESS":
         _fail(
@@ -778,16 +759,7 @@ def comment_list(
     # filter by ``parent_type_id`` ourselves, exactly like ``useDocComments``.
     # ``expand=blobs`` so the blob-excluded ``raw_content`` is served.
     url = f"http://127.0.0.1:{port}/api/v1/graph/{parent_type}/{parent_id}/comment"
-    try:
-        resp = _local_get(url, params={"expand": "blobs"}, timeout=15)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_get(url, params={"expand": "blobs"}, timeout=15), url)
     if resp.status_code != 200 or body.get("status") != "SUCCESS":
         _fail(
             EXIT_ACTION_FAILED,

@@ -58,6 +58,9 @@ from flow_sdk.cli.commands._common import (
     bad_response_message as _bad_response_message,
 )
 from flow_sdk.cli.commands._common import (
+    json_response as _json_response,
+)
+from flow_sdk.cli.commands._common import (
     discover_port as _discover_port,
 )
 from flow_sdk.cli.commands._common import (
@@ -121,16 +124,7 @@ def restart_process(
     port = _discover_port()
     url = f"http://127.0.0.1:{port}/api/v1/graph/agentic_process/{process_id}/self-restart"
 
-    try:
-        resp = _local_post(url, json={}, timeout=15)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return
-    try:
-        body = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, body = _json_response(lambda: _local_post(url, json={}, timeout=15), url)
 
     if resp.status_code != 200 or body.get("status") != "SUCCESS":
         _fail(

@@ -22,13 +22,9 @@ from __future__ import annotations
 import json
 from typing import NoReturn, Optional
 
-import requests
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import (
-    bad_response_message as _bad_response_message,
-)
 from flow_sdk.cli.commands._common import (
     caller_abs_path as _caller_abs_path,
 )
@@ -37,6 +33,9 @@ from flow_sdk.cli.commands._common import (
 )
 from flow_sdk.cli.commands._common import (
     fail as _fail,
+)
+from flow_sdk.cli.commands._common import (
+    json_response as _json_response,
 )
 from flow_sdk.cli.commands._common import (
     local_post as _local_post,
@@ -82,18 +81,7 @@ def _navigate(url: str, body: dict) -> None:
     non-JSON body are exit 5, a malformed request (HTTP 400) is exit 2, and anything
     the server answered is a ``NavigateResult``.
     """
-    try:
-        resp = _local_post(url, json=body, timeout=5)
-    except requests.exceptions.RequestException as e:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-        return  # unreachable — _fail raises typer.Exit
-
-    # Non-JSON body = a connection-layer failure (5xx with HTML, proxy error, …).
-    try:
-        rbody = resp.json()
-    except ValueError:
-        _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", _bad_response_message(resp))
-        return
+    resp, rbody = _json_response(lambda: _local_post(url, json=body, timeout=5), url)
 
     if resp.status_code == 200 and isinstance(rbody.get("data"), dict):
         emit_navigate_result(rbody["data"])
