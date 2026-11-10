@@ -7,7 +7,7 @@ from fastapi import Request
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
 from flow_sdk.request_context.methods import get_current_request_info
-from flow_sdk.core.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 
 
 class QuestionStatus(StrEnum):

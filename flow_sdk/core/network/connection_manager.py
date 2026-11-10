@@ -1,8 +1,5 @@
 """WebSocket connection management."""
 
-import contextvars
-import json
-import logging
 from typing import Callable, Optional
 
 from flow_sdk.core.network.connection import ConnectionHandler
@@ -43,15 +40,3 @@ def get_connection_handler(connection_typeid: TypeId) -> Optional[ConnectionHand
 
     return None
 
-
-async def send_personal_message(message: str, websocket):
-    """Send a message to a specific WebSocket client."""
-    await websocket.send_text(message)
-
-
-async def broadcast(message: str, websocket):
-    """Broadcast a message to all connected clients except sender."""
-    for handler in _active_connection_handlers:
-        if handler.websocket == websocket:
-            continue
-        await handler.websocket.send_text(message)

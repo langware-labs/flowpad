@@ -265,18 +265,6 @@ async def test_a_declared_load_wizard_that_is_missing_is_a_problem_too(project, 
     assert tree.nodes["asset_setup:waha-container"].problem == "waha-container names the wizard 'no-such-warmer', which is not here"
 
 
-@pytest.mark.asyncio
-async def test_an_app_load_includes_project_and_attached_declarations(project, monkeypatch):
-    monkeypatch.setattr(AssetSetup, "spec", lambda self: AssetSetupSpec(
-        name="home-load", subject="micro_app-a1", on_load="waha-container"))
-    app = SimpleNamespace(id="a1", name="site", typeid="micro_app-a1", asset_ref="/p/site", setup_skipped=None,
-                          get_type=lambda: "micro_app")
-    tree = await ProjectTree(project).load_one(app)
-    assert "project-p1" in tree.nodes
-    assert tree.nodes["micro_app-a1"].children == ("asset_setup:home-load",)
-    assert tree.nodes["asset_setup:home-load"].on_load.name == "waha-container"
-
-
 async def test_two_projects_shipping_one_wizard_name_resolve_to_the_nearer_copy(monkeypatch):
     """A dependency's own asset_setup runs ITS ``waha-setup``, not the same-named wizard a driver elsewhere ships."""
     from types import SimpleNamespace

@@ -62,6 +62,3 @@ class SkillContextData(PathContextData):
 class ClaudeMdContextData(PathContextData):
     """Per-entry data for ``claude_md-<id>`` context references."""
 
-
-class ClaudeCommandContextData(PathContextData):
-    """Per-entry data for ``command-<id>`` context references."""

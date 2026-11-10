@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import pytest
 from fastapi import HTTPException
@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from flow_sdk.builtin.user import User
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.core.entity.entity_model import Entity
-from flow_sdk.core.loaders import is_new_instance
 from tests.pytest_plugin import async_context
 from tests.unit.entity.test_models import TEntity, TRelationship
 
@@ -27,22 +26,6 @@ def test_typeid():
 
     entity = TestTypeId.model_validate({"test_entity_typeid": f"tentity{TypeId.TYPEID_DELIMITER}ns-1"})
     assert entity.test_entity_typeid == typeid0
-
-
-async def test_instance_json_updated():
-    tentity_json = {"id": "1", "test_data": "42"}
-    tentity = TEntity.model_validate(tentity_json)
-    assert tentity.updated_date is None
-    assert await is_new_instance(tentity, tentity_json) is False
-    current_time = datetime.now(timezone.utc)
-    one_second_ago = current_time - timedelta(seconds=1)
-    tentity_json["updated_date"] = one_second_ago.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    tentity2 = TEntity.model_validate(tentity_json)
-    assert isinstance(tentity2.updated_date, datetime)
-    assert await is_new_instance(tentity2, tentity_json) is False
-    tentity_json["updated_date"] = current_time.strftime("%Y-%m-%dT%H:%M:%SZ")
-    assert await is_new_instance(tentity2, tentity_json) is True
 
 
 def test_entity_datetime_conversion():

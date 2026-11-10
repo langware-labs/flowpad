@@ -17,7 +17,7 @@ docstring calling OAuth "cloud-only", which is why the Connections tab rendered
 nothing at all.)
 """
 
-from typing import List, Optional
+from typing import Optional
 
 from flow_sdk.core.entity.entity_env.env_table import merge_env_tables
 from flow_sdk.core.entity.entity_env.env_types import EntityEnvVars, EnvVar, EnvVarType
@@ -32,13 +32,6 @@ class OAuthProviderInfo:
         self.name = name
         self.display_name = display_name
         self.icon = icon
-
-
-async def get_available_oauth_providers() -> List[OAuthProviderInfo]:
-    return [
-        OAuthProviderInfo(name=p.name, display_name=p.display_name, icon=p.icon or "")
-        for p in publishable_local_providers()
-    ]
 
 
 def provider_env_var(

@@ -53,14 +53,6 @@ class EntityCache:
         self.remove(entity_id)
         logger.debug(f"Invalidated cache for entity {entity_id}")
 
-    async def invalidate_dependents(self, entity: object) -> None:
-        """Invalidate dependents of an entity (stub implementation).
-
-        Args:
-            entity: The entity whose dependents should be invalidated
-        """
-        logger.debug(f"Invalidating dependents for entity")
-
     def clear(self) -> None:
         """Clear all cached entities."""
         self._cache.clear()

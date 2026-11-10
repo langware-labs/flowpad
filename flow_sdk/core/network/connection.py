@@ -1,6 +1,6 @@
 """WebSocket connection management."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from starlette.websockets import WebSocket
 
@@ -50,23 +50,6 @@ class Notification(Entity):
 
     def after_create(self, create_data: dict):
         pass
-
-    @classmethod
-    def from_envelope(cls, envelope: "NotificationEnvelope") -> "Notification":
-        """Build a Notification row from a NotificationEnvelope (hub-side).
-
-        Lazy import of NotificationEnvelope to avoid pulling pydantic into
-        every Connection import; this method is only called from the hub.
-        """
-        return cls.model_validate({
-            "notification_type": envelope.notification_type,
-            "notification_subtype": envelope.notification_subtype,
-            "notification_target": envelope.target,
-            "sender_id": envelope.sender_id,
-            "recipient_id": envelope.recipient_id,
-            "message": envelope.body_text,
-            "metadata": envelope.metadata,
-        })
 
 
 class Connection(Entity):

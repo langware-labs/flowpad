@@ -43,16 +43,6 @@ class ServiceUrls:
         def api_netloc(self):
             return self.service_urls.config.api_netloc if self.service_urls.config else "localhost:9007"
 
-        def build_api_path(
-            self,
-            public_api_path,
-            query_params: dict | None = None,
-            *additional_segments,
-        ):
-            return self.service_urls.build_path(
-                self.api_prefix, query_params, public_api_path.value if hasattr(public_api_path, 'value') else public_api_path, *additional_segments
-            )
-
         def build_entity_path(
             self,
             type_id: TypeId,
@@ -79,10 +69,6 @@ class ServiceUrls:
             full_path = self.build_entity_path(type_id, query_params, *additional_segments)
             return ServiceUrls._build_url(self.base_url, full_path)
 
-        def build_graph_url(self, path, query_params: dict | None = None, *additional_segments):
-            full_path = self.build_graph_path(path, query_params, *additional_segments)
-            return ServiceUrls._build_url(self.base_url, full_path)
-
         def build_url(self, path, query_params: dict | None = None, *additional_segments):
             full_path = self.service_urls.build_path(path, query_params, *additional_segments)
             return ServiceUrls._build_url(self.base_url, full_path)
@@ -93,11 +79,6 @@ class ServiceUrls:
     class AppUrl:
         def __init__(self, service_urls):
             self.service_urls = service_urls
-
-        def set_app_prefix(self, prefix: str):
-            if default_service_config.development:
-                if self.service_urls.config:
-                    self.service_urls.config.vfs_path_prefix = prefix
 
         @property
         def base_url(self):
@@ -131,10 +112,6 @@ class ServiceUrls:
             full_path = self.service_urls.build_path(
                 self.vfs_path_prefix, query_params, type_id.type, type_id.identifier, *additional_segments
             )
-            return ServiceUrls._build_url(self.base_url, full_path)
-
-        def build_url_with_prefix(self, path: str = "", query_params: dict | None = None, *additional_segments):
-            full_path = self.service_urls.build_path(self.vfs_path_prefix, query_params, path, *additional_segments)
             return ServiceUrls._build_url(self.base_url, full_path)
 
         def build_url(self, path: str, query_params: dict | None = None, *additional_segments):

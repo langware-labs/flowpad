@@ -72,7 +72,7 @@ from flow_sdk.fs_store.indexer.auto_index import (
     PREF_AUTO_INDEX_TYPE,
 )
 from flow_sdk.models import AppPaths, BootstrapInfo, EnvInfo, LmInfo
-from flow_sdk.models.responses import ApiResponseStatus, ApiSuccessResponse
+from flow_sdk.responses.response import ApiResponseStatus, ApiSuccessResponse
 from flow_sdk.preferences import (
     DEFAULT_SHARE_MESSAGE_STATUS,
     DEFAULT_SMART_NAVIGATION_LOG,

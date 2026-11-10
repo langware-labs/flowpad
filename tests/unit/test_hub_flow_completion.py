@@ -41,7 +41,6 @@ def hub(monkeypatch):
         state["adopted"].append(provider)
 
     monkeypatch.setattr(hub_oauth, "hub_wait_auth", wait)
-    monkeypatch.setattr(hub_oauth, "hub_credentials_ref", credentials_name)
     monkeypatch.setattr(oauth_action, "resolve_user_credentials_name", credentials_name)
     monkeypatch.setattr(oauth_action, "_adopt_hub_credential", adopt)
     state["websocket"] = websocket

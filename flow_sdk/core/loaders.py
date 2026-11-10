@@ -124,36 +124,3 @@ def load_actions():
 
     # Import the asset-editor action to register it
 
-
-async def is_new_instance(existing, entity_data: dict) -> bool:
-    """Check if instance data is newer than existing instance.
-
-    Args:
-        existing: The existing entity instance
-        entity_data: The new entity data as a dictionary
-
-    Returns:
-        True if the entity_data represents a newer instance
-    """
-    from datetime import datetime
-
-    if not existing:
-        return True
-
-    existing_updated = existing.updated_date
-    instance_updated_date = entity_data.get("updated_date", None)
-
-    if not instance_updated_date or not existing_updated:
-        return False
-
-    if isinstance(instance_updated_date, str):
-        # Handle ISO8601 timestamps with optional fractional seconds
-        # Replace 'Z' with '+00:00' for fromisoformat compatibility
-        iso_str = instance_updated_date.replace("Z", "+00:00")
-        update_datetime = datetime.fromisoformat(iso_str)
-    elif isinstance(instance_updated_date, datetime):
-        update_datetime = instance_updated_date
-    else:
-        return False
-
-    return existing_updated < update_datetime

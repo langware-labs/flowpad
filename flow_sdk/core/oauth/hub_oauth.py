@@ -258,17 +258,6 @@ async def resolve_group(provider: str, group: str) -> ScopeGroup:
     return ScopeGroup(sent=group, hub_name=str(entry["credentials_name"]), local_name=group_credentials_name(base_local, group))
 
 
-async def hub_credentials_ref(provider: str) -> str:
-    """The Hub catalogue's credential ref, including dynamic providers."""
-    from flow_sdk.core.oauth.hub_providers import hub_provider_rows  # noqa: PLC0415
-
-    wanted = hub_provider_name(provider).lower()
-    for row in (await hub_provider_rows()).values:
-        if row.name.strip().lower() == wanted and row.ref_name:
-            return row.ref_name
-    return hub_credentials_name_for(provider)
-
-
 async def hub_holds_credential(credentials_name: str, *, unreachable_raises: bool = False) -> bool:
     """Whether the hub now holds the token stored under ``credentials_name``.
 

@@ -285,23 +285,6 @@ def _ps_single_quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def get_shell_rc_file() -> str:
-    """
-    Detect the current shell and return the appropriate rc file path.
-
-    Returns:
-        Path to the shell's rc file (e.g., ~/.zshrc, ~/.bashrc)
-    """
-    shell = os.environ.get("SHELL", "")
-    if "zsh" in shell:
-        return "~/.zshrc"
-    elif "fish" in shell:
-        return "~/.config/fish/config.fish"
-    else:
-        return "~/.bashrc"
-
-
-
 def default_terminal_shell() -> str:
     """The shell a terminal (a bare PTY) runs: PowerShell, else cmd.exe, on Windows; the user's
     ``$SHELL`` elsewhere, else zsh on macOS and bash (or sh) on Linux. ONE answer — the spawn uses it,
@@ -505,10 +488,6 @@ class LocalComputeProvider(ComputeProvider):
         """Pause the local compute node (no-op for local provider)."""
         return True
 
-    async def pause_all(self):
-        """Pause all local compute nodes."""
-        pass
-
     async def resume(self, provider_node_id: str):
         """Resume the local compute node."""
         pass
@@ -516,10 +495,6 @@ class LocalComputeProvider(ComputeProvider):
     async def get_node_status(self, provider_node_id: str) -> ExecutionEnvironmentStatus:
         """Get the status of the local compute node."""
         return self._node_status.get(provider_node_id, ExecutionEnvironmentStatus.READY)
-
-    async def set_node_status(self, provider_node_id: str, status: ExecutionEnvironmentStatus):
-        """Set the status of the local compute node."""
-        self._node_status[provider_node_id] = status
 
     def get_host(self, provider_node_id: str, port: int) -> str:
         """Get the host address to connect to the local compute node."""

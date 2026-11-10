@@ -8,8 +8,6 @@ from flow_sdk._compat import StrEnum
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.type_id import TypeId
 
-TEST_PROVIDER = "test_provider"
-
 
 class EnvStatusEnum(StrEnum):
     NA = "NA SOD"  # Not applicable (for non-refs)
@@ -175,12 +173,6 @@ class EntityEnvVars(BaseModel, Generic[T]):
                 self.values[i] = var
                 return
         raise ValueError(f"Variable with name {var.name} not found")
-
-    def update_value(self, var_name: str, new_value: str):
-        var = self.get_var(var_name)
-        if not var:
-            raise ValueError(f"Variable with name {var_name} not found")
-        var.visible_value = new_value
 
     def get_var(self, var_name: str) -> T | None:
         for var in self.values:

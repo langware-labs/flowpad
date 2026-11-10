@@ -325,19 +325,6 @@ class ProjectTree:
                                         independent=True)
         return node_id
 
-    async def load_one(self, asset: Any) -> "ProjectTree":
-        """Include declarations attached to the project and the displayed asset.
-
-        Deriving only the app row silently dropped its declared setup/on_load children.
-        The project is the provider lifecycle boundary, even when a caller opens one app.
-        """
-        await self.load()
-        if getattr(asset, "get_type", lambda: "")() == "micro_app" and str(asset.typeid) not in self.nodes:
-            node_id = self._webapp_node(asset)
-            root = self.nodes[self.root]
-            self.nodes[self.root] = dataclasses.replace(root, children=(*root.children, node_id))
-        return self
-
     async def _declared(self, sources: list, under: dict[str, list[str]]) -> None:
         """Every ``asset_setup`` the project's folder or its sources' drivers hold, attached where it is for."""
         from flow_sdk.builtin.asset_setup import AssetSetup  # noqa: PLC0415
