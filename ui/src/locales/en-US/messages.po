@@ -724,6 +724,11 @@ msgstr "{0} is indexed without a valid source path and cannot be opened."
 msgid "{0} is issuing your LLM calls. Close this window (⌘W) — you're done here."
 msgstr "{0} is issuing your LLM calls. Close this window (⌘W) — you're done here."
 
+#. placeholder {0}: CHANNEL_TITLE[channel]
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
+msgstr "{0} is linked. Your agent goes live as soon as its machine is ready."
+
 #. placeholder {0}: harness.label
 #: src/components/workers/harness-availability.ts
 msgid "{0} is not installed on this machine."
@@ -1218,6 +1223,11 @@ msgstr "{count, plural, one {You have # error to handle} other {You have # error
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "{count} {0} attached"
 msgstr "{count} {0} attached"
+
+#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+msgid "{count} channels need attention"
+msgstr "{count} channels need attention"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
 msgid "{count} pending change(s) — click to view diff"
@@ -14195,9 +14205,14 @@ msgstr "Getting the project to work on"
 msgid "Getting the values from {0}'s Flowpad… they arrive by themselves."
 msgstr "Getting the values from {0}'s Flowpad… they arrive by themselves."
 
+#. placeholder {0}: CHANNEL_TITLE[channel]
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
-msgid "Getting your Slack link…"
-msgstr "Getting your Slack link…"
+msgid "Getting your {0} link…"
+msgstr "Getting your {0} link…"
+
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#~ msgid "Getting your Slack link…"
+#~ msgstr "Getting your Slack link…"
 
 #: src/components/graph-view/ui/NodePanel.tsx
 msgid "ghost"
@@ -18748,14 +18763,18 @@ msgid "Needs a look"
 msgstr "Needs a look"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "needs attention"
-msgstr "needs attention"
+#~ msgid "needs attention"
+#~ msgstr "needs attention"
 
 #: src/components/data-sources/health-style.ts
 #: src/components/items/item-state.ts
 #: src/components/project-home/ProjectDependenciesCard.tsx
 msgid "Needs attention"
 msgstr "Needs attention"
+
+#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+msgid "Needs attention · {count}"
+msgstr "Needs attention · {count}"
 
 #: src/components/asset-counters/agent-counters.tsx
 msgid "Needs git"
@@ -22601,6 +22620,11 @@ msgstr "Opened Asset compare."
 #: src/components/open-project-component/use-open-project.ts
 msgid "Opened existing project"
 msgstr "Opened existing project"
+
+#. placeholder {0}: CHANNEL_TITLE[channel]
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+msgid "Opening {0}…"
+msgstr "Opening {0}…"
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "Opening {name}…"
@@ -29621,8 +29645,8 @@ msgid "Slack"
 msgstr "Slack"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
-msgid "Slack is linked. Your agent goes live as soon as its machine is ready."
-msgstr "Slack is linked. Your agent goes live as soon as its machine is ready."
+#~ msgid "Slack is linked. Your agent goes live as soon as its machine is ready."
+#~ msgstr "Slack is linked. Your agent goes live as soon as its machine is ready."
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Slower. To wipe rows first, use Clear Index then Full."
