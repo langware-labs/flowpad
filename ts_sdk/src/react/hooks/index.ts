@@ -1,7 +1,6 @@
 // Root level SDK hooks (no UI component dependencies)
 export * from './use-action';
 export * from './use-debounce-callback';
-export * from './use-domain';
 export * from './use-entity-ops';
 export * from './use-instance-preferences';
 export * from './use-on-tag';
