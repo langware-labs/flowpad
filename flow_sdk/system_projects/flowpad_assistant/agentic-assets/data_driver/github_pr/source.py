@@ -63,6 +63,7 @@ from flow_sdk.sources.values.items import MessageData, MessageItem, MessageMarkS
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
 from flow_sdk.sources.values.query import MessageQuery
+from flow_sdk.utils.serialization import iso_to_utc
 
 GITHUB_API_BASE = "https://api.github.com"
 #: PRs per search page; the per-PR list page size, and how many pages of one list are read at most.
@@ -778,13 +779,7 @@ def _checks_line(runs: list) -> Optional[str]:
 
 
 def _parse_time(value: Any) -> Optional[datetime]:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return iso_to_utc(value) if isinstance(value, str) else None
 
 
 def _iso(value: Optional[datetime]) -> Optional[str]:

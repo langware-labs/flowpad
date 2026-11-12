@@ -32,6 +32,7 @@ from flow_sdk.sources.values.items import FeedItemData, SourceItemSpec
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import ChangePage
 from flow_sdk.sources.values.query import DataQuery, RecordQuery
+from flow_sdk.utils.serialization import iso_to_utc
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
 #: Marks a cursor as a resume token, not a page continuation.
@@ -207,11 +208,7 @@ def _parse_rfc822(value: Optional[str]) -> Optional[datetime]:
 
 def _parse_iso(value: Optional[str]) -> Optional[datetime]:
     """Empty is not an error, and a naive stamp is UTC rather than local."""
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
-    except ValueError:
-        return None
-    return parsed if parsed is None or parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return iso_to_utc(value) if isinstance(value, str) else None
 
 
 __all__ = ["FeedQuery", "RssSource"]

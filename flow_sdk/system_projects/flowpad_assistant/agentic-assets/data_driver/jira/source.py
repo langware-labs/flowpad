@@ -38,6 +38,7 @@ from flow_sdk.sources.values.items import RecordData, SourceItemSpec
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
 from flow_sdk.sources.values.query import DataQuery, RecordQuery
+from flow_sdk.utils.serialization import iso_to_utc
 
 #: The fields one search asks for — exactly what ``JiraIssueData`` maps.
 FIELDS = "summary,description,status,assignee,priority,issuetype,labels,updated"
@@ -317,14 +318,7 @@ def _name(field: Any) -> str:
 
 def _parse_time(value: Any) -> Optional[datetime]:
     """Jira's ``2026-07-30T11:00:00.000+0000``; a naive stamp is UTC."""
-    if not isinstance(value, str) or not value:
-        return None
-    text = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", value.replace("Z", "+00:00"))
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return iso_to_utc(value) if isinstance(value, str) else None
 
 
 def _iso(value: Optional[datetime]) -> Optional[str]:
