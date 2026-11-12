@@ -102,30 +102,9 @@ class AskRequest(BaseModel):
 async def ask_for_another_process(body: AskRequest):
     """Raise the question here, wait the caller's bounded time, answer with the
     ``AskResult``. The answer routes below resolve it like any local question."""
-    said = await ask_person(
-        body.op,
-        body.prompt,
-        body.shape,
-        timeout=body.timeout,
-        label=body.label,
-        detail=body.detail,
-        submit_label=body.submit_label,
-        cancel_label=body.cancel_label,
-        labels=body.labels,
-        stage=body.stage,
-        verify=body.verify,
-        secret=body.secret,
-        file=body.file,
-        auto=body.auto,
-        choices=body.choices,
-        items=body.items,
-        wizard_id=body.wizard_id,
-        guide=body.guide,
-        assist_agent=body.assist_agent,
-        setup_timeout=body.setup_timeout,
-        workdir=body.workdir,
-        assist_now=body.assist_now,
-    )
+    # Every other field of the request is a keyword of ``ask_person`` under the same name.
+    rest = {name: getattr(body, name) for name in AskRequest.model_fields if name not in ("op", "prompt", "shape")}
+    said = await ask_person(body.op, body.prompt, body.shape, **rest)
     return ApiSuccessResponse(data=said.model_dump(mode="json"))
 
 
