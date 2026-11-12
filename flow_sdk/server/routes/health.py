@@ -40,24 +40,3 @@ def health_version():
         "node": platform.node(),
     }
     return ApiSuccessResponse(data=version_info)
-
-
-@health_router.post("/clear-caches")
-def health_clear_caches():
-    """Clear any in-memory caches.
-
-    In desktop mode, this clears the entity cache and uname cache.
-    Returns success even if caches were already empty.
-    """
-    cleared = []
-    try:
-        from flow_sdk.core.cache.entity_cache import entity_cache, uname_cache
-        entity_cache.clear()
-        uname_cache.clear()
-        cleared.extend(["entity_cache", "uname_cache"])
-    except ImportError:
-        pass
-
-    return ApiSuccessResponse(
-        data={"cleared": cleared, "message": "Caches cleared successfully"}
-    )

@@ -44,11 +44,6 @@ async def test_worldview_load_and_manual_link_use_standard_envelopes(client):
         edge["kind"] == "deployed_as" and edge["topology"] == "association" for edge in loaded_body.data["edges"]
     )
 
-    legacy = await client.get("/api/v1/worldview")
-    legacy_body = ApiResponse(**legacy.json())
-    assert legacy_body.status == "SUCCESS"
-    assert legacy_body.data == loaded_body.data
-
 
 @pytest.mark.parametrize(
     ("method", "projection"),
@@ -120,8 +115,3 @@ async def test_worldview_sync_endpoint_accepts_a_fake_read_only_provider(client,
     # No synthetic root row stands in for the provider any more — the sync
     # report travels in the response instead of in a fake entity's labels.
     assert body.data["root"] is None
-
-    legacy = await client.post("/api/v1/worldview/sync")
-    legacy_body = ApiResponse(**legacy.json())
-    assert legacy_body.status == "SUCCESS"
-    assert legacy_body.data["projection"] == "deployment"

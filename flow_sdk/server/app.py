@@ -60,8 +60,6 @@ from .routes import (
     data_source_webhook_router,
     debug_router,
     dep_graph_router,
-    detection_router,
-    directory_router,
     display_router,
     docs_graph_router,
     favorites_router,
@@ -89,7 +87,6 @@ from .routes import (
     transcripts_router,
     ui_router,
     version_router,
-    watch_router,
     webhook_api_router,
     websocket_router,
     worldview_router,
@@ -986,12 +983,9 @@ server.add_router(cloud_router)
 server.add_router(privacy_router)
 server.add_router(browser_profiles_router)
 server.add_router(hooks_router)
-server.add_router(directory_router)
-server.add_router(detection_router)
 server.add_router(search_router)
 server.add_router(testing_router)
 server.add_router(ui_router)
-server.add_router(watch_router)
 server.add_router(websocket_router)
 # Ahead of the graph catch-all (added by FlowServer after every app router): the
 # endpoint proxy needs the raw body and a WebSocket route, which the graph has neither of.

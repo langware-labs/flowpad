@@ -33,16 +33,6 @@ def _is_supported_projection(projection: str) -> bool:
     return projection in _SUPPORTED_PROJECTIONS
 
 
-@router.get("/api/v1/worldview")
-async def get_worldview():
-    return await get_worldview_projection(WorldViewProjection.DEPLOYMENT.value)
-
-
-@router.post("/api/v1/worldview/sync")
-async def sync_worldview_route():
-    return await refresh_worldview_projection(WorldViewProjection.DEPLOYMENT.value)
-
-
 @router.get("/api/v1/worldview/{projection}")
 async def get_worldview_projection(projection: str):
     if not _is_supported_projection(projection):

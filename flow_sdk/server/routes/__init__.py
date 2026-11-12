@@ -14,8 +14,6 @@ from .cloud import router as cloud_router
 from .data_source_webhook import router as data_source_webhook_router
 from .debug import router as debug_router
 from .dep_graph import router as dep_graph_router
-from .detection import router as detection_router
-from .directory import router as directory_router
 from .display import router as display_router
 from .docs_graph import router as docs_graph_router
 from .favorites import router as favorites_router
@@ -45,7 +43,6 @@ from .toplog import router as toplog_router
 from .transcripts import router as transcripts_router
 from .ui import router as ui_router
 from .version import router as version_router
-from .watch import router as watch_router
 from .webhook import webhook_router as webhook_api_router
 from .websocket import websocket_router
 from .wiki import router as wiki_router
@@ -60,15 +57,12 @@ __all__ = [
     "privacy_router",
     "browser_profiles_router",
     "hooks_router",
-    "directory_router",
-    "detection_router",
     "search_router",
     "testing_router",
     "ui_router",
     "websocket_router",
     "webhook_api_router",
     "data_source_webhook_router",
-    "watch_router",
     "assets_router",
     "project_router",
     "debug_router",

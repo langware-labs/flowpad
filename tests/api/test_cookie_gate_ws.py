@@ -121,22 +121,6 @@ def test_armed_ws_with_wrong_cookie_is_rejected():
     assert exc.value.code == 1008
 
 
-def test_armed_transcript_watch_without_cookie_is_rejected():
-    """watch.py:26 accepts a caller-supplied project_dir, mkdirs it, and streams
-    the JSONL inside — today with no auth at all, on a public sandbox URL."""
-    from starlette.testclient import TestClient
-    from starlette.websockets import WebSocketDisconnect
-
-    from flow_sdk.server.app import app
-
-    with _armed(), TestClient(app) as tc:
-        with pytest.raises(WebSocketDisconnect) as exc:
-            with tc.websocket_connect("/api/watch/transcript?project_dir=x") as ws:
-                ws.receive_json()
-
-    assert exc.value.code == 1008
-
-
 def test_armed_ws_with_header_connects():
     """Machine callers present the secret as a header on the handshake."""
     from starlette.testclient import TestClient

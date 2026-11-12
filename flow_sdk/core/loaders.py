@@ -110,12 +110,6 @@ def load_actions():
     except ImportError:
         pass  # Repo action not available
 
-    # Import MCP action to register it
-    try:
-        from flow_sdk.app.actions import mcp_actions  # noqa: F401
-    except ImportError:
-        pass  # MCP action not available
-
     # Import OAuth action to register it
     try:
         from flow_sdk.app.actions import oauth_action  # noqa: F401
