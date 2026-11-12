@@ -25,21 +25,11 @@ from typing import NoReturn, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import (
-    caller_abs_path as _caller_abs_path,
-)
-from flow_sdk.cli.commands._common import (
-    discover_port as _discover_port,
-)
-from flow_sdk.cli.commands._common import (
-    fail as _fail,
-)
-from flow_sdk.cli.commands._common import (
-    json_response as _json_response,
-)
-from flow_sdk.cli.commands._common import (
-    local_post as _local_post,
-)
+from flow_sdk.cli.commands._common import caller_abs_path as _caller_abs_path
+from flow_sdk.cli.commands._common import discover_port as _discover_port
+from flow_sdk.cli.commands._common import fail as _fail
+from flow_sdk.cli.commands._common import json_response as _json_response
+from flow_sdk.cli.commands._common import local_post as _local_post
 
 navigate_app = typer.Typer(
     name="navigate",

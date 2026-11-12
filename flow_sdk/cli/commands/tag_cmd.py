@@ -30,21 +30,11 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import (
-    delete_graph_json as _delete_graph_json,
-)
-from flow_sdk.cli.commands._common import (
-    discover_port as _discover_port,
-)
-from flow_sdk.cli.commands._common import (
-    fail as _fail,
-)
-from flow_sdk.cli.commands._common import (
-    graph_url as _graph_url,
-)
-from flow_sdk.cli.commands._common import (
-    post_graph_json as _post_graph_json,
-)
+from flow_sdk.cli.commands._common import delete_graph_json as _delete_graph_json
+from flow_sdk.cli.commands._common import discover_port as _discover_port
+from flow_sdk.cli.commands._common import fail as _fail
+from flow_sdk.cli.commands._common import graph_url as _graph_url
+from flow_sdk.cli.commands._common import post_graph_json as _post_graph_json
 
 tag_app = typer.Typer(
     name="tag",

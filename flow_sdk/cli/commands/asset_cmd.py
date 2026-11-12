@@ -31,24 +31,12 @@ from flow_sdk.cli.commands._common import (
     EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
 )
-from flow_sdk.cli.commands._common import (
-    discover_port as _discover_port,
-)
-from flow_sdk.cli.commands._common import (
-    fail as _fail,
-)
-from flow_sdk.cli.commands._common import (
-    graph_url as _graph_url,
-)
-from flow_sdk.cli.commands._common import (
-    ok as _ok,
-)
-from flow_sdk.cli.commands._common import (
-    post_graph_json as _post_graph_json,
-)
-from flow_sdk.cli.commands._common import (
-    project_for_path as _project_for_path,
-)
+from flow_sdk.cli.commands._common import discover_port as _discover_port
+from flow_sdk.cli.commands._common import fail as _fail
+from flow_sdk.cli.commands._common import graph_url as _graph_url
+from flow_sdk.cli.commands._common import ok as _ok
+from flow_sdk.cli.commands._common import post_graph_json as _post_graph_json
+from flow_sdk.cli.commands._common import project_for_path as _project_for_path
 
 asset_app = typer.Typer(
     name="asset",

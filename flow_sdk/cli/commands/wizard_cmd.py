@@ -25,21 +25,11 @@ from flow_sdk.cli.commands._common import (
     EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
 )
-from flow_sdk.cli.commands._common import (
-    discover_port as _discover_port,
-)
-from flow_sdk.cli.commands._common import (
-    fail as _fail,
-)
-from flow_sdk.cli.commands._common import (
-    ok as _ok,
-)
-from flow_sdk.cli.commands._common import (
-    post_graph_json as _post_graph_json,
-)
-from flow_sdk.cli.commands._common import (
-    get_graph_json as _get_graph_json,
-)
+from flow_sdk.cli.commands._common import discover_port as _discover_port
+from flow_sdk.cli.commands._common import fail as _fail
+from flow_sdk.cli.commands._common import get_graph_json as _get_graph_json
+from flow_sdk.cli.commands._common import ok as _ok
+from flow_sdk.cli.commands._common import post_graph_json as _post_graph_json
 from flow_sdk.schema.data_spec.compute_op_spec import AGENT_TIMEOUT
 
 #: The request itself failed (a server error, a bad response) — never an

@@ -22,27 +22,13 @@ from typing import Any, NoReturn, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import (
-    discover_port as _discover_port,
-)
-from flow_sdk.cli.commands._common import (
-    fail as _fail,
-)
-from flow_sdk.cli.commands._common import (
-    json_response as _json_response,
-)
-from flow_sdk.cli.commands._common import (
-    local_get as _local_get,
-)
-from flow_sdk.cli.commands._common import (
-    local_post as _local_post,
-)
-from flow_sdk.cli.commands._common import (
-    ok as _ok,
-)
-from flow_sdk.cli.commands._common import (
-    post_graph_json as _post_graph_json,
-)
+from flow_sdk.cli.commands._common import discover_port as _discover_port
+from flow_sdk.cli.commands._common import fail as _fail
+from flow_sdk.cli.commands._common import json_response as _json_response
+from flow_sdk.cli.commands._common import local_get as _local_get
+from flow_sdk.cli.commands._common import local_post as _local_post
+from flow_sdk.cli.commands._common import ok as _ok
+from flow_sdk.cli.commands._common import post_graph_json as _post_graph_json
 
 record_app = typer.Typer(
     name="record",
