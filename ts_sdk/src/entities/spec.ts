@@ -18,9 +18,6 @@ export interface Spec extends EntityMerge<ISpec> {}
 @registerEntity
 export class Spec extends APIEntity<Spec> implements ISpec {
   title?: string | null;
-  content?: string | null;
-  spec_type?: string | null;
-  author_id?: string | null;
   static type: string = 'spec';
 
   constructor(entity: Partial<ISpec> = {}) {

@@ -39,20 +39,6 @@ export interface Invitation extends EntityMerge<IInvitation> {}
 
 @registerEntity
 export class Invitation extends APIEntity<Invitation> implements IInvitation {
-  recipient_email?: string;
-  target_url_path?: string;
-  accepted?: boolean;
-  expiration_at?: string | Date;
-  sent?: boolean;
-  message?: string;
-  target_type?: string;
-  target_id?: string;
-  target_name?: string;
-  target_roles?: string[];
-  sender_name?: string;
-  sender_user_id?: string;
-  status?: InvitationState;
-  resolved_at?: string | Date;
   static type: string = 'invitation';
 
   constructor(entity: Partial<IInvitation> = {}) {

@@ -24,12 +24,6 @@ export class ClaudeMemory extends APIEntity<ClaudeMemory> implements IClaudeMemo
   static type: string = 'claude_memory';
 
   name?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
-  project_path?: string;
-  project_encoded?: string;
 
   constructor(entity: Partial<IClaudeMemory> = {}) {
     super(entity);

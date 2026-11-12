@@ -345,16 +345,7 @@ export function itRequestOf(metadata: Record<string, unknown> | null | undefined
 
 @registerEntity
 export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage {
-  text?: string;
-  instruction?: string | null;
-  attachment?: Attachment[];
-  sender_id?: string | null;
-  sender_name?: string | null;
   sender?: IMessageSender | null;
-  receiver_address?: string | null;
-  receiver_address_type?: string | null;
-  attachment_filename?: string | null;
-  conversation_id?: string | null;
   is_read?: boolean;
   is_archived?: boolean;
   delivery_status?: DeliveryStatus;

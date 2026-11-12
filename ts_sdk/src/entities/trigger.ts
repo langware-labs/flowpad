@@ -215,15 +215,8 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   static type: string = 'trigger';
 
   name: string = '';
-  description?: string;
   trigger_type: 'hook' | 'schedule' | 'fsop' | 'tag' = 'hook';
   uname?: string;
-  tag_pattern?: string;
-  tag_target?: string;
-  tag_scope?: string[];
-  fire_once?: boolean;
-  max_fires_per_minute?: number;
-  confirm?: { type?: string; filter?: Record<string, unknown> } | null;
   gate?: TriggerGate | null;
   then?: TriggerThen | null;
   // Hook trigger fields
@@ -231,29 +224,18 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   action: TriggerAction;
   actions: TriggerActionRow[] = [];
   enabled: boolean = true;
-  last_triggered?: Date;
   counter: number = 0;
   scope: string = 'system';
   hook_events: string[] = [];
   log_mode: string = 'activations';
-  path?: string;
   // Schedule trigger fields
   expr?: string;
-  sched_trigger_type?: 'cron' | 'interval' | 'date';
   timezone?: string | null;
   /** The place (Deployment id) a schedule runs on; empty = every machine (legacy). */
   runs_on?: string | null;
-  next_run?: Date;
-  last_run?: Date;
-  instruction?: string;
-  workdir?: string;
   project_id?: string | null;
   // FSOp trigger fields
   watch_path?: string;
-  recursive?: boolean;
-  watch_glob?: string;
-  last_seen_mtime?: number;
-  last_seen_size?: number;
 
   constructor(entity: Partial<ITrigger> = {}) {
     super(entity);

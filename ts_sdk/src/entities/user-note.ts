@@ -14,7 +14,6 @@ export interface UserNote extends EntityMerge<IUserNote> {}
 @registerEntity
 export class UserNote extends APIEntity<UserNote> implements IUserNote {
   static type: string = 'user_note';
-  content?: string;
 
   constructor(entity: Partial<IUserNote> = {}) {
     super(entity);

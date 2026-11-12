@@ -113,14 +113,6 @@ export interface Wizard extends EntityMerge<IWizard> {}
 @registerEntity
 export class Wizard extends APIEntity<Wizard> implements IWizard {
   static type: string = 'wizard';
-  asset_ref?: string;
-  enabled?: boolean;
-  description?: string;
-  label?: string;
-  popup?: boolean;
-  success_message?: string;
-  failure_message?: string;
-  restart_label?: string;
   /** The agent driving this CONVERSATIONAL wizard, declared in the document.
    *
    *  Non-empty means the wizard is a conversation: it has no steps, it is
@@ -132,9 +124,6 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
   /** Ships inside Flowpad, so the runner trusts its commands. NOT the base
    *  entity's `system` flag, which is a different fact and reads false here. */
   shipped?: boolean;
-  run_state?: WizardRunState;
-  document_error?: string;
-  activity_path?: string;
 
   constructor(entity: Partial<IWizard> = {}) {
     super(entity);

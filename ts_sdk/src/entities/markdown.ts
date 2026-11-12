@@ -53,16 +53,9 @@ export class Markdown extends APIEntity<Markdown> implements IMarkdown {
   static type: string = 'markdown';
 
   name?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
   title?: string;
   tags?: string[];
-  links?: string[];
   translations?: Translation[];
-  scope?: string;
-  project_id?: string;
 
   constructor(entity: Partial<IMarkdown> = {}) {
     super(entity);

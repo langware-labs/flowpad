@@ -27,11 +27,6 @@ export class Plan extends APIEntity<Plan> implements IPlan {
   static type: string = 'plan';
 
   name?: string;
-  description?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
 
   constructor(entity: Partial<IPlan> = {}) {
     super(entity);

@@ -20,7 +20,6 @@ export class JobExecution extends APIEntity<JobExecution> implements IJobExecuti
   duration_seconds?: number | null;
   exit_code?: string | null;
   error_message?: string | null;
-  returned_value?: any;
   job_execution_provider_id?: string | null;
   job_provider_type?: JobRunnerType | null;
   params?: Record<string, any> | null;

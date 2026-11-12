@@ -23,16 +23,11 @@ export class AgentHook extends APIEntity<AgentHook> implements IAgentHook {
   static type: string = 'agent_hook';
 
   name: string = '';
-  description?: string;
   provider: AgentProvider = AgentProvider.CLAUDE_CODE;
   hook_scope: HookScope = HookScope.USER;
   event: string = '';
-  command?: string;
-  matcher?: Record<string, any>;
   enabled: boolean = true;
-  hook_file_vfs?: string;
   entry_index: number = 0;
-  project_id?: string;
 
   constructor(entity: Partial<IAgentHook> = {}) {
     super(entity);

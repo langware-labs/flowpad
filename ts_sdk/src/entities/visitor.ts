@@ -11,8 +11,6 @@ export interface Visitor extends EntityMerge<IVisitor> {}
 
 @registerEntity
 export class Visitor extends APIEntity<Visitor> implements IVisitor {
-  ga_client_id?: string | null;
-  utm_params?: Record<string, string> | null;
   visitor_roles?: string[];
   static type: string = 'visitor';
 

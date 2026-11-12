@@ -15,7 +15,6 @@ export interface Comment extends EntityMerge<IComment> {}
 @registerEntity
 export class Comment extends APIEntity<Comment> implements IComment {
   static type: string = 'comment';
-  raw_content?: string;
   data?: Record<string, any>;
 
   constructor(entity: Partial<IComment> = {}) {

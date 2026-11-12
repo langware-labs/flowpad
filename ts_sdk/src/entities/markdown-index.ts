@@ -35,17 +35,6 @@ export class MarkdownIndex extends APIEntity<MarkdownIndex> implements IMarkdown
 
   name?: string;
   title?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
-  inputs_hash?: string;
-  template_version?: number;
-  prompt_version?: number;
-  parent_ref?: string;
-  file_count?: number;
-  subfolder_count?: number;
-  latest_process_ref?: string;
 
   constructor(entity: Partial<IMarkdownIndex> = {}) {
     super(entity);

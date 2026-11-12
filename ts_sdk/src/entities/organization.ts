@@ -18,8 +18,6 @@ export interface Organization extends EntityMerge<IOrganization> {}
 export class Organization extends APIEntity<Organization> implements IOrganization {
   static type: string = 'organization';
   name?: string;
-  account?: string;
-  domain?: string;
 
   constructor(entity: Partial<IOrganization> = {}) {
     super(entity);

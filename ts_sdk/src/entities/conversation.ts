@@ -222,12 +222,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   kind?: ConversationKind;
   carries_invite?: boolean;
   status?: ConversationStatus;
-  project_id?: string | null;
-  remote_project_id?: string | null;
-  remote_project_name?: string | null;
-  message_count?: number;
-  attachment_count?: number;
-  message_ids?: string | null;
   latest_message_id?: string | null;
   latest_message_at?: string | Date | null;
   channel?: string | null;
@@ -250,9 +244,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   initiated_by?: string | null;
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
-  is_unread?: boolean;
-  unread_count?: number;
-  archived?: boolean;
   static type: string = 'conversation';
 
   constructor(entity: Partial<IConversation> = {}) {

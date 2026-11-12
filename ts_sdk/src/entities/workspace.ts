@@ -16,9 +16,6 @@ export class Workspace extends APIEntity<Workspace> implements IWorkspace {
   static type: string = EntityTypes.Workspace;
   name?: string;
   namespace?: string;
-  root_path?: string | null;
-  root?: string;
-  is_default?: boolean;
 
   static async lastActiveProject(id: string): Promise<string | null> {
     const result = await dataManager.callAction<void, { project_id: string | null }>(

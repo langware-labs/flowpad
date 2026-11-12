@@ -13,7 +13,6 @@ export interface WebDomain extends EntityMerge<IWebDomain> {}
 export class WebDomain extends APIEntity<WebDomain> implements IWebDomain {
   static type: string = 'web_domain';
   domain!: string;
-  verified?: boolean;
   service_endpoint_id?: string | null;
 
   constructor(entity: Partial<IWebDomain> = {}) {

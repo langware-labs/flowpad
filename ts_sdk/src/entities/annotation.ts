@@ -22,12 +22,6 @@ export interface Annotation extends EntityMerge<IAnnotation> {}
 
 @registerEntity
 export class Annotation extends APIEntity<Annotation> implements IAnnotation {
-  subkind?: AnnotationSubkind;
-  target_type?: string;
-  target_id?: string;
-  content?: string;
-  session_id?: string;
-  iso_timestamp?: string;
   data?: Record<string, any>;
   static type: string = 'annotation';
 

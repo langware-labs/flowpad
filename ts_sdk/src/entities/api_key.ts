@@ -55,8 +55,6 @@ export class ApiKey extends APIEntity<ApiKey> implements IApiKey {
   name?: string;
   api_key_hash!: string;
   target_typeid!: string;
-  expires_at?: string;
-  last_used_at?: string;
   is_active!: boolean;
   static type: string = 'api_key';
 

@@ -107,16 +107,8 @@ export interface NodeAgent {
 export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode {
   name: string = '';
   runtime: RuntimeEnvironment = { name: '' };
-  node_provider_type?: ComputeProviderType;
-  node_provider_id?: string;
-  node_config?: Record<string, unknown>;
-  node_size?: ComputeNodeSize;
   fs_storage_mount_path?: string | null;
   home_dir?: string | null;
-  auto_login?: boolean;
-  allow_login?: boolean;
-  login_roles?: string[];
-  logged_in_user?: string | null;
   static type: string = 'compute_node';
 
   /**

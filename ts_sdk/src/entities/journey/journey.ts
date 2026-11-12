@@ -44,8 +44,6 @@ export interface Journey extends EntityMerge<IJourney> {}
 @registerEntity
 export class Journey extends APIEntity<Journey> implements IJourney {
   static type: string = 'journey';
-  asset_ref?: string;
-  enabled?: boolean;
 
   constructor(entity: Partial<IJourney> = {}) {
     super(entity);

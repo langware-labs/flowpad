@@ -21,10 +21,7 @@ export interface Question extends EntityMerge<IQuestion> {}
 export class Question extends APIEntity<Question> implements IQuestion {
   static type: string = 'question';
   question: string;
-  answer?: string;
   status: QuestionStatus;
-  reporter?: string;
-  reviewer?: string;
 
   constructor(entity: Partial<IQuestion> = {}) {
     super(entity);

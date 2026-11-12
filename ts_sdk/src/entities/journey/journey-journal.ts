@@ -42,14 +42,6 @@ export interface JourneyJournal extends EntityMerge<IJourneyJournal> {}
 @registerEntity
 export class JourneyJournal extends APIEntity<JourneyJournal> implements IJourneyJournal {
   static type: string = 'journey_journal';
-  journey_id?: string;
-  user_id?: string;
-  status?: JourneyStatus;
-  run_id?: string;
-  cursor?: string;
-  total_steps?: number;
-  steps_left?: number;
-  entries?: JourneyJournalEntry[];
 
   constructor(entity: Partial<IJourneyJournal> = {}) {
     super(entity);

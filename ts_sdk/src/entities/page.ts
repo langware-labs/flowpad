@@ -31,8 +31,6 @@ export interface Page extends EntityMerge<IPage> {}
 export class Page extends APIEntity<Page> implements IPage {
   static type: string = 'page';
   title: string;
-  raw_content?: string;
-  template_id?: string;
   tags?: string[];
 
   constructor(entity: Partial<IPage> = {}) {

@@ -84,7 +84,6 @@ export class Artifact extends APIEntity<Artifact> implements IArtifact {
 
   name: string;
   kind: string;
-  description?: string;
   origin: FSOriginField | null;
   project_id: string | null;
   asset_ref: string;

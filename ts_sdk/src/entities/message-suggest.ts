@@ -27,12 +27,9 @@ export interface MessageSuggest extends EntityMerge<IMessageSuggest> {}
 @registerEntity
 export class MessageSuggest extends APIEntity<MessageSuggest> implements IMessageSuggest {
   static type: string = 'message_suggest';
-  text?: string;
-  message_text?: string;
   conversation_id?: string | null;
   flow_message_id?: string | null;
   diagnosis_id?: string | null;
-  kind?: string;
 
   constructor(entity: Partial<IMessageSuggest> = {}) {
     super(entity);

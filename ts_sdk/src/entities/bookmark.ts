@@ -55,20 +55,8 @@ export interface Bookmark extends EntityMerge<IBookmark> {}
 
 @registerEntity
 export class Bookmark extends APIEntity<Bookmark> implements IBookmark {
-  bookmark_type?: BookmarkType;
-  source?: string;
   title?: string;
-  content?: string;
   data?: Record<string, any>;
-  session_id?: string;
-  work_dir?: string;
-  status?: string;
-  closed_at?: string;
-  remind_at?: string;
-  parent_id?: string;
-  order?: number;
-  counter?: number;
-  seen?: boolean;
   project_id?: string | null;
   static type: string = 'bookmark';
 

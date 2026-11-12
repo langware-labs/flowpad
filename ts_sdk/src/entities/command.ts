@@ -23,11 +23,6 @@ export class Command extends APIEntity<Command> implements ICommand {
   static type: string = 'command';
 
   name?: string;
-  description?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
 
   constructor(entity: Partial<ICommand> = {}) {
     super(entity);

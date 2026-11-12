@@ -25,7 +25,6 @@ export class GraphWorkflowNode extends APIEntity<GraphWorkflowNode> implements I
   name?: string;
   flow_id?: string;
   node_type?: 'trigger' | 'agent' | 'function';
-  program_ref?: string;
   enabled?: boolean;
   static type: string = 'graph_workflow_node';
 

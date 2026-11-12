@@ -123,68 +123,10 @@ export interface Task extends EntityMerge<ITask> {}
 @registerEntity
 export class Task extends APIEntity<Task> implements ITask {
   title: string;
-  asset_ref?: string;
-  description?: string;
-  status?: string;
-  kind?: string;
-  group_name?: string | null;
-  parent_id?: string;
-  last_viewed_at?: Date;
-  due_at?: Date;
-  start_date?: string | null;
-  ttl?: number | null;
-  target_entity?: string | null;
-  archived_at?: string | null;
-  assignee?: string;
-  reporter?: string;
-  workspace_id?: string;
-  task_type?: string;
-  priority?: string;
   tags?: string[];
-  shared_by_id?: string | null;
-  project_id?: string | null;
-  spec_type?: string | null;
-  my_process_id?: string | null;
-  shared_process_id?: string | null;
 
-  active_form?: string | null;
-  analysis_json_path?: string | null;
-  analysis_path?: string | null;
-  artifacts?: any[] | null;
-  classification_category?: string | null;
-  classification_command?: string | null;
-  classification_path?: string | null;
-  classification_title?: string | null;
-  command?: string | null;
-  completed_at?: Date | string | null;
-  error_fingerprint?: string | null;
-  folder_name?: string | null;
-  output_dir?: string | null;
-  process_id?: string | null;
-  project_name?: string | null;
-  project_root?: string | null;
-  origin?: GitOrigin | null;
-  recipient_email?: string | null;
-  result_uname?: string | null;
-  sender_email?: string | null;
-  sender_name?: string | null;
-  session_id?: string | null;
-  skill_name?: string | null;
-  skill_path?: string | null;
-  skill_scope?: string | null;
-  task_type_label?: string | null;
-  team_space_id?: string | null;
-  worker_session_id?: string | null;
   // A delegated task (the task ledger): who asked, who does it, what came of it, where it lives.
   creator?: string | null;
-  owner?: string | null;
-  origin_conversation?: string | null;
-  origin_message?: string | null;
-  origin_session?: string | null;
-  budget_usd?: number | null;
-  budget_turns?: number | null;
-  cost_usd?: number | null;
-  result?: string | null;
   /** `repo` — a folder asset in the project (git); `instance` — this machine only, until kept. */
   placement?: string | null;
 

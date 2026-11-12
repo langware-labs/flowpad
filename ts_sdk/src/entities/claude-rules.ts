@@ -22,10 +22,6 @@ export class ClaudeRules extends APIEntity<ClaudeRules> implements IClaudeRules 
   static type: string = 'claude_rules';
 
   name?: string;
-  asset_ref?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
 
   constructor(entity: Partial<IClaudeRules> = {}) {
     super(entity);

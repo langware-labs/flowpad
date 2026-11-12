@@ -25,13 +25,6 @@ export class ClaudeMd extends APIEntity<ClaudeMd> implements IClaudeMd {
   static type: string = 'claude_md';
 
   name?: string;
-  asset_ref?: string;
-  file_path?: string;
-  filename?: string;
-  asset_type?: string;
-  parent_path?: string;
-  vault_root?: string;
-  scope?: string;
 
   constructor(entity: Partial<IClaudeMd> = {}) {
     super(entity);

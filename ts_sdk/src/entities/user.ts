@@ -14,13 +14,6 @@ export interface User extends EntityMerge<IUser> {}
 @registerEntity
 export class User extends APIEntity<User> implements IUser {
   name?: string;
-  email?: string;
-  picture?: string;
-  user_id?: string;
-  last_login?: Date;
-  organization_id?: string;
-  organization_roles?: string[];
-  onboarded?: boolean;
   static type: string = 'user';
 
   constructor(entity: Partial<IUser> = {}) {

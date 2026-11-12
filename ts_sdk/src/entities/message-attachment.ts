@@ -100,14 +100,10 @@ export interface OpenSharedResult {
 export class MessageAttachment extends APIEntity<MessageAttachment> implements IMessageAttachment {
   static type: string = 'message_attachment';
 
-  flow_message_id?: string;
   conversation_id?: string | null;
-  asset_type?: string;
-  asset_id?: string;
   installed_asset_id?: string;
   name?: string | null;
   description?: string | null;
-  unpacked_path?: string;
   user_scope_allowed?: boolean;
   transfer_mode?: 'copy' | 'git' | 'both';
   origin?: Record<string, unknown> | null;

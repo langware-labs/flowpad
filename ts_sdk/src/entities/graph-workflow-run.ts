@@ -31,11 +31,8 @@ export class GraphWorkflowRun extends APIEntity<GraphWorkflowRun> implements IGr
   name?: string;
   flow_id?: string;
   status?: GraphWorkflowRunStatus;
-  started_at?: string;
-  ended_at?: string;
   event_count?: number;
   execution_count?: number;
-  error?: string;
   static type: string = 'graph_workflow_run';
 
   constructor(entity: Partial<IGraphWorkflowRun> = {}) {

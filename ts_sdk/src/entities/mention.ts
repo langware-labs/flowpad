@@ -18,11 +18,6 @@ export interface Mention extends EntityMerge<IMention> {}
 
 @registerEntity
 export class Mention extends APIEntity<Mention> implements IMention {
-  mentioned_by_id?: string;
-  mentioned_user_id?: string;
-  mentioned_in_entity_type?: string;
-  mentioned_in_entity_id?: string;
-  target_url_path?: string;
   sent: boolean = false;
   static type: string = 'mention';
 
