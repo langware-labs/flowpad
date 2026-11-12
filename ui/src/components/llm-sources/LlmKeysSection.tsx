@@ -23,6 +23,7 @@ import { useStatusRecord } from '@src/components/status/use-status-record';
 import { notify } from '@src/notifications';
 
 import { providerLabel } from './provider-label';
+import { errorMessage } from '@src/lib/error-message';
 
 function invalidateFundingFacts(): void {
   void lazyAssets.invalidate(LazyAsset.Status);
@@ -56,7 +57,7 @@ export function LlmKeysSection() {
       if (res.valid) notify.success({ title: t`Key saved & valid`, message: providerLabel(provider) });
       else notify.error({ title: t`Key saved but invalid`, message: res.message ?? providerLabel(provider) });
     } catch (error) {
-      notify.error({ title: t`Error`, message: error instanceof Error ? error.message : t`Failed to save key` });
+      notify.error({ title: t`Error`, message: errorMessage(error, t`Failed to save key`) });
     } finally {
       setBusy(false);
     }

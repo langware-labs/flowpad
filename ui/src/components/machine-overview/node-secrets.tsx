@@ -5,6 +5,7 @@ import { useNodeSecrets } from '@src/hooks/use-node-secrets';
 import { notify } from '@src/notifications';
 import { KeyRound } from 'lucide-react';
 import React, { useState } from 'react';
+import { errorMessage } from '@src/lib/error-message';
 
 interface NodeSecretsProps {
   computeNode: ComputeNode | null | undefined;
@@ -30,7 +31,7 @@ export const NodeSecrets: React.FC<NodeSecretsProps> = ({ computeNode, project }
     } catch (e) {
       notify.error({
         title: t`Error`,
-        message: e instanceof Error ? e.message : t`Could not update attached secrets`,
+        message: errorMessage(e, t`Could not update attached secrets`),
       });
     } finally {
       setBusy(null);

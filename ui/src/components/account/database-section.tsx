@@ -7,6 +7,7 @@ import { BarChart3, Copy, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DbStatsDialog } from './db-stats';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { errorMessage } from '@src/lib/error-message';
 
 const LS_KEY = 'flow_db_path_settings';
 const DEFAULT_DB_PATH = '~/.flow/db/flowpad_db';
@@ -81,7 +82,7 @@ export function DatabaseSection() {
       setActiveDbPath(result.db_path);
       notify.success({ title: t`Database switched`, message: result.db_path });
     } catch (error) {
-      notify.error({ title: t`Error`, message: error instanceof Error ? error.message : t`Failed to switch database` });
+      notify.error({ title: t`Error`, message: errorMessage(error, t`Failed to switch database`) });
     } finally {
       setIsSwitching(false);
     }
@@ -114,7 +115,7 @@ export function DatabaseSection() {
       setCustomInputValue('');
       notify.success({ title: t`Database switched`, message: result.db_path });
     } catch (error) {
-      notify.error({ title: t`Error`, message: error instanceof Error ? error.message : t`Failed to switch database` });
+      notify.error({ title: t`Error`, message: errorMessage(error, t`Failed to switch database`) });
     } finally {
       setIsSwitching(false);
     }
@@ -129,7 +130,7 @@ export function DatabaseSection() {
         window.location.href = '/';
       }, 1500);
     } catch (error) {
-      notify.error({ title: t`Error`, message: error instanceof Error ? error.message : t`Failed to clear database` });
+      notify.error({ title: t`Error`, message: errorMessage(error, t`Failed to clear database`) });
     }
   };
 
@@ -138,7 +139,7 @@ export function DatabaseSection() {
       const result = await backup();
       notify.success({ title: t`Database Backed Up`, message: result.message });
     } catch (error) {
-      notify.error({ title: t`Error`, message: error instanceof Error ? error.message : t`Failed to backup database` });
+      notify.error({ title: t`Error`, message: errorMessage(error, t`Failed to backup database`) });
     }
   };
 
@@ -150,7 +151,7 @@ export function DatabaseSection() {
     } catch (error) {
       notify.error({
         title: t`Error`,
-        message: error instanceof Error ? error.message : t`Failed to open ${folderType} folder`,
+        message: errorMessage(error, t`Failed to open ${folderType} folder`),
       });
     }
   };

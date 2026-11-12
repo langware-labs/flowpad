@@ -287,7 +287,7 @@ export function useProcessSurface({
         console.error('[sessionSurface] mode switch failed', err);
         notify.error({
           title: wantPty ? t`Could not switch to terminal` : t`Could not switch to chat`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
       } finally {
         switching.current = false;

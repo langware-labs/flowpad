@@ -91,7 +91,7 @@ export const ImprovementResultsModal: React.FC<ImprovementResultsModalProps> = (
       onCommitted?.();
       onClose();
     } catch (e) {
-      notify.error({ title: t`Discard failed`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Discard failed`, error: e });
     } finally {
       setBusy(null);
     }
@@ -113,7 +113,7 @@ export const ImprovementResultsModal: React.FC<ImprovementResultsModalProps> = (
         notify.info({ title: t`Nothing to commit`, message: t`The skill matches HEAD.` });
       }
     } catch (e) {
-      notify.error({ title: t`Commit failed`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Commit failed`, error: e });
     } finally {
       setBusy(null);
     }

@@ -125,7 +125,7 @@ export function LlmIndexersViewer() {
       } catch (err) {
         notify.info({
           title: t`Rebuild failed to start`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
       } finally {
         setBusyId(null);

@@ -41,7 +41,7 @@ export function useSetupIncompleteWarning(): UserWarning | null {
         .catch((err: unknown) =>
           notify.error({
             title: t`Could not open setup`,
-            message: err instanceof Error ? err.message : String(err),
+            error: err,
             forceToast: true,
           }),
         );

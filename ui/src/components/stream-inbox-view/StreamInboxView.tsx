@@ -1307,7 +1307,7 @@ export function StreamInboxView({
     } catch (e) {
       notify.error({
         title: t`Delete all failed`,
-        message: e instanceof Error ? e.message : String(e),
+        error: e,
       });
     } finally {
       void refetch();
@@ -1358,7 +1358,7 @@ export function StreamInboxView({
     } catch (e) {
       notify.error({
         title: t`Delete failed`,
-        message: e instanceof Error ? e.message : String(e),
+        error: e,
       });
     } finally {
       void refetch();
@@ -1377,7 +1377,7 @@ export function StreamInboxView({
       } catch (e) {
         notify.error({
           title: t`Dismiss failed`,
-          message: e instanceof Error ? e.message : String(e),
+          error: e,
         });
       } finally {
         void refetch();

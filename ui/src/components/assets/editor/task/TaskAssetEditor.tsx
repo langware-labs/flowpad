@@ -21,6 +21,7 @@ import { TaskAttachments } from './TaskAttachments';
 import { TaskDescription } from './TaskDescription';
 import { AssetCollisionBadge } from '../AssetCollisionUI';
 import { TaskComments } from './TaskComments';
+import { errorMessage } from '@src/lib/error-message';
 
 interface TaskAssetEditorProps {
   /** FSRef to the task folder. task.md / spec.md are resolved via child(). */
@@ -108,7 +109,7 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
     } catch (e) {
       notify.error({
         title: t`Could not save task`,
-        message: e instanceof Error ? e.message : 'Save failed.',
+        message: errorMessage(e, 'Save failed.'),
       });
     }
   }, []);

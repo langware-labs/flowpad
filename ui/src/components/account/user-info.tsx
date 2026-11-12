@@ -10,6 +10,7 @@ import { notify } from '@src/notifications';
 import { OrganizationChip } from './organization-chip';
 import { useLingui, Trans } from '@lingui/react/macro';
 import { CONNECTION_VISUAL, LOGIN_VISUAL, type BadgeVisual } from './hub-status-visuals';
+import { errorMessage } from '@src/lib/error-message';
 
 interface UserInfoProps {
   user: User;
@@ -90,7 +91,7 @@ export function UserInfo({ user }: UserInfoProps) {
     } catch (err) {
       notify.error({
         title: t`${button.label} failed`,
-        message: err instanceof Error ? err.message : t`Unknown error.`,
+        message: errorMessage(err, t`Unknown error.`),
         id: 'cloud-conn-action',
       });
     } finally {

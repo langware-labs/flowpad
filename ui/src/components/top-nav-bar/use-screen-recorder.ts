@@ -71,7 +71,7 @@ registerCommand('screen-recording.open-settings', () => {
 });
 
 function failToast(title: string, error: unknown): void {
-  notify.error({ title, message: error instanceof Error ? error.message : String(error), transient: true });
+  notify.error({ title, error, transient: true });
 }
 
 /** macOS refused the app (the status read said so): the app cannot re-prompt, only point at the pane. */

@@ -51,7 +51,7 @@ export function RecordingReadyDialog({ recording }: { recording: Recording }) {
         actions: [{ label: t`Open`, href: recordingHref(place) }],
       });
     } catch (error) {
-      notify.error({ title: t`Could not save to the project`, message: error instanceof Error ? error.message : String(error), transient: true });
+      notify.error({ title: t`Could not save to the project`, error, transient: true });
     } finally {
       setSaving(false);
     }
@@ -65,7 +65,7 @@ export function RecordingReadyDialog({ recording }: { recording: Recording }) {
       action.bodyParameters = { name: fileName };
       await dataManager.callAction(action);
     } catch (error) {
-      notify.error({ title: t`Could not delete the recording`, message: error instanceof Error ? error.message : String(error), transient: true });
+      notify.error({ title: t`Could not delete the recording`, error, transient: true });
       setSaving(false);
       return;
     }

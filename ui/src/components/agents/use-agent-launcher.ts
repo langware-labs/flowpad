@@ -8,6 +8,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { embedVibeSubagent } from '@src/pages/flow-page/use-start-vibe-session';
 import { holdLaunchWatch, releaseLaunchWatch } from './launch-watch';
+import { errorMessage } from '@src/lib/error-message';
 
 /**
  * Open an agent: its last chat in this project, else a NEW session as it — in Vibe mode,
@@ -119,7 +120,7 @@ export function useAgentLauncher(): {
       } catch (e) {
         notify.error({
           title: t`Could not use ${agent.displayName}`,
-          message: e instanceof Error ? e.message : t`Starting the session failed.`,
+          message: errorMessage(e, t`Starting the session failed.`),
         });
       } finally {
         setBusyId(null);

@@ -7,6 +7,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArtifactCard } from './artifact-card';
 import { EntityIcon } from '../graph-view/ui/EntityIcon';
+import { errorMessage } from '@src/lib/error-message';
 
 interface ArtifactsListProps {
   /** Filter by the open dot-path kind. */
@@ -72,7 +73,7 @@ export const ArtifactsList: React.FC<ArtifactsListProps> = ({
       } catch (error) {
         notify.error({
           title: t`Failed to delete`,
-          message: error instanceof Error ? error.message : t`An error occurred`,
+          message: errorMessage(error, t`An error occurred`),
         });
       } finally {
         setDeletingId(null);

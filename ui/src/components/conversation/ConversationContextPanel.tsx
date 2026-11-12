@@ -82,7 +82,7 @@ interface ConversationContextPanelProps {
 }
 
 /** Title-case the type slug for human-friendly type labels in tables. */
-function humanType(type: string): string {
+export function humanType(type: string): string {
   return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, ' ');
 }
 
@@ -1088,7 +1088,7 @@ function PrivateDerivationRow({
 //  Layout primitives
 // ─────────────────────────────────────────────────────────────────────────
 
-function SectionHeader({ title, icon: Icon }: { title: string; icon?: LucideIcon }) {
+export function SectionHeader({ title, icon: Icon }: { title: string; icon?: LucideIcon }) {
   return (
     <div className="mb-1.5 flex items-center gap-1.5">
       {Icon && <Icon className="h-3 w-3 text-foreground" aria-hidden="true" />}
@@ -1097,11 +1097,11 @@ function SectionHeader({ title, icon: Icon }: { title: string; icon?: LucideIcon
   );
 }
 
-function ContextTable({ children }: { children: React.ReactNode }) {
+export function ContextTable({ children }: { children: React.ReactNode }) {
   return <div className="divide-y divide-border rounded border border-border bg-background">{children}</div>;
 }
 
-function Row({
+export function Row({
   icon: Icon,
   type,
   name,
@@ -1169,7 +1169,7 @@ type RowActionProps = RowActionBaseProps &
     | { as: 'a'; href: string; target?: string; rel?: string; onClick?: () => void }
   );
 
-function RowAction(props: RowActionProps) {
+export function RowAction(props: RowActionProps) {
   const className =
     'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50';
   if (props.as === 'a') {
@@ -1188,7 +1188,7 @@ function RowAction(props: RowActionProps) {
   );
 }
 
-function EmptyHint({ text }: { text: string }) {
+export function EmptyHint({ text }: { text: string }) {
   return (
     <div className="rounded border border-dashed border-border px-2 py-2 text-center text-[11px] italic text-muted-foreground/70">
       {text}

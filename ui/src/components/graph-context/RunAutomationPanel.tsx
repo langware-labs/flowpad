@@ -9,6 +9,7 @@ import { CollapsedSideRail } from '@src/components/ui/collapsed-side-rail';
 import { Button } from '@src/components/ui/button';
 import { notify } from '@src/notifications';
 import { Play } from 'lucide-react';
+import { errorMessage } from '@src/lib/error-message';
 
 /** Drawer-header Run trigger. Forwards the ref so the Radix popover can use it via `asChild`. */
 const RunButton = forwardRef<HTMLButtonElement, { label: string; onClick?: () => void }>(function RunButton(
@@ -74,7 +75,7 @@ export function RunAutomationPanel({ ctx }: { ctx: GraphContext }) {
         console.error('[RunAutomationPanel] run setup failed', err);
         notify.error({
           title: t`Could not start automation`,
-          message: err instanceof Error ? err.message : t`Run setup failed.`,
+          message: errorMessage(err, t`Run setup failed.`),
         });
       }
     },

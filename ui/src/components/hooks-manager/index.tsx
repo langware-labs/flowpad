@@ -12,6 +12,7 @@ import { HooksBrowser } from '../hooks-view/HooksBrowser';
 import { TriggerForm } from './TriggerForm';
 import { ToastTitle, ToastDescription, ErrorMessage } from './constants';
 import { useSnifferContext } from '@src/contexts/SnifferContext';
+import { errorMessage } from '@src/lib/error-message';
 
 interface HooksManagerProps {
   entityTypeId?: TypeId;
@@ -42,7 +43,7 @@ function TriggerInline({ trigger, onEdit, onDelete, onRefresh }: TriggerInlinePr
       } catch (error: unknown) {
         notify.error({
           title: t`Failed to update trigger`,
-          message: error instanceof Error ? error.message : t`Unknown error`,
+          message: errorMessage(error, t`Unknown error`),
         });
       }
     },
@@ -125,7 +126,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_LOAD_HOOKS,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_LOAD_HOOKS,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_LOAD_HOOKS),
       });
     }
   }, []);
@@ -137,7 +138,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_LOAD_TRIGGERS,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_LOAD_TRIGGERS,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_LOAD_TRIGGERS),
       });
     }
   }, []);
@@ -189,7 +190,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_DELETE_HOOK,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_DELETE_HOOK,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_DELETE_HOOK),
       });
     }
   };
@@ -211,7 +212,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_SAVE_HOOK,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_SAVE_HOOK,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_SAVE_HOOK),
       });
     }
   };
@@ -240,7 +241,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_DELETE_TRIGGER,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_DELETE_TRIGGER,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_DELETE_TRIGGER),
       });
     }
   };
@@ -271,7 +272,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     } catch (error: unknown) {
       notify.error({
         title: ToastTitle.FAILED_TO_SAVE_TRIGGER,
-        message: error instanceof Error ? error.message : ErrorMessage.COULD_NOT_SAVE_TRIGGER,
+        message: errorMessage(error, ErrorMessage.COULD_NOT_SAVE_TRIGGER),
       });
     }
   };

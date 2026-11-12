@@ -11,6 +11,7 @@ import { useMembers } from '@src/hooks/use-members';
 import { MemberSection, type MemberActions } from '@src/components/organization/member-list';
 import { useCreateChildTeamForm } from '@src/components/organization/use-create-child-team';
 import { notify } from '@src/notifications';
+import { errorMessage } from '@src/lib/error-message';
 
 /**
  * Manage a school (organization) or a class (team) from the Organization
@@ -55,7 +56,7 @@ export function OrgNodeManagement({
           // person needs to be told.
           notify.error({
             title: t`Could not change role`,
-            message: err instanceof Error ? err.message : t`Unknown error.`,
+            message: errorMessage(err, t`Unknown error.`),
             id: 'org-node-role',
           });
         }
@@ -66,7 +67,7 @@ export function OrgNodeManagement({
         } catch (err) {
           notify.error({
             title: t`Could not remove member`,
-            message: err instanceof Error ? err.message : t`Unknown error.`,
+            message: errorMessage(err, t`Unknown error.`),
             id: 'org-node-remove',
           });
         }

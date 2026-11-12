@@ -13,6 +13,7 @@ import { OrgView } from '@src/components/organization/tabs/OrgView';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
+import { errorMessage } from '@src/lib/error-message';
 
 /**
  * People and teams.
@@ -52,7 +53,7 @@ export function OrganizationPage() {
     } catch (err) {
       notify.error({
         title: t`Could not create organization`,
-        message: err instanceof Error ? err.message : t`Unknown error.`,
+        message: errorMessage(err, t`Unknown error.`),
         id: 'org-create',
       });
     } finally {

@@ -10,6 +10,7 @@ import { MemberSection } from '@src/components/organization/member-list';
 import { notify } from '@src/notifications';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { errorMessage } from '@src/lib/error-message';
 
 interface OrganizationPanelProps {
   user: User;
@@ -129,7 +130,7 @@ function InviteBox({ entityTypeId, onInvited }: { entityTypeId: TypeId; onInvite
     } catch (err) {
       notify.error({
         title: t`Invite failed`,
-        message: err instanceof Error ? err.message : t`Unknown error.`,
+        message: errorMessage(err, t`Unknown error.`),
         id: 'org-invite',
       });
     } finally {

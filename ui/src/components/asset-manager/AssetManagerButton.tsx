@@ -386,7 +386,7 @@ export function AssetManagerButton({
         notify.error({
           id: notificationId,
           title: t`Improve failed`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
       } finally {
         setBusyAssetKey(null);
@@ -422,7 +422,7 @@ export function AssetManagerButton({
       await commitAsset(pending.target);
       await runImprovement(pending.target, pending.issueRequest, { skipDirtyCheck: true });
     } catch (err) {
-      notify.error({ title: t`Save failed`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Save failed`, error: err });
     }
   }, [commitAsset, dirtyImprove, runImprovement, t]);
 

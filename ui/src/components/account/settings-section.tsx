@@ -34,7 +34,7 @@ export function SettingsSection() {
       await refetchOnboarding();
       notify.success({ title: t`Onboarding reset`, message: t`Welcome bookmark + feed entry re-created.` });
     } catch (err) {
-      notify.error({ title: t`Reset failed`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Reset failed`, error: err });
     } finally {
       setResettingOnboarding(false);
     }
@@ -52,7 +52,7 @@ export function SettingsSection() {
     } catch (err) {
       notify.error({
         title: t`Could not open setup`,
-        message: err instanceof Error ? err.message : String(err),
+        error: err,
         forceToast: true,
       });
     } finally {
@@ -86,7 +86,7 @@ export function SettingsSection() {
       const notifyFn = answer.failed.length ? notify.warning : notify.success;
       notifyFn({ title: t`Tools removed, wizard re-checked`, message: lines.join('\n') });
     } catch (err) {
-      notify.error({ title: t`Could not remove tools`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not remove tools`, error: err });
     } finally {
       setRemovingTools(false);
     }

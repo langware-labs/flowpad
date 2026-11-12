@@ -601,7 +601,7 @@ export function useProjectListMenu({
     } catch (error) {
       notify.error({
         title: t`Couldn't close the tabs`,
-        message: error instanceof Error ? error.message : String(error),
+        error,
         id: `project-close-all:${rowId}`,
       });
     } finally {

@@ -70,7 +70,7 @@ export const EditDependencyDialog: React.FC<EditDependencyDialogProps> = ({ depe
       await onSave(patch);
       onClose();
     } catch (err) {
-      notify.error({ title: t`Could not save the package`, message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: t`Could not save the package`, error: err });
     } finally {
       setSaving(false);
     }

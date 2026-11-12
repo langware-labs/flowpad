@@ -210,7 +210,7 @@ export async function setTaskStatus(task: Task, status: string): Promise<void> {
     await task.save();
     task.markEdit();
   } catch (e) {
-    notify.error({ title: t`Could not save task`, message: e instanceof Error ? e.message : String(e) });
+    notify.error({ title: t`Could not save task`, error: e });
   }
 }
 
@@ -280,7 +280,7 @@ export function TaskOwnerMenu({ task, people }: { task: Task; people?: TaskPeopl
       setOpen(false);
       setPicked([]);
     } catch (e) {
-      notify.error({ title: t`Could not assign`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Could not assign`, error: e });
     } finally {
       setSending(false);
     }

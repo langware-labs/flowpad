@@ -101,7 +101,7 @@ export function WikiResolveView({
     } catch (err) {
       notify.error({
         title: t`Could not create ${createAs}`,
-        message: err instanceof Error ? err.message : String(err),
+        error: err,
       });
     } finally {
       setCreating(false);

@@ -132,7 +132,7 @@ export function ImageAnnotatorRoot() {
           .catch((err) => {
             notify.error({
               title: t`Annotation not submitted`,
-              message: err instanceof Error ? err.message : String(err),
+              error: err,
             });
             settle(null);
           });

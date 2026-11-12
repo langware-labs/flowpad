@@ -45,7 +45,7 @@ export function DynamicWorkflowAssetEditor({ fsRef, workflow }: DynamicWorkflowA
       await writeScript();
       notify.success({ title: t`Workflow saved` });
     } catch (err) {
-      notify.error({ title: t`Save failed`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Save failed`, error: err });
     }
   };
 
@@ -56,7 +56,7 @@ export function DynamicWorkflowAssetEditor({ fsRef, workflow }: DynamicWorkflowA
       await workflow.run(undefined, { ptyMode });
       if (!ptyMode) notify.success({ title: t`Workflow launched`, message: t`Running in the background.` });
     } catch (err) {
-      notify.error({ title: t`Failed to launch`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Failed to launch`, error: err });
     } finally {
       setLaunching(false);
     }

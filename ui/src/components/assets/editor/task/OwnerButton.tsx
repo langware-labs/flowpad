@@ -71,7 +71,7 @@ export function OwnerButton({ task }: OwnerButtonProps) {
     } catch (e: unknown) {
       notify.error({
         title: t`Could not assign`,
-        message: e instanceof Error ? e.message : String(e),
+        error: e,
       });
     } finally {
       setSending(false);

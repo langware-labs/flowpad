@@ -34,7 +34,7 @@ export function DelegationBlock({ task }: { task: Task }) {
       await apiClient.post(`/api/v1/tasks/${task.id}/keep`, {});
       notify.success({ title: t`Kept in the project`, message: t`The task is now a folder in the project.` });
     } catch (e) {
-      notify.error({ title: t`Could not keep the task`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Could not keep the task`, error: e });
     } finally {
       setKeeping(false);
     }

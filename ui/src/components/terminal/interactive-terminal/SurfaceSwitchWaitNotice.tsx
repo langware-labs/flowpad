@@ -38,7 +38,7 @@ export function SurfaceSwitchWaitNotice({ processId }: { processId: string | nul
       await process?.stopBackground();
     } catch (err) {
       console.error('[SurfaceSwitchWaitNotice] stopping background work failed', err);
-      notify.error({ title: t`Could not stop`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not stop`, error: err });
     } finally {
       setStopping(false);
     }

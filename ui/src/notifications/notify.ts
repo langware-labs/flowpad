@@ -1,5 +1,6 @@
 import { toast as sonnerToast } from 'sonner';
 import type { NotificationData, NotificationInput, NotificationLevel } from './types';
+import { errorMessage } from '@src/lib/error-message';
 import { detailFromRecentCall, errorDetailFrom } from './error-detail';
 import { useAlertStore } from './alerts-store';
 import { useBadgeStore } from './store';
@@ -69,6 +70,10 @@ function carriesHubFailure(error: unknown): boolean {
 function dispatch(input: NotificationInput): string {
   const id = input.id ?? `${input.level}:${djb2(input.title)}`;
   const { error, ...rest } = input;
+  // No message given: the thrown error says it — the server's own sentence before `Error.message`.
+  if (rest.message === undefined && error !== undefined) {
+    rest.message = errorMessage(error, typeof error === 'string' ? error : '') || undefined;
+  }
   const now = Date.now();
   // A repeat of an alert still in the log keeps its first time and counts up — the details
   // popup says "since … · N times" instead of only the latest.
@@ -79,7 +84,7 @@ function dispatch(input: NotificationInput): string {
     detail:
       rest.detail ??
       (isAlertLevel(input.level)
-        ? (errorDetailFrom(error) ?? detailFromRecentCall(input.title, input.message))
+        ? (errorDetailFrom(error) ?? detailFromRecentCall(input.title, rest.message))
         : undefined),
     firstAt: prev?.firstAt ?? prev?.timestamp ?? now,
     count: (prev?.count ?? 1) + (prev ? 1 : 0),

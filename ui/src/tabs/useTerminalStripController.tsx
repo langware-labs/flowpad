@@ -51,6 +51,7 @@ import { useHarnessInstallPrompt } from '@src/components/terminal/openers/use-ha
 import { TerminalOpenerToolbar } from '@src/components/terminal/openers/TerminalOpenerToolbar';
 import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_opener_types';
 import { HARNESS_CAPABILITY_BY_WORKER, type WorkerType } from '@src/components/workers/worker-types';
+import { errorMessage } from '@src/lib/error-message';
 
 /** Claude, badged to say this opener RESUMES a session rather than starting one.
  *
@@ -234,7 +235,7 @@ export function useTerminalStripController({
       // cause is a backend that predates the graph_context type (needs restart).
       notify.error({
         title: t`Could not freeze context`,
-        message: e instanceof Error ? e.message : t`Failed to save the context snapshot.`,
+        message: errorMessage(e, t`Failed to save the context snapshot.`),
       });
       return;
     }

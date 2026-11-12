@@ -19,6 +19,7 @@ import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Users } from 'lucide-react';
 import { useState } from 'react';
+import { errorMessage } from '@src/lib/error-message';
 
 interface GroupTaskDialogProps {
   task: Task;
@@ -115,7 +116,7 @@ export function GroupTaskDialog({ task, open, onOpenChange }: GroupTaskDialogPro
     } catch (e) {
       notify.error({
         title: t`Could not create group task`,
-        message: e instanceof Error ? e.message : t`The group task could not be created.`,
+        message: errorMessage(e, t`The group task could not be created.`),
       });
     } finally {
       setBusy(false);

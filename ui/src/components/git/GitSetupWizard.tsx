@@ -84,7 +84,7 @@ export function GitSetupWizard({ project, open, onOpenChange, onDone }: GitSetup
     void runProjectGitSetup(live, target)
       .then((ok) => setStep(ok ? 'done' : 'where'))
       .catch((err: unknown) => {
-        notify.error({ title: t`Git setup failed`, message: err instanceof Error ? err.message : undefined });
+        notify.error({ title: t`Git setup failed`, error: err });
         setStep('where');
       });
   }, [target, live, t]);

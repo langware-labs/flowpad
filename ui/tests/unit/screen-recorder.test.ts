@@ -154,7 +154,8 @@ describe('screen recorder', () => {
     stopRecording();
     await flush();
     expect(getRecorderState().phase).toBe('idle');
-    expect(toasts.error.mock.calls[0][0].message).toBe('disk full');
+    // notify words the toast from the thrown error itself.
+    expect(toasts.error.mock.calls[0][0].error).toEqual(new Error('disk full'));
   });
 
   it('Save moves the subject; dismiss revokes the preview and clears', async () => {

@@ -111,7 +111,7 @@ export function useWizardRun<T = unknown>(options: UseWizardRunOptions<T>): Wiza
       request = { wizardName, wizardData: await buildRequest() };
     } catch (err) {
       busyRef.current = false;
-      notify.error({ title: errorTitle ?? 'Could not start', message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: errorTitle ?? 'Could not start', error: err });
       return;
     }
     setPhase('running');
@@ -133,7 +133,7 @@ export function useWizardRun<T = unknown>(options: UseWizardRunOptions<T>): Wiza
       if (!mountedRef.current) return;
       setPhase('idle');
       setProcess(null);
-      notify.error({ title: errorTitle ?? 'Wizard failed', message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: errorTitle ?? 'Wizard failed', error: err });
     }
   }, [wizardName, buildRequest, errorTitle, finishWithResult]);
 
@@ -149,7 +149,7 @@ export function useWizardRun<T = unknown>(options: UseWizardRunOptions<T>): Wiza
     try {
       data = await buildRequest();
     } catch (err) {
-      notify.error({ title: errorTitle ?? 'Could not start', message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: errorTitle ?? 'Could not start', error: err });
       return;
     }
     void launchWizard<T>(wizardName, data).then(finishWithResult);

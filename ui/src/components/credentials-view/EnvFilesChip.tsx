@@ -66,7 +66,7 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
       await refresh();
       return true;
     } catch (err) {
-      notify.error({ title: t`Could not save the env files`, message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: t`Could not save the env files`, error: err });
       return false;
     } finally {
       setBusy(false);

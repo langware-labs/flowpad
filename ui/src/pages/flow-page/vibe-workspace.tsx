@@ -186,7 +186,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
       } catch (err) {
         notify.error({
           title: t`Could not annotate view`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
       }
     },

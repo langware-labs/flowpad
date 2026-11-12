@@ -24,7 +24,7 @@ export function BackgroundWorkChip({ process }: { process: AgenticProcess | null
       await process.stopBackground();
     } catch (err) {
       console.error('[BackgroundWorkChip] stop failed', err);
-      notify.error({ title: t`Could not stop`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not stop`, error: err });
     } finally {
       setStopping(false);
     }

@@ -16,6 +16,7 @@ import { Label } from '@src/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
 import { Loader2 } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
+import { errorMessage } from '@src/lib/error-message';
 
 interface ArtifactFormProps {
   open: boolean;
@@ -88,7 +89,7 @@ export const ArtifactForm: React.FC<ArtifactFormProps> = ({ open, onOpenChange, 
       } catch (error) {
         notify.error({
           title: t`Failed to create artifact`,
-          message: error instanceof Error ? error.message : t`An error occurred`,
+          message: errorMessage(error, t`An error occurred`),
         });
       }
     },

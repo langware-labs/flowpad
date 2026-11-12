@@ -16,6 +16,7 @@ import { Label } from '@src/components/ui/label';
 import { Textarea } from '@src/components/ui/textarea';
 import { notify } from '@src/notifications';
 import { Plus, Trash2 } from 'lucide-react';
+import { errorMessage } from '@src/lib/error-message';
 
 export function SecretsSection() {
   const { t } = useLingui();
@@ -52,7 +53,7 @@ export function SecretsSection() {
     } catch (error) {
       notify.error({
         title: t`Error`,
-        message: error instanceof Error ? error.message : t`Failed to load secrets`,
+        message: errorMessage(error, t`Failed to load secrets`),
       });
     }
   };
@@ -73,7 +74,7 @@ export function SecretsSection() {
     } catch (error) {
       notify.error({
         title: t`Error`,
-        message: error instanceof Error ? error.message : t`Failed to enable secrets`,
+        message: errorMessage(error, t`Failed to enable secrets`),
       });
     } finally {
       setBusy(false);
@@ -99,7 +100,7 @@ export function SecretsSection() {
     } catch (error) {
       notify.error({
         title: t`Error`,
-        message: error instanceof Error ? error.message : t`Failed to save secret`,
+        message: errorMessage(error, t`Failed to save secret`),
       });
     } finally {
       setBusy(false);
@@ -115,7 +116,7 @@ export function SecretsSection() {
     } catch (error) {
       notify.error({
         title: t`Error`,
-        message: error instanceof Error ? error.message : t`Failed to delete secret`,
+        message: errorMessage(error, t`Failed to delete secret`),
       });
     } finally {
       setBusy(false);

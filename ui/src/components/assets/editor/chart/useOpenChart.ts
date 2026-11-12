@@ -40,7 +40,7 @@ export function useOpenChart(fsRef: FSRef, projectId?: string) {
       } catch (err) {
         notify.error({
           title: t`Could not open the sub-flow`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
       }
     },
@@ -86,7 +86,7 @@ export function useOpenChartTarget(fsRef: FSRef) {
         const abs = rel.startsWith('/') ? rel : `${chartProjectRoot(fsRef.path || '')}/${rel}`;
         openPointer(DockPointer.forAssetEditor('', abs));
       } catch (err) {
-        notify.error({ title: t`Could not open the link`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Could not open the link`, error: err });
       }
     },
     [fsRef, openPointer, t],
@@ -113,7 +113,7 @@ export function useOpenChartTarget(fsRef: FSRef) {
         }
         openPointer(DockPointer.forAssetEditorByTypeId('data_schema', hit.typeId));
       } catch (err) {
-        notify.error({ title: t`Could not open the data schema`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Could not open the data schema`, error: err });
       }
     },
     [fsRef, openPointer, t],

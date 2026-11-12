@@ -106,7 +106,7 @@ export function OpenInTerminalButton({
       } catch (e) {
         notify.error({
           title: t`Failed to open in terminal`,
-          message: e instanceof Error ? e.message : undefined,
+          error: e,
         });
       }
     },

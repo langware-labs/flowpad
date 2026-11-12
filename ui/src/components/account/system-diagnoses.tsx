@@ -23,6 +23,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { Copy, Eye, Forward, LifeBuoy, MessageSquarePlus, Stethoscope, Trash2 } from 'lucide-react';
 import { systemTools, copyToClipboard, forwardDiagnosis, FlowpadDiagnosis, QueryRequest } from '@sdk';
+import { errorMessage } from '@src/lib/error-message';
 
 /** Format a record's `created_date` (ISO string or Date) as a local date+time (or em-dash). */
 function formatRecorded(value?: string | Date): string {
@@ -129,7 +130,7 @@ function DiagnosisRowActions({
       } catch (e) {
         notify.error({
           title: t`Could not forward diagnosis`,
-          message: e instanceof Error ? e.message : t`Send failed.`,
+          message: errorMessage(e, t`Send failed.`),
         });
       }
     },

@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 
 import { createChildTeam } from '@src/components/organization/create-child-team';
 import { notify } from '@src/notifications';
+import { errorMessage } from '@src/lib/error-message';
 
 interface CreateChildTeamFormOptions {
   parentTypeId: TypeId;
@@ -43,7 +44,7 @@ export function useCreateChildTeamForm({
     } catch (err) {
       notify.error({
         title: t`Could not create`,
-        message: err instanceof Error ? err.message : t`Unknown error.`,
+        message: errorMessage(err, t`Unknown error.`),
         id: 'org-create-team',
       });
     } finally {

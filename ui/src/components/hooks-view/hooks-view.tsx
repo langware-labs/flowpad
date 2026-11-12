@@ -8,6 +8,7 @@ import { HooksBrowser } from './HooksBrowser';
 import { HookEditor } from './HookEditor';
 import { getHooks, updateHooks, type HookConfig, type HookDefinition } from './hooks-api';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
 
 export function HooksView() {
   const { t } = useLingui();
@@ -43,7 +44,7 @@ export function HooksView() {
       console.error('Failed to load hooks:', error);
       notify.error({
         title: t`Failed to Load Hooks`,
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: errorMessage(error, 'Unknown error'),
       });
     } finally {
       setIsLoading(false);
@@ -171,7 +172,7 @@ export function HooksView() {
       console.error('Failed to save hook:', error);
       notify.error({
         title: t`Failed to Save`,
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: errorMessage(error, 'Unknown error'),
       });
     }
   };
@@ -226,7 +227,7 @@ export function HooksView() {
       console.error('Failed to delete hook:', error);
       notify.error({
         title: t`Failed to Delete`,
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: errorMessage(error, 'Unknown error'),
       });
     }
   };
@@ -275,7 +276,7 @@ export function HooksView() {
       } catch (error) {
         notify.error({
           title: t`Import Failed`,
-          message: error instanceof Error ? error.message : t`Invalid JSON`,
+          message: errorMessage(error, t`Invalid JSON`),
         });
       }
     };

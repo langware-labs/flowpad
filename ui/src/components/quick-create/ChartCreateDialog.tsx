@@ -50,7 +50,7 @@ export const ChartCreateDialog: React.FC<{
     } catch (error) {
       notify.error({
         title: t`Could not create the chart`,
-        message: error instanceof Error ? error.message : String(error),
+        error,
       });
     } finally {
       setBusy(false);

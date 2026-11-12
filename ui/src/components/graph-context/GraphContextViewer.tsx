@@ -20,6 +20,7 @@ import { cn } from '@src/lib/utils';
 import { List, MoreVertical, Network, Pencil, Trash2 } from 'lucide-react';
 
 import { RunAutomationPanel } from './RunAutomationPanel';
+import { errorMessage } from '@src/lib/error-message';
 
 // Lazy — pulls sigma/WebGL only when the Graph mode actually mounts.
 const ContextGraphCanvas = lazy(() => import('./ContextGraphCanvas'));
@@ -82,7 +83,7 @@ export function GraphContextViewer({ pointer }: GraphContextViewerProps) {
       } catch (e) {
         notify.error({
           title: t`Could not rename context`,
-          message: e instanceof Error ? e.message : t`Rename failed.`,
+          message: errorMessage(e, t`Rename failed.`),
         });
       }
     },

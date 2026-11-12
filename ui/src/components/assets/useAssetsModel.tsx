@@ -362,7 +362,7 @@ export function useAssetsModel() {
       } catch (err) {
         notify.error({
           title: t`Failed to remove package`,
-          message: err instanceof Error ? err.message : undefined,
+          error: err,
         });
         return;
       }
@@ -390,7 +390,7 @@ export function useAssetsModel() {
       } catch (err) {
         notify.error({
           title: t`Failed to install package`,
-          message: err instanceof Error ? err.message : undefined,
+          error: err,
         });
         return;
       }

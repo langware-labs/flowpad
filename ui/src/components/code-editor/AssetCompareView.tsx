@@ -136,7 +136,7 @@ function AssetCompare({ payload }: { payload: AssetComparePointerPayload }) {
       }
       await refresh();
     } catch (err) {
-      notify.error({ title: t`Save failed`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Save failed`, error: err });
     } finally {
       setSaving(false);
     }

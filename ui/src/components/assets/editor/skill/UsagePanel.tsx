@@ -140,7 +140,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
     try {
       setSessions(await p);
     } catch (e) {
-      notify.error({ title: t`Usage scan failed`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Usage scan failed`, error: e });
     } finally {
       setScanning(false);
     }
@@ -179,7 +179,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
         notify.info({ title: t`Nothing to commit`, message: t`The asset matches HEAD.` });
       }
     } catch (e) {
-      notify.error({ title: t`Commit failed`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Commit failed`, error: e });
     }
   }, [computeNodeId, workdir, file, skillName, rev]);
 

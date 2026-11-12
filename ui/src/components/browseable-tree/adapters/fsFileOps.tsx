@@ -208,7 +208,7 @@ async function changed(ctx: FsOpsCtx, dirs: string[]): Promise<void> {
 
 function fail(title: string, err: unknown): void {
   console.error(`[fsFileOps] ${title}:`, err);
-  notify.error({ title, message: err instanceof Error ? err.message : undefined });
+  notify.error({ title, error: err });
 }
 
 // ── operations ──────────────────────────────────────────────────────────────

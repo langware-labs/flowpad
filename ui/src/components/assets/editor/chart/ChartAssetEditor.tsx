@@ -75,7 +75,7 @@ export function ChartAssetEditor({ fsRef, chart }: { fsRef: FSRef; chart?: Chart
     } catch (err) {
       notify.error({
         title: t`Could not convert the chart`,
-        message: err instanceof Error ? err.message : String(err),
+        error: err,
       });
     } finally {
       setConverting(false);

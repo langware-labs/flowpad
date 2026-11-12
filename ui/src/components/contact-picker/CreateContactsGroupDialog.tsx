@@ -57,7 +57,7 @@ export function CreateContactsGroupDialog({ open, onOpenChange }: CreateContacts
     } catch (err) {
       notify.error({
         title: t`Failed to create contacts group`,
-        message: err instanceof Error ? err.message : undefined,
+        error: err,
       });
     } finally {
       setBusy(false);

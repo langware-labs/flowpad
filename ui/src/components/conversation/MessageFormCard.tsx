@@ -110,7 +110,7 @@ export function MessageFormCard({ form, messageId, conversationId, isMine, answe
       setEditing(false);
       setFiles([]);
     } catch (e) {
-      notify.error({ title: t`Could not send your answers`, message: e instanceof Error ? e.message : String(e) });
+      notify.error({ title: t`Could not send your answers`, error: e });
     } finally {
       setSending(false);
     }

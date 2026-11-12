@@ -247,7 +247,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
       } catch (error) {
         notify.error({
           title: t`Could not upload avatar`,
-          message: error instanceof Error ? error.message : t`Upload failed.`,
+          message: errorMessage(error, t`Upload failed.`),
         });
       }
     },

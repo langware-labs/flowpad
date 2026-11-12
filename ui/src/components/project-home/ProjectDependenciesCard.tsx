@@ -36,7 +36,7 @@ export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = (
     try {
       await action();
     } catch (err) {
-      notify.error({ title: failure, message: err instanceof Error ? err.message : undefined });
+      notify.error({ title: failure, error: err });
     } finally {
       setBusy(null);
     }

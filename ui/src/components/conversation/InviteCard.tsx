@@ -17,6 +17,7 @@ import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
+import { errorMessage } from '@src/lib/error-message';
 
 /**
  * One share, as the person it was shared with sees it: what it is, who shared it, what became of it,
@@ -136,7 +137,7 @@ function useInviteAnswer(invitationId: string) {
         }
         notify.error({
           title: choice === 'accept' ? t`Accept failed` : t`Decline failed`,
-          message: err instanceof Error ? err.message : t`Unknown error.`,
+          message: errorMessage(err, t`Unknown error.`),
           id: 'invite-answer',
         });
       } finally {

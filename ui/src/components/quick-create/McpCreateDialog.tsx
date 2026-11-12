@@ -52,7 +52,7 @@ export const McpCreateDialog: React.FC<{
     } catch (error) {
       notify.error({
         title: t`Could not create the MCP server`,
-        message: error instanceof Error ? error.message : String(error),
+        error,
       });
     } finally {
       setBusy(false);

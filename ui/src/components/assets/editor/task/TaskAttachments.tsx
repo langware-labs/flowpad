@@ -28,6 +28,7 @@ import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { File as FileIcon, Folder as FolderIcon, GitBranch, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { errorMessage } from '@src/lib/error-message';
 
 interface TaskAttachmentsProps {
   task: Task;
@@ -68,7 +69,7 @@ function writeInstalledGitPaths(taskId: string, paths: ReadonlySet<string>): voi
 }
 
 function notifyAttachFailed(name: string, e: unknown) {
-  notify.error({ title: t`Could not attach ${name}`, message: e instanceof Error ? e.message : 'Copy failed.' });
+  notify.error({ title: t`Could not attach ${name}`, message: errorMessage(e, 'Copy failed.') });
 }
 
 /** An attached image shows as itself, not a file glyph. Falls back to the
@@ -364,7 +365,7 @@ export function TaskAttachments({ task, save, readOnly = false, heading }: TaskA
         } catch (e) {
           notify.error({
             title: t`Could not open ${a.label}`,
-            message: e instanceof Error ? e.message : 'File is not available yet.',
+            message: errorMessage(e, 'File is not available yet.'),
           });
         }
         return;

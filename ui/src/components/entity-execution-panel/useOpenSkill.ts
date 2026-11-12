@@ -44,7 +44,7 @@ export function useOpenSkill() {
       } catch (err) {
         notify.error({
           title: t`Could not open skill`,
-          message: err instanceof Error ? err.message : String(err),
+          error: err,
         });
         return false;
       } finally {

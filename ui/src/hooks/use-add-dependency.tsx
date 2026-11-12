@@ -46,7 +46,7 @@ export function useAddDependency({ project, onAdded }: UseAddDependencyOptions) 
       } catch (err) {
         notify.error({
           title: t`Failed to add package`,
-          message: err instanceof Error ? err.message : undefined,
+          error: err,
         });
       }
     },
@@ -93,7 +93,7 @@ export function useAddDependency({ project, onAdded }: UseAddDependencyOptions) 
       } catch (err) {
         notify.error({
           title: t`Failed to add Git package`,
-          message: err instanceof Error ? err.message : undefined,
+          error: err,
         });
       }
     },

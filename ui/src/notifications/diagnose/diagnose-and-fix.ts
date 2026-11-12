@@ -30,7 +30,7 @@ export async function diagnoseAndFix(detail: string, kind: DiagnoseKind = 'error
   } catch (e: unknown) {
     notify.error({
       title: t`Could not start the diagnosis`,
-      message: e instanceof Error ? e.message : String(e),
+      error: e,
       forceToast: true,
     });
   }

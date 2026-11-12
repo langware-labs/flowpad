@@ -83,7 +83,7 @@ export function ProjectLaunchBar({ projectPath }: { projectPath: string }) {
     void openTerminalFromComputeNode(computeNodeId, command).catch((error: unknown) => {
       notify.error({
         title: t`Couldn't open a terminal`,
-        message: error instanceof Error ? error.message : String(error),
+        error,
         id: `project-launch-bar:${computeNodeId}`,
       });
     });

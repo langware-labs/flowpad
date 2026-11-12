@@ -85,7 +85,7 @@ export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatCom
         await reflected.promptOrEnqueue(text, undefined, plan.planPending ? { permissionMode: 'plan' } : undefined);
       } catch (err) {
         console.error('[ChatComposerBar] send failed', err);
-        notify.error({ title: t`Message not sent`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Message not sent`, error: err });
       }
     },
     [reflected, plan.planPending, t],
@@ -96,7 +96,7 @@ export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatCom
       await process.interruptTurn();
     } catch (err) {
       console.error('[ChatComposerBar] interrupt failed', err);
-      notify.error({ title: t`Could not stop`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not stop`, error: err });
     }
   }, [process, t]);
 

@@ -32,6 +32,7 @@ import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useMembers } from '@src/hooks/use-members';
 import { notify } from '@src/notifications';
+import { errorMessage } from '@src/lib/error-message';
 
 /** The header button. Rendered only where the hub says the caller may manage members. */
 export function ShareOrgButton({ orgId, orgName }: { orgId: string; orgName: string }) {
@@ -76,7 +77,7 @@ function OrgSharePanel({
         } catch (err) {
           notify.error({
             title: t`Could not change role`,
-            message: err instanceof Error ? err.message : t`Unknown error.`,
+            message: errorMessage(err, t`Unknown error.`),
             id: 'org-role',
           });
         }
@@ -87,7 +88,7 @@ function OrgSharePanel({
         } catch (err) {
           notify.error({
             title: t`Could not remove`,
-            message: err instanceof Error ? err.message : t`Unknown error.`,
+            message: errorMessage(err, t`Unknown error.`),
             id: 'org-remove',
           });
         }

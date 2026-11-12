@@ -102,7 +102,7 @@ export function ChatsNavigator() {
     process.favorite_index = process.favorite_index != null ? null : Date.now();
     void process.save().catch((err) => {
       console.error('[ChatsNavigator] favorite toggle failed', err);
-      notify.error({ title: t`Could not update`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not update`, error: err });
     });
   }, []);
 
@@ -141,7 +141,7 @@ export function ChatsNavigator() {
       void refetch();
     } catch (err) {
       console.error('[ChatsNavigator] delete failed', err);
-      notify.error({ title: t`Could not delete`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not delete`, error: err });
     }
   }, [pendingDelete, refetch]);
 

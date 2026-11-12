@@ -21,6 +21,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { grantableRoles } from '@src/components/conversation/participant-display';
 import { Button } from '@src/components/ui/button';
 import { notify } from '@src/notifications';
+import { errorMessage } from '@src/lib/error-message';
 
 export interface InviteRowProps {
   entityTypeId: TypeId;
@@ -57,7 +58,7 @@ export function InviteRow({ entityTypeId, onInvited, me, testIdPrefix = 'org' }:
     } catch (err) {
       notify.error({
         title: t`Invite failed`,
-        message: err instanceof Error ? err.message : t`Unknown error.`,
+        message: errorMessage(err, t`Unknown error.`),
         id: 'org-invite',
       });
     } finally {

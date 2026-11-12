@@ -43,7 +43,7 @@ export function InvitationsStrip({ provider, enabled = true }: InvitationsStripP
         onError: (err) => {
           notify.error({
             title: action === 'accept' ? t`Failed to accept invitation` : t`Failed to decline invitation`,
-            message: err instanceof Error ? err.message : String(err),
+            error: err,
           });
         },
         onSettled: () => {

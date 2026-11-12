@@ -564,7 +564,7 @@ export function EntityExecutionPanel({
         activeProcess.cli_config = previous;
         setPendingModel(previousModel ?? defaultModel ?? null);
         console.error('[EntityExecutionPanel] model save failed', err);
-        notify.error({ title: t`Model not saved`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Model not saved`, error: err });
       } finally {
         setModelSavePending(false);
       }
@@ -645,7 +645,7 @@ export function EntityExecutionPanel({
           if (promptContext) onPromptContextConsumed?.();
         } catch (err) {
           console.error('[EntityExecutionPanel] enqueue failed', err);
-          notify.error({ title: t`Message not queued`, message: err instanceof Error ? err.message : String(err) });
+          notify.error({ title: t`Message not queued`, error: err });
         }
         return;
       }
@@ -717,7 +717,7 @@ export function EntityExecutionPanel({
         if (promptContext) onPromptContextConsumed?.();
       } catch (err) {
         console.error('[EntityExecutionPanel] prompt failed', err);
-        notify.error({ title: t`Message not sent`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Message not sent`, error: err });
       } finally {
         setSending(false);
       }
@@ -759,7 +759,7 @@ export function EntityExecutionPanel({
       await activeProcess.interruptTurn();
     } catch (err) {
       console.error('[EntityExecutionPanel] interrupt failed', err);
-      notify.error({ title: t`Could not stop`, message: err instanceof Error ? err.message : String(err) });
+      notify.error({ title: t`Could not stop`, error: err });
     }
   }, [activeProcess, t]);
 

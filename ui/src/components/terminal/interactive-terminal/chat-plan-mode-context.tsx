@@ -103,7 +103,7 @@ export function ChatPlanModeProvider({
         await process.prompt(text, undefined, permissionMode ? { permissionMode } : undefined);
       } catch (err) {
         console.error('[ChatPlanMode] send failed', err);
-        notify.error({ title: t`Message not sent`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Message not sent`, error: err });
       } finally {
         setSending(false);
       }
