@@ -225,22 +225,9 @@ function ErrorActions({
   );
 }
 
-// ─── Error card (deduplicated view) ─────────────────────────────────────────
+// ─── Error card (deduplicated view, or one occurrence of an error) ──────────
 
-function ErrorCard({
-  error,
-  grouped,
-  onOpenTranscript,
-  onOpenHook,
-  onIgnore,
-  onIgnoreTillNow,
-  onSnooze,
-  onReopen,
-  onCreateTask,
-  onGoToSession,
-}: {
-  error: ClaudeErrorRecord;
-  grouped?: boolean;
+interface ErrorCardActions {
   onOpenTranscript: (jsonlPath: string, timestamp?: string) => void;
   onOpenHook: (hookName: string, eventType: string) => void;
   onIgnore: (fp: string) => void;
@@ -249,17 +236,36 @@ function ErrorCard({
   onReopen: (fp: string) => void;
   onCreateTask: (error: ClaudeErrorRecord) => void;
   onGoToSession: (error: ClaudeErrorRecord) => void;
+}
+
+function ErrorCard({
+  error,
+  occurrence,
+  grouped,
+  actions,
+}: {
+  error: ClaudeErrorRecord;
+  /** Set to draw ONE occurrence of `error` (the individual view) instead of the deduplicated row. */
+  occurrence?: ErrorOccurrence;
+  grouped?: boolean;
+  actions: ErrorCardActions;
 }) {
+  const { onOpenTranscript, onOpenHook, onIgnore, onIgnoreTillNow, onSnooze, onReopen, onCreateTask, onGoToSession } =
+    actions;
   const [expanded, setExpanded] = useState(false);
   const isHook = error.error_category === ErrorCategory.HOOK;
   const occurrences = error.occurrence_count;
   const Icon = isHook ? AlertTriangle : OctagonAlert;
   const iconColor = isHook ? 'text-amber-400' : 'text-orange-400';
-  const needsTruncation =
-    error.error_msg.length > 120 ||
-    (error.fix.message && error.fix.message.length > 120) ||
-    (error.fix.instruction && error.fix.instruction.length > 120) ||
-    (error.traceback && error.traceback.length > 0);
+  const message = occurrence ? occurrence.error_msg : error.error_msg;
+  const traceback = occurrence ? occurrence.traceback : error.traceback;
+  const needsTruncation = Boolean(
+    message.length > 120 ||
+    (!occurrence &&
+      ((error.fix.message && error.fix.message.length > 120) ||
+        (error.fix.instruction && error.fix.instruction.length > 120))) ||
+    (traceback && traceback.length > 0),
+  );
   const trim = (s: string) => (!expanded && s.length > 120 ? s.slice(0, 120) + '...' : s);
 
   const handleCardClick = useCallback(
@@ -274,7 +280,8 @@ function ErrorCard({
   return (
     <div
       className={cn(
-        'rounded-md border border-border bg-card p-3',
+        'rounded-md border border-border bg-card',
+        occurrence ? 'p-2.5' : 'p-3',
         'border-s-2',
         isHook ? 'border-s-amber-500' : 'border-s-orange-500',
         needsTruncation && 'cursor-pointer',
@@ -286,7 +293,7 @@ function ErrorCard({
         <div className="flex shrink-0 flex-col items-center">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Icon className={cn('h-4 w-4 cursor-default', iconColor)} />
+              <Icon className={cn(occurrence ? 'h-3.5 w-3.5' : 'h-4 w-4', 'cursor-default', iconColor)} />
             </TooltipTrigger>
             <TooltipContent>
               <Trans>fingerprint: {error.fingerprint}</Trans>
@@ -303,7 +310,7 @@ function ErrorCard({
           )}
         </div>
         {/* Occurrence counter in grouped mode */}
-        {grouped && error.occurrence_count > 1 && (
+        {!occurrence && grouped && error.occurrence_count > 1 && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-bold text-muted-foreground">
@@ -322,49 +329,82 @@ function ErrorCard({
 
         {/* Left: text content */}
         <div className="min-w-0 flex-1">
-          {/* Header row: hook name + event badge + status (hooks only) */}
-          {isHook && (
+          {occurrence ? (
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-xs font-medium">{error.hook}</span>
-              {error.event && (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{error.event}</span>
-              )}
               {statusBadge(error.error_status)}
+              <span className="text-[10px] text-muted-foreground/60">{occurrence.session_id.slice(0, 12)}...</span>
             </div>
-          )}
-          {/* Status badge for non-hook errors */}
-          {!isHook && statusBadge(error.error_status) && (
-            <div className="flex items-center gap-1">{statusBadge(error.error_status)}</div>
+          ) : (
+            <>
+              {/* Header row: hook name + event badge + status (hooks only) */}
+              {isHook && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-xs font-medium">{error.hook}</span>
+                  {error.event && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {error.event}
+                    </span>
+                  )}
+                  {statusBadge(error.error_status)}
+                </div>
+              )}
+              {/* Status badge for non-hook errors */}
+              {!isHook && statusBadge(error.error_status) && (
+                <div className="flex items-center gap-1">{statusBadge(error.error_status)}</div>
+              )}
+            </>
           )}
 
           {/* Error message (root cause) */}
           <p
-            className={cn(
-              'font-mono text-xs',
-              isHook ? 'text-amber-400/90' : 'text-foreground/75',
-              (isHook || statusBadge(error.error_status)) && 'mt-0.5',
-            )}
+            className={
+              occurrence
+                ? cn('mt-0.5 font-mono text-xs', isHook ? 'text-amber-400/90' : 'text-foreground/75')
+                : cn(
+                    'font-mono text-xs',
+                    isHook ? 'text-amber-400/90' : 'text-foreground/75',
+                    (isHook || statusBadge(error.error_status)) && 'mt-0.5',
+                  )
+            }
           >
-            {trim(error.error_msg)}
+            {trim(message)}
           </p>
 
-          {/* Occurrence info — compact single line */}
-          <p className="text-[10px] text-muted-foreground">
-            <Plural
-              value={error.session_ids.length}
-              one={`${occurrences}× across # session`}
-              other={`${occurrences}× across # sessions`}
-            />
-            {error.last_seen && error.last_seen !== UNKNOWN_TIMESTAMP && (
-              <span className="text-muted-foreground/60"> · {timeAgo(new Date(error.last_seen))}</span>
-            )}
-          </p>
+          {occurrence ? (
+            /* Timestamp — compact */
+            occurrence.timestamp &&
+            occurrence.timestamp !== UNKNOWN_TIMESTAMP && (
+              <p className="text-[10px] text-muted-foreground/60">{timeAgo(new Date(occurrence.timestamp))}</p>
+            )
+          ) : (
+            /* Occurrence info — compact single line */
+            <p className="text-[10px] text-muted-foreground">
+              <Plural
+                value={error.session_ids.length}
+                one={`${occurrences}× across # session`}
+                other={`${occurrences}× across # sessions`}
+              />
+              {error.last_seen && error.last_seen !== UNKNOWN_TIMESTAMP && (
+                <span className="text-muted-foreground/60"> · {timeAgo(new Date(error.last_seen))}</span>
+              )}
+            </p>
+          )}
 
           {/* Expanded-only details */}
           {expanded && (
             <>
+              {/* Hook where this occurrence happened */}
+              {occurrence && isHook && (occurrence.hook || error.hook) && (
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {occurrence.hook || error.hook}
+                  </span>
+                </div>
+              )}
+
               {/* Hook events where this error occurs */}
-              {isHook &&
+              {!occurrence &&
+                isHook &&
                 (() => {
                   const display: string[] = error.hooks?.length > 0 ? error.hooks : error.hook ? [error.hook] : [];
                   return display.length > 0 ? (
@@ -382,23 +422,25 @@ function ErrorCard({
                 })()}
 
               {/* Fix message & instruction — full width, readable */}
-              {error.error_status === ErrorStatus.OPEN && (error.fix.message || error.fix.instruction) && (
-                <div className="mt-1.5 rounded-md border border-blue-500/20 bg-blue-500/5 px-2.5 py-1.5">
-                  {error.fix.message && <p className="text-xs font-medium text-blue-400">{error.fix.message}</p>}
-                  {error.fix.instruction && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">{error.fix.instruction}</p>
-                  )}
-                </div>
-              )}
+              {!occurrence &&
+                error.error_status === ErrorStatus.OPEN &&
+                (error.fix.message || error.fix.instruction) && (
+                  <div className="mt-1.5 rounded-md border border-blue-500/20 bg-blue-500/5 px-2.5 py-1.5">
+                    {error.fix.message && <p className="text-xs font-medium text-blue-400">{error.fix.message}</p>}
+                    {error.fix.instruction && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{error.fix.instruction}</p>
+                    )}
+                  </div>
+                )}
 
               {/* Traceback */}
-              {error.traceback && error.traceback.length > 0 && (
+              {traceback && traceback.length > 0 && (
                 <>
                   <p className="mt-1.5 text-[10px] text-muted-foreground">
-                    <Trans>Traceback ({error.traceback.length} lines)</Trans>
+                    <Trans>Traceback ({traceback.length} lines)</Trans>
                   </p>
                   <pre className="mt-1 max-h-48 overflow-auto rounded bg-muted p-2 text-[10px] leading-relaxed text-muted-foreground">
-                    {error.traceback.join('\n')}
+                    {traceback.join('\n')}
                   </pre>
                 </>
               )}
@@ -406,17 +448,20 @@ function ErrorCard({
           )}
 
           {/* Collapsed: show trimmed fix hint if available */}
-          {!expanded && error.error_status === ErrorStatus.OPEN && (error.fix.message || error.fix.instruction) && (
-            <p className="text-[10px] text-blue-400/70">{trim(error.fix.message || error.fix.instruction || '')}</p>
-          )}
+          {!occurrence &&
+            !expanded &&
+            error.error_status === ErrorStatus.OPEN &&
+            (error.fix.message || error.fix.instruction) && (
+              <p className="text-[10px] text-blue-400/70">{trim(error.fix.message || error.fix.instruction || '')}</p>
+            )}
         </div>
 
         {/* Right: buttons */}
         <div className="flex shrink-0 flex-col items-end gap-1">
           <div className="flex items-center gap-1">
             <SessionLink
-              jsonlPath={error.last_jsonl_path}
-              timestamp={error.last_seen}
+              jsonlPath={occurrence ? occurrence.jsonl_path : error.last_jsonl_path}
+              timestamp={occurrence ? occurrence.timestamp : error.last_seen}
               onOpenTranscript={onOpenTranscript}
             />
             {isHook && (
@@ -457,180 +502,6 @@ function ErrorCard({
               size="sm"
               className="h-8 w-24 gap-1.5 border-0 bg-green-600 text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-700"
               onClick={() => onCreateTask(error)}
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              <Trans>Fix It</Trans>
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Occurrence card (expanded/individual view) ─────────────────────────────
-
-function OccurrenceCard({
-  occurrence,
-  parentError,
-  onOpenTranscript,
-  onOpenHook,
-  onIgnore,
-  onIgnoreTillNow,
-  onSnooze,
-  onReopen,
-  onCreateTask,
-  onGoToSession,
-}: {
-  occurrence: ErrorOccurrence;
-  parentError: ClaudeErrorRecord;
-  onOpenTranscript: (jsonlPath: string, timestamp?: string) => void;
-  onOpenHook: (hookName: string, eventType: string) => void;
-  onIgnore: (fp: string) => void;
-  onIgnoreTillNow: (fp: string) => void;
-  onSnooze: (fp: string, until: Date) => void;
-  onReopen: (fp: string) => void;
-  onCreateTask: (error: ClaudeErrorRecord) => void;
-  onGoToSession: (error: ClaudeErrorRecord) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const isHook = parentError.error_category === ErrorCategory.HOOK;
-  const Icon = isHook ? AlertTriangle : OctagonAlert;
-  const iconColor = isHook ? 'text-amber-400' : 'text-orange-400';
-  const needsTruncation =
-    occurrence.error_msg.length > 120 || (occurrence.traceback && occurrence.traceback.length > 0);
-  const trim = (s: string) => (!expanded && s.length > 120 ? s.slice(0, 120) + '...' : s);
-
-  const handleCardClick = useCallback(
-    (e: React.MouseEvent) => {
-      if ((e.target as HTMLElement).closest('button, a, [role="button"]')) return;
-      if (needsTruncation) setExpanded((v) => !v);
-    },
-    [needsTruncation],
-  );
-
-  return (
-    <div
-      className={cn(
-        'rounded-md border border-border bg-card p-2.5',
-        'border-s-2',
-        isHook ? 'border-s-amber-500' : 'border-s-orange-500',
-        needsTruncation && 'cursor-pointer',
-      )}
-      onClick={handleCardClick}
-    >
-      <div className="flex gap-2">
-        {/* Left gutter: icon + expand/collapse chevron */}
-        <div className="flex shrink-0 flex-col items-center">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Icon className={cn('h-3.5 w-3.5 cursor-default', iconColor)} />
-            </TooltipTrigger>
-            <TooltipContent>
-              <Trans>fingerprint: {parentError.fingerprint}</Trans>
-            </TooltipContent>
-          </Tooltip>
-          {needsTruncation && (
-            <span className="text-muted-foreground/50">
-              {expanded ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
-              )}
-            </span>
-          )}
-        </div>
-
-        {/* Left: text content */}
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1">
-            {statusBadge(parentError.error_status)}
-            <span className="text-[10px] text-muted-foreground/60">{occurrence.session_id.slice(0, 12)}...</span>
-          </div>
-
-          {/* Error message (root cause) first */}
-          <p className={cn('mt-0.5 font-mono text-xs', isHook ? 'text-amber-400/90' : 'text-foreground/75')}>
-            {trim(occurrence.error_msg)}
-          </p>
-
-          {/* Timestamp — compact */}
-          {occurrence.timestamp && occurrence.timestamp !== UNKNOWN_TIMESTAMP && (
-            <p className="text-[10px] text-muted-foreground/60">{timeAgo(new Date(occurrence.timestamp))}</p>
-          )}
-
-          {/* Expanded-only details */}
-          {expanded && (
-            <>
-              {/* Hook where this occurrence happened */}
-              {isHook && (occurrence.hook || parentError.hook) && (
-                <div className="mt-1 flex flex-wrap items-center gap-1">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    {occurrence.hook || parentError.hook}
-                  </span>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Traceback — only visible when expanded */}
-          {expanded && occurrence.traceback && occurrence.traceback.length > 0 && (
-            <>
-              <p className="mt-1.5 text-[10px] text-muted-foreground">
-                <Trans>Traceback ({occurrence.traceback.length} lines)</Trans>
-              </p>
-              <pre className="mt-1 max-h-48 overflow-auto rounded bg-muted p-2 text-[10px] leading-relaxed text-muted-foreground">
-                {occurrence.traceback.join('\n')}
-              </pre>
-            </>
-          )}
-        </div>
-
-        {/* Right: buttons */}
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="flex items-center gap-1">
-            <SessionLink
-              jsonlPath={occurrence.jsonl_path}
-              timestamp={occurrence.timestamp}
-              onOpenTranscript={onOpenTranscript}
-            />
-            {isHook && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button className={actionBtnClass} onClick={() => onOpenHook(parentError.hook, parentError.event)}>
-                    <Webhook className="h-3.5 w-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  <Trans>View hook config</Trans>
-                </TooltipContent>
-              </Tooltip>
-            )}
-            {parentError.error_status === ErrorStatus.TASK_CREATED && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button className={actionBtnClass} onClick={() => onGoToSession(parentError)}>
-                    <Terminal className="h-3.5 w-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  <Trans>Go to session</Trans>
-                </TooltipContent>
-              </Tooltip>
-            )}
-            <ErrorActions
-              error={parentError}
-              onIgnore={onIgnore}
-              onIgnoreTillNow={onIgnoreTillNow}
-              onSnooze={onSnooze}
-              onReopen={onReopen}
-            />
-          </div>
-          {parentError.error_status === ErrorStatus.OPEN && (
-            <Button
-              variant="default"
-              size="sm"
-              className="h-8 w-24 gap-1.5 border-0 bg-green-600 text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-700"
-              onClick={() => onCreateTask(parentError)}
             >
               <Wrench className="h-3.5 w-3.5" />
               <Trans>Fix It</Trans>
@@ -811,6 +682,16 @@ export function ClaudeErrorsViewer({ initialStatusSlug }: ClaudeErrorsViewerProp
   const handleIgnoreTillNow = useCallback((fp: string) => void ignoreTillNow(fp), [ignoreTillNow]);
   const handleSnooze = useCallback((fp: string, until: Date) => void ignoreUntil(fp, until), [ignoreUntil]);
   const handleReopen = useCallback((fp: string) => void reopenError(fp), [reopenError]);
+  const cardActions: ErrorCardActions = {
+    onOpenTranscript: handleOpenTranscript,
+    onOpenHook: handleOpenHook,
+    onIgnore: handleIgnore,
+    onIgnoreTillNow: handleIgnoreTillNow,
+    onSnooze: handleSnooze,
+    onReopen: handleReopen,
+    onCreateTask: handleCreateTask,
+    onGoToSession: handleGoToSession,
+  };
 
   const handleSearchCloud = useCallback(async () => {
     if (!cloudLoginAvailable) {
@@ -1103,19 +984,7 @@ export function ClaudeErrorsViewer({ initialStatusSlug }: ClaudeErrorsViewerProp
         {!isLoading && displayCount > 0 && deduplicate && (
           <div className="space-y-2">
             {filteredErrors.map((error) => (
-              <ErrorCard
-                key={error.fingerprint}
-                error={error}
-                grouped
-                onOpenTranscript={handleOpenTranscript}
-                onOpenHook={handleOpenHook}
-                onIgnore={handleIgnore}
-                onIgnoreTillNow={handleIgnoreTillNow}
-                onSnooze={handleSnooze}
-                onReopen={handleReopen}
-                onCreateTask={handleCreateTask}
-                onGoToSession={handleGoToSession}
-              />
+              <ErrorCard key={error.fingerprint} error={error} grouped actions={cardActions} />
             ))}
           </div>
         )}
@@ -1138,19 +1007,7 @@ export function ClaudeErrorsViewer({ initialStatusSlug }: ClaudeErrorsViewerProp
               )
               .sort((a, b) => b.occ.timestamp.localeCompare(a.occ.timestamp))
               .map(({ occ, error, key }) => (
-                <OccurrenceCard
-                  key={key}
-                  occurrence={occ}
-                  parentError={error}
-                  onOpenTranscript={handleOpenTranscript}
-                  onOpenHook={handleOpenHook}
-                  onIgnore={handleIgnore}
-                  onIgnoreTillNow={handleIgnoreTillNow}
-                  onSnooze={handleSnooze}
-                  onReopen={handleReopen}
-                  onCreateTask={handleCreateTask}
-                  onGoToSession={handleGoToSession}
-                />
+                <ErrorCard key={key} error={error} occurrence={occ} actions={cardActions} />
               ))}
           </div>
         )}
