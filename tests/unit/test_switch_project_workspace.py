@@ -238,10 +238,6 @@ async def test_a_closed_session_follows_the_project_to_its_new_folder(home, db, 
     moved folder back, empty, as a project of the old workspace. It follows the move;
     a session of another project that merely shares the name prefix does not."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.schema.entity_factory import type_registry
-
-    if type_registry.get("agentic_process") is None:
-        type_registry.register("agentic_process", AgenticProcess)
 
     client = await _workspaces()
     project, old_folder = await _project_in(home / "Flowpad workspace")

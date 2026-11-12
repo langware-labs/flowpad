@@ -1,9 +1,5 @@
 import { Conversation, dataManager, FlowMessage, TypeId } from '@sdk';
-
-/** Title-case the type slug for human-friendly type labels. */
-function humanType(type: string): string {
-  return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, ' ');
-}
+import { humanType } from '../context-panel/parts';
 
 /** How a worker reads a conversation: its record folder holds only pointers
  *  (the message text lives in the DB row), so the reference is a command. */

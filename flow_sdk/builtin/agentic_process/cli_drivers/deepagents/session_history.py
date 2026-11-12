@@ -14,13 +14,13 @@ import logging
 from pathlib import Path
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
     load_transcript_history as shared_load_transcript_history,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import transcript_path_for_process
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.transcript_analyzer import TranscriptFormat
 
-from .event_to_flowdata import _element_type_for_kind
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def load_transcript_history(
     return shared_load_transcript_history(
         "deepagents",
         transcript,
-        _element_type_for_kind,
+        element_type_for_kind,
         transcript_format=transcript_format or TranscriptFormat.DEEPAGENTS_STREAM,
         logger=logger,
     )

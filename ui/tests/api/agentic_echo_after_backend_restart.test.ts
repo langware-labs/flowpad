@@ -29,6 +29,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, ConnectionManager, Shell, apiClient, dataContext, GRAPH_API_PREFIX } from '@sdk';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { decodePtyData } from '../utils/instance';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -76,13 +77,6 @@ EOF
 function stripAnsi(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '');
-}
-
-function decodePtyData(b64: string): string {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
 function transcriptExistsInConfiguredHome(sessionId: string): boolean {

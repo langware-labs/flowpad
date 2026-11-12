@@ -60,16 +60,13 @@ async def hub_and_node():
         try:
             r = await client.get("/api/v1/graph/bootstrap", params={"domain": "localhost"})
         except httpx.ConnectError:
-            await client.aclose()
             pytest.skip(f"hub not reachable at {HUB_URL}")
         if r.status_code != 200:
-            await client.aclose()
             pytest.skip(f"hub bootstrap {r.status_code}")
         data = r.json().get("data") or {}
         node = data.get("default_compute_node") or {}
         cnid = node.get("id")
         if not cnid:
-            await client.aclose()
             pytest.skip("no default compute node in bootstrap")
         yield client, cnid
     finally:

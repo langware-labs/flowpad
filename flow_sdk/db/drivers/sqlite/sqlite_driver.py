@@ -40,6 +40,7 @@ from flow_sdk.db.drivers.db_driver import (
 from flow_sdk.db.drivers.path_model import NodeConnection, NodesPath
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp, order_terms
 from flow_sdk.db.load_context import lenient_entity_load
+from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId
 
 
@@ -683,7 +684,6 @@ class SQLiteDBDriver(DBDriver):
         is a no-op, and a changed declaration lands under a new name — the old one is then
         not desired and is dropped. Only indexes of a REGISTERED type are ever dropped: a
         type this process does not know about keeps whatever it built."""
-        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
         desired = declared_index_sql(SchemaRegistry, self._COLUMN_FIELDS)
         registered = set(SchemaRegistry.get_all_types())
@@ -3020,7 +3020,7 @@ class SQLiteDBDriver(DBDriver):
 
     def _schema_to_entity(self, schema: EntitySchema) -> DBBaseRecord:
         """Convert schema to entity."""
-        entity_class = self.registry.get(schema.type)
+        entity_class = SchemaRegistry.get_entity_cls(schema.type)
         if not entity_class:
             # Fall back to the base Entity class; avoids hard failure for types registered
             # after the driver was initialised (e.g. plugin types, "entity" base class).
@@ -3091,7 +3091,7 @@ class SQLiteDBDriver(DBDriver):
 
     def _schema_to_relationship(self, schema: RelationshipSchema) -> DBBaseRelationship:
         """Convert schema to relationship."""
-        rel_class = self.registry.get(schema.type)
+        rel_class = SchemaRegistry.get_entity_cls(schema.type)
         if not rel_class:
             # Fallback to base relationship
             from flow_sdk.db.db_relationship import DBRelationship

@@ -88,9 +88,8 @@ def convert_line(line: str) -> list[FlowData]:
 
 def _wrap_live(entry) -> FlowData:
     """This vendor's element-type mapping over the shared live envelope."""
-    return wrap_live(entry, _element_type_for_kind)
+    return wrap_live(entry, element_type_for_kind)
 
-_element_type_for_kind = element_type_for_kind
 
 
 def _result(event: dict[str, Any]) -> list[FlowData]:
@@ -113,5 +112,3 @@ def _result(event: dict[str, Any]) -> list[FlowData]:
         ),
         final_end_frame(),
     ]
-
-

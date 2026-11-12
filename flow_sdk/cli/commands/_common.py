@@ -199,6 +199,13 @@ def bad_response_message(resp: "requests.Response") -> str:
     return f"Bad response (status {resp.status_code}): {resp.text[:200]}"
 
 
+def _json_body(resp: "requests.Response") -> Any:
+    try:
+        return resp.json()
+    except ValueError:
+        fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", bad_response_message(resp))
+
+
 def json_response(send: "Callable[[], requests.Response]", url: str) -> "tuple[requests.Response, Any]":
     """Make one request and parse its JSON body. A transport error or a body that is not JSON is exit 5.
 
@@ -210,10 +217,7 @@ def json_response(send: "Callable[[], requests.Response]", url: str) -> "tuple[r
         resp = send()
     except requests.exceptions.RequestException as e:
         fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-    try:
-        return resp, resp.json()
-    except ValueError:
-        fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", bad_response_message(resp))
+    return resp, _json_body(resp)
 
 
 def graph_url(port: int, path: str) -> str:
@@ -242,10 +246,7 @@ def _graph_json(
         fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Flowpad server at {url} did not answer in {timeout}s")
     except requests.exceptions.RequestException as e:
         fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
-    try:
-        body = resp.json()
-    except ValueError:
-        fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", bad_response_message(resp))
+    body = _json_body(resp)
 
     if resp.status_code != 200 or body.get("status") != "SUCCESS":
         on_error(resp.status_code, body)

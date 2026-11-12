@@ -80,7 +80,8 @@ class RssSource(http.HttpSession, RecordSource, CollectionSource):
         return super().origin(key, *(within or (self.feed_url,)))
 
     async def _open(self) -> None:
-        self._client, self._feeds = http.client(), {}
+        await super()._open()
+        self._feeds = {}
 
     async def get(self, origin: CloudOrigin) -> Optional[SourceItemSpec]:
         self._require_open()

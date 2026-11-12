@@ -32,10 +32,7 @@ import os
 import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
-
-if TYPE_CHECKING:  # pragma: no cover
-    from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
+from typing import Any, AsyncIterator, Optional
 
 from flow_sdk.builtin import deployment_process
 from flow_sdk.schema.data_spec.returned_value_spec import PromptResult

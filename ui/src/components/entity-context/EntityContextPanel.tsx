@@ -14,7 +14,7 @@ import {
   RowAction,
   SectionHeader,
   humanType,
-} from '../conversation/ConversationContextPanel';
+} from '../context-panel/parts';
 import { ICON_BY_TYPE } from '../conversation/EntityChip';
 import { useReconcileContext } from '../conversation/useReconcileContext';
 import { Trans, useLingui } from '@lingui/react/macro';

@@ -65,7 +65,7 @@ class S3Config(SourceConfig):
     base_url: str = ""
 
 
-class S3Source(ObjectSource):
+class S3Source(http.HttpSession, ObjectSource):
 
     Config = S3Config
     provider = "s3"
@@ -75,7 +75,7 @@ class S3Source(ObjectSource):
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
-        self._http: Optional[httpx.AsyncClient] = None
+        self._client: Optional[httpx.AsyncClient] = None
 
     @classmethod
     def namespace_for(cls, binding: SourceBinding) -> str:
@@ -93,14 +93,6 @@ class S3Source(ObjectSource):
         if not name:
             raise Rejected("config.bucket is not set")
         return name
-
-    async def _open(self) -> None:
-        self._http = http.client()
-
-    async def _close(self) -> None:
-        if self._http is not None:
-            await self._http.aclose()
-            self._http = None
 
     # ── listing ─────────────────────────────────────────────────────────────
     def query(self) -> ObjectQuery:
@@ -240,7 +232,7 @@ class S3Source(ObjectSource):
     async def _call(self, method: str, key: str, *, params: Optional[dict] = None, content: bytes = b"",
                     headers: Optional[dict] = None, ok_statuses: tuple[int, ...] = (), origin: Optional[CloudOrigin] = None) -> httpx.Response:
         self._require_open()
-        assert self._http is not None
+        assert self._client is not None
         keys = self._keys()
         if keys is None:
             raise AccessDenied(_NO_CREDENTIAL)
@@ -249,7 +241,7 @@ class S3Source(ObjectSource):
         payload = hashlib.sha256(content).hexdigest() if content else EMPTY_SHA256
         signed = sign(method, host, path, params, headers, payload, access_key=keys[0], secret_key=keys[1],
                       region=self._region, session_token=keys[2])
-        return await http.request(self._http, method, url, params=params, content=content or None,
+        return await http.request(self._client, method, url, params=params, content=content or None,
                                   headers={**headers, **signed}, ok_statuses=ok_statuses, origin=origin)
 
     def _item(self, key: str, etag: Optional[str], size: Optional[str], modified: Optional[str]) -> FileItem:

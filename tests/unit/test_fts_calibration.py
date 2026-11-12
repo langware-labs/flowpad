@@ -88,10 +88,6 @@ async def driver_with_data():
     cfg = DBConfig()
     driver = SQLiteDBDriver.__new__(SQLiteDBDriver)
     # Manually initialize the minimal state needed for fts_search:
-    # - registry (from DBDriver.__init__ via super)
-    from flow_sdk.schema.entity_factory import type_registry
-
-    driver.registry = type_registry
     driver.config = cfg
     driver.session_factory = session_factory
     driver.engine = engine

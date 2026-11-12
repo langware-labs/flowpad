@@ -63,7 +63,8 @@ class HackerNewsSource(http.HttpSession, RecordSource, CollectionSource):
         return super().origin(key, *(within or (STREAM_KEY,)))
 
     async def _open(self) -> None:
-        self._client, self._entries = http.client(), None
+        await super()._open()
+        self._entries = None
 
     def query(self) -> None:
         """The changed-ids feed takes no parameters: ``types`` and ``min_score`` filter what it hydrates."""

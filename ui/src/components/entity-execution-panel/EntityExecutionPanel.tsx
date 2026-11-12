@@ -925,7 +925,6 @@ export function EntityExecutionPanel({
                 activeProcess ? (activeProcess.project_id ?? null) : (pendingProjectId ?? effectiveProjectId ?? null)
               }
               onProjectChange={setPendingProjectId}
-              showProject
               agent={showAgentSetting ? launchingAgent : null}
               modelControl={modelSettingsNode}
               workerControl={workerSettingsNode}

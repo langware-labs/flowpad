@@ -14,7 +14,6 @@ from flow_sdk.db.drivers.path_model import NodesPath
 from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.flowpad_types.enums import BuiltInConstant
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.schema.entity_factory import type_registry as _entity_registry
 from flow_sdk.settings import is_desktop
 
 #: The id of the row being created that its writer proved absent inside the current writer
@@ -93,7 +92,6 @@ class DBConfig:
 class DBDriver(Generic[RecordType]):
     def __init__(self, config: DBConfig):
         self.config = config
-        self.registry = _entity_registry
 
     @staticmethod
     def apply_create_fields(record: DBBaseRecord):

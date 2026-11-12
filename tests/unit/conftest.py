@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -326,13 +327,14 @@ def tmp_records_root(tmp_path, monkeypatch):
 def records_root(tmp_path):
     """The records root alone, at ``tmp_path / "records"``; the data root is left where it is."""
     original = get_default_records_root()
-    set_default_records_root(tmp_path / "records")
-    yield
+    root = tmp_path / "records"
+    set_default_records_root(root)
+    yield root
     set_default_records_root(original)
 
 
-@pytest.fixture
-def blob_storage(tmp_path):
+@contextmanager
+def _blob_fallback(path: Path):
     """Blob-storage fallback so a blob field saves outside a service context —
     the hook ``get_embedded_storage`` falls back to."""
     from flow_sdk.config import default_service_config
@@ -341,7 +343,7 @@ def blob_storage(tmp_path):
 
     prev_dev = default_service_config.development
     default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(tmp_path / "blobs")))
+    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(path)))
     try:
         yield
     finally:
@@ -350,13 +352,16 @@ def blob_storage(tmp_path):
 
 
 @pytest.fixture
+def blob_storage(tmp_path):
+    with _blob_fallback(tmp_path / "blobs"):
+        yield
+
+
+@pytest.fixture
 def sandbox_env(tmp_path: Path, monkeypatch):
     """A sandbox user home (``tmp_path / "home"``), records root (``tmp_path / "records"``)
     and blob fallback, so the repo-asset walker has a real root to scan. Yields ``tmp_path``."""
-    from flow_sdk.config import default_service_config
     from flow_sdk.instance_settings import reset_instance_settings
-    from flow_sdk.request_context import methods as _ctx
-    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
 
     home = tmp_path / "home"
     home.mkdir()
@@ -369,15 +374,11 @@ def sandbox_env(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("FLOW_INSTANCE", "test")
     monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(home))
-    prev_dev = default_service_config.development
-    default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(records / "blobs")))
-    reset_instance_settings()
     try:
-        yield tmp_path
+        with _blob_fallback(records / "blobs"):
+            reset_instance_settings()
+            yield tmp_path
     finally:
-        _ctx.set_default_test_storage_fallback(None)
-        default_service_config.development = prev_dev
         set_default_records_root(orig_root)
         set_default_records_data_root(orig_data)
         reset_instance_settings()

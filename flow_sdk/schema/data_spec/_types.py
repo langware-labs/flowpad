@@ -12,7 +12,9 @@ refuse, so it is the same rule every time.
 
 from __future__ import annotations
 
-from typing import Annotated
+import types
+import typing
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from pydantic import StringConstraints
 
@@ -20,4 +22,21 @@ from pydantic import StringConstraints
 #: ref. A blank one would collapse two things onto one node.
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
-__all__ = ["NonBlank"]
+
+
+def unwrap_annotation(annotation: Any) -> Any:
+    """Peel ``Optional`` and ``Annotated`` down to the core type, repeatedly."""
+    while True:
+        origin = get_origin(annotation)
+        if origin in (Union, types.UnionType):
+            args = [a for a in get_args(annotation) if a is not type(None)]
+            if len(args) != 1:
+                return annotation
+            annotation = args[0]
+        elif origin is typing.Annotated:
+            annotation = get_args(annotation)[0]
+        else:
+            return annotation
+
+
+__all__ = ["NonBlank", "unwrap_annotation"]

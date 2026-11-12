@@ -25,12 +25,6 @@ async def fts_driver(tmp_path):
     driver = SQLiteDBDriver(cfg)
     await driver.open()
 
-    # Register Entity types so _schema_to_entity works
-    from flow_sdk.schema.entity_factory import type_registry
-    for t in ("test_entity", "shell", "note"):
-        if type_registry.get(t) is None:
-            type_registry.register(t, Entity)
-
     # Inject as the active driver
     old_instances = db_driver_mod._driver_instances.copy()
     db_driver_mod._driver_instances["sqlite"] = driver

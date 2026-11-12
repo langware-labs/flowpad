@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
     load_transcript_history as shared_load_transcript_history,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import (
@@ -38,7 +39,6 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.transcript_analyzer import TranscriptFormat
 from flow_sdk.transcript_analyzer.resolver import sqlite_source_mtime
 
-from .event_to_flowdata import _element_type_for_kind
 
 logger = logging.getLogger(__name__)
 
@@ -354,7 +354,7 @@ def load_transcript_history(
     return shared_load_transcript_history(
         "opencode",
         transcript,
-        _element_type_for_kind,
+        element_type_for_kind,
         transcript_format=transcript_format or _format_for_path(transcript),
         logger=logger,
     )

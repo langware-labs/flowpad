@@ -161,7 +161,7 @@ class DriveConfig(SourceConfig):
     base_url: str = ""
 
 
-class DriveSource(ObjectSource):
+class DriveSource(http.HttpSession, ObjectSource):
 
     Config = DriveConfig
     provider = "gdrive"
@@ -174,7 +174,7 @@ class DriveSource(ObjectSource):
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
-        self._http: Optional[httpx.AsyncClient] = None
+        self._client: Optional[httpx.AsyncClient] = None
         #: Folder metadata seen this session, by id — a path is a walk up these.
         self._folders: dict[str, dict] = {}
         self._scope_id: Optional[str] = None
@@ -205,14 +205,9 @@ class DriveSource(ObjectSource):
         return f"{cls.provider}:{key}" if key else ""
 
     async def _open(self) -> None:
-        self._http = http.client()
+        await super()._open()
         self._folders, self._scope_id = {}, None
         self._rows_folder, self._row_ids, self._rows_listed, self._row_dirs = None, {}, False, {}
-
-    async def _close(self) -> None:
-        if self._http is not None:
-            await self._http.aclose()
-            self._http = None
 
     # ── scope ───────────────────────────────────────────────────────────────
     def query(self) -> DriveQuery:
@@ -474,13 +469,13 @@ class DriveSource(ObjectSource):
     @asynccontextmanager
     async def _reader(self, file: FileItem, chunk_size: int) -> AsyncGenerator[AsyncIterator[bytes], None]:
         self._require_open()
-        assert self._http is not None
+        assert self._client is not None
         file_id = quote(self._scope.key(file.origin), safe="")
         export = EXPORT_TYPES.get(getattr(file.data, "drive_type", None) or "")
         path, params = (f"/files/{file_id}/export", {"mimeType": export[0]}) if export else (f"/files/{file_id}", {"alt": "media", "supportsAllDrives": "true"})
         url = f"{self._base}{path}"
         try:
-            async with self._http.stream("GET", url, params=params, headers=self._auth()) as response:
+            async with self._client.stream("GET", url, params=params, headers=self._auth()) as response:
                 if response.status_code >= 400:
                     raise http.error_for_status(response.status_code, origin=file.origin)
                 yield response.aiter_bytes(chunk_size)
@@ -768,8 +763,8 @@ class DriveSource(ObjectSource):
         """The scopes the held token actually carries — Google's own answer (``tokeninfo``)."""
         url = TOKENINFO_URL if self._base == GOOGLE_DRIVE_API else f"{self._base}/tokeninfo"
         token = self.credentials.token.get_secret_value() if self.credentials.token is not None else ""
-        assert self._http is not None
-        response = await http.request(self._http, "GET", url, params={"access_token": token}, ok_statuses=(400,))
+        assert self._client is not None
+        response = await http.request(self._client, "GET", url, params={"access_token": token}, ok_statuses=(400,))
         return set(str(response.json().get("scope") or "").split()) if response.status_code < 400 else set()
 
     async def choices(self, field: str) -> list[dict]:
@@ -814,8 +809,8 @@ class DriveSource(ObjectSource):
         return await self._send(method, f"{root}{path}", params=params, headers=headers, **kwargs)
 
     async def _send(self, method: str, url: str, *, headers: Optional[dict] = None, **kwargs: Any) -> httpx.Response:
-        assert self._http is not None
-        return await http.request(self._http, method, url, headers={**self._auth(), **(headers or {})}, **kwargs)
+        assert self._client is not None
+        return await http.request(self._client, method, url, headers={**self._auth(), **(headers or {})}, **kwargs)
 
     def _local_name(self, meta: dict) -> str:
         export = EXPORT_TYPES.get(str(meta.get("mimeType") or ""))

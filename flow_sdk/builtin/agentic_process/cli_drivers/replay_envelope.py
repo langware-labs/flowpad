@@ -7,7 +7,7 @@ work for every vendor. Only ONE piece of it is vendor knowledge: which
 
 Why a parameter rather than a shared table
 ------------------------------------------
-The six copies of ``_element_type_for_kind`` across the four vendor packages are
+The vendors' kind-to-element mappings are
 **not** the same function, and unifying them would change what the UI renders:
 
 * claude and codex test ``kind in _TOOL_USE_KINDS`` — so ``shell_command``,

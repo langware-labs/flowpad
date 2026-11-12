@@ -241,13 +241,11 @@ interface ErrorCardActions {
 function ErrorCard({
   error,
   occurrence,
-  grouped,
   actions,
 }: {
   error: ClaudeErrorRecord;
   /** Set to draw ONE occurrence of `error` (the individual view) instead of the deduplicated row. */
   occurrence?: ErrorOccurrence;
-  grouped?: boolean;
   actions: ErrorCardActions;
 }) {
   const { onOpenTranscript, onOpenHook, onIgnore, onIgnoreTillNow, onSnooze, onReopen, onCreateTask, onGoToSession } =
@@ -310,7 +308,7 @@ function ErrorCard({
           )}
         </div>
         {/* Occurrence counter in grouped mode */}
-        {!occurrence && grouped && error.occurrence_count > 1 && (
+        {!occurrence && error.occurrence_count > 1 && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-bold text-muted-foreground">
@@ -357,15 +355,11 @@ function ErrorCard({
 
           {/* Error message (root cause) */}
           <p
-            className={
-              occurrence
-                ? cn('mt-0.5 font-mono text-xs', isHook ? 'text-amber-400/90' : 'text-foreground/75')
-                : cn(
-                    'font-mono text-xs',
-                    isHook ? 'text-amber-400/90' : 'text-foreground/75',
-                    (isHook || statusBadge(error.error_status)) && 'mt-0.5',
-                  )
-            }
+            className={cn(
+              'font-mono text-xs',
+              isHook ? 'text-amber-400/90' : 'text-foreground/75',
+              (occurrence || isHook || statusBadge(error.error_status)) && 'mt-0.5',
+            )}
           >
             {trim(message)}
           </p>
@@ -984,7 +978,7 @@ export function ClaudeErrorsViewer({ initialStatusSlug }: ClaudeErrorsViewerProp
         {!isLoading && displayCount > 0 && deduplicate && (
           <div className="space-y-2">
             {filteredErrors.map((error) => (
-              <ErrorCard key={error.fingerprint} error={error} grouped actions={cardActions} />
+              <ErrorCard key={error.fingerprint} error={error} actions={cardActions} />
             ))}
           </div>
         )}

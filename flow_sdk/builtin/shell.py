@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
     from flow_sdk.builtin.faas.pty_session import Pty
     from flow_sdk.fs_store.type_id import TypeId
-    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
 logger = logging.getLogger(__name__)
 

@@ -110,10 +110,10 @@ def test_the_element_mapping_is_a_parameter_not_a_shared_table():
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode import event_to_flowdata as opencode
 
     # `file_write` is a tool call for codex and a status for opencode, today.
-    assert codex._element_type_for_kind("file_write") != opencode._element_type_for_kind("file_write")
+    assert codex._element_type_for_kind("file_write") != opencode.element_type_for_kind("file_write")
     # …while both agree on the kinds that were never in dispute.
     for kind in ("user_message", "assistant_message", "tool_use", "tool_result"):
-        assert codex._element_type_for_kind(kind) == opencode._element_type_for_kind(kind)
+        assert codex._element_type_for_kind(kind) == opencode.element_type_for_kind(kind)
 
 
 def test_wrap_live_honours_the_supplied_mapping():

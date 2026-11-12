@@ -14,7 +14,6 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process.process_assets import ProcessAssets
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
 from flow_sdk.flowpad_types.enums import WorkerType
-from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
 
 # The "nothing to say → write-free" and exact-text contracts below assume no shipped
 # system-prompt layers; those are covered by tests/unit/system_prompt_matrix.
@@ -109,14 +108,6 @@ def no_save(monkeypatch):
         return entity
 
     monkeypatch.setattr(AgenticProcess, "save", save)
-
-
-@pytest.fixture
-def records_root(tmp_path):
-    original = get_default_records_root()
-    set_default_records_root(tmp_path / "records")
-    yield
-    set_default_records_root(original)
 
 
 def _skill_folder(tmp_path: Path, name: str = "probe-skill") -> Path:

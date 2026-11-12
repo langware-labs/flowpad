@@ -135,7 +135,7 @@ The single canonical type enum is **`EntityType`** (`flow_sdk/schema/types.py`).
 
 The **TypeId** (`flow_sdk/fs_store/type_id.py`; the API layer imports it from there — there is no `api_types/type_id.py` re-export) is the universal identifier format: `{type}-{id}`. It is a plain Python class (not a Pydantic BaseModel) with Pydantic v2 compatibility hooks. Five identifier types are supported: UUID, Namespace, PropId, Named (`@uname`), and Unknown.
 
-One legacy type registry shim remains: the Entity `type_registry` (`schema/entity_factory.py`), which fully delegates to SchemaRegistry. (The FS Record `type_registry` shim at `fs_store/factory/type_registry.py` was removed — `factory/` is now empty.) `SchemaRegistry` is authoritative for all Record and Entity lookups.
+Both legacy `type_registry` shims are gone (the Entity one at `schema/entity_factory.py` and the FS Record one at `fs_store/factory/type_registry.py`). `SchemaRegistry` is authoritative for all Record and Entity lookups.
 
 ## Sub-documents
 
@@ -279,9 +279,9 @@ The generic `file change → re-index → entity change → refresh` loop that k
 
 ### [Schema Registry](data-management/schema-registry.md)
 
-Unified type system for Record + Entity layers. `TypeInfo` per type (structural fields + hash + runtime refs + `locations`), `SchemaRegistry` class with O(1) registration/lookup, entity-side auto-registration via `DBBaseRecord.__init_subclass__` with merge semantics (record-side per-type behavior registered via `register_all` in `schema/type_info/`), centralized filesystem identity through `TypeInfo.mint` (`read_id` / `read_identity` the pure reads), inheritance index for subtype discovery, convenience methods (`get_entity_cls`, `is_entity_type`, `get_all_entity_types`, `is_api_visible`, `is_creatable`, etc. — note there is no `get_record_cls`), duplicate entity registration guard (`ValueError` on `entity_cls` conflict). Index bookkeeping (`clear_index`, `get_index_status`, JSONL logs) lives in `flow_sdk/fs_store/indexer/index_log.py`. The Entity `type_registry` (`schema/entity_factory.py`) remains a backward-compat shim that delegates to SchemaRegistry. (The `fs_store/factory/type_registry.py` shim and the `SchemaRecord` class no longer exist.)
+Unified type system for Record + Entity layers. `TypeInfo` per type (structural fields + hash + runtime refs + `locations`), `SchemaRegistry` class with O(1) registration/lookup, entity-side auto-registration via `DBBaseRecord.__init_subclass__` with merge semantics (record-side per-type behavior registered via `register_all` in `schema/type_info/`), centralized filesystem identity through `TypeInfo.mint` (`read_id` / `read_identity` the pure reads), inheritance index for subtype discovery, convenience methods (`get_entity_cls`, `is_entity_type`, `get_all_entity_types`, `is_api_visible`, `is_creatable`, etc. — note there is no `get_record_cls`), duplicate entity registration guard (`ValueError` on `entity_cls` conflict). Index bookkeeping (`clear_index`, `get_index_status`, JSONL logs) lives in `flow_sdk/fs_store/indexer/index_log.py`. (The two `type_registry` shims and the `SchemaRecord` class no longer exist.)
 
-**Key source files:** `flow_sdk/fs_store/schema_registry.py`, `flow_sdk/db/drivers/db_base_record.py` (`DBBaseRecord.__init_subclass__`), `flow_sdk/schema/type_info/` (`register_all`), `flow_sdk/schema/entity_factory.py` (backward-compat shim, delegates to SchemaRegistry)
+**Key source files:** `flow_sdk/fs_store/schema_registry.py`, `flow_sdk/db/drivers/db_base_record.py` (`DBBaseRecord.__init_subclass__`), `flow_sdk/schema/type_info/` (`register_all`)
 
 ***
 

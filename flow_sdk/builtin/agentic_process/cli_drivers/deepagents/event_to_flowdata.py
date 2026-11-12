@@ -64,7 +64,7 @@ class DeepAgentsEventConverter:
         finally:
             self._line_index += 1
 
-        out = [wrap_live(entry, _element_type_for_kind) for entry in entries]
+        out = [wrap_live(entry, element_type_for_kind) for entry in entries]
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
         return out
@@ -78,7 +78,6 @@ class DeepAgentsEventConverter:
         return self._parser.session_id
 
 
-_element_type_for_kind = element_type_for_kind
 
 
 def _result(event: dict[str, Any]) -> list[FlowData]:

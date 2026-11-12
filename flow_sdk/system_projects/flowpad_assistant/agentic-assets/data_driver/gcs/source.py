@@ -70,7 +70,7 @@ class GcsConfig(SourceConfig):
     base_url: str = ""
 
 
-class GcsSource(ObjectSource):
+class GcsSource(http.HttpSession, ObjectSource):
 
     Config = GcsConfig
     provider = "gcs"
@@ -83,7 +83,7 @@ class GcsSource(ObjectSource):
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
-        self._http: Optional[httpx.AsyncClient] = None
+        self._client: Optional[httpx.AsyncClient] = None
 
     @classmethod
     def namespace_for(cls, binding: SourceBinding) -> str:
@@ -105,14 +105,6 @@ class GcsSource(ObjectSource):
         if not name:
             raise Rejected("config.bucket is not set")
         return name
-
-    async def _open(self) -> None:
-        self._http = http.client()
-
-    async def _close(self) -> None:
-        if self._http is not None:
-            await self._http.aclose()
-            self._http = None
 
     # ── listing ─────────────────────────────────────────────────────────────
     def query(self) -> ObjectQuery:
@@ -155,10 +147,10 @@ class GcsSource(ObjectSource):
     @asynccontextmanager
     async def _reader(self, origin: CloudOrigin, chunk_size: int) -> AsyncGenerator[AsyncIterator[bytes], None]:
         self._require_open()
-        assert self._http is not None
+        assert self._client is not None
         url = f"{self._base}{self._object_path(self._scope.key(origin))}"
         try:
-            async with self._http.stream("GET", url, params={"alt": "media"}, headers=self._auth()) as response:
+            async with self._client.stream("GET", url, params={"alt": "media"}, headers=self._auth()) as response:
                 if response.status_code >= 400:
                     raise http.error_for_status(response.status_code, origin=origin)
                 yield response.aiter_bytes(chunk_size)
@@ -207,10 +199,10 @@ class GcsSource(ObjectSource):
     async def write_file(self, path: str, data: bytes, *, expected: Optional[str] = None) -> str:
         self._require_open()
         self._require_writable()
-        assert self._http is not None
+        assert self._client is not None
         name = self._row_name(path)
         url = f"{self._upload_base}/b/{quote(self.bucket, safe='')}/o"
-        response = await http.request(self._http, "POST", url, params={"uploadType": "media", "name": name, **self._condition(expected)},
+        response = await http.request(self._client, "POST", url, params={"uploadType": "media", "name": name, **self._condition(expected)},
                                       content=bytes(data), headers={**self._auth(), "Content-Type": "application/octet-stream"},
                                       ok_statuses=(412,))
         if response.status_code == 412:
@@ -222,9 +214,9 @@ class GcsSource(ObjectSource):
         self._require_writable()
         if expected == "":
             return
-        assert self._http is not None
+        assert self._client is not None
         name = self._row_name(path)
-        response = await http.request(self._http, "DELETE", f"{self._base}{self._object_path(name)}", params=self._condition(expected),
+        response = await http.request(self._client, "DELETE", f"{self._base}{self._object_path(name)}", params=self._condition(expected),
                                       headers=self._auth(), ok_statuses=(404, 412))
         if response.status_code == 412:
             raise Conflict(f"gs://{self.bucket}/{name} is not at {expected} any more")
@@ -292,8 +284,8 @@ class GcsSource(ObjectSource):
 
     async def _request(self, path: str, params: dict[str, str], **kwargs: Any) -> httpx.Response:
         self._require_open()
-        assert self._http is not None
-        return await http.request(self._http, "GET", f"{self._base}{path}", params=params, headers=self._auth(), **kwargs)
+        assert self._client is not None
+        return await http.request(self._client, "GET", f"{self._base}{path}", params=params, headers=self._auth(), **kwargs)
 
     def _item(self, meta: dict) -> FileItem:
         name = str(meta["name"])

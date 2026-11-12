@@ -36,34 +36,9 @@ pytestmark = [
     pytest.mark.asyncio,
 ]
 
-HUB_URL = os.environ.get("FLOWPAD_HUB_URL")
-
 #: How long the background command runs. Longer than the two turns below put together, shorter than
 #: the suite's own per-test cap — the test ends it early rather than waiting it out.
 BACKGROUND_SECONDS = 20
-
-
-@pytest.fixture
-async def hub_and_node():
-    if not HUB_URL:
-        pytest.skip(
-            "FLOWPAD_HUB_URL not set — point this e2e test at a DEDICATED instance "
-            "(scripts/instance_ctl.sh launch <name>), never the main dev backend."
-        )
-    client = httpx.AsyncClient(base_url=HUB_URL, timeout=httpx.Timeout(10.0, read=120.0))
-    try:
-        try:
-            r = await client.get("/api/v1/graph/bootstrap", params={"domain": "localhost"})
-        except httpx.ConnectError:
-            pytest.skip(f"hub not reachable at {HUB_URL}")
-        if r.status_code != 200:
-            pytest.skip(f"hub bootstrap {r.status_code}")
-        node_id = ((r.json().get("data") or {}).get("default_compute_node") or {}).get("id")
-        if not node_id:
-            pytest.skip("no default compute node in bootstrap")
-        yield client, node_id
-    finally:
-        await client.aclose()
 
 
 async def _create_print_mode_process(client: httpx.AsyncClient, node_id: str, workdir: str) -> str:

@@ -11,17 +11,12 @@ import flow_sdk.fs_store.indexer.registrations  # noqa: F401
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase without approval
 
 
-@pytest.fixture
-def env(sandbox_env):
-    return sandbox_env
-
-
-async def test_nested_child_parent_derived_from_enclosure(env):
+async def test_nested_child_parent_derived_from_enclosure(sandbox_env):
     from flow_sdk.builtin.flow_message_bundle import _reindex_root
     from flow_sdk.builtin.task import Task
     from flow_sdk.fs_store.record_types import RecordType
 
-    home = env / "home"
+    home = sandbox_env / "home"
     parent = Task(title="P", status="in_progress")
     await parent.save(notify=False)
     child = Task(title="C", status="in_progress", parent_type_id=f"task-{parent.id}")

@@ -1164,16 +1164,12 @@ _startup_times["after_app_init"] = time.time()
 
 def _print_startup_timing():
     """Print detailed startup timing information."""
-    if not _startup_times:
-        return
-
     print("\n" + "=" * 60)
     print("SERVER STARTUP TIMING REPORT")
     print("=" * 60)
-    if "before_build" in _startup_times:
-        elapsed = _startup_times["after_app_init"] - _startup_times["before_build"]
-        print(f"  {'build_and_init':<20} {elapsed * 1000:7.2f} ms")
-    module_to_app = _startup_times["after_app_init"] - _startup_times.get("module_import_start", 0)
+    elapsed = _startup_times["after_app_init"] - _startup_times["before_build"]
+    print(f"  {'build_and_init':<20} {elapsed * 1000:7.2f} ms")
+    module_to_app = _startup_times["after_app_init"] - _startup_times["module_import_start"]
     print("-" * 60)
     print(f"  {'Total (import->ready)':<20} {module_to_app * 1000:7.2f} ms")
     print("=" * 60 + "\n")

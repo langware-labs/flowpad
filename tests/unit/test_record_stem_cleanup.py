@@ -42,45 +42,6 @@ def test_parse_record_stem_first_dash_and_legacy():
     assert parse_record_stem("compute_node-@local") == ("compute_node", "local")
 
 
-# ── env for the bundle + migration tests ────────────────────────────────────
-@pytest.fixture
-def env(tmp_path, monkeypatch):
-    from flow_sdk.config import default_service_config
-    from flow_sdk.fs_store.record_paths import (
-        get_default_records_data_root,
-        get_default_records_root,
-        set_default_records_data_root,
-        set_default_records_root,
-    )
-    from flow_sdk.instance_settings import reset_instance_settings
-    from flow_sdk.request_context import methods as _ctx
-    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
-
-    home = tmp_path / "home"
-    home.mkdir()
-    records = tmp_path / "records"
-    records.mkdir()
-    orig_root, orig_data = get_default_records_root(), get_default_records_data_root()
-    set_default_records_root(records)
-    set_default_records_data_root(records)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("FLOW_INSTANCE", "test")
-    monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(home))
-    prev_dev = default_service_config.development
-    default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(records / "blobs")))
-    reset_instance_settings()
-    try:
-        yield tmp_path
-    finally:
-        _ctx.set_default_test_storage_fallback(None)
-        default_service_config.development = prev_dev
-        set_default_records_root(orig_root)
-        set_default_records_data_root(orig_data)
-        reset_instance_settings()
-
-
 def _rewrite_zip_arcs_to_legacy(src: Path, dst: Path) -> None:
     """Copy a .flowmsg, rewriting every ``attachment/<type>-<id>/…`` arc into the
     legacy ``attachment/<type>-@<id>/…`` form — simulating a bundle produced by a
@@ -102,7 +63,7 @@ def _rewrite_zip_arcs_to_legacy(src: Path, dst: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_legacy_dash_at_bundle_still_unpacks_and_installs(env):
+async def test_legacy_dash_at_bundle_still_unpacks_and_installs(sandbox_env):
     """A .flowmsg whose arc uses the retired ``task-@<id>`` shape must still stage
     + install — the unpack side canonicalizes the arc so install (record_stem)
     finds it."""
@@ -117,7 +78,7 @@ async def test_legacy_dash_at_bundle_still_unpacks_and_installs(env):
 
     fm = FlowMessage(id="aaaaaaaa-0000-4000-8000-000000000010", text="carrier")
     fm.attachment = [Attachment(attachment_type=AttachmentType.TYPE_ID, data=f"task-{parent.id}")]
-    zip_path = await pack_bundle(fm, dest_dir=env / "out")
+    zip_path = await pack_bundle(fm, dest_dir=sandbox_env / "out")
 
     # Sanity: a freshly packed bundle is canonical (no ``-@``)…
     with zipfile.ZipFile(zip_path) as zf:
@@ -125,7 +86,7 @@ async def test_legacy_dash_at_bundle_still_unpacks_and_installs(env):
         assert not any("-@" in n for n in zf.namelist())
 
     # …now forge the legacy shape and unpack THAT.
-    legacy_zip = env / "out" / "legacy.flowmsg"
+    legacy_zip = sandbox_env / "out" / "legacy.flowmsg"
     _rewrite_zip_arcs_to_legacy(zip_path, legacy_zip)
     with zipfile.ZipFile(legacy_zip) as zf:
         assert any(f"task-@{parent.id}/" in n for n in zf.namelist()), "forge failed"
@@ -143,7 +104,7 @@ async def test_legacy_dash_at_bundle_still_unpacks_and_installs(env):
     from flow_sdk.app.actions.message_attachment_action import handle_attachment_install
     from flow_sdk.responses.response import ApiSuccessResponse
 
-    receiver = env / "receiver"
+    receiver = sandbox_env / "receiver"
     receiver.mkdir()
     project = Project(name=unique_project_name("dst"), fs_storage_mount_path=str(receiver))
     await project.save(notify=False)

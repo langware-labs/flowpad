@@ -253,9 +253,7 @@ Each log file is capped at `_MAX_LOG_ENTRIES` = 100 entries (oldest trimmed on a
 
 ## Backward Compatibility
 
-The old `flow_sdk/fs_records/schema_record.py` `SchemaRecord` re-export shim and the `fs_store/factory/type_registry.py` record-registry shim **no longer exist**. The only remaining legacy shim is the Entity registry:
-
-- `schema/entity_factory.py` — `type_registry` is an `_EntityRegistryShim` instance that delegates all lookups to `SchemaRegistry` (`get(name)` → `SchemaRegistry.get_entity_cls(name)`, `is_registered`/`is_implemented`/`is_public`, `entity_models`, etc.). `register()` is a no-op (registration now happens via Entity `__init_subclass__` → SchemaRegistry). The `TypeRegistry` class alias is retained for `db_driver.py` type annotations; `RegistryEntry` has been removed.
+The old `flow_sdk/fs_records/schema_record.py` `SchemaRecord` re-export shim and the `fs_store/factory/type_registry.py` record-registry shim **no longer exist**. The Entity registry shim (`schema/entity_factory.py`, `type_registry`) is gone too: the DB driver calls `SchemaRegistry.get_entity_cls(name)` directly.
 
 The single canonical type-name enum is `EntityType` (`flow_sdk/schema/types.py`). The historical `RecordType` (`fs_store/record_types.py`) and `BuiltinEntityType` enums are now **aliases of `EntityType`**, re-exported from their old modules for backward compatibility — `RecordType = EntityType`.
 

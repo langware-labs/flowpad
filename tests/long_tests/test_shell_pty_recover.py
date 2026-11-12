@@ -37,6 +37,7 @@ import httpx
 import pytest
 import websockets
 from tests.adjustable_timeout import adjusted
+from tests.long_tests._server_helpers import server_env as _server_env
 
 # ---------------------------------------------------------------------------
 # Live server fixture
@@ -46,18 +47,6 @@ def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def _server_env(port: int, db_path: str) -> dict:
-    env = os.environ.copy()
-    env["SQLITE_DATABASE_PATH"] = db_path
-    env["MINIHUB_HOST"] = "127.0.0.1"
-    env["LOCAL_SERVER_PORT"] = str(port)
-    env["FLOWPAD_SKIP_LOCK"] = "true"
-    env["FLOWPAD_SKIP_DOTENV"] = "true"
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    env["PYTHONPATH"] = f"{repo_root}{os.pathsep}{env.get('PYTHONPATH', '')}"
-    return env
 
 
 async def _wait_for_server(base_url: str, timeout: float = 30.0) -> None:

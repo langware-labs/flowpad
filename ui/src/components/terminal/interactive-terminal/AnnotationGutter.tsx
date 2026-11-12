@@ -497,18 +497,8 @@ function AnnotationCell({
     );
   };
 
-  const renderElementDetail = (el: AnnotationElement) => {
-    if (el.kind === 'bookmark') {
-      return renderBookmarkDetail(el);
-    }
-    if (el.kind === 'comment') {
-      return renderAnnotationDetail(el, 'comment');
-    }
-    if (el.kind === 'plan') {
-      return renderAnnotationDetail(el, 'plan');
-    }
-    return renderAnnotationDetail(el, 'prompt');
-  };
+  const renderElementDetail = (el: AnnotationElement) =>
+    el.kind === 'bookmark' ? renderBookmarkDetail(el) : renderAnnotationDetail(el);
 
   const renderBookmarkDetail = (el: AnnotationElement) => {
     const bookmark = el.bookmark!;
@@ -661,7 +651,8 @@ function AnnotationCell({
   };
 
   /** Comment, prompt and plan details share one shell; the kind supplies its labels, rows and footer. */
-  const renderAnnotationDetail = (el: AnnotationElement, kind: 'comment' | 'prompt' | 'plan') => {
+  const renderAnnotationDetail = (el: AnnotationElement) => {
+    const kind = el.kind as Exclude<AnnotationElementKind, 'bookmark'>;
     const annotation = el.annotation!;
     const ts = annotation.iso_timestamp;
     const sessionId = annotation.session_id;
@@ -669,28 +660,28 @@ function AnnotationCell({
     const filePath =
       kind === 'plan' ? ((annotation.data as Record<string, unknown>)?.file_path as string | undefined) : undefined;
     const cfg = {
-      comment: {
+      comment: () => ({
         icon: <MessageSquare className="h-4 w-4 shrink-0 text-sky-400" />,
         title: <Trans>Comment</Trans>,
         liveRow: t`Current resolved buffer row (may differ from stored line if terminal scrolled)`,
         session: t`Claude session ID this annotation is associated with`,
         target: t`ID of the entity this annotation targets (e.g. AgenticProcess)`,
-      },
-      prompt: {
+      }),
+      prompt: () => ({
         icon: <Tag className="h-4 w-4 shrink-0 text-lime-400" />,
         title: <Trans>Prompt Annotation</Trans>,
         liveRow: t`Current resolved buffer row — prompt annotations position by text-search in xterm buffer`,
         session: t`Claude session ID from the UserPromptSubmit hook event`,
         target: t`AgenticProcess ID this prompt annotation is linked to`,
-      },
-      plan: {
+      }),
+      plan: () => ({
         icon: <FileText className="h-4 w-4 shrink-0 text-blue-400" />,
         title: <Trans>Plan</Trans>,
         liveRow: t`Current resolved buffer row — plan annotations position by text-search in xterm buffer`,
         session: t`Claude session ID from the ExitPlanMode hook event`,
         target: undefined,
-      },
-    }[kind];
+      }),
+    }[kind]();
     const coordsPanel = (
       <div className="rounded border border-border bg-muted/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed">
         {ts && (

@@ -73,16 +73,8 @@ async def db(tmp_path):
     await driver.open()
 
     from flow_sdk.core.entity.entity_model import Entity
-    from flow_sdk.schema.entity_factory import type_registry
-
-    if type_registry.get("project") is None:
-        from flow_sdk.builtin.project import Project
-
-        type_registry.register("project", Project)
-    if type_registry.get("workspace") is None:
-        from flow_sdk.builtin.workspace import Workspace
-
-        type_registry.register("workspace", Workspace)
+    import flow_sdk.builtin.project  # noqa: F401 — importing registers Project
+    import flow_sdk.builtin.workspace  # noqa: F401 — and Workspace
 
     old_instances = db_driver_mod._driver_instances.copy()
     db_driver_mod._driver_instances["sqlite"] = driver

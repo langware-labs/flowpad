@@ -23,16 +23,11 @@ from tests.unit._project_names import unique_project_name
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase without approval
 
 
-@pytest.fixture
-def env(sandbox_env):
-    return sandbox_env
-
-
 def _task_folder(entity) -> Path:
     return Path(entity.asset_ref)
 
 
-async def test_repo_nested_tree_full_lifecycle(env):
+async def test_repo_nested_tree_full_lifecycle(sandbox_env):
     from flow_sdk.builtin.flow_message import Attachment, AttachmentType, FlowMessage
     from flow_sdk.builtin.flow_message_bundle import (
         _reindex_root,
@@ -42,7 +37,7 @@ async def test_repo_nested_tree_full_lifecycle(env):
     from flow_sdk.builtin.task import Task
     from flow_sdk.fs_store.record_types import RecordType
 
-    home = env / "home"
+    home = sandbox_env / "home"
     aa = AGENTIC_ASSETS_DIR
 
     # ── 1. CREATE the tree via the real deploy path ────────────────────────
@@ -76,7 +71,7 @@ async def test_repo_nested_tree_full_lifecycle(env):
     # ── 3. PACK the parent into a .flowmsg (child rides along) ──────────────
     fm = FlowMessage(id="aaaaaaaa-0000-0000-0000-000000000001", text="carrier")
     fm.attachment = [Attachment(attachment_type=AttachmentType.TYPE_ID, data=f"task-{parent.id}")]
-    zip_path = await pack_bundle(fm, dest_dir=env / "out")
+    zip_path = await pack_bundle(fm, dest_dir=sandbox_env / "out")
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
     parent_arc = f"attachment/task-{parent.id}/{aa}/task/{p_dir.name}/task.md"
@@ -106,7 +101,7 @@ async def test_repo_nested_tree_full_lifecycle(env):
     from flow_sdk.builtin.project import Project
     from flow_sdk.responses.response import ApiSuccessResponse
 
-    receiver = env / "receiver"
+    receiver = sandbox_env / "receiver"
     receiver.mkdir()
     project = Project(name=unique_project_name("dst"), fs_storage_mount_path=str(receiver))
     await project.save(notify=False)

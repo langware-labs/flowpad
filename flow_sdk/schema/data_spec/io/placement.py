@@ -45,7 +45,7 @@ from weakref import WeakKeyDictionary
 from flow_sdk._compat import StrEnum
 # ``Optional`` is transparent to a shape: whether a value may be absent is behaviour, and an
 # absent value simply writes nothing. One peel for both classification tables.
-from flow_sdk.fs_store.serializer.fields import unwrap_annotation as unwrap
+from flow_sdk.schema.data_spec._types import unwrap_annotation as unwrap
 from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 

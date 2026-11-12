@@ -7,20 +7,10 @@ import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.flowpad_types.enums import WorkerType
-from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
 
 # These pin the process-level and persona layers' text exactly; the shipped COMMON /
 # COMMON_UI layers have their own coverage in tests/unit/system_prompt_matrix.
 pytestmark = pytest.mark.usefixtures("no_shipped_layers")
-
-
-@pytest.fixture()
-def records_root(tmp_path):
-    original = get_default_records_root()
-    root = tmp_path / "records"
-    set_default_records_root(root)
-    yield root
-    set_default_records_root(original)
 
 
 def _process(worker_type: WorkerType, tmp_path: Path, **kwargs) -> AgenticProcess:

@@ -19,6 +19,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adjusted } from '../adjustableTimeout';
+import { waitHealthy } from '../utils/instance';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const INSTANCE = process.env.TEST_INSTANCE || 'projfast';
@@ -26,22 +27,6 @@ const PORT = Number(process.env.TEST_PORT || 6077);
 const SLO_MS = 3000; // /project must answer within this — the assertion. Do not raise.
 
 let proc: ChildProcess | undefined;
-
-async function waitHealthy(port: number, budgetMs: number): Promise<boolean> {
-  const deadline = Date.now() + budgetMs;
-  while (Date.now() < deadline) {
-    try {
-      const r = await fetch(`http://localhost:${port}/api/v1/health/status`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      if (r.ok) return true;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return false;
-}
 
 beforeAll(async () => {
   const logPath = `/tmp/project_fetch_fast.${INSTANCE}.log`;

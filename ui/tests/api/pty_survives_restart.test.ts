@@ -30,6 +30,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import * as sdk from '@sdk';
 import { apiTestSetup } from '../utils/test-utils';
+import { decodePtyData } from '../utils/instance';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -74,13 +75,6 @@ const INSTANCE_READY = (() => {
     return false;
   }
 })();
-
-function decodePtyData(b64: string): string {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-}
 
 function waitForEcho(manager: any, shellId: string, keyword: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {

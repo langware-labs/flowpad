@@ -6,12 +6,12 @@ inheritance."""
 
 from __future__ import annotations
 
-import types
-import typing
 from dataclasses import dataclass
 from enum import Enum
 from functools import cache
-from typing import Any, Optional, Union, get_args, get_origin
+from typing import Any, Optional, get_args, get_origin
+
+from flow_sdk.schema.data_spec._types import unwrap_annotation
 
 
 
@@ -27,21 +27,6 @@ class FieldKind(str, Enum):
 
 
 DISK_ONLY = frozenset({FieldKind.FILE_REF, FieldKind.FOLDER_SPEC, FieldKind.SUB_ASSET, FieldKind.SUB_ASSET_LIST, FieldKind.ROWS})
-
-
-def unwrap_annotation(annotation: Any) -> Any:
-    """Peel ``Optional`` and ``Annotated`` down to the core type, repeatedly."""
-    while True:
-        origin = get_origin(annotation)
-        if origin in (Union, types.UnionType):
-            args = [a for a in get_args(annotation) if a is not type(None)]
-            if len(args) != 1:
-                return annotation
-            annotation = args[0]
-        elif origin is typing.Annotated:
-            annotation = get_args(annotation)[0]
-        else:
-            return annotation
 
 
 def type_default(cls: Any) -> str:

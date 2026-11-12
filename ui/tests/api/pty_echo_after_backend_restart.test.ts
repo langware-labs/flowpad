@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionManager, Shell, apiClient, dataContext, GRAPH_API_PREFIX } from '@sdk';
 import { v4 as uuidv4 } from 'uuid';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { decodePtyData } from '../utils/instance';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -60,13 +61,6 @@ EOF
     echo "backend did not come back" >&2; exit 1
   `;
   execFileSync('bash', ['-c', script], { stdio: 'inherit' });
-}
-
-function decodePtyData(b64: string): string {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
 function waitForEcho(manager: any, shellId: string, keyword: string, timeoutMs: number): Promise<void> {

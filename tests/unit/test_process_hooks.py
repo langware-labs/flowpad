@@ -26,7 +26,6 @@ from flow_sdk.builtin.agentic_process.process_hooks import (
 from flow_sdk.core import Entity
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.flowpad_types.enums import WorkerType
-from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
 
 # The "nothing to say → write-free" and exact-text contracts below assume no shipped
 # system-prompt layers; those are covered by tests/unit/system_prompt_matrix.
@@ -46,15 +45,6 @@ def no_save(monkeypatch):
         return entity
 
     monkeypatch.setattr(AgenticProcess, "save", save)
-
-
-@pytest.fixture
-def records_root(tmp_path):
-    original = get_default_records_root()
-    root = tmp_path / "records"
-    set_default_records_root(root)
-    yield root
-    set_default_records_root(original)
 
 
 @pytest.mark.asyncio

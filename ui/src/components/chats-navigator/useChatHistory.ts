@@ -1,9 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef } from 'react';
-import { AgenticProcess, QueryFilter, QueryRequest } from '@sdk';
+import { AgenticProcess, QueryFilter, QueryRequest, toMs } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useWorkerHistory, type WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
-import { toMs } from '@sdk';
 import { useMultiTypeSearch } from '@src/components/spotlight/useMultiTypeSearch';
 import { terminalProfile } from '@src/components/spotlight/profiles';
 import type { SearchResult } from '@src/hooks/use-record-search';

@@ -227,20 +227,7 @@ getIdentifierType(id: string): IdentifierType
 
 `SchemaRegistry` (`flow_sdk/fs_store/schema_registry.py`) is the single source of truth for all type metadata. It maps type name strings to `TypeInfo` instances that hold each type's metadata and its entity class (`entity_cls`).
 
-One legacy facade exists for backward compatibility — it delegates all operations to `SchemaRegistry`:
-
-### DB Entity Registry (`flow_sdk/schema/entity_factory.py`)
-
-`type_registry` is an `_EntityRegistryShim` instance. The old `TypeRegistry` / `RegistryEntry` classes have been replaced by this shim.
-
-```python
-# Shim API — all calls forward to SchemaRegistry
-type_registry.get(name)             # → SchemaRegistry.get_entity_cls(name)
-type_registry.is_registered(name)   # → SchemaRegistry.is_entity_type(name)
-type_registry.is_implemented(name)  # → SchemaRegistry.is_implemented(name)
-type_registry.get_public_types()    # → SchemaRegistry.get_public_entity_types()
-type_registry.register(...)         # no-op — registration via __init_subclass__
-```
+The DB driver resolves a row's class with `SchemaRegistry.get_entity_cls(name)`; the old `type_registry` shim (`flow_sdk/schema/entity_factory.py`) is gone.
 
 DB entities auto-register directly into `SchemaRegistry` via `__init_subclass__` on `DBBaseRecord`:
 
@@ -329,7 +316,6 @@ In HTTP routes, the TypeId is split across path segments:
 | Python     | `flow_sdk/fs_store/type_id.py`                                      | `TypeId` class (canonical)                              |
 | Python     | `flow_sdk/api/api_types/identifier.py`                              | `IdentifierType` enum, patterns, validators, `mint_uuid` (canonical) |
 | Python     | `flow_sdk/fs_store/schema_registry.py`                              | `SchemaRegistry` — unified type registry (canonical)    |
-| Python     | `flow_sdk/schema/entity_factory.py`                                 | DB entity registry shim (delegates to SchemaRegistry)   |
 | Python     | `flow_sdk/fs_store/factory/type_registry.py`                        | FS record registry shim (delegates to SchemaRegistry)   |
 | Python     | `flow_sdk/fs_store/record_types.py`                                 | `RecordType` enum                                       |
 | Python     | `flow_sdk/db/drivers/db_base_record.py`                             | `BuiltinEntityType` enum, auto-registration             |

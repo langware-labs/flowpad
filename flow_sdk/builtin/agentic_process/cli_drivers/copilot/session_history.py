@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flow_sdk.assets.types.copilot_meta import _read_workspace_cwd
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
     load_transcript_history as shared_load_transcript_history,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import (
@@ -20,7 +21,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import (
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.transcript_analyzer import TranscriptFormat
 
-from .event_to_flowdata import _element_type_for_kind, flowpad_terminal_event_frames
+from .event_to_flowdata import flowpad_terminal_event_frames
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +115,7 @@ def load_transcript_history(
     return shared_load_transcript_history(
         "copilot",
         transcript,
-        _element_type_for_kind,
+        element_type_for_kind,
         transcript_format=transcript_format or _format_for_path(transcript),
         logger=logger,
         entry_frames=_terminal_frames,
