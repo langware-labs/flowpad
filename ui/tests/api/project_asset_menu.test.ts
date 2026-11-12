@@ -26,7 +26,7 @@ import * as path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSdkRealm } from '../_sdk_realm';
-import { waitHealthy } from '../utils/instance';
+import { adjusted } from '../adjustableTimeout';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const INSTANCE = process.env.TEST_INSTANCE || 'menufast';
@@ -40,6 +40,22 @@ let tmpRoot = '';
 /** mount path per fixture level. */
 const dirs: Record<'A' | 'B' | 'C' | 'leaf', string> = { A: '', B: '', C: '', leaf: '' };
 let projectA: any;
+
+async function waitHealthy(port: number, budgetMs: number): Promise<boolean> {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`http://localhost:${port}/api/v1/health/status`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (r.ok) return true;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
 
 /** A dummy skill at `<dir>/.claude/skills/<name>/SKILL.md`. Returns its folder. */
 async function writeSkill(dir: string, name: string): Promise<string> {
@@ -89,7 +105,7 @@ beforeAll(async () => {
   } finally {
     await logHandle.close();
   }
-  const up = await waitHealthy(PORT, 60_000);
+  const up = await waitHealthy(PORT, adjusted(60_000));
   if (!up) throw new Error(`backend '${INSTANCE}' did not come up on :${PORT} — see ${logPath}`);
 
   for (const key of ['A', 'B', 'C', 'leaf'] as const) {
@@ -121,7 +137,7 @@ beforeAll(async () => {
   await projectA.addDependency(dirs.B);
 
   await indexProject(projectA.id);
-}, 120_000);
+}, adjusted(120_000));
 
 afterAll(async () => {
   disposeSdkRealm?.();

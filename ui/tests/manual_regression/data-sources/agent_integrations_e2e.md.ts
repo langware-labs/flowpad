@@ -8,7 +8,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { apiContext } from '../_shared/api';
 import { createVibeFixture, destroyVibeFixture, openVibe, type VibeFixture } from '../vibe/_helpers';
-import { skipLlmSetup } from '../_shared/conversation';
+import { adjusted } from '../../adjustableTimeout';
 
 const SCREEN = '/dock/data-sources';
 const stamp = `${Date.now()}`.slice(-6);
@@ -57,7 +57,13 @@ test.afterAll(async ({ request }) => {
 });
 
 async function openScreen(page: Page) {
-  await skipLlmSetup(page);
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
   await page.goto(SCREEN);
   await expect(page.getByTestId('data-sources-view')).toBeVisible();
 }
@@ -115,7 +121,7 @@ test('3. streaming: items land on the heartbeat', async () => {
     const rows = ((await (await api.get(`/api/v1/graph/source_item?filter=${filter}`)).json()).data ?? []) as unknown[];
     await api.dispose();
     expect(rows.length).toBeGreaterThanOrEqual(2);
-  }).toPass({ timeout: 55_000, intervals: [5_000] });
+  }).toPass({ timeout: adjusted(55_000), intervals: [5_000] });
 });
 
 function editorFrame(page: Page) {
@@ -140,7 +146,13 @@ test('4. the editor: config form + live items in the asset dock', async ({ page 
 });
 
 test('5. define + annotate: a dataset bound to the source, one labelled example', async ({ page }) => {
-  await skipLlmSetup(page);
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
   await page.goto(`/dock/app/${editorTypeId}?source=${sourceId}&project=${fixture.projectId}`);
   const frame = editorFrame(page);
   await expect(frame.getByTestId('spec-editor-dataset-create')).toBeVisible();

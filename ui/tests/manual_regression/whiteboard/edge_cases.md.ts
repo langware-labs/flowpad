@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import * as fs from 'fs';
 
 import { apiBase } from '../_shared/api';
-import { skipLlmSetup } from '../_shared/conversation';
+import { adjusted } from '../../adjustableTimeout';
 
 const API = apiBase();
 
@@ -15,9 +15,9 @@ async function createWhiteboard(request: APIRequestContext, name: string) {
 
 async function openEditor(page: Page, id: string) {
   await page.goto(`/dock/assets/editor/chart/typeid/chart-${id}`);
-  await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: adjusted(20_000) });
   await page.waitForFunction(() => typeof (window as any).__chartApi === 'object' && (window as any).__chartApi, null, {
-    timeout: 15_000,
+    timeout: adjusted(15_000),
   });
 }
 
@@ -43,8 +43,14 @@ const TWO_BOXES_ARROW = [
 
 test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   test('E1: idle does not loop the debounced save (no repeated writes without onChange)', async ({ page, request }) => {
-    test.setTimeout(60_000);
-    await skipLlmSetup(page);
+    test.setTimeout(adjusted(60_000));
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
     const { id, assetRef } = await createWhiteboard(request, `e1-${Date.now() % 10000}`);
     await openEditor(page, id);
 
@@ -68,8 +74,14 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   });
 
   test('E2: close without save (documented behavior, no pass/fail gate)', async ({ page, request }) => {
-    test.setTimeout(60_000);
-    await skipLlmSetup(page);
+    test.setTimeout(adjusted(60_000));
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
     const { id, assetRef } = await createWhiteboard(request, `e2-${Date.now() % 10000}`);
     await openEditor(page, id);
 
@@ -105,8 +117,14 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   });
 
   test('E3: crash-mid-edit recovery preserves saved elements', async ({ page, request }) => {
-    test.setTimeout(60_000);
-    await skipLlmSetup(page);
+    test.setTimeout(adjusted(60_000));
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
     const { id, assetRef } = await createWhiteboard(request, `e3-${Date.now() % 10000}`);
     await openEditor(page, id);
     await injectAndSave(page, TWO_BOXES_ARROW);
@@ -120,8 +138,8 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
 
     // Hard reload (full page reload, simulating a crash + reopen).
     await page.reload();
-    await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: 20_000 });
-    await page.waitForFunction(() => (window as any).__chartApi, null, { timeout: 15_000 });
+    await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: adjusted(20_000) });
+    await page.waitForFunction(() => (window as any).__chartApi, null, { timeout: adjusted(15_000) });
     await page.waitForTimeout(2_000);
 
     const sceneLen = await page.evaluate(() => (window as any).__chartApi.getSceneElements().length);
@@ -136,8 +154,14 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   });
 
   test('E4: large board (100 rects) persists all elements + mermaid block', async ({ page, request }) => {
-    test.setTimeout(60_000);
-    await skipLlmSetup(page);
+    test.setTimeout(adjusted(60_000));
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
     const { id, assetRef } = await createWhiteboard(request, `e4-${Date.now() % 10000}`);
     await openEditor(page, id);
 
@@ -191,7 +215,7 @@ test.describe('Whiteboard — Edge Cases (E1–E5)', () => {
   });
 
   test('E5: delete board removes entity (folder kept on disk by design)', async ({ request }) => {
-    test.setTimeout(30_000);
+    test.setTimeout(adjusted(30_000));
     const { id } = await createWhiteboard(request, `e5-delete-${Date.now() % 10000}`);
 
     const del = await request.delete(`${API}/api/v1/graph/chart/${id}`);

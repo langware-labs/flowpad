@@ -20,7 +20,7 @@ import * as path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSdkRealm } from '../_sdk_realm';
-import { waitHealthy } from '../utils/instance';
+import { adjusted } from '../adjustableTimeout';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const INSTANCE = process.env.TEST_INSTANCE || 'ctxfast';
@@ -31,6 +31,22 @@ let sdk: any;
 let disposeSdkRealm: (() => void) | undefined;
 let tmpRoot = '';
 let contextDir = '';
+
+async function waitHealthy(port: number, budgetMs: number): Promise<boolean> {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`http://localhost:${port}/api/v1/health/status`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (r.ok) return true;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
 
 beforeAll(async () => {
   tmpRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flowpad-ctx-')));
@@ -56,7 +72,7 @@ beforeAll(async () => {
   } finally {
     await logHandle.close();
   }
-  const up = await waitHealthy(PORT, 60_000);
+  const up = await waitHealthy(PORT, adjusted(60_000));
   if (!up) throw new Error(`backend '${INSTANCE}' did not come up on :${PORT} — see ${logPath}`);
 
   // A dummy skill in a temp folder on the same machine the backend runs on.
@@ -75,7 +91,7 @@ beforeAll(async () => {
   disposeSdkRealm = realm.dispose;
   const info = await sdk.dataManager.bootstrap('localhost', true);
   await sdk.dataManager.loadTypes(info.types || []);
-}, 90_000);
+}, adjusted(90_000));
 
 afterAll(async () => {
   disposeSdkRealm?.();

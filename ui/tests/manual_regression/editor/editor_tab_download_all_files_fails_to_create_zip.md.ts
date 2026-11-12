@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { skipLlmSetup } from '../_shared/conversation';
+import { adjusted } from '../../adjustableTimeout';
 
 // The cross-cutting agent_hook/<id>/watch console noise is a separate ticket — filter it.
 function realConsoleErrors(errors: string[]): string[] {
@@ -15,8 +15,14 @@ function realConsoleErrors(errors: string[]): string[] {
 
 test.describe('File explorer download control is present (FLOWPAD-1605)', () => {
   test('SimpleFileManager renders the Download control', async ({ page }) => {
-    test.setTimeout(60_000);
-    await skipLlmSetup(page);
+    test.setTimeout(adjusted(60_000));
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
 
     const errors: string[] = [];
     page.on('console', (msg) => {
@@ -24,11 +30,11 @@ test.describe('File explorer download control is present (FLOWPAD-1605)', () => 
     });
 
     await page.goto('/dock/explorer');
-    await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: 30_000 });
+    await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });
 
     // Download control is present in the DOM (may be disabled with nothing selected — that's fine).
     const downloadBtn = page.locator('[data-testid="file-manager-download-button"]');
-    await expect(downloadBtn).toBeAttached({ timeout: 15_000 });
+    await expect(downloadBtn).toBeAttached({ timeout: adjusted(15_000) });
 
     // The control carries the Lucide Download icon (the "Download" tooltip wraps this same button).
     const hasDownloadIcon = await downloadBtn

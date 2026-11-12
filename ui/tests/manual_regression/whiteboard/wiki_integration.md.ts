@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { apiBase } from '../_shared/api';
-import { skipLlmSetup } from '../_shared/conversation';
+import { adjusted } from '../../adjustableTimeout';
 
 const API = apiBase();
 // Per-instance DB (see the .md: `~/.flow/instances/<instance>/flowpad.db`). The
@@ -17,16 +17,16 @@ const DB = path.join(os.homedir(), '.flow/instances', FLOW_INSTANCE, 'flowpad.db
 
 async function materialize(page: Page, id: string, assetRef: string) {
   await page.goto(`/dock/assets/editor/chart/typeid/chart-${id}`);
-  await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="chart-editor"]').waitFor({ state: 'visible', timeout: adjusted(20_000) });
   await page.waitForFunction(() => typeof (window as any).__chartApi === 'object' && (window as any).__chartApi, null, {
-    timeout: 15_000,
+    timeout: adjusted(15_000),
   });
   // Re-wait for the live hooks right before use: the editor can remount (a
   // data-load re-render) and clear window.__chartApi. Concrete-signal wait.
   await page.waitForFunction(
     () => typeof (window as any).__chartApi === 'object' && !!(window as any).__chartApi
       && typeof (window as any).__excalidrawLib === 'object' && !!(window as any).__excalidrawLib,
-    null, { timeout: 15_000 },
+    null, { timeout: adjusted(15_000) },
   );
   await page.evaluate(() => {
     const lib = (window as any).__excalidrawLib;
@@ -46,9 +46,15 @@ async function materialize(page: Page, id: string, assetRef: string) {
 
 test.describe('Whiteboard participates in the wiki graph', () => {
   test('a whiteboard whose CHART.md has a [[wiki-link]] creates a links-table edge', async ({ page, request }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(adjusted(60_000));
     test.skip(!fs.existsSync(DB), `instance DB not found at ${DB}`);
-    await skipLlmSetup(page);
+    await page.addInitScript(() => {
+    try {
+      localStorage.setItem('llm-setup-modal-seen', 'true');
+    } catch {
+      /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
+    }
+  });
 
     const targetName = `wiki-target-q2-${Date.now() % 100000}`;
     const srcName = `wiki-src-q2-${Date.now() % 100000}`;
