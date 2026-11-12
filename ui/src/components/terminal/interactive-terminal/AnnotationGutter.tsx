@@ -502,12 +502,12 @@ function AnnotationCell({
       return renderBookmarkDetail(el);
     }
     if (el.kind === 'comment') {
-      return renderCommentDetail(el);
+      return renderAnnotationDetail(el, 'comment');
     }
     if (el.kind === 'plan') {
-      return renderPlanDetail(el);
+      return renderAnnotationDetail(el, 'plan');
     }
-    return renderPromptDetail(el);
+    return renderAnnotationDetail(el, 'prompt');
   };
 
   const renderBookmarkDetail = (el: AnnotationElement) => {
@@ -660,11 +660,37 @@ function AnnotationCell({
     );
   };
 
-  const renderCommentDetail = (el: AnnotationElement) => {
+  /** Comment, prompt and plan details share one shell; the kind supplies its labels, rows and footer. */
+  const renderAnnotationDetail = (el: AnnotationElement, kind: 'comment' | 'prompt' | 'plan') => {
     const annotation = el.annotation!;
-    const storedLine = annotation.data?.line as number | undefined;
     const ts = annotation.iso_timestamp;
     const sessionId = annotation.session_id;
+    const storedLine = kind === 'comment' ? (annotation.data?.line as number | undefined) : undefined;
+    const filePath =
+      kind === 'plan' ? ((annotation.data as Record<string, unknown>)?.file_path as string | undefined) : undefined;
+    const cfg = {
+      comment: {
+        icon: <MessageSquare className="h-4 w-4 shrink-0 text-sky-400" />,
+        title: <Trans>Comment</Trans>,
+        liveRow: t`Current resolved buffer row (may differ from stored line if terminal scrolled)`,
+        session: t`Claude session ID this annotation is associated with`,
+        target: t`ID of the entity this annotation targets (e.g. AgenticProcess)`,
+      },
+      prompt: {
+        icon: <Tag className="h-4 w-4 shrink-0 text-lime-400" />,
+        title: <Trans>Prompt Annotation</Trans>,
+        liveRow: t`Current resolved buffer row — prompt annotations position by text-search in xterm buffer`,
+        session: t`Claude session ID from the UserPromptSubmit hook event`,
+        target: t`AgenticProcess ID this prompt annotation is linked to`,
+      },
+      plan: {
+        icon: <FileText className="h-4 w-4 shrink-0 text-blue-400" />,
+        title: <Trans>Plan</Trans>,
+        liveRow: t`Current resolved buffer row — plan annotations position by text-search in xterm buffer`,
+        session: t`Claude session ID from the ExitPlanMode hook event`,
+        target: undefined,
+      },
+    }[kind];
     const coordsPanel = (
       <div className="rounded border border-border bg-muted/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed">
         {ts && (
@@ -674,14 +700,16 @@ function AnnotationCell({
           </div>
         )}
         <div className="my-0.5 border-t border-border" />
+        {kind === 'comment' && (
+          <div className="flex justify-between">
+            <CoordLabel title={t`Absolute buffer row recorded at click time`}>
+              <Trans>stored line</Trans>
+            </CoordLabel>
+            <span className="text-foreground">{storedLine ?? el.absRow}</span>
+          </div>
+        )}
         <div className="flex justify-between">
-          <CoordLabel title={t`Absolute buffer row recorded at click time`}>
-            <Trans>stored line</Trans>
-          </CoordLabel>
-          <span className="text-foreground">{storedLine ?? el.absRow}</span>
-        </div>
-        <div className="flex justify-between">
-          <CoordLabel title={t`Current resolved buffer row (may differ from stored line if terminal scrolled)`}>
+          <CoordLabel title={cfg.liveRow}>
             <Trans>live row</Trans>
           </CoordLabel>
           <span
@@ -692,7 +720,7 @@ function AnnotationCell({
         </div>
         {sessionId && (
           <div className="flex justify-between gap-3">
-            <CoordLabel title={t`Claude session ID this annotation is associated with`}>
+            <CoordLabel title={cfg.session}>
               <Trans>session</Trans>
             </CoordLabel>
             <span className="max-w-[130px] truncate text-foreground" title={sessionId}>
@@ -700,142 +728,13 @@ function AnnotationCell({
             </span>
           </div>
         )}
-        {annotation.target_id && (
+        {cfg.target && annotation.target_id && (
           <div className="flex justify-between gap-3">
-            <CoordLabel title={t`ID of the entity this annotation targets (e.g. AgenticProcess)`}>
+            <CoordLabel title={cfg.target}>
               <Trans>target</Trans>
             </CoordLabel>
             <span className="max-w-[130px] truncate text-foreground" title={annotation.target_id}>
               {annotation.target_id.slice(0, 8)}…
-            </span>
-          </div>
-        )}
-      </div>
-    );
-    return (
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5">
-          <MessageSquare className="h-4 w-4 shrink-0 text-sky-400" />
-          <span className="text-xs font-medium">
-            <Trans>Comment</Trans>
-          </span>
-          <button
-            type="button"
-            className={cn(
-              'ms-auto flex h-4 w-4 items-center justify-center rounded text-muted-foreground hover:text-foreground',
-              showCoords && 'text-foreground',
-            )}
-            title={t`Show positioning info`}
-            onClick={() => setShowCoords((v) => !v)}
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {showCoords && coordsPanel}
-        {annotation.content && (
-          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{annotation.content}</p>
-        )}
-      </div>
-    );
-  };
-
-  const renderPromptDetail = (el: AnnotationElement) => {
-    const annotation = el.annotation!;
-    const ts = annotation.iso_timestamp;
-    const sessionId = annotation.session_id;
-    const coordsPanel = (
-      <div className="rounded border border-border bg-muted/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed">
-        {ts && (
-          <div className="mb-0.5 text-foreground">
-            {fmtDate(ts)}
-            <span className="ms-1.5 text-muted-foreground">({relTime(ts)})</span>
-          </div>
-        )}
-        <div className="my-0.5 border-t border-border" />
-        <div className="flex justify-between">
-          <CoordLabel
-            title={t`Current resolved buffer row — prompt annotations position by text-search in xterm buffer`}
-          >
-            <Trans>live row</Trans>
-          </CoordLabel>
-          <span className="text-foreground">{el.absRow}</span>
-        </div>
-        {sessionId && (
-          <div className="flex justify-between gap-3">
-            <CoordLabel title={t`Claude session ID from the UserPromptSubmit hook event`}>
-              <Trans>session</Trans>
-            </CoordLabel>
-            <span className="max-w-[130px] truncate text-foreground" title={sessionId}>
-              {sessionId.slice(0, 8)}…
-            </span>
-          </div>
-        )}
-        {annotation.target_id && (
-          <div className="flex justify-between gap-3">
-            <CoordLabel title={t`AgenticProcess ID this prompt annotation is linked to`}>
-              <Trans>target</Trans>
-            </CoordLabel>
-            <span className="max-w-[130px] truncate text-foreground" title={annotation.target_id}>
-              {annotation.target_id.slice(0, 8)}…
-            </span>
-          </div>
-        )}
-      </div>
-    );
-    return (
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5">
-          <Tag className="h-4 w-4 shrink-0 text-lime-400" />
-          <span className="text-xs font-medium">
-            <Trans>Prompt Annotation</Trans>
-          </span>
-          <button
-            type="button"
-            className={cn(
-              'ms-auto flex h-4 w-4 items-center justify-center rounded text-muted-foreground hover:text-foreground',
-              showCoords && 'text-foreground',
-            )}
-            title={t`Show positioning info`}
-            onClick={() => setShowCoords((v) => !v)}
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {showCoords && coordsPanel}
-        {annotation.content && (
-          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{annotation.content}</p>
-        )}
-      </div>
-    );
-  };
-
-  const renderPlanDetail = (el: AnnotationElement) => {
-    const annotation = el.annotation!;
-    const filePath = (annotation.data as Record<string, unknown>)?.file_path as string | undefined;
-    const ts = annotation.iso_timestamp;
-    const sessionId = annotation.session_id;
-    const coordsPanel = (
-      <div className="rounded border border-border bg-muted/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed">
-        {ts && (
-          <div className="mb-0.5 text-foreground">
-            {fmtDate(ts)}
-            <span className="ms-1.5 text-muted-foreground">({relTime(ts)})</span>
-          </div>
-        )}
-        <div className="my-0.5 border-t border-border" />
-        <div className="flex justify-between">
-          <CoordLabel title={t`Current resolved buffer row — plan annotations position by text-search in xterm buffer`}>
-            <Trans>live row</Trans>
-          </CoordLabel>
-          <span className="text-foreground">{el.absRow}</span>
-        </div>
-        {sessionId && (
-          <div className="flex justify-between gap-3">
-            <CoordLabel title={t`Claude session ID from the ExitPlanMode hook event`}>
-              <Trans>session</Trans>
-            </CoordLabel>
-            <span className="max-w-[130px] truncate text-foreground" title={sessionId}>
-              {sessionId.slice(0, 8)}…
             </span>
           </div>
         )}
@@ -854,10 +753,8 @@ function AnnotationCell({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-1.5">
-          <FileText className="h-4 w-4 shrink-0 text-blue-400" />
-          <span className="text-xs font-medium">
-            <Trans>Plan</Trans>
-          </span>
+          {cfg.icon}
+          <span className="text-xs font-medium">{cfg.title}</span>
           <button
             type="button"
             className={cn(
