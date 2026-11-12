@@ -31,42 +31,8 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(5)]  # do not increase ti
 
 
 @pytest.fixture
-def home(tmp_path: Path, monkeypatch):
-    """A sandbox scope root (mirrors ``test_mcp_asset.py``)."""
-    from flow_sdk.config import default_service_config
-    from flow_sdk.fs_store.record_paths import (
-        get_default_records_data_root,
-        get_default_records_root,
-        set_default_records_data_root,
-        set_default_records_root,
-    )
-    from flow_sdk.instance_settings import reset_instance_settings
-    from flow_sdk.request_context import methods as _ctx
-    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
-
-    root = tmp_path / "home"
-    root.mkdir()
-    records = tmp_path / "records"
-    records.mkdir()
-    orig_root, orig_data = get_default_records_root(), get_default_records_data_root()
-    set_default_records_root(records)
-    set_default_records_data_root(records)
-    monkeypatch.setenv("HOME", str(root))
-    monkeypatch.setenv("USERPROFILE", str(root))
-    monkeypatch.setenv("FLOW_INSTANCE", "test")
-    monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(root))
-    prev_dev = default_service_config.development
-    default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(records / "blobs")))
-    reset_instance_settings()
-    try:
-        yield root
-    finally:
-        _ctx.set_default_test_storage_fallback(None)
-        default_service_config.development = prev_dev
-        set_default_records_root(orig_root)
-        set_default_records_data_root(orig_data)
-        reset_instance_settings()
+def home(sandbox_env):
+    return sandbox_env / "home"
 
 
 @pytest.fixture

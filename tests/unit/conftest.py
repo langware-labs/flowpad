@@ -322,6 +322,67 @@ def tmp_records_root(tmp_path, monkeypatch):
     set_default_records_data_root(orig_data_root)
 
 
+@pytest.fixture
+def records_root(tmp_path):
+    """The records root alone, at ``tmp_path / "records"``; the data root is left where it is."""
+    original = get_default_records_root()
+    set_default_records_root(tmp_path / "records")
+    yield
+    set_default_records_root(original)
+
+
+@pytest.fixture
+def blob_storage(tmp_path):
+    """Blob-storage fallback so a blob field saves outside a service context —
+    the hook ``get_embedded_storage`` falls back to."""
+    from flow_sdk.config import default_service_config
+    from flow_sdk.request_context import methods as _ctx
+    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
+
+    prev_dev = default_service_config.development
+    default_service_config.development = True
+    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(tmp_path / "blobs")))
+    try:
+        yield
+    finally:
+        _ctx.set_default_test_storage_fallback(None)
+        default_service_config.development = prev_dev
+
+
+@pytest.fixture
+def sandbox_env(tmp_path: Path, monkeypatch):
+    """A sandbox user home (``tmp_path / "home"``), records root (``tmp_path / "records"``)
+    and blob fallback, so the repo-asset walker has a real root to scan. Yields ``tmp_path``."""
+    from flow_sdk.config import default_service_config
+    from flow_sdk.instance_settings import reset_instance_settings
+    from flow_sdk.request_context import methods as _ctx
+    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
+
+    home = tmp_path / "home"
+    home.mkdir()
+    records = tmp_path / "records"
+    records.mkdir()
+    orig_root, orig_data = get_default_records_root(), get_default_records_data_root()
+    set_default_records_root(records)
+    set_default_records_data_root(records)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("FLOW_INSTANCE", "test")
+    monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(home))
+    prev_dev = default_service_config.development
+    default_service_config.development = True
+    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(records / "blobs")))
+    reset_instance_settings()
+    try:
+        yield tmp_path
+    finally:
+        _ctx.set_default_test_storage_fallback(None)
+        default_service_config.development = prev_dev
+        set_default_records_root(orig_root)
+        set_default_records_data_root(orig_data)
+        reset_instance_settings()
+
+
 def write_claude_transcript(proj: Path, sid: str = CLAUDE_SID, *, n_lines: int = 1) -> Path:
     """Write a Claude JSONL transcript of ``n_lines`` user messages under ``proj``.
 

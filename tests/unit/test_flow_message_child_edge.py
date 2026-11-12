@@ -25,15 +25,6 @@ import pytest
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.db.drivers.query import QueryFilter
-from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
-
-
-@pytest.fixture()
-def records_root(tmp_path):
-    original = get_default_records_root()
-    set_default_records_root(tmp_path / "records")
-    yield
-    set_default_records_root(original)
 
 
 async def _conversation() -> Conversation:

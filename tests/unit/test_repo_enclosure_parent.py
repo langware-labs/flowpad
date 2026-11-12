@@ -3,7 +3,6 @@ physical enclosure — the safety net when no ``entities.json`` envelope is pres
 
 Fast: real fs + real DB + real FSIndexer, no mocks/network.
 """
-from pathlib import Path
 
 import pytest
 
@@ -13,41 +12,8 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase w
 
 
 @pytest.fixture
-def env(tmp_path: Path, monkeypatch):
-    from flow_sdk.config import default_service_config
-    from flow_sdk.fs_store.record_paths import (
-        get_default_records_data_root,
-        get_default_records_root,
-        set_default_records_data_root,
-        set_default_records_root,
-    )
-    from flow_sdk.instance_settings import reset_instance_settings
-    from flow_sdk.request_context import methods as _ctx
-    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
-
-    home = tmp_path / "home"
-    home.mkdir()
-    records = tmp_path / "records"
-    records.mkdir()
-    orig_root, orig_data = get_default_records_root(), get_default_records_data_root()
-    set_default_records_root(records)
-    set_default_records_data_root(records)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("FLOW_INSTANCE", "test")
-    monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(home))
-    prev_dev = default_service_config.development
-    default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(records / "blobs")))
-    reset_instance_settings()
-    try:
-        yield tmp_path
-    finally:
-        _ctx.set_default_test_storage_fallback(None)
-        default_service_config.development = prev_dev
-        set_default_records_root(orig_root)
-        set_default_records_data_root(orig_data)
-        reset_instance_settings()
+def env(sandbox_env):
+    return sandbox_env
 
 
 async def test_nested_child_parent_derived_from_enclosure(env):

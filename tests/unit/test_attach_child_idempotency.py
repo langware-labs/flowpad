@@ -14,33 +14,6 @@ import pytest
 
 from flow_sdk.builtin.comment import Comment
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
-
-
-@pytest.fixture()
-def records_root(tmp_path):
-    original = get_default_records_root()
-    set_default_records_root(tmp_path / "records")
-    yield
-    set_default_records_root(original)
-
-
-@pytest.fixture()
-def blob_storage(tmp_path):
-    """Blob-storage fallback so Comment (blob field) saves outside a service context —
-    same hook ``get_embedded_storage`` falls back to (test_spec_bundle_unpack pattern)."""
-    from flow_sdk.config import default_service_config
-    from flow_sdk.request_context import methods as _ctx
-    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
-
-    prev_dev = default_service_config.development
-    default_service_config.development = True
-    _ctx.set_default_test_storage_fallback(LocalStorageDriver(str(tmp_path / "blobs")))
-    try:
-        yield
-    finally:
-        _ctx.set_default_test_storage_fallback(None)
-        default_service_config.development = prev_dev
 
 
 @pytest.mark.asyncio
