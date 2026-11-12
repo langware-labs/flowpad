@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ExternalLink, Eye, FileText, Lock, Plus, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { ExternalLink, Eye, FileText, Lock, Plus, Sparkles, Users } from 'lucide-react';
 import { notify } from '@src/notifications';
 import type { APIEntity, AnyEntity } from '@sdk';
 import { Skill, Spec, TypeId } from '@sdk';
@@ -7,6 +7,14 @@ import { useEntity } from '@sdk/react/hooks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useChipPrewarm } from '@src/navigation/useChipPrewarm';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import {
+  ContextTable,
+  EmptyHint,
+  Row,
+  RowAction,
+  SectionHeader,
+  humanType,
+} from '../conversation/ConversationContextPanel';
 import { ICON_BY_TYPE } from '../conversation/EntityChip';
 import { useReconcileContext } from '../conversation/useReconcileContext';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -18,9 +26,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
  * consistent design.
  *
  * Visual primitives (Row / RowAction / ContextTable / SectionHeader /
- * EmptyHint) are inlined here so this component stays embeddable without
- * importing anything conversation-specific. A future refactor can extract
- * these to a shared module and have ConversationContextPanel re-import.
+ * EmptyHint) are the conversation panel's own.
  */
 interface EntityContextPanelProps {
   /** Entity whose buckets we render. AgenticProcess in the current call
@@ -33,11 +39,6 @@ type CreateKind = 'spec' | 'skill';
 
 interface ProjectScopedEntity {
   project_id?: string | null;
-}
-
-/** Title-case the type slug for the per-row "Type" label. */
-function humanType(type: string): string {
-  return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, ' ');
 }
 
 /** Canonical dock pointer for a chip's click target. Mirrors the helper at
@@ -296,89 +297,6 @@ export function EntityContextPanel({ entity }: EntityContextPanelProps) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Local visual primitives — match ConversationContextPanel's Shared section
-// look (Row + RowAction + ContextTable + SectionHeader + EmptyHint). Kept
-// inline for now; extract to a shared module when a third surface needs
-// them.
-// ─────────────────────────────────────────────────────────────────────────
-
-function SectionHeader({ title, icon: Icon }: { title: string; icon?: LucideIcon }) {
-  return (
-    <div className="mb-1.5 flex items-center gap-1.5">
-      {Icon && <Icon className="h-3 w-3 text-foreground" aria-hidden="true" />}
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-foreground">{title}</span>
-    </div>
-  );
-}
-
-function ContextTable({ children }: { children: React.ReactNode }) {
-  return <div className="divide-y divide-border rounded border border-border bg-background">{children}</div>;
-}
-
-interface RowShellProps {
-  icon: LucideIcon;
-  type: string;
-  name: string;
-  /** Click on the icon/type/name area. Used by the conversation panel for
-   *  bubble-highlight; here we wire it to the same dock-open as the action. */
-  onFocus?: () => void;
-  focusTitle?: string;
-  children: React.ReactNode;
-}
-
-function RowShell({ icon: Icon, type, name, onFocus, focusTitle, children }: RowShellProps) {
-  const clickable = !!onFocus;
-  const focusInner = (
-    <>
-      <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
-      <span className="shrink-0 text-muted-foreground">{type}</span>
-      <span className="min-w-0 flex-1 truncate text-foreground" title={name}>
-        {name}
-      </span>
-    </>
-  );
-  return (
-    <div className="flex items-center gap-2 px-2 py-1.5 text-[11px] transition-colors">
-      {clickable ? (
-        <button
-          type="button"
-          onClick={onFocus}
-          title={focusTitle}
-          aria-label={focusTitle ?? `Reveal ${type}: ${name}`}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded text-start transition-colors hover:bg-muted/40"
-        >
-          {focusInner}
-        </button>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-2">{focusInner}</div>
-      )}
-      <div className="flex shrink-0 items-center gap-1">{children}</div>
-    </div>
-  );
-}
-
-function RowAction({ onClick, title, children }: { onClick: () => void; title?: string; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-    >
-      {children}
-    </button>
-  );
-}
-
-function EmptyHint({ text }: { text: string }) {
-  return (
-    <div className="rounded border border-dashed border-border px-2 py-2 text-center text-[11px] italic text-muted-foreground/70">
-      {text}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────
 // Row for one context TypeId — resolves entity name via useEntity, picks
 // the right icon by TypeId.type, and renders the "View / Open" action.
 // ─────────────────────────────────────────────────────────────────────────
@@ -393,7 +311,7 @@ function ContextRow({ typeId, onOpen }: { typeId: TypeId; onOpen: (assetRef?: st
   const primaryLabel = isSpec ? t`View` : t`Open`;
   const primaryIcon = isSpec ? <Eye className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />;
   return (
-    <RowShell
+    <Row
       icon={Icon}
       type={humanType(typeId.type)}
       name={name}
@@ -404,6 +322,6 @@ function ContextRow({ typeId, onOpen }: { typeId: TypeId; onOpen: (assetRef?: st
         {primaryIcon}
         {primaryLabel}
       </RowAction>
-    </RowShell>
+    </Row>
   );
 }
