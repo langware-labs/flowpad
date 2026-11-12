@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterable, Optional
 
 from pydantic import BaseModel
 
@@ -558,22 +558,25 @@ def _collect_claude_entries_sync(
     return result
 
 
-def _collect_codex_entries_sync(
-    limit: int, process_index: ProcessIndex, project_ids: ScopeProjectIds = None,
-    cwd_to_pid: Optional[dict[str, str]] = None,
+def _collect_scanned_entries(
+    worker_type: WorkerType,
+    files: Iterable[Path],
+    parse: Callable[[Path, float], Optional[dict]],
+    limit: int,
+    process_index: ProcessIndex,
+    project_ids: ScopeProjectIds,
+    cwd_to_pid: Optional[dict[str, str]],
+    skip: Optional[Callable[[dict, Path], bool]] = None,
 ) -> list[WorkerHistoryEntry]:
-    """Blocking body of ``get_codex_worker_history``. Runs on the history lane."""
-    from flow_sdk.assets.types.codex_sessions import extract_codex_session_from_path
-    from flow_sdk.instance_settings import get_instance_settings
+    """Codex and Copilot: stat every session file, parse the newest, one row per session.
 
-    sessions_root = get_instance_settings().codex_sessions_dir
-    if not sessions_root.is_dir():
-        return []
-
+    ``parse`` reads one file into its cached payload (None = unreadable, skip it);
+    ``skip`` rejects a payload that must not be listed.
+    """
     scoped = project_ids is not None
 
     candidates: list[_Candidate] = []
-    for jsonl in sessions_root.rglob("rollout-*.jsonl"):
+    for jsonl in files:
         try:
             st = jsonl.stat()
             candidates.append((st.st_mtime, jsonl, st.st_mtime_ns, st.st_size))
@@ -581,23 +584,18 @@ def _collect_codex_entries_sync(
             continue
     candidates.sort(key=lambda x: -x[0])
     if not scoped:
-        # Same generous over-fetch as Claude; scratch filter is applied post-parse
-        # because codex rollouts live in date-sharded dirs (cwd known only after
-        # reading the envelope). When scoped we parse every candidate and filter
-        # by project_id below so an under-active project isn't truncated away.
+        # Same generous over-fetch as Claude; the scratch filter is applied
+        # post-parse because the cwd is known only after reading the envelope.
+        # When scoped we parse every candidate and filter by project_id below so
+        # an under-active project isn't truncated away.
         candidates = candidates[: max(limit + 5, limit * 4 + 50)]
 
     result: list[WorkerHistoryEntry] = []
     seen: set[str] = set()
     # When scoped, candidates are mtime-desc and the result is capped at ``limit``
     # per project downstream — so stop parsing once every in-scope project has its
-    # newest ``limit`` rows, instead of parsing every date-sharded rollout file.
+    # newest ``limit`` rows, instead of parsing every session file.
     scope_counts: dict[str, int] = {}
-
-    from flow_sdk.fs_store.indexer.functions.codex_sessions import (  # noqa: PLC0415
-        ensure_codex_session_stats,
-        rollout_thread_source,
-    )
 
     cache = _open_history_cache()
     cached = _cache_lookup(cache, candidates)
@@ -608,32 +606,12 @@ def _collect_codex_entries_sync(
             break
         payload = cached.get(str(jsonl_path))
         if payload is None:
-            try:
-                # include_content=False: see the Claude branch above — worker-history
-                # never reads `session.content`, so skip the full-transcript parse.
-                session = extract_codex_session_from_path(jsonl_path, include_content=False)
-                ensure_codex_session_stats(session)  # populate message_count, last_user_message, etc.
-            except Exception as e:
-                logger.debug("[worker_history] codex from_jsonl failed for %s: %s", jsonl_path, e)
+            payload = parse(jsonl_path, mtime)
+            if payload is None:
                 continue
-            sd = object.__getattribute__(session, "__dict__")
-            payload = {
-                "session_id": session.session_id,
-                "cwd": sd.get("cwd") or None,
-                "message_count": sd.get("message_count") or None,
-                "last_user_message": sd.get("last_user_message"),
-                "last_content_ts": _last_content_timestamp(jsonl_path, mtime).isoformat(),
-                "thread_source": getattr(session, "thread_source", "") or "",
-            }
-            pending.append((str(jsonl_path), mtime_ns, size, "codex", payload))
+            pending.append((str(jsonl_path), mtime_ns, size, worker_type.value, payload))
 
-        # A codex sub-agent thread is not a chat the user can resume: codex
-        # rejects `resume` on it ("cannot resume an unloaded multi-agent v2
-        # sub-agent through its parent") and the worker exits 1, so listing one
-        # produces a spawn -> exit 1 -> retry loop. Cache rows written before
-        # this classification carry no ``thread_source``; those pay one header
-        # read, once.
-        if (payload.get("thread_source") or rollout_thread_source(jsonl_path)) == "subagent":
+        if skip is not None and skip(payload, jsonl_path):
             continue
 
         sid = payload.get("session_id")
@@ -651,26 +629,21 @@ def _collect_codex_entries_sync(
             scope_counts[pid] = scope_counts.get(pid, 0) + 1
 
         mc = payload.get("message_count") or 0
-        message_count: Optional[int] = mc if mc > 0 else None
-        last_user_message: Optional[str] = payload.get("last_user_message")
-
-        # Codex sessions never carry their own title — name comes from the
-        # AgenticProcess entity if one exists for this session, else None.
-        last_prompt = _pick_last_prompt(last_user_message)
+        # Neither vendor's sessions carry their own title — the name comes from
+        # the AgenticProcess entity if one exists for this session, else None.
         ap_id, ap_name, ap_last_active_at = process_index.get(sid, (None, None, None))
-
         result.append(
             WorkerHistoryEntry(
-                worker_type=WorkerType.CODEX,
+                worker_type=worker_type,
                 worker_id=sid,
                 project_id=pid,
                 project_name=_basename(cwd),
                 project_cwd=cwd,
                 last_active_time=_payload_last_active(payload, mtime),
                 name=ap_name,
-                last_prompt=last_prompt,
+                last_prompt=_pick_last_prompt(payload.get("last_user_message")),
                 git_branch=None,
-                message_count=message_count,
+                message_count=mc if mc > 0 else None,
                 agentic_process_id=ap_id,
                 last_active_at=ap_last_active_at,
             )
@@ -678,6 +651,55 @@ def _collect_codex_entries_sync(
 
     _cache_store(cache, pending)
     return result
+
+
+def _collect_codex_entries_sync(
+    limit: int, process_index: ProcessIndex, project_ids: ScopeProjectIds = None,
+    cwd_to_pid: Optional[dict[str, str]] = None,
+) -> list[WorkerHistoryEntry]:
+    """Blocking body of ``get_codex_worker_history``. Runs on the history lane."""
+    from flow_sdk.assets.types.codex_sessions import extract_codex_session_from_path
+    from flow_sdk.fs_store.indexer.functions.codex_sessions import (  # noqa: PLC0415
+        ensure_codex_session_stats,
+        rollout_thread_source,
+    )
+    from flow_sdk.instance_settings import get_instance_settings
+
+    sessions_root = get_instance_settings().codex_sessions_dir
+    if not sessions_root.is_dir():
+        return []
+
+    def parse(jsonl_path: Path, mtime: float) -> Optional[dict]:
+        try:
+            # include_content=False: see the Claude branch above — worker-history
+            # never reads `session.content`, so skip the full-transcript parse.
+            session = extract_codex_session_from_path(jsonl_path, include_content=False)
+            ensure_codex_session_stats(session)  # populate message_count, last_user_message, etc.
+        except Exception as e:
+            logger.debug("[worker_history] codex from_jsonl failed for %s: %s", jsonl_path, e)
+            return None
+        sd = object.__getattribute__(session, "__dict__")
+        return {
+            "session_id": session.session_id,
+            "cwd": sd.get("cwd") or None,
+            "message_count": sd.get("message_count") or None,
+            "last_user_message": sd.get("last_user_message"),
+            "last_content_ts": _last_content_timestamp(jsonl_path, mtime).isoformat(),
+            "thread_source": getattr(session, "thread_source", "") or "",
+        }
+
+    # A codex sub-agent thread is not a chat the user can resume: codex rejects
+    # `resume` on it ("cannot resume an unloaded multi-agent v2 sub-agent through
+    # its parent") and the worker exits 1, so listing one produces a spawn ->
+    # exit 1 -> retry loop. Cache rows written before this classification carry
+    # no ``thread_source``; those pay one header read, once.
+    def is_subagent(payload: dict, jsonl_path: Path) -> bool:
+        return (payload.get("thread_source") or rollout_thread_source(jsonl_path)) == "subagent"
+
+    return _collect_scanned_entries(
+        WorkerType.CODEX, sessions_root.rglob("rollout-*.jsonl"), parse,
+        limit, process_index, project_ids, cwd_to_pid, skip=is_subagent,
+    )
 
 
 def _collect_copilot_entries_sync(
@@ -692,79 +714,21 @@ def _collect_copilot_entries_sync(
     if not root.is_dir():
         return []
 
-    scoped = project_ids is not None
+    def parse(jsonl_path: Path, mtime: float) -> dict:
+        meta = read_copilot_session_meta(jsonl_path)
+        message_count, last_user_message = _copilot_stats(jsonl_path)
+        return {
+            "session_id": str(meta.get("id") or jsonl_path.parent.name),
+            "cwd": meta.get("cwd") or None,
+            "message_count": message_count,
+            "last_user_message": last_user_message,
+            "last_content_ts": _last_content_timestamp(jsonl_path, mtime).isoformat(),
+        }
 
-    candidates: list[_Candidate] = []
-    for jsonl in root.glob("*/events.jsonl"):
-        try:
-            st = jsonl.stat()
-            candidates.append((st.st_mtime, jsonl, st.st_mtime_ns, st.st_size))
-        except OSError:
-            continue
-    candidates.sort(key=lambda x: -x[0])
-    if not scoped:
-        candidates = candidates[: max(limit + 5, limit * 4 + 50)]
-
-    result: list[WorkerHistoryEntry] = []
-    seen: set[str] = set()
-    # See the codex collector: when scoped, stop once each in-scope project has
-    # its newest ``limit`` rows rather than parsing every session dir.
-    scope_counts: dict[str, int] = {}
-
-    cache = _open_history_cache()
-    cached = _cache_lookup(cache, candidates)
-    pending: list[tuple[str, int, int, str, dict]] = []
-
-    for mtime, jsonl_path, mtime_ns, size in candidates:
-        if scoped and all(scope_counts.get(p, 0) >= limit for p in project_ids):
-            break
-        payload = cached.get(str(jsonl_path))
-        if payload is None:
-            meta = read_copilot_session_meta(jsonl_path)
-            message_count, last_user_message = _copilot_stats(jsonl_path)
-            payload = {
-                "session_id": str(meta.get("id") or jsonl_path.parent.name),
-                "cwd": meta.get("cwd") or None,
-                "message_count": message_count,
-                "last_user_message": last_user_message,
-                "last_content_ts": _last_content_timestamp(jsonl_path, mtime).isoformat(),
-            }
-            pending.append((str(jsonl_path), mtime_ns, size, "copilot", payload))
-
-        sid = payload.get("session_id")
-        if not sid or sid in seen:
-            continue
-        seen.add(sid)
-
-        cwd = payload.get("cwd") or None
-        if _is_scratch_cwd(cwd):
-            continue
-        pid = _project_id_for(cwd, None, cwd_to_pid)
-        if scoped and pid not in project_ids:
-            continue
-        if scoped:
-            scope_counts[pid] = scope_counts.get(pid, 0) + 1
-
-        last_prompt = _pick_last_prompt(payload.get("last_user_message"))
-        ap_id, ap_name, ap_last_active_at = process_index.get(sid, (None, None, None))
-        result.append(
-            WorkerHistoryEntry(
-                worker_type=WorkerType.COPILOT,
-                worker_id=sid,
-                project_id=pid,
-                project_name=_basename(cwd),
-                project_cwd=cwd,
-                last_active_time=_payload_last_active(payload, mtime),
-                name=ap_name,
-                last_prompt=last_prompt,
-                git_branch=None,
-                message_count=payload.get("message_count"),
-                agentic_process_id=ap_id,
-                last_active_at=ap_last_active_at,
-            )
-        )
-    _cache_store(cache, pending)
-    return result
+    return _collect_scanned_entries(
+        WorkerType.COPILOT, root.glob("*/events.jsonl"), parse,
+        limit, process_index, project_ids, cwd_to_pid,
+    )
 
 
 def _copilot_stats(jsonl_path: Path) -> tuple[Optional[int], Optional[str]]:
@@ -790,58 +754,31 @@ def _copilot_stats(jsonl_path: Path) -> tuple[Optional[int], Optional[str]]:
     return (count if count > 0 else None), last_user
 
 
-async def get_claude_worker_history(
-    limit: int,
-    process_index: Optional[ProcessIndex] = None,
-    project_ids: ScopeProjectIds = None,
-    cwd_to_pid: Optional[dict[str, str]] = None,
-) -> list[WorkerHistoryEntry]:
-    """Return the most-recent N Claude sessions, newest first.
+def _history_provider(collect: Callable[..., list[WorkerHistoryEntry]]) -> WorkerHistoryProvider:
+    """A vendor's most-recent sessions, newest first: its blocking collector on the history lane."""
 
-    Sources sessions from on-disk transcripts (``~/.claude/projects/<enc>/<sid>.jsonl``)
-    rather than from ``~/.claude/history.jsonl``. The history file only logs *user
-    prompts*; sessions that were resumed/active today but whose latest prompt is older
-    are missing from it. The transcript file's mtime is the canonical "last active"
-    signal.
+    async def provider(
+        limit: int,
+        process_index: Optional[ProcessIndex] = None,
+        project_ids: ScopeProjectIds = None,
+        cwd_to_pid: Optional[dict[str, str]] = None,
+    ) -> list[WorkerHistoryEntry]:
+        idx = process_index if process_index is not None else {}
+        return await _run_worker_history_blocking(collect, limit, idx, project_ids, cwd_to_pid)
 
-    When ``project_ids`` is given the walk is restricted to those projects so an
-    under-active project's sessions aren't truncated behind busier ones.
-    """
-    idx = process_index if process_index is not None else {}
-    return await _run_worker_history_blocking(
-        _collect_claude_entries_sync, limit, idx, project_ids, cwd_to_pid
-    )
+    return provider
 
 
-async def get_codex_worker_history(
-    limit: int,
-    process_index: Optional[ProcessIndex] = None,
-    project_ids: ScopeProjectIds = None,
-    cwd_to_pid: Optional[dict[str, str]] = None,
-) -> list[WorkerHistoryEntry]:
-    """Return the most-recent N Codex sessions, newest first.
-
-    Walks ``$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl``, sorts by mtime
-    desc, and parses only the top-N for envelope + lazy stats. Mirrors the
-    Claude provider's stat-then-parse pattern.
-    """
-    idx = process_index if process_index is not None else {}
-    return await _run_worker_history_blocking(
-        _collect_codex_entries_sync, limit, idx, project_ids, cwd_to_pid
-    )
-
-
-async def get_copilot_worker_history(
-    limit: int,
-    process_index: Optional[ProcessIndex] = None,
-    project_ids: ScopeProjectIds = None,
-    cwd_to_pid: Optional[dict[str, str]] = None,
-) -> list[WorkerHistoryEntry]:
-    """Return the most-recent N Copilot sessions, newest first."""
-    idx = process_index if process_index is not None else {}
-    return await _run_worker_history_blocking(
-        _collect_copilot_entries_sync, limit, idx, project_ids, cwd_to_pid
-    )
+# Claude sessions come from on-disk transcripts (``~/.claude/projects/<enc>/<sid>.jsonl``),
+# not from ``~/.claude/history.jsonl``: that file only logs *user prompts*, so sessions
+# resumed today whose latest prompt is older are missing from it. The transcript's mtime
+# is the canonical "last active" signal. With ``project_ids`` the walk is restricted to
+# those projects so an under-active project's sessions aren't truncated behind busier ones.
+get_claude_worker_history = _history_provider(_collect_claude_entries_sync)
+# Codex walks ``$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl``, sorts by mtime desc and
+# parses only the top-N for envelope + lazy stats (the Claude stat-then-parse pattern).
+get_codex_worker_history = _history_provider(_collect_codex_entries_sync)
+get_copilot_worker_history = _history_provider(_collect_copilot_entries_sync)
 
 
 def _collect_opencode_entries_sync(
@@ -928,17 +865,7 @@ def _collect_opencode_entries_sync(
     return result
 
 
-async def get_opencode_worker_history(
-    limit: int,
-    process_index: Optional[ProcessIndex] = None,
-    project_ids: ScopeProjectIds = None,
-    cwd_to_pid: Optional[dict[str, str]] = None,
-) -> list[WorkerHistoryEntry]:
-    """Return the most-recent N OpenCode sessions, newest first."""
-    idx = process_index if process_index is not None else {}
-    return await _run_worker_history_blocking(
-        _collect_opencode_entries_sync, limit, idx, project_ids, cwd_to_pid
-    )
+get_opencode_worker_history = _history_provider(_collect_opencode_entries_sync)
 
 
 WORKER_HISTORY_PROVIDERS: dict[WorkerType, WorkerHistoryProvider] = {
