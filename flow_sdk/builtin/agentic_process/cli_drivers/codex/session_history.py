@@ -23,8 +23,10 @@ import functools
 import json
 import logging
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
+from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import element_type_for_kind
 from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import (
     LAUNCH_LOOKBACK,
     normalize_path,
@@ -301,13 +303,4 @@ def _entry_to_replay_flow_data(entry) -> list[FlowData]:
     return frames
 
 
-def _element_type_for_kind(kind: str) -> str:
-    if kind == "user_message":
-        return FlowElementType.USER_MESSAGE
-    if kind == "assistant_message":
-        return FlowElementType.CHAT
-    if kind in _TOOL_USE_KINDS:
-        return FlowElementType.TOOL_CALL
-    if kind == "tool_result":
-        return FlowElementType.TOOL_RESULT
-    return FlowElementType.STATUS
+_element_type_for_kind = partial(element_type_for_kind, tool_kinds=_TOOL_USE_KINDS)

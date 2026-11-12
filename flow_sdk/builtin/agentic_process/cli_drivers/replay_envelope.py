@@ -45,6 +45,33 @@ from flow_sdk.transcript_analyzer.process_entry import ProcessEntry
 #: ``(entry_kind_value) -> FlowElementType``. Vendor-owned; see the module note.
 ElementTypeForKind = Callable[[str], str]
 
+def element_type_for_kind(kind: str, tool_kinds: frozenset[str] = frozenset({"tool_use"})) -> str:
+    """The ``FlowElementType`` an entry kind renders as. ``tool_kinds`` is the
+    vendor's own set of kinds that render as a tool call (see the module note)."""
+    if kind == "user_message":
+        return FlowElementType.USER_MESSAGE
+    if kind == "assistant_message":
+        return FlowElementType.CHAT
+    if kind in tool_kinds:
+        return FlowElementType.TOOL_CALL
+    if kind == "tool_result":
+        return FlowElementType.TOOL_RESULT
+    return FlowElementType.STATUS
+
+
+def parse_json_line(line: str, logger, label: str) -> dict | None:
+    """One stream line as a JSON object; ``None`` for a blank, non-JSON or non-object line."""
+    line = line.strip()
+    if not line:
+        return None
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        logger.debug("%s: non-JSON line: %r", label, line[:200])
+        return None
+    return event if isinstance(event, dict) else None
+
+
 #: ``(entry, transcript_format) -> frames | None``. A vendor hook consulted
 #: before the standard envelope: return frames to REPLACE this entry's, or None
 #: to fall through. Copilot uses it to expand its own ``flowpad.*`` terminal

@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
-from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
+    error_frame,
+    final_end_frame,
+    parse_json_line,
+    safe_dump,
+    status_frame,
+    wrap_live,
+)
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -14,12 +21,6 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
 )
 from flow_sdk.transcript_analyzer.entries import AssistantMessageEntry
 from flow_sdk.transcript_analyzer.parsers.copilot import CopilotParser
-from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
-    error_frame,
-    final_end_frame,
-    safe_dump,
-    status_frame,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -67,17 +68,8 @@ class CopilotEventConverter:
         return out
 
     def convert_line(self, line: str) -> list[FlowData]:
-        line = line.strip()
-        if not line:
-            return []
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            logger.debug("copilot_event_to_flowdata: non-JSON line: %r", line[:200])
-            return []
-        if not isinstance(event, dict):
-            return []
-        return self.convert_event(event)
+        event = parse_json_line(line, logger, "copilot_event_to_flowdata")
+        return self.convert_event(event) if event is not None else []
 
     def _message_delta(self, event: dict[str, Any]) -> list[FlowData]:
         data = event.get("data") if isinstance(event.get("data"), dict) else {}
@@ -158,16 +150,7 @@ def _wrap_live(entry) -> FlowData:
     """This vendor's element-type mapping over the shared live envelope."""
     return wrap_live(entry, _element_type_for_kind)
 
-def _element_type_for_kind(kind: str) -> str:
-    if kind == "user_message":
-        return FlowElementType.USER_MESSAGE
-    if kind == "assistant_message":
-        return FlowElementType.CHAT
-    if kind == "tool_use":
-        return FlowElementType.TOOL_CALL
-    if kind == "tool_result":
-        return FlowElementType.TOOL_RESULT
-    return FlowElementType.STATUS
+_element_type_for_kind = element_type_for_kind
 
 
 def _result(event: dict[str, Any]) -> list[FlowData]:

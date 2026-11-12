@@ -10,11 +10,19 @@ Logger namespace: ``flow_sdk.builtin.agentic_process.cli_drivers.codex.event_to_
 
 from __future__ import annotations
 
-import json
 import logging
+from functools import partial
 from typing import Any
 
-from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
+    error_frame,
+    final_end_frame,
+    parse_json_line,
+    safe_dump,
+    status_frame,
+    wrap_live,
+)
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -22,12 +30,6 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
 )
 from flow_sdk.transcript_analyzer.entry import EntryKind
 from flow_sdk.transcript_analyzer.parsers.codex import CodexParser
-from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
-    error_frame,
-    final_end_frame,
-    safe_dump,
-    status_frame,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -81,17 +83,8 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
 
 
 def convert_line(line: str) -> list[FlowData]:
-    line = line.strip()
-    if not line:
-        return []
-    try:
-        event = json.loads(line)
-    except json.JSONDecodeError:
-        logger.debug("codex_event_to_flowdata: non-JSON line: %r", line[:200])
-        return []
-    if not isinstance(event, dict):
-        return []
-    return convert_event(event)
+    event = parse_json_line(line, logger, "codex_event_to_flowdata")
+    return convert_event(event) if event is not None else []
 
 
 # ── Internals ─────────────────────────────────────────────────────────────────
@@ -101,16 +94,7 @@ def _wrap_live(entry) -> FlowData:
     """This vendor's element-type mapping over the shared live envelope."""
     return wrap_live(entry, _element_type_for_kind)
 
-def _element_type_for_kind(kind: str) -> str:
-    if kind == "user_message":
-        return FlowElementType.USER_MESSAGE
-    if kind == "assistant_message":
-        return FlowElementType.CHAT
-    if kind in _TOOL_USE_KINDS:
-        return FlowElementType.TOOL_CALL
-    if kind == "tool_result":
-        return FlowElementType.TOOL_RESULT
-    return FlowElementType.STATUS
+_element_type_for_kind = partial(element_type_for_kind, tool_kinds=_TOOL_USE_KINDS)
 
 
 def _convert_turn_completed(event: dict[str, Any]) -> list[FlowData]:

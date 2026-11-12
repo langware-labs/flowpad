@@ -7,13 +7,14 @@ and the same line replayed from the transcript cannot disagree.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    element_type_for_kind,
     error_frame,
     final_end_frame,
+    parse_json_line,
     safe_dump,
     status_frame,
     wrap_live,
@@ -69,33 +70,15 @@ class DeepAgentsEventConverter:
         return out
 
     def convert_line(self, line: str) -> list[FlowData]:
-        line = line.strip()
-        if not line:
-            return []
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            logger.debug("deepagents_event_to_flowdata: non-JSON line: %r", line[:200])
-            return []
-        if not isinstance(event, dict):
-            return []
-        return self.convert_event(event)
+        event = parse_json_line(line, logger, "deepagents_event_to_flowdata")
+        return self.convert_event(event) if event is not None else []
 
     @property
     def session_id(self) -> str:
         return self._parser.session_id
 
 
-def _element_type_for_kind(kind: str) -> str:
-    if kind == "user_message":
-        return FlowElementType.USER_MESSAGE
-    if kind == "assistant_message":
-        return FlowElementType.CHAT
-    if kind == "tool_use":
-        return FlowElementType.TOOL_CALL
-    if kind == "tool_result":
-        return FlowElementType.TOOL_RESULT
-    return FlowElementType.STATUS
+_element_type_for_kind = element_type_for_kind
 
 
 def _result(event: dict[str, Any]) -> list[FlowData]:

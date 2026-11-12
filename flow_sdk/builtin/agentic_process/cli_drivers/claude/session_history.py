@@ -13,9 +13,11 @@ Public API preserved:
 from __future__ import annotations
 
 import logging
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import element_type_for_kind
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -176,13 +178,4 @@ def entry_to_flowdata(entry, observation_kind: str = "replay") -> list[FlowData]
     return out
 
 
-def _element_type_for_kind(kind: str) -> str:
-    if kind == "user_message":
-        return FlowElementType.USER_MESSAGE
-    if kind == "assistant_message":
-        return FlowElementType.CHAT
-    if kind in _TOOL_USE_KINDS:
-        return FlowElementType.TOOL_CALL
-    if kind == "tool_result":
-        return FlowElementType.TOOL_RESULT
-    return FlowElementType.STATUS
+_element_type_for_kind = partial(element_type_for_kind, tool_kinds=_TOOL_USE_KINDS)
