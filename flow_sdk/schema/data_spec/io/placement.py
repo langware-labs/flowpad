@@ -38,12 +38,14 @@ Stdlib + pydantic only, like the rest of ``data_spec``.
 from __future__ import annotations
 
 import types
-import typing
 from types import MappingProxyType
 from typing import Any, Mapping, Optional, Union, get_args, get_origin
 from weakref import WeakKeyDictionary
 
 from flow_sdk._compat import StrEnum
+# ``Optional`` is transparent to a shape: whether a value may be absent is behaviour, and an
+# absent value simply writes nothing. One peel for both classification tables.
+from flow_sdk.fs_store.serializer.fields import unwrap_annotation as unwrap
 from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -70,27 +72,6 @@ class Placement(StrEnum):
     #: document recursion — a ``Text`` field is what a document IS, not a field
     #: it has, which is why it is not ``INLINE``.
     BODY = "body"
-
-
-def unwrap(annotation: Any) -> Any:
-    """Peel ``Optional`` and ``Annotated`` down to the core type, repeatedly.
-
-    ``Optional`` is deliberately transparent here: whether a value may be absent
-    is behaviour, not shape, and an absent value simply writes nothing. Ported
-    from ``fs_store/serializer/fields.py:33`` — the one piece of that module
-    worth keeping.
-    """
-    while True:
-        origin = get_origin(annotation)
-        if origin in (Union, types.UnionType):
-            args = [a for a in get_args(annotation) if a is not type(None)]
-            if len(args) != 1:
-                return annotation
-            annotation = args[0]
-        elif origin is typing.Annotated:
-            annotation = get_args(annotation)[0]
-        else:
-            return annotation
 
 
 def is_document(shape: Any) -> bool:

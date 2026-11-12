@@ -2409,43 +2409,30 @@ class SQLiteDBDriver(DBDriver):
 
         return relationships
 
-    async def get_incoming_relationships(
-        self, to_typeid: TypeId, relationships_filter: QueryFilter, from_filter: QueryFilter
-    ) -> List[DBBaseRelationship]:
-        """Get incoming relationships to an entity."""
+    async def _relationships_of(self, column, typeid: TypeId, relationships_filter: QueryFilter) -> List[DBBaseRelationship]:
+        """The relationships whose ``column`` (from_id / to_id) is this entity, held to the filter."""
         async with self._session_ctx(write=False) as session:
-            query = select(RelationshipSchema).where(RelationshipSchema.to_id == to_typeid.id)
+            query = select(RelationshipSchema).where(column == typeid.id)
             if relationships_filter.type:
                 query = query.where(RelationshipSchema.type == relationships_filter.type)
             result = await session.execute(query)
             relationships = [self._schema_to_relationship(s) for s in result.scalars().all()]
+        return [
+            rel for rel in relationships
+            if not relationships_filter.match or self._relationship_matches_filter(rel, relationships_filter)
+        ]
 
-        # Apply filters
-        filtered = []
-        for rel in relationships:
-            if relationships_filter.match and not self._relationship_matches_filter(rel, relationships_filter):
-                continue
-            filtered.append(rel)
-        return filtered
+    async def get_incoming_relationships(
+        self, to_typeid: TypeId, relationships_filter: QueryFilter, from_filter: QueryFilter
+    ) -> List[DBBaseRelationship]:
+        """Get incoming relationships to an entity."""
+        return await self._relationships_of(RelationshipSchema.to_id, to_typeid, relationships_filter)
 
     async def get_outgoing_relationships(
         self, from_typeid: TypeId, relationships_filter: QueryFilter, to_filter: QueryFilter
     ) -> List[DBBaseRelationship]:
         """Get outgoing relationships from an entity."""
-        async with self._session_ctx(write=False) as session:
-            query = select(RelationshipSchema).where(RelationshipSchema.from_id == from_typeid.id)
-            if relationships_filter.type:
-                query = query.where(RelationshipSchema.type == relationships_filter.type)
-            result = await session.execute(query)
-            relationships = [self._schema_to_relationship(s) for s in result.scalars().all()]
-
-        # Apply filters
-        filtered = []
-        for rel in relationships:
-            if relationships_filter.match and not self._relationship_matches_filter(rel, relationships_filter):
-                continue
-            filtered.append(rel)
-        return filtered
+        return await self._relationships_of(RelationshipSchema.from_id, from_typeid, relationships_filter)
 
     # ==================== Path Finding ====================
 
