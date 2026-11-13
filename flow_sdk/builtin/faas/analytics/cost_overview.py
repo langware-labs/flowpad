@@ -123,6 +123,7 @@ def _normalize_session(d: dict) -> dict:
         d["tool_uses"] = len(tu) if isinstance(tu, list) else (tu or 0)
     return d
 
+
 # ─────────────────────────────────────────────────────────────────
 # Time Window Key Formatters
 # ─────────────────────────────────────────────────────────────────
@@ -199,6 +200,76 @@ def get_window_boundaries(window_key: str, window_type: str) -> tuple[str, str]:
 # ─────────────────────────────────────────────────────────────────
 
 
+_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")
+_TOTAL_KEYS = tuple(f"total_{field}" for field in _TOKEN_FIELDS)
+
+
+def _add_tokens(bucket: dict, session: dict) -> tuple[int, ...]:
+    """Add the session's four token counts to ``bucket``'s totals; return them."""
+    tokens = tuple(session.get(field, 0) or 0 for field in _TOKEN_FIELDS)
+    for key, count in zip(_TOTAL_KEYS, tokens):
+        bucket[key] += count
+    return tokens
+
+
+def _add_activity(bucket: dict, session: dict) -> None:
+    bucket["session_count"] += 1
+    bucket["message_count"] += session.get("message_count", 0) or 0
+    bucket["tool_use_count"] += session.get("tool_uses", 0) or 0
+
+
+def _sum_tokens(bucket: dict) -> int:
+    return sum(bucket[key] for key in _TOTAL_KEYS)
+
+
+def _summary_bucket(label_key: str) -> dict:
+    """An empty per-model / per-project summary, keyed by its label field."""
+    return {
+        label_key: "",
+        "session_count": 0,
+        "message_count": 0,
+        "tool_use_count": 0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_cache_read_tokens": 0,
+        "total_cache_creation_tokens": 0,
+        "total_tokens": 0,
+        "total_cost_usd": 0.0,
+        "cache_savings_usd": 0.0,
+        "avg_cost_per_session": 0.0,
+    }
+
+
+def _add_to_summary(bucket: dict, session: dict) -> None:
+    _add_activity(bucket, session)
+    _add_tokens(bucket, session)
+    costs = calculate_session_costs(session)
+    bucket["total_cost_usd"] += costs["total_cost"]
+    bucket["cache_savings_usd"] += costs["cache_savings"]
+
+
+def _finish_summary(bucket: dict) -> None:
+    bucket["total_tokens"] = _sum_tokens(bucket)
+    if bucket["session_count"] > 0:
+        bucket["avg_cost_per_session"] = round(bucket["total_cost_usd"] / bucket["session_count"], 6)
+    bucket["total_cost_usd"] = round(bucket["total_cost_usd"], 6)
+    bucket["cache_savings_usd"] = round(bucket["cache_savings_usd"], 6)
+
+
+def _zero_totals() -> dict:
+    return {
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_cache_read_tokens": 0,
+        "total_cache_creation_tokens": 0,
+        "total_tokens": 0,
+        "total_cost_usd": 0.0,
+        "cache_savings_usd": 0.0,
+        "cache_investment_usd": 0.0,
+        "net_cache_roi_usd": 0.0,
+    }
+
+
 def create_empty_cost_window(window_key: str, window_type: str) -> dict:
     """Create an empty cost time window structure.
 
@@ -260,12 +331,7 @@ def finalize_cost_window(window: dict) -> dict:
         The same dict with derived metrics calculated
     """
     # Total tokens
-    window["total_tokens"] = (
-        window["total_input_tokens"]
-        + window["total_output_tokens"]
-        + window["total_cache_read_tokens"]
-        + window["total_cache_creation_tokens"]
-    )
+    window["total_tokens"] = _sum_tokens(window)
 
     # Averages
     if window["session_count"] > 0:
@@ -378,16 +444,7 @@ def aggregate_sessions_by_time_window(sessions: list[dict], window_type: str = "
 
         w = windows[key]
 
-        # Token totals
-        input_tokens = session.get("input_tokens", 0) or 0
-        output_tokens = session.get("output_tokens", 0) or 0
-        cache_read_tokens = session.get("cache_read_tokens", 0) or 0
-        cache_creation_tokens = session.get("cache_creation_tokens", 0) or 0
-
-        w["total_input_tokens"] += input_tokens
-        w["total_output_tokens"] += output_tokens
-        w["total_cache_read_tokens"] += cache_read_tokens
-        w["total_cache_creation_tokens"] += cache_creation_tokens
+        session_tokens = sum(_add_tokens(w, session))
 
         # Calculate costs for this session
         costs = calculate_session_costs(session)
@@ -401,15 +458,10 @@ def aggregate_sessions_by_time_window(sessions: list[dict], window_type: str = "
         w["cache_investment_usd"] += costs["cache_investment"]
         w["net_cache_roi_usd"] += costs["net_cache_roi"]
 
-        # Activity metrics
-        w["session_count"] += 1
-        w["message_count"] += session.get("message_count", 0) or 0
-        w["tool_use_count"] += session.get("tool_uses", 0) or 0
+        _add_activity(w, session)
 
         # Model breakdown
         model = session.get("primary_model") or "unknown"
-        session_tokens = input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens
-
         w["cost_by_model"][model] = w["cost_by_model"].get(model, 0) + costs["total_cost"]
         w["tokens_by_model"][model] = w["tokens_by_model"].get(model, 0) + session_tokens
         w["sessions_by_model"][model] = w["sessions_by_model"].get(model, 0) + 1
@@ -440,57 +492,16 @@ def aggregate_sessions_by_model(sessions: list[dict]) -> dict[str, dict]:
     Returns:
         Dict mapping model_name to cost summary
     """
-    models: dict[str, dict] = defaultdict(
-        lambda: {
-            "model": "",
-            "session_count": 0,
-            "message_count": 0,
-            "tool_use_count": 0,
-            "total_input_tokens": 0,
-            "total_output_tokens": 0,
-            "total_cache_read_tokens": 0,
-            "total_cache_creation_tokens": 0,
-            "total_tokens": 0,
-            "total_cost_usd": 0.0,
-            "cache_savings_usd": 0.0,
-            "avg_cost_per_session": 0.0,
-        }
-    )
+    models: dict[str, dict] = defaultdict(lambda: _summary_bucket("model"))
 
     for session in sessions:
         model = session.get("primary_model") or "unknown"
         m = models[model]
         m["model"] = model
+        _add_to_summary(m, session)
 
-        input_tokens = session.get("input_tokens", 0) or 0
-        output_tokens = session.get("output_tokens", 0) or 0
-        cache_read_tokens = session.get("cache_read_tokens", 0) or 0
-        cache_creation_tokens = session.get("cache_creation_tokens", 0) or 0
-
-        m["session_count"] += 1
-        m["message_count"] += session.get("message_count", 0) or 0
-        m["tool_use_count"] += session.get("tool_uses", 0) or 0
-        m["total_input_tokens"] += input_tokens
-        m["total_output_tokens"] += output_tokens
-        m["total_cache_read_tokens"] += cache_read_tokens
-        m["total_cache_creation_tokens"] += cache_creation_tokens
-
-        costs = calculate_session_costs(session)
-        m["total_cost_usd"] += costs["total_cost"]
-        m["cache_savings_usd"] += costs["cache_savings"]
-
-    # Finalize
-    for model_name, m in models.items():
-        m["total_tokens"] = (
-            m["total_input_tokens"]
-            + m["total_output_tokens"]
-            + m["total_cache_read_tokens"]
-            + m["total_cache_creation_tokens"]
-        )
-        if m["session_count"] > 0:
-            m["avg_cost_per_session"] = round(m["total_cost_usd"] / m["session_count"], 6)
-        m["total_cost_usd"] = round(m["total_cost_usd"], 6)
-        m["cache_savings_usd"] = round(m["cache_savings_usd"], 6)
+    for m in models.values():
+        _finish_summary(m)
 
     return dict(models)
 
@@ -510,46 +521,14 @@ def aggregate_sessions_by_project(sessions: list[dict]) -> dict[str, dict]:
         Dict mapping cwd to cost summary
     """
     projects: dict[str, dict] = defaultdict(
-        lambda: {
-            "cwd": "",
-            "session_count": 0,
-            "message_count": 0,
-            "tool_use_count": 0,
-            "total_input_tokens": 0,
-            "total_output_tokens": 0,
-            "total_cache_read_tokens": 0,
-            "total_cache_creation_tokens": 0,
-            "total_tokens": 0,
-            "total_cost_usd": 0.0,
-            "cache_savings_usd": 0.0,
-            "avg_cost_per_session": 0.0,
-            "models_used": {},
-            "first_session_date": None,
-            "last_session_date": None,
-        }
+        lambda: _summary_bucket("cwd") | {"models_used": {}, "first_session_date": None, "last_session_date": None}
     )
 
     for session in sessions:
         project = session.get("cwd") or "unknown"
         p = projects[project]
         p["cwd"] = project
-
-        input_tokens = session.get("input_tokens", 0) or 0
-        output_tokens = session.get("output_tokens", 0) or 0
-        cache_read_tokens = session.get("cache_read_tokens", 0) or 0
-        cache_creation_tokens = session.get("cache_creation_tokens", 0) or 0
-
-        p["session_count"] += 1
-        p["message_count"] += session.get("message_count", 0) or 0
-        p["tool_use_count"] += session.get("tool_uses", 0) or 0
-        p["total_input_tokens"] += input_tokens
-        p["total_output_tokens"] += output_tokens
-        p["total_cache_read_tokens"] += cache_read_tokens
-        p["total_cache_creation_tokens"] += cache_creation_tokens
-
-        costs = calculate_session_costs(session)
-        p["total_cost_usd"] += costs["total_cost"]
-        p["cache_savings_usd"] += costs["cache_savings"]
+        _add_to_summary(p, session)
 
         # Track models used
         model = session.get("primary_model") or "unknown"
@@ -563,18 +542,8 @@ def aggregate_sessions_by_project(sessions: list[dict]) -> dict[str, dict]:
             if not p["last_session_date"] or created > p["last_session_date"]:
                 p["last_session_date"] = created
 
-    # Finalize
-    for project_name, p in projects.items():
-        p["total_tokens"] = (
-            p["total_input_tokens"]
-            + p["total_output_tokens"]
-            + p["total_cache_read_tokens"]
-            + p["total_cache_creation_tokens"]
-        )
-        if p["session_count"] > 0:
-            p["avg_cost_per_session"] = round(p["total_cost_usd"] / p["session_count"], 6)
-        p["total_cost_usd"] = round(p["total_cost_usd"], 6)
-        p["cache_savings_usd"] = round(p["cache_savings_usd"], 6)
+    for p in projects.values():
+        _finish_summary(p)
 
     return dict(projects)
 
@@ -597,17 +566,7 @@ def get_cost_overview(sessions: list[dict]) -> dict:
         return {
             "generated_at": datetime.now().isoformat(),
             "session_count": 0,
-            "totals": {
-                "total_input_tokens": 0,
-                "total_output_tokens": 0,
-                "total_cache_read_tokens": 0,
-                "total_cache_creation_tokens": 0,
-                "total_tokens": 0,
-                "total_cost_usd": 0.0,
-                "cache_savings_usd": 0.0,
-                "cache_investment_usd": 0.0,
-                "net_cache_roi_usd": 0.0,
-            },
+            "totals": _zero_totals(),
             "by_day": {},
             "by_week": {},
             "by_month": {},
@@ -616,30 +575,11 @@ def get_cost_overview(sessions: list[dict]) -> dict:
             "top_sessions_by_cost": [],
         }
 
-    # Calculate totals
-    totals = {
-        "total_input_tokens": 0,
-        "total_output_tokens": 0,
-        "total_cache_read_tokens": 0,
-        "total_cache_creation_tokens": 0,
-        "total_tokens": 0,
-        "total_cost_usd": 0.0,
-        "cache_savings_usd": 0.0,
-        "cache_investment_usd": 0.0,
-        "net_cache_roi_usd": 0.0,
-    }
+    totals = _zero_totals()
 
     sessions_with_costs = []
     for session in sessions:
-        input_tokens = session.get("input_tokens", 0) or 0
-        output_tokens = session.get("output_tokens", 0) or 0
-        cache_read_tokens = session.get("cache_read_tokens", 0) or 0
-        cache_creation_tokens = session.get("cache_creation_tokens", 0) or 0
-
-        totals["total_input_tokens"] += input_tokens
-        totals["total_output_tokens"] += output_tokens
-        totals["total_cache_read_tokens"] += cache_read_tokens
-        totals["total_cache_creation_tokens"] += cache_creation_tokens
+        input_tokens, output_tokens, _, _ = _add_tokens(totals, session)
 
         costs = calculate_session_costs(session)
         totals["total_cost_usd"] += costs["total_cost"]
@@ -660,12 +600,7 @@ def get_cost_overview(sessions: list[dict]) -> dict:
             }
         )
 
-    totals["total_tokens"] = (
-        totals["total_input_tokens"]
-        + totals["total_output_tokens"]
-        + totals["total_cache_read_tokens"]
-        + totals["total_cache_creation_tokens"]
-    )
+    totals["total_tokens"] = _sum_tokens(totals)
 
     # Round totals
     for key in ["total_cost_usd", "cache_savings_usd", "cache_investment_usd", "net_cache_roi_usd"]:
@@ -708,85 +643,3 @@ def get_cost_overview(sessions: list[dict]) -> dict:
         "by_project": by_project,
         "top_sessions_by_cost": top_sessions,
     }
-
-
-# ─────────────────────────────────────────────────────────────────
-# Convenience Functions for Specific Queries
-# ─────────────────────────────────────────────────────────────────
-
-
-def get_cost_for_date_range(sessions: list[dict], start_date: str, end_date: str) -> dict:
-    """Get cost summary for a specific date range.
-
-    Args:
-        sessions: List of session dicts
-        start_date: ISO date string (inclusive)
-        end_date: ISO date string (inclusive)
-
-    Returns:
-        Cost summary for the date range
-    """
-    filtered = []
-    for session in sessions:
-        modified = session.get("modified_at") or session.get("created_at")
-        if modified and start_date <= modified <= end_date:
-            filtered.append(session)
-
-    return get_cost_overview(filtered)
-
-
-def get_today_cost(sessions: list[dict]) -> dict:
-    """Get cost summary for today.
-
-    Args:
-        sessions: List of session dicts
-
-    Returns:
-        Cost summary for today
-    """
-    today = datetime.now().strftime("%Y-%m-%d")
-    today_start = f"{today}T00:00:00"
-    today_end = f"{today}T23:59:59"
-    return get_cost_for_date_range(sessions, today_start, today_end)
-
-
-def get_this_week_cost(sessions: list[dict]) -> dict:
-    """Get cost summary for the current week (Mon-Sun).
-
-    Args:
-        sessions: List of session dicts
-
-    Returns:
-        Cost summary for this week
-    """
-    today = datetime.now()
-    # Monday of this week
-    monday = today - timedelta(days=today.weekday())
-    sunday = monday + timedelta(days=6)
-
-    start_date = monday.strftime("%Y-%m-%dT00:00:00")
-    end_date = sunday.strftime("%Y-%m-%dT23:59:59")
-    return get_cost_for_date_range(sessions, start_date, end_date)
-
-
-def get_this_month_cost(sessions: list[dict]) -> dict:
-    """Get cost summary for the current month.
-
-    Args:
-        sessions: List of session dicts
-
-    Returns:
-        Cost summary for this month
-    """
-    today = datetime.now()
-    first_day = today.replace(day=1)
-
-    # Last day of month
-    if today.month == 12:
-        last_day = today.replace(year=today.year + 1, month=1, day=1) - timedelta(days=1)
-    else:
-        last_day = today.replace(month=today.month + 1, day=1) - timedelta(days=1)
-
-    start_date = first_day.strftime("%Y-%m-%dT00:00:00")
-    end_date = last_day.strftime("%Y-%m-%dT23:59:59")
-    return get_cost_for_date_range(sessions, start_date, end_date)
