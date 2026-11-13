@@ -2,8 +2,7 @@
 #
 # No Node, no npm, and none of the four harness CLIs — so the only worker that can possibly run
 # here is the one that ships inside FlowPad's own Python environment (the hidden ``deepagents``
-# vendor, funded by an LLM endpoint alone). ``Dockerfile.no-claude`` proves a wizard can install
-# claude on a box that still has Node and opencode; this one proves a turn can run with neither.
+# vendor, funded by an LLM endpoint alone). It proves a turn can run with neither.
 #
 FROM python:3.11-slim
 
