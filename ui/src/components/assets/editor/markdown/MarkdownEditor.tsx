@@ -116,6 +116,8 @@ interface MarkdownEditorProps {
    * revisions are enabled — the Published toggle lives here.
    */
   headerLeading?: React.ReactNode;
+  /** Shown beside Copy in view mode, read-only files included (e.g. the release-notes version select). */
+  viewActions?: React.ReactNode;
   /** Appended to the side drawer after Backlinks. */
   extraSideTabs?: ExtraSideTab[];
   /** Shows the "Change this…" wand on text selections; receives each queued request. */
@@ -231,6 +233,7 @@ export function MarkdownEditor({
   chatTarget,
   headerExtras,
   headerLeading,
+  viewActions,
   extraSideTabs,
   onRequestChange,
   changeMarks,
@@ -742,7 +745,14 @@ export function MarkdownEditor({
         onDownload={handleDownload}
         onDelete={handleDelete}
         leadingActions={leadingActions}
-        modeActions={viewMode === 'view' ? <CopyContentButton body={body} /> : null}
+        modeActions={
+          viewMode === 'view' ? (
+            <>
+              <CopyContentButton body={body} />
+              {viewActions}
+            </>
+          ) : null
+        }
         editorToolbarHostRef={setEditorToolbarTarget}
         nameExtras={!readOnly ? headerExtras?.({ fields, setField: setEditedField }) : undefined}
         showLearningMode={showLearningMode}
