@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from flow_sdk.transcript_analyzer.worker_status import ACTIVE_SECONDS, WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import ACTIVE_SECONDS, WorkerStatus, _read_tail
 
 #: How much of the file's tail to read. One window, not an expanding scan — a
 #: vendor status line is small and always near the end.
@@ -65,11 +65,7 @@ def tail_status(
 
     is_active = (time.time() - stat.st_mtime) <= active_seconds
     try:
-        size = stat.st_size
-        with file_path.open("rb") as handle:
-            if size > tail_bytes:
-                handle.seek(size - tail_bytes)
-            chunk = handle.read().decode("utf-8", errors="replace")
+        chunk = _read_tail(file_path, tail_bytes, stat.st_size)
     except OSError:
         return WorkerStatus.INITIALIZING
 

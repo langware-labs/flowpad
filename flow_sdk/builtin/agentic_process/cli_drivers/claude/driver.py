@@ -74,7 +74,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import USER_INPUT_TOOLS, WorkerStatus, _tail_status
+from flow_sdk.transcript_analyzer.worker_status import USER_INPUT_TOOLS, WorkerStatus, _read_tail, _tail_status
 
 VENDOR = vendor_for("claude")
 
@@ -178,10 +178,7 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
     if process.resolved_model_slug or transcript is None:
         return
     try:
-        with transcript.open("rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - _MODEL_TAIL_BYTES))
-            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+        lines = _read_tail(transcript, _MODEL_TAIL_BYTES, transcript.stat().st_size).splitlines()
     except OSError:
         return
     for line in reversed(lines):

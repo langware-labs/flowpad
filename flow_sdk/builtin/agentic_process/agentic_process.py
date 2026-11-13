@@ -106,6 +106,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     USER_INPUT_TOOLS,
     StatusDetail,
     WorkerStatus,
+    _read_tail,
     running_background_tasks,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
@@ -4102,11 +4103,7 @@ class AgenticProcess(Entity):
             _post_tool_idle = False
             if not _worker_active and tail_status == _WS.WORKING:
                 try:
-                    with open(transcript_path, "rb") as _fh:
-                        _sz = transcript_path.stat().st_size
-                        if _sz > 4096:
-                            _fh.seek(_sz - 4096)
-                        _tail_chunk = _fh.read().decode("utf-8", errors="replace")
+                    _tail_chunk = _read_tail(transcript_path, 4096, transcript_path.stat().st_size)
                     _last_stop_reason = _scan_reversed(_tail_chunk)[2]
                     _post_tool_idle = (
                         _last_user_is_tool_result(_tail_chunk)
@@ -6020,10 +6017,7 @@ class AgenticProcess(Entity):
         path = self.transcript_path
         if path is not None:
             try:
-                with path.open("rb") as fh:
-                    fh.seek(0, 2)
-                    fh.seek(max(0, fh.tell() - _PENDING_INPUT_TAIL_BYTES))
-                    tail = fh.read().decode("utf-8", errors="replace")
+                tail = _read_tail(path, _PENDING_INPUT_TAIL_BYTES, path.stat().st_size)
             except OSError:
                 tail = ""
             if f'"tool_use_id":"{pending["tool_use_id"]}"' in tail:

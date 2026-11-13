@@ -26,7 +26,7 @@ import re
 import time as _time
 from datetime import datetime as _datetime
 from pathlib import Path as _Path
-from typing import NamedTuple
+from typing import Iterable, Iterator, NamedTuple
 
 from flow_sdk._compat import StrEnum
 
@@ -229,6 +229,27 @@ USER_INPUT_TOOLS: frozenset[str] = frozenset(
 _INTERRUPT_MARKER_PREFIX = "[request interrupted"
 
 
+def _entries(lines: Iterable[str]) -> Iterator[dict]:
+    """Each JSONL line parsed, in the order given; blank and malformed lines are skipped. Lazy, so a
+    caller that stops early parses nothing past that point."""
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            yield json.loads(line)
+        except Exception:
+            continue
+
+
+def _read_tail(path: str | _Path, window: int, size: int) -> str:
+    """The last ``window`` bytes of a ``size``-byte file, decoded leniently."""
+    with open(path, "rb") as f:
+        if size > window:
+            f.seek(size - window)
+        return f.read().decode("utf-8", errors="replace")
+
+
 def _last_user_is_interrupt(chunk: str) -> bool:
     """True when the most-recent ``user`` entry is a synthetic interrupt marker.
 
@@ -251,14 +272,7 @@ def _pending_user_input_tool(chunk: str) -> bool:
     """
     open_ids: set[str] = set()
     resolved: set[str] = set()
-    for line in chunk.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(chunk.splitlines()):
         t = entry.get("type", "")
         msg = entry.get("message", {}) if isinstance(entry.get("message"), dict) else {}
         content = msg.get("content")
@@ -308,13 +322,7 @@ def running_background_tasks(path: "str | _Path", launched_since: "_datetime | N
         lines = _Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return open_ids
-    for line in lines:
-        if "run_in_background" not in line and "<task-notification>" not in line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(ln for ln in lines if "run_in_background" in ln or "<task-notification>" in ln):
         msg = entry.get("message", {}) if isinstance(entry.get("message"), dict) else {}
         content = msg.get("content")
         if entry.get("type") == "assistant" and isinstance(content, list):
@@ -395,14 +403,7 @@ def _has_pending_tool_use(chunk: str) -> bool:
     is mid-tool execution and ``last-prompt`` is a premature idle marker.
     """
     pending = False
-    for line in chunk.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(chunk.splitlines()):
         t = entry.get("type", "")
         msg = entry.get("message", {}) if isinstance(entry.get("message"), dict) else {}
         if t == "assistant":
@@ -430,14 +431,7 @@ def _last_user_is_tool_result(chunk: str) -> bool:
     tool_result" (the worker just finished its side effects). The latter is
     safe to treat as terminal once no other tool_use remains pending.
     """
-    for line in reversed(chunk.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(reversed(chunk.splitlines())):
         if entry.get("type") != "user":
             continue
         msg = entry.get("message", {}) if isinstance(entry.get("message"), dict) else {}
@@ -450,14 +444,7 @@ def _last_user_is_tool_result(chunk: str) -> bool:
 
 def _last_user_text(chunk: str) -> str:
     """Extract text content from the last user entry in a JSONL chunk."""
-    for line in reversed(chunk.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(reversed(chunk.splitlines())):
         if entry.get("type") == "user":
             msg = entry.get("message", {})
             content = msg.get("content", "") if isinstance(msg, dict) else str(msg)
@@ -498,14 +485,7 @@ def _scan_reversed(
     last_stop_reason: str | None = None
     last_user_ts: float | None = None
     reached_user_boundary = False
-    for line in reversed(chunk.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
+    for entry in _entries(reversed(chunk.splitlines())):
         t = entry.get("type", "")
         if t in _IGNORED_TYPES:
             continue
@@ -596,17 +576,10 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
         # doubling loop: the error we want is the entry that PRODUCED the status
         # we were handed, so it is near the end — the ceiling only covers a turn
         # whose tool results pushed it back.
-        window = min(sz, _TAIL_MAX_BYTES)
-        with open(p, "rb") as f:
-            if sz > window:
-                f.seek(sz - window)
-            chunk = f.read().decode("utf-8", errors="replace")
+        chunk = _read_tail(p, _TAIL_MAX_BYTES, sz)
     except OSError:
         return None
-    for line in reversed(chunk.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
+    for entry in _entries(reversed(chunk.splitlines())):
         # Scoped to the newest user turn, exactly as ``_scan_reversed`` scopes
         # its terminal evidence — and for the same reason. A signed-out turn
         # leaves "Not logged in · Please run /login" in the transcript forever;
@@ -614,10 +587,6 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
         # report it, and anything keyed on the text (the harness-login prompt)
         # would fire at a user who is signed in. An error only describes THIS
         # turn if it comes after the last thing the user said.
-        try:
-            entry = json.loads(line)
-        except Exception:
-            continue
         if entry.get("type") == "user":
             return None
         if not entry.get("isApiErrorMessage"):
@@ -690,10 +659,7 @@ def _tail_status(path: "str | _Path") -> WorkerStatus:
     while True:
         window = min(read_bytes, sz)
         try:
-            with open(p, "rb") as f:
-                if sz > window:
-                    f.seek(sz - window)
-                chunk = f.read().decode("utf-8", errors="replace")
+            chunk = _read_tail(p, window, sz)
         except OSError:
             return WorkerStatus.INITIALIZING
         (
