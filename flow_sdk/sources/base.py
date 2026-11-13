@@ -21,7 +21,7 @@ from contextvars import ContextVar
 from typing import Any, AsyncGenerator, Callable, ClassVar, Mapping, Optional, Sequence, TypeVar
 
 from flow_sdk._compat import StrEnum
-from flow_sdk.sources import _paging
+from flow_sdk.sources import paging
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
@@ -362,16 +362,16 @@ class CollectionSource(Source, ABC):
         query = self.effective_query(narrow)
         self._check_query(query)
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
-        token = _paging.query_token(query)
-        after = None if cursor is None else _paging.decode(cursor, token)
+        token = paging.query_token(query)
+        after = None if cursor is None else paging.decode(cursor, token)
         listing = self._listing
         if after is None or listing is None or listing[0] is not session or listing[1] != token:
             listing = (session, token, await self._scan(query))
             self._listing = listing
-        entries, last = _paging.slice_after(listing[2], after, limit)
+        entries, last = paging.slice_after(listing[2], after, limit)
         return self.page_type(
             items=tuple(self._item(key, raw) for key, raw in entries),
-            next_cursor=None if last is None else _paging.encode(last, token),
+            next_cursor=None if last is None else paging.encode(last, token),
         )
 
     def _check_query(self, query: object) -> None:

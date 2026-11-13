@@ -166,7 +166,7 @@ declares `durable_cursor` (a change log, a commit, a watermark).
 source. `test_cursor_state_is_opaque_to_the_subsystem` (`tests/unit/test_ingest_sync.py`)
 greps the engine for provider keys. `DataSource.high_water` is recorded for
 operators, never read back as a floor. A cursor is bound to the query that
-produced it (`_paging.query_token`); `fetch(cursor, narrow={...})` reads a
+produced it (`paging.query_token`); `fetch(cursor, narrow={...})` reads a
 narrowed query (`Source.effective_query`) and a field the query lacks is a
 `ValueError`.
 

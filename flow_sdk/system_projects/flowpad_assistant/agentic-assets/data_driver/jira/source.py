@@ -19,9 +19,7 @@ id does not.
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
-import json
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, ClassVar, Mapping, Optional
@@ -34,6 +32,7 @@ from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import InvalidCursor, Rejected
 from flow_sdk.sources.families import RecordSource
+from flow_sdk.sources.paging import decode_state, encode_state
 from flow_sdk.sources.values.items import RecordData, SourceItemSpec
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
@@ -47,7 +46,6 @@ JIRA_MAX_RESULTS = 100
 DEFAULT_JQL = "order by updated DESC"
 #: How far the high-water mark is moved back: JQL dates are the API user's local time.
 RESUME_MARGIN = timedelta(days=1)
-MAX_CURSOR_LENGTH = 4096
 #: Extra rows a backward read asks for, to absorb the bound's own minute cut on our side.
 BACKWARD_SLACK = 10
 _ORDER_BY = re.compile(r"\border\s+by\b", re.IGNORECASE)
@@ -144,8 +142,8 @@ class JiraSource(http.HttpSession, RecordSource, CollectionSource):
         following = payload.get("nextPageToken")
         if following and not payload.get("isLast", False):
             state = {"q": owner, "token": following, "since": _iso(since), "mark": _iso(mark)}
-            return ChangePage(items=items, next_cursor=_encode(state))
-        return ChangePage(items=items, resume_cursor=_encode({"q": owner, "resume": _iso(mark)}) if mark else None)
+            return ChangePage(items=items, next_cursor=encode_state(state))
+        return ChangePage(items=items, resume_cursor=encode_state({"q": owner, "resume": _iso(mark)}) if mark else None)
 
     async def _older(self, query: JiraQuery, before: datetime, limit: int) -> ChangePage:
         """One page of the newest issues updated strictly before ``before``, newest first. It owns
@@ -294,20 +292,9 @@ def _query_token(query: JiraQuery) -> str:
     return hashlib.blake2b(query.jql.encode(), digest_size=8).hexdigest()
 
 
-def _encode(state: dict) -> str:
-    return base64.urlsafe_b64encode(json.dumps(state, sort_keys=True).encode()).decode()
-
-
 def _decode(cursor: object) -> dict:
-    if not isinstance(cursor, str):
-        raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if len(cursor) > MAX_CURSOR_LENGTH:
-        raise InvalidCursor("cursor is too long")
-    try:
-        state = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-    except (ValueError, TypeError, RecursionError, binascii.Error) as exc:
-        raise InvalidCursor("malformed cursor") from exc
-    if not isinstance(state, dict) or not isinstance(state.get("q"), str):
+    state = decode_state(cursor)
+    if not isinstance(state.get("q"), str):
         raise InvalidCursor("malformed cursor")
     return state
 

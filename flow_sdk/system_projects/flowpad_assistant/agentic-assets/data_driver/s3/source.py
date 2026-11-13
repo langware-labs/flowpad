@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import AwareDatetime, StringConstraints
 
-from flow_sdk.sources import _paging, http
+from flow_sdk.sources import http, paging
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import SourceConfig
@@ -112,11 +112,11 @@ class S3Source(http.HttpSession, ObjectSource):
         self._require_open()
         query = self.effective_query(narrow)
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
-        token = _paging.query_token(query)
-        listed, following = await self._list_page(query.prefix, limit, _paging.decode(cursor, token) if cursor else None)
+        token = paging.query_token(query)
+        listed, following = await self._list_page(query.prefix, limit, paging.decode(cursor, token) if cursor else None)
         return FileDataPage(
             items=tuple(self._item(o["key"], o["etag"], o["size"], o["modified"]) for o in listed if not o["key"].endswith("/")),
-            next_cursor=_paging.encode(following, token) if following else None,
+            next_cursor=paging.encode(following, token) if following else None,
         )
 
     async def _list_page(self, prefix: str, limit: int, token: Optional[str]) -> tuple[list[dict], Optional[str]]:

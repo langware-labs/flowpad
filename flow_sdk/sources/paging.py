@@ -1,5 +1,7 @@
-"""Stateless continuation for a ``CollectionSource``: a cursor is "resume after this key",
-bound to the query that produced it. The cursor carries nothing the source must remember.
+"""Stateless continuation: a cursor carries everything needed to resume, so a source remembers nothing.
+
+A ``CollectionSource`` cursor is "resume after this key", bound to the query that produced it
+(``encode`` / ``decode``). A source with more to carry keeps a small dict (``encode_state`` / ``decode_state``).
 """
 
 from __future__ import annotations
@@ -31,18 +33,38 @@ def encode(after: str, token: str) -> str:
     return base64.urlsafe_b64encode(json.dumps([after, token]).encode()).decode()
 
 
-def decode(cursor: object, token: str) -> str:
+def _load(cursor: object, malformed: str) -> Any:
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
     if len(cursor) > MAX_CURSOR_LENGTH:
         raise InvalidCursor("cursor is too long")
     try:
-        after, owner = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        return json.loads(base64.urlsafe_b64decode(cursor.encode()))
     except (ValueError, TypeError, RecursionError, binascii.Error) as exc:
+        raise InvalidCursor(malformed) from exc
+
+
+def decode(cursor: object, token: str) -> str:
+    loaded = _load(cursor, "malformed cursor")
+    try:
+        after, owner = loaded
+    except (ValueError, TypeError) as exc:  # not a pair
         raise InvalidCursor("malformed cursor") from exc
     if not isinstance(after, str) or owner != token:
         raise InvalidCursor("cursor does not belong to this query")
     return after
+
+
+def encode_state(state: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(state, sort_keys=True).encode()).decode()
+
+
+def decode_state(cursor: object, malformed: str = "malformed cursor") -> dict:
+    """The dict ``encode_state`` wrote; ``InvalidCursor(malformed)`` when it is not one. The caller checks its keys."""
+    state = _load(cursor, malformed)
+    if not isinstance(state, dict):
+        raise InvalidCursor(malformed)
+    return state
 
 
 def slice_after(

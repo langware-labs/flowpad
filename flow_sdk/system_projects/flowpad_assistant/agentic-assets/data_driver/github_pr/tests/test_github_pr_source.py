@@ -595,7 +595,7 @@ async def test_seen_is_capped_and_the_cursor_stays_bounded(github, monkeypatch):
     state = module._decode(cursor)
     assert len(cursor) <= module.MAX_CURSOR_LENGTH and 0 < len(state["seen"]) <= module.SEEN_CAP
     assert state["seen"][-1] == keys[-1], "the newest keys are the ones kept"
-    old = module._encode({"mark": "2026-01-01T00:00:00+00:00"})
+    old = module.encode_state({"mark": "2026-01-01T00:00:00+00:00"})
     assert module._decode(old)["mark"], "a cursor from before `seen` still decodes"
 
 

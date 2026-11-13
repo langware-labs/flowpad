@@ -23,7 +23,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import AwareDatetime, StringConstraints
 
-from flow_sdk.sources import _paging, http
+from flow_sdk.sources import http, paging
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import SourceConfig
@@ -124,10 +124,10 @@ class GcsSource(http.HttpSession, ObjectSource):
         self._require_open()
         query = self.effective_query(narrow)
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
-        token = _paging.query_token(query)
+        token = paging.query_token(query)
         params = {"fields": f"nextPageToken,items({OBJECT_FIELDS})", "maxResults": str(limit)}
         if cursor is not None:
-            params["pageToken"] = _paging.decode(cursor, token)
+            params["pageToken"] = paging.decode(cursor, token)
         if query.prefix:
             params["prefix"] = query.prefix
         body = (await self._request(self._bucket_path("/o"), params)).json()
@@ -135,7 +135,7 @@ class GcsSource(http.HttpSession, ObjectSource):
         return FileDataPage(
             # A zero-byte "directory placeholder" is not a document.
             items=tuple(self._item(meta) for meta in body.get("items") or () if meta.get("name") and not meta["name"].endswith("/")),
-            next_cursor=_paging.encode(following, token) if following else None,
+            next_cursor=paging.encode(following, token) if following else None,
         )
 
     # ── bytes ───────────────────────────────────────────────────────────────

@@ -35,8 +35,6 @@ Polling only: webhooks (``pull_request``, ``issue_comment``, ``check_suite``) ar
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import json
 import re
 from datetime import datetime, timezone
@@ -58,6 +56,7 @@ from flow_sdk.sources.errors import (
 )
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.memory import check_outgoing
+from flow_sdk.sources.paging import MAX_CURSOR_LENGTH, decode_state, encode_state
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.items import MessageData, MessageItem, MessageMarkSpec, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -76,7 +75,6 @@ MERGE_CLOSE_SECONDS = 10
 HUNK_LINES = 3
 #: The scopes the connection must carry; ``X-OAuth-Scopes`` names what a classic token holds.
 REQUIRED_SCOPES = ("repo", "read:org")
-MAX_CURSOR_LENGTH = 4096
 #: Open PR keys the cursor remembers between passes (fewer if they would overflow the cursor).
 SEEN_CAP = 500
 #: The open-PR membership search reads this many per page, at most ``SEEN_CAP`` in all.
@@ -273,9 +271,9 @@ class GithubPrSource(http.HttpSession, MessageSource):
         handed = tuple(items[skip:limit_end]) + tuple(ended)
         onward = {"mark": _iso(since), "top": _iso(top)}
         if limit_end < len(items):
-            return ChangePage(items=handed, next_cursor=_encode({**onward, "page": state["page"], "skip": limit_end}))
+            return ChangePage(items=handed, next_cursor=encode_state({**onward, "page": state["page"], "skip": limit_end}))
         if more:
-            return ChangePage(items=handed, next_cursor=_encode({**onward, "page": state["page"] + 1, "skip": 0}))
+            return ChangePage(items=handed, next_cursor=encode_state({**onward, "page": state["page"] + 1, "skip": 0}))
         if open_now is None:  # a pass past its first page re-reads the open set at its end
             open_now = await self._open_keys(whole)
         return ChangePage(items=handed, resume_cursor=_fit(_iso(top), open_now))
@@ -722,7 +720,7 @@ def _fit(mark: Optional[str], seen: list[str]) -> Optional[str]:
         keep.append(key)
     if mark is None and not keep:
         return None
-    return _encode({"mark": mark, "seen": keep[::-1]} if keep else {"mark": mark})
+    return encode_state({"mark": mark, "seen": keep[::-1]} if keep else {"mark": mark})
 
 
 def _prs(found: dict) -> list[dict]:
@@ -811,20 +809,9 @@ def _stamp(value: Any) -> Optional[datetime]:
     return parsed
 
 
-def _encode(state: dict) -> str:
-    return base64.urlsafe_b64encode(json.dumps(state, sort_keys=True).encode()).decode()
-
-
 def _decode(cursor: object) -> dict:
-    if not isinstance(cursor, str):
-        raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if len(cursor) > MAX_CURSOR_LENGTH:
-        raise InvalidCursor("cursor is too long")
-    try:
-        state = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-    except (ValueError, TypeError, RecursionError, binascii.Error) as exc:
-        raise InvalidCursor("malformed GitHub cursor") from exc
-    if not isinstance(state, dict) or "mark" not in state:
+    state = decode_state(cursor, "malformed GitHub cursor")
+    if "mark" not in state:
         raise InvalidCursor("malformed GitHub cursor")
     if not isinstance(state.get("seen", []), list) or not all(isinstance(k, str) for k in state.get("seen", [])):
         raise InvalidCursor("malformed GitHub cursor")
