@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Paperclip, Plus, X, File } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { imageFilesFromClipboardData, isImageFile } from '@src/utils/clipboard-image';
+import { formatBytes } from '@src/utils/format-bytes';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_LABEL } from './constants';
 
@@ -11,18 +12,8 @@ interface FileAttachmentPickerProps {
   disabled?: boolean;
 }
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/**
- * One picked-file row. Image files preview as a thumbnail from an object URL
- * (mirrors the composer's PendingFileChip) so an attached image reads as an
- * image, not a nameless binary; everything else shows a small file icon.
- */
-export function PickedFileRow({ file, disabled, onRemove }: { file: File; disabled?: boolean; onRemove: () => void }) {
+/** Whether `file` is an image, and an object URL to preview it with (null for other files, and until it is made). */
+export function useImagePreview(file: File): { image: boolean; previewUrl: string | null } {
   const image = isImageFile(file);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -35,6 +26,16 @@ export function PickedFileRow({ file, disabled, onRemove }: { file: File; disabl
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file, image]);
+  return { image, previewUrl };
+}
+
+/**
+ * One picked-file row. Image files preview as a thumbnail from an object URL
+ * (mirrors the composer's PendingFileChip) so an attached image reads as an
+ * image, not a nameless binary; everything else shows a small file icon.
+ */
+export function PickedFileRow({ file, disabled, onRemove }: { file: File; disabled?: boolean; onRemove: () => void }) {
+  const { image, previewUrl } = useImagePreview(file);
 
   return (
     <li
@@ -57,7 +58,7 @@ export function PickedFileRow({ file, disabled, onRemove }: { file: File; disabl
       <span className="flex-1 truncate text-foreground" title={file.name}>
         {file.name}
       </span>
-      <span className="shrink-0 text-muted-foreground">{formatSize(file.size)}</span>
+      <span className="shrink-0 text-muted-foreground">{formatBytes(file.size)}</span>
       <button
         type="button"
         onClick={(e) => {

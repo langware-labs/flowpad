@@ -33,7 +33,7 @@ import { displayLabelForDescriptor } from '@src/components/asset-manager/asset-r
 import { SecureSendDialog } from './SecureSendDialog';
 import { MAX_FILE_SIZE_LABEL } from './constants';
 import { AssetRefChips, useAssetRefSelection } from './AttachMenu';
-import { mergePickedFiles } from './FileAttachmentPicker';
+import { mergePickedFiles, useImagePreview } from './FileAttachmentPicker';
 import { EmojiPicker } from './EmojiPicker';
 import { buildSessionStartExtras, type SessionHost } from './session-start';
 import { useLocalUser } from './useLocalUser';
@@ -41,7 +41,8 @@ import { TaskItIcon, taskItHint } from './task-it';
 import { useScrollToLatest } from './LatestScroll';
 import { discardDraftFlowMessage } from './flow-message-drafts';
 import { readDraft, writeDraft } from '@src/components/entity-execution-panel/composer-drafts';
-import { imageFilesFromClipboardData, isImageFile } from '@src/utils/clipboard-image';
+import { imageFilesFromClipboardData } from '@src/utils/clipboard-image';
+import { formatBytes } from '@src/utils/format-bytes';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -115,26 +116,9 @@ const MAX_COMPOSER_HEIGHT_PX = 240;
 const ICON_BUTTON_CLASS =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40';
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function PendingFileChip({ file, disabled, onRemove }: { file: File; disabled?: boolean; onRemove: () => void }) {
   const { t } = useLingui();
-  const image = isImageFile(file);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!image || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file, image]);
+  const { image, previewUrl } = useImagePreview(file);
 
   // Image rows show a thumbnail (or a fallback icon while the object URL warms
   // up); non-image rows show a small inline icon. The name/size and the remove
@@ -160,7 +144,7 @@ function PendingFileChip({ file, disabled, onRemove }: { file: File; disabled?: 
         <span className="flex-1 truncate text-foreground" title={file.name}>
           {file.name}
         </span>
-        <span className="shrink-0 text-muted-foreground">{formatSize(file.size)}</span>
+        <span className="shrink-0 text-muted-foreground">{formatBytes(file.size)}</span>
       </div>
       <button
         type="button"
