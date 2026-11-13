@@ -27,7 +27,6 @@ Usage (dry-run is the default; ``--apply`` writes):
 
 from __future__ import annotations
 
-import argparse
 import ast
 import logging
 import re
@@ -35,6 +34,8 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from flow_sdk.migrations._cli import report_cli
 
 logger = logging.getLogger("migrate.source_families")
 
@@ -177,16 +178,14 @@ def migrate(*, dry_run: bool = True, roots: list[Path] | None = None) -> Report:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Give authored data drivers their source family.")
-    parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run).")
-    parser.add_argument("--dry-run", action="store_true", help="Report only (the default).")
-    parser.add_argument("--root", action="append", default=None, help="Walk only this root (repeatable).")
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)
-    report = migrate(dry_run=not args.apply, roots=[Path(r) for r in args.root] if args.root else None)
-    logger.info("%s: scanned %d authored driver(s)", "DRY-RUN" if report.dry_run else "APPLY", report.scanned)
-    for line in report.lines():
-        logger.info("%s", line)
+    report_cli(
+        argv,
+        "Give authored data drivers their source family.",
+        logger,
+        migrate,
+        scope="root",
+        summary=lambda report: f": scanned {report.scanned} authored driver(s)",
+    )
     return 0
 
 

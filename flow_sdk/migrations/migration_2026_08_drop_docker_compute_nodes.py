@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger(__name__)
 
 LEGACY_PROVIDER = "docker"
@@ -30,18 +32,6 @@ class DropReport:
     relationships_deleted: int = 0
 
 
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
 def is_legacy_docker_row(data: dict[str, Any]) -> bool:
     if data.get("node_provider_type") == LEGACY_PROVIDER:
         return True
@@ -49,15 +39,10 @@ def is_legacy_docker_row(data: dict[str, Any]) -> bool:
     return isinstance(uname, str) and uname.startswith(LEGACY_UNAME_PREFIX)
 
 
-def _has_table(conn, name: str) -> bool:
-    row = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
-    return row is not None
-
-
 def find_legacy_rows(conn) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     # A fresh instance runs migrations before the server ever created its schema.
-    if not _has_table(conn, "entities"):
+    if not has_table(conn, "entities"):
         return rows
     cur = conn.execute("SELECT id, data FROM entities WHERE type = 'compute_node'")
     for eid, blob in cur:
@@ -72,12 +57,12 @@ def find_legacy_rows(conn) -> list[dict[str, Any]]:
 
 def drop(dry_run: bool = False, db: Path | None = None) -> DropReport:
     report = DropReport()
-    conn = _open(db)
+    conn = open_db(db)
     try:
         report.rows = find_legacy_rows(conn)
         if dry_run or not report.rows:
             return report
-        has_relationships = _has_table(conn, "relationships")
+        has_relationships = has_table(conn, "relationships")
         for row in report.rows:
             if has_relationships:
                 cur = conn.execute("DELETE FROM relationships WHERE from_id = ? OR to_id = ?", (row["id"], row["id"]))

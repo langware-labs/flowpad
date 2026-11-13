@@ -53,6 +53,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger("migrate.data_source_spec_name_identity")
 
 TYPE_NAME = "data_source_spec"
@@ -81,29 +83,11 @@ class Report:
         return sum(1 for g in self.groups if g.losers)
 
 
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
-def _has_table(conn, name: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
-    ).fetchone() is not None
-
-
 def _scan(conn) -> dict[str, list[dict[str, Any]]]:
     """``{name: [row, ...]}`` for every spec row that names itself."""
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     # A fresh instance runs migrations before the server ever created its schema.
-    if not _has_table(conn, "entities"):
+    if not has_table(conn, "entities"):
         return {}
     cur = conn.execute(
         "SELECT id, data, created_date FROM entities WHERE type = ?", (TYPE_NAME,)
@@ -209,7 +193,7 @@ def _apply(conn, groups: list[Group], report: Report) -> None:
 
 def collapse(dry_run: bool = True, db: Path | None = None) -> Report:
     """Entry point. ``dry_run=True`` plans without writing."""
-    conn = _open(db)
+    conn = open_db(db)
     try:
         report = Report(groups=plan(conn))
         if not dry_run:

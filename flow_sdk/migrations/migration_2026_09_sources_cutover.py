@@ -40,6 +40,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger("migrate.sources_cutover")
 
 ITEM = "source_item"
@@ -77,20 +79,8 @@ class _Row:
     dirty: bool = False
 
 
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
 def _rows(conn, type_name: str) -> list[_Row]:
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entities'").fetchone() is None:
+    if not has_table(conn, "entities"):
         return []
     out = []
     for eid, blob, created, updated in conn.execute(
@@ -141,7 +131,7 @@ def migrate(*, dry_run: bool = True, db: Path | None = None) -> Report:
 
     kinds.register_builtin_kinds()
     report = Report()
-    conn = _open(db)
+    conn = open_db(db)
     try:
         sources = {
             r.id: SimpleNamespace(**{k: r.blob.get(k) for k in ("channel", "provider", "account_key")})

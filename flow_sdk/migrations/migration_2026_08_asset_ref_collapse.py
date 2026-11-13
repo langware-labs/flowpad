@@ -55,6 +55,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import db_path, open_db
+
 logger = logging.getLogger("migrate.asset_ref_collapse")
 
 #: A uuid is 36 chars of hex and dashes — long enough that a blind substring
@@ -102,18 +104,6 @@ class Report:
     @property
     def losing_rows(self) -> int:
         return sum(len(g.losers) for g in self.groups)
-
-
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
 
 
 @functools.lru_cache(maxsize=None)
@@ -463,8 +453,8 @@ async def collapse(*, dry_run: bool = True, db: Path | None = None) -> Report:
     register_all()
 
     report = Report()
-    use_driver = db is None or Path(db) == _db_path()
-    conn = _open(db)
+    use_driver = db is None or Path(db) == db_path()
+    conn = open_db(db)
     try:
         report.groups = plan(conn)
         if dry_run:

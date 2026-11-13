@@ -34,6 +34,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger(__name__)
 
 BOOKMARK_TYPE = "bookmark"
@@ -63,27 +65,9 @@ class Report:
         )
 
 
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
-def _has_table(conn, name: str) -> bool:
-    return bool(
-        conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
-    )
-
-
 def plan(conn) -> Report:
     report = Report()
-    if not _has_table(conn, "entities"):
+    if not has_table(conn, "entities"):
         return report
     rows = conn.execute(
         "SELECT id, json_extract(data, '$.source'), coalesce(json_extract(data, '$.bookmark_type'), '')"
@@ -99,7 +83,7 @@ def plan(conn) -> Report:
 
 
 def _apply(conn, doomed: list[str]) -> None:
-    has_rels = _has_table(conn, "relationships")
+    has_rels = has_table(conn, "relationships")
     for start in range(0, len(doomed), _MAX_VARS // 2):
         chunk = doomed[start : start + _MAX_VARS // 2]
         marks = ",".join("?" * len(chunk))
@@ -115,7 +99,7 @@ def _apply(conn, doomed: list[str]) -> None:
 
 def migrate(dry_run: bool = True, db: Path | None = None) -> Report:
     """Remove auto-bookmark and typeless rows. Returns what was (or would be) removed."""
-    conn = _open(db)
+    conn = open_db(db)
     try:
         report = plan(conn)
         if not dry_run and report.doomed:

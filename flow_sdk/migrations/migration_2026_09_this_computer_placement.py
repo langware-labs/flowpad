@@ -22,13 +22,13 @@ boot once per instance (a stamp in the instance config), before anything reads t
 
 from __future__ import annotations
 
-import argparse
-import asyncio
 import json
 import logging
 import sys
 from dataclasses import dataclass, field
 from typing import Any
+
+from flow_sdk.migrations._cli import report_cli
 
 logger = logging.getLogger("migrate.this_computer_placement")
 
@@ -169,16 +169,7 @@ async def lift(*, dry_run: bool = True, force: bool = False) -> Report:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Make this computer the local node's placement; drop slots.")
-    parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run).")
-    parser.add_argument("--dry-run", action="store_true", help="Report only (the default).")
-    parser.add_argument("--force", action="store_true", help="Run even if this instance already ran it.")
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)
-    report = asyncio.run(lift(dry_run=not args.apply, force=args.force))
-    logger.info("%s", "DRY-RUN" if report.dry_run else "APPLY")
-    for line in report.lines():
-        logger.info("%s", line)
+    report = report_cli(argv, "Make this computer the local node's placement; drop slots.", logger, lift, scope="force")
     return 1 if report.failed else 0
 
 

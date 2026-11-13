@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger(__name__)
 
 
@@ -82,7 +84,7 @@ def rewrite(row_type: str, data: dict[str, Any], report: Report) -> dict[str, An
 
 def plan(conn) -> Report:
     report = Report()
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entities'").fetchone():
+    if not has_table(conn, "entities"):
         return report
     rows = conn.execute(
         "SELECT id, type, data FROM entities WHERE data LIKE '%\"labels\"%' OR data LIKE '%\"tags\"%' ORDER BY id"
@@ -100,10 +102,7 @@ def plan(conn) -> Report:
 
 def migrate(dry_run: bool = True, db: Path | None = None) -> Report:
     """Move ``labels`` off every row and make every stored tag valid."""
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite  # noqa: PLC0415
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-
-    conn = open_sqlite(str(db or get_instance_settings().db_path))
+    conn = open_db(db)
     try:
         report = plan(conn)
         if not dry_run and report.rewritten:

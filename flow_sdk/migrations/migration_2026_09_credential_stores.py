@@ -22,14 +22,14 @@ Two credentials putting one variable in different stores is reported; the first 
 
 from __future__ import annotations
 
-import argparse
-import asyncio
 import json
 import logging
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from flow_sdk.migrations._cli import report_cli
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.deployment import Deployment
@@ -164,16 +164,7 @@ async def lift(*, dry_run: bool = True, roots: list[Path] | None = None) -> Repo
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Move where credential values live onto deployments.")
-    parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run).")
-    parser.add_argument("--dry-run", action="store_true", help="Report only (the default).")
-    parser.add_argument("--root", action="append", default=None, help="Walk only this root (repeatable).")
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)
-    report = asyncio.run(lift(dry_run=not args.apply, roots=[Path(r) for r in args.root] if args.root else None))
-    logger.info("%s", "DRY-RUN" if report.dry_run else "APPLY")
-    for line in report.lines():
-        logger.info("%s", line)
+    report_cli(argv, "Move where credential values live onto deployments.", logger, lift, scope="root")
     return 0
 
 

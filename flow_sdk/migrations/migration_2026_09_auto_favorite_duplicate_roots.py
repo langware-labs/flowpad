@@ -57,6 +57,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger(__name__)
 
 BOOKMARK_TYPE = "bookmark"
@@ -120,26 +122,6 @@ class Report:
     @property
     def rows_reparented(self) -> int:
         return len(self.reparent)
-
-
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
-def _has_table(conn, name: str) -> bool:
-    return bool(
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
-        ).fetchone()
-    )
 
 
 def _scan(conn) -> list[Row]:
@@ -245,7 +227,7 @@ def _collapse_bucket(rows: list[Row], report: Report, label: str) -> tuple[list[
 def plan(conn, drop_unscoped: bool = False) -> Report:
     """Everything the migration would do, computed without writing."""
     report = Report()
-    if not _has_table(conn, "entities"):
+    if not has_table(conn, "entities"):
         return report
 
     rows = _scan(conn)
@@ -300,7 +282,7 @@ def _apply(conn, report: Report) -> None:
             " WHERE id = ? AND type = ?",
             [(parent, cid, BOOKMARK_TYPE) for cid, parent in sorted(report.reparent.items())],
         )
-    has_rels = _has_table(conn, "relationships")
+    has_rels = has_table(conn, "relationships")
     doomed = report.doomed
     # Halved for the relationships statement, which binds each id twice.
     for start in range(0, len(doomed), _MAX_VARS // 2):
@@ -319,7 +301,7 @@ def _apply(conn, report: Report) -> None:
 
 def dedupe(dry_run: bool = True, db: Path | None = None, drop_unscoped: bool = False) -> Report:
     """Collapse duplicate auto trees. Returns what was (or would be) done."""
-    conn = _open(db)
+    conn = open_db(db)
     try:
         report = plan(conn, drop_unscoped=drop_unscoped)
         if dry_run:

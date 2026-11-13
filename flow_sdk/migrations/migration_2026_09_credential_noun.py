@@ -25,7 +25,6 @@ Usage (dry-run is the default; ``--apply`` writes):
 
 from __future__ import annotations
 
-import argparse
 import json
 import logging
 import re
@@ -33,6 +32,8 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from flow_sdk.migrations._cli import report_cli
 
 logger = logging.getLogger("migrate.credential_noun")
 
@@ -144,16 +145,13 @@ def migrate(*, dry_run: bool = True, roots: list[Path] | None = None) -> Report:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Move secret_pack/ folders to credential/; rewrite Credentials imports.")
-    parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run).")
-    parser.add_argument("--dry-run", action="store_true", help="Report only (the default).")
-    parser.add_argument("--root", action="append", default=None, help="Walk only this root (repeatable).")
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)
-    report = migrate(dry_run=not args.apply, roots=[Path(r) for r in args.root] if args.root else None)
-    logger.info("%s", "DRY-RUN" if report.dry_run else "APPLY")
-    for line in report.lines():
-        logger.info("%s", line)
+    report_cli(
+        argv,
+        "Move secret_pack/ folders to credential/; rewrite Credentials imports.",
+        logger,
+        migrate,
+        scope="root",
+    )
     return 0
 
 

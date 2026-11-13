@@ -53,6 +53,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from flow_sdk.migrations._db import has_table, open_db
+
 logger = logging.getLogger(__name__)
 
 PROJECT_TYPE = "project"
@@ -108,26 +110,6 @@ class Report:
     @property
     def projects_merged(self) -> int:
         return len(self.repoint)
-
-
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
-def _has_table(conn, name: str) -> bool:
-    return bool(
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
-        ).fetchone()
-    )
 
 
 def _canonical(path: str) -> str:
@@ -189,7 +171,7 @@ def _wiki_has_entries(conn, wiki_id: str) -> bool:
 def plan(conn) -> Report:
     """Everything the migration would do, computed without writing."""
     report = Report()
-    if not _has_table(conn, "entities"):
+    if not has_table(conn, "entities"):
         return report
 
     groups: dict[str, list[Row]] = {}
@@ -269,13 +251,13 @@ def _apply(conn, report: Report) -> None:
             f" WHERE data LIKE ? AND id NOT IN ({holes})",
             (loser, keeper, f"%{loser}%", *doomed),
         )
-        if _has_table(conn, "relationships"):
+        if has_table(conn, "relationships"):
             conn.execute("UPDATE relationships SET from_id = ? WHERE from_id = ?", (keeper, loser))
             conn.execute("UPDATE relationships SET to_id = ? WHERE to_id = ?", (keeper, loser))
 
     for rid in sorted(doomed):
         conn.execute("DELETE FROM entities WHERE id = ?", (rid,))
-        if _has_table(conn, "relationships"):
+        if has_table(conn, "relationships"):
             conn.execute(
                 "DELETE FROM relationships WHERE from_id = ? OR to_id = ?", (rid, rid)
             )
@@ -284,7 +266,7 @@ def _apply(conn, report: Report) -> None:
 
 def dedupe(dry_run: bool = True, db: Path | None = None) -> Report:
     """Merge duplicate Project rows. Returns what was (or would be) done."""
-    conn = _open(db)
+    conn = open_db(db)
     try:
         report = plan(conn)
         if dry_run:

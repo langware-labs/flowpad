@@ -42,6 +42,9 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from flow_sdk.migrations._db import open_db
+from flow_sdk.migrations._roots import _roots
+
 logger = logging.getLogger("migrate.identity_live_forms")
 
 
@@ -72,65 +75,8 @@ class Report:
         return bool(self.converted or self.rows_rewritten)
 
 
-def _db_path() -> Path:
-    from flow_sdk.instance_settings import get_instance_settings
-
-    return Path(get_instance_settings().db_path)
-
-
-def _open(db: Path | None = None):
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-
-    return open_sqlite(str(db or _db_path()))
-
-
 def _pure(raw: str):
     return PureWindowsPath(raw) if len(raw) > 1 and raw[1] == ":" else PurePosixPath(raw)
-
-
-# ---------------------------------------------------------------------------
-# Roots and the store's view of them
-# ---------------------------------------------------------------------------
-
-
-def _project_roots(conn) -> list[Any]:
-    """One ``REAL_PROJECT_CWD`` root per project row whose mount is a directory
-    the index walk would enter."""
-    from flow_sdk.fs_store.fs_ref import FSRef
-    from flow_sdk.fs_store.indexer.roots import is_home_or_ancestor
-    from flow_sdk.fs_store.indexer.special_folders import IndexDecision, indexing_decision
-    from flow_sdk.fs_store.record_types import RecordType
-    from flow_sdk.instance_settings import get_instance_settings
-
-    home = get_instance_settings().user_home
-    out: list[Any] = []
-    rows = conn.execute(
-        "SELECT id, json_extract(data, '$.fs_storage_mount_path') FROM entities WHERE type = 'project'"
-    ).fetchall()
-    for pid, mount in rows:
-        if not mount:
-            continue
-        path = Path(str(mount))
-        if not path.is_dir() or is_home_or_ancestor(path, home):
-            continue
-        if indexing_decision(path, foreground=False) is not IndexDecision.WALK:
-            continue
-        out.append(FSRef(path, record_type=RecordType.REAL_PROJECT_CWD, scope="project", project_id=str(pid)))
-    return out
-
-
-def _roots(conn) -> list[Any]:
-    from flow_sdk.fs_store.indexer.roots import default_roots
-
-    roots = default_roots()
-    seen = {str(r._path) for r in roots}
-    for root in _project_roots(conn):
-        if str(root._path) not in seen:
-            seen.add(str(root._path))
-            roots.append(root)
-    return roots
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +307,7 @@ async def migrate(*, dry_run: bool = True, db: Path | None = None, roots: list[A
     register_all()
     report = Report()
     started = index_log._now_iso()
-    conn = _open(db)
+    conn = open_db(db)
     try:
         refs = await _scan(list(roots) if roots is not None else _roots(conn))
         types = {str(r.record_type) for r in refs if r.record_type is not None}

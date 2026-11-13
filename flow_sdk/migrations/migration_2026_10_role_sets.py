@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 
 from flow_sdk.flowpad_types.enums.auth_enums import ROLE_GRANTS, ROLE_NAMES, normalize_roles
+from flow_sdk.migrations._db import has_table
 
 STAMP_TABLE = "role_set_migration_2026_10"
 
@@ -150,10 +151,6 @@ def migrate_record(
     return row
 
 
-def _exists(conn, table: str) -> bool:
-    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
-
-
 def migrate(db_path: Path | str | None = None, *, dry_run: bool = True) -> dict:
     from flow_sdk.api.api_types.identifier import mint_uuid
     from flow_sdk.db.drivers.sqlite.connection import open_sqlite
@@ -173,12 +170,12 @@ def migrate(db_path: Path | str | None = None, *, dry_run: bool = True) -> dict:
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("BEGIN" if dry_run else "BEGIN IMMEDIATE")
-        if _exists(conn, STAMP_TABLE):
+        if has_table(conn, STAMP_TABLE):
             report["completed"] = True
             return report
         records = []
         snapshots = []
-        if _exists(conn, "entities"):
+        if has_table(conn, "entities"):
             for record in conn.execute("SELECT id, type, data FROM entities ORDER BY id"):
                 try:
                     old = json.loads(record["data"] or "{}")
@@ -197,7 +194,7 @@ def migrate(db_path: Path | str | None = None, *, dry_run: bool = True) -> dict:
             list(
                 conn.execute("SELECT * FROM relationships WHERE lower(type) IN ('role', 'invitedthrough') ORDER BY id")
             )
-            if _exists(conn, "relationships")
+            if has_table(conn, "relationships")
             else []
         )
         retention_context = {}

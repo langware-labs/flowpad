@@ -16,6 +16,8 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from flow_sdk.migrations._db import has_table, open_db
+
 
 @dataclass
 class Report:
@@ -30,7 +32,7 @@ def plan(conn) -> Report:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     report = Report()
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entities'").fetchone():
+    if not has_table(conn, "entities"):
         return report
     local = conn.execute("SELECT id FROM entities WHERE type = 'user' AND uname = 'local'").fetchone()
     if local is None:
@@ -52,10 +54,7 @@ def plan(conn) -> Report:
 
 
 def migrate(dry_run: bool = True, db: Path | None = None) -> Report:
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite  # noqa: PLC0415
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-
-    conn = open_sqlite(str(db or get_instance_settings().db_path))
+    conn = open_db(db)
     try:
         report = plan(conn)
         if not dry_run and report.cleared:
