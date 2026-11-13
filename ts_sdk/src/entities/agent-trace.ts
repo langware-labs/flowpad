@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FSRef } from '../fs/FSRef';
 import { DockPointerData } from '../models/DockPointer';
@@ -12,7 +12,7 @@ import { mainFileForType } from '../models/asset-editor';
  * (~/.claude/agent_traces/<name>/trace.json) and viewers stream it via FSRef.
  */
 @registerEntity
-export class AgentTrace extends APIEntity<AgentTrace> {
+export class AgentTrace extends EditorAssetEntity<AgentTrace> {
   static type: string = 'agent_trace';
 
   session_id: string = '';
@@ -42,14 +42,9 @@ export class AgentTrace extends APIEntity<AgentTrace> {
     this.asset_ref = entity.asset_ref;
   }
 
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 
   /** FsRef for trace.json. Resolves compute node from dataContext. */
   get doc(): FSRef | null {

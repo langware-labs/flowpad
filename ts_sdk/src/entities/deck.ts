@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
@@ -14,7 +14,7 @@ import { DockPointerData } from '../models/DockPointer';
  * deck_template. Modeled on DeckTemplate.
  */
 @registerEntity
-export class Deck extends APIEntity<Deck> {
+export class Deck extends EditorAssetEntity<Deck> {
   static type: string = 'deck';
   static override icon = 'Play';
 
@@ -37,13 +37,7 @@ export class Deck extends APIEntity<Deck> {
     this.html_file = entity.html_file;
   }
 
-  /** Default open target: the deck presenter viewer (URL-first target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 }

@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FSRef } from '../fs/FSRef';
 import { DockPointerData } from '../models/DockPointer';
@@ -13,7 +13,7 @@ import { mainFileForType } from '../models/asset-editor';
  * (~/.claude/usage_reports/<name>/report.json) and the viewer streams it via FSRef.
  */
 @registerEntity
-export class UsageReport extends APIEntity<UsageReport> {
+export class UsageReport extends EditorAssetEntity<UsageReport> {
   static type: string = 'usage_report';
 
   period_start?: string;
@@ -48,14 +48,9 @@ export class UsageReport extends APIEntity<UsageReport> {
     this.asset_ref = entity.asset_ref;
   }
 
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 
   /** FsRef for report.json. Resolves compute node from dataContext. */
   get doc(): FSRef | null {

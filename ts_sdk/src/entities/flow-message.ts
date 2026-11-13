@@ -441,9 +441,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
    */
   async react(emoji: string, remove = false): Promise<IMessageReaction[]> {
     if (!this.id) throw new Error('react requires this.id');
-    const action = new ActionInfo('react', FlowMessage.type, this.id, 'POST');
-    action.bodyParameters = { emoji, remove };
-    const data = await dataManager.callAction<unknown, { reactions?: IMessageReaction[] }>(action);
+    const data = await this.post<{ reactions?: IMessageReaction[] }>('react', { emoji, remove });
     this.reactions = data?.reactions ?? [];
     return this.reactions;
   }
@@ -531,11 +529,9 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
       throw new BodyNotReadyError(this.body_status);
     }
     if (!this.id) throw new Error('downloadBody requires this.id');
-    const action = new ActionInfo('download_body', FlowMessage.type, this.id, 'POST');
     // On a genuine collision the backend replies 409 {asset_conflict:true}; the
     // caller can re-invoke with overwrite:true to replace the on-disk asset.
-    action.bodyParameters = { overwrite: _opts.overwrite ?? false };
-    await dataManager.callAction<unknown, unknown>(action);
+    await this.post<unknown>('download_body', { overwrite: _opts.overwrite ?? false });
     return this;
   }
 

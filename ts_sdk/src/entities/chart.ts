@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { DockPointerData } from '../models/DockPointer';
@@ -43,7 +43,7 @@ export function isUnknownChartFormat(value: unknown): value is string {
  * path Skill uses, which POSTs the entity and the server materializes the folder.
  */
 @registerEntity
-export class Chart extends APIEntity<Chart> {
+export class Chart extends EditorAssetEntity<Chart> {
   static type: string = 'chart';
 
   description: string = '';
@@ -60,11 +60,6 @@ export class Chart extends APIEntity<Chart> {
     this.session = entity.session;
     this.asset_ref = entity.asset_ref;
     this.scope = entity.scope;
-  }
-
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   override get editorDockPointer(): DockPointerData {

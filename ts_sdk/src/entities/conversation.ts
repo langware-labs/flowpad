@@ -337,16 +337,14 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
    *  over the socket. */
   async indexPlanSessions(): Promise<void> {
     if (!this.id || this.plan_sessions_indexed_at) return;
-    await dataManager.callAction(new ActionInfo('index-plan-sessions', Conversation.type, this.id, 'POST'));
+    await this.post('index-plan-sessions');
   }
 
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with
    *  the channel's own words. */
   async act(action: string, text = ''): Promise<{ ok: boolean; item_id?: string | null } | undefined> {
     if (!this.id) throw new Error('act requires this.id');
-    const info = new ActionInfo('act', Conversation.type, this.id, 'POST');
-    info.bodyParameters = { action, text };
-    return dataManager.callAction<unknown, { ok: boolean; item_id?: string | null }>(info);
+    return this.post<{ ok: boolean; item_id?: string | null }>('act', { action, text });
   }
 
   /** The newest message: the log's latest pointer, or — for a row that keeps no log (the hub's) — the

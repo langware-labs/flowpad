@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
@@ -47,7 +47,7 @@ export function isRemoteTransport(transport: string, url: string, command: strin
  * Chart and Deck.
  */
 @registerEntity
-export class Mcp extends APIEntity<Mcp> {
+export class Mcp extends EditorAssetEntity<Mcp> {
   static type: string = 'mcp';
   static override icon = 'Plug';
 
@@ -98,10 +98,6 @@ export class Mcp extends APIEntity<Mcp> {
     // list `+`, the CLI) cannot ask — and of the three, it is the only one that
     // produces something that runs without further typing.
     return new Mcp({ name: name.trim(), ...SHAPE_FIELDS[shape] }).save(scopeIds, destination);
-  }
-
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   override get editorDockPointer(): DockPointerData {

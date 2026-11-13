@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
@@ -10,7 +10,7 @@ import { DockPointerData } from '../models/DockPointer';
  * (SheetJS) and shown read-only. `format` ("csv" | "xlsx") drives that branch.
  */
 @registerEntity
-export class Spreadsheet extends APIEntity<Spreadsheet> {
+export class Spreadsheet extends EditorAssetEntity<Spreadsheet> {
   static type: string = 'spreadsheet';
   static override icon = 'Table';
 
@@ -35,13 +35,7 @@ export class Spreadsheet extends APIEntity<Spreadsheet> {
     this.sheet_names = entity.sheet_names ?? [];
   }
 
-  /** Default open target: the spreadsheet grid editor (URL-first target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 }

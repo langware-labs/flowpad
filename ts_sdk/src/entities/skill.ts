@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { DockPointerData } from '../models/DockPointer';
@@ -11,7 +11,7 @@ import { mainFileForType } from '../models/asset-editor';
  * This calls POST /api/v1/graph/skill which creates the skill folder + SKILL.md server-side.
  */
 @registerEntity
-export class Skill extends APIEntity<Skill> {
+export class Skill extends EditorAssetEntity<Skill> {
   static type: string = 'skill';
   static override icon = 'Sparkles';
 
@@ -46,15 +46,9 @@ export class Skill extends APIEntity<Skill> {
     return String(this.metadata?.eval) === 'true';
   }
 
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 
   /** FrontMatterFsRef for SKILL.md. Resolves compute node from dataContext. */
   get doc(): FrontMatterFsRef | null {

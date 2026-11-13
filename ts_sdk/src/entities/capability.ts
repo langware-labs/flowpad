@@ -1,7 +1,5 @@
-import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import { APIEntity, registerEntity } from '../APIEntity';
 import { EntityMerge } from '../IEntity';
-import { ActionInfo } from '../models/ActionInfo';
-import { HttpMethod } from '../models/ApiUrl';
 import { kindMatches } from '../models/Kind';
 import {
   CapabilityActionName,
@@ -92,8 +90,7 @@ export class Capability extends APIEntity<Capability> implements ICapability {
     if (!this.id) {
       throw new Error('Cannot call capability action without an ID');
     }
-    const action = new ActionInfo(actionName, Capability.type, this.id, 'POST' as HttpMethod);
-    const response = await dataManager.callAction<undefined, CapabilityCheck>(action);
+    const response = await this.post<CapabilityCheck>(actionName);
     if (actionName === 'test') this.last_test = response.result;
     if (actionName === 'setup') this.last_setup = response.result;
     if (actionName === 'test') this.last_test = response.result;
@@ -115,20 +112,16 @@ export class Capability extends APIEntity<Capability> implements ICapability {
   /** Start (or restart) this harness CLI's login flow. Idempotent: the
    *  backend pre-probes and short-circuits when already authenticated. */
   async deviceLogin(): Promise<DeviceLoginStatus> {
-    const action = new ActionInfo('device-login', Capability.type, this.id, 'POST' as HttpMethod);
-    return dataManager.callAction<undefined, DeviceLoginStatus>(action);
+    return this.post<DeviceLoginStatus>('device-login');
   }
 
   /** Inject the browser-shown code into the login flow (paste-back vendors). */
   async submitLoginCode(code: string): Promise<{ submitted: boolean }> {
-    const action = new ActionInfo('device-login-code', Capability.type, this.id, 'POST' as HttpMethod);
-    action.bodyParameters = { code };
-    return dataManager.callAction<{ code: string }, { submitted: boolean }>(action);
+    return this.post<{ submitted: boolean }>('device-login-code', { code });
   }
 
   async cancelDeviceLogin(): Promise<{ cancelled: boolean }> {
-    const action = new ActionInfo('device-login-cancel', Capability.type, this.id, 'POST' as HttpMethod);
-    return dataManager.callAction<undefined, { cancelled: boolean }>(action);
+    return this.post<{ cancelled: boolean }>('device-login-cancel');
   }
 
   /** Record a sign-out the harness itself reported mid-turn ("Not logged in ·
@@ -136,9 +129,7 @@ export class Capability extends APIEntity<Capability> implements ICapability {
    *  auth-status probe, which can fail to reach a verdict and then leaves a
    *  stale "signed in" standing — see `report_signed_out_action`. */
   async reportSignedOut(message: string): Promise<{ recorded: boolean; reason?: string }> {
-    const action = new ActionInfo('report-signed-out', Capability.type, this.id, 'POST' as HttpMethod);
-    action.bodyParameters = { message };
-    return dataManager.callAction<{ message: string }, { recorded: boolean; reason?: string }>(action);
+    return this.post<{ recorded: boolean; reason?: string }>('report-signed-out', { message });
   }
 
   /** Cheap login-state probe (no version run) — the user's explicit Test. A write: it records
@@ -151,8 +142,6 @@ export class Capability extends APIEntity<Capability> implements ICapability {
    *  an explicit re-check a harness re-authorised outside FlowPad would stay
    *  stuck reading as signed out. */
   async authStatus(force = false): Promise<WorkerAuthStatus> {
-    const action = new ActionInfo('auth-status', Capability.type, this.id, 'POST' as HttpMethod);
-    action.bodyParameters = { force };
-    return dataManager.callAction<{ force: boolean }, WorkerAuthStatus>(action);
+    return this.post<WorkerAuthStatus>('auth-status', { force });
   }
 }

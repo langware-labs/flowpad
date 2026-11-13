@@ -64,8 +64,7 @@ export class AgentHook extends APIEntity<AgentHook> implements IAgentHook {
       throw new Error('Cannot get triggers for unsaved AgentHook');
     }
 
-    const action = new ActionInfo('trigger_action', AgentHook.type, this.id, 'GET' as HttpMethod);
-    const response = await dataManager.callAction<undefined, Trigger[]>(action);
+    const response = await this.get<Trigger[]>('trigger_action');
 
     if (response && Array.isArray(response)) {
       return response.map((data: any) => {

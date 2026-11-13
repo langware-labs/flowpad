@@ -4,7 +4,6 @@
  */
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { ActionInfo } from '../models/ActionInfo';
 
 /** When a node's wizards fire, in order: before its children, once they are set up, when it is shown. */
 export const SETUP_HOOKS = ['prepare', 'run', 'on_load'] as const;
@@ -47,8 +46,6 @@ export class AssetSetup extends APIEntity<AssetSetup> implements IAssetSetup {
   /** The wizard each hook fires, as a typeid — the copy the setup run would pick; null when the
    *  hook is empty or names no wizard (`GET asset_setup/<id>/hooks`). */
   async hooks(): Promise<Record<SetupHook, string | null>> {
-    return dataManager.callAction<void, Record<SetupHook, string | null>>(
-      new ActionInfo('hooks', AssetSetup.type, this.id, 'GET'),
-    );
+    return this.get<Record<SetupHook, string | null>>('hooks');
   }
 }

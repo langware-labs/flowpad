@@ -1,4 +1,4 @@
-import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import { dataManager, registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { ActionInfo } from '../models/ActionInfo';
@@ -121,7 +121,7 @@ export interface ITask extends IEntity {
 export interface Task extends EntityMerge<ITask> {}
 
 @registerEntity
-export class Task extends APIEntity<Task> implements ITask {
+export class Task extends EditorAssetEntity<Task> implements ITask {
   title: string;
   tags?: string[];
 
@@ -199,15 +199,9 @@ export class Task extends APIEntity<Task> implements ITask {
     this.placement = entity.placement;
   }
 
-  /** Default open target: the generic task asset editor (URL-first). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 
   /** FrontMatterFsRef for task.md (frontmatter fields + description body). */
   get doc(): FrontMatterFsRef | null {
@@ -244,7 +238,7 @@ export class Task extends APIEntity<Task> implements ITask {
     try {
       const root = JSON.parse(this.description).root;
       const lines: string[] = (root.children || []).map((paragraph: any) =>
-        (paragraph.children || []).map((node: any) => node.text || '').join('')
+        (paragraph.children || []).map((node: any) => node.text || '').join(''),
       );
       return lines.join('\n');
     } catch (e) {
@@ -278,12 +272,8 @@ export class Task extends APIEntity<Task> implements ITask {
    * `person` may be a bare email or a picker participant (member / contact /
    * free-form email). Assigning to yourself only stamps `assignee` locally.
    */
-  async assign(
-    person: ConversationParticipant | string,
-    opts: TaskAssignOptions = {},
-  ): Promise<TaskAssignResult> {
-    const participant: ConversationParticipant =
-      typeof person === 'string' ? { email: person } : person;
+  async assign(person: ConversationParticipant | string, opts: TaskAssignOptions = {}): Promise<TaskAssignResult> {
+    const participant: ConversationParticipant = typeof person === 'string' ? { email: person } : person;
     const email = normalizeEmail(participant.email);
     if (!email) throw new Error('Task.assign: a recipient email is required');
 
@@ -293,19 +283,13 @@ export class Task extends APIEntity<Task> implements ITask {
       ...(participant.name ? { name: participant.name } : {}),
       ...(opts.message?.trim() ? { message: opts.message.trim() } : {}),
     };
-    const { self } = await dataManager.callAction<
-      Record<string, unknown>,
-      { self: boolean; assignee: string }
-    >(info);
+    const { self } = await dataManager.callAction<Record<string, unknown>, { self: boolean; assignee: string }>(info);
 
     this.assignee = email;
     if (self || opts.notify === false) return { conversationId: null, self };
 
     // One ask, one task chip (plus the transcript when the caller attached one).
-    const chips = [
-      this.typeId.toString(),
-      opts.transcript?.ref,
-    ].filter(Boolean) as string[];
+    const chips = [this.typeId.toString(), opts.transcript?.ref].filter(Boolean) as string[];
     const sent = await createAndSendConversation(
       {
         project_id: null, // cross-user bundle conversation
@@ -325,9 +309,7 @@ export class Task extends APIEntity<Task> implements ITask {
     // not a save: the task is on the hub now, and a field save round-trips through it, dropping
     // what the hub does not model — this link is this machine's own (a PRIVATE field).
     if (sent.conversation_id) {
-      const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
-      link.bodyParameters = { conversation_id: sent.conversation_id };
-      await dataManager.callAction(link);
+      await this.post('link-conversation', { conversation_id: sent.conversation_id });
       this.origin_conversation = sent.conversation_id;
     }
     return { conversationId: sent.conversation_id, self };

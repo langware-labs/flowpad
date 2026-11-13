@@ -151,17 +151,35 @@ function apiEntityClosure(): Map<string, string[]> {
   return seen;
 }
 
-/** `class X extends APIEntity`, in every form the codebase could spell it. */
-function declaresSubclass(file: string): boolean {
-  return sourceOf(file).statements.some(
-    (statement) =>
-      ts.isClassDeclaration(statement) &&
-      !!statement.heritageClauses?.some(
-        (clause) =>
-          clause.token === ts.SyntaxKind.ExtendsKeyword &&
-          clause.types.some((t) => ts.isIdentifier(t.expression) && t.expression.text === 'APIEntity'),
-      ),
-  );
+/** Every top-level `class X extends Y` in a file, as [X, Y] pairs. */
+function classParents(file: string): [string, string][] {
+  return sourceOf(file).statements.flatMap((statement) => {
+    if (!ts.isClassDeclaration(statement) || !statement.name) return [];
+    const base = statement.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]
+      ?.expression;
+    return base && ts.isIdentifier(base) ? [[statement.name.text, base.text] as [string, string]] : [];
+  });
+}
+
+/** `APIEntity` and every class that descends from it, through any number of intermediate bases. */
+function entityClassNames(): Set<string> {
+  const pairs = sdkFiles().flatMap(classParents);
+  const names = new Set(['APIEntity']);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, base] of pairs) {
+      if (names.has(base) && !names.has(name)) {
+        names.add(name);
+        grew = true;
+      }
+    }
+  }
+  return names;
+}
+
+/** Whether a file declares a class that descends from `APIEntity`. */
+function declaresSubclass(file: string, entityNames: Set<string>): boolean {
+  return classParents(file).some(([, base]) => entityNames.has(base));
 }
 
 describe('SDK module layering', () => {
@@ -173,8 +191,9 @@ describe('SDK module layering', () => {
   });
 
   it('APIEntity cannot reach a subclass of itself at load time', () => {
+    const entityNames = entityClassNames();
     const offenders = [...apiEntityClosure()]
-      .filter(([file]) => file !== API_ENTITY && declaresSubclass(file))
+      .filter(([file]) => file !== API_ENTITY && declaresSubclass(file, entityNames))
       .map(([, trail]) => trail.join(' -> '));
     expect(
       offenders,

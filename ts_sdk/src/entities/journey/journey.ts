@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../../APIEntity';
 import apiClient from '../../client';
 import { dataContext } from '../../FlowSync/context';
 import { dataManager } from '../../APIEntity';
@@ -18,7 +18,6 @@ export interface IJourney extends IEntity {
 
 /** The file a journey's steps are authored in, inside its asset folder. */
 const GRAPH_FILE = 'graph.json';
-
 
 // `implements IJourney` only checks the class; it contributes no members, so every
 // field declared solely on IJourney read as "does not exist". deepAssign populates
@@ -42,7 +41,7 @@ export interface Journey extends EntityMerge<IJourney> {}
  * `MemoryJourney` exist without the frontend knowing.
  */
 @registerEntity
-export class Journey extends APIEntity<Journey> implements IJourney {
+export class Journey extends EditorAssetEntity<Journey> implements IJourney {
   static type: string = 'journey';
 
   constructor(entity: Partial<IJourney> = {}) {
@@ -147,13 +146,7 @@ export class Journey extends APIEntity<Journey> implements IJourney {
     return new JourneyJournal(row);
   }
 
-  /** Default open target: the journey overview viewer (not the markdown editor). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 }

@@ -2863,18 +2863,14 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    */
   /** Server-side launch fix, then relaunch — not for headless (`relaunched: false`). */
   async resolveLaunchFailure(fix: string): Promise<{ relaunched?: boolean } | null> {
-    const actionInfo = new ActionInfo('resolve_launch_failure', AgenticProcess.type, this.id, 'POST');
-    actionInfo.bodyParameters = { fix };
-    return dataManager.callAction<{ fix: string }, { relaunched?: boolean } | null>(actionInfo);
+    return this.post('resolve_launch_failure', { fix });
   }
 
   async submit(instruction?: string, options?: { permissionMode?: PermissionMode }): Promise<void> {
-    const actionInfo = new ActionInfo('submit', AgenticProcess.type, this.id, 'POST');
-    actionInfo.bodyParameters = {
+    await this.post('submit', {
       ...(instruction !== undefined ? { instruction } : {}),
       ...(options ? { options } : {}),
-    };
-    await dataManager.callAction(actionInfo);
+    });
   }
 
   /**
@@ -2907,9 +2903,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * `supports_shell_command`.
    */
   async runShellCommand(command: string): Promise<void> {
-    const actionInfo = new ActionInfo('run-shell-command', AgenticProcess.type, this.id, 'POST');
-    actionInfo.bodyParameters = { command };
-    await dataManager.callAction<{ command: string }, { status: string }>(actionInfo);
+    await this.post('run-shell-command', { command });
   }
 
   async interruptTurn(): Promise<void> {

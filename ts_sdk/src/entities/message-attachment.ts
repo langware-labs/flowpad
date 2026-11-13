@@ -1,6 +1,5 @@
-import { APIEntity, dataManager, registerEntity, type ReceiveShowTarget } from '../APIEntity';
+import { APIEntity, registerEntity, type ReceiveShowTarget } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { ActionInfo } from '../models/ActionInfo';
 import { TypeId } from '../models/TypeId';
 
 /** null = staged only (downloaded, reviewable, NOT installed/indexed). */
@@ -187,15 +186,14 @@ export class MessageAttachment extends APIEntity<MessageAttachment> implements I
     opts: { overwrite?: boolean; name?: string; apply?: boolean } = {},
   ): Promise<OpenSharedResult> {
     if (!this.id) throw new Error('install requires this.id');
-    const action = new ActionInfo('install', MessageAttachment.type, this.id, 'POST');
-    action.bodyParameters = {
+    const body = {
       scope,
       project_id: projectId ?? null,
       overwrite: opts.overwrite ?? false,
       ...(opts.name ? { name: opts.name } : {}),
       ...(opts.apply ? { apply: true } : {}),
     };
-    return (await dataManager.callAction<unknown, OpenSharedResult>(action)) ?? {};
+    return (await this.post<OpenSharedResult>('install', body)) ?? {};
   }
 
   /**
@@ -224,14 +222,13 @@ export class MessageAttachment extends APIEntity<MessageAttachment> implements I
     opts: { projectId?: string; choice?: 'clone' | 'copy'; overwrite?: boolean; apply?: boolean } = {},
   ): Promise<OpenSharedResult> {
     if (!this.id) throw new Error('openShared requires this.id');
-    const action = new ActionInfo('open-shared', MessageAttachment.type, this.id, 'POST');
-    action.bodyParameters = {
+    const body = {
       ...(opts.projectId ? { project_id: opts.projectId } : {}),
       ...(opts.choice ? { choice: opts.choice } : {}),
       ...(opts.overwrite ? { overwrite: true } : {}),
       ...(opts.apply ? { apply: true } : {}),
     };
-    return (await dataManager.callAction<unknown, OpenSharedResult>(action)) ?? {};
+    return (await this.post<OpenSharedResult>('open-shared', body)) ?? {};
   }
 
   /** Ask the sharer for Git access to this share's repo ("Git request access" in the conversation). */

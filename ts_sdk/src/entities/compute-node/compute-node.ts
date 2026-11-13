@@ -268,13 +268,11 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    * @returns Descriptor on hit, `null` on 404 (session not found in either history).
    */
   async findSession(sessionId: string, workerType?: WorkerKind): Promise<FindSessionResult | null> {
-    const action = new ActionInfo('findSession', ComputeNode.type, this.id, 'GET');
-    action.queryParameters = {
-      session_id: sessionId,
-      ...(workerType ? { worker_type: workerType } : {}),
-    };
     try {
-      return await dataManager.callAction<void, FindSessionResult>(action);
+      return await this.get<FindSessionResult>('findSession', {
+        session_id: sessionId,
+        ...(workerType ? { worker_type: workerType } : {}),
+      });
     } catch (e) {
       if (isApiError(e) && e.response?.status === 404) return null;
       throw e;
@@ -530,8 +528,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
 
   /** Every service on this machine, checked now — each endpoint's result, in one report. */
   async healthCheck(): Promise<NodeHealth> {
-    const action = new ActionInfo('health', ComputeNode.type, this.id, 'GET');
-    return dataManager.callAction<undefined, NodeHealth>(action);
+    return this.get<NodeHealth>('health');
   }
 
   // ── setting a box's project up ───────────────────────────────────────
@@ -562,8 +559,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    * Signing the box out never touches the caller's OWN hub session.
    */
   async signOut(): Promise<unknown> {
-    const action = new ActionInfo('sign-out', ComputeNode.type, this.id, 'POST');
-    return dataManager.callAction<undefined, unknown>(action);
+    return this.post<unknown>('sign-out');
   }
 
   /**
@@ -696,8 +692,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    * @returns MachineStatus with processes and network info
    */
   async getMachineStatus(): Promise<MachineStatus> {
-    const action = new ActionInfo('get-machine-status', ComputeNode.type, this.id);
-    return await dataManager.callAction<void, MachineStatus>(action);
+    return await this.get<MachineStatus>('get-machine-status');
   }
 
   /**
@@ -815,9 +810,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    * @returns Parsed JSON data
    */
   async getJsonFile<T = unknown>(path: string): Promise<T> {
-    const action = new ActionInfo('get-json-file', ComputeNode.type, this.id, 'GET');
-    action.queryParameters = { path };
-    const response = await dataManager.callAction(action);
+    const response = await this.get<unknown>('get-json-file', { path });
     // Extract data from ApiSuccessResponse wrapper
     const data = (response as Record<string, unknown>).data || response;
     return data as T;
@@ -848,8 +841,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    * Get the current working directory (runs `pwd`).
    */
   async getCwd(): Promise<string> {
-    const action = new ActionInfo('get-cwd', ComputeNode.type, this.id);
-    const response = await dataManager.callAction<void, { cwd: string }>(action);
+    const response = await this.get<{ cwd: string }>('get-cwd');
     return response?.cwd ?? '';
   }
 
@@ -879,9 +871,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
   attached_secrets: Record<string, string[]> = {};
 
   private secretAction<T>(name: string, body: Record<string, unknown>): Promise<T | null> {
-    const action = new ActionInfo(name, ComputeNode.type, this.id, 'POST');
-    action.bodyParameters = body;
-    return dataManager.callAction<unknown, T>(action) as Promise<T | null>;
+    return this.post<T>(name, body) as Promise<T | null>;
   }
 
   /** Every declared secret on the project, flagged attached or not.

@@ -1,6 +1,5 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { DockPointerData } from '../models/DockPointer';
 
 export interface IClaudeMemory extends IEntity {
   name?: string;
@@ -20,7 +19,7 @@ export interface ClaudeMemory extends EntityMerge<IClaudeMemory> {}
 
 /** Memory markdown file under `~/.claude/projects/<encoded>/memory/*.md`. */
 @registerEntity
-export class ClaudeMemory extends APIEntity<ClaudeMemory> implements IClaudeMemory {
+export class ClaudeMemory extends EditorAssetEntity<ClaudeMemory> implements IClaudeMemory {
   static type: string = 'claude_memory';
 
   name?: string;
@@ -34,10 +33,5 @@ export class ClaudeMemory extends APIEntity<ClaudeMemory> implements IClaudeMemo
     this.vault_root = entity.vault_root;
     this.project_path = entity.project_path;
     this.project_encoded = entity.project_encoded;
-  }
-
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 }

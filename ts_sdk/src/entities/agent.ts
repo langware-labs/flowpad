@@ -1,5 +1,5 @@
 import { launchSurfaceField } from '../process/launch-surface';
-import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import { dataManager, registerEntity, EditorAssetEntity } from '../APIEntity';
 import { QueryFilter, QueryRequest } from '../FlowSync/query';
 import type { AgenticProcess } from '../process/agentic-process';
 import { lastChatQuery, recencyOf } from '../process/last-chat';
@@ -264,7 +264,7 @@ export interface AgentPlannedDeployment {
 const hubHeld = new WeakSet<Agent>();
 
 @registerEntity
-export class Agent extends APIEntity<Agent> {
+export class Agent extends EditorAssetEntity<Agent> {
   /** An agent the hub holds and this computer does not — e.g. one the hub just made for the hub page. */
   static onHub(data: ConstructorParameters<typeof Agent>[0]): Agent {
     const agent = new Agent(data);
@@ -422,11 +422,6 @@ export class Agent extends APIEntity<Agent> {
    */
   override getDisplayName(): string | null {
     return this.title?.trim() || null;
-  }
-
-  /** Default open target: the agent profile editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   override get editorDockPointer(): DockPointerData {

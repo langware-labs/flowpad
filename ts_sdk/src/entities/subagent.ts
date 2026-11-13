@@ -1,4 +1,4 @@
-import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import { dataManager, registerEntity, EditorAssetEntity } from '../APIEntity';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { ActionInfo } from '../models';
 import { DockPointerData } from '../models/DockPointer';
@@ -69,7 +69,7 @@ export interface IAgentConfig {
  * only for backward compatibility with legacy UI components.
  */
 @registerEntity
-export class SubAgent extends APIEntity<SubAgent> {
+export class SubAgent extends EditorAssetEntity<SubAgent> {
   static type: string = 'subagent';
   name?: string;
   description?: string;
@@ -97,11 +97,6 @@ export class SubAgent extends APIEntity<SubAgent> {
     this.enabled = entity.enabled ?? true;
     this.agent_config = entity.agent_config;
     this.site_config = entity.site_config;
-  }
-
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   override get editorDockPointer(): DockPointerData {

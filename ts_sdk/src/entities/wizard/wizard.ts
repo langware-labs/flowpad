@@ -1,6 +1,5 @@
-import { APIEntity, dataManager, registerEntity } from '../../APIEntity';
+import { APIEntity, registerEntity } from '../../APIEntity';
 import { IEntity, EntityMerge } from '../../IEntity';
-import { ActionInfo } from '../../models/ActionInfo';
 import type { ReturnedValue, WizardResult } from '../../models/ReturnedValue';
 
 /** One problem with a wizard document.
@@ -173,17 +172,13 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
    * exception, which is where error lists go to be lost.
    */
   async validateDocument(document?: unknown): Promise<WizardValidation> {
-    const action = new ActionInfo('validate', Wizard.type, this.id, 'POST');
-    action.bodyParameters = document === undefined ? {} : { document };
-    return await dataManager.callAction<Record<string, unknown>, WizardValidation>(action);
+    return await this.post<WizardValidation>('validate', document === undefined ? {} : { document });
   }
 
   /** The last run WITH every step's output — the only place it is served.
    *  `target` reads that entity's run (a setup wizard runs once per thing it sets up). */
   async runDetail(target?: string): Promise<WizardRunDetail> {
-    const action = new ActionInfo('run-detail', Wizard.type, this.id, 'GET');
-    if (target) action.queryParameters = { target };
-    return await dataManager.callAction<void, WizardRunDetail>(action);
+    return await this.get<WizardRunDetail>('run-detail', target ? { target } : undefined);
   }
 
   /**
@@ -191,9 +186,7 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
    * every step whose check already holds is skipped. Answers the `WizardResult`.
    */
   async runFor(target: string, inputs: Record<string, string> = {}, approved = false): Promise<WizardResult> {
-    const action = new ActionInfo('run', Wizard.type, this.id, 'POST');
-    action.bodyParameters = { target, inputs, ...(approved ? { approved } : {}) };
-    return await dataManager.callAction<Record<string, unknown>, WizardResult>(action);
+    return await this.post<WizardResult>('run', { target, inputs, ...(approved ? { approved } : {}) });
   }
 
   /**
@@ -204,9 +197,7 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
    * which is a fact about the wizard, not about one run.
    */
   async resetRun(target?: string): Promise<WizardRunState> {
-    const action = new ActionInfo('reset', Wizard.type, this.id, 'POST');
-    action.bodyParameters = target ? { target } : {};
-    return await dataManager.callAction<Record<string, unknown>, WizardRunState>(action);
+    return await this.post<WizardRunState>('reset', target ? { target } : {});
   }
 
   /**
@@ -214,16 +205,12 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
    * sent here. A run already in flight keeps its record.
    */
   async open(): Promise<{ opened: boolean }> {
-    return await dataManager.callAction<void, { opened: boolean }>(
-      new ActionInfo('open', Wizard.type, this.id, 'POST'),
-    );
+    return await this.post<{ opened: boolean }>('open');
   }
 
   /** The person closed this wizard's window, finished or not. Closing the first-run wizard lets project setup go ahead. */
   async closed(): Promise<{ closed: boolean }> {
-    return await dataManager.callAction<void, { closed: boolean }>(
-      new ActionInfo('closed', Wizard.type, this.id, 'POST'),
-    );
+    return await this.post<{ closed: boolean }>('closed');
   }
 
   /**
@@ -234,8 +221,6 @@ export class Wizard extends APIEntity<Wizard> implements IWizard {
    * run holds the wizard, and refuses a wizard not shipped with Flowpad (use `runFor` with approval).
    */
   async start(): Promise<{ llm_source: ReturnedValue | null; wizard: WizardResult }> {
-    return await dataManager.callAction<void, { llm_source: ReturnedValue | null; wizard: WizardResult }>(
-      new ActionInfo('start', Wizard.type, this.id, 'POST'),
-    );
+    return await this.post<{ llm_source: ReturnedValue | null; wizard: WizardResult }>('start');
   }
 }

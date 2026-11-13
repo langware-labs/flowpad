@@ -84,16 +84,15 @@ export class ComputeOp extends APIEntity<ComputeOp> implements IComputeOp {
 
   /** Admit work durably; disconnecting does not cancel or replay it. */
   async start<T = unknown>(input?: unknown, options: { approved?: boolean } = {}): Promise<ComputeCall<T>> {
-    const action = new ActionInfo('start', ComputeOp.type, this.id, 'POST');
-    action.bodyParameters = { approved: options.approved ?? false, ...(input === undefined ? {} : { input }) };
-    return dataManager.callAction<unknown, ComputeCall<T>>(action);
+    return this.post<ComputeCall<T>>('start', {
+      approved: options.approved ?? false,
+      ...(input === undefined ? {} : { input }),
+    });
   }
 
   /** Read the same call after reconnect; this never starts work. */
   async get_call<T = unknown>(callId: string): Promise<ComputeCall<T>> {
-    const action = new ActionInfo('get_call', ComputeOp.type, this.id, 'GET');
-    action.queryParameters = { call_id: callId };
-    return dataManager.callAction<unknown, ComputeCall<T>>(action);
+    return this.get<ComputeCall<T>>('get_call', { call_id: callId });
   }
 
   /** Invoke a typed block. Schemas on the backend validate input and output;

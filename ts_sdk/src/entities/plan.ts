@@ -1,6 +1,5 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { DockPointerData } from '../models/DockPointer';
 
 export interface IPlan extends IEntity {
   name?: string;
@@ -23,7 +22,7 @@ export interface Plan extends EntityMerge<IPlan> {}
  * into real entity instances (not skipped by DataManager).
  */
 @registerEntity
-export class Plan extends APIEntity<Plan> implements IPlan {
+export class Plan extends EditorAssetEntity<Plan> implements IPlan {
   static type: string = 'plan';
 
   name?: string;
@@ -36,10 +35,5 @@ export class Plan extends APIEntity<Plan> implements IPlan {
     this.asset_type = entity.asset_type;
     this.parent_path = entity.parent_path;
     this.vault_root = entity.vault_root;
-  }
-
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 }

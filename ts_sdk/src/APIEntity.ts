@@ -659,8 +659,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Its consumers have always null-checked (`if (!tab?.dockPointer) return`) —
    * only this declaration disagreed with them.
    *
-   * The 28 subclasses that always produce a pointer keep narrowing their own
-   * override back to `DockPointerData`, so code holding a concrete `Shell`,
+   * The subclasses that always produce a pointer (`EditorAssetEntity` and the ones with their own
+   * override) keep narrowing it back to `DockPointerData`, so code holding a concrete `Shell`,
    * `Agent` or `Conversation` still gets a non-null type. The null only shows
    * up when you read `.dockPointer` off a generic entity — where it might in
    * fact be a Tab, so the check belongs there.
@@ -705,10 +705,9 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * (falling back to `this.defaultDockPointer`); the `editor/<type>/<ref>` format
    * lives here once so it stays consistent across every asset type.
    *
-   * `typeSegment` defaults to this entity's own type, which is what all 32 call
-   * sites passed as a hand-written literal. A typo in one of those was silent —
-   * `editorForType` just returns undefined and the entity gets a permanently
-   * inert editor link.
+   * `typeSegment` defaults to this entity's own type. A hand-written literal with
+   * a typo is silent — `editorForType` just returns undefined and the entity gets
+   * a permanently inert editor link.
    */
   protected assetEditorPointer(typeSegment: string = this.getType()): DockPointerData | null {
     const editor = editorForType(typeSegment);
@@ -1902,6 +1901,17 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    */
   onEntityEvent(event: string, payload: Record<string, unknown>): void {
     this.emit('entity_event', event, payload);
+  }
+}
+
+/**
+ * An entity whose default open target is its asset editor (falling back to the generic dock while
+ * it has no asset file). Opt-in by extending it: an editor-registered type that extends plain
+ * `APIEntity` keeps opening on the generic dock.
+ */
+export class EditorAssetEntity<T extends APIEntity<T>> extends APIEntity<T> {
+  override get dockPointer(): DockPointerData {
+    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 }
 

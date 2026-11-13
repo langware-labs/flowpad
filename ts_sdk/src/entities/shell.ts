@@ -263,9 +263,7 @@ export class Shell extends APIEntity<Shell> implements IShell {
   }
 
   /** Subscribe to new PtyEvent fires. Returns an unsubscribe function. */
-  onPtyEventFire(
-    fn: import('../services/shell/ptyConnection.js').PtyEventFireListener,
-  ): () => void {
+  onPtyEventFire(fn: import('../services/shell/ptyConnection.js').PtyEventFireListener): () => void {
     return this.ptyConnection.onEventFire(fn);
   }
 
@@ -287,7 +285,12 @@ export class Shell extends APIEntity<Shell> implements IShell {
     if (isHubOnly()) return this.startOnHub(cols, rows, opts.timeout);
     const { ConnectionManager } = await import('../websocket');
     const connection_id = ConnectionManager.getInstance().id;
-    const result = await this.post<Record<string, unknown> | null>('open', { connection_id, cols, rows, ...(workdir ? { working_dir: workdir } : {}) });
+    const result = await this.post<Record<string, unknown> | null>('open', {
+      connection_id,
+      cols,
+      rows,
+      ...(workdir ? { working_dir: workdir } : {}),
+    });
     if (!result) throw new Error(`Shell ${this.id} could not be opened`);
     Object.assign(this, result);
     this.pty_pid = (result.pty_id as string | undefined) ?? (result.pty_pid as string | undefined) ?? this.id;
@@ -393,9 +396,8 @@ export class Shell extends APIEntity<Shell> implements IShell {
   async close(): Promise<void> {
     const previousStatus = this.status;
     this.status = ShellStatus.CLOSING;
-    const action = new ActionInfo('close', Shell.type, this.id, 'POST');
     try {
-      await dataManager.callAction<any, any>(action);
+      await this.post('close');
       this.ptyConnection.dispose();
       this.status = ShellStatus.CLOSED;
     } catch (error) {
@@ -477,17 +479,21 @@ export class Shell extends APIEntity<Shell> implements IShell {
    *  terminal stays. Whether nothing of it is left running. A run `runCommand` is waiting on is
    *  named by its marker, so the stop reaches exactly its jobs and waits for its end. */
   async interrupt(): Promise<boolean> {
-    const answer = await this.post<{ stopped: boolean } | null>('interrupt', this._runMarker ? { marker: this._runMarker } : {});
+    const answer = await this.post<{ stopped: boolean } | null>(
+      'interrupt',
+      this._runMarker ? { marker: this._runMarker } : {},
+    );
     return Boolean(answer?.stopped);
   }
 
   /** Whether a command runs in this terminal now — the backend's answer, not a guess from output. */
   async runState(): Promise<{ running_pid: number | null; status: string }> {
-    const action = new ActionInfo('run-state', Shell.type, this.id, 'GET');
-    return (await dataManager.callAction<undefined, { running_pid: number | null; status: string }>(action)) ?? {
-      running_pid: null,
-      status: this.status,
-    };
+    return (
+      (await this.get<{ running_pid: number | null; status: string }>('run-state')) ?? {
+        running_pid: null,
+        status: this.status,
+      }
+    );
   }
 
   /** Run `command` in a subprocess OUTSIDE the terminal (nothing shows in it). The answer is
@@ -532,8 +538,14 @@ export class Shell extends APIEntity<Shell> implements IShell {
     return Shell.snippetTerminal(path, false);
   }
 
-  private static async snippetTerminal(path: string, create: boolean): Promise<{ shell: Shell; command: string } | null> {
-    const data = await apiClient.post<{ shell_id: string | null; command: string }>('/api/v1/snippet/terminal', { path, create });
+  private static async snippetTerminal(
+    path: string,
+    create: boolean,
+  ): Promise<{ shell: Shell; command: string } | null> {
+    const data = await apiClient.post<{ shell_id: string | null; command: string }>('/api/v1/snippet/terminal', {
+      path,
+      create,
+    });
     const shell = data.shell_id ? ((await Shell.getById(data.shell_id)) as Shell | null) : null;
     return shell ? { shell, command: data.command } : null;
   }

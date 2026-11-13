@@ -365,14 +365,8 @@ export class ServiceEndpoint extends APIEntity<ServiceEndpoint> implements IServ
     route?: string | null,
     loadId = '',
   ): Promise<PageReportVerdict | null> {
-    const info = new ActionInfo('page-report', this.getType(), this.id, 'POST' as HttpMethod);
-    info.bodyParameters = {
-      errors,
-      settled,
-      load_id: loadId,
-      ...(route !== null && route !== undefined ? { route } : {}),
-    };
-    return (await dataManager.callAction<unknown, PageReportVerdict>(info)) ?? null;
+    const body = { errors, settled, load_id: loadId, ...(route !== null && route !== undefined ? { route } : {}) };
+    return (await this.post<PageReportVerdict>('page-report', body)) ?? null;
   }
 
   /** Check the service now, where it runs; the result is also recorded on the row. */

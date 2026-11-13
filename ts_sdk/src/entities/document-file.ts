@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
@@ -7,7 +7,7 @@ import { DockPointerData } from '../models/DockPointer';
  * reads it (`format` "docx" | "txt" picks the renderer). Never written.
  */
 @registerEntity
-export class DocumentFile extends APIEntity<DocumentFile> {
+export class DocumentFile extends EditorAssetEntity<DocumentFile> {
   static type: string = 'document_file';
   static override icon = 'FileText';
 
@@ -21,11 +21,6 @@ export class DocumentFile extends APIEntity<DocumentFile> {
     this.title = entity.title ?? '';
     this.asset_ref = entity.asset_ref;
     this.format = entity.format;
-  }
-
-  /** Default open target: the read-only preview (URL-first target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   override get editorDockPointer(): DockPointerData {

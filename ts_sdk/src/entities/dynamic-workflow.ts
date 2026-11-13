@@ -1,4 +1,4 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { FSRef } from '../fs/FSRef';
 import { DockPointerData } from '../models/DockPointer';
@@ -14,7 +14,7 @@ import { ProcessKind } from '../process/process-types';
  * origin (slick P3).
  */
 @registerEntity
-export class DynamicWorkflow extends APIEntity<DynamicWorkflow> {
+export class DynamicWorkflow extends EditorAssetEntity<DynamicWorkflow> {
   static type: string = 'dynamic_workflow';
 
   description: string = '';
@@ -26,14 +26,9 @@ export class DynamicWorkflow extends APIEntity<DynamicWorkflow> {
     this.asset_ref = entity.asset_ref;
   }
 
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
-  }
-
   override get editorDockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? super.editorDockPointer;
   }
-
 
   /** Create a new dynamic workflow under the given project (or user-home).
    *  The backend materializes the starter `.js` script at its asset_ref. */

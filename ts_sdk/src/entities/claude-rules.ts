@@ -1,6 +1,5 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { DockPointerData } from '../models/DockPointer';
 
 export interface IClaudeRules extends IEntity {
   name?: string;
@@ -18,7 +17,7 @@ export interface ClaudeRules extends EntityMerge<IClaudeRules> {}
 
 /** Rules markdown file under `.claude/rules/*.md`. */
 @registerEntity
-export class ClaudeRules extends APIEntity<ClaudeRules> implements IClaudeRules {
+export class ClaudeRules extends EditorAssetEntity<ClaudeRules> implements IClaudeRules {
   static type: string = 'claude_rules';
 
   name?: string;
@@ -30,10 +29,5 @@ export class ClaudeRules extends APIEntity<ClaudeRules> implements IClaudeRules 
     this.asset_type = entity.asset_type;
     this.parent_path = entity.parent_path;
     this.vault_root = entity.vault_root;
-  }
-
-  /** Default open target: the asset editor (URL-first navigate target). */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 }

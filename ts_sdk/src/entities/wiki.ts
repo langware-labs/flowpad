@@ -70,9 +70,7 @@ export class Wiki extends APIEntity<Wiki> {
   }
 
   async resolve(word: string): Promise<WikiResolveResult> {
-    const action = new ActionInfo('resolve', Wiki.type, this.id, 'GET');
-    action.queryParameters = { word };
-    const result = await dataManager.callAction<void, unknown>(action);
+    const result = await this.get<unknown>('resolve', { word });
     return resolveResultFromWire(result);
   }
 

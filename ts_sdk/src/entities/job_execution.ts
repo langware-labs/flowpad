@@ -62,9 +62,7 @@ export class JobExecution extends APIEntity<JobExecution> implements IJobExecuti
 
   async stop(): Promise<JobExecution> {
     try {
-      const actionInfo = new ActionInfo('stop', this.getType(), this.id, 'POST');
-      actionInfo.bodyParameters = {};
-      const response = await dataManager.callAction<undefined, APIEntity<JobExecution>>(actionInfo);
+      const response = await this.post<APIEntity<JobExecution>>('stop', {});
       console.log('stoped job', response);
       return new JobExecution(response);
     } catch (e: any) {
@@ -75,9 +73,7 @@ export class JobExecution extends APIEntity<JobExecution> implements IJobExecuti
 
   async execute(): Promise<JobExecution> {
     try {
-      const actionInfo = new ActionInfo('execute', this.getType(), this.id, 'POST');
-      actionInfo.bodyParameters = {};
-      const response = await dataManager.callAction<undefined, APIEntity<JobExecution>>(actionInfo);
+      const response = await this.post<APIEntity<JobExecution>>('execute', {});
       console.log('executed job', response);
       // Convert APIEntity<JobExecution> to JobExecution instance
       return new JobExecution(response);
@@ -88,15 +84,13 @@ export class JobExecution extends APIEntity<JobExecution> implements IJobExecuti
   }
 
   async getStatus(): Promise<JobExecutionStatus> {
-    const actionInfo = new ActionInfo('get_status', this.getType(), this.id, 'GET');
-    const response = await dataManager.callAction<void, JobExecutionStatus>(actionInfo);
+    const response = await this.get<JobExecutionStatus>('get_status');
     console.log('status job', response);
     return response;
   }
 
   async getLogs(): Promise<string> {
-    const actionInfo = new ActionInfo('get_logs', this.getType(), this.id, 'GET');
-    const response = await dataManager.callAction<void, string>(actionInfo);
+    const response = await this.get<string>('get_logs');
     console.log('logs job', response);
     return response;
   }

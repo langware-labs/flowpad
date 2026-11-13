@@ -1,6 +1,5 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import { DockPointerData } from '../models/DockPointer';
 import type { FSRefJson } from '../fs/FSRef';
 
 /**
@@ -49,7 +48,7 @@ export interface Markdown extends EntityMerge<IMarkdown> {}
  * No fsManager.writeFile shortcut, no indexer-lag race.
  */
 @registerEntity
-export class Markdown extends APIEntity<Markdown> implements IMarkdown {
+export class Markdown extends EditorAssetEntity<Markdown> implements IMarkdown {
   static type: string = 'markdown';
 
   name?: string;
@@ -70,15 +69,6 @@ export class Markdown extends APIEntity<Markdown> implements IMarkdown {
     this.translations = entity.translations ?? [];
     this.scope = entity.scope;
     this.project_id = entity.project_id;
-  }
-
-  /**
-   * Default open target: the markdown asset editor. Drives URL-first
-   * navigation (e.g. `flow navigate entity markdown-<id>`); without this the
-   * base `APIEntity.dockPointer` (HOME) would send the doc to the home view.
-   */
-  override get dockPointer(): DockPointerData {
-    return this.assetEditorPointer() ?? this.defaultDockPointer;
   }
 
   /**
