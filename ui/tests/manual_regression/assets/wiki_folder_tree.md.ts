@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { apiBase } from '../_shared/api';
+import { collectConsoleErrors } from '../_shared/console';
 
 const API = apiBase();
 
@@ -134,10 +135,7 @@ test.describe('Wiki folder tree (asset browseable tree)', () => {
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
 
     // Collect console errors for the "no console errors" assertion.
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
+    const consoleErrors = collectConsoleErrors(page);
 
     // The toolbar button is rendered inside the aria-level=1 markdown type row.
     // Hover over the row to reveal the toolbar (in case visibility is hover-gated).

@@ -18,6 +18,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, activePanel, fetchProcess, sessionAction, debugMenuButton, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 // Restart is an item of the session actions menu, and on the terminal surface
 // also a button beside the debug menu. That button carries the restart-required
@@ -39,9 +40,7 @@ const cliOptions = debugMenuButton;
 test.describe('process restart and CLI flags', () => {
   test('test 1: Restart button respawns the PTY (clean, no console errors)', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const errors: string[] = [];
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    page.on('pageerror', e => errors.push(e.message));
+    const errors = collectConsoleErrors(page, { pageErrors: true });
     await dismissSetupModal(page);
     await gotoNewShell(page);
     await startClaude(page);
@@ -58,7 +57,7 @@ test.describe('process restart and CLI flags', () => {
     // xterm still mounted/attached (banner re-renders into the same panel).
     await expect(page.locator('[data-testid="terminal-panel"][data-active="true"] .xterm-rows').first()).toBeAttached();
 
-    const critical = errors.filter(e => !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_'));
+    const critical = excluding(errors, ['favicon', 'ResizeObserver', 'net::ERR_']);
     expect(critical, critical.join('\n')).toHaveLength(0);
   });
 

@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { apiContext } from '../_shared/api';
+import { collectConsoleErrors } from '../_shared/console';
 import { dismissSetupModal } from '../triggers/helpers';
 import { adjusted } from '../../adjustableTimeout';
 
@@ -70,13 +71,10 @@ test('the Automations screen stays truthful under load', async ({ page }) => {
     return [{ action_type: 'run_script', script_path: script }];
   };
   const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
+  const consoleErrors = collectConsoleErrors(page);
   const failedResponses: string[] = [];
   const badResponses: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(String(e)));
-  page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text());
-  });
   page.on('response', (r) => {
     if (r.status() >= 400) failedResponses.push(`${r.status()} ${r.request().method()} ${r.url()}`);
     if (r.url().includes('/graph/trigger') && r.status() >= 400 && r.status() !== 404 && r.status() !== 422) {

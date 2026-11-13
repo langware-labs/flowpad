@@ -7,6 +7,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 test.describe('Home usage/cost overview — no fetch error', () => {
   test.beforeEach(async ({ page }) => {
@@ -18,10 +19,7 @@ test.describe('Home usage/cost overview — no fetch error', () => {
   test('test 1: Home page loads usage and cost overview without errors', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/home');
     // /dock/home renders the HomeLanding dock view with the "Hey <name>" greeting.

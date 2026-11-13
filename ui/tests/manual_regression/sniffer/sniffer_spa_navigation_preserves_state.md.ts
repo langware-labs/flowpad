@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { apiBase } from '../_shared/api';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 const API = apiBase();
 
@@ -28,10 +29,7 @@ test.describe('Sniffer — default-off survives SPA navigation', () => {
       /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
     }
   });
-    const errors: string[] = [];
-    page.on('console', (m) => {
-      if (m.type() === 'error') errors.push(m.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     // home → shell → home, waiting for the app shell to render at each stop.
     await page.goto('/dock/home');

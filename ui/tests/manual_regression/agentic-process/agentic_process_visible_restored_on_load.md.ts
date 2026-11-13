@@ -13,6 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 // Cold-nav redirect now works even for a non-visible process: the backend
 // reverse lookup (AgenticProcess.getByShellId → terminals/get_by_shell_id) is
@@ -21,9 +22,7 @@ import { adjusted } from '../../adjustableTimeout';
 // PATCH visible=false push. (Fix per Debug #17.)
 test('agentic process with visible=false is recovered when navigating to shell URL', async ({ page }) => {
   test.setTimeout(adjusted(60_000));
-  const errors: string[] = [];
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-  page.on('pageerror', err => errors.push(err.message));
+  const errors = collectConsoleErrors(page, { pageErrors: true });
 
   await dismissSetupModal(page);
 
@@ -69,8 +68,6 @@ test('agentic process with visible=false is recovered when navigating to shell U
     .first()
     .waitFor({ state: 'attached', timeout: adjusted(10_000) });
 
-  const criticalErrors = errors.filter(e =>
-    !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_')
-  );
+  const criticalErrors = excluding(errors, ['favicon', 'ResizeObserver', 'net::ERR_']);
   expect(criticalErrors).toHaveLength(0);
 });

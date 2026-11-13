@@ -1,16 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 // Filters cross-cutting console noise that is not the regression under test.
 // Stale user-typeid 404s after a DB clear are filtered per the 2026-05-07 learning.
 function realConsoleErrors(errors: string[]): string[] {
-  return errors.filter(
-    (e) =>
-      !e.includes('ResizeObserver') &&
-      !e.includes('favicon') &&
-      !e.includes('Error fetching entity by type ID: user-') &&
-      !e.includes('ERR_CONNECTION_REFUSED'),
-  );
+  return excluding(errors, [
+    'ResizeObserver',
+    'favicon',
+    'Error fetching entity by type ID: user-',
+    'ERR_CONNECTION_REFUSED',
+  ]);
 }
 
 test.describe('Code editor — no 404 console errors (FLOWPAD-1686)', () => {
@@ -24,10 +24,7 @@ test.describe('Code editor — no 404 console errors (FLOWPAD-1686)', () => {
     }
   });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/editor');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });

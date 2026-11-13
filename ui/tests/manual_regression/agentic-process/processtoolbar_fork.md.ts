@@ -17,6 +17,7 @@
 import { test, expect } from '@playwright/test';
 import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, fetchProcess, activePanel, waitForAssistantTurnOrSkip } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 const forkBtn = (page: import('@playwright/test').Page) =>
   activePanel(page).locator('button:has(svg.lucide-git-fork)');
@@ -46,9 +47,7 @@ test.describe('processtoolbar fork', () => {
 
   test('test 2: Fork enabled after an assistant turn; creates a sibling process', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const errors: string[] = [];
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    page.on('pageerror', e => errors.push(e.message));
+    const errors = collectConsoleErrors(page, { pageErrors: true });
     await dismissSetupModal(page);
     await gotoNewShell(page);
     await startClaude(page);
@@ -87,7 +86,7 @@ test.describe('processtoolbar fork', () => {
     // process is running (or transiently stopping).
     expect(['running', 'stopping'].includes(String(original.status))).toBeTruthy();
 
-    const critical = errors.filter(e => !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_'));
+    const critical = excluding(errors, ['favicon', 'ResizeObserver', 'net::ERR_']);
     expect(critical, critical.join('\n')).toHaveLength(0);
   });
 });

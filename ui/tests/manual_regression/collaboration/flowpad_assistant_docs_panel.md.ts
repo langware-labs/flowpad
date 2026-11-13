@@ -10,6 +10,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { apiBase, apiContext } from '../_shared/api';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 const API = apiBase();
 
@@ -31,8 +32,7 @@ test.describe('Flowpad Assistant project space', () => {
 
   test('test 1: Open the Flowpad Assistant project space (asset browser)', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const errors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/project/@flowpad_assistant');
     await page.waitForLoadState('networkidle', { timeout: adjusted(25_000) }).catch(() => {});
@@ -73,8 +73,7 @@ test.describe('Flowpad Assistant project space', () => {
 
   test('test 3: The assistant project view mounts without an error boundary', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const errors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/project/@flowpad_assistant');
     await page.waitForLoadState('networkidle', { timeout: adjusted(25_000) }).catch(() => {});

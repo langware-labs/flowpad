@@ -9,6 +9,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 test.describe('Skill editor — no SkillParseError', () => {
   test.beforeEach(async ({ page }) => {
@@ -20,10 +21,7 @@ test.describe('Skill editor — no SkillParseError', () => {
   test('test 1: Creating and viewing a skill shows no SkillParseError', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/assets/list/skill');
     await page.waitForLoadState('networkidle', { timeout: adjusted(25_000) }).catch(() => {});

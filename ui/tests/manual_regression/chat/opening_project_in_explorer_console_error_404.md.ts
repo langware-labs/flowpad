@@ -4,13 +4,13 @@
  */
 import { test, expect } from '@playwright/test';
 import { dismissSetupModal } from './helpers';
+import { collectConsoleErrors } from '../_shared/console';
 import { adjusted } from '../../adjustableTimeout';
 
 test.describe('explorer — no 404', () => {
   test('test 1: opening the file explorer produces no 404 console errors', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const consoleErrors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    const consoleErrors = collectConsoleErrors(page);
 
     await dismissSetupModal(page);
     await page.goto('/dock/explorer');

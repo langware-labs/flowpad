@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('LLM configuration view', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,10 +12,7 @@ test.describe('LLM configuration view', () => {
   test('AI configuration view is accessible and loads without errors (FLOWPAD-1604)', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/ai-config');
     // SDK bootstrap makes multiple API calls and React lazy-loads modules.
@@ -32,9 +30,7 @@ test.describe('LLM configuration view', () => {
       .catch(() => false);
     expect(hasContent, 'AI config view appears empty or stuck').toBe(true);
 
-    const realErrors = errors.filter(
-      (e) => !e.includes('ResizeObserver') && !e.includes('favicon'),
-    );
+    const realErrors = excluding(errors, ['ResizeObserver', 'favicon']);
     expect(realErrors, `Console errors: ${realErrors.join(', ')}`).toHaveLength(0);
   });
 

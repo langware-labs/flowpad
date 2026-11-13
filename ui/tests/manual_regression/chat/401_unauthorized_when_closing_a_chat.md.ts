@@ -9,13 +9,11 @@
 import { expect, test } from '@playwright/test';
 import { gotoLanding, submitFromLanding } from './helpers';
 import { skipLlmSetup } from '../_shared/conversation';
+import { collectConsoleErrors } from '../_shared/console';
 
 test('home prompt → close chat emits no 401', async ({ page }) => {
-  const consoleErrors: string[] = [];
+  const consoleErrors = collectConsoleErrors(page);
   const unauthorizedResponses: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text());
-  });
   page.on('response', (response) => {
     if (response.status() === 401) {
       unauthorizedResponses.push(`${response.request().method()} ${response.url()}`);

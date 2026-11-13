@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 // The cross-cutting agent_hook/<id>/watch console noise is a separate ticket — filter it.
 function realConsoleErrors(errors: string[]): string[] {
@@ -24,10 +25,7 @@ test.describe('File explorer download control is present (FLOWPAD-1605)', () => 
     }
   });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/explorer');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });

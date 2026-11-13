@@ -13,6 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 // Cold-nav redirect now works: routePlainShellPointer resolves the owning
 // process by shell_id via the backend (AgenticProcess.getByShellId →
@@ -20,9 +21,7 @@ import { adjusted } from '../../adjustableTimeout';
 // fires on a fresh page.goto. (Fix per Debug #17.)
 test('navigating to shell URL with linked agentic process redirects to agentic_process URL', async ({ page }) => {
   test.setTimeout(adjusted(60_000));
-  const errors: string[] = [];
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-  page.on('pageerror', err => errors.push(err.message));
+  const errors = collectConsoleErrors(page, { pageErrors: true });
 
   await dismissSetupModal(page);
 
@@ -57,8 +56,6 @@ test('navigating to shell URL with linked agentic process redirects to agentic_p
     .first()
     .waitFor({ state: 'attached', timeout: adjusted(10_000) });
 
-  const criticalErrors = errors.filter(e =>
-    !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_'),
-  );
+  const criticalErrors = excluding(errors, ['favicon', 'ResizeObserver', 'net::ERR_']);
   expect(criticalErrors).toHaveLength(0);
 });

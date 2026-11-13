@@ -9,12 +9,12 @@ import { test, expect } from '@playwright/test';
 import { dismissSetupModal } from './helpers';
 import { gotoShell, addTerminalTab } from '../terminal/helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('switch between sessions', () => {
   test('test 1: switching between two terminal tabs flips the active tab, no console errors', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const consoleErrors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    const consoleErrors = collectConsoleErrors(page);
 
     await dismissSetupModal(page);
     await gotoShell(page);
@@ -46,9 +46,7 @@ test.describe('switch between sessions', () => {
     await secondTab.click();
     await expect(secondTab).toHaveClass(/border-b-transparent/, { timeout: adjusted(10_000) });
 
-    const critical = consoleErrors.filter((e) =>
-      !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_'),
-    );
+    const critical = excluding(consoleErrors, ['favicon', 'ResizeObserver', 'net::ERR_']);
     expect(critical, critical.join('\n')).toHaveLength(0);
   });
 });

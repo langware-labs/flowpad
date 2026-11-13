@@ -86,33 +86,17 @@ vi.mock('@xterm/addon-fit', () => ({
 vi.mock('@xterm/addon-search', () => ({ SearchAddon: class {} }));
 
 // pty-sync — inert session; the real lifecycle effect calls initialize/dispose.
-const PTY_SNAPSHOT = vi.hoisted(() => ({ adapter: null, vt: null, refLines: [], version: 0 }));
-vi.mock('@sdk/pty-sync/PtySyncSession.js', () => ({
-  PtySyncSession: class {
-    initialize() {}
-    getSnapshot() {
-      return PTY_SNAPSHOT;
-    }
-    initSegments() {}
-    notifyBufferReady() {}
-    processChunk() {}
-    resetSession() {}
-    dispose() {}
-    subscribe() {
-      return () => {};
-    }
-  },
-}));
+vi.mock('@sdk/pty-sync/PtySyncSession.js', async () => (await import('../utils/terminal-chrome-mocks')).ptySyncSession);
 vi.mock('@sdk/pty-sync/ui/useScrollSync.js', () => ({ useScrollSync: () => null }));
 vi.mock('@sdk/pty-sync/ui/XTermHarness.js', () => ({
   XTermHarness: class {
     setHoverHighlight() {}
   },
 }));
-vi.mock('@src/components/terminal/interactive-terminal/PtySyncContext', () => ({
-  PtySyncProvider: ({ children }: { children: React.ReactNode }) => children,
-  usePtySyncSession: () => PTY_SNAPSHOT,
-}));
+vi.mock(
+  '@src/components/terminal/interactive-terminal/PtySyncContext',
+  async () => (await import('../utils/terminal-chrome-mocks')).ptySyncContext,
+);
 
 // Peripheral chrome — not the unit under test.
 vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({ ProcessToolbar: () => null }));
@@ -158,27 +142,14 @@ vi.mock('@src/components/terminal/interactive-terminal/side-windows', async () =
     usePromptsForProcess: () => ({ transcriptPrompts: [], refresh: () => {} }),
   };
 });
-vi.mock('@src/components/terminal/interactive-terminal/use-trace-gutter', () => ({
-  useTraceGutter: () => ({
-    entries: [],
-    totalTraceEvents: 0,
-    historicalCount: 0,
-    liveCount: 0,
-    sessionStartTime: null,
-    allEvents: [],
-  }),
-}));
-vi.mock('@src/components/terminal/interactive-terminal/use-annotation-gutter', () => ({
-  getAnchors: () => [],
-  useAnnotationGutter: () => ({
-    elements: [],
-    createBookmark: () => {},
-    createComment: () => {},
-    deleteBookmark: () => {},
-    pendingScrollLine: null,
-    sessionAnnotations: [],
-  }),
-}));
+vi.mock(
+  '@src/components/terminal/interactive-terminal/use-trace-gutter',
+  async () => (await import('../utils/terminal-chrome-mocks')).traceGutter,
+);
+vi.mock(
+  '@src/components/terminal/interactive-terminal/use-annotation-gutter',
+  async () => (await import('../utils/terminal-chrome-mocks')).annotationGutter,
+);
 vi.mock('@src/components/terminal/interactive-terminal/use-time-gutter', () => ({ useTimeGutter: () => [] }));
 // No recording: the attach is live-only (history null), as a legacy session's is.
 vi.mock('@src/components/terminal/interactive-terminal/pty-replay', () => ({
@@ -193,7 +164,6 @@ vi.mock('@src/components/terminal/interactive-terminal/terminalConfig', async (i
 
 // App-level hooks/contexts — resolved, empty environment. `useEntity` stays REAL: it reads the
 // seeded store and subscribes to it, which is how the exit reaches the view.
-const EMPTY_WINDOWS = vi.hoisted<string[]>(() => []);
 vi.mock('@src/hooks/useContext', () => ({
   useContext: () => ({ agenticProcessTypeId: null, agenticProcess: null }),
 }));
@@ -213,18 +183,7 @@ vi.mock('@src/hooks/use-preference', () => {
 });
 vi.mock('@src/hooks/useFS', () => ({ useFS: () => null }));
 vi.mock('@src/hooks/use-input-dir', () => ({ useInputDir: () => null }));
-vi.mock('@src/navigation', () => ({
-  DockPointer: class {},
-  useDockNavigation: () => ({ navigation: {}, currentDock: null }),
-  useSideWindows: () => ({
-    windows: EMPTY_WINDOWS,
-    active: null,
-    open: () => {},
-    close: () => {},
-    select: () => {},
-    toggle: () => {},
-  }),
-}));
+vi.mock('@src/navigation', async () => (await import('../utils/terminal-chrome-mocks')).navigation);
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@src/components/view-mode', () => ({ useIsAdvanced: () => true }));
 vi.mock('@src/contexts/view-mode-context', async (importOriginal) => ({

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { dismissSetupModal, gotoShell, sendCommand } from '../terminal/helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('Chat Input Controls', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,10 +12,7 @@ test.describe('Chat Input Controls', () => {
     test.setTimeout(adjusted(60_000));
 
     // Capture console errors from the start
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await gotoShell(page);
     await sendCommand(page, 'echo shell_input_test_enter');
@@ -24,9 +22,7 @@ test.describe('Chat Input Controls', () => {
     await expect(page.locator('[data-testid="terminal-panels"]')).toBeVisible();
 
     // Filter out known-acceptable errors
-    const realErrors = errors.filter(
-      (e) => !e.includes('ResizeObserver') && !e.includes('favicon'),
-    );
+    const realErrors = excluding(errors, ['ResizeObserver', 'favicon']);
     expect(realErrors, `Console errors: ${realErrors.join(', ')}`).toHaveLength(0);
   });
 

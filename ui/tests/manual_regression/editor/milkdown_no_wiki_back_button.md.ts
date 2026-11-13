@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ensureProjectMarkdown } from './_seed';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 
 function realConsoleErrors(errors: string[]): string[] {
@@ -39,10 +40,7 @@ test.describe('Markdown editor header has no "Wiki" back button', () => {
     test.setTimeout(adjusted(60_000));
     await page.addInitScript(() => { localStorage.setItem('llm-setup-modal-seen', 'true'); localStorage.setItem('viewMode', 'advanced'); });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await openFirstMarkdownDoc(page);
 

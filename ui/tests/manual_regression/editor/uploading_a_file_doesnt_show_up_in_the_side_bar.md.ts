@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 function realConsoleErrors(errors: string[]): string[] {
   return errors.filter(
@@ -23,10 +24,7 @@ test.describe('File explorer sidebar shows file contents (FLOWPAD-1654)', () => 
     }
   });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/explorer');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });

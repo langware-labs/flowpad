@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { dismissSetupModal } from './helpers';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('Web App view accessibility', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,10 +11,7 @@ test.describe('Web App view accessibility', () => {
   test('Web app view is accessible and loads without crashing (FLOWPAD-1616)', async ({ page }) => {
     test.setTimeout(adjusted(30_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/web-app');
     await page.waitForTimeout(3_000);
@@ -29,15 +27,15 @@ test.describe('Web App view accessibility', () => {
       .catch(() => false);
     expect(hasContent, 'Web app view rendered nothing — possible crash or 404').toBe(true);
 
-    const realErrors = errors.filter(
-      (e) =>
-        !e.includes('ResizeObserver') &&
-        !e.includes('favicon') &&
-        !e.includes('404') && // web-app view may 404 on iframe content without a running session — that's expected
-        // Stale user typeid from a prior session can 404 after DB clear and
-        // surfaces via the SDK wrapper. Filter the wrapper error too.
-        !e.includes('Error fetching entity by type ID: user-'),
-    );
+    const realErrors = excluding(errors, [
+      'ResizeObserver',
+      'favicon',
+      '404',
+      // web-app view may 404 on iframe content without a running session — that's expected
+      // Stale user typeid from a prior session can 404 after DB clear and
+      // surfaces via the SDK wrapper. Filter the wrapper error too.
+      'Error fetching entity by type ID: user-',
+    ]);
     expect(realErrors, `Console errors: ${realErrors.join(', ')}`).toHaveLength(0);
   });
 });

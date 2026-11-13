@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { dismissSetupModal, gotoShell, sendCommand, waitForOutput } from '../terminal/helpers';
 import { withViewMode } from '../_shared/view-mode';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('Send Multiple Messages', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,10 +12,7 @@ test.describe('Send Multiple Messages', () => {
   test('Multiple shell commands can be typed without crashing the terminal', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await gotoShell(page);
 
@@ -33,9 +31,7 @@ test.describe('Send Multiple Messages', () => {
     // Active terminal tab is still visible in the tab bar
     await expect(page.locator('[data-testid^="tab-"]').first()).toBeVisible();
 
-    const realErrors = errors.filter(
-      (e) => !e.includes('ResizeObserver') && !e.includes('favicon'),
-    );
+    const realErrors = excluding(errors, ['ResizeObserver', 'favicon']);
     expect(realErrors, `Console errors: ${realErrors.join(', ')}`).toHaveLength(0);
   });
 

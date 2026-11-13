@@ -5,6 +5,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 test.describe('Non-main tabs — no 404 agent-id-missing', () => {
   test.beforeEach(async ({ page }) => {
@@ -16,10 +17,7 @@ test.describe('Non-main tabs — no 404 agent-id-missing', () => {
   test('test 1: Navigating to execute flow tab does not produce 404 (agent ID missing) error', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/execute-flow');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(25_000) });
@@ -34,10 +32,7 @@ test.describe('Non-main tabs — no 404 agent-id-missing', () => {
   test('test 2: Navigating to skills tab does not produce 404 error', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/assets/list/skill');
     // The assets list view mounts; wait for network to settle then assert the

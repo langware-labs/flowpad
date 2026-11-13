@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 function realConsoleErrors(errors: string[]): string[] {
-  return errors.filter(
-    (e) =>
-      !e.includes('ResizeObserver') &&
-      !e.includes('favicon') &&
-      !e.includes('Error fetching entity by type ID: user-') &&
-      !e.includes('ERR_CONNECTION_REFUSED'),
-  );
+  return excluding(errors, [
+    'ResizeObserver',
+    'favicon',
+    'Error fetching entity by type ID: user-',
+    'ERR_CONNECTION_REFUSED',
+  ]);
 }
 
 test.describe('Execute flow view loads without theme errors (FLOWPAD-1668)', () => {
@@ -22,10 +22,7 @@ test.describe('Execute flow view loads without theme errors (FLOWPAD-1668)', () 
     }
   });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/execute-flow');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });

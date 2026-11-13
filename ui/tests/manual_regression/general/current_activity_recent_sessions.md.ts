@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 // Since 2026-10-11 the home is always the tabless Vibe hero (docs/viewmodes.md):
 // the "current activity" strip and its 3-hour recency filter are gone from the app
@@ -30,22 +31,13 @@ test.describe('Home — no current-activity strip', () => {
 
   // ── Test 2: The home renders without console errors on a fresh load ──────
   test('home renders without console errors on fresh load', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await gotoHome(page);
     await expect(page.getByPlaceholder(/would you like to work on/)).toBeVisible({ timeout: adjusted(10_000) });
     await page.waitForTimeout(2_000);
 
-    const actionableErrors = errors.filter(
-      (e) =>
-        !e.includes('favicon') &&
-        !e.includes('ResizeObserver') &&
-        !e.includes('404') &&
-        !e.includes('ERR_CONNECTION_REFUSED'),
-    );
+    const actionableErrors = excluding(errors, ['favicon', 'ResizeObserver', '404', 'ERR_CONNECTION_REFUSED']);
     expect(actionableErrors, `Console errors: ${actionableErrors.join('\n')}`).toHaveLength(0);
   });
 });

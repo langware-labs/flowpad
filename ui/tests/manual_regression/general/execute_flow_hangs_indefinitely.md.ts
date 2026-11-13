@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors, excluding } from '../_shared/console';
 
 test.describe('Execute Flow view', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,10 +12,7 @@ test.describe('Execute Flow view', () => {
   test('Execute flow view loads and is responsive (FLOWPAD-1662)', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/execute-flow');
     // Wait for the React app root to mount; retry if HMR is still settling
@@ -31,15 +29,14 @@ test.describe('Execute Flow view', () => {
       .catch(() => false);
     expect(hasInteractiveControl, 'No interactive control found in execute-flow view').toBe(true);
 
-    const realErrors = errors.filter(
-      (e) =>
-        !e.includes('ResizeObserver') &&
-        !e.includes('favicon') &&
-        // Stale user typeid from a prior session can 404 after DB clear — not
-        // an Execute-Flow regression. Filter the raw 404 and SDK wrapper.
-        !e.includes('404') &&
-        !e.includes('Error fetching entity by type ID: user-'),
-    );
+    const realErrors = excluding(errors, [
+      'ResizeObserver',
+      'favicon',
+      // Stale user typeid from a prior session can 404 after DB clear — not
+      // an Execute-Flow regression. Filter the raw 404 and SDK wrapper.
+      '404',
+      'Error fetching entity by type ID: user-',
+    ]);
     expect(realErrors, `Console errors: ${realErrors.join(', ')}`).toHaveLength(0);
   });
 });

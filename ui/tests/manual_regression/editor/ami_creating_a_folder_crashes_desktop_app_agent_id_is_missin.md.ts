@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { collectConsoleErrors } from '../_shared/console';
 
 test.describe('Creating content in skills view + nav home does not crash (FLOWPAD-1623)', () => {
   test('skills view renders, New Skill is reachable, and home loads without crash', async ({ page }) => {
@@ -8,10 +9,7 @@ test.describe('Creating content in skills view + nav home does not crash (FLOWPA
       localStorage.setItem('llm-setup-modal-seen', 'true');
     });
 
-    const errors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    const errors = collectConsoleErrors(page);
 
     await page.goto('/dock/assets/list/skill');
     await page.locator('[data-testid="flow-page"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });

@@ -11,6 +11,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { apiBase, apiContext } from '../_shared/api';
+import { collectConsoleErrors } from '../_shared/console';
 import { adjusted } from '../../adjustableTimeout';
 
 const API = apiBase();
@@ -33,8 +34,7 @@ test.describe('Project view = asset browser', () => {
 
   test('test 1: Direct navigation to /dock/project/<uuid> renders the project asset browser', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    const errors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const errors = collectConsoleErrors(page);
 
     const pid = await firstProjectId();
     await page.goto(`/dock/project/${pid}`);
