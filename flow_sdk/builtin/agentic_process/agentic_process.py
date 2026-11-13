@@ -148,6 +148,7 @@ BACKGROUND_TASKS_RUNNING = "background tasks are running"
 #: Chunk size for scanning a transcript forward for a pending question's answer.
 _PENDING_INPUT_CHUNK_BYTES = 256 * 1024
 
+
 def _transcript_has_after(path, needle: bytes, offset: int) -> bool:
     """``needle`` occurs in the file at or after byte ``offset`` (read forward in chunks)."""
     try:

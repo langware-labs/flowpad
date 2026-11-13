@@ -737,14 +737,6 @@ export async function exportFlowMessage(params: ExportFlowMessageParams): Promis
   return (await dataManager.callAction<ExportFlowMessageParams, Blob>(action))!;
 }
 
-export interface InstallAttachmentsResult {
-  installed: string[];
-  skipped: string[];
-  failed: string[];
-  /** Why each failed row failed, keyed by MessageAttachment id. */
-  errors: Record<string, string>;
-}
-
 /** URL for downloading a local FlowMessage as a `.flowmsg` bundle. */
 export function localFlowMessageBundleUrl(flowMessageId: string): string {
   return new ActionInfo('create-and-download-local-flowmsg', FlowMessage.type, flowMessageId, 'GET').fullActionUrl;

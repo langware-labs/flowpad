@@ -68,7 +68,6 @@ export const WARNING_IDS = {
   HARNESS_LOGIN: 'harness-login-required',
   SNIFFER_NOT_FOUND: 'sniffer-not-found',
   SNIFFER_ACTIVE: 'sniffer-active',
-  SECRETS_NOT_ENABLED: 'secrets-not-enabled',
   EMPTY_PROJECTS: 'empty-projects',
   SETUP_INCOMPLETE: 'setup-incomplete',
   HARNESS_UPDATE: 'harness-update',

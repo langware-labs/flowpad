@@ -20,6 +20,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from flow_sdk.migrations._db import has_table, open_db
+
 TYPE = "contact_permission"
 
 
@@ -35,7 +37,7 @@ class Report:
 
 def plan(conn, records_root: Path) -> Report:
     report = Report()
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entities'").fetchone():
+    if has_table(conn, "entities"):
         report.rows = [r[0] for r in conn.execute("SELECT id FROM entities WHERE type = ? ORDER BY id", (TYPE,))]
     folder = records_root / TYPE
     report.folder = folder if folder.is_dir() else None
@@ -43,16 +45,14 @@ def plan(conn, records_root: Path) -> Report:
 
 
 def migrate(dry_run: bool = True, db: Path | None = None, records_root: Path | None = None) -> Report:
-    from flow_sdk.db.drivers.sqlite.connection import open_sqlite  # noqa: PLC0415
     from flow_sdk.fs_store.record_paths import get_default_records_root  # noqa: PLC0415
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    conn = open_sqlite(str(db or get_instance_settings().db_path))
+    conn = open_db(db)
     try:
         report = plan(conn, records_root or get_default_records_root())
         if not dry_run:
             if report.rows:
-                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='relationships'").fetchone():
+                if has_table(conn, "relationships"):
                     conn.executemany(
                         "DELETE FROM relationships WHERE from_id = ? OR to_id = ?", [(i, i) for i in report.rows]
                     )

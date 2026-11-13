@@ -2,10 +2,6 @@
  * What is left of each configured limit, per hop, as progress bars. Reads the
  * `chain` payload's `remaining` map (the hub already did the window math), so
  * this shows exactly what the gate will enforce on the next request.
- *
- * `LimitBar` is the shared presentation of one window — the token plan's budget
- * hero renders its own windows through it, passing its "resets in 4 h" wording
- * and its own test id.
  */
 import type { LLMChainHop, LLMChainRemaining } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -17,22 +13,13 @@ import type { LimitKey } from './filters-limits-forms';
 import { RATIO_TONE } from './tone';
 import { formatAmount, ratioTone, usedRatio } from './usage-math';
 
-export interface LimitBarProps {
-  limitKey: string;
-  remaining: LLMChainRemaining;
-  /** Overrides the default "resets <date>" line; `''` hides it entirely. */
-  resetsText?: string;
-  /** Defaults to `limit-bar-<key>`. */
-  testId?: string;
-}
-
-export function LimitBar({ limitKey, remaining, resetsText, testId }: LimitBarProps) {
+function LimitBar({ limitKey, remaining }: { limitKey: string; remaining: LLMChainRemaining }) {
   const { t } = useLingui();
   const used = usedRatio(remaining);
   const label = LIMIT_LABELS[limitKey as LimitKey];
   const resets = remaining.resets_at ? new Date(remaining.resets_at * 1000).toLocaleString() : null;
   return (
-    <div className="space-y-0.5" data-testid={testId ?? `limit-bar-${limitKey}`}>
+    <div className="space-y-0.5" data-testid={`limit-bar-${limitKey}`}>
       <div className="flex items-baseline justify-between text-xs">
         <span>{label ? t(label) : limitKey}</span>
         <span className="font-mono text-muted-foreground">
@@ -40,13 +27,11 @@ export function LimitBar({ limitKey, remaining, resetsText, testId }: LimitBarPr
         </span>
       </div>
       <Progress value={Math.round(used * 100)} className={`h-1.5 ${RATIO_TONE[ratioTone(used)].bar}`} />
-      {resetsText !== undefined
-        ? resetsText !== '' && <div className="text-[11px] text-muted-foreground">{resetsText}</div>
-        : resets && (
-            <div className="text-[11px] text-muted-foreground">
-              <Trans>resets {resets}</Trans>
-            </div>
-          )}
+      {resets && (
+        <div className="text-[11px] text-muted-foreground">
+          <Trans>resets {resets}</Trans>
+        </div>
+      )}
     </div>
   );
 }
