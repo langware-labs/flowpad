@@ -4,10 +4,7 @@ import { Activity, EyeOff, MessageSquare } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import type { AnnotationElement } from './use-annotation-gutter';
 import type { TraceFilters } from './InteractiveTerminal';
-import { FIELD_WIDTHS, FIELD_GAP } from './TimeGutter';
-
-const TIME_FIELDS = ['time', 'index', 'line', 'absLine', 'debugTime', 'refTime'] as const;
-type TimeField = (typeof TIME_FIELDS)[number];
+import { FIELD_WIDTHS, FIELD_GAP, TIME_FIELDS, type TimeField } from './TimeGutter';
 
 const TIME_FIELD_LABELS: Record<TimeField, string> = {
   time: 'PTY',

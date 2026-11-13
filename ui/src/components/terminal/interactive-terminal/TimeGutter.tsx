@@ -6,8 +6,12 @@ import type { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
 import type { PtyLineRange, PtySegment } from '@sdk/pty-sync/PtySegment.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 
+/** The time-gutter fields, in column order. */
+export const TIME_FIELDS = ['time', 'index', 'line', 'absLine', 'debugTime', 'refTime'] as const;
+export type TimeField = (typeof TIME_FIELDS)[number];
+
 // Approximate width (px) each field contributes at 9px monospace + 8px total h-padding
-export const FIELD_WIDTHS: Record<'time' | 'index' | 'line' | 'absLine' | 'debugTime' | 'refTime', number> = {
+export const FIELD_WIDTHS: Record<TimeField, number> = {
   time: 92, // "14:32:07 (99m)"
   index: 38, // "#99999"
   line: 30, // "L9999"
@@ -18,7 +22,7 @@ export const FIELD_WIDTHS: Record<'time' | 'index' | 'line' | 'absLine' | 'debug
 export const FIELD_GAP = 6; // px gap rendered between fields as a space character
 
 export function calcTimeGutterWidth(filters: TraceFilters): number {
-  const active = (['time', 'index', 'line', 'absLine', 'debugTime', 'refTime'] as const).filter((k) => filters[k]);
+  const active = TIME_FIELDS.filter((k) => filters[k]);
   if (active.length === 0) return 0;
   const sum = active.reduce((acc, k) => acc + FIELD_WIDTHS[k], 0);
   return sum + (active.length - 1) * FIELD_GAP;

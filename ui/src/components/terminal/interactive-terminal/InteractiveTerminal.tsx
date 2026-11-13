@@ -81,7 +81,7 @@ import { TabbedSideDrawer, type TabDescriptor } from '@src/components/ui/side-dr
 import { ShellTerminal } from './ShellTerminal';
 import { TerminalBottomRibbon } from './TerminalBottomRibbon';
 import { TerminalSearchBar } from './TerminalSearchBar';
-import { calcTimeGutterWidth, TimeGutter } from './TimeGutter';
+import { calcTimeGutterWidth, TIME_FIELDS, TimeGutter } from './TimeGutter';
 import { TraceGutter } from './TraceGutter';
 import { getAnchors, useAnnotationGutter } from './use-annotation-gutter';
 import { useTimeGutter } from './use-time-gutter';
@@ -518,24 +518,9 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Reserve gutter space based on user settings even before process resolves,
   // so xterm fits at the correct width from the start (avoids layout shift).
   const reserveGutterSpace = traceFilters.events && colVis.trace;
-  const showTimeGutter =
-    !!process &&
-    colVis.time &&
-    (traceFilters.time ||
-      traceFilters.index ||
-      traceFilters.line ||
-      traceFilters.absLine ||
-      traceFilters.debugTime ||
-      traceFilters.refTime);
-  const reserveTimeGutterSpace =
-    colVis.time &&
-    (traceFilters.time ||
-      traceFilters.index ||
-      traceFilters.line ||
-      traceFilters.absLine ||
-      traceFilters.debugTime ||
-      traceFilters.refTime);
-  const timeGutterWidth = showTimeGutter || reserveTimeGutterSpace ? calcTimeGutterWidth(traceFilters) : 0;
+  const reserveTimeGutterSpace = colVis.time && TIME_FIELDS.some((k) => traceFilters[k]);
+  const showTimeGutter = !!process && reserveTimeGutterSpace;
+  const timeGutterWidth = colVis.time ? calcTimeGutterWidth(traceFilters) : 0;
 
   const {
     elements: rawAnnotationElements,
@@ -1770,9 +1755,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                 <div
                   className="absolute inset-0 flex"
                   style={{
-                    paddingLeft:
-                      (showGutter || reserveGutterSpace ? 48 : 0) +
-                      (showTimeGutter || reserveTimeGutterSpace ? timeGutterWidth : 0),
+                    paddingLeft: (showGutter || reserveGutterSpace ? 48 : 0) + timeGutterWidth,
                     paddingRight: showAnnotationGutter || reserveAnnotationSpace ? 24 : 0,
                   }}
                 >

@@ -25,6 +25,7 @@ import { PTYViewer } from './pty-viewer';
 import { PTYEventsViewer } from './pty-events-viewer';
 import { CommandStatusViewer } from './command-status-viewer';
 import type { ColVisibility, TraceFilters } from './InteractiveTerminal';
+import type { TimeField } from './TimeGutter';
 import { getWorkerCliCapabilities } from './process-cli-presentation';
 
 interface DebugMenuProps {
@@ -36,8 +37,6 @@ interface DebugMenuProps {
   /** Shell entity for the PTY viewers. */
   shell?: Shell | null;
 }
-
-type TimeField = 'time' | 'index' | 'line' | 'absLine' | 'debugTime' | 'refTime';
 
 export function DebugMenu({
   process,
