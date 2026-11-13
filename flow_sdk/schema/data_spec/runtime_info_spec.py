@@ -7,7 +7,6 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 
 class DeferredDesktopInfo(DataSpec):
     llm_providers: list[str] = []
-    installed_agents: list[str] = []
     cloud_login_available: bool | None = None
 
 

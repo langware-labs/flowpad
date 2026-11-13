@@ -83,13 +83,12 @@ class EnvInfo(BaseModel):
 
 
 class LmInfo(BaseModel):
-    """Information about available LLM API providers and installed agents in desktop environment.
+    """Information about available LLM API providers in desktop environment.
 
     Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
     """
 
     llm_providers: List[str] = []
-    installed_agents: List[str] = []  # List of agent names (e.g., "Claude Code", "Cursor")
     cloud_login_available: bool = False  # Whether cloud login is available
     # WHO this instance is signed in as: ``{status, user, reason}``, the same block
     # ``GET /api/v1/cloud/status`` returns, from the same builder

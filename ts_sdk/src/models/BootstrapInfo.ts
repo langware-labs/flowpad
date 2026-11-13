@@ -63,9 +63,7 @@ export interface AppPaths {
 export interface LmInfo {
   /** Available LLM providers (Anthropic, OpenAI, etc.) */
   llm_providers?: string[];
-  /** Installed agent applications (Claude Code, Cursor, etc.) */
-  installed_agents?: string[];
-  /** Whether cloud login is available (valid cloud token exists) */
+  /** Whether cloud login is available (the stored API key validates against the hub) */
   cloud_login_available?: boolean;
   /** Cloud (FLOWPAD_HUB_URL) base URL — shown in login button tooltip */
   cloud_url?: string | null;
@@ -189,7 +187,6 @@ export interface BootstrapInfo {
 export interface DeferredInfo {
   desktop_info?: {
     llm_providers?: string[] | null;
-    installed_agents?: string[] | null;
     cloud_login_available?: boolean | null;
   } | null;
   scan_info?: ScanInfo | null;

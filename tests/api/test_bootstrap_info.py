@@ -48,7 +48,7 @@ async def test_cache_expiry_refreshes_identity_without_repeating_setup_or_probes
     assert data['desktop_info']['paths']['preferences']
     assert not {'scan_info', 'capabilities_summary', 'sniffer_hook',
                 'sniffer_installed', 'sandbox_available', 'notice'} & data.keys()
-    assert not {'installed_agents', 'cloud_login_available'} & data['desktop_info'].keys()
+    assert 'cloud_login_available' not in data['desktop_info']
     setup.assert_not_called()
     probe.assert_not_awaited()
     for creator in creators:

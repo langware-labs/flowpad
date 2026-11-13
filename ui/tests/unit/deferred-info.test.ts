@@ -81,7 +81,7 @@ describe('SDK discovery after readiness', () => {
     bootstrap.desktop_info = early as BootstrapInfo['desktop_info'];
     const notice = { id: 'recovery', level: 'warning' as const, title: 'Recovered', message: 'Sign in again' };
     vi.spyOn(realm.sdk.dataManager, 'info').mockResolvedValue({
-      desktop_info: { installed_agents: ['claude'], cloud_login_available: false }, notice,
+      desktop_info: { llm_providers: ['anthropic'], cloud_login_available: false }, notice,
       sandbox_available: false, sniffer_installed: false,
     });
     const observed: unknown[] = [];
@@ -90,7 +90,7 @@ describe('SDK discovery after readiness', () => {
     });
     await realm.main.initSdk();
     await realm.main.asyncSdkInit();
-    expect(realm.sdk.dataContext.desktopInfo).toMatchObject({ ...early, installed_agents: ['claude'] });
+    expect(realm.sdk.dataContext.desktopInfo).toMatchObject({ ...early, llm_providers: ['anthropic'] });
     expect(observed).toContain('recovery');
     expect(cloudBootstrap).toHaveBeenCalledTimes(1);
   });

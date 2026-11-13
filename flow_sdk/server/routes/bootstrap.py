@@ -12,11 +12,9 @@ Key functions brought over:
   - init_local_workspace() -> get_or_create_local_workspace() with owner
   - init_local_compute_node() -> get_or_create_local_compute_node() with os_root, StorageProvider
   - init_local_agent() -> get_or_create_local_agent() with agent config
-  - Standalone getters: get_desktop_user(), get_local_entity(), etc.
-  - Agent detection: OS-specific Claude Code / Cursor detection
+  - Standalone getters: get_desktop_user(), get_local_entity(), get_desktop_project()
   - VFS paths: build_app_paths() with proper VFS-relative computation
   - File system setup: .flow/logs, .flow/system_skills, settings.json
-  - Cloud token stubs (flow-cli has no cloud auth)
   - detect_available_llm_providers() using LLMProvider enum
   - get_desktop_bootstrap_info() assembling paths and stored identity
 """
@@ -40,7 +38,6 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter
 
-from flow_sdk._compat import StrEnum
 from flow_sdk._version import __version__
 from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.builtin.project import Project
@@ -91,23 +88,6 @@ router = APIRouter()
 
 # Domain for default desktop user email
 DESKTOP_EMAIL_DOMAIN = "desktop.local"
-
-# Cloud token SOD name (stub -- flow-cli does not use SOD cloud tokens)
-CLOUD_TOKEN_SOD_NAME = "flowpad_token"
-
-
-class AgentName(StrEnum):
-    """Enum for LLM agent application names.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-
-    CLAUDE_CODE = "Claude Code"
-    CURSOR = "Cursor"
-
-
-# Agents to check for installation
-AGENTS_TO_CHECK = [AgentName.CLAUDE_CODE, AgentName.CURSOR]
 
 
 # ---------------------------------------------------------------------------
@@ -213,164 +193,6 @@ def get_email() -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
-# Agent detection helpers (migrated from desktop_loader.py)
-# ---------------------------------------------------------------------------
-
-
-def _get_current_os_type() -> OSType:
-    """Get current operating system type as OSType enum.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    system = platform.system()
-    if system == "Windows":
-        return OSType.WINDOWS
-    elif system == "Darwin":
-        return OSType.MACOS
-    elif system == "Linux":
-        return OSType.LINUX
-    else:
-        # Default to Linux for unknown systems
-        return OSType.LINUX
-
-
-def _check_claude_code_installed(os_type: OSType) -> bool:
-    """Check if Claude Code is installed on the system.
-
-    Args:
-        os_type: Current operating system type
-
-    Returns:
-        True if Claude Code is installed, False otherwise
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    # Check PATH first
-    claude_path = shutil.which("claude")
-    if claude_path:
-        return True
-
-    # Check platform-specific paths
-    if os_type == OSType.WINDOWS:
-        appdata = os.environ.get("APPDATA", "")
-        program_files = os.environ.get("ProgramFiles", "")
-        program_files_x86 = os.environ.get("ProgramFiles(x86)", "")
-
-        windows_paths = [
-            os.path.join(appdata, "npm", "claude.cmd"),
-            os.path.join(appdata, "npm", "claude"),
-            os.path.join(program_files, "nodejs", "claude.cmd"),
-            os.path.join(program_files_x86, "nodejs", "claude.cmd"),
-        ]
-        for path in windows_paths:
-            if os.path.exists(path):
-                return True
-
-    elif os_type in (OSType.MACOS, OSType.LINUX):
-        home = str(Path.home())
-        unix_paths = [
-            os.path.join(home, ".npm-global", "bin", "claude"),
-            "/usr/local/bin/claude",
-            os.path.join(home, ".local", "bin", "claude"),
-            os.path.join(home, "node_modules", ".bin", "claude"),
-            os.path.join(home, ".yarn", "bin", "claude"),
-            os.path.join(home, ".claude", "local", "claude"),
-        ]
-        for path in unix_paths:
-            if os.path.exists(path):
-                return True
-
-    return False
-
-
-def _check_cursor_installed(os_type: OSType) -> bool:
-    """Check if Cursor is installed on the system.
-
-    Args:
-        os_type: Current operating system type
-
-    Returns:
-        True if Cursor is installed, False otherwise
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    # Check PATH first
-    cursor_path = shutil.which("cursor")
-    if cursor_path:
-        return True
-
-    # Check platform-specific paths
-    if os_type == OSType.WINDOWS:
-        local_appdata = os.environ.get("LOCALAPPDATA", "")
-        program_files = os.environ.get("ProgramFiles", "")
-
-        windows_paths = [
-            os.path.join(local_appdata, "Programs", "Cursor", "Cursor.exe"),
-            os.path.join(program_files, "Cursor", "Cursor.exe"),
-        ]
-        for path in windows_paths:
-            if os.path.exists(path):
-                return True
-    elif os_type == OSType.MACOS:
-        cursor_app_path = os.path.join(os.path.expanduser("~"), "Applications", "Cursor.app")
-        if os.path.exists(cursor_app_path):
-            return True
-    elif os_type == OSType.LINUX:
-        linux_paths = [
-            os.path.join(os.path.expanduser("~"), ".local", "bin", "cursor"),
-            "/usr/local/bin/cursor",
-            "/usr/bin/cursor",
-        ]
-        for path in linux_paths:
-            if os.path.exists(path):
-                return True
-
-    return False
-
-
-def _check_agent_installed(agent_name: AgentName, os_type: OSType) -> bool:
-    """Generic function to check if an agent is installed.
-
-    Args:
-        agent_name: Name of the agent to check
-        os_type: Current operating system type
-
-    Returns:
-        True if the agent is installed, False otherwise
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    if agent_name == AgentName.CLAUDE_CODE:
-        return _check_claude_code_installed(os_type)
-    elif agent_name == AgentName.CURSOR:
-        return _check_cursor_installed(os_type)
-    else:
-        return False
-
-
-def get_installed_agents() -> List[str]:
-    """Get list of installed LLM agent applications on the machine.
-
-    Detects installed applications like Claude Code, Cursor, etc. by checking
-    for executables in PATH and common installation directories.
-
-    Returns:
-        List of agent names (e.g., ["Claude Code", "Cursor"])
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    installed_agents = []
-    os_type = _get_current_os_type()
-
-    # Iterate over agents and check if they're installed
-    for agent_name in AGENTS_TO_CHECK:
-        if _check_agent_installed(agent_name, os_type):
-            installed_agents.append(agent_name.value)
-
-    return installed_agents
-
-
-# ---------------------------------------------------------------------------
 # LLM provider detection (migrated from desktop_loader.py)
 # ---------------------------------------------------------------------------
 
@@ -473,51 +295,6 @@ def build_app_paths() -> AppPaths:
         preferences=preferences,
         workspaces_home=_vfs_relative(str(get_instance_settings().workspaces_home)),
     )
-
-
-# ---------------------------------------------------------------------------
-# Cloud token management stubs (flow-cli has no cloud auth)
-# ---------------------------------------------------------------------------
-
-
-async def get_cloud_token() -> Optional[str]:
-    """Get the cloud token from SOD storage.
-
-    Stub: flow-cli does not use cloud tokens. Always returns None.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py (stubbed)
-    """
-    return None
-
-
-async def store_cloud_token(token: str) -> bool:
-    """Store the cloud token in SOD storage.
-
-    Stub: flow-cli does not use cloud tokens. Always returns False.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py (stubbed)
-    """
-    return False
-
-
-async def delete_cloud_token() -> bool:
-    """Delete the cloud token from SOD storage.
-
-    Stub: flow-cli does not use cloud tokens. Always returns False.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py (stubbed)
-    """
-    return False
-
-
-async def validate_cloud_token(token: Optional[str] = None) -> bool:
-    """Validate the cloud token by checking if it's a valid JWT.
-
-    Stub: flow-cli does not use cloud tokens. Always returns False.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py (stubbed)
-    """
-    return False
 
 
 async def is_cloud_login_available() -> bool:
@@ -632,17 +409,6 @@ async def get_local_entity(entity_class) -> Optional[Entity]:
         return None
 
 
-async def get_desktop_compute_node() -> Optional[Entity]:
-    """Get the desktop compute node by querying for compute node with uname='local'.
-
-    Returns:
-        Desktop ComputeNode entity if found, None otherwise
-
-    Delegates to the single source of truth (read-only, no self-heal mint).
-    """
-    return await ComputeNode.get_local(create=False)
-
-
 async def get_desktop_project() -> Optional[Entity]:
     """Get the @local project by querying for project with uname='local'.
 
@@ -652,17 +418,6 @@ async def get_desktop_project() -> Optional[Entity]:
     Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
     """
     return await get_local_entity(Project)
-
-
-async def get_desktop_workspace() -> Optional[Entity]:
-    """Get the @local workspace by querying for workspace with uname='local'.
-
-    Returns:
-        @local Workspace entity if found, None otherwise
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    return await get_local_entity(Workspace)
 
 
 # ---------------------------------------------------------------------------
@@ -2455,13 +2210,8 @@ async def _optional_info(label: str, operation):
 
 
 async def _desktop_status() -> DeferredDesktopInfo:
-    installed, cloud_available = await asyncio.gather(
-        _optional_info("installed agents", asyncio.to_thread(get_installed_agents)),
-        _optional_info("cloud validation", is_cloud_login_available()),
-    )
+    cloud_available = await _optional_info("cloud validation", is_cloud_login_available())
     fields = {"llm_providers": detect_available_llm_providers()}
-    if installed is not None:
-        fields["installed_agents"] = installed
     if cloud_available is not None:
         fields["cloud_login_available"] = cloud_available
     return DeferredDesktopInfo(**fields)

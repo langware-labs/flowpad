@@ -147,7 +147,7 @@ class DataContext extends EventEmitter {
       }
       if (info.desktop_info) {
         next.desktop_info = { ...next.desktop_info };
-        for (const key of ['llm_providers', 'installed_agents', 'cloud_login_available'] as const) {
+        for (const key of ['llm_providers', 'cloud_login_available'] as const) {
           if (info.desktop_info[key] != null) next.desktop_info[key] = info.desktop_info[key];
         }
       }
