@@ -12,7 +12,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any, Callable, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Iterator, List, Optional
 
 from pydantic import (
     BaseModel,
@@ -581,15 +581,17 @@ class Project(SetupSkippable, Entity):
         locally-resolvable sidecar path (e.g. a shared link received from a
         peer) are skipped. Legacy stashed values are merged until migrated.
         """
-        out: list[str] = []
+        return [p for _tid, _entry, p in self._linked_folder_entries()]
+
+    def _linked_folder_entries(self) -> Iterator[tuple[Any, dict, str]]:
+        """``(typeid, sidecar entry, path)`` of each linked folder with a local path, first of each path."""
         seen: set[str] = set()
         for tid in self.context_of_type("folder", bucket="both"):
             entry = self.get_context_entry_data(tid) or {}
             p = entry.get("path")
             if isinstance(p, str) and p and p not in seen:
                 seen.add(p)
-                out.append(p)
-        return out
+                yield tid, entry, p
 
     @computed_field
     @property
@@ -1282,25 +1284,18 @@ class Project(SetupSkippable, Entity):
         message attachment chip). Entries linked before the stamp existed —
         and legacy stashed dirs — default to "local".
         """
-        out: list[dict[str, str]] = []
-        seen: set[str] = set()
-        for tid in self.context_of_type("folder", bucket="both"):
-            entry = self.get_context_entry_data(tid) or {}
-            p = entry.get("path")
-            if isinstance(p, str) and p and p not in seen:
-                seen.add(p)
-                out.append(
-                    {
-                        "path": p,
-                        "origin_kind": str(entry.get("origin_kind") or "local"),
-                        "typeid": str(tid),
-                        "dependency": str(entry.get("dependency") or ""),
-                        "required": bool(entry.get("required", True)),
-                        "local": bool(entry.get("local", False)),
-                        "via": str(entry.get("via") or ""),
-                    }
-                )
-        return out
+        return [
+            {
+                "path": p,
+                "origin_kind": str(entry.get("origin_kind") or "local"),
+                "typeid": str(tid),
+                "dependency": str(entry.get("dependency") or ""),
+                "required": bool(entry.get("required", True)),
+                "local": bool(entry.get("local", False)),
+                "via": str(entry.get("via") or ""),
+            }
+            for tid, entry, p in self._linked_folder_entries()
+        ]
 
     @model_validator(mode="after")
     def set_fs_storage_mount_path(self):

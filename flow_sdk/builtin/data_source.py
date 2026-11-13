@@ -2020,9 +2020,7 @@ class DataSource(SetupSkippable, Entity):
         place = str((await self._body()).get("place") or "")
         claim = await self._hub_route()
         if claim is None:
-            return ApiFailResponse(
-                message="no hub webhook delivers to this channel yet — connect it first", status_code=404
-            )
+            return _no_hub_route()
         if place == "this":
             target = {"kind": "desktop", "instance_id": instance_uid(), "data_source_id": str(self.id)}
         else:
@@ -2043,9 +2041,7 @@ class DataSource(SetupSkippable, Entity):
 
         claim = await self._hub_route()
         if claim is None:
-            return ApiFailResponse(
-                message="no hub webhook delivers to this channel yet — connect it first", status_code=404
-            )
+            return _no_hub_route()
         answer = await HubProxy.call("POST", "webhook", str(claim.get("id")), "probe", payload={"phase": "reach"})
         if not answer:
             return ApiFailResponse(message="the hub did not answer the reach probe", status_code=502)
@@ -2820,6 +2816,10 @@ RUNTIME_FIELDS: tuple[str, ...] = tuple(
     and persist_policy(field) == Persist.FALSE
     and name not in DataSource.projected_fields  # the setup skip mark: its own writer, kept through every save
 )
+
+
+def _no_hub_route() -> ApiFailResponse:
+    return ApiFailResponse(message="no hub webhook delivers to this channel yet — connect it first", status_code=404)
 
 
 #: What a person authors on a source — the fields of ``data_source.json`` — by their row names.

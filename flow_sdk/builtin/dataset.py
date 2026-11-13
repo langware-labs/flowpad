@@ -1300,16 +1300,21 @@ class Dataset(ProjectedFields, Entity):
                 out[name] = {}
         return out
 
-    def _check_delete(self, keys: list[str], expected: dict[str, str]) -> list[Path]:
-        """The row folders ``keys`` (keys or ids) name, once every one of them may go -- else the
-        error ``delete_rows`` documents. Nothing is removed. Called under the row lock."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout, row_version  # noqa: PLC0415
-
+    def _row_dirs_for(self, keys: list[str]) -> dict[str, Path]:
+        """The row folder each of ``keys`` (keys or ids) names -- ``LookupError`` naming the ones with none."""
         layout, folder = FolderLayout(), self._rows_root()
         found = {given: layout.row_dir(folder, given, dataset_id=self.id) for given in dict.fromkeys(keys)}
         missing = [given for given, ex_dir in found.items() if ex_dir is None]
         if missing:
             raise LookupError(f"no row {', '.join(missing)} in {folder}")
+        return found
+
+    def _check_delete(self, keys: list[str], expected: dict[str, str]) -> list[Path]:
+        """The row folders ``keys`` (keys or ids) name, once every one of them may go -- else the
+        error ``delete_rows`` documents. Nothing is removed. Called under the row lock."""
+        from flow_sdk.schema.data_spec.layout import row_version  # noqa: PLC0415
+
+        found = self._row_dirs_for(keys)
         dirs = list({ex_dir.name: ex_dir for ex_dir in found.values()}.values())
         stale = [ex_dir.name for given, ex_dir in found.items() if given in expected and row_version(ex_dir) != expected[given]]
         if stale:
@@ -1574,18 +1579,13 @@ class Dataset(ProjectedFields, Entity):
         row when left out) -- ``[]`` for a row nothing links to. What a delete is refused for ("used
         by ..."), asked ahead of time; and its opposite, the rows nothing uses. Reads only the datasets
         whose schema can reach this kind (``links.linkers_of``), once."""
-        from flow_sdk.schema.data_spec.layout import FolderLayout, _row_dirs  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.layout import _row_dirs  # noqa: PLC0415
 
         self._typed_rows_or_raise()
-        layout, folder = FolderLayout(), self._rows_root()
         if keys is None:
-            dirs = list(_row_dirs(folder))
+            dirs = list(_row_dirs(self._rows_root()))
         else:
-            found = {given: layout.row_dir(folder, given, dataset_id=self.id) for given in dict.fromkeys(keys)}
-            missing = [given for given, ex_dir in found.items() if ex_dir is None]
-            if missing:
-                raise LookupError(f"no row {', '.join(missing)} in {folder}")
-            dirs = list({ex_dir.name: ex_dir for ex_dir in found.values()}.values())
+            dirs = list({ex_dir.name: ex_dir for ex_dir in self._row_dirs_for(keys).values()}.values())
         return {ex_dir.name: [{k: v for k, v in u.items() if k != "folder"} for u in users]
                 for ex_dir, users in zip(dirs, self._users(dirs))}
 
