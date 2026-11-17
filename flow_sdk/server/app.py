@@ -72,6 +72,7 @@ from .routes import (
     kinds_router,
     markdown_index_router,
     navigate_router,
+    network_errors_router,
     privacy_router,
     project_router,
     pty_stream_router,
@@ -310,6 +311,8 @@ async def _on_server_startup():
     await _lift_this_computer_placement()
     await _boot_lift("migration_2026_11_project_deployments", "Project deployments")
     await _boot_lift("migration_2026_11_attachment_count", "Conversation attachment counts")
+    await _boot_lift("migration_2026_11_offset_recency", "Conversation recency (sender offsets)")
+    await _boot_lift("migration_2026_11_context_relationships", "Context relationships")
     await _lift_credential_stores()
     await _lift_place_settings()
     await _lift_credential_guides()
@@ -675,6 +678,9 @@ async def _start_fsop_watcher() -> None:
         from flow_sdk.builtin.tag_triggers import start_tag_triggers
 
         await start_tag_triggers()
+        from flow_sdk.stream_inbox.message_tags import reconcile as reconcile_message_processing
+
+        await reconcile_message_processing()
         # Arm graph-level flow subscriptions (flow-events phase 5).
         from flow_sdk.graph_workflow_manager import get_graph_workflow_manager
 
@@ -1042,6 +1048,7 @@ server.add_router(toplog_router)
 server.add_router(graph_workflows_router)
 server.add_router(agents_router)
 server.add_router(journeys_router)
+server.add_router(network_errors_router)
 server.add_router(git_router)
 server.add_router(worldview_router)
 from flow_sdk.server.routes.it_session import router as it_session_router  # noqa: E402

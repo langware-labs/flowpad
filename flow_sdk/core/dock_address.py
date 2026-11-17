@@ -160,6 +160,7 @@ class ViewType(StrEnum):
     DESKTOP = "desktop"  # Full-page favorites desktop (BrowseableGrid)
     LIVE_SESSION = "live_session"  # Live remote-worker session
     HELPDESK = "helpdesk"  # Helpdesk portal - /dock/helpdesk/<projectId>[/article/<path>]
+    SUPPORT_DESK = "support_desk"  # A help desk itself (its team's view; the link a person asking opens) - /dock/support_desk/<hub project id>
     ATLAS = "atlas"  # Retired: redirects to /dock/hub/worldview/…
     HUB_RECORDS = "records"  # Hub entity list by type (page=hub)
     HUB_ENTITY = "entity"  # Hub single-entity viewer (page=hub)
@@ -175,6 +176,7 @@ class ViewType(StrEnum):
     APP = "app"
     LLM_ENDPOINTS = "llm-endpoints"  # Hub LLM endpoints (roots + chains) - /dock/hub/llm-endpoints[/<id>[/<tab>]]
     TOKEN_PLAN = "token-plan"  # Hub token plan (me / team / org budgets) - /dock/hub/token-plan[/<scope>]
+    NOTIFICATIONS = "notifications"  # Hub email rules - /dock/hub/notifications[/<rule key>] (the mute link's target)
     # DESK page: what funds this machine's harnesses. Every fact it renders is a box fact
     # (a device token, a stored key, the endpoint BINDING), so it has no hub half.
     LLM_SOURCES = "llm-sources"  # /dock/llm-sources[/logins[/<worker>]|keys[/<id>]|endpoints[/<id>]] -- tab, then what is in focus (a bare <worker> = logins/<worker>)
@@ -693,6 +695,7 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         _REQ, label="Live Session", open_forms=(("agentic_process", "<live_session>", "live session"),)
     ),
     ViewType.HELPDESK: _m(_REQ, folds_pointer=True, label="Help desk", aliases=("support",), opens=("project",)),
+    ViewType.SUPPORT_DESK: _m(_REQ, label="Support desk"),
     ViewType.ATLAS: _m(_OPT, addressable=False),
     ViewType.HUB_RECORDS: _m(_REQ, label="Records", aliases=("hub records",), pages=("hub",)),
     ViewType.HUB_ENTITY: _m(_REQ, label="Entity", aliases=("hub entity",), pages=("hub",)),
@@ -737,19 +740,26 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         default_tab="me",
         subplaces=(("me", "Hub token plan > my budget"), ("team", "Hub token plan > team budget")),
     ),
+    ViewType.NOTIFICATIONS: _m(
+        _OPT,
+        folds_pointer=True,
+        label="Notifications",
+        aliases=("email notifications", "mute emails", "unsubscribe"),
+        pages=("hub",),
+    ),
     ViewType.LLM_SOURCES: _m(
         _OPT,
         folds_pointer=True,
-        label="LLM sources",
-        aliases=("harness funding",),
+        label="Token sources",
+        aliases=("llm sources", "harness funding"),
         subplaces=tuple(
-            (h, f"LLM sources > how {name} is funded (its key, plan or allowance)")
+            (h, f"Token sources > how {name} is funded (its key, plan or allowance)")
             for h, name in (("claude", "Claude Code"), ("codex", "Codex"), ("copilot", "Copilot"), ("opencode", "OpenCode"))
         )
         + (
-            ("logins", "LLM sources > each assistant's own login and what it runs on now"),
-            ("keys", "LLM sources > the API keys stored on this machine"),
-            ("endpoints", "LLM sources > the hub endpoints this account can spend"),
+            ("logins", "Token sources > each assistant's device login and what it runs on now"),
+            ("keys", "Token sources > the API keys stored on this machine"),
+            ("endpoints", "Token sources > the hub endpoints this account can spend"),
         ),
     ),
     # Pointer NONE: the screen asks one question and has no selection to address. It is the

@@ -76,6 +76,8 @@ class AskRequest(BaseModel):
     labels: dict[str, str] = {}
     stage: Optional[dict] = None
     verify: Optional[dict] = None
+    #: Where the asked-for credential is declared (``AskOp.origin``): the chip beside the question.
+    origin: Optional[dict] = None
     #: The answer is a secret: the window masks it.
     secret: bool = False
     #: The answer is a file's content: the window offers a file picker and a paste box.

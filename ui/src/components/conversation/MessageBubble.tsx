@@ -30,6 +30,7 @@ import { MessageMarkChip, QuotedMessage, ReactionChips } from './ChannelMessageE
 import type { IMessageReaction } from '@sdk/entities/flow-message';
 import type { WorkerType } from './conversation-session-constants';
 import { personName } from '@src/components/conversation/participant-display';
+import { MessageTags } from '@src/components/tags/MessageTags';
 
 interface MessageBubbleProps {
   message: ConversationMessage;
@@ -332,8 +333,9 @@ export function MessageBubble({
   // Attachment-action pairs: every CTA (View/Implement Plan, …) comes from
   // the registry — the bubble only assembles the context. The prompt PREVIEW
   // renders for ANY message carrying a prompt attachment (sender sees what
-  // the receiver sees); a prompt carries no CTA of its own — consent lives on
-  // the session card under the opening message. `hasPlanSession === !!onOpenPlanSession` (set on
+  // the receiver sees); a prompt carries no registry CTA — consent lives on
+  // the session card under the opening message (and, while a request waits for the
+  // viewer, in the preview itself: `PromptRequestAnswerContext`). `hasPlanSession === !!onOpenPlanSession` (set on
   // every spec-bearing bubble once one session is live in the thread).
   const { actions, promptAttachments, promptEntityTypeId } = useAttachmentActions({
     fm: flowMessage,
@@ -440,6 +442,7 @@ export function MessageBubble({
             </span>
           )}
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
+          {!editing && flowMessage && <MessageTags message={flowMessage} />}
           {!editing && onAutomate && (
             <button
               type="button"
@@ -470,16 +473,6 @@ export function MessageBubble({
               />
             </span>
           )}
-          {!editing && messageSession && (
-            <span className="self-center">
-              <OpenSessionButton
-                onOpen={messageSession.onOpen}
-                name={messageSession.name}
-                title={t`Open the session started from this message`}
-                testIdPrefix={`message-${flowMessageId}`}
-              />
-            </span>
-          )}
         </div>
         {quoted && <QuotedMessage sender={quoted.sender} text={quoted.text} onJump={quoted.onJump} />}
         {flowMessage?.mark && <MessageMarkChip mark={flowMessage.mark} />}
@@ -502,7 +495,7 @@ export function MessageBubble({
           />
         )}
         {footer}
-        {!editing && (onReply || onForwardMessage || (flowMessageId && onLaunchWorker)) && (
+        {!editing && (onReply || onForwardMessage || messageSession || (flowMessageId && onLaunchWorker)) && (
           <div className="mt-1.5 flex items-center gap-1.5" data-testid="message-reply-forward">
             {onReply && (
               <button type="button" onClick={onReply} className={LABELED_ACTION_CLASS} data-testid="message-reply">
@@ -521,13 +514,24 @@ export function MessageBubble({
                 {t`Forward`}
               </button>
             )}
-            {flowMessageId && onLaunchWorker && (
-              <QuickWorkerButton
-                onLaunch={onLaunchWorker}
-                labeled
-                className={LABELED_ACTION_CLASS}
-                testId={`message-quick-worker-${flowMessageId}`}
+            {messageSession ? (
+              // Once a session was started from this message, the button opens it, named by its short description.
+              <OpenSessionButton
+                onOpen={messageSession.onOpen}
+                name={messageSession.name}
+                title={t`Open the session started from this message`}
+                testIdPrefix={`message-${flowMessageId}`}
               />
+            ) : (
+              flowMessageId &&
+              onLaunchWorker && (
+                <QuickWorkerButton
+                  onLaunch={onLaunchWorker}
+                  labeled
+                  className={LABELED_ACTION_CLASS}
+                  testId={`message-quick-worker-${flowMessageId}`}
+                />
+              )
             )}
           </div>
         )}

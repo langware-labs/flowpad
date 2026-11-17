@@ -119,6 +119,12 @@ asset whose `format` (`sequence` / `excalidraw` / `mermaid`) says which source f
 WHITEBOARD entity (a whiteboard is an excalidraw chart; migrated in 0.2.215). Not a
 data-viz chart over a dataset, and not the `graph-view`.
 
+**Flowmap** (the `flowmap` skill, kinds `flowmap.*` in the assistant's `agentic-assets/data_schema/`) is ours:
+the map of one skill or agent — its **entries** (ways to start it), **steps** (typed `instructions` / `code` /
+`screen`; the viewer calls them blocks), **links** and **outcomes** — kept as `<skill>/flowmap/map.value.json`.
+A `flowmap.run` is one real run laid on it as **run frames** (node, seconds, cost), drawn by `flowmap-viewer`.
+Not a FlowCall block (`ComputeOp`), not an agent trace (`AgentTraceSpec`), not a `GraphWorkflow`.
+
 ## Contexts — three different things
 
 | Name | What it holds | Owner / scope |
@@ -157,6 +163,9 @@ mechanism: [`ontology.md`](ontology.md).
   `--flow--` is never written.** An externally authored asset declares `ns` in its
   document and every kind its code mints is prefixed; a data driver that declares
   none is refused at load.
+- **Email kind** (2026-11-17) — the dot path naming what an email is about
+  (`notification.email.issue.budget_exhausted`). It is a NAME, not a schema. A mute rule's key is
+  the same path, optionally narrowed to one entity (`….deployment.id.<uuid>`); the longest prefix wins.
 - Don't reuse `kind` for a registry key. `Capability.kind` and `DataDriver.kind`
   hold a driver's own *name*, which is neither an ontology kind nor a subkind.
 

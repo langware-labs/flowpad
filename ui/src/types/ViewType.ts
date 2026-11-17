@@ -43,12 +43,15 @@ export interface ViewerMeta {
    * resolves these against exactly this namespace, so this is the real
    * constraint, it still catches a typo, and it cannot go stale.
    *
+   * A glyph of our own pack is named by its tag (`flowpad.context`), which the
+   * same resolver draws.
+   *
    * The NAMESPACE, not lucide's `icons` map: the map has dropped the
    * deprecated aliases (`Home`, `FileQuestion`, `CheckSquare`, `SearchIcon`),
    * which the namespace still exports and `lucideByName` still resolves. The
    * map would have flagged four working icons as typos.
    */
-  iconName: LucideExportName;
+  iconName: LucideExportName | `flowpad.${string}`;
   /**
    * How the content panel frames this surface: `'fullbleed'` takes over the whole
    * panel (no tab strip) — a landing like Home; `'workspace'` (default when
@@ -265,11 +268,19 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     iconName: 'Gauge',
     foldsPointer: true,
   },
+  // Email notification rules (page=hub; the desktop serves the hub page too, so one view).
+  // Pointer = a rule key (`notification.email.issue.budget_exhausted[.<type>.id.<uuid>]`):
+  // an in-view selection, so it folds into one chip (TOKEN_PLAN precedent).
+  [ViewType.NOTIFICATIONS]: {
+    title: msg`Notifications`,
+    iconName: 'BellOff',
+    foldsPointer: true,
+  },
   // What funds this machine's harnesses (page=desk, NOT hub: a device token, a stored key
   // and the endpoint binding are all box facts, and the producing box action 404s on the
   // hub). Pointer = `<section>[/<key>]`, an in-view selection, so it folds into one chip.
   [ViewType.LLM_SOURCES]: {
-    title: msg`LLM sources`,
+    title: msg`Token sources`,
     // An LLM is not a key — a source may be a device login or a hub endpoint. Sparkles is
     // the LLM glyph (LLM_SETUP wears it too).
     iconName: 'Sparkles',
@@ -343,6 +354,10 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.LIVE_SESSION]: {
     title: msg`Live Session`,
     iconName: 'Activity',
+  },
+  [ViewType.SUPPORT_DESK]: {
+    title: msg`Help desk`,
+    iconName: 'LifeBuoy',
   },
   [ViewType.HELPDESK]: {
     title: msg`Help desk`,
@@ -437,7 +452,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   },
   [ViewType.GRAPH_CONTEXT]: {
     title: msg`Context`,
-    iconName: 'BrainCircuit',
+    iconName: 'flowpad.context',
   },
   [ViewType.DIAGNOSIS]: {
     title: msg`Diagnosis`,

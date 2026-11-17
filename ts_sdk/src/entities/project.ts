@@ -518,6 +518,24 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
+export type SessionBrowser = 'agent' | 'extension';
+
+export interface BrowserStatus {
+  setting: SessionBrowser;
+  effective: SessionBrowser;
+  supports_extension: boolean;
+  agent: { up: boolean; pid: number | null; port: number | null; browser: string };
+  extension: {
+    installed: boolean;
+    device: string;
+    /** Browser profiles on this machine and whether the worker's extension is in each. */
+    profiles?: { id: string; browser: string; name: string; email: string | null; installed: boolean }[];
+    /** A browser's profile list exists but could not be read (macOS privacy). */
+    profiles_denied?: boolean;
+  };
+  last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
+}
+
 @registerEntity
 export class Project extends APIEntity<Project> {
   static type: string = 'project';
@@ -1238,6 +1256,19 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
+  /** The browser this project's agent sessions use — `agent` (Flowpad's own Chrome window)
+   *  or `extension` (the user's Chrome through Claude in Chrome). Written into the manifest. */
+  async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
+    return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
+  }
+
+  /** The project's browser, what is available, and — for a session — what it resolves to
+   *  and its last browser call. */
+  async browserStatus(processId?: string): Promise<BrowserStatus> {
+    const qs = processId ? `?process_id=${encodeURIComponent(processId)}` : '';
+    return this.get<BrowserStatus>(`browser-status${qs}`);
+  }
+
   /** The hub projects this desktop has never seen (`POST new-cloud-projects`), mirrored
    *  locally as file-less rows — each as the `?action=open` set-up link's params. */
   static async newFromHub(): Promise<NewCloudProjectLink[]> {
@@ -1579,13 +1610,25 @@ export class Project extends APIEntity<Project> {
   /**
    * Permanently delete this project and everything that belongs to it:
    * every indexed record whose ``project_id`` is this project (DB row + FTS +
-   * wiki edges + on-disk record shadow + records_data bundle), the project's
-   * own record, and the project source folder on disk. Irreversible.
-   * Native worker chat history is also deleted by default. Pass false to keep it.
+   * wiki edges + on-disk record shadow + records_data bundle) and the project's
+   * own record. Irreversible.
+   * Native worker chat history is deleted by default (`deleteChats: false` keeps it).
+   * The project folder on disk — the user's own files — is kept unless
+   * `deleteFolder: true` asks for it.
    */
-  async deleteWithChildren(deleteChats = true): Promise<{ project_id: string; deleted_children: number } | null> {
+  async deleteWithChildren(options: { deleteChats?: boolean; deleteFolder?: boolean } = {}): Promise<{
+    project_id: string;
+    deleted_children: number;
+  } | null> {
+    // The old positional form `deleteWithChildren(false)` would destructure to the
+    // defaults and delete the chats it asked to keep: refuse it outright.
+    if (typeof options !== 'object' || options === null) {
+      throw new TypeError('deleteWithChildren takes { deleteChats, deleteFolder }');
+    }
+    const { deleteChats = true, deleteFolder = false } = options;
     return await this.post<{ project_id: string; deleted_children: number }>('delete-with-children', {
       delete_chats: deleteChats,
+      delete_folder: deleteFolder,
     });
   }
 
