@@ -45,15 +45,7 @@ class FileEditEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "path": self.path,
-            "hunks": self.hunks,
-            "change_summary": self.change_summary,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-            "is_error": self.is_error,
-        }
+        return self._plus(super().to_dict(), "path", "hunks", "change_summary", "tool_name", "tool_use_id", "is_error")
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"path: {self.path}"]

@@ -195,6 +195,10 @@ class TranscriptEntry:
             )
         ]
 
+    def _plus(self, payload: dict, *names: str) -> dict:
+        """``payload`` followed by this entry's attributes of those names — a subclass's ``to_dict``."""
+        return {**payload, **{name: getattr(self, name) for name in names}}
+
     def to_dict(self) -> dict:
         """Serialize the envelope fields for REST round-trip.
 

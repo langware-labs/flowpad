@@ -72,18 +72,11 @@ class ToolResultEntry(TranscriptEntry):
         )]
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "tool_use_id": self.tool_use_id,
-            "tool_output": self.tool_output,
-            "is_error": self.is_error,
-            "file_path": self.file_path,
-            "tool_name": self.tool_name,
-            "duration_ms": self.duration_ms,
-            "exit_code": self.exit_code,
-            "output_token_count": self.output_token_count,
-            "is_transport_mirror": self.is_transport_mirror,
-        }
+        return self._plus(
+            super().to_dict(),
+            "tool_use_id", "tool_output", "is_error", "file_path", "tool_name", "duration_ms", "exit_code",
+            "output_token_count", "is_transport_mirror",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"tool_use_id: {self.tool_use_id}"]

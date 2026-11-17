@@ -55,13 +55,7 @@ class FlowCommandEntry(ShellCommandEntry):
         return frames
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "verb": self.verb,
-            "subverb": self.subverb,
-            "target": self.target,
-            "flow_args": self.flow_args,
-        }
+        return self._plus(super().to_dict(), "verb", "subverb", "target", "flow_args")
 
     def _body_lines(self) -> list[str]:
         out = [f"verb: {self.verb}"]

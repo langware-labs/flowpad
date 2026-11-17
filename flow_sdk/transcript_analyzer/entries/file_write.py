@@ -50,17 +50,10 @@ class FileWriteEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "path": self.path,
-            "content": self.content,
-            "bytes_count": self.bytes_count,
-            "line_count": self.line_count,
-            "is_new": self.is_new,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-            "is_error": self.is_error,
-        }
+        return self._plus(
+            super().to_dict(),
+            "path", "content", "bytes_count", "line_count", "is_new", "tool_name", "tool_use_id", "is_error",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"path: {self.path}"]

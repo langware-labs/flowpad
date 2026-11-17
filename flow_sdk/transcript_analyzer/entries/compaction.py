@@ -44,12 +44,7 @@ class CompactionEntry(TranscriptEntry):
         return []
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "trigger": self.trigger,
-            "summary_preview": self.summary_preview,
-            "pre_tokens": self.pre_tokens,
-        }
+        return self._plus(super().to_dict(), "trigger", "summary_preview", "pre_tokens")
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"trigger: {self.trigger}"]

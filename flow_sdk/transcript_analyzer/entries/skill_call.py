@@ -77,11 +77,7 @@ class SkillCallEntry(ToolUseEntry):
         )]
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "skill_name": self.skill_name,
-            "invocation_kind": self.invocation_kind,
-        }
+        return self._plus(super().to_dict(), "skill_name", "invocation_kind")
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [

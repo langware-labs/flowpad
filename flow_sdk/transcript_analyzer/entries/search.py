@@ -43,16 +43,10 @@ class SearchEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "search_kind": self.search_kind,
-            "query": self.query,
-            "path": self.path,
-            "match_count": self.match_count,
-            "results_preview": self.results_preview,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-        }
+        return self._plus(
+            super().to_dict(),
+            "search_kind", "query", "path", "match_count", "results_preview", "tool_name", "tool_use_id",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"search_kind: {self.search_kind}", f"query: {self.query}"]

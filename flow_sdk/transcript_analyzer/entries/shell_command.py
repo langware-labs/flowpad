@@ -69,18 +69,11 @@ class ShellCommandEntry(ToolUseEntry):
         )]
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "command": self.command,
-            "cwd": self.cwd,
-            "exit_code": self.exit_code,
-            "stdout_preview": self.stdout_preview,
-            "stderr_preview": self.stderr_preview,
-            "duration_ms": self.duration_ms,
-            "timeout": self.timeout,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-        }
+        return self._plus(
+            super().to_dict(),
+            "command", "cwd", "exit_code", "stdout_preview", "stderr_preview", "duration_ms", "timeout",
+            "tool_name", "tool_use_id",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = []

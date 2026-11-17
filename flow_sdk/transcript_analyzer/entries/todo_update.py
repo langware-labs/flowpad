@@ -35,12 +35,7 @@ class TodoUpdateEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "items": self.items,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-        }
+        return self._plus(super().to_dict(), "items", "tool_name", "tool_use_id")
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"items: {len(self.items)}"]

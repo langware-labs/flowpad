@@ -95,15 +95,10 @@ class WorkerUnavailableEntry(TranscriptEntry):
         ]
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "reason": self.reason,
-            "worker_type": self.worker_type,
-            "provider_error": self.provider_error,
-            "status_code": self.status_code,
-            "message": self.message,
-            "recoverable_with_alternative": self.recoverable_with_alternative,
-        }
+        return self._plus(
+            super().to_dict(),
+            "reason", "worker_type", "provider_error", "status_code", "message", "recoverable_with_alternative",
+        )
 
     def _body_lines(self) -> list[str]:
         out = [

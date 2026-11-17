@@ -47,17 +47,10 @@ class WebFetchEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "url": self.url,
-            "query": self.query,
-            "prompt": self.prompt,
-            "bytes_count": self.bytes_count,
-            "status_code": self.status_code,
-            "result_preview": self.result_preview,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-        }
+        return self._plus(
+            super().to_dict(),
+            "url", "query", "prompt", "bytes_count", "status_code", "result_preview", "tool_name", "tool_use_id",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = []

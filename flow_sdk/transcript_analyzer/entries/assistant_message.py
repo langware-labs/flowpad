@@ -65,12 +65,7 @@ class AssistantMessageEntry(TranscriptEntry):
         return out
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "text": self.text,
-            "thinking": self.thinking,
-            "phase": self.phase,
-        }
+        return self._plus(super().to_dict(), "text", "thinking", "phase")
 
     def _body_lines(self) -> list[str]:
         out: list[str] = []

@@ -127,12 +127,7 @@ class CodexUsageEntry(UsageEntry):
         self.turn_id = turn_id
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "total_input_tokens": self.total_input_tokens,
-            "total_output_tokens": self.total_output_tokens,
-            "turn_id": self.turn_id,
-        }
+        return self._plus(super().to_dict(), "total_input_tokens", "total_output_tokens", "turn_id")
 
     def _body_lines(self) -> list[str]:
         lines = super()._body_lines()

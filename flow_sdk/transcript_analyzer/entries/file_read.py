@@ -43,16 +43,10 @@ class FileReadEntry(TranscriptEntry):
         )
 
     def to_dict(self) -> dict:
-        return {
-            **super().to_dict(),
-            "path": self.path,
-            "start_line": self.start_line,
-            "end_line": self.end_line,
-            "bytes_count": self.bytes_count,
-            "content_preview": self.content_preview,
-            "tool_name": self.tool_name,
-            "tool_use_id": self.tool_use_id,
-        }
+        return self._plus(
+            super().to_dict(),
+            "path", "start_line", "end_line", "bytes_count", "content_preview", "tool_name", "tool_use_id",
+        )
 
     def _body_lines(self) -> list[str]:
         out: list[str] = [f"path: {self.path}"]
