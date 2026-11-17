@@ -7,7 +7,7 @@ import { SecureSendDialog } from '@src/components/conversation/SecureSendDialog'
 vi.mock('@src/hooks/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p-demo', title: 'Demo' }, { id: 'p-other', title: 'Other' }] }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 afterEach(() => {
   cleanup();

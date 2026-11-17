@@ -10,9 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ plans: [] as unknown[], notifyError: vi.fn() }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/notifications/notify', () => ({
   notify: { error: h.notifyError, warning: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));

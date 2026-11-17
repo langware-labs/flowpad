@@ -13,9 +13,7 @@ import { DocTabCard } from '@src/tabs/doc-tab-card';
 import { offersDocChat } from '@src/navigation/content-asset-dock';
 import { ViewType } from '@src/types/ViewType';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: {} }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/contexts/view-mode-context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/contexts/view-mode-context')>()),
   useIsAdvanced: () => false,

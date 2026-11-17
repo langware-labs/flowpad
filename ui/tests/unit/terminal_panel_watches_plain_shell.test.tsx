@@ -17,10 +17,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({
   },
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ currentDock: null, navigation: { openDock: vi.fn() } }),
-  useCurrentDock: () => null,
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/agent-layout/agent-layout', () => ({
   useAgentContext: () => ({ flow: null, project: null }),
 }));

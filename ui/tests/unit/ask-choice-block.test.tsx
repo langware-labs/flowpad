@@ -30,9 +30,7 @@ vi.mock('@sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sdk')>();
   return { ...actual, oauthService: { connect: h.connect } };
 });
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: {}, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 // xterm needs a canvas jsdom lacks; what the terminal draws is its own business.
 vi.mock('@src/components/terminal/interactive-terminal/ShellTerminal', () => ({
   ShellTerminal: ({ shellId }: { shellId: string }) => <div data-testid="shell-terminal">{shellId}</div>,

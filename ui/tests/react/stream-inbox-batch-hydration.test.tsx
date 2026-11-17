@@ -38,12 +38,7 @@ vi.mock('@src/hooks/useContext', () => ({
   useContext: () => ({ localUser: { id: 'e1e1e1e1-1111-4111-8111-111111111111', email: 'me@example.com' } }),
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({
-    navigation: { openDock: vi.fn() },
-    currentDock: null,
-  }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 vi.mock('@src/components/stream-inbox-view/stream-inbox-api', () => ({
   updateMessage: vi.fn(async () => {}),

@@ -31,9 +31,7 @@ vi.mock('@sdk/react/hooks', async (original) => ({
   ...(await original<typeof import('@sdk/react/hooks')>()),
   useEntity: () => ({ data: issue, isLoading: false }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDockOnThisPage: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 const { IssueView } = await import('@src/components/items/IssueView');
 const { IssueFixButton } = await import('@src/components/asset-counters/issue-counters');

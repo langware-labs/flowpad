@@ -15,9 +15,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@sdk/react/hooks', () => ({
   useAuth: () => ({ cloudUser: h.cloudUser }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/notifications/notify', () => ({ notify: { info: h.info, error: vi.fn(), warning: vi.fn() } }));
 vi.mock('@src/components/task-receive/IncomingProjectDialog', () => ({ IncomingProjectDialog: () => null }));
 vi.mock('@src/components/task-receive/LaunchDialog', () => ({ LaunchDialog: () => null }));

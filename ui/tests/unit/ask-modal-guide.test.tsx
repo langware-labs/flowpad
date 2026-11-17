@@ -16,9 +16,7 @@ const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock('@sdk/client', () => ({ default: { get: h.get, post: h.post } }));
 vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }) }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { AskModalRoot } from '@src/components/ask/AskModal';
 import { openAskModal, useAskModalStore } from '@src/components/ask/ask-modal-store';

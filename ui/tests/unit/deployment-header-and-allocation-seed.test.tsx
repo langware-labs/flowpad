@@ -14,9 +14,7 @@ const DEPLOYMENT_ID = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({ chain: vi.fn(), deployment: null as unknown, agent: null as unknown }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpointChain: (id: string | undefined) => h.chain(id),
   useLlmEndpointModels: () => ({ data: [], isLoading: false }),

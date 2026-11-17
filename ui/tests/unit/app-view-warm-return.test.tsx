@@ -26,10 +26,7 @@ vi.mock('@src/hooks/flow-hooks', async (orig) => ({
     endpoint: { id: 'ep', project_id: null, webapp_id: APP, backend: { type: 'proxy', port: 49651 }, pageReport: vi.fn() },
   }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ currentDock: null, navigation: { openDock: vi.fn() } }),
-  useCurrentDock: () => null,
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: null }) }));
 
 const { WebApp } = await import('@sdk');

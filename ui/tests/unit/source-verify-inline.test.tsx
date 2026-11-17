@@ -13,7 +13,7 @@ vi.mock('@src/components/setup-wizard/SetupStagesButton', () => ({ SetupStagesBu
 vi.mock('@src/components/data-sources/SourceMenu', () => ({ SourceMenu: () => null }));
 vi.mock('@src/components/data-sources/ChannelRouteControl', () => ({ ChannelRouteControl: () => null }));
 vi.mock('@src/components/data-sources/SourceSetupButton', () => ({ SourceSetupButton: () => null }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { DataSourceRow } from '@src/components/data-sources/DataSourceRow';
 

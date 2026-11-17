@@ -39,9 +39,7 @@ vi.mock('@src/components/task-bar/task-utils', () => ({
   TaskStatus: { TO_DO: 'to_do', IN_PROGRESS: 'in_progress', DONE: 'done' },
 }));
 vi.mock('@src/hooks/use-adopt-analyze-process', () => ({ useAdoptAnalyzeProcess: () => null }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: {} }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sdk')>()),
   ActionInfo: class {},

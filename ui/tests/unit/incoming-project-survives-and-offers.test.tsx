@@ -19,9 +19,7 @@ vi.mock('@src/components/project-selector', () => ({
   useInstallSharedProjectAndOpen: () => vi.fn(),
 }));
 vi.mock('@src/components/project-selector/use-ensure-project', () => ({ useSelectExistingProject: () => vi.fn() }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: h.projects }) }));
 vi.mock('@sdk/react/hooks/useContext', () => ({ useContext: () => ({ project: h.current }) }));
 

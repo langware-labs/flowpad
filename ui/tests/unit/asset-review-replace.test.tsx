@@ -11,11 +11,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MessageAttachment } from '@sdk';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-  useCurrentDock: () => null,
-  useIsHomeSurface: () => false,
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/conversation/asset-review/useRunReceivedSkill', () => ({
   useRunSkillWithProjectPrompt: () => ({ start: vi.fn(), picker: null }),
 }));

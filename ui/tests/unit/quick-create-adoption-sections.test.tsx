@@ -30,9 +30,7 @@ vi.mock('@src/hooks/use-asset-types', () => ({
     ],
   }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import {

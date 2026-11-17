@@ -12,9 +12,7 @@ const fake = (name: string, status = 'active', provider = 'slack', fields: Param
   fakeSource(name, provider, { status, ...fields });
 const specFor = () => ({ sends: true, icon_name: 'Slack' }) as never;
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openTab: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
   DataSourceDialog: ({ initial }: { initial?: { name?: string } }) => (
     <div data-testid="add-dialog" data-initial={initial?.name ?? ''} />

@@ -34,9 +34,7 @@ vi.mock('@src/components/llm-sources/llm-sources-pointer', () => ({
 }));
 
 vi.mock('@src/notifications', () => ({ notify: { error: h.notifyError, success: vi.fn() } }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openNewShell: vi.fn(), openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@sdk/react/hooks', () => ({
   // A real v4 id: `chatTargetForProject` builds a TypeId and rejects anything else.
   useProject: () => ({ project: { id: PROJECT, fs_storage_mount_path: '/w', name: 'p' } }),

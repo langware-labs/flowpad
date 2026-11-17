@@ -29,10 +29,7 @@ vi.mock('@sdk/react/hooks', async (orig) => ({
   ...(await orig<typeof import('@sdk/react/hooks')>()),
   useEntity: () => ({ data: h.entity, isLoading: false, notFound: false }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ currentDock: null, navigation: { openDock: vi.fn() } }),
-  useCurrentDock: () => null,
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: null }) }));
 vi.mock('@src/tabs/use-tab-manager', () => ({ useOpenTabHashes: () => new Set(['tab-a', 'tab-b']) }));
 vi.mock('@src/components/webapp-display/WebappDisplay', async () => {

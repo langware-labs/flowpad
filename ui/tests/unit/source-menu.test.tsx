@@ -9,7 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DataDriver } from '@sdk';
 import { fakeSource } from './fake-source';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/hooks/flow-hooks', () => ({ useAssetApps: () => [] }));
 vi.mock('@src/components/data-sources/OpenFolderButton', () => ({ revealFolder: vi.fn() }));
 

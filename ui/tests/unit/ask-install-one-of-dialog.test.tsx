@@ -26,9 +26,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@sdk/react/hooks', () => ({
   useCapability: () => ({ ...h.snapshot, resolvedKind: null, test: h.test }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openNewShell: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sdk')>()),
   capabilityManager: { getCachedSummary: () => h.summary, setReferenceKind: vi.fn() },

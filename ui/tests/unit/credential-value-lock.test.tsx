@@ -6,9 +6,7 @@ import { CredentialValueLock } from '@src/components/conversation/CredentialValu
 
 let credential: object | null = null;
 vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: credential }) }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/credentials/use-credentials', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useRefreshCredentials: () => async () => {},

@@ -20,9 +20,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@src/navigation/hub-runtime', () => ({ isHubOnly: () => h.hubOnly }));
 vi.mock('@src/hooks/use-sandboxes', () => ({ useSandboxes: () => ({ launch: h.launch }), isUserMachine: () => false }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { useGitCloneDialogSubmit } from '@src/components/project-selector/use-ensure-project';
 

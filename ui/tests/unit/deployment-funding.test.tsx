@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), open: vi.fn() }));
 vi.mock('@src/notifications', () => ({ notify: { error: h.error, success: h.success, info: vi.fn() } }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/llm-endpoints/llm-endpoints-pointer', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   openLlmEndpoint: h.open,

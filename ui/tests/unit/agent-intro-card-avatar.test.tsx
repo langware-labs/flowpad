@@ -6,9 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Agent } from '@sdk';
 import { AgentIntroCard } from '@src/components/agents/AgentIntroCard';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/agents/AgentAvatar', () => ({
   AgentAvatar: () => <span data-testid="avatar" />,
 }));

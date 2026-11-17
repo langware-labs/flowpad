@@ -20,7 +20,7 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
     ],
   }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/assets/editor/agent-profile/AgentVisibilitySection', () => ({
   useVisitorRole: () => ['runner', () => undefined],
 }));

@@ -41,9 +41,7 @@ vi.mock('@src/contexts/HarnessCapabilitiesContext', () => ({
   useDefaultWorkerType: () => 'claude_code',
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openPage: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { FundingChip } from '@src/components/funding-chip/FundingChip';
 

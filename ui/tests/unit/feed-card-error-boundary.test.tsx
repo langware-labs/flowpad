@@ -46,10 +46,7 @@ vi.mock('@src/hooks/use-feed-mutations', () => ({
   useFeedMutations: () => ({ dismiss: dismissSpy, dismissAll: vi.fn() }),
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useCurrentDock: () => null,
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 // Entity resolution seam. `useEntitiesQuery` feeds the column its FeedEntry rows;
 // `useEntity` resolves each entry's target (`data.type_id`) to its content entity.

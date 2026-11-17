@@ -13,9 +13,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 vi.mock('@src/pages/flow-page/use-start-vibe-session', () => ({
   launchVibeSessionForProject: vi.fn().mockResolvedValue('proc-1'),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 // Picker deps pulled in by the .tsx module — stub so the low-level hook renders.
 vi.mock('@sdk/react/hooks', () => ({ useProject: () => ({ project: null }) }));
 vi.mock('@src/components/project-selector', () => ({

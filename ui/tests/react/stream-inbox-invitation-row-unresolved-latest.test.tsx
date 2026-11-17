@@ -58,13 +58,7 @@ vi.mock('@sdk/react/hooks', () => ({
   useCloudStatus: () => ({ isLoggedIn: true }),
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useCurrentDock: () => null,
-  useDockNavigation: () => ({
-    navigation: { openDock: vi.fn() },
-    currentDock: null,
-  }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 // The seam the bug lived behind: per-pointer entity resolution. The first
 // message resolves (invitation); the latest pointer's entity stays undefined

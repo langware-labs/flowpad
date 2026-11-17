@@ -55,9 +55,7 @@ vi.mock('@src/components/agent-resources/AgentSchedulesSection', () => ({
   AgentSchedulesSection: () => <div data-testid="mock-schedules-section" />,
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openTab: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 vi.mock('@src/components/quick-create', () => ({
   useQuickCreatePick: () => ({ panelProps: { onPick: vi.fn() }, dialogs: null }),

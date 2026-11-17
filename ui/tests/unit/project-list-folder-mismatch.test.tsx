@@ -9,9 +9,7 @@ import type { TabProjectBucket } from '@src/tabs/use-tab-manager';
 import { render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ currentDock: null, navigation: { openDock: vi.fn(), closeDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/tabs/project-entry', () => ({
   dockForGlobalEntry: vi.fn(() => Promise.resolve('GLOBAL_DOCK')),
   dockForProjectEntry: vi.fn(async () => 'PROJECT_DOCK'),

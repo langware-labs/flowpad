@@ -26,10 +26,7 @@ vi.mock('@src/hooks/use-favorite-summaries', () => ({
   useFavoriteSummaries: () => ({}),
   summaryForBookmark: () => undefined,
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useCurrentDock: () => null,
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 const { useFavoritesRoots } = await import('@src/components/browseable-tree/adapters/useFavoritesRoots');
 

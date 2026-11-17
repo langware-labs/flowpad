@@ -18,9 +18,7 @@ import '@src/i18n-init';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 vi.mock('@src/hooks/use-feed-mutations', () => ({
   useFeedMutations: () => ({ dismiss: vi.fn(async () => {}) }),

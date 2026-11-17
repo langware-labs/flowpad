@@ -17,9 +17,7 @@ vi.mock('@src/components/assets/editor/agent-trace/useAgentTraceDoc', () => ({
 vi.mock('@src/components/lens-viewer/shared/transcript-features/useSessionAnalyses', () => ({
   useSessionAnalyses: () => ({ traces: [] }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/lib/git-status-cache', () => ({
   getGitStatus: () => Promise.resolve({ files: [] }),
   invalidateGitStatus: () => {},

@@ -22,10 +22,7 @@ vi.mock('@sdk/activity', async () => {
   const actual = await vi.importActual<typeof import('@sdk/activity')>('@sdk/activity');
   return { ...actual, listActivities: () => Promise.resolve([]) };
 });
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useCurrentDock: () => null,
-  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn(), openLens: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { setViewMode, ViewMode } from '@src/contexts/view-mode-context';

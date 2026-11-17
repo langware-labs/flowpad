@@ -39,7 +39,7 @@ vi.mock('@src/hooks/use-claude-projects', () => ({
   useProjectList: () => ({ projects: [{ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'other', cwd: '/x/other' }], isLoading: false }),
   getProjectDisplayName: (p: { name: string }) => p.name,
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {}, currentDock: null }) }));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/navigation/open-display-target', () => ({ openDisplayTarget: mocks.openDisplayTarget }));
 vi.mock('@src/notifications', () => ({ notify: { success: mocks.success, error: mocks.error } }));
 vi.mock('@src/notifications/renderDesktopNotification', () => ({ renderDesktopNotification: vi.fn() }));

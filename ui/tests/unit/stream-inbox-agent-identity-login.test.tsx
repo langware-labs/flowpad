@@ -7,9 +7,7 @@ import { TooltipProvider } from '@radix-ui/react-tooltip';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 const { apiClient, cloudManager, dataContext } = await import('@sdk');
 const { StreamInboxView } = await import('@src/components/stream-inbox-view/StreamInboxView');

@@ -29,13 +29,7 @@ vi.mock('@sdk/react/hooks', () => ({
   useCloudStatus: () => ({ isLoggedIn: true }),
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useCurrentDock: () => null,
-  useDockNavigation: () => ({
-    navigation: { openDock: vi.fn() },
-    currentDock: null,
-  }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 
 import { ConversationListRow } from '@src/components/stream-inbox-view/StreamInboxView';
 

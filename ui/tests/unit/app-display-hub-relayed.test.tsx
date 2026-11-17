@@ -26,9 +26,7 @@ vi.mock('@src/hooks/flow-hooks', () => ({
   }),
 }));
 vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: { project_id: projectId }, notFound: false }) }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ currentDock: null, navigation: { openDock: vi.fn() } }),
-}));
+vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: { id: projectId } }) }));
 vi.mock('@src/components/display-toolbar', () => ({ useDisplayChromeSlot: () => null }));
 const lifecycle = vi.hoisted(() => ({
