@@ -17,7 +17,6 @@
  *   navigation.openTab(ViewType.SHELL);
  *   navigation.openFile('/src/main.ts', { line: 42 });
  *   navigation.openEditor('/src/main.ts');
- *   navigation.openDiff('checkpoint-hash');
  *
  *   // Core method (all shortcuts call this)
  *   const pointer = DockPointer.forTab(ViewType.EDITOR);

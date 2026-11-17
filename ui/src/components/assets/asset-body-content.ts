@@ -6,8 +6,7 @@ import { projectLandingPageOf } from '@src/navigation/asset-doc-types';
  * Under a project scope an EMPTY sub-pointer IS the landing — on both hosts.
  * `/dock/project/<id>` always read it that way; `/dock/assets` used to demand
  * the literal `project-home` and otherwise fell through to "Select a type to
- * browse". Nothing navigates there on purpose (`NavigationActions.openAssets`
- * picks project-home under a project), yet the bare URL is minted constantly:
+ * browse". Nothing navigates there on purpose, yet the bare URL is minted constantly:
  * `DockPointer.toJSON` folds the sub-pointer to `''` for scope-keyed views so
  * the backend mints ONE tab row per scope, which means every click on a
  * persisted Assets chip — and the carry-over in `dockForScopeEntry` on a

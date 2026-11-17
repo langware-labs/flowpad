@@ -769,18 +769,6 @@ export class NavigationActions {
   // ========== Content Navigation (Shortcuts) ==========
 
   /**
-   * Open the Assets dock at its default surface: the project home when a
-   * project is in context (project-home only renders under a project scope),
-   * else the global "all" list.
-   */
-  openAssets(): void {
-    const projectId = dataContext.project?.id ?? null;
-    this.openDock(
-      projectId ? DockPointer.forAssetProjectHome({ scope: projectScope(projectId) }) : DockPointer.forAssetList('all'),
-    );
-  }
-
-  /**
    * Open the Discover page — a TOP-LEVEL route, not a dock tab — for one
    * project. The project rides as `?scope-project=<id>` (the one URL grammar
    * for "this surface is about project X"); the route's loader adopts it, so
@@ -1218,11 +1206,6 @@ export class NavigationActions {
    */
   openPlan(_agenticProcessTypeId: TypeId, filePath: string): void {
     this.openDock(DockPointer.forPlanByPath(filePath));
-  }
-
-  openDiff(checkpointHash: string): void {
-    const pointer = DockPointer.forCheckpoint(checkpointHash);
-    this.openDock(pointer);
   }
 
   /**

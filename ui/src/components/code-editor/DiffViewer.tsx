@@ -1,6 +1,6 @@
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { ActionInfo, AgenticProcess } from '@sdk';
-import { useDockNavigation } from '@src/navigation';
+import { DockPointer, useDockNavigation } from '@src/navigation';
 import { useAction } from '@src/hooks/use-action';
 import { useProcessCheckpoints } from '@src/hooks/flow-hooks';
 import { DiffContent } from './DiffContent';
@@ -31,7 +31,7 @@ const DiffViewer: React.FC<DiffViewerProps> = ({ checkpoint_hash }) => {
 
   const handleCheckpointChange = (selectedCheckpointHash: string) => {
     if (selectedCheckpointHash && selectedCheckpointHash !== checkpoint_hash) {
-      navigation.openDiff(selectedCheckpointHash);
+      navigation.openDock(DockPointer.forCheckpoint(selectedCheckpointHash));
     }
   };
 
