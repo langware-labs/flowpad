@@ -6,7 +6,7 @@
  * the serialized cli_config dict from the backend.
  */
 
-import { WorkerCliOptions } from './base'
+import { WorkerCliOptions, type CliField } from './base'
 
 export interface ClaudeAgentOptionsOptions {
   session_id?: string | null
@@ -29,81 +29,44 @@ export interface ClaudeAgentOptionsOptions {
 }
 
 export class ClaudeAgentOptions extends WorkerCliOptions {
-  session_id?: string | null
-  resume: boolean
-  fork_session_id?: string | null
-  model?: string | null
-  debug: boolean
-  permission_mode: string
-  chrome: boolean
-  worktree: boolean
-  agents_json?: Record<string, any> | null
-  addDirs: string[]
-  print_mode: boolean
-  output_format?: string | null
-  verbose: boolean
+  static readonly WORKER_TYPE = 'claude'
+  static readonly FIELDS: readonly CliField[] = [
+    ['session_id', undefined],
+    ['resume', false],
+    ['fork_session_id', undefined],
+    ['model', undefined],
+    ['debug', true],
+    ['permission_mode', 'bypassPermissions'],
+    ['chrome', false],
+    ['worktree', false],
+    ['agents_json', undefined],
+    ['add_dirs', [], 'addDirs'],
+    ['print_mode', false],
+    ['output_format', undefined],
+    ['verbose', false],
+  ]
+
+  declare session_id?: string | null
+  declare resume: boolean
+  declare fork_session_id?: string | null
+  declare model?: string | null
+  declare debug: boolean
+  declare permission_mode: string
+  declare chrome: boolean
+  declare worktree: boolean
+  declare agents_json?: Record<string, any> | null
+  declare addDirs: string[]
+  declare print_mode: boolean
+  declare output_format?: string | null
+  declare verbose: boolean
 
   constructor(opts: ClaudeAgentOptionsOptions = {}) {
-    super(opts.workdir ?? undefined, opts.env_vars)
-    this.session_id = opts.session_id ?? undefined
-    this.resume = opts.resume ?? false
-    this.fork_session_id = opts.fork_session_id ?? undefined
-    this.model = opts.model ?? undefined
-    this.debug = opts.debug ?? true
-    this.permission_mode = opts.permission_mode ?? 'bypassPermissions'
-    this.chrome = opts.chrome ?? false
-    this.worktree = opts.worktree ?? false
-    this.agents_json = opts.agents_json ?? undefined
-    this.addDirs = opts.add_dirs ?? []
-    this.print_mode = opts.print_mode ?? false
-    this.output_format = opts.output_format ?? undefined
-    this.verbose = (opts.verbose ?? false) || opts.output_format === 'stream-json'
+    super(opts)
+    if (opts.output_format === 'stream-json') this.verbose = true
 
     // Auto-inject CLAUDE_PROJECT_DIR from workdir (same as Python setdefault)
     if (opts.workdir) {
       this.envVars['CLAUDE_PROJECT_DIR'] ??= opts.workdir
     }
-  }
-
-
-
-  toJson(): Record<string, any> {
-    return {
-      ...super.toJson(),
-      worker_type: 'claude',
-      session_id: this.session_id,
-      resume: this.resume,
-      fork_session_id: this.fork_session_id,
-      model: this.model,
-      debug: this.debug,
-      permission_mode: this.permission_mode,
-      chrome: this.chrome,
-      worktree: this.worktree,
-      agents_json: this.agents_json,
-      add_dirs: this.addDirs,
-      print_mode: this.print_mode,
-      output_format: this.output_format,
-      verbose: this.verbose,
-    }
-  }
-
-  static fromJson(data: Record<string, any>): ClaudeAgentOptions {
-    return new ClaudeAgentOptions({
-      session_id: data['session_id'] ?? undefined,
-      resume: Boolean(data['resume'] ?? false),
-      fork_session_id: data['fork_session_id'] ?? undefined,
-      model: data['model'] ?? undefined,
-      debug: data['debug'] !== undefined ? Boolean(data['debug']) : true,
-      permission_mode: data['permission_mode'] ?? 'bypassPermissions',
-      chrome: Boolean(data['chrome'] ?? false),
-      worktree: Boolean(data['worktree'] ?? false),
-      agents_json: data['agents_json'] ?? undefined,
-      workdir: data['workdir'] ?? undefined,
-      env_vars: data['env_vars'] ?? {},
-      add_dirs: data['add_dirs'] ?? [],
-      print_mode: Boolean(data['print_mode'] ?? false),
-      output_format: data['output_format'] ?? undefined,
-      verbose: Boolean(data['verbose'] ?? false),
-    })
   }
 }
