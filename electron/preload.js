@@ -42,7 +42,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onStartupLogsUpdate: (callback) => ipcRenderer.on('startup-logs-update', (_event, updates) => callback(updates)),
 
   // Update management
-  onUpdateAvailable: (callback) => ipcRenderer.on('update-available', (_event, data) => callback(data)),
   upgradeFlowpad: (version) => ipcRenderer.invoke('upgrade-flowpad', version),
   // The release the popover offers: the newest THIS desktop runs (a version), false (none newer), null (unknown).
   getEngineUpgradeTarget: () => ipcRenderer.invoke('engine-upgrade-target'),

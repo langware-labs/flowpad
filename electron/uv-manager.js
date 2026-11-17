@@ -2360,28 +2360,6 @@ class UvManager {
   // Version management
   // ---------------------------------------------------------------------------
 
-  /**
-   * Get the currently installed flowpad version via `uv tool list`.
-   * Returns the version string (e.g., "0.1.15") or null if not installed.
-   */
-  async _getInstalledVersion() {
-    try {
-      const { stdout } = await this._uv(['tool', 'list'], { timeout: 15000 });
-      // uv tool list output format: "flowpad v0.1.35" (one tool per line)
-      for (const line of stdout.split('\n')) {
-        if (line.startsWith(PYPI_PACKAGE)) {
-          // Shared SEMVER_RE so an "extra" tag (e.g. "0.2.40-local") is kept,
-          // not silently dropped. m[0] is the full matched version string.
-          const match = line.match(SEMVER_RE);
-          if (match) return match[0];
-        }
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------

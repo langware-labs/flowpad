@@ -3279,36 +3279,23 @@ ipcMain.handle('notify-attention', () => {
   }
 });
 
+/** The log folders the app reads: `name` is what the loading page shows, `label` what a support bundle calls it. */
+const LOG_SOURCES = [
+  { name: 'Electron', label: 'desktop', dir: path.join(LOGS_BASE, 'main_desktop') },
+  { name: 'Monitor', label: 'monitor', dir: path.join(BACKEND_LOGS, 'monitor') },
+  { name: 'Server', label: 'server', dir: path.join(BACKEND_LOGS, 'server') },
+];
+
 ipcMain.handle('get-startup-logs', () => {
   const logs = [];
-
-  // Electron log (newest in main_desktop/)
-  try {
-    const newest = getNewestLogFile(path.join(LOGS_BASE, 'main_desktop'));
-    if (newest) {
-      const content = fs.readFileSync(newest.path, 'utf8');
-      logs.push({ name: 'Electron', path: newest.path, content });
-    }
-  } catch { /* ignore */ }
-
-  // Monitor log (newest in monitor/)
-  try {
-    const newest = getNewestLogFile(path.join(BACKEND_LOGS, 'monitor'));
-    if (newest) {
-      const content = fs.readFileSync(newest.path, 'utf8');
-      logs.push({ name: 'Monitor', path: newest.path, content });
-    }
-  } catch { /* ignore */ }
-
-  // Server log (newest in server/)
-  try {
-    const newest = getNewestLogFile(path.join(BACKEND_LOGS, 'server'));
-    if (newest) {
-      const content = fs.readFileSync(newest.path, 'utf8');
-      logs.push({ name: 'Server', path: newest.path, content });
-    }
-  } catch { /* ignore */ }
-
+  for (const { name, dir } of LOG_SOURCES) {
+    try {
+      const newest = getNewestLogFile(dir);
+      if (newest) {
+        logs.push({ name, path: newest.path, content: fs.readFileSync(newest.path, 'utf8') });
+      }
+    } catch { /* ignore */ }
+  }
   return logs;
 });
 
@@ -3318,24 +3305,25 @@ ipcMain.handle('get-startup-logs', () => {
 let _logWatchInterval = null;
 const _logFileOffsets = {};  // { filePath: bytesReadSoFar }
 
+/** The newest file of each log folder — re-discovered on every call, since a log may appear later. */
 function _getLogFiles() {
   const files = [];
-
-  // Re-discover newest file in each subdirectory on every tick
-  const subdirs = [
-    { name: 'Electron', dir: path.join(LOGS_BASE, 'main_desktop') },
-    { name: 'Monitor', dir: path.join(BACKEND_LOGS, 'monitor') },
-    { name: 'Server', dir: path.join(BACKEND_LOGS, 'server') },
-  ];
-
-  for (const { name, dir } of subdirs) {
+  for (const { name, dir } of LOG_SOURCES) {
     const newest = getNewestLogFile(dir);
     if (newest) {
       files.push({ name, path: newest.path });
     }
   }
-
   return files;
+}
+
+/** Tail a file from where it ends now, so only NEW content is streamed. */
+function _startTailingAtEnd(filePath) {
+  try {
+    _logFileOffsets[filePath] = fs.statSync(filePath).size;
+  } catch {
+    _logFileOffsets[filePath] = 0;
+  }
 }
 
 function _readNewContent(filePath) {
@@ -3364,15 +3352,7 @@ function _readNewContent(filePath) {
 }
 
 ipcMain.on('watch-startup-logs', (event) => {
-  // Initialise offsets to current file sizes so we only stream NEW content
-  const initialFiles = _getLogFiles();
-  for (const f of initialFiles) {
-    try {
-      _logFileOffsets[f.path] = fs.statSync(f.path).size;
-    } catch {
-      _logFileOffsets[f.path] = 0;
-    }
-  }
+  for (const f of _getLogFiles()) _startTailingAtEnd(f.path);
 
   if (_logWatchInterval) clearInterval(_logWatchInterval);
 
@@ -3387,13 +3367,7 @@ ipcMain.on('watch-startup-logs', (event) => {
     const updates = [];
     for (const f of logFiles) {
       // First time seeing this file — start tailing from current position
-      if (_logFileOffsets[f.path] === undefined) {
-        try {
-          _logFileOffsets[f.path] = fs.statSync(f.path).size;
-        } catch {
-          _logFileOffsets[f.path] = 0;
-        }
-      }
+      if (_logFileOffsets[f.path] === undefined) _startTailingAtEnd(f.path);
       const newContent = _readNewContent(f.path);
       if (newContent) {
         updates.push({ name: f.name, content: newContent });
@@ -3460,11 +3434,8 @@ ipcMain.handle('export-logs', (_event, detail) => exportDiagnostics(detail));
 
 /** The log directories a support bundle takes the newest file of. */
 function supportSources() {
-  return [
-    { label: 'desktop', dir: path.join(LOGS_BASE, 'main_desktop') },
-    { label: 'server', dir: path.join(BACKEND_LOGS, 'server') },
-    { label: 'monitor', dir: path.join(BACKEND_LOGS, 'monitor') },
-  ];
+  const [desktop, monitor, server] = LOG_SOURCES;
+  return [desktop, server, monitor].map(({ label, dir }) => ({ label, dir }));
 }
 function supportInfo() {
   return {
