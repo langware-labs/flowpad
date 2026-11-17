@@ -1,3 +1,4 @@
+import { fmtDuration } from '@src/components/graph-workflows/fmt';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 import { CheckCircle2, MinusCircle, RotateCw, XCircle } from 'lucide-react';
@@ -21,14 +22,6 @@ export interface TraceMark {
 }
 
 export { TraceMarker };
-
-function fmtDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = Math.floor((ms % 60_000) / 1000);
-  return `${minutes}m${seconds}s`;
-}
 
 function fmtCost(usd?: number): string | null {
   if (usd === undefined || usd === null || usd <= 0) return null;

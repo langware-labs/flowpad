@@ -859,9 +859,8 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
   const [loggingOutIds, markLoggingOut] = useIdSet();
 
   const signOutOne = useCallback(
-    async (node: ComputeNode) => {
-      markLoggingOut(node.id, true);
-      try {
+    (node: ComputeNode) =>
+      whileMarked(markLoggingOut, node.id, async () => {
         await node.signOut();
         // Clear the cached field HERE, on the entity, because a refetch cannot:
         // the hub sets `logged_in_user` to null, and the API serializer drops
@@ -873,10 +872,7 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
         // raises unless the box confirmed the sign-out, so reaching this line
         // means the hub already cleared its own copy.
         node.logged_in_user = null;
-      } finally {
-        markLoggingOut(node.id, false);
-      }
-    },
+      }),
     [markLoggingOut],
   );
 
@@ -903,14 +899,7 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
   const [upgradingIds, markUpgrading] = useIdSet();
 
   const upgradeOne = useCallback(
-    async (node: ComputeNode) => {
-      markUpgrading(node.id, true);
-      try {
-        return await node.upgradeApp();
-      } finally {
-        markUpgrading(node.id, false);
-      }
-    },
+    (node: ComputeNode) => whileMarked(markUpgrading, node.id, () => node.upgradeApp()),
     [markUpgrading],
   );
 
@@ -954,9 +943,8 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
   );
 
   const deleteOne = useCallback(
-    async (node: ComputeNode) => {
-      markDeleting(node.id, true);
-      try {
+    (node: ComputeNode) =>
+      whileMarked(markDeleting, node.id, async () => {
         // Shutdown BEFORE delete: it kills the sandbox and revokes the auto-login
         // key (needs the user session). DELETE alone would orphan a live sandbox.
         try {
@@ -965,10 +953,7 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
           // A node that never finished setup has no sandbox to shut down; delete anyway.
         }
         await dataManager.delete(new TypeId(ComputeNode.type, node.id));
-      } finally {
-        markDeleting(node.id, false);
-      }
-    },
+      }),
     [markDeleting],
   );
 
@@ -1063,6 +1048,16 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
     runBulkAction,
     details,
   };
+}
+
+/** Run `work` with `id` marked busy, and clear the mark however it ends. */
+async function whileMarked<T>(mark: (id: string, on: boolean) => void, id: string, work: () => Promise<T>): Promise<T> {
+  mark(id, true);
+  try {
+    return await work();
+  } finally {
+    mark(id, false);
+  }
 }
 
 /** A set of ids held in state, with an add/remove that never loses a concurrent update. */

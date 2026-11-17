@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { openLlmSources } from '@src/components/llm-sources/llm-sources-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import { formatAgeCoarse } from '@src/utils/format-time-ago';
 
 interface PypiRelease {
   version: string;
@@ -147,27 +148,9 @@ function formatDateTime(iso: string | null | undefined): string | null {
   });
 }
 
-function formatAge(iso: string | null | undefined): string | null {
-  const d = parseDate(iso);
-  if (!d) return null;
-  const ms = Date.now() - d.getTime();
-  if (ms <= 0) return 'just now';
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(months / 12)}y ago`;
-}
-
 function formatDateWithAge(iso: string | null | undefined, includeTime = false): string | null {
   const exact = includeTime ? formatDateTime(iso) : formatDate(iso);
-  const age = formatAge(iso);
+  const age = formatAgeCoarse(iso);
   if (exact && age) return `${exact} (${age})`;
   return exact ?? age;
 }

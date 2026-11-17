@@ -64,3 +64,24 @@ export function formatMoment(iso: string | Date | null | undefined): string | nu
   if (date.toDateString() === new Date().toDateString()) return clock;
   return `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}, ${clock}`;
 }
+
+/**
+ * A plain-English age for project lists — "just now", then whole minutes, hours, days (under 30),
+ * months and years; null when there is no usable date.
+ */
+export function formatAgeCoarse(iso?: string | Date | null): string | null {
+  if (!iso) return null;
+  const diff = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(diff)) return null;
+  const s = Math.floor(diff / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}d ago`;
+  const mo = Math.floor(d / 30);
+  if (mo < 12) return `${mo}mo ago`;
+  return `${Math.floor(mo / 12)}y ago`;
+}

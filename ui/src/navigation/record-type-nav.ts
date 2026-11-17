@@ -25,7 +25,7 @@ import { ClaudeSessionRecord } from '@sdk/resource_management/fs_records/claude/
 import type { NavigationActions } from './NavigationActions';
 import { openArtifact } from '@src/components/artifacts/open-artifact';
 import { notify } from '@src/notifications';
-import type { SessionWorker } from '@src/hooks/use-transcript';
+import type { WorkerType } from '@src/hooks/use-transcript';
 
 /**
  * An action as AUTHORED in the RECORD_TYPE_NAV table: `name` is a lazy lingui
@@ -137,18 +137,64 @@ function registeredAssetPointer(result: AssetRow): DockPointer | null {
   return editorForType(result.record_type) ? assetEditorPointer(result.record_type, result) : null;
 }
 
-/** A session row opened by reading its transcript file (no local process behind it). */
-function transcriptNav(worker: SessionWorker): RecordTypeNav {
-  return {
-    primaryAction: (r, navigation) => {
-      if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript(worker, r.asset_ref));
-    },
+/** Opens a session's transcript, read from its file (no local process behind it). */
+const openTranscript =
+  (worker: WorkerType): NonNullable<RecordTypeNav['primaryAction']> =>
+  (r, navigation) => {
+    if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript(worker, r.asset_ref));
+  };
+
+/** A session row opened by reading its transcript file. */
+const transcriptNav = (worker: WorkerType): RecordTypeNav => ({ primaryAction: openTranscript(worker) });
+
+/** The toast a session row raises when nothing in any harness's history answers to its id. */
+function sessionNotFound(sessionId: string): void {
+  notify.error({
+    title: t`Session not found`,
+    message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
+  });
+}
+
+/** A row that points at a session (an annotation, a comment) opens that worker session. */
+const workerSessionNav: RecordTypeNav = {
+  isNavigable: (r) => !!r.session_id,
+  primaryAction: async (r, navigation) => {
+    const sessionId = r.session_id;
+    if (sessionId && !(await navigation.openWorkerSession(sessionId))) sessionNotFound(sessionId);
+  },
+};
+
+/** A session row resumes the process that ran it, found by the worker's own session id. */
+function resumeByWorker(idOf: (r: SearchRow) => string): NonNullable<RecordTypeNav['primaryAction']> {
+  return async (r, navigation) => {
+    const sessionId = idOf(r);
+    const p = await AgenticProcess.getByWorkerId(sessionId);
+    if (p) navigation.openDock(p.dockPointer);
+    else sessionNotFound(sessionId);
   };
 }
 
+/** The "Transcript" chip of a session whose transcript is read from its file. */
+function transcriptAction(worker: WorkerType): DockNavigationActionSpec {
+  return { icon: FileText, name: msg`Transcript`, action: openTranscript(worker) };
+}
+
+/** An asset that opens in its type's editor. */
+const editorNav = (assetType: string): RecordTypeNav => ({ dockPointer: (r) => assetEditorPointer(assetType, r) });
+
+/** An entity that opens on a screen addressed by its id. */
+const byTid = (to: (id: string) => DockPointer): RecordTypeNav => ({
+  dockPointer: (r) => {
+    const tid = resultTypeId(r);
+    return tid ? to(tid.id) : null;
+  },
+});
+
+const settingsNav: RecordTypeNav = { dockPointer: () => DockPointer.forSettings() };
+
 export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
   skill: {
-    dockPointer: (r) => assetEditorPointer('skill', r),
+    ...editorNav('skill'),
     actions: [
       {
         icon: Search,
@@ -170,23 +216,8 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
       },
     ],
   },
-  agent: {
-    dockPointer: (r) => assetEditorPointer('agent', r),
-  },
-  annotation: {
-    isNavigable: (r) => !!r.session_id,
-    primaryAction: async (r, navigation) => {
-      const sessionId = r.session_id;
-      if (sessionId) {
-        const p = await navigation.openWorkerSession(sessionId);
-        if (!p)
-          notify.error({
-            title: t`Session not found`,
-            message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
-          });
-      }
-    },
-  },
+  agent: editorNav('agent'),
+  annotation: workerSessionNav,
   // A dataset opens in the app that edits it: its own nested editor, else one matching its
   // declared kind, else the generic dataset editor (`flow_sdk/builtin/faas/editors.py`). No editor at
   // all falls back to the folder, like any asset without an editor.
@@ -199,43 +230,15 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
       const sessionId = r.session_id;
       if (sessionId) {
         const p = await AgenticProcess.getByWorkerId(sessionId);
-        if (!p) {
-          notify.error({
-            title: t`Session not found`,
-            message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
-          });
-          return;
-        }
+        if (!p) return sessionNotFound(sessionId);
         navigation.openDockPointer(p.dockPointer, r.created_at ? { t: r.created_at } : undefined);
       }
     },
   },
-  command: {
-    dockPointer: (r) => assetEditorPointer('command', r),
-  },
-  comment: {
-    isNavigable: (r) => !!r.session_id,
-    primaryAction: async (r, navigation) => {
-      const sessionId = r.session_id;
-      if (sessionId) {
-        const p = await navigation.openWorkerSession(sessionId);
-        if (!p)
-          notify.error({
-            title: t`Session not found`,
-            message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
-          });
-      }
-    },
-  },
-  [RecordType.MARKDOWN]: {
-    dockPointer: (r) => assetEditorPointer(RecordType.MARKDOWN, r),
-  },
-  graph_workflow: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forGraphWorkflow(tid.id) : null;
-    },
-  },
+  command: editorNav('command'),
+  comment: workerSessionNav,
+  [RecordType.MARKDOWN]: editorNav(RecordType.MARKDOWN),
+  graph_workflow: byTid((id) => DockPointer.forGraphWorkflow(id)),
   // A schema opens on its project's schema tree, selected. The tree addresses a schema by its FULL
   // kind (namespace included), which a row does not carry — so the project's schemas are asked for
   // the one with this name. Outside a project it has no tree and opens as its folder.
@@ -252,24 +255,9 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
   helpdesk: {
     dockPointer: (r) => (r.project_id ? DockPointer.forHelpdesk(r.project_id) : null),
   },
-  graph_context: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forGraphContext(tid.id) : null;
-    },
-  },
-  trigger: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forAutomations({ trigger: tid.id }) : null;
-    },
-  },
-  conversation: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forConversation(tid.id) : null;
-    },
-  },
+  graph_context: byTid((id) => DockPointer.forGraphContext(id)),
+  trigger: byTid((id) => DockPointer.forAutomations({ trigger: id })),
+  conversation: byTid((id) => DockPointer.forConversation(id)),
   // A message opens inside its conversation (its containment pointer), scrolled to it.
   flow_message: {
     dockPointer: (r) => {
@@ -280,35 +268,15 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
         : null;
     },
   },
-  spec: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forSpec(tid.id) : null;
-    },
-  },
-  plan: {
-    dockPointer: (r) => assetEditorPointer('plan', r),
-  },
-  claude_md: {
-    dockPointer: (r) => assetEditorPointer('claude_md', r),
-  },
-  claude_memory: {
-    dockPointer: (r) => assetEditorPointer('claude_memory', r),
-  },
-  claude_rules: {
-    dockPointer: (r) => assetEditorPointer('claude_rules', r),
-  },
-  claude_settings: {
-    dockPointer: () => DockPointer.forSettings(),
-  },
-  claude_settings_json: {
-    dockPointer: () => DockPointer.forSettings(),
-  },
+  spec: byTid((id) => DockPointer.forSpec(id)),
+  plan: editorNav('plan'),
+  claude_md: editorNav('claude_md'),
+  claude_memory: editorNav('claude_memory'),
+  claude_rules: editorNav('claude_rules'),
+  claude_settings: settingsNav,
+  claude_settings_json: settingsNav,
   task: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? DockPointer.forTasks(tid.id) : null;
-    },
+    ...byTid((id) => DockPointer.forTasks(id)),
     actions: [{ icon: CheckSquare, name: msg`All tasks`, dockPointer: () => DockPointer.forTasks() }],
   },
   agentic_process: {
@@ -335,12 +303,7 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
         : DockPointer.forSession(tid.id);
     },
   },
-  project: {
-    dockPointer: (r) => {
-      const tid = resultTypeId(r);
-      return tid ? new DockPointer(ViewType.ASSETS, 'list/all', { scope: 'project', project_ids: tid.id }) : null;
-    },
-  },
+  project: byTid((id) => new DockPointer(ViewType.ASSETS, 'list/all', { scope: 'project', project_ids: id })),
   artifact: {
     // A vibe artifact (webapp) is a graph entity, not an asset-editor doc — an
     // asset-editor dock would bypass the real open path. Route through
@@ -362,6 +325,7 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
     },
   },
   codex_session: {
+    // Not `resumeByWorker`: this toast names the id `threadId`, which is its own catalog entry.
     primaryAction: async (r, navigation) => {
       const threadId = codexThreadIdFromResult(r);
       const p = await AgenticProcess.getByWorkerId(threadId);
@@ -374,59 +338,20 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
       }
       navigation.openDock(p.dockPointer);
     },
-    actions: [
-      {
-        icon: FileText,
-        name: msg`Transcript`,
-        action: (r, navigation) => {
-          // codex/transcript lens (LensViewer.tsx case 'codex/transcript')
-          // expects URL-encoded absolute path. DockPointer.forLensTranscript
-          // applies the encoding when workerType === 'codex'.
-          if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript('codex', r.asset_ref));
-        },
-      },
-    ],
+    // codex/transcript lens (LensViewer.tsx case 'codex/transcript') expects a URL-encoded absolute
+    // path; DockPointer.forLensTranscript applies the encoding when the worker is 'codex'.
+    actions: [transcriptAction('codex')],
   },
   // OpenCode/DeepAgents keep sessions in a store: a row is a shared snapshot with no
   // local process to resume, so opening it means reading its transcript.
   opencode_session: transcriptNav('opencode'),
   deepagents_session: transcriptNav('deepagents'),
   copilot_session: {
-    primaryAction: async (r, navigation) => {
-      const sessionId = r.record_id.replace(/^copilot_session-/, '');
-      const p = await AgenticProcess.getByWorkerId(sessionId);
-      if (!p) {
-        notify.error({
-          title: t`Session not found`,
-          message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
-        });
-        return;
-      }
-      navigation.openDock(p.dockPointer);
-    },
-    actions: [
-      {
-        icon: FileText,
-        name: msg`Transcript`,
-        action: (r, navigation) => {
-          if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript('copilot', r.asset_ref));
-        },
-      },
-    ],
+    primaryAction: resumeByWorker((r) => r.record_id.replace(/^copilot_session-/, '')),
+    actions: [transcriptAction('copilot')],
   },
   claude_session: {
-    primaryAction: async (r, navigation) => {
-      const sessionId = sessionIdFromResult(r);
-      const p = await AgenticProcess.getByWorkerId(sessionId);
-      if (!p) {
-        notify.error({
-          title: t`Session not found`,
-          message: t`Session ${sessionId} is not in Claude, Codex, or Copilot history.`,
-        });
-        return;
-      }
-      navigation.openDock(p.dockPointer);
-    },
+    primaryAction: resumeByWorker(sessionIdFromResult),
     actions: [
       {
         icon: FileText,
@@ -448,22 +373,9 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
       },
     ],
   },
-  workflow_run: {
-    // A workflow run has no AgenticProcess — its asset_ref IS the provider
-    // journal, served as a "workflow" transcript by absolute path.
-    primaryAction: (r, navigation) => {
-      if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript('workflow', r.asset_ref));
-    },
-    actions: [
-      {
-        icon: FileText,
-        name: msg`Transcript`,
-        action: (r, navigation) => {
-          if (r.asset_ref) navigation.openDock(DockPointer.forLensTranscript('workflow', r.asset_ref));
-        },
-      },
-    ],
-  },
+  // A workflow run has no AgenticProcess — its asset_ref IS the provider
+  // journal, served as a "workflow" transcript by absolute path.
+  workflow_run: { ...transcriptNav('workflow'), actions: [transcriptAction('workflow')] },
 };
 
 /** Returns the primary DockPointer for a result, or null if the type has no navigation */

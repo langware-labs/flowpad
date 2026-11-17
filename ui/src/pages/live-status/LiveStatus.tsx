@@ -1,4 +1,5 @@
 import { FusionSpinner } from '@src/components/icons/FusionSpinner';
+import { formatNumber } from '@src/components/lens-viewer/shared/format-utils';
 import { ProjectSelector } from '@src/components/project-selector';
 import { SummaryDashboard } from '@src/components/summary-dashboard';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -406,15 +407,6 @@ function SummarySection({ data, onNavigate }: { data: SystemProfile; onNavigate:
       </p>
     </div>
   );
-}
-
-/**
- * Format number with K/M suffix
- */
-function formatNumber(num: number): string {
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
-  return num.toLocaleString();
 }
 
 /**

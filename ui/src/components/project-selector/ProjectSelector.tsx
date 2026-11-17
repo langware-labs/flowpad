@@ -1,6 +1,7 @@
 import { Loader2, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { formatAgeCoarse } from '@src/utils/format-time-ago';
 
 export interface ProjectSelectorItem {
   /** Stable identifier the consumer cares about (encoded_name, project id, etc). */
@@ -31,23 +32,6 @@ export interface ProjectSelectorProps {
    * filter.
    */
   excludeIds?: ReadonlyArray<string>;
-}
-
-function timeAgo(iso?: string | Date | null): string | null {
-  if (!iso) return null;
-  const diff = Date.now() - new Date(iso).getTime();
-  if (Number.isNaN(diff)) return null;
-  const s = Math.floor(diff / 1000);
-  if (s < 60) return 'just now';
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
-  const mo = Math.floor(d / 30);
-  if (mo < 12) return `${mo}mo ago`;
-  return `${Math.floor(mo / 12)}y ago`;
 }
 
 /**
@@ -108,7 +92,7 @@ export function ProjectSelector({
           <div className="space-y-0.5">
             {filtered.map((p) => {
               const isSelected = selectedId === p.id;
-              const ago = timeAgo(p.modifiedAt);
+              const ago = formatAgeCoarse(p.modifiedAt);
               return (
                 <button
                   key={p.id}
