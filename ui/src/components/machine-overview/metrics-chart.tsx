@@ -1,6 +1,6 @@
 import { useAgentContext } from '@src/contexts/agent-context';
 import { ActionInfo, dataManager } from '@sdk';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 export interface MetricsChartHandle {
@@ -121,91 +121,20 @@ export const MetricsChart = forwardRef<MetricsChartHandle, MetricsChartProps>(
           </div>
         ) : (
           <div className="flex flex-1 flex-col gap-4">
-            {/* CPU Chart */}
-            <div className="flex-1 rounded-lg border bg-card p-4">
-              <h4 className="mb-2 text-xs font-medium text-muted-foreground"><Trans>CPU Usage (%)</Trans></h4>
-              <ResponsiveContainer width="100%" height={150} minWidth={1} minHeight={1}>
-                <LineChart data={chartData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="time" tick={{ fontSize: 10 }} className="text-muted-foreground" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} className="text-muted-foreground" />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'hsl(var(--card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                    }}
-                    labelFormatter={(label: string, payload: readonly { payload?: ChartDataPoint }[]) =>
-                      payload?.[0]?.payload?.fullTime || label
-                    }
-                    formatter={(value?: number) => [`${(value ?? 0).toFixed(1)}%`, t`CPU`]}
-                  />
-                  <ReferenceLine
-                    y={80}
-                    stroke="#f97316"
-                    strokeDasharray="5 5"
-                    label={{
-                      value: '80%',
-                      position: 'right',
-                      fill: '#f97316',
-                      fontSize: 10,
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="cpu"
-                    stroke="#3b82f6"
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 4 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Memory Chart */}
-            <div className="flex-1 rounded-lg border bg-card p-4">
-              <h4 className="mb-2 text-xs font-medium text-muted-foreground"><Trans>Memory Usage (%)</Trans></h4>
-              <ResponsiveContainer width="100%" height={150} minWidth={1} minHeight={1}>
-                <LineChart data={chartData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="time" tick={{ fontSize: 10 }} className="text-muted-foreground" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} className="text-muted-foreground" />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'hsl(var(--card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                    }}
-                    labelFormatter={(label: string, payload: readonly { payload?: ChartDataPoint }[]) =>
-                      payload?.[0]?.payload?.fullTime || label
-                    }
-                    formatter={(value?: number) => [`${(value ?? 0).toFixed(1)}%`, t`Memory`]}
-                  />
-                  <ReferenceLine
-                    y={80}
-                    stroke="#f97316"
-                    strokeDasharray="5 5"
-                    label={{
-                      value: '80%',
-                      position: 'right',
-                      fill: '#f97316',
-                      fontSize: 10,
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="memory"
-                    stroke="#22c55e"
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 4 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <MetricLine
+              data={chartData}
+              title={<Trans>CPU Usage (%)</Trans>}
+              label={t`CPU`}
+              dataKey="cpu"
+              color="#3b82f6"
+            />
+            <MetricLine
+              data={chartData}
+              title={<Trans>Memory Usage (%)</Trans>}
+              label={t`Memory`}
+              dataKey="memory"
+              color="#22c55e"
+            />
 
             {/* Legend */}
             <div className="flex items-center justify-center gap-6 text-xs text-muted-foreground">
@@ -230,3 +159,51 @@ export const MetricsChart = forwardRef<MetricsChartHandle, MetricsChartProps>(
 );
 
 MetricsChart.displayName = 'MetricsChart';
+
+/** One metric over time, as a percentage line with the 80% alert threshold marked. */
+function MetricLine({
+  data,
+  title,
+  label,
+  dataKey,
+  color,
+}: {
+  data: ChartDataPoint[];
+  title: ReactNode;
+  /** The metric's name in the tooltip. */
+  label: string;
+  dataKey: 'cpu' | 'memory';
+  color: string;
+}) {
+  return (
+    <div className="flex-1 rounded-lg border bg-card p-4">
+      <h4 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h4>
+      <ResponsiveContainer width="100%" height={150} minWidth={1} minHeight={1}>
+        <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+          <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+          <XAxis dataKey="time" tick={{ fontSize: 10 }} className="text-muted-foreground" />
+          <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} className="text-muted-foreground" />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'hsl(var(--card))',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '6px',
+              fontSize: '12px',
+            }}
+            labelFormatter={(tick: string, payload: readonly { payload?: ChartDataPoint }[]) =>
+              payload?.[0]?.payload?.fullTime || tick
+            }
+            formatter={(value?: number) => [`${(value ?? 0).toFixed(1)}%`, label]}
+          />
+          <ReferenceLine
+            y={80}
+            stroke="#f97316"
+            strokeDasharray="5 5"
+            label={{ value: '80%', position: 'right', fill: '#f97316', fontSize: 10 }}
+          />
+          <Line type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
