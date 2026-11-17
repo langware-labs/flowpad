@@ -262,14 +262,9 @@ class Journey(Entity):
 
     def doc(self) -> Optional["GraphWorkflowDoc"]:
         """This journey's parsed graph.json (disk is truth)."""
-        from flow_sdk.assets.types.graph_workflow_doc import parse_graph_workflow_doc
+        from flow_sdk.assets.types.journey import load_doc
 
-        if not self.asset_ref:
-            return None
-        try:
-            return parse_graph_workflow_doc((Path(self.asset_ref) / "graph.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        return load_doc(Path(self.asset_ref)) if self.asset_ref else None
 
     async def _journals(self, user_id: str) -> list["JourneyJournal"]:
         """This user's journals for this journey, newest-first."""

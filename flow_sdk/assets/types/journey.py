@@ -11,7 +11,7 @@ from flow_sdk.fs_store.record_types import RecordType
 GRAPH_JSON = "graph.json"
 
 
-def _load_doc(journey_dir: Path) -> GraphWorkflowDoc | None:
+def load_doc(journey_dir: Path) -> GraphWorkflowDoc | None:
     try:
         return parse_graph_workflow_doc((journey_dir / GRAPH_JSON).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -40,7 +40,7 @@ def journey_asset_hash(ref: FSRef) -> int:
 def extract_journey(ref: FSRef, resolved_id: str) -> list[FSRecord]:
     """Parse a journey folder into a Record row (name/description/content)."""
     path = ref._path
-    doc = _load_doc(path) if path.is_dir() else None
+    doc = load_doc(path) if path.is_dir() else None
     name = (doc.name if doc and doc.name else path.name)
     step_names = " ".join(n.name or n.node_type for n in doc.nodes) if doc else ""
     content = "\n".join(p for p in (name, doc.description if doc else "", step_names) if p)
