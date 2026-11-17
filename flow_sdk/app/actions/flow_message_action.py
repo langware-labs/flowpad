@@ -85,6 +85,29 @@ async def _bulk_stream_inbox_scope(agent_id: object) -> AgentStreamInboxScope:
     user's — never every row on the machine (see ``resolve_local_stream_inbox_scope``)."""
     return await _optional_agent_stream_inbox_scope(agent_id) or await resolve_local_stream_inbox_scope()
 
+def _signed_in(name: str, failed: str = "Failed"):
+    """The shell every signed-in action shares: who is asking, a refused Agent scope, the logged failure."""
+
+    def decorate(body):
+        async def handler() -> ApiResponse:
+            try:
+                request_info = get_current_request_info()
+                if not request_info or not request_info.someone_typeid:
+                    return ApiFailResponse(message="Authentication required")
+                return await body(request_info)
+            except AgentStreamInboxScopeError as e:
+                return ApiFailResponse(message=str(e), status_code=e.status_code)
+            except Exception as e:
+                logger.error("[flow_message_action] %s error: %s", name, e, exc_info=True)
+                return ApiFailResponse(message=f"{failed}: {e}")
+
+        handler.__name__ = handler.__qualname__ = body.__name__
+        handler.__doc__ = body.__doc__
+        return handler
+
+    return decorate
+
+
 
 def _body_status_value(status: str | BodyStatus | None) -> str | None:
     return status.value if isinstance(status, BodyStatus) else status
@@ -655,33 +678,27 @@ async def handle_conversation_dismiss(conversation_id: str, someone_typeid: str)
 
 
 @action.post(action_name="conversation-dismiss", types=None)
-async def conversation_dismiss() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        return await handle_conversation_dismiss(conv_id, request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-dismiss error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-dismiss")
+async def conversation_dismiss(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    conv_id = (body.get("conversation_id") or "").strip()
+    return await handle_conversation_dismiss(conv_id, request_info.someone_typeid)
 
 
 async def handle_conversation_archive(
     conversation_id: str,
     someone_typeid: str,
     *,
+    archived: bool = True,
     allowed_conversation_ids: frozenset[str] | None = None,
 ) -> ApiResponse:
-    """Stamp ``Conversation.archived_at = now()``.
+    """Stamp ``Conversation.archived_at = now()``, or clear it (``archived=False``).
 
     Both the stream inbox and the Recent strip hide the row when set; a FlowMessage newer
-    than the stamp auto-revives it. Conversation-level archive — does NOT
-    touch ``FlowMessage.is_read`` (those are per-message and remain
-    independent). Idempotent: re-archiving already-archived row is a
-    no-op (the stamp doesn't move backward in time, but the function
-    re-stamps with the current time, which is harmless).
+    than the stamp auto-revives it, and clearing it by hand is the same effect. Conversation-level
+    and local-only (the hub never sees ``archived_at``) — does NOT touch ``FlowMessage.is_read``
+    (those are per-message and remain independent). Idempotent either way: re-archiving re-stamps
+    with the current time and unarchiving a non-archived row re-stamps ``None``, both harmless.
     """
     conversation_id = (conversation_id or "").strip()
     if not conversation_id:
@@ -691,45 +708,13 @@ async def handle_conversation_archive(
     conv = await Conversation.get_one({"id": conversation_id})
     if conv is None:
         return ApiFailResponse(message="Conversation not found")
-    conv.archived_at = datetime.now(UTC)
+    conv.archived_at = datetime.now(UTC) if archived else None
     await conv.save(someone_typeid)
-    stream_inbox.touch("conversation-archive")
+    stream_inbox.touch("conversation-archive" if archived else "conversation-unarchive")
     return ApiSuccessResponse(
         data={
             "conversation_id": conversation_id,
             "archived_at": conv.archived_at.isoformat() if conv.archived_at else None,
-        }
-    )
-
-
-async def handle_conversation_unarchive(
-    conversation_id: str,
-    someone_typeid: str,
-    *,
-    allowed_conversation_ids: frozenset[str] | None = None,
-) -> ApiResponse:
-    """Clear ``Conversation.archived_at`` (back to ``None``).
-
-    The manual inverse of :func:`handle_conversation_archive` — the same effect
-    the auto-revive achieves when a newer FlowMessage arrives. Local-only (the
-    hub never sees ``archived_at``). Idempotent: unarchiving a non-archived row
-    re-stamps ``None``, which is harmless.
-    """
-    conversation_id = (conversation_id or "").strip()
-    if not conversation_id:
-        return ApiFailResponse(message="conversation_id required")
-    if allowed_conversation_ids is not None and conversation_id not in allowed_conversation_ids:
-        return ApiFailResponse(message="Conversation is not in this Agent stream inbox", status_code=404)
-    conv = await Conversation.get_one({"id": conversation_id})
-    if conv is None:
-        return ApiFailResponse(message="Conversation not found")
-    conv.archived_at = None
-    await conv.save(someone_typeid)
-    stream_inbox.touch("conversation-unarchive")
-    return ApiSuccessResponse(
-        data={
-            "conversation_id": conversation_id,
-            "archived_at": None,
         }
     )
 
@@ -768,65 +753,38 @@ async def handle_conversation_archive_all(
     )
 
 
+async def _archive_from_request(request_info, archived: bool) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    scope = await _optional_agent_stream_inbox_scope(body.get("agent_id"))
+    return await handle_conversation_archive(
+        (body.get("conversation_id") or "").strip(),
+        request_info.someone_typeid,
+        archived=archived,
+        allowed_conversation_ids=scope.conversation_ids if scope else None,
+    )
+
+
 @action.post(action_name="conversation-archive", types=None)
-async def conversation_archive() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        scope = await _optional_agent_stream_inbox_scope(body.get("agent_id"))
-        return await handle_conversation_archive(
-            conv_id,
-            request_info.someone_typeid,
-            allowed_conversation_ids=scope.conversation_ids if scope else None,
-        )
-    except AgentStreamInboxScopeError as e:
-        return ApiFailResponse(message=str(e), status_code=e.status_code)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-archive error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-archive")
+async def conversation_archive(request_info) -> ApiResponse:
+    return await _archive_from_request(request_info, True)
 
 
 @action.post(action_name="conversation-unarchive", types=None)
-async def conversation_unarchive() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        scope = await _optional_agent_stream_inbox_scope(body.get("agent_id"))
-        return await handle_conversation_unarchive(
-            conv_id,
-            request_info.someone_typeid,
-            allowed_conversation_ids=scope.conversation_ids if scope else None,
-        )
-    except AgentStreamInboxScopeError as e:
-        return ApiFailResponse(message=str(e), status_code=e.status_code)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-unarchive error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-unarchive")
+async def conversation_unarchive(request_info) -> ApiResponse:
+    return await _archive_from_request(request_info, False)
 
 
 @action.post(action_name="conversation-archive-all", types=None)
-async def conversation_archive_all() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        scope = await _bulk_stream_inbox_scope(body.get("agent_id"))
-        return await handle_conversation_archive_all(
-            request_info.someone_typeid,
-            allowed_conversation_ids=scope.conversation_ids,
-        )
-    except AgentStreamInboxScopeError as e:
-        return ApiFailResponse(message=str(e), status_code=e.status_code)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-archive-all error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-archive-all")
+async def conversation_archive_all(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    scope = await _bulk_stream_inbox_scope(body.get("agent_id"))
+    return await handle_conversation_archive_all(
+        request_info.someone_typeid,
+        allowed_conversation_ids=scope.conversation_ids,
+    )
 
 
 async def _hard_delete_local_conversation(conv: Conversation) -> None:
@@ -1097,22 +1055,14 @@ async def handle_conversation_delete_archived(
 
 
 @action.post(action_name="conversation-delete-archived", types=None)
-async def conversation_delete_archived() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        scope = await _bulk_stream_inbox_scope(body.get("agent_id"))
-        return await handle_conversation_delete_archived(
-            request_info.someone_typeid,
-            allowed_conversation_ids=scope.conversation_ids,
-        )
-    except AgentStreamInboxScopeError as e:
-        return ApiFailResponse(message=str(e), status_code=e.status_code)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-delete-archived error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-delete-archived")
+async def conversation_delete_archived(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    scope = await _bulk_stream_inbox_scope(body.get("agent_id"))
+    return await handle_conversation_delete_archived(
+        request_info.someone_typeid,
+        allowed_conversation_ids=scope.conversation_ids,
+    )
 
 
 async def handle_conversation_delete(
@@ -1326,23 +1276,17 @@ async def handle_remove_message(flow_message_id: str) -> ApiResponse:
 
 
 @action.post(action_name="remove-message", types=["flow_message"])
-async def remove_message() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        fm_id = (body.get("flow_message_id") or "").strip()
-        # The action target id (flow_message-<id>) is the fallback when the
-        # body omits the explicit field — the UI calls it on the message entity.
-        if not fm_id:
-            tgt = getattr(request_info, "target_entity_typeid", None)
-            if tgt is not None and getattr(tgt, "id", None):
-                fm_id = str(tgt.id).strip()
-        return await handle_remove_message(fm_id)
-    except Exception as e:
-        logger.error("[flow_message_action] remove-message error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("remove-message")
+async def remove_message(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    fm_id = (body.get("flow_message_id") or "").strip()
+    # The action target id (flow_message-<id>) is the fallback when the
+    # body omits the explicit field — the UI calls it on the message entity.
+    if not fm_id:
+        tgt = getattr(request_info, "target_entity_typeid", None)
+        if tgt is not None and getattr(tgt, "id", None):
+            fm_id = str(tgt.id).strip()
+    return await handle_remove_message(fm_id)
 
 
 async def handle_invitation_decline(
@@ -1409,17 +1353,11 @@ async def handle_invitation_decline(
 
 
 @action.post(action_name="invitation-decline", types=None)
-async def invitation_decline() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        inv_id = (body.get("invitation_id") or "").strip()
-        return await handle_invitation_decline(inv_id, request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] invitation-decline error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("invitation-decline")
+async def invitation_decline(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    inv_id = (body.get("invitation_id") or "").strip()
+    return await handle_invitation_decline(inv_id, request_info.someone_typeid)
 
 
 @action.post(action_name="conversation-create", types=None)
@@ -2296,16 +2234,10 @@ async def stream_inbox_open() -> ApiResponse:
 
 
 @action.post(action_name="stream-inbox-fetch", types=None)
-async def stream_inbox_fetch() -> ApiResponse:
+@_signed_in("stream-inbox-fetch", "Fetch failed")
+async def stream_inbox_fetch(request_info) -> ApiResponse:
     """Fetch new FlowMessages from hub since last check."""
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        return await handle_stream_inbox_fetch(request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] stream-inbox-fetch error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Fetch failed: {str(e)}")
+    return await handle_stream_inbox_fetch(request_info.someone_typeid)
 
 
 async def handle_stream_inbox_update(fm_id: str, patch: dict, someone_typeid: str) -> ApiResponse:
@@ -2697,24 +2629,16 @@ async def handle_stream_inbox_bulk_update(
 
 
 @action.post(action_name="stream-inbox-bulk-update", types=None)
-async def stream_inbox_bulk_update() -> ApiResponse:
+@_signed_in("stream-inbox-bulk-update", "Bulk update failed")
+async def stream_inbox_bulk_update(request_info) -> ApiResponse:
     """Bulk update is_read / is_archived across all FlowMessages."""
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        patch = await request_info.get_post_data() or {}
-        scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
-        return await handle_stream_inbox_bulk_update(
-            patch,
-            request_info.someone_typeid,
-            allowed_flow_message_ids=scope.flow_message_ids,
-        )
-    except AgentStreamInboxScopeError as e:
-        return ApiFailResponse(message=str(e), status_code=e.status_code)
-    except Exception as e:
-        logger.error("[flow_message_action] stream-inbox-bulk-update error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Bulk update failed: {str(e)}")
+    patch = await request_info.get_post_data() or {}
+    scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
+    return await handle_stream_inbox_bulk_update(
+        patch,
+        request_info.someone_typeid,
+        allowed_flow_message_ids=scope.flow_message_ids,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -4246,79 +4170,61 @@ def _dispatch_deferred_reconcile(deferred, reconcile_rows, prune, bg_fetch_pendi
 
 
 @action.post(action_name="conversation-list", types=None)
-async def conversation_list() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        return await handle_conversation_list(request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-list error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-list")
+async def conversation_list(request_info) -> ApiResponse:
+    return await handle_conversation_list(request_info.someone_typeid)
 
 
 @action.post(action_name="conversation-summary", types=None)
-async def conversation_summary() -> ApiResponse:
+@_signed_in("conversation-summary")
+async def conversation_summary(request_info) -> ApiResponse:
     """Plain-text summary of one conversation (header + one line per message).
 
     Thin wrapper over ``Conversation.summary()`` — no LLM, no hub calls. Same
     auth gate as ``conversation-message-sync``: require a local Conversation
     row for the id so an authenticated caller can't summarize an arbitrary id.
     """
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        if not conv_id:
-            return ApiFailResponse(message="conversation_id required")
-        conv = await Conversation.get_one({"id": conv_id})
-        if conv is None:
-            return ApiFailResponse(message="conversation not found", status_code=404)
-        return ApiSuccessResponse(data={"conversation_id": conv_id, "summary": await conv.summary()})
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-summary error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+    body = await request_info.get_post_data() or {}
+    conv_id = (body.get("conversation_id") or "").strip()
+    if not conv_id:
+        return ApiFailResponse(message="conversation_id required")
+    conv = await Conversation.get_one({"id": conv_id})
+    if conv is None:
+        return ApiFailResponse(message="conversation not found", status_code=404)
+    return ApiSuccessResponse(data={"conversation_id": conv_id, "summary": await conv.summary()})
 
 
 @action.post(action_name="conversation-transcript", types=None)
-async def conversation_transcript() -> ApiResponse:
+@_signed_in("conversation-transcript")
+async def conversation_transcript(request_info) -> ApiResponse:
     """Unabridged read of one conversation — ``Conversation.transcript()``:
     full text, timestamps, message ids, you/them, threads, attachments with
     their local paths. ``thread`` (a thread id, or a message in it), ``last``
     and ``since`` (ISO) narrow it. Same row gate as
     ``conversation-summary``; local reads only."""
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        if not conv_id:
-            return ApiFailResponse(message="conversation_id required")
-        raw_since = str(body.get("since") or "").strip()
-        since = iso_to_utc(raw_since) if raw_since else None
-        if raw_since and since is None:
-            return ApiFailResponse(message=f"since is not an ISO-8601 datetime: {raw_since!r}")
-        last = body.get("last")
-        conv = await Conversation.get_one({"id": conv_id})
-        if conv is None:
-            return ApiFailResponse(message="conversation not found", status_code=404)
-        thread_ref = str(body.get("thread") or "").strip()
-        thread_id = await conv.resolve_thread_id(thread_ref) if thread_ref else None
-        if thread_ref and thread_id is None:
-            return ApiFailResponse(message=f"no thread {thread_ref!r} in this conversation", status_code=400)
-        data = await conv.transcript(
-            self_ids=await User.self_ids(),
-            last=int(last) if last is not None else None,
-            since=since,
-            thread_id=thread_id,
-        )
-        return ApiSuccessResponse(data=data)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-transcript error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+    body = await request_info.get_post_data() or {}
+    conv_id = (body.get("conversation_id") or "").strip()
+    if not conv_id:
+        return ApiFailResponse(message="conversation_id required")
+    raw_since = str(body.get("since") or "").strip()
+    since = iso_to_utc(raw_since) if raw_since else None
+    if raw_since and since is None:
+        return ApiFailResponse(message=f"since is not an ISO-8601 datetime: {raw_since!r}")
+    last = body.get("last")
+    conv = await Conversation.get_one({"id": conv_id})
+    if conv is None:
+        return ApiFailResponse(message="conversation not found", status_code=404)
+    thread_ref = str(body.get("thread") or "").strip()
+    thread_id = await conv.resolve_thread_id(thread_ref) if thread_ref else None
+    if thread_ref and thread_id is None:
+        return ApiFailResponse(message=f"no thread {thread_ref!r} in this conversation", status_code=400)
+    data = await conv.transcript(
+        self_ids=await User.self_ids(),
+        last=int(last) if last is not None else None,
+        since=since,
+        thread_id=thread_id,
+    )
+    return ApiSuccessResponse(data=data)
 
 
 @action.get(action_name="attachments", types=["conversation"])
@@ -4339,24 +4245,18 @@ async def conversation_attachments() -> ApiResponse:
 
 
 @action.post(action_name="conversation-message-read", types=None)
-async def conversation_message_read() -> ApiResponse:
+@_signed_in("conversation-message-read")
+async def conversation_message_read(request_info) -> ApiResponse:
     """Unabridged read of ONE message — ``FlowMessage.read_entry()`` plus the
     files of its unpacked body, when it has been pulled. Local reads only."""
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        msg_id = (body.get("message_id") or "").strip()
-        if not msg_id:
-            return ApiFailResponse(message="message_id required")
-        fm = await FlowMessage.get_one({"id": msg_id})
-        if fm is None:
-            return ApiFailResponse(message="message not found", status_code=404)
-        return ApiSuccessResponse(data=fm.read_entry(await User.self_ids(), list_body=True))
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-message-read error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+    body = await request_info.get_post_data() or {}
+    msg_id = (body.get("message_id") or "").strip()
+    if not msg_id:
+        return ApiFailResponse(message="message_id required")
+    fm = await FlowMessage.get_one({"id": msg_id})
+    if fm is None:
+        return ApiFailResponse(message="message not found", status_code=404)
+    return ApiSuccessResponse(data=fm.read_entry(await User.self_ids(), list_body=True))
 
 
 async def handle_conversation_sync(someone_typeid: str) -> ApiResponse:
@@ -4506,19 +4406,14 @@ async def _prune_expired_invitations() -> None:
 
 
 @action.post(action_name="conversation-sync", types=None)
-async def conversation_sync() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        return await handle_conversation_sync(request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-sync error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("conversation-sync")
+async def conversation_sync(request_info) -> ApiResponse:
+    return await handle_conversation_sync(request_info.someone_typeid)
 
 
 @action.post(action_name="conversation-message-sync", types=None)
-async def conversation_message_sync() -> ApiResponse:
+@_signed_in("conversation-message-sync")
+async def conversation_message_sync(request_info) -> ApiResponse:
     """Targeted per-conversation message catch-up.
 
     The conversation view calls this on open to pull new/changed hub messages
@@ -4528,59 +4423,46 @@ async def conversation_message_sync() -> ApiResponse:
     so by the time it returns the local live query already reflects the hub
     state — the UI doesn't need a per-message backfill loop.
     """
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        conv_id = (body.get("conversation_id") or "").strip()
-        if not conv_id:
-            return ApiFailResponse(message="conversation_id required")
-        # A bridge reconnect can miss the assignment frame that normally
-        # materializes this row. Heal that exact cache miss from the hub before
-        # syncing children. The hub's GET is the authorization gate: it only
-        # returns a conversation the logged-in user may read, so a guessed id
-        # cannot trigger a local write.
-        local_conv = await Conversation.get_one({"id": conv_id})
+    body = await request_info.get_post_data() or {}
+    conv_id = (body.get("conversation_id") or "").strip()
+    if not conv_id:
+        return ApiFailResponse(message="conversation_id required")
+    # A bridge reconnect can miss the assignment frame that normally
+    # materializes this row. Heal that exact cache miss from the hub before
+    # syncing children. The hub's GET is the authorization gate: it only
+    # returns a conversation the logged-in user may read, so a guessed id
+    # cannot trigger a local write.
+    local_conv = await Conversation.get_one({"id": conv_id})
+    if local_conv is None:
+        hub_conv = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conv_id)
+        if not isinstance(hub_conv, dict) or not hub_conv.get("id"):
+            return ApiFailResponse(message="conversation not found", status_code=404)
+        local_conv = await _upsert_hub_conversation_metadata(
+            hub_conv,
+            request_info.someone_typeid,
+            existing=None,
+        )
         if local_conv is None:
-            hub_conv = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conv_id)
-            if not isinstance(hub_conv, dict) or not hub_conv.get("id"):
-                return ApiFailResponse(message="conversation not found", status_code=404)
-            local_conv = await _upsert_hub_conversation_metadata(
-                hub_conv,
-                request_info.someone_typeid,
-                existing=None,
-            )
-            if local_conv is None:
-                return ApiFailResponse(message="conversation not found", status_code=404)
-        # A local-only conversation (remote=False) has no hub counterpart —
-        # asking the hub is guaranteed to fail (and its 401 surfaces as a
-        # spurious "Cloud sign-in expired" toast). Nothing to catch up.
-        if not local_conv.remote:
-            return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "local-only"})
-        await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
-        # Recursive-share catch-up: pull shared-context children (e.g. the
-        # shared markdown) + their comments so a recipient sees the doc and
-        # everyone's comments without a live subscription.
-        await _sync_shared_context_subtree(conv_id, request_info.someone_typeid)
-        return ApiSuccessResponse(data={"conversation_id": conv_id})
-    except Exception as e:
-        logger.error("[flow_message_action] conversation-message-sync error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+            return ApiFailResponse(message="conversation not found", status_code=404)
+    # A local-only conversation (remote=False) has no hub counterpart —
+    # asking the hub is guaranteed to fail (and its 401 surfaces as a
+    # spurious "Cloud sign-in expired" toast). Nothing to catch up.
+    if not local_conv.remote:
+        return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "local-only"})
+    await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
+    # Recursive-share catch-up: pull shared-context children (e.g. the
+    # shared markdown) + their comments so a recipient sees the doc and
+    # everyone's comments without a live subscription.
+    await _sync_shared_context_subtree(conv_id, request_info.someone_typeid)
+    return ApiSuccessResponse(data={"conversation_id": conv_id})
 
 
 @action.post(action_name="invitation-sync", types=None)
-async def invitation_sync() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        target_id = str(body.get("target_id") or body.get("conversation_id") or "").strip() or None
-        return await handle_invitation_sync(request_info.someone_typeid, target_id=target_id)
-    except Exception as e:
-        logger.error("[flow_message_action] invitation-sync error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("invitation-sync")
+async def invitation_sync(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    target_id = str(body.get("target_id") or body.get("conversation_id") or "").strip() or None
+    return await handle_invitation_sync(request_info.someone_typeid, target_id=target_id)
 
 
 async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiResponse:
@@ -5003,16 +4885,10 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
 
 
 @action.post(action_name="invitation-accept", types=None)
-async def invitation_accept() -> ApiResponse:
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        body = await request_info.get_post_data() or {}
-        return await handle_invitation_accept(body, request_info.someone_typeid)
-    except Exception as e:
-        logger.error("[flow_message_action] invitation-accept error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+@_signed_in("invitation-accept")
+async def invitation_accept(request_info) -> ApiResponse:
+    body = await request_info.get_post_data() or {}
+    return await handle_invitation_accept(body, request_info.someone_typeid)
 
 
 @action.all(action_name="classification-settings", types=["flow_message"], methods=["get", "post"])

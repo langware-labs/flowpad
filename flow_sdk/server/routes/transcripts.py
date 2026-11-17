@@ -162,6 +162,26 @@ async def _post_agent_trace_feed_entry(trace_entity) -> str | None:
         return None
 
 
+async def _transcript_response(worker_type: str, path: Path):
+    """Parse the JSONL at ``path`` and answer with its entries — the body both transcript routes share."""
+    try:
+        transcript = AgentTranscriptFile(worker_type, path)
+    except Exception as exc:  # noqa: BLE001 — surface the parser failure verbatim
+        logger.exception("transcripts: parse failed for %s", path)
+        return _error(500, "PARSE_FAILED", str(exc))
+
+    _assemble_subagents(transcript)
+    _stamp_workflow_child_paths(transcript, path)
+    return ApiSuccessResponse(data={
+        "worker_type": worker_type,
+        "session_id": transcript.session_id,
+        "path": str(transcript.path),
+        "received": await _is_received(worker_type, transcript.session_id),
+        "header": await _header_with_name(worker_type, transcript),
+        "entries": [entry.to_dict() for entry in transcript.entries],
+    })
+
+
 @router.get("/api/v1/transcripts/{worker_type}")
 async def get_transcript(worker_type: str, path: str = ""):
     """Return parsed entries for a transcript JSONL.
@@ -183,22 +203,7 @@ async def get_transcript(worker_type: str, path: str = ""):
     if not p.exists():
         return _error(404, "NOT_FOUND", f"Transcript not found: {path!r}")
 
-    try:
-        transcript = AgentTranscriptFile(worker_type, p)
-    except Exception as exc:  # noqa: BLE001 — surface the parser failure verbatim
-        logger.exception("transcripts: parse failed for %s", path)
-        return _error(500, "PARSE_FAILED", str(exc))
-
-    _assemble_subagents(transcript)
-    _stamp_workflow_child_paths(transcript, p)
-    return ApiSuccessResponse(data={
-        "worker_type": worker_type,
-        "session_id": transcript.session_id,
-        "path": str(transcript.path),
-        "received": await _is_received(worker_type, transcript.session_id),
-        "header": await _header_with_name(worker_type, transcript),
-        "entries": [entry.to_dict() for entry in transcript.entries],
-    })
+    return await _transcript_response(worker_type, p)
 
 
 @router.get("/api/v1/workers/{worker_type}/{session_id}/trace-skeleton")
@@ -305,19 +310,4 @@ async def get_worker_session_transcript(worker_type: str, session_id: str):
     except ValueError as exc:
         return _error(400, "INVALID_ARG", str(exc))
 
-    try:
-        transcript = AgentTranscriptFile(worker_type, path)
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("transcripts: parse failed for %s", path)
-        return _error(500, "PARSE_FAILED", str(exc))
-
-    _assemble_subagents(transcript)
-    _stamp_workflow_child_paths(transcript, path)
-    return ApiSuccessResponse(data={
-        "worker_type": worker_type,
-        "session_id": transcript.session_id,
-        "path": str(transcript.path),
-        "received": await _is_received(worker_type, transcript.session_id),
-        "header": await _header_with_name(worker_type, transcript),
-        "entries": [entry.to_dict() for entry in transcript.entries],
-    })
+    return await _transcript_response(worker_type, path)
