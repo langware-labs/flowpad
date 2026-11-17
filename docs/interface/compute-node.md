@@ -24,9 +24,11 @@ class ComputeNode(PtyActionsMixin, FsRecordsActionsMixin, OpsActionsMixin,
 ```
 
 The mixins hold **plain implementation methods only — no `@action` decorators**. Every
-HTTP action is declared once on `ComputeNode` itself and delegates to a mixin method
-(e.g. `@action.post("terminal-command")` → `self._pty_terminal_command()`). This keeps the
-route surface in one file while the logic lives in the mixin.
+HTTP action is declared once in `compute_node.py` and delegates to a mixin method: either an
+`@action` method on `ComputeNode` (e.g. `@action.post("terminal-command")` →
+`self._pty_terminal_command()`), or — when the action does nothing but forward — a row in
+`_FORWARDED_ACTIONS` at the end of the file. This keeps the route surface in one file while
+the logic lives in the mixin.
 
 ## Python object & API
 
@@ -73,9 +75,9 @@ provider is `LOCAL_MACHINE`.
 
 ## Backend actions
 
-All actions are declared on `ComputeNode` and delegate to a mixin method (or a local
-helper). **45 `@action` decorators / 44 distinct action names** (`git-ops` is registered
-twice — GET and POST — for one name). Grouped by the owning mixin below; "core" = declared
+All actions are declared in `compute_node.py` — an `@action` method or a `_FORWARDED_ACTIONS`
+row — and delegate to a mixin method (or a local helper). `git-ops` is registered twice — GET
+and POST — for one name. Grouped by the owning mixin below; "core" = declared
 and implemented directly on `ComputeNode`, not via a mixin.
 
 Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/DELETE);

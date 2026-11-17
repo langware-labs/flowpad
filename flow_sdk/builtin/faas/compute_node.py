@@ -882,10 +882,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
     async def terminal_command(self):
         return await self._pty_terminal_command()
 
-    @action.get(action_name="list-shells")
-    async def _list_shells(self):
-        return await self._pty_list_shells()
-
     @action.get(action_name="terminals")
     async def _terminals(self) -> ApiResponse:
         """``terminals/get_by_worker_id/<id>`` — resolve an AgenticProcess by its
@@ -1759,31 +1755,8 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         local = git_origin.local_checkout()
         return ApiSuccessResponse(data={"found": local is not None, "local_path": str(local) if local else None})
 
-    @action.get(action_name="session-transcript")
-    async def _session_transcript(self):
-        return await self._pty_session_transcript()
-
-    @action.get(action_name="session-transcript-raw")
-    async def _session_transcript_raw(self):
-        return await self._pty_session_transcript_raw()
-
-    @action.get(action_name="discovery")
-    async def _discovery_action(self):
-        return await self._pty_discovery_action()
-
-    @action.post(action_name="reset-pty")
-    async def reset_pty(self):
-        return await self._pty_reset_pty()
-
-    @action.post(action_name="update-shell")
-    async def _update_shell(self):
-        return await self._pty_update_shell()
-
-    @action.post("ops")
-    async def ops(self):
-        return await self._ops_dispatch()
-
     # -- ops actions -------------------------------------------------------------
+    # Actions that only forward to a mixin method are rows in _FORWARDED_ACTIONS at the end of this file.
 
     @action.get(action_name="connections")
     async def connections_action(self, project_id: str = "", include_unconnected: bool = False) -> "ApiResponse":
@@ -1835,82 +1808,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         status = await build_status()
         return ApiSuccessResponse(data=status.model_dump(mode="json"))
 
-    @action.all(action_name="get-machine-status")
-    async def get_machine_status_action(self):
-        return await self._desktop_get_machine_status()
-
-    @action.all(action_name="get-system-profile")
-    async def get_system_profile_action(self):
-        return await self._desktop_get_system_profile()
-
-    @action.post(action_name="open-external")
-    async def open_external_action(self):
-        return await self._desktop_open_external()
-
-    @action.post(action_name="open-terminal")
-    async def open_terminal_action(self):
-        return await self._desktop_open_terminal()
-
-    @action.post(action_name="worker-launch-commands")
-    async def worker_launch_commands_action(self):
-        return await self._desktop_worker_launch_commands()
-
-    @action.post(action_name="pick-folder")
-    async def pick_folder_action(self):
-        return await self._desktop_pick_folder()
-
-    @action.all(action_name="get-json-file")
-    async def get_json_file_action(self):
-        return await self._desktop_get_json_file()
-
-    @action.post(action_name="save-json-file")
-    async def save_json_file_action(self):
-        return await self._desktop_save_json_file()
-
-    @action.post(action_name="generate-amd-plan")
-    async def generate_amd_plan_action(self):
-        return await self._desktop_generate_amd_plan()
-
-    @action.all(action_name="scan-resources")
-    async def scan_resources_action(self):
-        return await self._scan_resources()
-
-    @action.all(action_name="get-resource-summary")
-    async def get_resource_summary_action(self):
-        return await self._scan_get_resource_summary()
-
-    @action.all(action_name="scan-item")
-    async def scan_item_action(self):
-        return await self._scan_item()
-
-    @action.all(action_name="get-cost-overview")
-    async def get_cost_overview_action(self):
-        return await self._analytics_cost_overview()
-
-    @action.all(action_name="get-claude-context")
-    async def get_claude_context_action(self):
-        return await self._analytics_claude_context()
-
-    @action.all(action_name="clear-skill-usage")
-    async def clear_skill_usage_action(self):
-        return await self._scan_clear_skill_usage()
-
-    @action.all(action_name="clear-cli-log")
-    async def clear_cli_log_action(self):
-        return await self._scan_clear_cli_log()
-
-    @action.all(action_name="list-projects")
-    async def list_projects_action(self):
-        return await self._scan_list_projects()
-
-    @action.all(action_name="project-cleanup-report")
-    async def project_cleanup_report_action(self):
-        return await self._scan_project_cleanup_report()
-
-    @action.all(action_name="project-git-detail")
-    async def project_git_detail_action(self):
-        return await self._scan_project_git_detail()
-
     @action.post(action_name="project-remove-from-harness")
     async def project_remove_from_harness_action(self):
         return await self._scan_project_cleanup_apply(permanent=False)
@@ -1919,10 +1816,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
     async def project_delete_permanently_action(self):
         return await self._scan_project_cleanup_apply(permanent=True)
 
-    @action.all(action_name="scan-project")
-    async def scan_project_action(self):
-        return await self._scan_project()
-
     @action.post(action_name="createProcess")
     async def create_process_action(self):
         return await self._scan_create_process()
@@ -1930,10 +1823,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
     @action.post(action_name="upsertSessionProcess")
     async def upsert_session_process(self):
         return await self._scan_upsert_session_process()
-
-    @action.get(action_name="findSession")
-    async def find_session(self):
-        return await self._scan_find_session()
 
     @action.post(action_name="os-status-batch")
     async def _os_status_batch(self) -> ApiResponse:
@@ -2233,3 +2122,46 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
             await self.save()
         yield self
         await self.pause()
+
+
+def _forward(impl: str):
+    async def handler(self):
+        return await getattr(self, impl)()
+
+    handler.__name__ = handler.__qualname__ = impl  # what a traceback or profile shows
+    return handler
+
+
+#: Actions that only hand the request to a mixin method: (action, verb, mixin method).
+_FORWARDED_ACTIONS = (
+    ("list-shells", "get", "_pty_list_shells"),
+    ("session-transcript", "get", "_pty_session_transcript"),
+    ("session-transcript-raw", "get", "_pty_session_transcript_raw"),
+    ("discovery", "get", "_pty_discovery_action"),
+    ("reset-pty", "post", "_pty_reset_pty"),
+    ("update-shell", "post", "_pty_update_shell"),
+    ("ops", "post", "_ops_dispatch"),
+    ("get-machine-status", "all", "_desktop_get_machine_status"),
+    ("get-system-profile", "all", "_desktop_get_system_profile"),
+    ("open-external", "post", "_desktop_open_external"),
+    ("open-terminal", "post", "_desktop_open_terminal"),
+    ("worker-launch-commands", "post", "_desktop_worker_launch_commands"),
+    ("pick-folder", "post", "_desktop_pick_folder"),
+    ("get-json-file", "all", "_desktop_get_json_file"),
+    ("save-json-file", "post", "_desktop_save_json_file"),
+    ("generate-amd-plan", "post", "_desktop_generate_amd_plan"),
+    ("scan-resources", "all", "_scan_resources"),
+    ("get-resource-summary", "all", "_scan_get_resource_summary"),
+    ("scan-item", "all", "_scan_item"),
+    ("get-cost-overview", "all", "_analytics_cost_overview"),
+    ("get-claude-context", "all", "_analytics_claude_context"),
+    ("clear-skill-usage", "all", "_scan_clear_skill_usage"),
+    ("clear-cli-log", "all", "_scan_clear_cli_log"),
+    ("list-projects", "all", "_scan_list_projects"),
+    ("project-cleanup-report", "all", "_scan_project_cleanup_report"),
+    ("project-git-detail", "all", "_scan_project_git_detail"),
+    ("scan-project", "all", "_scan_project"),
+    ("findSession", "get", "_scan_find_session"),
+)
+for _name, _verb, _impl in _FORWARDED_ACTIONS:
+    action.register(f"{BuiltinEntityType.COMPUTE_NODE.value}.{_name}", _impl, _forward(_impl), methods=_verb)
