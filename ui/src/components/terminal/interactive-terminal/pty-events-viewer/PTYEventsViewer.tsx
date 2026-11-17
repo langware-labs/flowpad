@@ -7,13 +7,14 @@
  * on ``PtyConnection`` via ``shell.getPtyEventFires()`` plus a live
  * ``shell.onPtyEventFire(fn)`` subscription. No backend.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { Badge } from '@src/components/ui/badge';
 import { Check, ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { Shell } from '@sdk';
+import { useSplitDrag } from '../use-split-drag';
 
 interface PtyEventFire {
   id: string;
@@ -82,11 +83,8 @@ export function PTYEventsViewer({ open, onClose, shell }: Props) {
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [tableExpanded, setTableExpanded] = useState(false);
-  const [splitPct, setSplitPct] = useState(50);
+  const { splitPct, splitContainerRef, handleDragStart } = useSplitDrag(50);
   const [copied, setCopied] = useState(false);
-
-  const splitContainerRef = useRef<HTMLDivElement>(null);
-  const draggingRef = useRef(false);
 
   // Seed initial state + subscribe to new fires
   useEffect(() => {
@@ -141,24 +139,6 @@ export function PTYEventsViewer({ open, onClose, shell }: Props) {
       setTimeout(() => setCopied(false), 2000);
     });
   }, [shell, filtered]);
-
-  const handleDragStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    draggingRef.current = true;
-    const onMove = (ev: MouseEvent) => {
-      if (!draggingRef.current || !splitContainerRef.current) return;
-      const rect = splitContainerRef.current.getBoundingClientRect();
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPct(Math.max(20, Math.min(80, pct)));
-    };
-    const onUp = () => {
-      draggingRef.current = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }, []);
 
   const fireCount = fires.length;
   const selectedShortId = selected?.id.slice(0, 8);

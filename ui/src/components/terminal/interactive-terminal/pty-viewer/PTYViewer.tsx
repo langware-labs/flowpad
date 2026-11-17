@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Check, ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import type { Shell } from '@sdk';
+import { useSplitDrag } from '../use-split-drag';
 import {
   buildViewerData,
   getXtermChunks,
@@ -285,9 +286,8 @@ export function PTYViewer({ open, onClose, shell }: Props) {
   const [showCursor, setShowCursor] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [tableExpanded, setTableExpanded] = useState(false);
-  const [splitPct, setSplitPct] = useState(45);
+  const { splitPct, splitContainerRef, handleDragStart } = useSplitDrag(45);
   const [copied, setCopied] = useState(false);
-  const draggingRef = useRef(false);
 
   const handleCopyLog = useCallback(() => {
     if (!data || !shell) return;
@@ -312,26 +312,6 @@ export function PTYViewer({ open, onClose, shell }: Props) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [open, shell]);
-
-  const splitContainerRef = useRef<HTMLDivElement>(null);
-
-  const handleDragStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    draggingRef.current = true;
-    const onMove = (ev: MouseEvent) => {
-      if (!draggingRef.current || !splitContainerRef.current) return;
-      const rect = splitContainerRef.current.getBoundingClientRect();
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPct(Math.max(20, Math.min(80, pct)));
-    };
-    const onUp = () => {
-      draggingRef.current = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }, []);
 
   const baseTimestamp = chunks[0]?.timestamp;
   const chunkSeq = selectedChunk?.seq;
