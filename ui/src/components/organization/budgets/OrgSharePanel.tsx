@@ -26,13 +26,12 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { InviteRow } from '@src/components/organization/invite-row';
-import { MemberRow, type MemberActions } from '@src/components/organization/member-list';
+import { MemberRow } from '@src/components/organization/member-list';
 import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+import { useMemberActions } from '@src/components/organization/use-member-actions';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useMembers } from '@src/hooks/use-members';
-import { notify } from '@src/notifications';
-import { errorMessage } from '@src/lib/error-message';
 
 /** The header button. Rendered only where the hub says the caller may manage members. */
 export function ShareOrgButton({ orgId, orgName }: { orgId: string; orgName: string }) {
@@ -69,33 +68,7 @@ function OrgSharePanel({
   const people = useMemo(() => members.filter((m) => !isGroupMember(m as never)), [members]);
   const teams = useMemo(() => members.filter((m) => isGroupMember(m as never)), [members]);
 
-  const actions: MemberActions = useMemo(
-    () => ({
-      onSetRole: async (principalId, role) => {
-        try {
-          await setRole(principalId, role);
-        } catch (err) {
-          notify.error({
-            title: t`Could not change role`,
-            message: errorMessage(err, t`Unknown error.`),
-            id: 'org-role',
-          });
-        }
-      },
-      onRemove: async (principalId) => {
-        try {
-          await removeMember(principalId);
-        } catch (err) {
-          notify.error({
-            title: t`Could not remove`,
-            message: errorMessage(err, t`Unknown error.`),
-            id: 'org-remove',
-          });
-        }
-      },
-    }),
-    [removeMember, setRole, t],
-  );
+  const actions = useMemberActions(setRole, removeMember, t`Could not remove`, 'org');
 
   return (
     <Dialog open onOpenChange={onOpenChange}>

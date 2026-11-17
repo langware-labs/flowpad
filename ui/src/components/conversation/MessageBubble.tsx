@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Check, CheckCheck, Clock, FileText, Forward, Loader2, Reply, Zap } from 'lucide-react';
+import { Check, CheckCheck, Clock, FileText, Forward, Loader2, Reply, Zap, type LucideIcon } from 'lucide-react';
 import type { AutomationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { resendConversation, type AgenticProcess, type FlowMessage } from '@sdk';
 import type { ConversationMessage } from '@sdk/entities/conversation';
@@ -25,6 +25,8 @@ import { messageDirection } from './message-direction';
 import { avatarColorForMessage } from './avatar-color';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageMarkChip, QuotedMessage, ReactionChips } from './ChannelMessageExtras';
 import type { IMessageReaction } from '@sdk/entities/flow-message';
@@ -167,8 +169,17 @@ function isWorking(message?: FlowMessage): boolean {
   return !Number.isNaN(at) && Date.now() - at < WORKING_MAX_MS;
 }
 
+const PENDING_RECEIPT = [msg`Pending`, Clock, 'text-muted-foreground/70'] as const;
+const RECEIPTS: Record<string, readonly [MessageDescriptor, LucideIcon, string]> = {
+  created: PENDING_RECEIPT,
+  pending_send: PENDING_RECEIPT,
+  sent: [msg`Sent`, Check, 'text-muted-foreground/70'],
+  delivered: [msg`Delivered`, CheckCheck, 'text-muted-foreground/70'],
+  received: [msg`Read`, CheckCheck, 'text-sky-500'],
+};
+
 function DeliveryReceipt({ status, message }: { status: DeliveryStatus | undefined; message?: FlowMessage }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const raw: string | undefined = status;
   const owed = raw === 'created' || raw === 'pending_send' || (message?.body_status as string | undefined) === 'failed';
   if (message?.outbound && message.delivery_failure && owed) return <NotDelivered message={message} />;
@@ -184,40 +195,18 @@ function DeliveryReceipt({ status, message }: { status: DeliveryStatus | undefin
       </span>
     );
   }
-  if (!status) return null;
-  if (status === 'created' || status === 'pending_send') {
-    // `created` = written to the local store, NOT yet accepted by the hub.
-    // Show a clock ("Pending"), not a ✓ — a single check here would give false
-    // confidence the recipient got it when the outbound hub push may have failed.
-    return (
-      <span title={t`Pending`} className="inline-flex items-center text-muted-foreground/70">
-        <Clock className="h-3 w-3" strokeWidth={2.5} />
-      </span>
-    );
-  }
-  if (status === 'sent') {
-    // `sent` = accepted/stored on the hub (one check). Not yet pulled by the recipient.
-    return (
-      <span title={t`Sent`} className="inline-flex items-center text-muted-foreground/70">
-        <Check className="h-3 w-3" strokeWidth={2.5} />
-      </span>
-    );
-  }
-  if (status === 'delivered') {
-    return (
-      <span title={t`Delivered`} className="inline-flex items-center text-muted-foreground/70">
-        <CheckCheck className="h-3 w-3" strokeWidth={2.5} />
-      </span>
-    );
-  }
-  if (status === 'received') {
-    return (
-      <span title={t`Read`} className="inline-flex items-center text-sky-500">
-        <CheckCheck className="h-3 w-3" strokeWidth={2.5} />
-      </span>
-    );
-  }
-  return null;
+  // `created` = written to the local store, NOT yet accepted by the hub: a clock ("Pending"), not a
+  // ✓ — a single check here would give false confidence the recipient got it when the outbound hub
+  // push may have failed. `sent` = accepted/stored on the hub (one check), not yet pulled by the
+  // recipient.
+  const receipt = status && Object.hasOwn(RECEIPTS, status) ? RECEIPTS[status] : undefined;
+  if (!receipt) return null;
+  const [title, Icon, tone] = receipt;
+  return (
+    <span title={i18n._(title)} className={`inline-flex items-center ${tone}`}>
+      <Icon className="h-3 w-3" strokeWidth={2.5} />
+    </span>
+  );
 }
 
 function formatTime(timestamp: string | undefined): string {

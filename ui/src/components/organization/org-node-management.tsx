@@ -8,10 +8,9 @@ import { Button } from '@src/components/ui/button';
 import { canInviteMembers } from '@src/components/conversation/participant-display';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { useMembers } from '@src/hooks/use-members';
-import { MemberSection, type MemberActions } from '@src/components/organization/member-list';
+import { MemberSection } from '@src/components/organization/member-list';
 import { useCreateChildTeamForm } from '@src/components/organization/use-create-child-team';
-import { notify } from '@src/notifications';
-import { errorMessage } from '@src/lib/error-message';
+import { useMemberActions } from '@src/components/organization/use-member-actions';
 
 /**
  * Manage a school (organization) or a class (team) from the Organization
@@ -45,36 +44,7 @@ export function OrgNodeManagement({
   const me = members.find((m) => !!m.user_id && !!localUser?.id && m.user_id === localUser.id) ?? null;
   const mayManage = canInviteMembers(me as never);
 
-  const actions: MemberActions = useMemo(
-    () => ({
-      onSetRole: async (principalId, role) => {
-        try {
-          await setRole(principalId, role);
-        } catch (err) {
-          // Surfaced, not swallowed: this is a deliberate page-like surface, and a
-          // refused change (the hub's can_assign ceiling -> 403) is exactly what the
-          // person needs to be told.
-          notify.error({
-            title: t`Could not change role`,
-            message: errorMessage(err, t`Unknown error.`),
-            id: 'org-node-role',
-          });
-        }
-      },
-      onRemove: async (principalId) => {
-        try {
-          await removeMember(principalId);
-        } catch (err) {
-          notify.error({
-            title: t`Could not remove member`,
-            message: errorMessage(err, t`Unknown error.`),
-            id: 'org-node-remove',
-          });
-        }
-      },
-    }),
-    [removeMember, setRole, t],
-  );
+  const actions = useMemberActions(setRole, removeMember, t`Could not remove member`, 'org-node');
 
   if (!available) {
     return (
