@@ -9,7 +9,7 @@ import {
   PaginationPrevious,
 } from '@src/components/ui/pagination';
 import { getColumns } from './columns/columnRegistry';
-import type { ColumnActions, ColumnDef } from './columns/columnRegistry';
+import type { ColumnDef } from './columns/columnRegistry';
 import { scopeTag } from './columns/columnHelpers';
 import type { SearchRow } from '@src/hooks/search-row';
 import { useProjectList, getProjectDisplayName } from '@src/hooks/use-claude-projects';
@@ -25,7 +25,6 @@ interface Props {
   onPageChange: (p: number) => void;
   recordType: string;
   onRowClick?: (result: SearchRow) => void;
-  onProjectFilter?: (label: string) => void;
 }
 
 function formatDate(iso: string): string {
@@ -37,18 +36,8 @@ function formatDate(iso: string): string {
   }
 }
 
-export function AssetDataTable({
-  results,
-  total,
-  page,
-  pageSize,
-  onPageChange,
-  recordType,
-  onRowClick,
-  onProjectFilter,
-}: Props) {
+export function AssetDataTable({ results, total, page, pageSize, onPageChange, recordType, onRowClick }: Props) {
   const typeColumns = getColumns(recordType);
-  const colActions: ColumnActions = { filterByProject: onProjectFilter };
   const totalPages = Math.ceil(total / pageSize);
   const { computeNode } = useContext();
 
@@ -179,7 +168,7 @@ export function AssetDataTable({
               className={onRowClick ? 'cursor-pointer hover:bg-muted/50' : undefined}
             >
               {allColumns.map((col) => (
-                <TableCell key={col.key}>{col.render(row, colActions)}</TableCell>
+                <TableCell key={col.key}>{col.render(row)}</TableCell>
               ))}
             </TableRow>
           ))}

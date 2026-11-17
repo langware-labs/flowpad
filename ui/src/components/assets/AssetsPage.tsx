@@ -43,7 +43,6 @@ import {
   assetScopeBucket,
   defaultScopeFilter,
   pinnedProjectId,
-  projectScope,
   unionAssetBucket,
 } from '@sdk/utils/scope-filter';
 import type { AssetScopeBucket, ScopeFilter } from '@sdk/utils/scope-filter';
@@ -64,17 +63,6 @@ import {
   INDEX_PROMPT_TITLE,
 } from '@src/components/search-index/index-copy';
 import type { SearchRow } from '@src/hooks/search-row';
-// Side-effect column registrations
-import '@src/components/assets/columns/assetColumns';
-import '@src/components/assets/columns/bookmarkColumns';
-import '@src/components/assets/columns/skillColumns';
-import '@src/components/assets/columns/agentColumns';
-import '@src/components/assets/columns/taskColumns';
-import '@src/components/assets/columns/projectColumns';
-import '@src/components/assets/columns/planColumns';
-import '@src/components/assets/columns/claudeMemoryColumns';
-import '@src/components/assets/columns/claudeMdColumns';
-import '@src/components/assets/columns/claudeRulesColumns';
 // Side-effect filter registrations
 import '@src/components/assets/filters/taskFilters';
 
@@ -378,17 +366,6 @@ export function AssetsPage() {
     void resetAndRescan();
   }, [isProjectView, projectSeedScope, effectiveFilter.scope, refreshIdxStatus, resetAndRescan]);
 
-  // URL-first scope write: scope is a dock option (serialized once, in
-  // @sdk/utils/scope-filter). Writing the URL is the single source of truth —
-  // `urlScope` re-derives it on the next render.
-  const openScoped = useCallback(
-    (scope: ScopeFilter) => {
-      const base = currentDock ?? DockPointer.forAssetList('all');
-      navigation.openDock(base.withScopeFilter(scope));
-    },
-    [currentDock, navigation],
-  );
-
   // Asset-shaped pointers (`forAssetEditor`, `forAssetFolder`, `forAssetList`)
   // open at `/dock/assets/<sub>`. Under `/dock/project/<id>` we must rebase
   // them onto the project URL or every tree click, breadcrumb, or row click
@@ -518,28 +495,6 @@ export function AssetsPage() {
     [navigateAsset, navigation],
   );
 
-  const handleProjectFilter = useCallback(
-    async (label: string) => {
-      try {
-        const data = await apiClient.get<{ results?: { record_id: string; name: string }[] }>(
-          '/search?record_type=project&limit=200',
-        );
-        const projects = data?.results ?? [];
-        const match = projects.find((p) => {
-          const lastSeg = p.name.replace(/\/$/, '').split('/').filter(Boolean).pop() ?? p.name;
-          return lastSeg === label || p.name === label;
-        });
-        if (match) {
-          setAssetFilter({ ...DEFAULT_ASSET_FILTER });
-          openScoped(projectScope(match.record_id));
-        }
-      } catch {
-        // ignore
-      }
-    },
-    [openScoped],
-  );
-
   return (
     <div className="flex h-full flex-col">
       {/* Header — BROWSING modes only.
@@ -631,7 +586,6 @@ export function AssetsPage() {
                     onRowClick={hasEditor('markdown') ? handleRowClick : undefined}
                     filter={listFilter}
                     onFilterChange={setAssetFilter}
-                    onProjectFilter={(label) => void handleProjectFilter(label)}
                   />
                 </div>
               </div>
@@ -652,7 +606,6 @@ export function AssetsPage() {
               onRowClick={hasEditor(selectedType) || opensThroughLookup(selectedType) ? handleRowClick : undefined}
               filter={effectiveFilter}
               onFilterChange={setAssetFilter}
-              onProjectFilter={(label) => void handleProjectFilter(label)}
             />
           ) : shouldShowIndexPrompt({ neverIndexed, isAdvanced, isProjectHomeMode }) ? (
             <div className="flex h-full items-center justify-center p-6">

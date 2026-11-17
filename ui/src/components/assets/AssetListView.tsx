@@ -16,18 +16,9 @@ interface Props {
   onRowClick?: (result: SearchRow) => void;
   filter: AssetFilter;
   onFilterChange: (f: AssetFilter) => void;
-  onProjectFilter?: (label: string) => void;
 }
 
-export function AssetListView({
-  recordType,
-  onNew,
-  refreshKey,
-  onRowClick,
-  filter,
-  onFilterChange,
-  onProjectFilter,
-}: Props) {
+export function AssetListView({ recordType, onNew, refreshKey, onRowClick, filter, onFilterChange }: Props) {
   const { t } = useLingui();
   const { results, total, isLoading, page, pageSize, setPage } = useAssetSearch({
     recordType,
@@ -97,7 +88,6 @@ export function AssetListView({
             onPageChange={setPage}
             recordType={recordType}
             onRowClick={onRowClick}
-            onProjectFilter={onProjectFilter}
           />
         )}
       </div>
