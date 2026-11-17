@@ -55,3 +55,16 @@ class ModelPricing:
 
     def cost(self, entries: Iterable["UsageEntry"]) -> float:
         return sum(self.cost_of(e) for e in entries)
+
+    def rate(self, **dims: object) -> float:
+        """The per-unit USD rate of the rule declared with exactly these ``dims``."""
+        return next(rule.per_unit_usd for rule in self.items if dict(rule.dims) == dims)
+
+
+def lookup(table: Mapping[str, ModelPricing], model: str | None, default: ModelPricing) -> ModelPricing:
+    """The table for ``model``: an exact key, else a key that contains it or that it contains, else ``default``."""
+    if not model:
+        return default
+    if model in table:
+        return table[model]
+    return next((t for key, t in table.items() if key in model or model in key), default)

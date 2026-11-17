@@ -7,7 +7,7 @@ Cache reads: 0.1× base input regardless of tier.
 
 from __future__ import annotations
 
-from .base import ItemPrice, ModelPricing
+from .base import ItemPrice, ModelPricing, lookup
 
 _M = 1_000_000
 
@@ -94,11 +94,4 @@ def pricing_for(model: str | None) -> ModelPricing:
     ``claude-sonnet-4-6-future-snapshot`` still resolves to SONNET_4).
     Returns the Sonnet-4 table as a last-resort default.
     """
-    if not model:
-        return _DEFAULT
-    if model in CLAUDE_PRICING:
-        return CLAUDE_PRICING[model]
-    for key, table in CLAUDE_PRICING.items():
-        if key in model or model in key:
-            return table
-    return _DEFAULT
+    return lookup(CLAUDE_PRICING, model, _DEFAULT)

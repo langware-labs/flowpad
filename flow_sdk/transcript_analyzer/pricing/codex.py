@@ -13,7 +13,7 @@ tables here price each stream exactly once.
 
 from __future__ import annotations
 
-from .base import ItemPrice, ModelPricing
+from .base import ItemPrice, ModelPricing, lookup
 
 _M = 1_000_000
 
@@ -64,11 +64,4 @@ _DEFAULT = GPT_5_5
 
 
 def pricing_for(model: str | None) -> ModelPricing:
-    if not model:
-        return _DEFAULT
-    if model in CODEX_PRICING:
-        return CODEX_PRICING[model]
-    for key, table in CODEX_PRICING.items():
-        if key in model or model in key:
-            return table
-    return _DEFAULT
+    return lookup(CODEX_PRICING, model, _DEFAULT)

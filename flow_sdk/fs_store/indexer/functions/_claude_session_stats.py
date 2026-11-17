@@ -25,20 +25,6 @@ if TYPE_CHECKING:
     from flow_sdk.fs_store.fs_record import FSRecord
 
 
-# ---------------------------------------------------------------------------
-# Token-cost rates (USD per 1 million tokens) — January 2026 pricing
-# ---------------------------------------------------------------------------
-_CLAUDE_MODEL_RATES: dict[str, dict[str, float]] = {
-    "claude-opus-4": {"input": 5.00, "output": 25.00},
-    "claude-sonnet-4": {"input": 3.00, "output": 15.00},
-    "claude-haiku-4": {"input": 1.00, "output": 5.00},
-    "claude-3-5-sonnet": {"input": 3.00, "output": 15.00},
-    "claude-3-opus": {"input": 15.00, "output": 75.00},
-    "claude-3-haiku": {"input": 0.25, "output": 1.25},
-}
-_CLAUDE_DEFAULT_RATE: dict[str, float] = {"input": 3.00, "output": 15.00}
-
-
 def _estimate_cost(
     input_tokens: int,
     output_tokens: int,
@@ -46,17 +32,15 @@ def _estimate_cost(
     cache_creation: int,
     model: str | None,
 ) -> float:
-    """Estimate session cost in USD from token counts and model name."""
-    rates = _CLAUDE_DEFAULT_RATE
-    for key, r in _CLAUDE_MODEL_RATES.items():
-        if model and key in model:
-            rates = r
-            break
-    ir = rates["input"] / 1_000_000
-    out_r = rates["output"] / 1_000_000
+    """Estimate session cost in USD from token counts and model name (cache writes at the 5-minute rate)."""
+    # Lazy: the pricing package pulls in the whole transcript analyzer, which the indexer does not need to load.
+    from flow_sdk.transcript_analyzer.pricing.claude import pricing_for  # noqa: PLC0415
+
+    pricing = pricing_for(model)
+    ir = pricing.rate(io="input", cache="none")
     return (
         input_tokens * ir
-        + output_tokens * out_r
+        + output_tokens * pricing.rate(io="output")
         + cache_creation * ir * 1.25
         + cache_read * ir * 0.10
     )
