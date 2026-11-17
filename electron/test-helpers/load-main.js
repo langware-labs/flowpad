@@ -10,7 +10,8 @@
  *   restore();
  *
  * `electron` entries override the default stubs; `platform` overrides `process.platform`
- * for the load and for the handlers until `restore()`.
+ * for the load and for the handlers until `restore()`. `app` adds to the default `app` stub,
+ * and `expose` is the body of an object literal over main.js's own scope, returned as `exposed`.
  */
 
 const fs = require('fs');
@@ -30,7 +31,7 @@ function mk() {
   });
 }
 
-function loadMain({ platform, electron: overrides = {} } = {}) {
+function loadMain({ platform, electron: overrides = {}, app = {}, expose } = {}) {
   const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'main-'));
   const env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = HOME;
@@ -47,6 +48,7 @@ function loadMain({ platform, electron: overrides = {} } = {}) {
     app: {
       requestSingleInstanceLock: () => true, setAsDefaultProtocolClient() {}, getPath: () => HOME, setPath() {}, whenReady: () => new Promise(() => {}),
       on() {}, isPackaged: true, getVersion: () => '0.2.47', quit() {}, exit() {}, commandLine: { appendSwitch() {} }, setName() {}, setAppUserModelId() {},
+      ...app,
     },
     BrowserWindow: BW,
     dialog: mk(),
@@ -71,10 +73,12 @@ function loadMain({ platform, electron: overrides = {} } = {}) {
   if (platform) Object.defineProperty(process, 'platform', { value: platform, configurable: true });
   const realProcessOn = process.on;
   process.on = function (ev, fn) { if (ev === 'uncaughtException' || ev === 'unhandledRejection') return process; return realProcessOn.call(process, ev, fn); };
+  let exposed;
   try {
     const m = new Module(MAIN, null);
     m.filename = MAIN; m.paths = Module._nodeModulePaths(path.dirname(MAIN));
-    m._compile(fs.readFileSync(MAIN, 'utf8'), MAIN);
+    m._compile(fs.readFileSync(MAIN, 'utf8') + (expose ? `\nmodule.exports.__t = { ${expose} };` : ''), MAIN);
+    exposed = m.exports.__t;
   } finally { process.on = realProcessOn; }
   // The handlers ask for `electron` when they run, so the stubs stay until `restore()`.
   const restore = () => {
@@ -84,7 +88,7 @@ function loadMain({ platform, electron: overrides = {} } = {}) {
     process.env.HOME = env.HOME;
     process.env.USERPROFILE = env.USERPROFILE;
   };
-  return { handlers, electron, opened, restore };
+  return { handlers, electron, opened, exposed, restore };
 }
 
 module.exports = { loadMain, mk };

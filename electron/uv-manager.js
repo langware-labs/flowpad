@@ -2684,13 +2684,6 @@ class UvManager {
     await this.start();
   }
 
-  /**
-   * Whether we believe the backend is still running.
-   */
-  isRunning() {
-    return !this.isShuttingDown;
-  }
-
   // ---------------------------------------------------------------------------
   // Background update check
   // ---------------------------------------------------------------------------
@@ -2712,7 +2705,7 @@ class UvManager {
 
   // There are deliberately TWO update checks, for two different moments:
   //
-  //   getLatestPypiVersion / isUpgradeAvailable  → asks PyPI directly. No
+  //   getLatestPypiVersion  → asks PyPI directly. No
   //     backend and no cloud needed. Used during the desktop-upgrade window,
   //     where the local flow backend is stopped/not-yet-started.
   //
@@ -2851,24 +2844,6 @@ class UvManager {
       this.log.info(`[uv] Latest ${PYPI_PACKAGE} needs Python >=${remote}; pinning ${pin} instead of the bundled ${tryPythonVersion()}`);
     }
     return pin;
-  }
-
-  /**
-   * True if PyPI has a newer flowpad than `installedVersion`. Returns false
-   * (don't upgrade) when either version can't be determined, so an offline /
-   * indeterminate result never forces a needless reinstall. Backend-independent.
-   */
-  async isUpgradeAvailable(installedVersion) {
-    if (!installedVersion) return false;
-    const latest = await this.getLatestPypiVersion();
-    if (!latest) return false;
-    const available = isNewer(installedVersion, latest);
-    this.log.info(
-      available
-        ? `[uv] flowpad upgrade available: ${installedVersion} → ${latest}`
-        : `[uv] flowpad is up to date (installed=${installedVersion}, latest=${latest})`
-    );
-    return available;
   }
 
   /**
