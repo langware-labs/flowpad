@@ -224,7 +224,7 @@ There are no `FSRecord` subclasses and no `__init_subclass__` auto-registration.
 | `default_body_fn` | Default body for a type with no `asset_spec` (`dynamic_workflow`); spec-bearing types render through `DiskSerializer.render`. |
 | `asset_class` / `harness` / `family` (placement axis), `shape` / `owns_main_ref` | Asset placement under the user's scope root. `main_subdir` is a derived read-only property (`family_subdir(...)` with the claude default), not a stored field. |
 
-Per-type `TypeInfo` definitions live in `flow_sdk/schema/type_info/<type>_info.py` and are registered via `SchemaRegistry.register(info)` (merging into any existing entry). `SchemaRegistry` is the single source of truth for types — `get(type)`, `get_all_types()`, `get_entity_cls(type)`, `get_icon(type)`, etc.
+Per-type `TypeInfo` definitions live in `flow_sdk/schema/type_info/<type>_info.py` (types that declare only a name, icon and visibility share `plain_type_info.py`) and are registered via `SchemaRegistry.register(info)` (merging into any existing entry). `SchemaRegistry` is the single source of truth for types — `get(type)`, `get_all_types()`, `get_entity_cls(type)`, `get_icon(type)`, etc.
 
 ### Type enum: `EntityType`
 

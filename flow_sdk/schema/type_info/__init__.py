@@ -1,6 +1,6 @@
 """Single authoring home for per-type metadata.
 
-Each ``schema/type_info/<type>_info.py`` module declares one (or more)
+Each ``schema/type_info/<type>_info.py`` module (``plain_type_info.py`` for the types that declare only a name, icon and visibility) declares one (or more)
 ``TypeInfo`` instance at module scope — the SAME object the registry serves.
 ``register_all()`` imports every sibling module and registers every ``TypeInfo``
 it finds into ``SchemaRegistry`` as ``declared``, with the default ``locations``. There is no separate authoring mirror: a type
