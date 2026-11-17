@@ -28,7 +28,7 @@ from flow_sdk.db.relationship_model import (
 )
 from flow_sdk.db.rolerelationship import RoleRelationship
 from flow_sdk.db.tracked_collections import TrackedDict, TrackedList
-from flow_sdk.flowpad_types.enums import BuiltInRelationshipTypes, ExpansionType, RelationshipDirection
+from flow_sdk.flowpad_types.enums import AuthRole, BuiltInRelationshipTypes, ExpansionType, RelationshipDirection
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId, is_namespace_key
 
@@ -243,30 +243,9 @@ class DBEntity(DBBaseRecord):
         request_info = get_current_request_info()
         if not request_info:
             raise ValueError("No request info found, can not expand permissions")
-        if request_info.su:
-            if not request_info.policies:
-                raise ValueError("No policies found in request info, can not expand permissions")
-            self.expand.roles = [request_info.policies.top_role]
-            self.expand.allowed_actions = ["*"]
-            return self
-        if request_info.target_entity_typeid == self.typeid:
-            if not request_info.auth_result:
-                raise ValueError("No auth result found in request info, can not expand permissions")
-            self.expand.roles = request_info.auth_result.target_roles
-            self.expand.allowed_actions = request_info.auth_result.target_allowed_actions
-            return self
-        if not request_info.policies:
-            raise ValueError("No policies found in request info, can not expand permissions")
-
-        someone = await request_info.someone()
-        if not someone:
-            raise ValueError("No one found in request info, can not expand permissions")
-        self.expand.roles, _ = await someone.get_roles(self)
-        if not self.expand.roles:
-            raise ValueError("No roles found for someone")
-        self.expand.allowed_actions = request_info.policies.main_spec.get_allowed_actions(
-            request_info.auth_context, self.expand.roles
-        )
+        # One user runs this backend: every caller is the owner, and may do anything.
+        self.expand.roles = [AuthRole.OWNER.value]
+        self.expand.allowed_actions = ["*"]
         return self
 
     async def expand_auth_scopes(self):

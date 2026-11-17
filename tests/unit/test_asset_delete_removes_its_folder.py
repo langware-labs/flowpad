@@ -39,8 +39,6 @@ def _request(*, resource_type: str, target: TypeId, parent=None, body: dict | No
         someone_typeid=OWNER,
         target_entity_typeid=target,
         visitor_typeid=None,
-        su=True,
-        policies=SimpleNamespace(top_role="owner"),
         user=None,
         api_key=None,
         instance_counter=0,

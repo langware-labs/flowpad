@@ -987,10 +987,6 @@ class ServiceConfig(BaseSettings):
         return self.local_user_allowed.lower() in ["true", "sr"]
 
     @property
-    def is_local_user_super_reader(self) -> bool:
-        return self.local_user_allowed.lower() == "sr"
-
-    @property
     def sandbox_storage_mount_path(self) -> str:
         return (
             self.local_sandbox_working_dir

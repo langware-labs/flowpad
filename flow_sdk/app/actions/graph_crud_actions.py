@@ -537,7 +537,7 @@ async def handle_create_entity(request: Request):
         if destination is not None:
             from flow_sdk.builtin.asset_creation import prepare_destination
 
-            parent = await prepare_destination(entity, destination, request_info)
+            parent = await prepare_destination(entity, destination)
             entity = await _dispatch_create_save(entity, request_info, someone_typeid, destination_parent=parent)
         else:
             # A caller-supplied id is an identity minted elsewhere — never swap it

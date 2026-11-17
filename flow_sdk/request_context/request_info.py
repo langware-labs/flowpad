@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
@@ -10,7 +9,6 @@ from starlette.requests import Request
 from flow_sdk.actions.action_registry import get_action_from_method
 from flow_sdk.api.api_request import APIRequest
 from flow_sdk.config import default_service_config
-from flow_sdk.core.policy import PolicyResolver
 from flow_sdk.core.urls.service_urls import urls_service
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.flowpad_types.enums import ExpansionType
@@ -20,7 +18,7 @@ from flow_sdk.request_context.request_utils import align_request_typeids
 from flow_sdk.request_context.transaction_handler import TransactionHandler
 from flow_sdk.utils import starlett_query_brackets_to_dict
 
-from .auth_info import AuthContext, AuthResult
+from .auth_info import AuthResult
 
 
 class RequestInfo:
@@ -39,11 +37,7 @@ class RequestInfo:
         self.request_connection_id: str | None = None
         self.request_message_id: str | None = None
         self.visitor_typeid: TypeId | None = None
-        self.visitor: Any | None = None
         self.namespace: str | None = None
-        self.namespace_entity: Any = None
-        self.token: str | None = None
-        self.token_hash: str | None = None  # Pre-computed token hash for auth caching (used by WebSocket)
         self.user_foreign_key: Optional[str] = None
         self.api_key: Any = None  # Apikey entity when authenticated via API key
         self.transaction_handler: TransactionHandler | None = None
@@ -63,9 +57,6 @@ class RequestInfo:
         self.request: Request | None = None
         self.request_parameters: Dict[str, Any] = {}
         self.expand_fields: List[str] = []
-        self.policies: PolicyResolver | None = None
-        self.su = False
-        self.super_reader = False
         self._target_entity: Any = None
         self._post_data: Any = None  # used for post data in request
         self._request_body_parsed: bool = False  # Track if body has been parsed
@@ -86,29 +77,6 @@ class RequestInfo:
     def service(self) -> Any | None:
         # noinspection PyUnresolvedReferences
         return self.app.state.service if self.app else None
-
-    @property
-    def auth_context(self) -> AuthContext:
-        method = None
-        if self.request:
-            method = self.request.method.lower()
-        # Get token hash for auth caching (pre-computed for WebSocket, computed here for HTTP)
-        token_hash = self.token_hash
-        if not token_hash and self.token:
-            token_hash = hashlib.sha256(self.token.encode()).hexdigest()[:16]
-        return AuthContext(
-            method=method,
-            scope=self.scope,
-            target_id=self.target_entity_typeid.id if self.target_entity_typeid else None,
-            target_type=self.target_entity_typeid.type if self.target_entity_typeid else None,
-            action=self.action,
-            sub_path=self.sub_path,
-            query_params=self.request_parameters,
-            direct_resource_type=self.direct_resource_type,
-            user=self.user,
-            visitor_typeid=self.visitor_typeid,
-            token_hash=token_hash,
-        )
 
     @property
     def method(self) -> str:
@@ -136,19 +104,6 @@ class RequestInfo:
         if not self.request_parameters:
             return None
         return self.request_parameters.get(name, None)
-
-    async def someone(self) -> Any | None:
-        if self.user is not None and self.visitor_typeid is not None:
-            return self.user
-
-        if self.user is not None:
-            return self.user
-
-        if self.visitor_typeid is not None:
-            visitor_model = SchemaRegistry.get_entity_cls(BuiltinEntityType.VISITOR.value)
-            return await visitor_model.get_by_typeid(self.visitor_typeid)
-
-        return None
 
     @property
     def someone_typeid(self) -> TypeId | None:
@@ -215,16 +170,6 @@ class RequestInfo:
         self.target_entity_typeid, self.scope, self.parent_entity = await align_request_typeids(
             api_request.target_typeid, api_request.scope, api_request.parent_typeid
         )
-
-    @property
-    def top_level_entity(self) -> TypeId | None:
-        if self.scope:
-            return self.scope[0]
-        if self.target_entity_typeid:
-            return self.target_entity_typeid
-        if self.user and hasattr(self.user, "typeid"):
-            return self.user.typeid
-        return None
 
     @property
     def resource_type(self):
@@ -301,23 +246,3 @@ class RequestInfo:
         """Get parsed POST data, parsing the body if not already done."""
         await self._parse_request_body()
         return self._post_data
-
-    def clear_data(self):
-        self.api_path = None
-        self.target_entity_typeid = None
-        self._target_entity = None
-        self.direct_resource_type = None
-        self.parent_entity = None
-        self.segments = []
-        self.scope = []
-        self.user = None
-        self.visitor_typeid = None
-        self.action = None
-        self.sub_path = None
-        self.namespace = None
-        self.namespace_entity = None
-        self.token = None
-        self.user_foreign_key = None
-        self.request = None
-        self.request_parameters = {}
-        self.utm = None

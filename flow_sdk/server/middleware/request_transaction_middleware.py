@@ -136,22 +136,7 @@ class RequestTransactionMiddleware:
                     f"type={req_info.target_entity_typeid.type!r} id={req_info.target_entity_typeid.id}: {e!r}"
                 )
 
-        # Set auth result - allow all local requests
-        req_info.auth_result = AuthResult(
-            allowed=True,
-            reason="local",
-            target=target_entity,
-            target_roles=["owner"],
-            target_allowed_actions=["*"],
-        )
-
-        # Set su (superuser) flag for local requests - bypasses policy checks
-        req_info.su = True
-
-        # Set up minimal policies (required even for su mode)
-        from flow_sdk.core.policy import PolicyResolver
-
-        req_info.policies = PolicyResolver()
+        req_info.auth_result = AuthResult(target=target_entity)
         return None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):

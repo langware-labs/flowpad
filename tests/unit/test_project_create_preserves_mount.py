@@ -55,8 +55,6 @@ def _create_request(body: dict) -> SimpleNamespace:
         someone_typeid=OWNER,
         target_entity_typeid=None,   # unscoped create — no parent in the URL
         visitor_typeid=None,
-        su=True,
-        policies=SimpleNamespace(top_role="owner"),
         user=None,
         api_key=None,
         instance_counter=0,

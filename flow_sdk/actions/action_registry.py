@@ -94,12 +94,6 @@ class ActionManager:
         self.function_registry[action_name] = a
         return a
 
-    def get_all_actions(self) -> List[Action]:
-        return list(self.function_registry.values())
-
-    def get_all_actions_names(self) -> List[str]:
-        return [a.action_name for a in self.get_all_actions()]
-
     def all(
         self,
         action_name=None,

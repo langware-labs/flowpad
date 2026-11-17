@@ -7,7 +7,7 @@ from flow_sdk.assets.creation import destination_in
 from flow_sdk.fs_store.type_id import TypeId
 
 
-async def prepare_destination(entity, destination: dict, request_info):
+async def prepare_destination(entity, destination: dict):
     from flow_sdk.builtin.project import Project
     from flow_sdk.core import Entity
     from flow_sdk.storage import get_entity_storage
@@ -22,15 +22,6 @@ async def prepare_destination(entity, destination: dict, request_info):
     if not destination.get("type_id") or not destination.get("path"):
         raise ValueError("Destination authority and path are required")
     authority = TypeId(destination["type_id"])
-    if not request_info.su:
-        if authority != request_info.target_entity_typeid or not request_info.auth_result:
-            raise HTTPException(status_code=403, detail="Destination authority is outside this request")
-        context = request_info.auth_context.model_copy(update={"action": "fs", "method": "post",
-                                                               "direct_resource_type": None,
-                                                               "sub_path": "write/" + destination["path"]})
-        permission = request_info.policies.is_allowed_action(context, request_info.auth_result.target_roles)
-        if not permission.allowed:
-            raise HTTPException(status_code=403, detail="Destination is not writable")
     target = await Entity.get_by_typeid(authority)
     if target is None:
         raise ValueError("Destination authority does not exist")

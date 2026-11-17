@@ -100,19 +100,7 @@ async def setup_rest_context(connection_id: str, message_json: dict) -> Executio
             except Exception as e:
                 logger.debug(f"[WS_REST] Failed to load target entity: {e}")
 
-        # Set auth result - allow all local requests
-        req_info.auth_result = AuthResult(
-            allowed=True,
-            reason="local",
-            target=target_entity,
-            target_roles=["owner"],
-            target_allowed_actions=["*"],
-        )
-        req_info.su = True
-
-        # Set up minimal policies
-        from flow_sdk.core.policy import PolicyResolver
-        req_info.policies = PolicyResolver()
+        req_info.auth_result = AuthResult(target=target_entity)
 
     return execution_context
 

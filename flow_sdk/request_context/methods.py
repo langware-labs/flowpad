@@ -8,7 +8,6 @@ from starlette.requests import Request
 
 # Note: These are flow-cli paths, not FlowPad
 from flow_sdk.config import default_service_config
-from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.execution_context import get_execution_context
 
@@ -217,18 +216,6 @@ def get_current_auth_scopes():
     return request_info.auth_result.target_auth_scopes
 
 
-def get_current_workspace_typeid() -> TypeId | None:
-    # Returns the first present workspace in the auth scopes
-    auth_scopes = get_current_auth_scopes()
-    if not auth_scopes:
-        return None
-    for scope in auth_scopes:
-        for typeid in scope:
-            if typeid.type == BuiltinEntityType.WORKSPACE.value:
-                return typeid
-    return None
-
-
 def get_current_request_user():
     request_info = get_current_request_info()
     if request_info is None:
@@ -268,20 +255,6 @@ async def get_current_request_user_fresh():
     if typeid is None:
         return request_info.user
     return await Entity.get_by_typeid(typeid) or request_info.user
-
-
-def get_current_auth_result():
-    request_info = get_current_request_info()
-    if request_info is None:
-        raise Exception("get_current_auth_result: No request info")
-    return request_info.auth_result
-
-
-def get_current_target_entity():
-    auth_result = get_current_auth_result()
-    if auth_result is None:
-        raise Exception("get_current_target_entity: No auth result")
-    return auth_result.target
 
 
 def _sod_key(entity: Any, name: str) -> str:
