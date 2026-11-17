@@ -17,6 +17,16 @@ const STREAM_STAMP = { [FlowDataAttribute.FRONTEND_EV_SOURCE_TYPE]: 'FlowStreamP
 // Initialize pseudo-random seed at module level
 const SEED = 42;
 
+/** Feeds every chunk the streamer yields to the processor, in order; returns the chunks fed. */
+function feed(processor: FlowStreamProcessor, streamer: ReturnType<typeof createMockStreamer>): string[] {
+  const chunks: string[] = [];
+  for (let chunk = streamer.get_next_chunk(); chunk !== null; chunk = streamer.get_next_chunk()) {
+    chunks.push(chunk);
+    processor.process_chunk(chunk);
+  }
+  return chunks;
+}
+
 describe('XML Stream Processor', () => {
   let processor: FlowStreamProcessor;
 
@@ -46,14 +56,7 @@ describe('XML Stream Processor', () => {
       });
 
       // Process chunks one by one
-      let chunk = streamer.get_next_chunk();
-      const chunks: string[] = [];
-
-      while (chunk !== null) {
-        chunks.push(chunk);
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      const chunks = feed(processor, streamer);
       processor.endStream();
 
       // Verify chunks reconstruct to original
@@ -154,13 +157,7 @@ describe('XML Stream Processor', () => {
         processor.reset();
         const streamer = createMockStreamer(xmlContent, SEED + index);
 
-        let chunk = streamer.get_next_chunk();
-        let chunkCount = 0;
-        while (chunk !== null) {
-          processor.process_chunk(chunk);
-          chunk = streamer.get_next_chunk();
-          chunkCount++;
-        }
+        const chunkCount = feed(processor, streamer).length;
         console.log(
           `ending stream for ${xmlContent}, index: ${index}, receivedEvents: ${receivedEvents.length}, chunkCount: ${chunkCount}  `,
         );
@@ -214,12 +211,7 @@ describe('XML Stream Processor', () => {
 
       // Stream with random chunks
       const streamer = createMockStreamer(complexXml, SEED);
-      let chunk = streamer.get_next_chunk();
-
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       expect(eventReceived).toBe(true);
@@ -270,12 +262,7 @@ describe('XML Stream Processor', () => {
 
       // Stream with random chunks
       const streamer = createMockStreamer(artifactXml, SEED);
-      let chunk = streamer.get_next_chunk();
-
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify artifact data was parsed correctly
@@ -317,12 +304,7 @@ describe('XML Stream Processor', () => {
 
       // Stream with random chunks
       const streamer = createMockStreamer(mixedXml, SEED);
-      let chunk = streamer.get_next_chunk();
-
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Debug: show what events we actually got
@@ -385,12 +367,7 @@ describe('XML Stream Processor', () => {
 
       // Process the XML
       const streamer = createMockStreamer(xmlContent, SEED);
-      let chunk = streamer.get_next_chunk();
-
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify timestamp was parsed correctly
@@ -413,12 +390,7 @@ describe('XML Stream Processor', () => {
 
       // Process the XML
       const streamer = createMockStreamer(xmlContent, SEED);
-      let chunk = streamer.get_next_chunk();
-
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify timestamp was auto-generated
@@ -800,11 +772,7 @@ describe('XML Stream Processor', () => {
       });
 
       // Process chunks using markers
-      let chunk = streamer.get_next_chunk();
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify correct parsing
@@ -841,11 +809,7 @@ describe('XML Stream Processor', () => {
       });
 
       // Process all chunks
-      let chunk = streamer.get_next_chunk();
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify proper parsing with chunked content
@@ -876,11 +840,7 @@ describe('XML Stream Processor', () => {
       });
 
       // Process all chunks
-      let chunk = streamer.get_next_chunk();
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Should handle flat structure correctly
@@ -915,11 +875,7 @@ describe('XML Stream Processor', () => {
       });
 
       // Process all chunks
-      let chunk = streamer.get_next_chunk();
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Verify final parsed element
@@ -1633,11 +1589,7 @@ describe('XML Stream Processor', () => {
         capturedElements.push(data);
       });
 
-      let chunk = streamer.get_next_chunk();
-      while (chunk !== null) {
-        processor.process_chunk(chunk);
-        chunk = streamer.get_next_chunk();
-      }
+      feed(processor, streamer);
       processor.endStream();
 
       // Checkpoint should still be emitted correctly

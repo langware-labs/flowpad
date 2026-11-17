@@ -3,7 +3,9 @@
 Uses a mocked ComputeNode (no real git process) following the pattern from
 tests/unit/test_git_diff.py.
 """
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
+
+import pytest
 
 from flow_sdk.builtin.faas.git_repo import GitRepo
 from flow_sdk.flowpad_types.compute_types import CLICommand
@@ -109,179 +111,101 @@ async def test_dispatch_status_not_a_repo():
 
 
 # ---------------------------------------------------------------------------
-# dispatch("branch")
+# One read, one answer field. `isInit` / `isLinkedWorktree` / `hasCommit` are camelCase via alias_generator.
 # ---------------------------------------------------------------------------
 
+_NOT_A_REPO = dict(stdout="", exit_code=128)
 
-async def test_dispatch_branch():
-    result = await make_repo([make_cmd("feat/my-feature")]).dispatch("branch")
+ANSWERS = [
+    pytest.param("branch", dict(stdout="feat/my-feature"), "branch", "feat/my-feature", id="branch"),
+    pytest.param("branch", dict(stdout=""), "branch", None, id="branch-detached"),
+    pytest.param("is-init", dict(stdout="true"), "isInit", True, id="is-init"),
+    pytest.param("is-init", _NOT_A_REPO, "isInit", False, id="is-init-not-a-repo"),
+    pytest.param(
+        "is-linked-worktree", dict(stdout=".git/worktrees/feat-branch"), "isLinkedWorktree", True, id="linked-worktree"
+    ),
+    pytest.param("is-linked-worktree", dict(stdout=".git"), "isLinkedWorktree", False, id="main-worktree"),
+    pytest.param("has-commit", dict(stdout="abc1234"), "hasCommit", True, id="has-commit"),
+    pytest.param("has-commit", _NOT_A_REPO, "hasCommit", False, id="has-commit-empty-or-not-a-repo"),
+    # Names from `diff --name-only @{u}..HEAD` come back as the files list.
+    pytest.param(
+        "unpushed-files", dict(stdout="a.txt\nsub/b.txt"), "files", ["a.txt", "sub/b.txt"], id="unpushed-files"
+    ),
+    # No upstream (`@{u}` unresolvable) is 'nothing unpushed', not an error.
+    pytest.param("unpushed-files", _NOT_A_REPO, "files", [], id="unpushed-files-no-upstream"),
+    pytest.param("unpushed-commits", _NOT_A_REPO, "commits", [], id="unpushed-commits-no-upstream"),
+]
+
+
+@pytest.mark.parametrize("sub, answer, key, expected", ANSWERS)
+async def test_dispatch_answers(sub, answer, key, expected):
+    result = await make_repo([make_cmd(**answer)]).dispatch(sub)
     assert result.status == "SUCCESS"
-    assert result.data["branch"] == "feat/my-feature"
-
-
-async def test_dispatch_branch_detached():
-    result = await make_repo([make_cmd("", exit_code=0)]).dispatch("branch")
-    assert result.status == "SUCCESS"
-    assert result.data["branch"] is None
-
-
-# ---------------------------------------------------------------------------
-# dispatch("is-init") — camelCase key
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_is_init_true():
-    result = await make_repo([make_cmd("true", exit_code=0)]).dispatch("is-init")
-    assert result.status == "SUCCESS"
-    assert result.data["isInit"] is True  # camelCase via alias_generator
-
-
-async def test_dispatch_is_init_false():
-    result = await make_repo([make_cmd("", exit_code=128)]).dispatch("is-init")
-    assert result.status == "SUCCESS"
-    assert result.data["isInit"] is False
-
-
-# ---------------------------------------------------------------------------
-# dispatch("is-linked-worktree") — camelCase key
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_is_linked_worktree_true():
-    result = await make_repo([make_cmd(".git/worktrees/feat-branch")]).dispatch("is-linked-worktree")
-    assert result.status == "SUCCESS"
-    assert result.data["isLinkedWorktree"] is True  # camelCase via alias_generator
-
-
-async def test_dispatch_is_linked_worktree_false():
-    result = await make_repo([make_cmd(".git", exit_code=0)]).dispatch("is-linked-worktree")
-    assert result.status == "SUCCESS"
-    assert result.data["isLinkedWorktree"] is False
+    value = result.data[key]
+    assert value == expected and type(value) is type(expected)
 
 
 # ---------------------------------------------------------------------------
-# dispatch("has-commit") — camelCase key
+# dispatch("discard-file") / "stage-file" / "unstage-file" / "init" — writes (POST only)
 # ---------------------------------------------------------------------------
 
-
-async def test_dispatch_has_commit_true():
-    result = await make_repo([make_cmd("abc1234", exit_code=0)]).dispatch("has-commit")
-    assert result.status == "SUCCESS"
-    assert result.data["hasCommit"] is True  # camelCase via alias_generator
-
-
-async def test_dispatch_has_commit_false_empty_repo():
-    result = await make_repo([make_cmd("", exit_code=128)]).dispatch("has-commit")
-    assert result.status == "SUCCESS"
-    assert result.data["hasCommit"] is False
+WRITES = [
+    # Modified file → git restore --staged --worktree.
+    pytest.param("discard-file", {"file": "a.txt", "status": "M"}, id="discard-modified"),
+    # Untracked file (status ?) → git clean.
+    pytest.param("discard-file", {"file": "new.txt", "status": "?"}, id="discard-untracked"),
+    pytest.param("stage-file", {"file": "a.txt"}, id="stage"),
+    pytest.param("unstage-file", {"file": "a.txt"}, id="unstage"),
+]
 
 
-async def test_dispatch_has_commit_false_non_repo():
-    result = await make_repo([make_cmd("", exit_code=128)]).dispatch("has-commit")
-    assert result.status == "SUCCESS"
-    assert result.data["hasCommit"] is False
-
-
-# ---------------------------------------------------------------------------
-# dispatch("discard-file") / "stage-file" / "unstage-file" — per-file ops (POST)
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_discard_modified():
-    """Modified file → git restore --staged --worktree, ok=True."""
-    result = await make_repo([make_cmd("")]).dispatch("discard-file", {"file": "a.txt", "status": "M"}, method="POST")
+@pytest.mark.parametrize("sub, params", WRITES)
+async def test_dispatch_write_succeeds(sub, params):
+    result = await make_repo([make_cmd("")]).dispatch(sub, params, method="POST")
     assert result.status == "SUCCESS"
     assert result.data["ok"] is True
 
 
-async def test_dispatch_discard_untracked_deletes():
-    """Untracked file (status ?) → git clean, ok=True."""
-    result = await make_repo([make_cmd("")]).dispatch("discard-file", {"file": "new.txt", "status": "?"}, method="POST")
-    assert result.status == "SUCCESS"
-    assert result.data["ok"] is True
+FAILED_WRITES = [
+    pytest.param(
+        "discard-file",
+        {"file": "a.txt", "status": "M"},
+        [dict(stdout="", exit_code=1, stderr="fatal: bad path")],
+        "fatal: bad path",
+        id="discard",
+    ),
+    pytest.param(
+        "init",
+        None,
+        [_NOT_A_REPO, dict(stdout="", exit_code=1, stderr="fatal: cannot init")],
+        "fatal: cannot init",
+        id="init",
+    ),
+]
 
 
-async def test_dispatch_discard_failure_surfaces_stderr():
+@pytest.mark.parametrize("sub, params, answers, stderr", FAILED_WRITES)
+async def test_dispatch_write_failure_surfaces_stderr(sub, params, answers, stderr):
     """Non-zero rc → ok=False with the git stderr in the message."""
-    result = await make_repo([make_cmd("", exit_code=1, stderr="fatal: bad path")]).dispatch(
-        "discard-file", {"file": "a.txt", "status": "M"}, method="POST"
-    )
+    result = await make_repo([make_cmd(**a) for a in answers]).dispatch(sub, params, method="POST")
     assert result.status == "SUCCESS"
     assert result.data["ok"] is False
-    assert "fatal: bad path" in result.data["message"]
+    assert stderr in result.data["message"]
 
 
-async def test_dispatch_discard_requires_post():
-    result = await make_repo([]).dispatch("discard-file", {"file": "a.txt", "status": "M"}, method="GET")
+REFUSED = [
+    pytest.param("discard-file", {"file": "a.txt", "status": "M"}, "GET", 405, id="discard-requires-post"),
+    pytest.param("discard-file", {"status": "M"}, "POST", 400, id="discard-missing-file"),
+    pytest.param("stage-file", {"file": "a.txt"}, "GET", 405, id="stage-requires-post"),
+    pytest.param("init", None, "GET", 405, id="init-requires-post"),
+]
+
+
+@pytest.mark.parametrize("sub, params, method, status_code", REFUSED)
+async def test_dispatch_refuses(sub, params, method, status_code):
+    result = await make_repo([]).dispatch(sub, params, method=method)
     assert result.status == "FAIL"
-    assert result.status_code == 405
-
-
-async def test_dispatch_discard_missing_file():
-    result = await make_repo([]).dispatch("discard-file", {"status": "M"}, method="POST")
-    assert result.status == "FAIL"
-    assert result.status_code == 400
-
-
-async def test_dispatch_stage_file():
-    result = await make_repo([make_cmd("")]).dispatch("stage-file", {"file": "a.txt"}, method="POST")
-    assert result.status == "SUCCESS"
-    assert result.data["ok"] is True
-
-
-async def test_dispatch_unstage_file():
-    result = await make_repo([make_cmd("")]).dispatch("unstage-file", {"file": "a.txt"}, method="POST")
-    assert result.status == "SUCCESS"
-    assert result.data["ok"] is True
-
-
-async def test_dispatch_stage_requires_post():
-    result = await make_repo([]).dispatch("stage-file", {"file": "a.txt"}, method="GET")
-    assert result.status == "FAIL"
-    assert result.status_code == 405
-
-
-# ---------------------------------------------------------------------------
-# dispatch("init") — POST-only, idempotent
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_init_failure_surfaces_stderr():
-    responses = [
-        make_cmd("", exit_code=128),  # not a repo
-        make_cmd("", exit_code=1, stderr="fatal: cannot init"),
-    ]
-    result = await make_repo(responses).dispatch("init", method="POST")
-    assert result.status == "SUCCESS"
-    assert result.data["ok"] is False
-    assert "fatal: cannot init" in result.data["message"]
-
-
-async def test_dispatch_init_requires_post():
-    result = await make_repo([]).dispatch("init", method="GET")
-    assert result.status == "FAIL"
-    assert result.status_code == 405
-
-
-# ---------------------------------------------------------------------------
-# dispatch("unpushed-files")
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_unpushed_files():
-    """Names from `diff --name-only @{u}..HEAD` come back as the files list."""
-    responses = [make_cmd("a.txt\nsub/b.txt")]
-    result = await make_repo(responses).dispatch("unpushed-files")
-    assert result.status == "SUCCESS"
-    assert result.data["files"] == ["a.txt", "sub/b.txt"]
-
-
-async def test_dispatch_unpushed_files_no_upstream():
-    """No upstream (`@{u}` unresolvable) is 'nothing unpushed', not an error."""
-    responses = [make_cmd("", exit_code=128)]
-    result = await make_repo(responses).dispatch("unpushed-files")
-    assert result.status == "SUCCESS"
-    assert result.data["files"] == []
+    assert result.status_code == status_code
 
 
 # ---------------------------------------------------------------------------
@@ -303,14 +227,6 @@ async def test_dispatch_unpushed_commits():
         ("aaa", "Second change"),
         ("bbb", "First change"),
     ]
-
-
-async def test_dispatch_unpushed_commits_no_upstream():
-    """No upstream is 'nothing unpushed', not an error."""
-    responses = [make_cmd("", exit_code=128)]
-    result = await make_repo(responses).dispatch("unpushed-commits")
-    assert result.status == "SUCCESS"
-    assert result.data["commits"] == []
 
 
 # ---------------------------------------------------------------------------

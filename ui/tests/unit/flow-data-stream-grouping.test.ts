@@ -19,12 +19,33 @@ import { FlowElementTypes } from '@sdk/flow_processing/flow-element-types';
  *   → Generates group-id + consolidates same-type items
  *   → Emits FlowData WITH group-id
  */
+/** The recorded raw stream (3 reasoning, 2 chat, 1 status — no group-id). */
+function groupingReader(): FlowDataStreamReader {
+  return FlowDataStreamReader.fromContent(readFileSync(join(__dirname, 'resources', 'grouping.jsonl'), 'utf-8'));
+}
+
+const plus = (base: Date, ms: number) => new Date(base.getTime() + ms);
+
+/** One raw element as a worker emits it: index, timestamp (now unless `at`), then group-id and end marks. */
+function fd(
+  type: string,
+  content: string,
+  i: number,
+  { at = new Date(), group, ...marks }: { at?: Date; group?: string; final?: 'true'; complete?: 'true' } = {},
+): FlowData {
+  return new FlowData(type, content, {
+    i: String(i),
+    t: at.toISOString(),
+    ...(group ? { 'group-id': group } : {}),
+    'data-type': 'string',
+    ...marks,
+  });
+}
+
 describe('FlowDataStream Grouping', () => {
   describe('FlowDataStreamReader', () => {
     it('should read JSONL content and create FlowData items', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
 
       const items = reader.readAll();
 
@@ -37,9 +58,7 @@ describe('FlowDataStream Grouping', () => {
     });
 
     it('should report correct line count', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
 
       expect(reader.lineCount).toBe(6);
     });
@@ -47,9 +66,7 @@ describe('FlowDataStream Grouping', () => {
 
   describe('FlowDataStream.ingest() - raw processing mode', () => {
     it('should consolidate fragmented reasoning into single item with generated group-id', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
       const stream = reader.intoStream();
 
       const reasoningItems = stream.items.filter((fd) => fd.elementType === FlowElementTypes.REASONING);
@@ -61,9 +78,7 @@ describe('FlowDataStream Grouping', () => {
     });
 
     it('should consolidate fragmented chat into single item with generated group-id', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
       const stream = reader.intoStream();
 
       const chatItems = stream.items.filter((fd) => fd.elementType === FlowElementTypes.CHAT);
@@ -75,9 +90,7 @@ describe('FlowDataStream Grouping', () => {
     });
 
     it('should preserve non-streamable items without group-id', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
       const stream = reader.intoStream();
 
       const statusItems = stream.items.filter((fd) => fd.elementType === FlowElementTypes.STATUS);
@@ -89,9 +102,7 @@ describe('FlowDataStream Grouping', () => {
     });
 
     it('should have correct total item count after consolidation', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
       const stream = reader.intoStream();
 
       // 1 reasoning + 1 chat + 1 status = 3 items (not 6 raw items)
@@ -99,9 +110,7 @@ describe('FlowDataStream Grouping', () => {
     });
 
     it('should assign different group-ids to different groups', () => {
-      const jsonlPath = join(__dirname, 'resources', 'grouping.jsonl');
-      const content = readFileSync(jsonlPath, 'utf-8');
-      const reader = FlowDataStreamReader.fromContent(content);
+      const reader = groupingReader();
       const stream = reader.intoStream();
 
       const reasoningItems = stream.items.filter((fd) => fd.elementType === FlowElementTypes.REASONING);
@@ -114,11 +123,7 @@ describe('FlowDataStream Grouping', () => {
   describe('FlowDataStream.ingest() - programmatic raw processing', () => {
     it('should return FlowData for first item of new group (with generated group-id)', () => {
       const stream = new FlowDataStream('test');
-      const item = new FlowData(FlowElementTypes.REASONING, 'Hello', {
-        i: '0',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const item = fd(FlowElementTypes.REASONING, 'Hello', 0);
 
       const result = stream.ingest(item);
 
@@ -130,18 +135,10 @@ describe('FlowDataStream Grouping', () => {
     it('should return null for consolidated chunks (same type)', () => {
       const stream = new FlowDataStream('test');
 
-      const item1 = new FlowData(FlowElementTypes.REASONING, 'Hello', {
-        i: '0',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const item1 = fd(FlowElementTypes.REASONING, 'Hello', 0);
       stream.ingest(item1);
 
-      const item2 = new FlowData(FlowElementTypes.REASONING, ' World', {
-        i: '1',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const item2 = fd(FlowElementTypes.REASONING, ' World', 1);
       const result = stream.ingest(item2);
 
       expect(result).toBeNull();
@@ -152,18 +149,10 @@ describe('FlowDataStream Grouping', () => {
     it('should start new group when element type changes', () => {
       const stream = new FlowDataStream('test');
 
-      const reasoning = new FlowData(FlowElementTypes.REASONING, 'Thinking...', {
-        i: '0',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const reasoning = fd(FlowElementTypes.REASONING, 'Thinking...', 0);
       stream.ingest(reasoning);
 
-      const chat = new FlowData(FlowElementTypes.CHAT, 'Here is the answer', {
-        i: '1',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const chat = fd(FlowElementTypes.CHAT, 'Here is the answer', 1);
       const result = stream.ingest(chat);
 
       expect(result).toBe(chat);
@@ -175,11 +164,7 @@ describe('FlowDataStream Grouping', () => {
     it('should add non-streamable types directly without grouping', () => {
       const stream = new FlowDataStream('test');
 
-      const statusItem = new FlowData(FlowElementTypes.STATUS, 'running', {
-        i: '0',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-      });
+      const statusItem = fd(FlowElementTypes.STATUS, 'running', 0);
       const result = stream.ingest(statusItem);
 
       expect(result).toBe(statusItem);
@@ -192,43 +177,13 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Group 1 - reasoning (3 chunks)
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Think', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'ing', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 100).toISOString(),
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, '...', {
-          i: '2',
-          t: new Date(baseTime.getTime() + 200).toISOString(),
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Think', 0, { at: baseTime }));
+      stream.ingest(fd(FlowElementTypes.REASONING, 'ing', 1, { at: plus(baseTime, 100) }));
+      stream.ingest(fd(FlowElementTypes.REASONING, '...', 2, { at: plus(baseTime, 200) }));
 
       // Group 2 - chat (2 chunks)
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'Answer', {
-          i: '3',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, ' is 42', {
-          i: '4',
-          t: new Date(baseTime.getTime() + 1100).toISOString(),
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.CHAT, 'Answer', 3, { at: plus(baseTime, 1000) }));
+      stream.ingest(fd(FlowElementTypes.CHAT, ' is 42', 4, { at: plus(baseTime, 1100) }));
 
       // Close open groups
       stream.closeOpenGroups();
@@ -247,26 +202,12 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Simulate streaming deltas first
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Hello ', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'World', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 100).toISOString(),
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Hello ', 0, { at: baseTime }));
+      stream.ingest(fd(FlowElementTypes.REASONING, 'World', 1, { at: plus(baseTime, 100) }));
 
       // Now complete message arrives (backend sends full content again)
-      const completeItem = new FlowData(FlowElementTypes.REASONING, 'Hello World', {
-        i: '2',
-        t: new Date(baseTime.getTime() + 1000).toISOString(),
-        'data-type': 'string',
+      const completeItem = fd(FlowElementTypes.REASONING, 'Hello World', 2, {
+        at: plus(baseTime, 1000),
         complete: 'true',
       });
       const result = stream.ingest(completeItem);
@@ -282,12 +223,7 @@ describe('FlowDataStream Grouping', () => {
       const stream = new FlowDataStream('test');
 
       // Non-streaming scenario: complete message arrives without prior deltas
-      const completeItem = new FlowData(FlowElementTypes.REASONING, 'Complete content', {
-        i: '0',
-        t: new Date().toISOString(),
-        'data-type': 'string',
-        complete: 'true',
-      });
+      const completeItem = fd(FlowElementTypes.REASONING, 'Complete content', 0, { complete: 'true' });
       const result = stream.ingest(completeItem);
 
       // Should be added as a new item
@@ -301,19 +237,11 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Start with reasoning
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Thinking...', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Thinking...', 0, { at: baseTime }));
 
       // Complete marker for CHAT (different type)
-      const completeChat = new FlowData(FlowElementTypes.CHAT, 'Chat response', {
-        i: '1',
-        t: new Date(baseTime.getTime() + 1000).toISOString(),
-        'data-type': 'string',
+      const completeChat = fd(FlowElementTypes.CHAT, 'Chat response', 1, {
+        at: plus(baseTime, 1000),
         complete: 'true',
       });
       const result = stream.ingest(completeChat);
@@ -331,20 +259,10 @@ describe('FlowDataStream Grouping', () => {
     it('should consolidate items with same group-id', () => {
       const stream = new FlowDataStream('test');
 
-      const item1 = new FlowData(FlowElementTypes.REASONING, 'Hello', {
-        i: '0',
-        t: new Date().toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
-      });
+      const item1 = fd(FlowElementTypes.REASONING, 'Hello', 0, { group: 'backend-g1' });
       stream.ingest(item1);
 
-      const item2 = new FlowData(FlowElementTypes.REASONING, ' World', {
-        i: '1',
-        t: new Date().toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
-      });
+      const item2 = fd(FlowElementTypes.REASONING, ' World', 1, { group: 'backend-g1' });
       stream.ingest(item2);
 
       expect(stream.items).toHaveLength(1);
@@ -354,21 +272,10 @@ describe('FlowDataStream Grouping', () => {
     it('should handle final marker to close group', () => {
       const stream = new FlowDataStream('test');
 
-      const item = new FlowData(FlowElementTypes.REASONING, 'Content', {
-        i: '0',
-        t: new Date().toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
-      });
+      const item = fd(FlowElementTypes.REASONING, 'Content', 0, { group: 'backend-g1' });
       stream.ingest(item);
 
-      const finalItem = new FlowData(FlowElementTypes.REASONING, '', {
-        i: '1',
-        t: new Date().toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
-        final: 'true',
-      });
+      const finalItem = fd(FlowElementTypes.REASONING, '', 1, { group: 'backend-g1', final: 'true' });
       const result = stream.ingest(finalItem);
 
       expect(result).toBeNull();
@@ -381,29 +288,13 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Simulate streaming deltas with group-id (from backend)
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Partial ', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'group-id': 'backend-g1',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'content', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 100).toISOString(),
-          'group-id': 'backend-g1',
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Partial ', 0, { at: baseTime, group: 'backend-g1' }));
+      stream.ingest(fd(FlowElementTypes.REASONING, 'content', 1, { at: plus(baseTime, 100), group: 'backend-g1' }));
 
       // Now complete message arrives with full content
-      const completeItem = new FlowData(FlowElementTypes.REASONING, 'Full authoritative content', {
-        i: '2',
-        t: new Date(baseTime.getTime() + 1000).toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
+      const completeItem = fd(FlowElementTypes.REASONING, 'Full authoritative content', 2, {
+        at: plus(baseTime, 1000),
+        group: 'backend-g1',
         complete: 'true',
       });
       const result = stream.ingest(completeItem);
@@ -419,11 +310,8 @@ describe('FlowDataStream Grouping', () => {
       const stream = new FlowDataStream('test');
 
       // Complete message arrives without any prior streaming deltas
-      const completeItem = new FlowData(FlowElementTypes.CHAT, 'Direct response without streaming', {
-        i: '0',
-        t: new Date().toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
+      const completeItem = fd(FlowElementTypes.CHAT, 'Direct response without streaming', 0, {
+        group: 'backend-g1',
         complete: 'true',
       });
       const result = stream.ingest(completeItem);
@@ -480,59 +368,27 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Start reasoning group
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Think', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'group-id': 'reasoning-1',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'ing...', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 100).toISOString(),
-          'group-id': 'reasoning-1',
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Think', 0, { at: baseTime, group: 'reasoning-1' }));
+      stream.ingest(fd(FlowElementTypes.REASONING, 'ing...', 1, { at: plus(baseTime, 100), group: 'reasoning-1' }));
 
       // Start chat group (different group-id)
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'Hello', {
-          i: '2',
-          t: new Date(baseTime.getTime() + 200).toISOString(),
-          'group-id': 'chat-1',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, ' there', {
-          i: '3',
-          t: new Date(baseTime.getTime() + 300).toISOString(),
-          'group-id': 'chat-1',
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.CHAT, 'Hello', 2, { at: plus(baseTime, 200), group: 'chat-1' }));
+      stream.ingest(fd(FlowElementTypes.CHAT, ' there', 3, { at: plus(baseTime, 300), group: 'chat-1' }));
 
       // Complete reasoning first
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Full reasoning content here', {
-          i: '4',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': 'reasoning-1',
-          'data-type': 'string',
+        fd(FlowElementTypes.REASONING, 'Full reasoning content here', 4, {
+          at: plus(baseTime, 1000),
+          group: 'reasoning-1',
           complete: 'true',
         }),
       );
 
       // Complete chat second
       stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'Hello there, how can I help?', {
-          i: '5',
-          t: new Date(baseTime.getTime() + 1100).toISOString(),
-          'group-id': 'chat-1',
-          'data-type': 'string',
+        fd(FlowElementTypes.CHAT, 'Hello there, how can I help?', 5, {
+          at: plus(baseTime, 1100),
+          group: 'chat-1',
           complete: 'true',
         }),
       );
@@ -551,12 +407,7 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Start streaming
-      const firstItem = new FlowData(FlowElementTypes.REASONING, 'Partial', {
-        i: '0',
-        t: new Date(baseTime.getTime()).toISOString(),
-        'group-id': 'backend-g1',
-        'data-type': 'string',
-      });
+      const firstItem = fd(FlowElementTypes.REASONING, 'Partial', 0, { at: baseTime, group: 'backend-g1' });
       stream.ingest(firstItem);
 
       // Track CHUNK events
@@ -569,11 +420,9 @@ describe('FlowDataStream Grouping', () => {
 
       // Complete marker replaces content
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Complete content', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': 'backend-g1',
-          'data-type': 'string',
+        fd(FlowElementTypes.REASONING, 'Complete content', 1, {
+          at: plus(baseTime, 1000),
+          group: 'backend-g1',
           complete: 'true',
         }),
       );
@@ -597,14 +446,7 @@ describe('FlowDataStream Grouping', () => {
       // Backend sends streaming deltas
       const deltas = ['The user ', 'is asking ', 'me to say ', 'hello.'];
       deltas.forEach((delta, i) => {
-        stream.ingest(
-          new FlowData(FlowElementTypes.REASONING, delta, {
-            i: String(i),
-            t: new Date(baseTime.getTime() + i * 50).toISOString(),
-            'group-id': groupId,
-            'data-type': 'string',
-          }),
-        );
+        stream.ingest(fd(FlowElementTypes.REASONING, delta, i, { at: plus(baseTime, i * 50), group: groupId }));
       });
 
       // Verify streaming content is consolidated
@@ -613,11 +455,9 @@ describe('FlowDataStream Grouping', () => {
 
       // Backend sends complete message with full content
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'The user is asking me to say hello.', {
-          i: '4',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': groupId,
-          'data-type': 'string',
+        fd(FlowElementTypes.REASONING, 'The user is asking me to say hello.', 4, {
+          at: plus(baseTime, 1000),
+          group: groupId,
           complete: 'true',
         }),
       );
@@ -636,23 +476,14 @@ describe('FlowDataStream Grouping', () => {
       // Backend sends streaming deltas
       const deltas = ['Hello! ', 'How can ', 'I help ', 'you today?'];
       deltas.forEach((delta, i) => {
-        stream.ingest(
-          new FlowData(FlowElementTypes.CHAT, delta, {
-            i: String(i),
-            t: new Date(baseTime.getTime() + i * 50).toISOString(),
-            'group-id': groupId,
-            'data-type': 'string',
-          }),
-        );
+        stream.ingest(fd(FlowElementTypes.CHAT, delta, i, { at: plus(baseTime, i * 50), group: groupId }));
       });
 
       // Backend sends complete message
       stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'Hello! How can I help you today?', {
-          i: '4',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': groupId,
-          'data-type': 'string',
+        fd(FlowElementTypes.CHAT, 'Hello! How can I help you today?', 4, {
+          at: plus(baseTime, 1000),
+          group: groupId,
           complete: 'true',
         }),
       );
@@ -667,55 +498,23 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Reasoning stream
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Let me ', 0, { at: baseTime, group: 'reasoning-uuid' }));
+      stream.ingest(fd(FlowElementTypes.REASONING, 'think...', 1, { at: plus(baseTime, 50), group: 'reasoning-uuid' }));
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Let me ', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'group-id': 'reasoning-uuid',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'think...', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 50).toISOString(),
-          'group-id': 'reasoning-uuid',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Let me think about this carefully.', {
-          i: '2',
-          t: new Date(baseTime.getTime() + 500).toISOString(),
-          'group-id': 'reasoning-uuid',
-          'data-type': 'string',
+        fd(FlowElementTypes.REASONING, 'Let me think about this carefully.', 2, {
+          at: plus(baseTime, 500),
+          group: 'reasoning-uuid',
           complete: 'true',
         }),
       );
 
       // Chat stream (different group)
+      stream.ingest(fd(FlowElementTypes.CHAT, 'The answer ', 3, { at: plus(baseTime, 1000), group: 'chat-uuid' }));
+      stream.ingest(fd(FlowElementTypes.CHAT, 'is 42.', 4, { at: plus(baseTime, 1050), group: 'chat-uuid' }));
       stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'The answer ', {
-          i: '3',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': 'chat-uuid',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'is 42.', {
-          i: '4',
-          t: new Date(baseTime.getTime() + 1050).toISOString(),
-          'group-id': 'chat-uuid',
-          'data-type': 'string',
-        }),
-      );
-      stream.ingest(
-        new FlowData(FlowElementTypes.CHAT, 'The answer is 42.', {
-          i: '5',
-          t: new Date(baseTime.getTime() + 1500).toISOString(),
-          'group-id': 'chat-uuid',
-          'data-type': 'string',
+        fd(FlowElementTypes.CHAT, 'The answer is 42.', 5, {
+          at: plus(baseTime, 1500),
+          group: 'chat-uuid',
           complete: 'true',
         }),
       );
@@ -778,25 +577,10 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Start with content
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Some content', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'group-id': 'g1',
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Some content', 0, { at: baseTime, group: 'g1' }));
 
       // Complete marker with empty content (edge case)
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, '', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': 'g1',
-          'data-type': 'string',
-          complete: 'true',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, '', 1, { at: plus(baseTime, 1000), group: 'g1', complete: 'true' }));
 
       // Content should be replaced with empty string
       expect(stream.items).toHaveLength(1);
@@ -809,33 +593,18 @@ describe('FlowDataStream Grouping', () => {
       const baseTime = new Date('2025-01-01T10:00:00Z');
 
       // Start streaming
-      stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Content', {
-          i: '0',
-          t: new Date(baseTime.getTime()).toISOString(),
-          'group-id': 'g1',
-          'data-type': 'string',
-        }),
-      );
+      stream.ingest(fd(FlowElementTypes.REASONING, 'Content', 0, { at: baseTime, group: 'g1' }));
 
       // First complete marker
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Final content', {
-          i: '1',
-          t: new Date(baseTime.getTime() + 1000).toISOString(),
-          'group-id': 'g1',
-          'data-type': 'string',
-          complete: 'true',
-        }),
+        fd(FlowElementTypes.REASONING, 'Final content', 1, { at: plus(baseTime, 1000), group: 'g1', complete: 'true' }),
       );
 
       // Duplicate complete marker (network retry scenario)
       stream.ingest(
-        new FlowData(FlowElementTypes.REASONING, 'Final content again', {
-          i: '2',
-          t: new Date(baseTime.getTime() + 1100).toISOString(),
-          'group-id': 'g1',
-          'data-type': 'string',
+        fd(FlowElementTypes.REASONING, 'Final content again', 2, {
+          at: plus(baseTime, 1100),
+          group: 'g1',
           complete: 'true',
         }),
       );
@@ -890,12 +659,7 @@ describe('FlowDataStream Grouping', () => {
       const stream = new FlowDataStream('test');
 
       // STATUS is non-streamable, should pass through even with group-id
-      const statusItem = new FlowData(FlowElementTypes.STATUS, 'running', {
-        i: '0',
-        t: new Date().toISOString(),
-        'group-id': 'status-group',
-        'data-type': 'string',
-      });
+      const statusItem = fd(FlowElementTypes.STATUS, 'running', 0, { group: 'status-group' });
       const result = stream.ingest(statusItem);
 
       expect(result).toBe(statusItem);

@@ -2,128 +2,94 @@ import { TypeId, VFSPath, VFS_PROTOCOL } from '@sdk';
 import { describe, expect, it } from 'vitest';
 
 describe('VFSPath', () => {
+  /** What `VFSPath.parse(input)` must read back; only the listed properties are checked. */
+  type Parsed = Partial<{
+    type: string | null;
+    id: string | null;
+    entitySubPath: string;
+    isAbsolute: boolean;
+    identifierType: string;
+    absVfsPath: string;
+    machinePath: string;
+    filename: string;
+  }>;
+  const UUID = '6bc04758-6594-47bc-9545-1383eff24446';
+  const NO_ENTITY: Parsed = { type: null, id: null, entitySubPath: '' };
+
+  function expectParsed(input: string | null | undefined, expected: Parsed) {
+    const vpath = VFSPath.parse(input);
+    const { identifierType, ...own } = expected;
+    for (const [key, value] of Object.entries(own)) {
+      expect(vpath[key as keyof typeof own], key).toBe(value);
+    }
+    if (identifierType !== undefined) expect(vpath.typeId?.identifierType).toBe(identifierType);
+  }
+
   describe('parse - basic functionality', () => {
-    it('should parse path with vfs:// protocol', () => {
-      const vpath = VFSPath.parse('vfs://compute_node-6bc04758-6594-47bc-9545-1383eff24446/Users/test/file.md');
-
-      expect(vpath.type).toBe('compute_node');
-      expect(vpath.id).toBe('6bc04758-6594-47bc-9545-1383eff24446');
-      expect(vpath.entitySubPath).toBe('Users/test/file.md');
-      expect(vpath.isAbsolute).toBe(true);
-    });
-
-    it('should parse path without vfs:// protocol', () => {
-      const vpath = VFSPath.parse('compute_node-6bc04758-6594-47bc-9545-1383eff24446/Users/test/file.md');
-
-      expect(vpath.type).toBe('compute_node');
-      expect(vpath.id).toBe('6bc04758-6594-47bc-9545-1383eff24446');
-      expect(vpath.entitySubPath).toBe('Users/test/file.md');
-      expect(vpath.isAbsolute).toBe(true);
-    });
-
-    it('should handle null input', () => {
-      const vpath = VFSPath.parse(null);
-
-      expect(vpath.type).toBeNull();
-      expect(vpath.id).toBeNull();
-      expect(vpath.entitySubPath).toBe('');
-      expect(vpath.isAbsolute).toBe(false);
-    });
-
-    it('should handle undefined input', () => {
-      const vpath = VFSPath.parse(undefined);
-
-      expect(vpath.type).toBeNull();
-      expect(vpath.id).toBeNull();
-      expect(vpath.entitySubPath).toBe('');
-    });
-
-    it('should handle empty string', () => {
-      const vpath = VFSPath.parse('');
-
-      expect(vpath.type).toBeNull();
-      expect(vpath.id).toBeNull();
-      expect(vpath.entitySubPath).toBe('');
-    });
+    const FILE: Parsed = { type: 'compute_node', id: UUID, entitySubPath: 'Users/test/file.md', isAbsolute: true };
+    it.each<[string, string | null | undefined, Parsed]>([
+      ['should parse path with vfs:// protocol', `vfs://compute_node-${UUID}/Users/test/file.md`, FILE],
+      ['should parse path without vfs:// protocol', `compute_node-${UUID}/Users/test/file.md`, FILE],
+      ['should handle null input', null, { ...NO_ENTITY, isAbsolute: false }],
+      ['should handle undefined input', undefined, NO_ENTITY],
+      ['should handle empty string', '', NO_ENTITY],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('parse - different TypeId formats', () => {
-    it('should parse path with UUID TypeId', () => {
-      const vpath = VFSPath.parse('agent-550e8400-e29b-41d4-a716-446655440000/skills/test.md');
-
-      expect(vpath.type).toBe('agent');
-      expect(vpath.id).toBe('550e8400-e29b-41d4-a716-446655440000');
-      expect(vpath.entitySubPath).toBe('skills/test.md');
-      expect(vpath.typeId?.identifierType).toBe('uuid');
-    });
-
-    it('should parse path with named TypeId (@local)', () => {
-      const vpath = VFSPath.parse('agent-@local/skills/test.md');
-
-      expect(vpath.type).toBe('agent');
-      expect(vpath.id).toBe('@local');
-      expect(vpath.entitySubPath).toBe('skills/test.md');
-      expect(vpath.typeId?.identifierType).toBe('named');
-    });
-
-    it('should parse path with namespace TypeId', () => {
-      const vpath = VFSPath.parse('workspace-WORKSPACE-123/files/doc.pdf');
-
-      expect(vpath.type).toBe('workspace');
-      expect(vpath.id).toBe('WORKSPACE-123');
-      expect(vpath.entitySubPath).toBe('files/doc.pdf');
-      expect(vpath.typeId?.identifierType).toBe('namespace');
-    });
-
-    it('should parse path with prop_id TypeId', () => {
-      const vpath = VFSPath.parse('user-email.john_doe/documents/file.txt');
-
-      expect(vpath.type).toBe('user');
-      expect(vpath.id).toBe('email.john_doe');
-      expect(vpath.entitySubPath).toBe('documents/file.txt');
-      expect(vpath.typeId?.identifierType).toBe('prop_id');
-    });
+    it.each<[string, string, Parsed]>([
+      [
+        'should parse path with UUID TypeId',
+        'agent-550e8400-e29b-41d4-a716-446655440000/skills/test.md',
+        {
+          type: 'agent',
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          entitySubPath: 'skills/test.md',
+          identifierType: 'uuid',
+        },
+      ],
+      [
+        'should parse path with named TypeId (@local)',
+        'agent-@local/skills/test.md',
+        { type: 'agent', id: '@local', entitySubPath: 'skills/test.md', identifierType: 'named' },
+      ],
+      [
+        'should parse path with namespace TypeId',
+        'workspace-WORKSPACE-123/files/doc.pdf',
+        { type: 'workspace', id: 'WORKSPACE-123', entitySubPath: 'files/doc.pdf', identifierType: 'namespace' },
+      ],
+      [
+        'should parse path with prop_id TypeId',
+        'user-email.john_doe/documents/file.txt',
+        { type: 'user', id: 'email.john_doe', entitySubPath: 'documents/file.txt', identifierType: 'prop_id' },
+      ],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('parse - edge cases', () => {
-    it('should handle TypeId without subpath', () => {
-      const vpath = VFSPath.parse('agent-@local');
-
-      expect(vpath.type).toBe('agent');
-      expect(vpath.id).toBe('@local');
-      expect(vpath.entitySubPath).toBe('');
-      expect(vpath.isAbsolute).toBe(true);
-    });
-
-    it('should handle TypeId with trailing slash', () => {
-      const vpath = VFSPath.parse('agent-@local/');
-
-      expect(vpath.type).toBe('agent');
-      expect(vpath.id).toBe('@local');
-      expect(vpath.entitySubPath).toBe('');
-    });
-
-    it('should handle path with spaces', () => {
-      const vpath = VFSPath.parse('compute_node-@local/Users/test/My Documents/file.md');
-
-      expect(vpath.type).toBe('compute_node');
-      expect(vpath.entitySubPath).toBe('Users/test/My Documents/file.md');
-    });
-
-    it('should handle path with special characters', () => {
-      const vpath = VFSPath.parse('compute_node-@local/path/file (1).md');
-
-      expect(vpath.entitySubPath).toBe('path/file (1).md');
-    });
-
-    it('should handle relative path without TypeId', () => {
-      const vpath = VFSPath.parse('/relative/path/file.md');
-
-      expect(vpath.type).toBeNull();
-      expect(vpath.id).toBeNull();
-      expect(vpath.entitySubPath).toBe('/relative/path/file.md');
-      expect(vpath.isAbsolute).toBe(false);
-    });
+    it.each<[string, string, Parsed]>([
+      [
+        'should handle TypeId without subpath',
+        'agent-@local',
+        { type: 'agent', id: '@local', entitySubPath: '', isAbsolute: true },
+      ],
+      ['should handle TypeId with trailing slash', 'agent-@local/', { type: 'agent', id: '@local', entitySubPath: '' }],
+      [
+        'should handle path with spaces',
+        'compute_node-@local/Users/test/My Documents/file.md',
+        { type: 'compute_node', entitySubPath: 'Users/test/My Documents/file.md' },
+      ],
+      [
+        'should handle path with special characters',
+        'compute_node-@local/path/file (1).md',
+        { entitySubPath: 'path/file (1).md' },
+      ],
+      [
+        'should handle relative path without TypeId',
+        '/relative/path/file.md',
+        { type: null, id: null, entitySubPath: '/relative/path/file.md', isAbsolute: false },
+      ],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('absVfsPath property', () => {
@@ -142,26 +108,13 @@ describe('VFSPath', () => {
       expect(withProtocol.absVfsPath).toBe('agent-@local/skills/test.md');
     });
 
-    it('should include trailing slash for root paths', () => {
-      const vpath = VFSPath.parse('agent-@local');
-
-      expect(vpath.absVfsPath).toBe('agent-@local/');
-    });
-
-    it('should return just subpath when no TypeId', () => {
-      const vpath = VFSPath.parse('/some/relative/path');
-
-      expect(vpath.absVfsPath).toBe('/some/relative/path');
-    });
+    it.each<[string, string, Parsed]>([
+      ['should include trailing slash for root paths', 'agent-@local', { absVfsPath: 'agent-@local/' }],
+      ['should return just subpath when no TypeId', '/some/relative/path', { absVfsPath: '/some/relative/path' }],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('machinePath property (the asset_ref form)', () => {
-    it('re-adds the leading slash that fromMachinePath dropped (POSIX)', () => {
-      const vpath = VFSPath.parse('compute_node-@local/Users/x/y/skill');
-      expect(vpath.entitySubPath).toBe('Users/x/y/skill');
-      expect(vpath.machinePath).toBe('/Users/x/y/skill');
-    });
-
     it('round-trips fromMachinePath → machinePath', () => {
       const machine = '/Users/alice/Documents/dev/flowpad-app/.claude/skills/e2e-qa';
       const vpath = VFSPath.fromMachinePath(machine, new TypeId('compute_node', '@local'));
@@ -176,14 +129,19 @@ describe('VFSPath', () => {
       expect(vpath.machinePath).not.toContain('compute_node');
     });
 
-    it('passes an already-absolute subpath through unchanged', () => {
-      const vpath = VFSPath.parse('/some/relative/path');
-      expect(vpath.machinePath).toBe('/some/relative/path');
-    });
-
-    it('returns empty string when there is no sub-path', () => {
-      expect(VFSPath.parse('compute_node-@local').machinePath).toBe('');
-    });
+    it.each<[string, string, Parsed]>([
+      [
+        're-adds the leading slash that fromMachinePath dropped (POSIX)',
+        'compute_node-@local/Users/x/y/skill',
+        { entitySubPath: 'Users/x/y/skill', machinePath: '/Users/x/y/skill' },
+      ],
+      [
+        'passes an already-absolute subpath through unchanged',
+        '/some/relative/path',
+        { machinePath: '/some/relative/path' },
+      ],
+      ['returns empty string when there is no sub-path', 'compute_node-@local', { machinePath: '' }],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('uri property', () => {
@@ -222,23 +180,11 @@ describe('VFSPath', () => {
   });
 
   describe('filename property', () => {
-    it('should extract filename from path', () => {
-      const vpath = VFSPath.parse('agent-@local/skills/my-skill/SKILL.md');
-
-      expect(vpath.filename).toBe('SKILL.md');
-    });
-
-    it('should return empty string for directory path', () => {
-      const vpath = VFSPath.parse('agent-@local/skills/');
-
-      expect(vpath.filename).toBe('');
-    });
-
-    it('should handle root path', () => {
-      const vpath = VFSPath.parse('agent-@local');
-
-      expect(vpath.filename).toBe('');
-    });
+    it.each<[string, string, Parsed]>([
+      ['should extract filename from path', 'agent-@local/skills/my-skill/SKILL.md', { filename: 'SKILL.md' }],
+      ['should return empty string for directory path', 'agent-@local/skills/', { filename: '' }],
+      ['should handle root path', 'agent-@local', { filename: '' }],
+    ])('%s', (_title, input, expected) => expectParsed(input, expected));
   });
 
   describe('parent property', () => {
