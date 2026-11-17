@@ -228,6 +228,14 @@ def git_reference_cls(entry_type: str) -> type[GitReferenceType] | None:
     return SchemaRegistry.get_entity_cls(entry_type)
 
 
+async def _load_entity(entry_type: str, entry_id: str):
+    """The indexed row of ``<type>-<id>``; None when the type has no entity class or the row is gone."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    cls = SchemaRegistry.get_entity_cls(entry_type)
+    return await cls.get_one({"id": entry_id}) if cls is not None else None
+
+
 # ---------------------------------------------------------------------------
 # pack_bundle
 # ---------------------------------------------------------------------------
@@ -505,10 +513,7 @@ async def _resolve_file_backed_source(entry_type: str, entry_id: str):
     info = SchemaRegistry.get(entry_type)
     if info is None or getattr(info, "main_subdir", None) is None:
         return None
-    cls = SchemaRegistry.get_entity_cls(entry_type)
-    if cls is None:
-        return None
-    ent = await cls.get_one({"id": entry_id})
+    ent = await _load_entity(entry_type, entry_id)
     if ent is None:
         return None
     ar = getattr(ent, "asset_ref", None)
@@ -1279,7 +1284,6 @@ async def _apply_git_transfer_metadata(
     owner_typeid: str | None,
 ) -> None:
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     patch = _read_transfer_metadata(tmp_root, transfer)
     patch["type"] = entry_type
@@ -1294,10 +1298,7 @@ async def _apply_git_transfer_metadata(
     record.asset_ref = str(asset_ref)
     await asyncio.to_thread(record.save_metadata, patch)
 
-    cls = SchemaRegistry.get_entity_cls(entry_type)
-    if cls is None:
-        return
-    ent = await cls.get_one({"id": entry_id})
+    ent = await _load_entity(entry_type, entry_id)
     if ent is None:
         return
     await _overlay_fields_on_row(ent, patch, owner_typeid, label=f"{entry_type}-@{entry_id} (git)")
@@ -1354,8 +1355,7 @@ async def _restore_git_transfer_entry(
     if asset_ref is None or not asset_ref.exists():
         raise FileNotFoundError(f"transfer asset not found: {local_root / origin.rel_path}")
 
-    cls = SchemaRegistry.get_entity_cls(entry_type)
-    existing = await cls.get_one({"id": entry_id}) if cls is not None else None
+    existing = await _load_entity(entry_type, entry_id)
     existing_asset_raw = (getattr(existing, "asset_ref", "") or "") if existing is not None else ""
     existing_asset = Path(existing_asset_raw) if existing_asset_raw else None
     if existing is not None and existing_asset is not None and not overwrite:
@@ -1462,8 +1462,7 @@ async def reopen_git_share(entry_type: str, entry_id: str, origin, local_root: P
     record = FSRecord(type=entry_type, id=entry_id)
     record.asset_ref = str(asset_ref)
     await asyncio.to_thread(record.save_metadata, patch)
-    cls = SchemaRegistry.get_entity_cls(entry_type)
-    ent = await cls.get_one({"id": entry_id}) if cls is not None else None
+    ent = await _load_entity(entry_type, entry_id)
     if ent is not None:
         await _overlay_fields_on_row(ent, patch, None, label=f"{entry_type}-@{entry_id} (git update)")
     await _index_git_checkout(entry_type, local_root, origin, info, project_id)
@@ -1603,7 +1602,6 @@ async def _stamp_origins(
     A malformed entry is dropped rather than persisted raw.
     """
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     for entry_type, entry_id in received_entries:
         raw = origins_map.get(_entry_key(entry_type, entry_id))
@@ -1612,10 +1610,7 @@ async def _stamp_origins(
         origin = ORIGIN_ADAPTER.validate_python(raw)
         if origin is None:
             continue
-        cls = SchemaRegistry.get_entity_cls(entry_type)
-        if cls is None:
-            continue
-        ent = await cls.get_one({"id": entry_id})
+        ent = await _load_entity(entry_type, entry_id)
         if ent is None:
             continue
         origin_payload = origin.model_dump(mode="python")
@@ -1656,14 +1651,10 @@ async def _notify_received_assets(entries: "set[tuple[str, str]]") -> None:
     a set, so each asset is announced exactly once.
     """
     from flow_sdk.api.api_types.messages import DataOpMessage, OperationType  # noqa: PLC0415
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     for entry_type, entry_id in entries:
         try:
-            cls = SchemaRegistry.get_entity_cls(entry_type)
-            if cls is None:
-                continue
-            ent = await cls.get_one({"id": entry_id})
+            ent = await _load_entity(entry_type, entry_id)
             if ent is None:
                 continue
             op = DataOpMessage(data=ent, op=OperationType.CREATE, to_entity=ent.typeid)
@@ -2029,8 +2020,6 @@ async def _collect_attachment_envelopes(entry, entities: dict) -> None:
     double-carried here (that would let the overlay re-apply their sender-local
     host ids — cwd/worker_session_id/host_process_id — over the receive-local
     overrides)."""
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-
     if entry.attachment_type != AttachmentType.TYPE_ID:
         return
     tid = TypeId(entry.data)
@@ -2045,10 +2034,7 @@ async def _collect_attachment_envelopes(entry, entities: dict) -> None:
         # sender's copy over the recipient's. A project rides as its git
         # reference instead.
         return
-    cls = SchemaRegistry.get_entity_cls(entry_type)
-    if cls is None:
-        return
-    ent = await cls.get_one({"id": entry_id})
+    ent = await _load_entity(entry_type, entry_id)
     if ent is None:
         return
     ent = await _row_as_its_file_says(entry_type, ent)
@@ -2110,8 +2096,6 @@ async def apply_entities_overlay(
     scope/project_id/asset_ref — set by the indexer — are left intact. Entries
     whose row does not exist yet (another attachment, not installed) are skipped;
     the overlay is idempotent."""
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-
     for key, common in _read_entities_map(unpacked_root).items():
         if not isinstance(common, dict):
             continue
@@ -2119,11 +2103,8 @@ async def apply_entities_overlay(
         if not entry_type or not entry_id:
             continue
         entry_id = (adopted or {}).get(key, entry_id)  # the id its install adopted on this machine
-        cls = SchemaRegistry.get_entity_cls(entry_type)
-        if cls is None:
-            continue
         try:
-            ent = await cls.get_one({"id": entry_id})
+            ent = await _load_entity(entry_type, entry_id)
         except Exception:
             continue
         if ent is None:

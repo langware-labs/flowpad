@@ -1910,28 +1910,10 @@ async def _http_new_tab(
     return await _list_response(tab.project_id, created=created)
 
 
-_action_registry.register(
-    action_name="new_tab",
-    function_name="new_tab",
-    handler=_http_new_tab,
-    methods="post",
-    types=["tab"],
-)
-
-
 async def _http_list(cls, project: str | None = None):
     """GET /graph/tab/list?project=<id> — the deterministic, fully-resolved,
     ordered render list for one exact project scope (empty project = Global)."""
     return await _list_response(project)
-
-
-_action_registry.register(
-    action_name="list",
-    function_name="list",
-    handler=_http_list,
-    methods="get",
-    types=["tab"],
-)
 
 
 async def _http_list_all(cls):
@@ -1949,15 +1931,6 @@ async def _http_list_all(cls):
     await _populate_tab_statuses(tabs, target_map)
     _populate_tab_target_fields(tabs, remote_target_map)
     return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs]})
-
-
-_action_registry.register(
-    action_name="list_all",
-    function_name="list_all",
-    handler=_http_list_all,
-    methods="get",
-    types=["tab"],
-)
 
 
 async def _http_order(
@@ -1978,15 +1951,6 @@ async def _http_order(
         if await _persist_global_order(new_order, by_id):
             await broadcast_tabs_changed()
     return await _list_response(project)
-
-
-_action_registry.register(
-    action_name="order",
-    function_name="order",
-    handler=_http_order,
-    methods="post",
-    types=["tab"],
-)
 
 
 # In-flight background teardowns keyed by tab id. Serves two purposes: the
@@ -2065,15 +2029,6 @@ def _schedule_teardown(tab: Tab) -> None:
     task.add_done_callback(_done)
 
 
-_action_registry.register(
-    action_name="close",
-    function_name="close",
-    handler=_http_close,
-    methods="post",
-    types=["tab"],
-)
-
-
 async def _http_close_many(
     cls,
     tab_ids: list[str],
@@ -2108,15 +2063,6 @@ async def _http_close_many(
     return response
 
 
-_action_registry.register(
-    action_name="close_many",
-    function_name="close_many",
-    handler=_http_close_many,
-    methods="post",
-    types=["tab"],
-)
-
-
 async def _http_rename(self: Tab):
     """POST /graph/tab/<id>/rename {name} — rename then return the updated list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -2127,15 +2073,6 @@ async def _http_rename(self: Tab):
     await self.rename(name)
     await broadcast_tabs_changed()
     return await _list_response(self.project_id)
-
-
-_action_registry.register(
-    action_name="rename",
-    function_name="rename",
-    handler=_http_rename,
-    methods="post",
-    types=["tab"],
-)
 
 
 async def _http_set_name(self: Tab, ping_caller: bool = True):
@@ -2159,10 +2096,14 @@ async def _http_set_name(self: Tab, ping_caller: bool = True):
     return await _list_response(self.project_id)
 
 
-_action_registry.register(
-    action_name="set_name",
-    function_name="set_name",
-    handler=_http_set_name,
-    methods="post",
-    types=["tab"],
-)
+for _name, _handler, _method in (
+    ("new_tab", _http_new_tab, "post"),
+    ("list", _http_list, "get"),
+    ("list_all", _http_list_all, "get"),
+    ("order", _http_order, "post"),
+    ("close", _http_close, "post"),
+    ("close_many", _http_close_many, "post"),
+    ("rename", _http_rename, "post"),
+    ("set_name", _http_set_name, "post"),
+):
+    _action_registry.register(action_name=_name, function_name=_name, handler=_handler, methods=_method, types=["tab"])
