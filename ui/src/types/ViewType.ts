@@ -241,7 +241,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   },
   [ViewType.TAG]: {
     title: msg`Tag Graph`,
-    iconName: 'Hash',
+    iconName: 'Tag',
     // <tag> in the pointer is in-view focus navigation — every focused
     // tag folds into one tab chip (PREFERENCES precedent).
     foldsPointer: true,
