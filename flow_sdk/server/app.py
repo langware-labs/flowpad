@@ -2,10 +2,10 @@
 """
 Local FastAPI server for Flow CLI.
 
-This module initializes the FastAPI app using the FlowServer builder
-and includes all app-specific route modules.
+This module builds the FastAPI app (``create_app``) with all app-specific route modules.
 """
 
+import importlib
 import os
 import sys
 import threading
@@ -44,7 +44,7 @@ boot_progress.set_phase("app")
 # Entities self-register via their metaclass on import; this import's side
 # effect is what lands the declarative metadata (icons, etc.).
 import flow_sdk.fs_store.indexer.registrations  # noqa: E402, F401
-from flow_sdk.server import FlowServer
+from flow_sdk.server.flow_server import create_app
 
 from .routes import (
     activity_router,
@@ -308,14 +308,16 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Tag forwarding: failed to arm ({_e})")
 
-    await _lift_this_computer_placement()
-    await _boot_lift("migration_2026_11_project_deployments", "Project deployments")
-    await _boot_lift("migration_2026_11_attachment_count", "Conversation attachment counts")
-    await _boot_lift("migration_2026_11_offset_recency", "Conversation recency (sender offsets)")
-    await _boot_lift("migration_2026_11_context_relationships", "Context relationships")
-    await _lift_credential_stores()
-    await _lift_place_settings()
-    await _lift_credential_guides()
+    # Each boot migration's ``lift`` runs before anything that reads what it moves; its report is logged
+    # when it did something. A failure is logged, never raised: boot goes on.
+    for module, label in _BOOT_LIFTS:
+        try:
+            report = await importlib.import_module(f"flow_sdk.migrations.{module}").lift(dry_run=False)
+            if any(getattr(report, name, None) for name in ("stripped", "moved", "failed")):
+                for line in report.lines():
+                    logging.getLogger(__name__).info("%s", line)
+        except Exception:
+            logging.getLogger(__name__).exception("%s: lift failed", label)
     await _start_notification_scanner()
     await _start_cloud_ws_listener()
     await _start_keep_alive_loop()
@@ -504,42 +506,24 @@ async def _prune_orphan_scheduler_jobs() -> None:
 RETIRED_TYPES = ("data_source_spec", "credential_spec", "secret_pack", "inbox_manager", "data_source_cursor")
 
 
-async def _boot_lift(module: str, label: str) -> None:
-    """Run a boot migration's ``lift`` before anything that reads what it moves; log its report when it
-    did something. A failure is logged, never raised: boot goes on."""
-    import importlib
-
-    try:
-        report = await importlib.import_module(f"flow_sdk.migrations.{module}").lift(dry_run=False)
-        if any(getattr(report, name, None) for name in ("stripped", "moved", "failed")):
-            for line in report.lines():
-                logging.getLogger(__name__).info("%s", line)
-    except Exception:
-        logging.getLogger(__name__).exception("%s: lift failed", label)
-
-
-async def _lift_this_computer_placement() -> None:
-    """Deployments lost ``kind``/``slot``: this computer becomes the local node's placement, extra agent
-    slots go — before anything reads this computer (``migration_2026_09_this_computer_placement``)."""
-    await _boot_lift("migration_2026_09_this_computer_placement", "This computer placement")
-
-
-async def _lift_credential_stores() -> None:
-    """Where credential values live moves off pre-0.2.178 ``credential.json`` files onto deployments —
-    before anything that reads a credential starts (``migration_2026_09_credential_stores``)."""
-    await _boot_lift("migration_2026_09_credential_stores", "Credential stores")
-
-
-async def _lift_place_settings() -> None:
-    """A data source's per-machine settings move out of ``data_source.json`` into its credential — before
-    any source reads them (``migration_2026_09_place_settings``)."""
-    await _boot_lift("migration_2026_09_place_settings", "Place settings")
-
-
-async def _lift_credential_guides() -> None:
-    """An authored credential's inline guide moves into ``setup.md`` beside it
-    (``migration_2026_09_credential_setup_md``)."""
-    await _boot_lift("migration_2026_09_credential_setup_md", "Credential guides")
+#: The boot lifts, in order: ``flow_sdk.migrations.<module>`` and the label a failure is logged under.
+_BOOT_LIFTS = (
+    # Deployments lost ``kind``/``slot``: this computer becomes the local node's placement, extra agent
+    # slots go — before anything reads this computer.
+    ("migration_2026_09_this_computer_placement", "This computer placement"),
+    ("migration_2026_11_project_deployments", "Project deployments"),
+    ("migration_2026_11_attachment_count", "Conversation attachment counts"),
+    ("migration_2026_11_offset_recency", "Conversation recency (sender offsets)"),
+    ("migration_2026_11_context_relationships", "Context relationships"),
+    # Where credential values live moves off pre-0.2.178 ``credential.json`` files onto deployments —
+    # before anything that reads a credential starts.
+    ("migration_2026_09_credential_stores", "Credential stores"),
+    # A data source's per-machine settings move out of ``data_source.json`` into its credential — before
+    # any source reads them.
+    ("migration_2026_09_place_settings", "Place settings"),
+    # An authored credential's inline guide moves into ``setup.md`` beside it.
+    ("migration_2026_09_credential_setup_md", "Credential guides"),
+)
 
 
 async def _prune_retired_type_rows() -> None:
@@ -998,70 +982,68 @@ async def _shutdown_extras():
     print("Shutdown complete.")
 
 
-server = FlowServer()
-server.add_router(auth_router)
-server.add_router(cloud_router)
-server.add_router(privacy_router)
-server.add_router(browser_profiles_router)
-server.add_router(hooks_router)
-server.add_router(search_router)
-server.add_router(testing_router)
-server.add_router(ui_router)
-server.add_router(websocket_router)
-# Ahead of the graph catch-all (added by FlowServer after every app router): the
-# endpoint proxy needs the raw body and a WebSocket route, which the graph has neither of.
 from .routes.service_endpoint import router as service_endpoint_router  # noqa: E402
-
-server.add_router(service_endpoint_router)
-server.add_router(webhook_api_router)
-server.add_router(data_source_webhook_router)
 from flow_sdk.server.routes.tasks import router as task_ledger_router  # noqa: E402
-
-server.add_router(task_ledger_router)
-server.add_router(assets_router)
-server.add_router(project_router, prefix="/api/v1")
-server.add_router(debug_router)
-server.add_router(ingest_router)
-server.add_router(runs_router)
-server.add_router(tags_router)
-server.add_router(display_router)
-server.add_router(snippet_router)
-server.add_router(headless_turn_router)
-server.add_router(shell_router)
-server.add_router(asset_share_router)
-server.add_router(subgraph_router)
-server.add_router(ask_router)
-server.add_router(navigate_router)
-server.add_router(agent_records_router)
-server.add_router(transcripts_router)
-server.add_router(dep_graph_router)
-server.add_router(version_router)
-server.add_router(favorites_router)
-server.add_router(markdown_index_router, prefix="/api/v1")
-server.add_router(pty_stream_router, prefix="/api/v1")
-server.add_router(activity_router)
-server.add_router(docs_graph_router)
-server.add_router(semantic_checker_router)
-server.add_router(capabilities_router)
-server.add_router(kinds_router)
-server.add_router(toplog_router)
-server.add_router(graph_workflows_router)
-server.add_router(agents_router)
-server.add_router(journeys_router)
-server.add_router(network_errors_router)
-server.add_router(git_router)
-server.add_router(worldview_router)
 from flow_sdk.server.routes.it_session import router as it_session_router  # noqa: E402
 
-server.add_router(it_session_router)
+app = create_app(
+    [
+        auth_router,
+        cloud_router,
+        privacy_router,
+        browser_profiles_router,
+        hooks_router,
+        search_router,
+        testing_router,
+        ui_router,
+        websocket_router,
+        # Ahead of the graph catch-all (added by create_app after every app router): the
+        # endpoint proxy needs the raw body and a WebSocket route, which the graph has neither of.
+        service_endpoint_router,
+        webhook_api_router,
+        data_source_webhook_router,
+        task_ledger_router,
+        assets_router,
+        (project_router, {"prefix": "/api/v1"}),
+        debug_router,
+        ingest_router,
+        runs_router,
+        tags_router,
+        display_router,
+        snippet_router,
+        headless_turn_router,
+        shell_router,
+        asset_share_router,
+        subgraph_router,
+        ask_router,
+        navigate_router,
+        agent_records_router,
+        transcripts_router,
+        dep_graph_router,
+        version_router,
+        favorites_router,
+        (markdown_index_router, {"prefix": "/api/v1"}),
+        (pty_stream_router, {"prefix": "/api/v1"}),
+        activity_router,
+        docs_graph_router,
+        semantic_checker_router,
+        capabilities_router,
+        kinds_router,
+        toplog_router,
+        graph_workflows_router,
+        agents_router,
+        journeys_router,
+        network_errors_router,
+        git_router,
+        worldview_router,
+        it_session_router,
+    ],
+    on_startup=_on_server_startup,
+    on_shutdown=_shutdown_extras,
+)
 
-server.on_startup(_on_server_startup)
-server.on_shutdown(_shutdown_extras)
 
-app = server.create()
-
-
-# ── Mount UI assets (before graph catch-all already handled by FlowServer) ───
+# ── Mount UI assets (before graph catch-all already handled by create_app) ───
 # Priority: ui/dist/assets (Vite build) > static/assets > legacy dist/assets
 def _get_assets_path() -> Path | None:
     """Find the assets directory, handling both dev and PyInstaller modes."""

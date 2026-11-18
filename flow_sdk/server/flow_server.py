@@ -1,29 +1,14 @@
-"""FlowServer — builder for SDK-based FastAPI applications.
-
-Usage::
-
-    from flow_sdk.server import FlowServer, FlowDrivers
-
-    server = FlowServer()
-    server.load_driver(FlowDrivers.DB, MyDBDriver)
-    server.add_router(my_router)
-    server.on_startup(my_init)
-    server.on_shutdown(my_cleanup)
-    app = server.create()
-"""
+"""The one builder of the desktop backend's FastAPI application (``create_app``)."""
 
 from __future__ import annotations
 
-import inspect
 from contextlib import asynccontextmanager
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable, Iterable
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-
-from .driver_types import FlowDrivers
 
 
 def _rejected_body(request: Request, exc: Exception) -> JSONResponse:
@@ -45,206 +30,127 @@ def _rejected_body(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
-class FlowServer:
-    """Builder that assembles a FastAPI app from SDK components."""
+_CORS = {
+    "allow_origins": ["null"],  # "null" origin for srcdoc/sandboxed iframes
+    "allow_origin_regex": r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
 
-    def __init__(self) -> None:
-        self._drivers: dict[FlowDrivers, Any] = {}
-        self._routers: list[tuple[APIRouter, dict]] = []
-        self._startup_hooks: list[Callable] = []
-        self._shutdown_hooks: list[Callable] = []
-        self._cors_config: dict = {
-            "allow_origins": ["null"],  # "null" origin for srcdoc/sandboxed iframes
-            "allow_origin_regex": r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
-            "allow_credentials": True,
-            "allow_methods": ["*"],
-            "allow_headers": ["*"],
-        }
+Hook = Callable[[], Awaitable[None]]
 
-    # ── Phase 1: Setup ───────────────────────────────────────────────────
 
-    def load_driver(self, driver_type: FlowDrivers, driver: Any) -> FlowServer:
-        """Register a driver (class or instance)."""
-        self._drivers[driver_type] = driver
-        return self
+def create_app(
+    routers: Iterable["APIRouter | tuple[APIRouter, dict[str, Any]]"],
+    *,
+    on_startup: Hook,
+    on_shutdown: Hook,
+) -> FastAPI:
+    """The FastAPI application: core middleware and routers, then ``routers`` in order (a pair carries
+    ``include_router`` keywords), then the graph catch-all. ``on_startup`` runs after core startup,
+    ``on_shutdown`` before core shutdown."""
+    from flow_sdk.core.loaders import load_actions, load_entities
 
-    def add_router(self, router: APIRouter, **kwargs: Any) -> FlowServer:
-        """Add an app-specific router. *kwargs* are forwarded to ``include_router``."""
-        self._routers.append((router, kwargs))
-        return self
+    load_entities()
+    load_actions()
 
-    def on_startup(self, hook: Callable) -> FlowServer:
-        """Register an async callable to run after core startup."""
-        self._startup_hooks.append(hook)
-        return self
+    app = FastAPI(lifespan=_lifespan(on_startup, on_shutdown))
 
-    def on_shutdown(self, hook: Callable) -> FlowServer:
-        """Register an async callable to run before core shutdown."""
-        self._shutdown_hooks.append(hook)
-        return self
+    # Middleware (added in reverse execution order)
+    from .middleware.caller_middleware import CallerMiddleware
+    from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
+    from .middleware.cookie_gate_middleware import CookieGateMiddleware
+    from .middleware.http_timing_middleware import HttpTimingMiddleware
+    from .middleware.json_body_relabel_middleware import JsonBodyRelabelMiddleware
+    from .middleware.request_transaction_middleware import RequestTransactionMiddleware
 
-    # ── Phase 2: Create ──────────────────────────────────────────────────
+    app.add_middleware(CatchAllExceptionMiddleware)
+    # Who made a request, for the "Made by" line of a hub error's details.
+    app.add_middleware(CallerMiddleware)
+    app.add_middleware(RequestTransactionMiddleware)
+    app.add_middleware(CORSMiddleware, **_CORS)
+    # Outside RequestTransactionMiddleware, which parses the body into RequestInfo: the
+    # relabel must happen before ANY reader, or it waits on a body that is already consumed.
+    # `curl -d '{...}'` JSON then arrives labelled application/json everywhere.
+    app.add_middleware(JsonBodyRelabelMiddleware)
+    # Last = outermost = runs first: an ungated request is rejected before
+    # RequestTransactionMiddleware opens a transaction or resolves a user.
+    # No-op on an unarmed instance, which is the default and every desktop.
+    app.add_middleware(CookieGateMiddleware)
+    # Outermost of all: the `http` toplog tag times every request that reaches
+    # the app, including the ones an inner layer rejects or answers itself.
+    app.add_middleware(HttpTimingMiddleware)
 
-    def create(self) -> FastAPI:
-        """Build and return the configured FastAPI application."""
-        # 1. Register DB driver (must happen before entity imports)
-        self._setup_db_driver()
+    # A rejected BODY answers in the standard envelope, like every other failure.
+    # FastAPI handles `RequestValidationError` itself, so it never reaches the
+    # catch-all middleware above — routes bound straight to FastAPI were answering
+    # 422 with a raw `{"detail": [ {...}, ... ]}`, a shape no client of ours reads.
+    # `apiClient` unwraps `{status,data}`; the UI's error reader was handed a LIST
+    # where it expected a sentence and put an object into React, which replaced the
+    # whole page with the error screen.
+    app.add_exception_handler(RequestValidationError, _rejected_body)
 
-        # 2. Load entities and actions
-        from flow_sdk.core.loaders import load_actions, load_entities
+    # Core routers
+    from .routes import bootstrap_router, health_router, wiki_router
 
-        load_entities()
-        load_actions()
+    app.include_router(bootstrap_router)
+    app.include_router(health_router, prefix="/api/v1/health")
+    app.include_router(health_router, prefix="/health")
+    app.include_router(wiki_router)
 
-        # 3. Create FastAPI with lifespan
-        app = FastAPI(lifespan=self._build_lifespan())
+    for entry in routers:
+        router, kwargs = entry if isinstance(entry, tuple) else (entry, {})
+        app.include_router(router, **kwargs)
 
-        # 4. Middleware (added in reverse execution order)
-        from .middleware.caller_middleware import CallerMiddleware
-        from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
-        from .middleware.cookie_gate_middleware import CookieGateMiddleware
-        from .middleware.http_timing_middleware import HttpTimingMiddleware
-        from .middleware.json_body_relabel_middleware import JsonBodyRelabelMiddleware
-        from .middleware.request_transaction_middleware import RequestTransactionMiddleware
+    # Graph router last (catch-all)
+    from .routes import graph_router
 
-        app.add_middleware(CatchAllExceptionMiddleware)
-        # Who made a request, for the "Made by" line of a hub error's details.
-        app.add_middleware(CallerMiddleware)
-        app.add_middleware(RequestTransactionMiddleware)
-        app.add_middleware(CORSMiddleware, **self._cors_config)
-        # Outside RequestTransactionMiddleware, which parses the body into RequestInfo: the
-        # relabel must happen before ANY reader, or it waits on a body that is already consumed.
-        # `curl -d '{...}'` JSON then arrives labelled application/json everywhere.
-        app.add_middleware(JsonBodyRelabelMiddleware)
-        # Last = outermost = runs first: an ungated request is rejected before
-        # RequestTransactionMiddleware opens a transaction or resolves a user.
-        # No-op on an unarmed instance, which is the default and every desktop.
-        app.add_middleware(CookieGateMiddleware)
-        # Outermost of all: the `http` toplog tag times every request that reaches
-        # the app, including the ones an inner layer rejects or answers itself.
-        app.add_middleware(HttpTimingMiddleware)
+    app.include_router(graph_router, prefix="/api/v1/graph")
 
-        # A rejected BODY answers in the standard envelope, like every other failure.
-        # FastAPI handles `RequestValidationError` itself, so it never reaches the
-        # catch-all middleware above — routes bound straight to FastAPI were answering
-        # 422 with a raw `{"detail": [ {...}, ... ]}`, a shape no client of ours reads.
-        # `apiClient` unwraps `{status,data}`; the UI's error reader was handed a LIST
-        # where it expected a sentence and put an object into React, which replaced the
-        # whole page with the error screen.
-        app.add_exception_handler(RequestValidationError, _rejected_body)
+    return app
 
-        # 5. Core routers
-        from .routes import bootstrap_router, health_router, wiki_router
 
-        app.include_router(bootstrap_router)
-        app.include_router(health_router, prefix="/api/v1/health")
-        app.include_router(health_router, prefix="/health")
-        app.include_router(wiki_router)
+def _lifespan(on_startup: Hook, on_shutdown: Hook) -> Callable:
+    """The FastAPI lifespan: core startup, then ``on_startup``; ``on_shutdown``, then the database closes."""
 
-        # 6. User routers (in order added)
-        for router, kwargs in self._routers:
-            app.include_router(router, **kwargs)
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        from flow_sdk import boot_progress
+        from flow_sdk.db.database import close_db, init_db
 
-        # 7. Graph router last (catch-all)
-        from .routes import graph_router
+        # ── Startup ──────────────────────────────────────────────
+        # The steps here import nothing, so the boot reporter would see no
+        # progress in them: each declares itself. No-ops outside a boot.
+        from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
-        app.include_router(graph_router, prefix="/api/v1/graph")
+        start_loop_stall_watchdog()  # silent until the `loop_stall` toplog tag is on
+        boot_progress.set_phase("db")
+        await init_db()
 
-        return app
+        # Record "the Electron app owns this instance" while FLOWPAD_DESKTOP
+        # is still visible — only this process ever sees it, and the CLI that
+        # can arm the cookie-gate needs the fact on disk to refuse.
+        from .startup import mark_desktop_managed
 
-    # ── Internals ────────────────────────────────────────────────────────
+        mark_desktop_managed()
 
-    def _setup_db_driver(self) -> None:
-        """Register the DB driver in the global driver registry."""
-        db = self._drivers.get(FlowDrivers.DB)
-        if db is None:
-            return  # keep default (sqlite)
+        from .startup import cleanup_legacy_sod_local, init_local_storage_driver
 
-        from flow_sdk.db.drivers.db_driver import _driver_instances, set_default_driver
+        # There is no desktop SOD driver to install: get_current_sod_store() falls through to the
+        # single per-instance get_instance_settings().sod. Drop the legacy global machine-key store.
+        cleanup_legacy_sod_local()
 
-        # If a class was passed, instantiate it
-        if inspect.isclass(db):
-            db = db()
+        init_local_storage_driver()
 
-        # Infer driver name from class name (Neo4JDBDriver → "neo4j", etc.)
-        name = getattr(db, "driver_name", None)
-        if name is None:
-            cls_name = type(db).__name__.lower()
-            for known in ("neo4j", "sqlite", "networkx"):
-                if known in cls_name:
-                    name = known
-                    break
-            else:
-                name = cls_name.removesuffix("dbdriver").removesuffix("driver") or "custom"
+        boot_progress.set_phase("startup_hooks")
+        await on_startup()
 
-        _driver_instances[name] = db
-        set_default_driver(name)
+        boot_progress.stop()
+        yield
 
-    def _build_lifespan(self) -> Callable:
-        """Return an async context manager for FastAPI lifespan."""
-        drivers = self._drivers
-        startup_hooks = self._startup_hooks
-        shutdown_hooks = self._shutdown_hooks
+        # ── Shutdown ─────────────────────────────────────────────
+        await on_shutdown()
+        await close_db()
 
-        @asynccontextmanager
-        async def lifespan(_app: FastAPI):
-            from flow_sdk import boot_progress
-            from flow_sdk.db.database import close_db, init_db
-
-            # ── Startup ──────────────────────────────────────────────
-            # The steps here import nothing, so the boot reporter would see no
-            # progress in them: each declares itself. No-ops outside a boot.
-            from .loop_stall_watchdog import start as start_loop_stall_watchdog
-
-            start_loop_stall_watchdog()  # silent until the `loop_stall` toplog tag is on
-            boot_progress.set_phase("db")
-            await init_db()
-
-            # Record "the Electron app owns this instance" while FLOWPAD_DESKTOP
-            # is still visible — only this process ever sees it, and the CLI that
-            # can arm the cookie-gate needs the fact on disk to refuse.
-            from .startup import mark_desktop_managed
-
-            mark_desktop_managed()
-
-            # SOD driver. An explicitly-registered driver (tests / embedders /
-            # cloud) wins. Otherwise there is NO desktop driver to install:
-            # get_current_sod_store() falls through to the single per-instance
-            # get_instance_settings().sod. Drop the legacy global machine-key
-            # store on the way.
-            sod = drivers.get(FlowDrivers.SOD)
-            if sod is not None:
-                from flow_sdk.request_context.methods import set_default_test_sod_driver
-
-                set_default_test_sod_driver(sod)
-            else:
-                from .startup import cleanup_legacy_sod_local
-
-                cleanup_legacy_sod_local()
-
-            # Storage driver
-            storage = drivers.get(FlowDrivers.STORAGE)
-            if storage is not None:
-                from flow_sdk.request_context.methods import set_default_test_storage_fallback
-
-                set_default_test_storage_fallback(storage)
-            else:
-                from .startup import init_local_storage_driver
-
-                init_local_storage_driver()
-
-            # User startup hooks
-            boot_progress.set_phase("startup_hooks")
-            for hook in startup_hooks:
-                await hook()
-
-            boot_progress.stop()
-            yield
-
-            # ── Shutdown ─────────────────────────────────────────────
-            for hook in shutdown_hooks:
-                await hook()
-
-            await close_db()
-
-        return lifespan
+    return lifespan

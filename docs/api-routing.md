@@ -303,7 +303,7 @@ These routes bypass the graph/action system entirely. They are registered as Fas
 | `flow_sdk/server/routes/bootstrap.py` | — | `/api/v1/graph/bootstrap` |
 | `flow_sdk/server/routes/health.py` | `/api/v1/health` | `/status`, `/version` |
 
-**Registration order** in `flow_sdk/server/flow_server.py:88-102`:
+**Registration order** in `flow_sdk/server/flow_server.py` (`create_app`):
 
 1. `CatchAllExceptionMiddleware` (outermost)
 2. `RequestTransactionMiddleware`

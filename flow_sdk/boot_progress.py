@@ -134,7 +134,7 @@ class BootProgress:
 # ---------------------------------------------------------------------------
 # The per-process reporter. One per process; the phase calls below are no-ops
 # until `start` ran, so a code path that runs outside a boot (tests, an
-# embedded FlowServer) needs no guard.
+# embedded app) needs no guard.
 # ---------------------------------------------------------------------------
 
 _current: BootProgress | None = None

@@ -104,7 +104,7 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 
 ### loop_stall
 - **Traces:** a backend event-loop freeze. While the tag is on, a daemon thread asks the loop to stamp the time every 0.5s; when the stamp is more than 2s late it logs `loop stalled Ns, loop thread is in:` plus the loop thread's stack (25 frames), again every 5s while the stall lasts, then `loop resumed after Ns stall`. Silent when the loop is healthy. Off, the loop does no work for it.
-- **Where:** `flow_sdk/server/loop_stall_watchdog.py`, started first thing in the `FlowServer` lifespan (`flow_sdk/server/flow_server.py`).
+- **Where:** `flow_sdk/server/loop_stall_watchdog.py`, started first thing in the app's lifespan (`flow_sdk/server/flow_server.py`).
 - **Use for:** the log going silent for seconds and then several replies landing in the same millisecond — the loop was blocked, and without this line nothing names the blocker (py-spy cannot attach to the framework Python on macOS: `Operation timed out`, even with `--nonblocking`). The innermost frames are the blocking call; the outer frames name the request or task that ran it. Pair with `hub` to see which hops queued behind it.
 - **Opened by:** 2026-11-03, a message to Tzahi (conv b84d6bd4) took 21s: the prod backend logged nothing from 22:44:19.59 to 22:44:35.62, then three hub replies at once, while the hub's LB log shows it had answered each in 0.34s. Cause still unknown — this tag exists to catch the next one.
 - **Verified 2026-11-03** by `tests/unit/test_toplog_loop_stall.py` (a real blocking sleep on the loop: the stall line names the blocking function and the resume line gives its length; nothing with the tag off).

@@ -51,7 +51,7 @@ per-method `commit()` instead of one transaction per request, and
   test-isolation issues. Driver methods open and commit their own
   short-lived sessions via `_session_ctx` instead. The middleware
   infrastructure is still in place (`RequestTransactionMiddleware` is
-  registered in `flow_sdk/server/flow_server.py:87`) but the
+  registered in `flow_sdk/server/flow_server.py`, `create_app`) but the
   per-request transaction binding is left unwired — see
   `request_transaction_middleware.py:154`.
 

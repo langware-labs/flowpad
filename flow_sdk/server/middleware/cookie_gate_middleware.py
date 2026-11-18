@@ -19,7 +19,7 @@ Per request, not once at construction: a box boots from its template unarmed and
 the hub arms it later. ``get_cookie_gate()`` answers from a ``stat()``, so asking
 per request is cheap.
 
-Registered LAST in ``FlowServer.create`` so it runs FIRST — ``add_middleware`` is
+Registered LAST in ``create_app`` so it runs FIRST — ``add_middleware`` is
 LIFO. Rejecting here happens before ``RequestTransactionMiddleware`` opens a
 transaction or attaches the ``@local`` user.
 
