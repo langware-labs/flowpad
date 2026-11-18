@@ -4,8 +4,7 @@
  * unsubscribe, so its entry must go when the fetch settles; a `watchQuery`
  * subscribes its callback exactly once, so its unsubscribe empties the entry.
  *
- * Driven through the real `DataManager` (`query` / `watchQuery` / `onDataOp` /
- * `refreshAll`); the only stand-in is the HTTP boundary, `apiClient.get`.
+ * Driven through the real `DataManager` (`query` / `watchQuery` / `onDataOp`); the only stand-in is the HTTP boundary, `apiClient.get`.
  */
 import { DataManager, QueryFilter, QueryRequest, Tab, TypeId, type WatchedQuery } from '@sdk';
 import apiClient from '@sdk/client';
@@ -45,12 +44,9 @@ describe('watch registry: an entry lives only while watched or in flight', () =>
     }
     expect(registry()).toHaveLength(0);
 
-    // Nothing is left to collect later creates, or to be re-fetched by a refresh.
-    get.mockClear();
+    // Nothing is left to collect later creates.
     dataOp('create', 1000, { n: 0 });
-    await dm.refreshAll();
     expect(registry()).toHaveLength(0);
-    expect(get.mock.calls.filter(([url]) => String(url).endsWith('/tab'))).toHaveLength(0);
   });
 
   it('a one-shot query that fails leaves nothing behind', async () => {

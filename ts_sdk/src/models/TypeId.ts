@@ -239,22 +239,6 @@ export class TypeId {
     return null;
   }
 
-  /**
-   * Extract the index from a namespace key (namespace-index format)
-   * Matches backend: hub type_id.py::TypeId.key_index (property)
-   */
-  get keyIndex(): number | null {
-    if (isValidKey(this.identifier)) {
-      const match = this.identifier.match(keyPattern);
-      if (match) {
-        // The index is everything after the namespace and dash
-        const dashIndex = this.identifier.lastIndexOf('-');
-        return parseInt(this.identifier.substring(dashIndex + 1), 10);
-      }
-    }
-    return null;
-  }
-
   equals(other: TypeId | null | undefined) {
     if (!other) {
       return false;

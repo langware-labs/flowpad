@@ -158,7 +158,7 @@ test.describe('vibe exit — the end-to-end proof', () => {
   }
 
   test('the mode switch actually leaves Vibe, with a journey running', async () => {
-    await enterVibeWorkspace('?journeyId=@vibe-exit-mode-switch');
+    await enterVibeWorkspace('?journeyId=11111111-1111-4111-8111-111111111111');
 
     await selectViewMode(page, 'standard');
     // The exact assertion that failed before: the workspace must really go.

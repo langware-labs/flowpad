@@ -20,7 +20,6 @@ describe('stream-inbox-automations.md §9', () => {
       decide_on: { met: true, confidence: 0.93, reason: 'asks for a refund', answers: {} },
       decide_on_recent: [{ state: { text: 'x' }, verdict: { met: false }, decided_at: null }],
       overview: [{ id: RULE_ID }],
-      started_last_hour: 1,
     };
     vi.spyOn(dataManager, 'callAction').mockImplementation((action: ActionInfo) => {
       calls.push(action);
@@ -39,14 +38,12 @@ describe('stream-inbox-automations.md §9', () => {
     expect(ns.verdict).toMatchObject({ met: true, confidence: 0.93 });
     expect(ns.tries).toHaveLength(1);
     expect(ns.rows).toEqual([{ id: RULE_ID }]);
-    expect(ns.started).toBe(1);
 
     expect(calls.map((c) => [c.name, c.method, c.actionUrl.split('?')[0]])).toEqual([
       ['create', 'POST', '/graph/trigger/create'],
       ['decide_on', 'POST', `/graph/trigger/${RULE_ID}/decide_on`],
       ['decide_on_recent', 'GET', `/graph/trigger/${RULE_ID}/decide_on_recent`],
       ['overview', 'GET', '/graph/trigger/overview'],
-      ['started_last_hour', 'GET', '/graph/trigger/started_last_hour'],
     ]);
     const created = calls[0].bodyParameters as Record<string, unknown>;
     expect(created.tag_pattern).toBe('stream_inbox.*.message.projected');

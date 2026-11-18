@@ -168,8 +168,6 @@ Contrast with `getReport()` which serializes the entire buffer (O(buffer)) — u
 - `pixelYToBufferIndex(pixelY)` — `firstVisibleRowLive + evictionOffset + floor(pixelY / cellHeight)`
 - `scrollToRow(absRow)` — `desiredFirstRowLive = max(0, (absRow - evictionOffset) - floor(rows/2))`
 
-**StubXtermAdapter** — test double with a public `evictionOffset` field (default 0). Mirrors the same coordinate math for unit tests.
-
 ---
 
 ## Part 2 — Calculations
@@ -554,7 +552,7 @@ an abandoned tab whose disk row was never closed.
 | File | Purpose |
 |------|---------|
 | `ts_sdk/src/pty-sync/PtySyncSession.ts` | Session facade — wraps adapter + VT, builds segments, useSyncExternalStore protocol |
-| `ts_sdk/src/pty-sync/adapter/XtermAdapter.ts` | IXtermAdapter interface, LiveXtermAdapter (xterm bridge with eviction offset), StubXtermAdapter (testing) |
+| `ts_sdk/src/pty-sync/adapter/XtermAdapter.ts` | IXtermAdapter interface, LiveXtermAdapter (xterm bridge with eviction offset) |
 | `ts_sdk/src/pty-sync/simulator/VirtualTerminal.ts` | Core terminal emulator — processChunk, getCursorRow/getTotalScrolledOff getters |
 | `ts_sdk/src/pty-sync/types.ts` | Shared types: OutputChunk, TerminalDimensions, ScrollState, EnvSetup |
 | `ui/src/components/terminal/interactive-terminal/PtySyncContext.tsx` | React context provider + usePtySync / usePtySyncSession hooks |

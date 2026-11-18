@@ -17,15 +17,6 @@ export type { IJourneyJournal, JourneyJournalEntry, JourneyStatus } from './jour
 // The steps value class — the object a journey's guidance IS.
 export { JourneyGraph } from './journey-graph';
 
-// Code-defined journeys — no folder, no rows, no network.
-export {
-  getMemoryJourney,
-  MemoryJourney,
-  memoryJourneysVersion,
-  registerMemoryJourney,
-  subscribeMemoryJourneys,
-} from './memory-journey';
-
 // What a step waits for — one vocabulary for every kind of "not yet".
 export { GUIDED_WAIT_KINDS, matchesElement, matchesLocation, waitConditionProblems } from './journey-wait';
 export { entityMatchHolds, waitConditionHolds, waitPlan } from './journey-wait-runtime';

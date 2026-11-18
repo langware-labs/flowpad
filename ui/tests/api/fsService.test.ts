@@ -187,17 +187,6 @@ describe('FSManager Integration Tests', () => {
       expect(upload.progress).toBe(100);
     }, 15000);
 
-    it('should upload from blob', async () => {
-      const blob = new Blob(['Blob content'], { type: 'text/plain' });
-
-      const upload = await fsManager.uploadFromBlob(testTypeid, '/', blob, 'blob_test.txt');
-
-      expect(upload).toBeInstanceOf(FileUpload);
-      expect(upload.filename).toBe('blob_test.txt');
-
-      const uploadedItem = await upload.waitForCompletion();
-      expect(uploadedItem.name).toBe('blob_test.txt');
-    }, 15000);
   });
 
   /**
@@ -435,17 +424,6 @@ describe('FSManager Integration Tests', () => {
       // Check existence
       const exists2 = await fsManager.exists(testTypeid, 'exists_test.txt');
       expect(exists2).toBe(true);
-    }, 15000);
-
-    it('should get file info', async () => {
-      // Create file using writeFile
-      await fsManager.writeFile(testTypeid, 'info_test.txt', 'Info test');
-
-      const fileInfo = await fsManager.getInfo(testTypeid, 'info_test.txt');
-
-      expect(fileInfo).toBeTruthy();
-      expect(fileInfo?.name).toBe('info_test.txt');
-      expect(fileInfo?.size).toBeGreaterThan(0);
     }, 15000);
   });
 

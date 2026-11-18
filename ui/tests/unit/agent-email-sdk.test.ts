@@ -68,9 +68,8 @@ describe('Agent mailbox actions', () => {
       filters: { labels: 'received' },
       poll_interval_seconds: 60,
     });
-    await agent.disableMailbox();
 
-    const [allocate, allocateWith, configure, disable] = call.mock.calls.map((entry) => entry[0] as ActionInfo);
+    const [allocate, allocateWith, configure] = call.mock.calls.map((entry) => entry[0] as ActionInfo);
     // Allocation takes the allowlist in the same call that makes the mailbox —
     // and stays parameterless when you have nothing to declare.
     expect(allocate.name).toBe('allocate_mailbox');
@@ -82,6 +81,5 @@ describe('Agent mailbox actions', () => {
       filters: { labels: 'received' },
       poll_interval_seconds: 60,
     });
-    expect(disable.name).toBe('disable_mailbox');
   });
 });

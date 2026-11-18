@@ -45,10 +45,10 @@ describe('the app root is a DockPointer', () => {
 
 describe('the root carries options as data, not as a hand-built query string', () => {
   it('round-trips a sticky journey id', () => {
-    const dock = root().withJourney('@vibe-exit-mode-switch');
-    expect(dock.toUrl()).toBe('/?journeyId=%40vibe-exit-mode-switch');
+    const dock = root().withJourney('@some-journey');
+    expect(dock.toUrl()).toBe('/?journeyId=%40some-journey');
     const back = DockPointer.fromUrl(dock.toUrl());
-    expect(back.journeyId).toBe('@vibe-exit-mode-switch');
+    expect(back.journeyId).toBe('@some-journey');
     expect(back.toUrl()).toBe(dock.toUrl());
   });
 

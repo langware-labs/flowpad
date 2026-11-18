@@ -825,11 +825,6 @@ export class Agent extends EditorAssetEntity<Agent> {
     return normalizeAgentMailboxState(await this.post<AgentMailboxStateWire>('allocate_mailbox', { ...options }));
   }
 
-  /** Pause the mailbox. Reversible — the address and the cursor survive. */
-  async disableMailbox(): Promise<AgentMailboxState> {
-    return normalizeAgentMailboxState(await this.post<AgentMailboxStateWire>('disable_mailbox'));
-  }
-
   async configureMailbox(options: MailboxConfiguration): Promise<AgentMailboxState> {
     if (this.mailboxOnHub) {
       const { poll_interval_seconds: _local, ...policy } = options; // the poll cadence is a desktop fact

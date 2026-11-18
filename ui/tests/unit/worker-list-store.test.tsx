@@ -29,7 +29,6 @@ import {
 const typeIdStub = (id: string) => ({ toString: () => `${AgenticProcess.type}-${id}` });
 import {
   acknowledgePending,
-  useWorkerCounts,
   useWorkerList,
 } from '@src/store/pending-actions-store';
 
@@ -103,19 +102,6 @@ describe('worker-list membership', () => {
     emit(id, { status: ProcessStatus.STOPPED, worker_status: WorkerStatus.COMPLETE, visible: false });
     const { result } = renderHook(() => useWorkerList());
     expect(result.current.find((e) => e.processId === id)?.state).toBe('completed');
-  });
-});
-
-describe('overview counts', () => {
-  it('counts running, waiting, completed, and errors', () => {
-    const err = uid();
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.THINKING, visible: true });
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.WORKING, visible: false });
-    emit(err, { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.INACTIVE, visible: false });
-
-    const counts = renderHook(() => useWorkerCounts());
-    expect(counts.result.current.running).toBe(2);
-    expect(counts.result.current.completed).toBe(1);
   });
 });
 

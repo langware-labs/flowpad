@@ -4,8 +4,6 @@ export type { IFlowData } from './flow-data';
 export { FlowDataFactory } from './flow-data-factory';
 export { FlowStreamProcessor } from './flow-stream-processor';
 export { GroupChannelKey } from './group-channel-key';
-export { ShellCommandProcessor } from './shell-cmd-processor';
-export type { ShellCmdProgress } from './shell-cmd-processor';
 
 // Element types enum
 export { FlowElementTypes, isFlowElementType, normalizeElementType } from './flow-element-types';

@@ -116,12 +116,10 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({
   useSaveAutomation: () => mutation(state.mutate.save),
   useAutomationCheck: () => mutation(state.mutate.check),
   useDeleteAutomation: () => mutation(state.mutate.remove),
-  useDiscoverRules: () => mutation(vi.fn()),
   useRuleCode: () => ({ data: '', error: null, save: mutation(vi.fn()) }),
   useDecideOn: () => mutation(state.mutate.decideOn),
   useDecideOnRecent: () => ({ data: state.tries, isFetching: false, error: null, refetch: state.mutate.tryRecent }),
   useRunnableAgents: () => ({ data: [{ id: 'a1', name: 'Chief of Staff' }] }),
-  useStartedLastHour: () => 0,
 }));
 
 import { AutomationsView } from '@src/components/automations/AutomationsView';

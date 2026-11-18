@@ -290,7 +290,6 @@ class Shell extends APIEntity<Shell> {
 
     get connected(): boolean;         // ptyConnection.isLive
     get attached(): boolean;
-    get ptyStarted(): boolean;
     attachPty(opts: IShellConnectionOptions): Promise<void>;
     sendInput(data: string): Promise<void>;
     resize(cols: number, rows: number): Promise<void>;
@@ -323,7 +322,7 @@ class Shell extends APIEntity<Shell> {
 Shell persistence is the `shell` FSRecord on the server (`flow_sdk/builtin/shell.py`:
 `get_shell_record`, `close_shell_record`, `shell_pty_stream_path`), not localStorage.
 The frontend reads it as `Shell` entities through `dataManager`; `Shell.list(computeNodeId)`
-and `Shell.getActiveSessions()` list them.
+lists them.
 
 The previous `localStorage`-based `PtySessionPersistence` interface has been removed.
 

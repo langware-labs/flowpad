@@ -161,13 +161,6 @@ export class LLMEndpoint extends APIEntity<LLMEndpoint> implements ILLMEndpoint 
     return { ...EMPTY_LLM_TIERS, ...(this.expand?.tiers ?? {}) };
   }
 
-  /** Local wire field or hub expansion; absent on older servers, null when unavailable. */
-  get effectiveDefaultModel(): string | null | undefined {
-    return this.effective_default_model !== undefined
-      ? this.effective_default_model
-      : this.expand?.effective_default_model;
-  }
-
   /** What this endpoint draws from, as bare ids (the form `id` takes): the hub's answer on a
    *  permissions read (its `partof` edges, typeids), else the local `sources` field. */
   get parentIds(): string[] {

@@ -267,20 +267,6 @@ describe('WorldViewManager', () => {
       },
       post<T>(path: string, body?: unknown): Promise<T> {
         calls.push({ method: 'POST', path, body });
-        if (path.endsWith('/link-artifact')) {
-          return Promise.resolve({
-            id: DEPLOYMENT_ID,
-            type: 'deployment',
-            name: 'Cloud Run website',
-            kind: 'gcp.run.service',
-            artifact_id: ARTIFACT_ID,
-            artifact_link_source: 'manual',
-            target: { provider: 'gcp', scope: 'projects/demo' },
-            resource: null,
-            status: { sync_state: 'current' },
-            provider_labels: {},
-          } as T);
-        }
         return Promise.resolve(graph as T);
       },
     };
@@ -289,16 +275,10 @@ describe('WorldViewManager', () => {
     await expect(manager.load()).resolves.toEqual(graph);
     await expect(manager.refresh(WorldViewProjection.DEPLOYMENT)).resolves.toEqual(graph);
     await expect(manager.sync()).resolves.toEqual(graph);
-    await expect(manager.linkArtifact(DEPLOYMENT_ID, ARTIFACT_ID)).resolves.toBeInstanceOf(Deployment);
     expect(calls).toEqual([
       { method: 'GET', path: '/api/v1/worldview/deployment' },
       { method: 'POST', path: '/api/v1/worldview/deployment/refresh', body: {} },
       { method: 'POST', path: '/api/v1/worldview/deployment/refresh', body: {} },
-      {
-        method: 'POST',
-        path: `/api/v1/graph/deployment/${DEPLOYMENT_ID}/link-artifact`,
-        body: { artifact_id: ARTIFACT_ID },
-      },
     ]);
   });
 });

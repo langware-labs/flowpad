@@ -31,14 +31,9 @@ export interface Journey extends EntityMerge<IJourney> {}
  * plus static `resume`); every one resolves to the {@link JourneyJournal} that
  * IS the progress.
  *
- * The `auto_launch` flag lives in the journey's `graph.json` (disk is the
- * single source of truth); the loader asks the backend via `/auto-launch`
- * rather than reading a field here.
- *
  * The two methods that are NOT transport — {@link loadSteps} and
  * {@link projectRoot} — are the seams a journey with no folder overrides. Keep
- * them overridable and keep every caller going through them: that is what lets
- * `MemoryJourney` exist without the frontend knowing.
+ * them overridable and keep every caller going through them.
  */
 @registerEntity
 export class Journey extends EditorAssetEntity<Journey> implements IJourney {

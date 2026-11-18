@@ -25,12 +25,12 @@ POST /api/v1/webhook/listen
          |
     ConnectionManager.onDataOpMessage() -> emit('on_data_op', "type-id", op, data)
          |
-    DataManager.onDataOp()  +  FsRecordDataOpHandler.handleDataOp()
+    DataManager.onDataOp()
          |
     WatchedQuery re-run / alias-subscriber callbacks
 ```
 
-> The first arg of the `on_data_op` event is the `"type-id"` **string** form, not a `TypeId` object. Both `DataManager` (`FlowSync/store.ts`) and `FsRecordDataOpHandler` subscribe to it.
+> The first arg of the `on_data_op` event is the `"type-id"` **string** form, not a `TypeId` object. `DataManager` (`FlowSync/store.ts`) subscribes to it.
 
 ## Route Registration
 
@@ -641,48 +641,6 @@ Two update concerns run per event:
 
 2. **Subscriber/alias path** (single entity): CREATE/UPDATE/DELETE notify subscribers through `_notifyAllAliases` (and register/delete the ref via `register_new_entity` / `_deleteWithAliases`) so alias keys stay consistent. Subscribers receive the new entity, or `null` on delete.
 
-### FsRecordDataOpHandler
-
-**File:** `ts_sdk/src/resource_management/fs_records/data-op-handler.ts`
-
-A second, parallel listener handles `data_op_msg` events for FsRecord types (file-system record types registered in `fsRecordTypeRegistry`). It attaches to the `on_data_op` event on `ConnectionManager` (not the store):
-
-```typescript
-cm.on('on_data_op', (toEntity: string, op: string, data?: Record<string, unknown>) => {
-    handleDataOp(toEntity, op, data);
-});
-```
-
-> **Note**: The `on_data_op` event passes the **string** form of the TypeId as its first argument (`ConnectionManager.onDataOpMessage` emits `typeId.toString()`). The handler's `string` signature is therefore correct, and `toEntity.indexOf('-')` inside `handleDataOp` operates on a real string directly — no coercion involved.
-
-`handleDataOp` parses the `recordType` from the `to_entity` prefix, checks it against the `fsRecordTypeRegistry`, and dispatches to:
-- **Type-specific subscribers** (`_subscribers` map keyed by `recordType`)
-- **Source-file subscribers** (`_sourceFileSubscribers` map keyed by `_source_file` in the data payload)
-- **Wildcard subscribers** (`_wildcardSubscribers` set)
-
-Subscription API:
-
-```typescript
-// Subscribe to a specific record type
-const unsub = subscribeFsRecord('task', (event: FsDataOpEvent) => { ... });
-
-// Subscribe to all fs-record types
-const unsub = subscribeFsRecordAll((event: FsDataOpEvent) => { ... });
-
-// Subscribe to events from a specific source file
-const unsub = subscribeFsRecordByFile('/path/to/file', (event: FsDataOpEvent) => { ... });
-```
-
-`FsDataOpEvent` fields:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `recordType` | `string` | Entity type prefix from `to_entity` |
-| `id` | `string` | Entity ID suffix from `to_entity` |
-| `op` | `"create" \| "update" \| "delete"` | Operation type |
-| `data` | `Partial<FsRecordData>` or `undefined` | Entity data payload |
-| `sourceFile` | `string` or `undefined` | Value of `data._source_file` if present |
-
 ## End-to-End Flow
 
 The following steps trace a single `hook_op` CREATE event from the CLI to the frontend:
@@ -740,6 +698,4 @@ The following steps trace a single `hook_op` CREATE event from the CLI to the fr
     - Since `op === "create"`, finds all `WatchedQuery` instances for type `"task"`; for each, if `data` passes the query filter (or filter is absent), re-runs the query via HTTP and updates results, calling all registered callbacks.
     - Registers the new entity ref (`register_new_entity`) and notifies subscribers via `_notifyAllAliases`.
 
-12. **FsRecordDataOpHandler.** If `"task"` is registered in `fsRecordTypeRegistry`, dispatches to type-specific and wildcard subscribers.
-
-13. **React components re-render.** Callbacks registered via `watchedQuery.addCallback` (typically from hooks like `useEntities`) receive the updated list and trigger component re-renders showing the new task.
+12. **React components re-render.** Callbacks registered via `watchedQuery.addCallback` (typically from hooks like `useEntities`) receive the updated list and trigger component re-renders showing the new task.

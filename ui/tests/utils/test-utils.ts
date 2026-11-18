@@ -1,6 +1,5 @@
 import { MOBILE_QUERY } from '@src/hooks/use-mobile';
 import {
-  AgentConfig,
   AgenticProcess,
   ComputeNode,
   ComputeProviderType,
@@ -155,42 +154,6 @@ export function trackCreatedRows(type: string): {
 }
 
 /**
- * Get a standardized agent configuration for execution tests
- * This ensures all tests use consistent agent settings for file creation and code execution
- */
-export function getExecutionAgentConfig(
-  name = 'execution-test-agent',
-  overrides: Partial<AgentConfig> = {},
-): AgentConfig {
-  return AgentConfig.forExecution({
-    name,
-    ...overrides,
-  });
-}
-
-/**
- * Get a standardized agent configuration for basic testing
- * This ensures all tests use consistent agent settings for general testing
- */
-export function getTestAgentConfig(name = 'test-agent', overrides: Partial<AgentConfig> = {}): AgentConfig {
-  return AgentConfig.forTesting({
-    name,
-    ...overrides,
-  });
-}
-
-/**
- * Get a standardized agent configuration for chat-only tests
- * This ensures all tests use consistent agent settings for chat interactions
- */
-export function getChatAgentConfig(name = 'chat-test-agent', overrides: Partial<AgentConfig> = {}): AgentConfig {
-  return AgentConfig.forChat({
-    name,
-    ...overrides,
-  });
-}
-
-/**
  * Create and setup a local compute node for testing
  * This ensures all tests use a consistent local compute node configuration
  * @param name - Optional name for the compute node (default: 'test-shell-node')
@@ -211,23 +174,6 @@ export async function get_local_compute_node(name = 'test-shell-node'): Promise<
 
   return computeNode;
 }
-
-// export const mockPendingMemberships: Membership[] = [];
-
-// export const mockCreateMembership = vi
-//   .spyOn(membershipService, 'createMembership')
-//   .mockImplementation(async (typeId: TypeId, request: IMembershipRequest) => {
-//     // Simulate adding a pending membership like the real backend
-//     mockPendingMemberships.push({
-//       user_id: `mock-user-${Date.now()}`, // Simulate a user ID
-//       user_email: request.recipient_email,
-//       role: request.invitation_targets[0].role, // Take role from first invitation target
-//     } as Membership);
-//   });
-
-// vi.spyOn(membershipService, 'fetchPendingMemberships').mockImplementation(async () => {
-//   return mockPendingMemberships;
-// });
 
 /**
  * Options for createAgenticProcess

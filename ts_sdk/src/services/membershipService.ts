@@ -1,10 +1,9 @@
-import { normalizeMembershipRoles, ROLE_GRANTS } from '../models/roles';
+import { ROLE_GRANTS } from '../models/roles';
 import { makeObservable, observable, reaction, runInAction } from 'mobx';
 import { dataManager } from '../APIEntity';
-import { ApiResponse } from '../ApiResponse';
 import { EntityTypes } from '../schema/types';
 import { dataContext, TypeId } from '../FlowSync';
-import { ActionInfo, IMembershipRequest, Membership } from '../models';
+import { ActionInfo, Membership } from '../models';
 
 /**
  * Direct member selector — one of these keys identifies the member to act on.
@@ -17,10 +16,6 @@ interface MembershipIdentifiers {
   user_id?: string;
   user_email?: string;
   invitation_id?: string;
-}
-
-interface MembershipRoleUpdate extends MembershipIdentifiers {
-  roles: string[];
 }
 
 class MembershipService {
@@ -39,12 +34,6 @@ class MembershipService {
     reaction(
       () => dataContext.workspace,
       () => this.recalculateActiveWorkspaceMemberships(),
-    );
-  }
-
-  async fetchPendingMemberships(typeId: TypeId): Promise<Membership[] | undefined> {
-    return (await membershipService.fetchMemberships(typeId))?.filter(
-      (member: Membership) => member.status === 'pending',
     );
   }
 
@@ -93,27 +82,6 @@ class MembershipService {
     return [...ROLE_GRANTS.owner];
   }
 
-  async createMembership(entity_typeId: TypeId, membershipRequest: IMembershipRequest): Promise<void> {
-    const request = {
-      ...membershipRequest,
-      invitation_targets: membershipRequest.invitation_targets.map(target => ({
-        ...target, roles: normalizeMembershipRoles(target.roles),
-      })),
-    };
-    try {
-      const actionInfo = new ActionInfo('members', entity_typeId.type, entity_typeId.id, 'POST');
-      actionInfo.hubReflect = true; // membership change is hub-owned — reflect to the hub
-      actionInfo.bodyParameters = request;
-      await dataManager.callAction<IMembershipRequest, ApiResponse<void>>(actionInfo);
-    } catch (error) {
-      if (error instanceof Error) {
-        console.error(`Failed to create membership: ${error.message}`);
-      } else {
-        console.error('Failed to create membership: Unknown error');
-      }
-    }
-  }
-
   /** Pick the single identifier key for a member — the body shape for the
    * remove (DELETE) and role-update (PUT) paths. */
   determineMembershipIdentifiers(membership: Membership): MembershipIdentifiers {
@@ -125,34 +93,6 @@ class MembershipService {
       return { invitation_id: membership.invitation_id };
     } else {
       throw new Error('No valid membership identifier could be determined');
-    }
-  }
-
-  async updateMembershipRole(entity_typeId: TypeId, membership: Membership) {
-    if (!membership.user_id && !membership.user_email && !membership.invitation_id) {
-      console.error('At least one of user_id, user_email, or invitation_id is required');
-      return;
-    }
-    if (!membership.roles?.length) {
-      console.error('membership.roles is required');
-      return;
-    }
-
-    const roles = normalizeMembershipRoles(membership.roles);
-    try {
-      // PUT sends the identifier directly alongside the role — no
-      // ``{member_through, value}`` envelope. The hub accepts both shapes.
-      const payload: MembershipRoleUpdate = {
-        ...this.determineMembershipIdentifiers(membership),
-        roles,
-      };
-
-      const actionInfo = new ActionInfo('members', entity_typeId.type, entity_typeId.id, 'PUT');
-      actionInfo.hubReflect = true; // role change is hub-owned — reflect to the hub
-      actionInfo.bodyParameters = payload as any;
-      await dataManager.callAction<MembershipRoleUpdate, ApiResponse<void>>(actionInfo);
-    } catch (error) {
-      console.error('Failed to update Membership', error);
     }
   }
 

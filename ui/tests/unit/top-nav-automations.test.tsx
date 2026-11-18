@@ -48,7 +48,6 @@ vi.mock('@src/components/top-nav-bar/AppButton', () => ({ AppButton: () => null 
 vi.mock('@src/components/workspace/workspace-switcher', () => ({ NewWorkspaceDialogHost: () => null }));
 vi.mock('@src/hooks/use-workspaces', () => ({ useActiveWorkspace: () => ({ contains: () => true }) }));
 vi.mock('@src/tabs/use-tab-manager', () => ({
-  useLastKnownTab: () => null,
   useTabProjectBuckets: () => ({ buckets: [], globalTabCount: 0 }),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() }, askNotification: vi.fn() }));

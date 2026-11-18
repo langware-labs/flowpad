@@ -26,7 +26,6 @@ export * from './resource_management/index';
 export * from './services/index';
 export * from './preferences/prefRegistry';
 export * from './preferences/prefLayout';
-export * from './preferences/indexingConsent';
 export * from './stores/fsStore';
 export * from './tags/EventBus';
 export * from './tags/grammar';

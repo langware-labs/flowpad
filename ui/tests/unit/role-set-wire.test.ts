@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dataManager, Project, Conversation, TypeId, mintInviteLink, setPublicAccess, membershipService } from '@sdk';
+import { dataManager, Project, Conversation, TypeId, mintInviteLink, setPublicAccess } from '@sdk';
 const id = '91c340cb-a2cc-4f67-9fe1-f2a0e481a0e3';
 afterEach(() => vi.restoreAllMocks());
 describe('role set wire contract', () => {
@@ -41,8 +41,6 @@ it('rejects owner_by_api in every membership grant path before sending', async (
   await expect(mintInviteLink(new TypeId('project', id), ['owner_by_api'])).rejects.toThrow('Unassignable');
   await expect(setPublicAccess(new TypeId('project', id), 'visitor', ['owner_by_api'])).rejects.toThrow('Unassignable');
   await expect(entity.share([{idOrEmail: 'person@example.com', roles: ['owner_by_api']}])).rejects.toThrow('Unassignable');
-  await expect(membershipService.createMembership(new TypeId('project', id), {recipient_email:'person@example.com', invitation_targets:[{typeid:new TypeId('project',id), roles:['owner_by_api']}]})).rejects.toThrow('Unassignable');
-  await expect(membershipService.updateMembershipRole(new TypeId('project',id), {user_id:'person',user_email:'person@example.com',roles:['owner_by_api']})).rejects.toThrow('Unassignable');
   expect(call).not.toHaveBeenCalled();
 });
 it('does not retain either ownership role during transfer', async () => {

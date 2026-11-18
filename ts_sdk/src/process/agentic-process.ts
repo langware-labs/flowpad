@@ -40,13 +40,11 @@ import type { AssetDescriptor, ProcessAssetInventory } from './asset-descriptor'
 import { DockPointerData, TargetedDock } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
 import { ViewType } from '../utils/ui/view-types';
-import { VFSPath } from '../utils/vfs-path';
 import { AgenticContext, IAgenticProcessOptions, ISpawnWorkerOptions, PermissionMode } from './agentic-context';
 import { PROCESS_STATUS_KIND, ProcessStatusReport, parseStatusReport } from './process-status-report';
 import type { ProcessKind } from './process-types';
 import { hasProcessWatch, holdProcessWatch, releaseProcessWatch } from './watch-lease';
 import {
-  ProcessIconKey,
   ProcessStatus,
   WorkerMode,
   type SwitchModeBody,
@@ -460,9 +458,9 @@ export interface IAgenticProcess extends IEntity {
    * Absolute path to the latest plan markdown produced by this process,
    * or null if the process has not produced a plan yet.
    *
-   * Populated either by the line-trigger pipeline (when the path appears
-   * in PTY output) or by the server-side ``get-plan`` action when it
-   * resolves the path from the transcript JSONL. Persists across reloads
+   * Populated by the line-trigger pipeline (when the path appears in PTY
+   * output) or by the backend when it resolves the path from the
+   * transcript JSONL. Persists across reloads
    * so the "Open Plan" UI affordance survives a refresh without needing
    * the trigger to re-fire.
    */
@@ -809,63 +807,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   }
 
   /**
-   * Get a process by ID with history auto-loaded.
-   *
-   * Unlike the base getById, this method automatically loads the process
-   * history from the backend, making the process ready for inspection
-   * or continuation.
-   *
-   * @param id - Process ID
-   * @returns AgenticProcess with history loaded, or null if not found
-   *
-   * @example
-   * ```typescript
-   * const process = await AgenticProcess.getById(processId);
-   * if (process) {
-   *   console.log('History items:', process.flowDataStream.items.length);
-   *   // Can continue execution
-   *   await process.execute("Next instruction");
-   * }
-   * ```
-   */
-  static async getByIdWithHistory(id: string): Promise<AgenticProcess | null> {
-    const typeId = new TypeId(AgenticProcess.type, id);
-    const process = await dataManager.getByTypeId<AgenticProcess>(typeId);
-    if (process) {
-      await process.loadHistory();
-    }
-    return process;
-  }
-
-  /**
-   * Open (or create) an AgenticProcess for a Record and ensure it has a live PTY.
-   *
-   * If an entity already exists for the given record ID it is reused;
-   * otherwise a new AgenticProcess is created from the record's session_id.
-   * start() is called to spawn or reuse a PTY (idempotent).
-   *
-   * @param record - Object with `id` and optional `session_id`
-   * @returns AgenticProcess with an active shell session
-   */
-  static async openRecordInTerminal(record: { id: string; session_id?: string | null }): Promise<AgenticProcess> {
-    let entity = await AgenticProcess.getById(record.id).catch(() => null);
-
-    if (!entity && record.session_id) {
-      entity = new AgenticProcess({ session_id: record.session_id });
-      await entity.save();
-    }
-
-    if (!entity) {
-      throw new Error('Cannot open terminal: no session_id on Record');
-    }
-
-    // start() is idempotent: no-op if PTY alive, restarts with claude --resume if stale.
-    await entity.start();
-
-    return entity;
-  }
-
-  /**
    * Resolve a worker/session/thread id to a ready-to-use AgenticProcess.
    *
    * Single round-trip: backend auto-discovers worker_type,
@@ -1013,33 +954,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const cfg = this.cli_config as { resume?: boolean; fork_session_id?: string | null } | undefined;
     if (!cfg) return false;
     return Boolean(cfg.resume === true || cfg.fork_session_id);
-  }
-
-  /**
-   * Symbolic icon key for this process — the UI resolves it to a concrete
-   * React component via the ``pickProcessIcon`` registry. Two axes drive
-   * the choice:
-   *
-   * NOT named ``icon``: that is `APIEntity`'s per-row/TypeInfo glyph, a
-   * different concept. Sharing the name shadowed the base accessor pair and
-   * cost a per-construction reflection guard to work around.
-   *
-   * - **vendor**: ``worker_type`` ('claude' / 'codex' / 'copilot' / fallback)
-   * - **state**: fresh-start vs ``wasRestoredFromSession``
-   */
-  get processIconKey(): ProcessIconKey {
-    const wt = (this.worker_type ?? '').toLowerCase();
-    const restored = this.wasRestoredFromSession;
-    if (wt === 'codex') return restored ? 'codex-restore' : 'codex';
-    if (wt === 'copilot') return restored ? 'copilot-restore' : 'copilot';
-    if (wt === 'opencode') return restored ? 'opencode-restore' : 'opencode';
-    // Legacy rows may have no worker_type; keep their historical Claude icon.
-    // New processes are stamped with the capability-resolved worker by the
-    // backend createProcess action.
-    if (wt === '' || wt === 'claude' || wt.startsWith('claude_') || wt.startsWith('claude-')) {
-      return restored ? 'claude-restore' : 'claude';
-    }
-    return restored ? 'generic-restore' : 'generic';
   }
 
   /** @deprecated alias of {@link transcriptDockPointer} */
@@ -1449,12 +1363,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     await this.post('unpin-prompt', { prompt_id: promptId });
   }
 
-  /** Record that this process executed a library prompt: mutual private
-   *  cross-link + usage bump (conversation Approve & Execute path). */
-  async linkExecutedPrompt(promptId: string): Promise<void> {
-    await this.post('link-executed-prompt', { prompt_id: promptId });
-  }
-
   async shell(): Promise<Shell | null> {
     // Captured, not read inside the closure: the guard's narrowing does not
     // survive into a callback, and pinning the id at call time is what the
@@ -1838,33 +1746,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * mutates exclusively through the queue action methods below.
    */
   queue: QueueState | null = null;
-
-  /**
-   * Get the workdir as a VFSPath if available.
-   * Resolves plain machine paths against the current compute-node context.
-   */
-  get workDirVfs(): VFSPath | null {
-    const contextWorkdir = this.workdir;
-    if (!contextWorkdir) {
-      return null;
-    }
-
-    // If it already looks like a VFS path, parse directly.
-    if (contextWorkdir.includes(':/') || contextWorkdir.includes('-@') || contextWorkdir.startsWith('vfs://')) {
-      return VFSPath.parse(contextWorkdir);
-    }
-
-    const computeNodeTypeId = dataContext.computeNode?.typeId;
-    if (!computeNodeTypeId) {
-      return VFSPath.parse(contextWorkdir);
-    }
-
-    try {
-      return VFSPath.fromMachinePath(contextWorkdir, computeNodeTypeId);
-    } catch {
-      return VFSPath.parse(contextWorkdir);
-    }
-  }
 
   get shellEntity(): Shell | null {
     if (!this.shell_id) return null;
@@ -2620,7 +2501,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Unified attach/detach/list for file-backed entities (agents, skills, …)
    * materialized under the process's assets dir and discovered by Claude via
    * ``--add-dir``. Mirrors Python ``process.attach_embedded_asset`` /
-   * ``detach_embedded_asset`` / ``list_embedded_assets``.
+   * ``detach_embedded_asset``.
    *
    * Pass a serialized TypeId (``agent-<id>`` / ``skill-<id>``) or the entity
    * itself — ``typeId.toString()`` is extracted automatically.

@@ -12,7 +12,6 @@ import { Artifact, Conversation, TypeId } from '@sdk';
 import {
   agenticProcessShareSource,
   artifactShareSource,
-  collaborateShareSource,
   fileShareSource,
   folderShareSource,
   genericEntityShareSource,
@@ -40,10 +39,9 @@ describe('git share source gating', () => {
     expect(src.shareConfig?.transferMode).toBeUndefined();
   });
 
-  it('session, forward, collaboration, and raw-file shares never show the toggle', () => {
+  it('session, forward, and raw-file shares never show the toggle', () => {
     expect(agenticProcessShareSource(new TypeId('agentic_process', PROC_ID)).gitPreflightRef).toBeUndefined();
     expect(messageForwardShareSource({ label: 'fwd' }).gitPreflightRef).toBeUndefined();
-    expect(collaborateShareSource(null).gitPreflightRef).toBeUndefined();
     expect(
       fileShareSource({ computeNodeTypeId: new TypeId('compute_node', NODE_ID), absPath: '/x/y.txt' })
         .gitPreflightRef,

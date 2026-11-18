@@ -7,7 +7,6 @@ vi.mock('@sdk', async (importOriginal) => {
 });
 vi.mock('@src/routes/loaders/load-dock-pointer', () => ({ adoptScopeProject: vi.fn() }));
 vi.mock('@src/routes/loaders/load-redirects', () => ({ registerLoadRedirect: vi.fn(), runLoadRedirects: vi.fn() }));
-vi.mock('@src/journey/journey-load-redirect', () => ({}));
 vi.mock('@src/agents/agent-auto-launch-redirect', () => ({}));
 vi.mock('@src/project-home-page/project-home-page-redirect', () => ({}));
 

@@ -379,11 +379,6 @@ export class SystemToolsService extends EventEmitter {
     }
   }
 
-  async getScanInfo(): Promise<ScanInfo> {
-    await dataManager.refreshScanInfo();
-    return dataManager.scanInfo ?? { total_indexed: 0, last_indexed_at: null, never_indexed: true, stale: false };
-  }
-
   /**
    * Fetch the in-flight scan/index activity from the backend and re-seed state.
    *

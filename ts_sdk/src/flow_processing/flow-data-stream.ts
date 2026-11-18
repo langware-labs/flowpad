@@ -2,33 +2,14 @@ import { EventEmitter } from 'events';
 import { v4 as uuid } from 'uuid';
 import { FlowData, FlowDataAttribute } from './flow-data';
 import { toplog } from '../services/toplog';
-import { FlowElementType, FlowElementTypes, isStreamableElementType } from './flow-element-types';
+import { FlowElementTypes, isStreamableElementType } from './flow-element-types';
 import { FlowDataEvents, FlowEvents } from './flow-events';
-
-export type SubstreamFilter =
-  | FlowElementType[] // whitelist array
-  | ((data: FlowData) => FlowData | null); // function filter
-
-export class Substream {
-  constructor(
-    public readonly id: string,
-    public readonly stream: FlowDataStream,
-    public filter?: SubstreamFilter,
-  ) {}
-
-  toString(): string {
-    const count = this.stream.items.length;
-    return `${this.stream.name} (${count} items)`;
-  }
-}
 
 export class FlowDataStream extends EventEmitter {
   public readonly id: string;
   public readonly name: string;
 
   private _ownItems: FlowData[] = [];
-  private _substreams: Substream[] = [];
-  private _parent: FlowDataStream | null = null;
   private _isComplete: boolean = false;
   private _renderCounter: number = 0;
 
@@ -53,7 +34,7 @@ export class FlowDataStream extends EventEmitter {
   // — `useSyncExternalStore` snapshots read it on every 'data' emit and every
   // render, which at 1,000+ frames made each live frame O(n log n) in Date
   // parses (QA issue D10). Invalidate ONLY on membership changes (push /
-  // clear / substream wiring); in-place consolidation (`appendContent`)
+  // clear); in-place consolidation (`appendContent`)
   // mutates an already-listed item and never reorders, so it keeps the cache.
   private _itemsCache: readonly FlowData[] | null = null;
 
@@ -91,30 +72,6 @@ export class FlowDataStream extends EventEmitter {
       enumerable: true,
       configurable: true,
     });
-  }
-
-  get parent(): FlowDataStream | null {
-    return this._parent;
-  }
-
-  get substreams(): readonly FlowDataStream[] {
-    return this._substreams.map((s) => s.stream);
-  }
-
-  addSubstream(stream: FlowDataStream, filter?: SubstreamFilter): void {
-    this._invalidateItems();
-    const substream = new Substream(stream.id, stream, filter);
-    this._substreams.push(substream);
-    stream._parent = this;
-
-    stream.on('data', (items: FlowData[], source: FlowDataStream) => {
-      this.emit('data', items, source);
-    });
-
-    stream.on('complete', (source: FlowDataStream) => {
-      this.emit('complete', source);
-    });
-    this.emit('substream-added', stream);
   }
 
   append(items: FlowData | FlowData[]): void {
@@ -167,7 +124,7 @@ export class FlowDataStream extends EventEmitter {
   // Override EventEmitter.emit so the 7 ingest-path `'data'` emissions can
   // be coalesced by `ingestBatch` without touching every emit site.
   emit(event: string | symbol, ...args: any[]): boolean {
-    // Every membership change (own push or forwarded substream data) emits
+    // Every membership change (an own push) emits
     // 'data', so this is the single chokepoint for cache invalidation —
     // BEFORE the batch buffer check, since buffered emits still pushed.
     if (event === 'data') this._invalidateItems();
@@ -536,7 +493,6 @@ export class FlowDataStream extends EventEmitter {
     this._invalidateItems();
     this._ownItems = [];
     this._isComplete = false;
-    this._substreams = [];
     this._openGroups.clear();
     this._currentGroupId = null;
     this._currentGroupType = null;
@@ -576,16 +532,6 @@ export class FlowDataStream extends EventEmitter {
 
     const allItems: FlowData[] = [...this._ownItems];
 
-    for (const substream of this._substreams) {
-      const substreamItems = substream.stream.items;
-
-      if (substream.filter) {
-        allItems.push(...this._applyFilter(substreamItems, substream.filter));
-      } else {
-        allItems.push(...substreamItems);
-      }
-    }
-
     // Decorate-sort-undecorate: parse each timestamp exactly once (O(n))
     // instead of once per comparison. Array.prototype.sort is stable, so
     // equal timestamps keep insertion order — same contract as before.
@@ -606,20 +552,11 @@ export class FlowDataStream extends EventEmitter {
   }
 
   get isEmpty(): boolean {
-    return this._ownItems.length === 0 && this._substreams.length === 0;
+    return this._ownItems.length === 0;
   }
 
   get count(): number {
-    let total = this._ownItems.length;
-    for (const substream of this._substreams) {
-      const substreamItems = substream.stream.items;
-      if (substream.filter) {
-        total += this._applyFilter(substreamItems, substream.filter).length;
-      } else {
-        total += substreamItems.length;
-      }
-    }
-    return total;
+    return this._ownItems.length;
   }
 
   get isComplete(): boolean {
@@ -697,25 +634,5 @@ export class FlowDataStream extends EventEmitter {
       const timeB = new Date(b.timestamp).getTime();
       return timeA - timeB;
     });
-  }
-
-  private _applyFilter(items: readonly FlowData[], filter: SubstreamFilter): FlowData[] {
-    if (Array.isArray(filter)) {
-      // Whitelist: only include matching types
-      const whitelist = new Set(filter);
-      return items.filter((item) => whitelist.has(item.elementType));
-    } else {
-      // Function: transform or filter (null = exclude)
-      return items
-        .map((item) => {
-          try {
-            return filter(item);
-          } catch (error) {
-            console.error('Error in substream filter function:', error);
-            return null; // Filter out item on error
-          }
-        })
-        .filter((item) => item !== null);
-    }
   }
 }

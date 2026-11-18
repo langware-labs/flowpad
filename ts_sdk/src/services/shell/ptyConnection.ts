@@ -475,11 +475,6 @@ export class PtyConnection {
     return () => this._listeners.delete(fn);
   }
 
-  /** Unsubscribe a live output listener (legacy compat). */
-  offOutput(fn: PtyOutputListener): void {
-    this._listeners.delete(fn);
-  }
-
   /**
    * Subscribe to the "ready" event — fires every time attach completes
    * (including after reconnects). Fires immediately if already ready.

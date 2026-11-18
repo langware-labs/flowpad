@@ -887,8 +887,8 @@ Use `Shell.has_attachable_pty()` or `Shell.worker_alive()` to check live state.
 
 `ts_sdk/src/resource_management/fs_records/fs-record.ts` is the client-side
 record shape. It is not an `APIEntity`, and it has **no CRUD helpers**: its
-public API is `setComputeNode()`, `toDict()`, static `fromDict()`, and the
-`stem` / `recordType` / `readOnly` / `storageLayout` getters. The old
+public API is `setComputeNode()`, `toDict()`, and the
+`stem` / `recordType` / `readOnly` getters. The old
 `save()` / `getById()` / `getAll()` / `delete()` helpers were removed because the
 backend routes `/fs-records/<segment>` by record type. Verbatim excerpt,
 `fs-record.ts:130`:

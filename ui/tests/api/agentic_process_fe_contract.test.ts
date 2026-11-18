@@ -13,7 +13,7 @@
  *     an unknown session id resolves to null (404), never throws.
  *
  * The live-worker methods (`wait` / `waitForComplete` / `waitForReady` /
- * `switchMode` / `upsertSessionProcess` adopt) need a real CLI turn or PTY and
+ * `switchMode` / session adopt) need a real CLI turn or PTY and
  * are covered in the pytest api / long tiers — a JS-tier fake would need a real
  * `claude` binary, which the no-flaky / no-mask rules forbid substituting for.
  */

@@ -150,12 +150,6 @@ export class Group extends APIEntity<Group> implements IGroup {
     return this.save();
   }
 
-  async setAppearance(opts: { icon?: string | null; color?: string | null }): Promise<Group> {
-    if (opts.icon !== undefined) this.icon = opts.icon;
-    if (opts.color !== undefined) this.color = opts.color;
-    return this.save();
-  }
-
   /** Cycle-checked re-parent (null = move to the namespace root). */
   async move(parentGroupId: string | null): Promise<void> {
     await this.post('move', { group_id: parentGroupId });

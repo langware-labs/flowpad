@@ -91,10 +91,6 @@ export class FsRecord implements IResource {
     return (this.constructor as typeof FsRecord)._readOnly;
   }
 
-  get storageLayout(): StorageLayout {
-    return (this.constructor as typeof FsRecord)._storageLayout;
-  }
-
   // ── Compute node binding ─────────────────────────────────────
 
   // ── Serialization ────────────────────────────────────────────
@@ -107,11 +103,6 @@ export class FsRecord implements IResource {
       d[k] = v;
     }
     return d;
-  }
-
-  /** Hydrate from a plain dict. */
-  static fromDict<T extends FsRecord>(this: new (data?: Partial<FsRecordData>) => T, data: Record<string, unknown>): T {
-    return new this(data as Partial<FsRecordData>);
   }
 
   // No CRUD helpers here. The backend routes /fs-records/<segment> by RECORD

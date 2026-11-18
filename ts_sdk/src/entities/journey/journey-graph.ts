@@ -26,8 +26,8 @@ const GUIDED_STEP = 'guided_step';
  *
  * Before this class existed there was only a bare interface that the parser
  * could produce, which meant a journey could not exist without a folder on disk
- * and a row in the graph — no throwaway UX probe, no test fixture that isn't a
- * JSON blob, no `MemoryJourney`.
+ * and a row in the graph — no test fixture that isn't a
+ * JSON blob.
  *
  * Immutable and dependency-free: no React, no network, no `dataContext`. Every
  * method here is a pure function of the steps, which is what makes the whole
@@ -98,12 +98,8 @@ export class JourneyGraph {
   }
 
   /**
-   * Authoring problems, as human-readable lines — the twin of the Python
-   * `GraphWorkflowDoc.problems()` (`graph_workflow_doc.py:258-292`).
-   *
-   * A file-backed journey is validated server-side on load. A CODE-BUILT one
-   * never makes that round trip, so without this a typo'd act kind would simply
-   * do nothing at runtime with no explanation. Empty array = no problems.
+   * Authoring problems, as human-readable lines. Without this a typo'd act kind
+   * would simply do nothing at runtime with no explanation. Empty array = no problems.
    */
   problems(): string[] {
     const out: string[] = [];

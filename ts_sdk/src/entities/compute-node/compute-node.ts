@@ -1,15 +1,9 @@
 /**
  * ComputeNode entity for managing compute environments.
  * Represents a sandboxed execution environment (local machine, E2B, etc.)
- *
- * Session Ownership (Frontend-only):
- * ComputeNode owns the frontend session cache. Sessions are stored per-node and
- * represent the local view of PTY sessions on this compute node. When the active
- * ComputeNode changes, the frontend cache is reset (NOT the backend PTYs).
  */
 
 import { APIEntity, dataManager, registerEntity } from '../../APIEntity';
-import { isApiError } from '../../ApiResponse';
 import { TypeId } from '../../models/TypeId';
 import type { IAgenticProcess } from '../../process/agentic-process';
 import {
@@ -17,8 +11,6 @@ import {
   FlowElementTypes,
   FlowEvents,
   FlowStreamProcessor,
-  ShellCmdProgress,
-  ShellCommandProcessor,
   ShellInputFlowData,
   ShellOutputFlowData,
 } from '../../flow_processing';
@@ -38,7 +30,6 @@ import {
 } from './compute-node-types';
 import type { ComputeNodeSize, MachineStatus, ProcessInfo } from './machine-status';
 import { ServiceControlError, type ServiceRuntimeDescriptor } from './service-control';
-import { Shell } from '../shell';
 import type { NodeHealth } from '../service-endpoint';
 import { GitWorkdir } from '../git-workdir';
 
@@ -52,16 +43,6 @@ export const WORKSPACE_FLAVOR = 'workspace';
 
 /** CLI worker kind shared across resolver APIs. */
 export type WorkerKind = 'claude' | 'codex' | 'copilot' | 'opencode';
-
-/** Descriptor returned by {@link ComputeNode.findSession} on hit. */
-export interface FindSessionResult {
-  session_id: string;
-  worker_type: WorkerKind;
-  transcript_path: string | null;
-  cwd: string | null;
-  project_id: string | null;
-  session_name: string | null;
-}
 
 /**
  * Convert a VFS-relative path to an OS absolute path.
@@ -110,16 +91,6 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
   fs_storage_mount_path?: string | null;
   home_dir?: string | null;
   static type: string = 'compute_node';
-
-  /**
-   * Frontend-only session cache.
-   * Sessions are owned by this ComputeNode and represent the local view of PTY sessions.
-   * This cache is reset when switching to a different ComputeNode (NOT affecting backend PTYs).
-   */
-  private sessions: Map<string, Shell> = new Map();
-
-  /** Track known machine session IDs to detect new ones */
-  private knownMachineSessions: Set<string> = new Set();
 
   /** Callback for when a new machine session is detected */
 
@@ -255,121 +226,6 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
     }
 
     return process;
-  }
-
-  /**
-   * Resolve a session id to its on-disk descriptor.
-   *
-   * Pure read-only lookup: never creates an AgenticProcess. Use
-   * `AgenticProcess.getByWorkerId(id)` for the find+open flow.
-   *
-   * @param sessionId - UUID/thread id.
-   * @param workerType - Optional hint to skip the other indexer.
-   * @returns Descriptor on hit, `null` on 404 (session not found in either history).
-   */
-  async findSession(sessionId: string, workerType?: WorkerKind): Promise<FindSessionResult | null> {
-    try {
-      return await this.get<FindSessionResult>('findSession', {
-        session_id: sessionId,
-        ...(workerType ? { worker_type: workerType } : {}),
-      });
-    } catch (e) {
-      if (isApiError(e) && e.response?.status === 404) return null;
-      throw e;
-    }
-  }
-
-  // ============================================================
-  // Session Management (Frontend-only cache)
-  // ============================================================
-
-  appendSession(session: Shell): void {
-    session.compute_node_id = this.id;
-    this.sessions.set(session.id, session);
-  }
-
-  /**
-   * Get a session from this node's frontend cache.
-   * @param sessionId - Session identifier
-   * @returns ShellSession or undefined if not found
-   */
-  getSession(sessionId: string): Shell | undefined {
-    return this.sessions.get(sessionId);
-  }
-
-  /**
-   * Check if a session exists in this node's frontend cache.
-   * @param sessionId - Session identifier
-   * @returns true if session exists
-   */
-  hasSession(sessionId: string): boolean {
-    return this.sessions.has(sessionId);
-  }
-
-  /**
-   * Remove a session from this node's frontend cache.
-   * Note: This does NOT close the backend PTY - it only removes the frontend cache entry.
-   * @param sessionId - Session identifier
-   * @returns true if session was removed
-   */
-  removeSession(sessionId: string): boolean {
-    return this.sessions.delete(sessionId);
-  }
-
-  /**
-   * Re-key a session from oldId to newId, preserving Map insertion order.
-   * Marks the new ID as known so the machine session watcher won't duplicate it.
-   */
-  rekeySession(oldId: string, newId: string): boolean {
-    if (!this.sessions.has(oldId)) return false;
-
-    const entries = Array.from(this.sessions.entries());
-    this.sessions.clear();
-    for (const [key, value] of entries) {
-      this.sessions.set(key === oldId ? newId : key, value);
-    }
-
-    this.knownMachineSessions.delete(oldId);
-    this.knownMachineSessions.add(newId);
-    return true;
-  }
-
-  /**
-   * Get all sessions from this node's frontend cache.
-   * @returns Array of ShellSession sorted by creation time
-   */
-  getAllSessions(): Shell[] {
-    return Array.from(this.sessions.values()).sort((a, b) => {
-      const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
-      return aTime - bTime;
-    });
-  }
-
-  /**
-   * Clear all sessions from this node's frontend cache.
-   * Note: This does NOT close backend PTYs - it only clears the frontend cache.
-   * Used when switching to a different ComputeNode.
-   */
-  clearLocalSessions(): void {
-    this.sessions.clear();
-  }
-
-  /**
-   * Add a session directly to this node's frontend cache.
-   * Used when syncing sessions from backend.
-   * @param session - ShellSession to add
-   */
-  addSession(session: Shell): void {
-    session.compute_node_id = this.id;
-    this.sessions.set(session.id, session);
-  }
-
-  /**
-   * Get the number of sessions in this node's frontend cache.
-   */
-  get sessionCount(): number {
-    return this.sessions.size;
   }
 
   /**
@@ -623,55 +479,6 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
     return output;
   }
 
-  /**
-   * Execute a shell command with streaming output.
-   * @param input - ShellInputFlowData with command and session info
-   * @param onCmdProgress - Optional callback for progress updates
-   * @returns Promise that resolves when command completes
-   */
-  async executeCommandStreaming(
-    input: ShellInputFlowData,
-    onCmdProgress?: (progress: ShellCmdProgress) => void,
-  ): Promise<void> {
-    const abortController = new AbortController();
-    const action = new ActionInfo(
-      'ops',
-      ComputeNode.type,
-      this.id,
-      'POST',
-      false, // isRawResponse
-      true, // isStreaming
-      abortController.signal,
-    );
-    action.subpath = 'command';
-    action.bodyParameters = {
-      command: input.command,
-      session_id: input.sessionId,
-      stream: true, // Enable streaming
-    };
-
-    // Use dataManager to get streaming response
-    const response = await dataManager.callAction<typeof action.bodyParameters, Response>(action);
-
-    if (!response) {
-      throw new Error('No response from API');
-    }
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    if (!response.body) {
-      throw new Error('CMD Response body is null - server may not support streaming');
-    }
-
-    // Get reader for stream processing
-    const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader();
-
-    // ShellCommandProcessor processes and reports FlowData elements via progress callback
-    await ShellCommandProcessor.processCmdStream(reader, onCmdProgress, abortController);
-  }
-
   // ============================================================
   // Service Control Methods
   // ============================================================
@@ -775,31 +582,6 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
     throw new ServiceControlError(`Service failed to start within ${maxWaitMs}ms`, service.id || '', 'start');
   }
 
-  /**
-   * Restart an ephemeral local service (stop then start).
-   * @param maxWaitMs - Maximum time to wait for service to start (default: 30000)
-   * @returns ProcessInfo of the new process
-   * @throws ServiceControlError if stop or start fails
-   */
-  async restartArtifactProcess(service: ServiceRuntimeDescriptor, maxWaitMs: number = 30000): Promise<ProcessInfo> {
-    // Stop if running (ignore error if not running)
-    try {
-      await this.stopArtifactProcess(service);
-      // Wait a moment for port to be released
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    } catch (error) {
-      // Ignore "not running" errors, rethrow others
-      if (error instanceof ServiceControlError && error.operation === 'stop') {
-        // Service wasn't running, that's fine
-      } else {
-        throw error;
-      }
-    }
-
-    // Start the service
-    return this.startArtifactProcess(service, maxWaitMs);
-  }
-
   // ============================================================
   // JSON File Operations
   // ============================================================
@@ -823,26 +605,6 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
    */
   async saveJsonFile(path: string, data: unknown): Promise<void> {
     await this.post('save-json-file', { path, data });
-  }
-
-  /**
-   * Clear all in-memory PTY state on the server for this compute node.
-   * Mimics a server restart: wipes session_manager, replay_buffer, and
-   * provider _pty_sessions. Shell DB entities are untouched; _open_shell
-   * will detect the dead PTY via is_pty_alive() on the next resume().
-   * @returns number of sessions cleared
-   */
-  async resetPty(): Promise<number> {
-    const response = await this.post<{ cleared: number }>('reset-pty');
-    return (response as any)?.data?.cleared ?? 0;
-  }
-
-  /**
-   * Get the current working directory (runs `pwd`).
-   */
-  async getCwd(): Promise<string> {
-    const response = await this.get<{ cwd: string }>('get-cwd');
-    return response?.cwd ?? '';
   }
 
   /**

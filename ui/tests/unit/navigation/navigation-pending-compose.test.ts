@@ -20,9 +20,9 @@ import { ViewMode } from '@src/contexts/view-mode-context';
  * `?viewMode=vibe&journeyId=…&highlight=ViewModeVibe` — the OLD viewMode
  * carrying the NEW step's highlight.
  *
- * A memory journey made it reproducible: a server journey's `advance()` is an
- * HTTP POST, and that latency was accidentally holding the write back until the
- * navigation committed.
+ * It only showed with an instant step advance: a server journey's `advance()` is
+ * an HTTP POST, and that latency was accidentally holding the write back until
+ * the navigation committed.
  */
 
 const SHELL = 'agentic_process-024a9d07-6b07-4ab8-bd0b-9a41a133caee';
@@ -68,7 +68,7 @@ describe('composing a URL while a navigation is in flight', () => {
 
   it('a journey write does not revert the navigation either', () => {
     const { navigate, navigation } = pendingNavigation();
-    navigation.showJourney('@vibe-exit-mode-switch');
+    navigation.showJourney('@some-journey');
 
     const url = lastUrl(navigate);
     expect(url).toContain('journeyId=');

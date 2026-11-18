@@ -84,10 +84,6 @@ export class Tag extends APIEntity<Tag> implements ITag {
     await dataManager.callAction(new ActionInfo('delete-message-tag', Tag.type, this.id, 'POST'));
   }
 
-  async messageTagImpact(): Promise<{ messages: number; automations: number }> {
-    return (await dataManager.callAction<unknown, { messages: number; automations: number }>(new ActionInfo('message-tag-impact', Tag.type, this.id, 'GET')))!;
-  }
-
   constructor(entity: Partial<ITag> = {}) {
     super(entity);
     this.color = entity.color ?? null;

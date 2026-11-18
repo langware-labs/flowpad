@@ -1,7 +1,4 @@
-import { dataManager } from '../APIEntity';
 import apiClient from '../client';
-import { Deployment } from '../entities/deployment';
-import { isValidEntityId } from '../models/TypeId';
 import { parseWorldViewGraph, type WorldViewGraph } from './models';
 import { WorldViewProjection } from './projection';
 
@@ -37,17 +34,6 @@ export class WorldViewManager {
   /** @deprecated Use refresh(WorldViewProjection.DEPLOYMENT). */
   async sync(): Promise<WorldViewGraph> {
     return this.refresh(WorldViewProjection.DEPLOYMENT);
-  }
-
-  /** Explicitly connect one Deployment to one Artifact; no inferred matching. */
-  async linkArtifact(deploymentId: string, artifactId: string): Promise<Deployment> {
-    if (!isValidEntityId(deploymentId)) throw new Error('deploymentId must be a UUID v4 or v5');
-    if (!isValidEntityId(artifactId)) throw new Error('artifactId must be a UUID v4 or v5');
-    const raw = await this.client.post<Record<string, unknown>>(
-      `/api/v1/graph/deployment/${encodeURIComponent(deploymentId)}/link-artifact`,
-      { artifact_id: artifactId },
-    );
-    return raw instanceof Deployment ? raw : dataManager.updateEntityFromJson<Deployment>(raw);
   }
 }
 

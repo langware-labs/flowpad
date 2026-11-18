@@ -569,22 +569,6 @@ export const SystemProfileUtils = {
   },
 
   /**
-   * Get items by scope.
-   */
-  getItemsByScope(profile: SystemProfile, scope: Scope | string): SystemProfileEntry[] {
-    // `'scope' in i` guards the one list that is not SystemProfileItem-shaped
-    // (`sessions`); an entry without the field never matched a scope anyway.
-    return this.getAllItems(profile).filter((i) => 'scope' in i && i.scope === scope);
-  },
-
-  /**
-   * Get items by type.
-   */
-  getItemsByType(profile: SystemProfile, itemType: ItemType | string): SystemProfileEntry[] {
-    return this.getAllItems(profile).filter((i) => i.type === itemType);
-  },
-
-  /**
    * Get the list key for an item type.
    */
   getListKeyForType(itemType: ItemType | string): keyof SystemProfile | null {

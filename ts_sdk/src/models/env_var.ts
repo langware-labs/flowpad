@@ -272,11 +272,4 @@ export class EntityEnv {
   // =========================================================================
   // Utility/Helper Methods
   // =========================================================================
-
-  /**
-   * Check if a variable type requires confidential storage (SOD)
-   */
-  static isConfidential(varType: EnvVarType): boolean {
-    return varType === EnvVarType.API_KEY || varType === EnvVarType.OAUTH_TOKEN;
-  }
 }

@@ -144,7 +144,6 @@ HTTP actions on `Shell`, plus `POST /api/v1/shell/belonging-to {what, workdir?, 
 | `run-command` | POST | `_http_run_command` | `command` required; no live PTY → `ApiFailResponse` | Type the command into the terminal (`run_command`); answers `{marker, osc}` at once |
 | `interrupt` | POST | `_http_interrupt` | — | Stop the running command (`interrupt`); body `{marker?}` makes it exact. Answers `{stopped}` |
 | `run-state` | GET | `_http_run_state` | — | `{running_pid, status}` — whether a command holds the terminal now |
-| `run-detached` | POST | `run_detached` | `command` required else `ApiFailResponse` | Run a command in a one-shot subprocess OUTSIDE the terminal; returns its `CliResult` |
 | `set-env` | POST | `_http_set_env` | `vars` required else `ApiFailResponse` | Persist + live-inject env vars. Body: `{vars: {k: v}}` |
 
 **`close` vs worker-exit semantics.** `close` is destructive: it terminates the worker, deletes
@@ -170,7 +169,6 @@ lifecycle/I/O to it.
 | `forSnippet(path)` / `findForSnippet(path)` | A snippet file's terminal + its run command (made on first use / found only) |
 | `newLiveShell(opts?)` | Construct against `dataContext.computeNode`, `save()`, then `start()` — a ready live shell |
 | `list(computeNodeId)` | `list-shells` action on `ComputeNode`; merges into cached instances (never orphans subscribers) |
-| `getActiveSessions()` | `query({})` filtered to non-`CLOSED`, sorted by `tab_order` |
 | `DEFAULT_COLS` / `DEFAULT_ROWS` | `80` / `24` |
 
 ### Getters
@@ -181,7 +179,6 @@ lifecycle/I/O to it.
 | `computeNodeTypeId` | `TypeId('compute_node', compute_node_id)` or null |
 | `connected` | `ptyConnection.isLive` (WS up + started) |
 | `attached` | `ptyConnection.attached` (attach completed, no WS dependency) |
-| `ptyStarted` | `ptyConnection.started` |
 | `shellStatus` | Human string: error/closing/closed/`Restarting…`/`Not connected`/`Disconnected`/`Live` |
 
 ### Methods
@@ -196,8 +193,6 @@ lifecycle/I/O to it.
 | `ensureStarted(opts?)` | Live and attached, started if not — ONE start however many callers ask at once |
 | `runCommand(cmd, {signal}) -> Promise<{exitCode, output, durationS}>` | `run-command`, then resolve on the run's end marker read off the live stream (`PtyConnection.onText`); `output` is what lies between its markers (last MB). `signal` stops the wait, never the command |
 | `interrupt()` / `runState()` | `interrupt` (naming the run `runCommand` waits on by its marker) / `run-state` |
-| `runDetached(command) -> Promise<CliResult>` | `run-detached` action → `CliResult` (see [FlowCall](../snippets/call-returns.md)) |
-| `setEnv(vars)` | `set-env` action |
 | `onOutput(fn)` | Live output subscription (gated on `attached`; undefined if not attached yet) |
 | `onLine(fn)` | ANSI-stripped line subscription (fires for replay too) |
 | `routePtyOutput(data, seq?, ts?)` | Route a `pty_output_msg` from DataManager into the connection |
@@ -234,7 +229,7 @@ client-side WS-close handler.
 | `attach(ptyId, opts?)` | Attach/re-attach; idempotent + deduped. No byte replay — server asserts client size and forces a repaint |
 | `sendInput(data)` | `terminal-command`/`input` over WS; on `PTY session not found` marks disconnected |
 | `resize(cols, rows)` | `terminal-command`/`resize` over WS |
-| `onOutput(fn)` / `offOutput(fn)` | Live output listener (fires only after `attached`) |
+| `onOutput(fn)` | Live output listener (fires only after `attached`) |
 | `onReady(fn)` | Fires each time attach completes (immediately if already attached) |
 | `onDisconnect(fn)` | Fires when the WS drops |
 | `onLine(fn)` | ANSI-stripped line stream (replay included) |

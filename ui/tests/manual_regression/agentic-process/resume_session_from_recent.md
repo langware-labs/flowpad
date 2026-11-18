@@ -9,7 +9,7 @@ test 1: Resume an existing Claude session from Recent / History navigates into a
 - open the History modal (or Recent sessions list — whichever surface uses useResumeInTerminal / AgenticProcess.fromClaudeSession)
 - click a recent claude_session entry
 - validate the URL changes to /dock/shell/agentic_process-<id>
-- validate no duplicate processes were created (one process per session_id — exercises upsertSessionProcess)
+- validate no duplicate processes were created (one process per session_id — the upsert by worker id)
 - validate the Info popover "Session ID" matches the claude_session record's id
 - validate the transcript lens (Open Transcript button) shows the prior conversation
 
@@ -30,6 +30,6 @@ test 3: Session-card click derives session UUID from asset_ref (post source_path
 - validate Transcript sub-action also resolves: clicking it opens
   /dock/lens/claude/transcript/<encoded>/<uuid> using projectEncodedNameFromResult(asset_ref)
 
-COVERAGE NOTE: a single assertion that no duplicate process is created covers the upsertSessionProcess
+COVERAGE NOTE: a single assertion that no duplicate process is created covers the upsert-by-worker-id
 contract across record-type-nav, HistoryModal, use-resume-in-terminal, and NavigationActions.openClaudeSession
 — all converge on AgenticProcess.fromClaudeSession.

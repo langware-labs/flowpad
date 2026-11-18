@@ -21,15 +21,5 @@ export { FsRecord, type FsRecordData } from './fs-record';
 // ── Collection classes ─────────────────────────────────
 export { SourceFileRecordList } from './source-file-record-list';
 
-// ── DataOp handler ─────────────────────────────────────
-export {
-  subscribeFsRecord,
-  subscribeFsRecordAll,
-  subscribeFsRecordByFile,
-  type FsDataOpType,
-  type FsDataOpEvent,
-  type FsDataOpCallback,
-} from './data-op-handler';
-
 // ── Claude record types ────────────────────────────────
 export * from './claude/index';

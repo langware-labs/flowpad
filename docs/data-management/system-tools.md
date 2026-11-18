@@ -186,7 +186,7 @@ the initial snapshot never gates the surrounding page.
 
 > The hook does **not** expose `fastScan` / `fastScanProject` /
 > `hardRefreshProject` / `projectNeverIndexed` / `discoverByPath` /
-> `resolveProjectContext` / `refreshActivityStatus` / `getScanInfo`. Those live
+> `resolveProjectContext` / `refreshActivityStatus`. Those live
 > only on the `systemTools` singleton — call them as `systemTools.fastScan()`
 > etc. The hook surfaces the snapshot fields plus the bound methods listed above.
 

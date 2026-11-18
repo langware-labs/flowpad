@@ -5,10 +5,9 @@
  * which made the journey's whole domain model unreachable from anything but a
  * mounted component. They are plain data: no React, no DOM, no network.
  *
- * Python twin: `flow_sdk/graph_workflow_manager/graph_workflow_doc.py`. The two
- * sides agree on `node_type === "guided_step"` and on the vocabulary constants
- * below; the backend validates them and passes `status_line`/`present`/`waitFor`
- * through as opaque data. The FIELD-LEVEL meaning of `present.highlight`, every
+ * The backend (`flow_sdk/assets/types/graph_workflow_doc.py`) agrees on
+ * `node_type === "guided_step"` and passes `status_line`/`present`/`waitFor`
+ * through as opaque data; the vocabulary below is checked here only. The FIELD-LEVEL meaning of `present.highlight`, every
  * act variant, and every wait condition lives here and only here.
  */
 
@@ -44,7 +43,7 @@ export interface JourneyPresentDock {
   viewMode?: 'vibe' | 'standard' | 'advanced' | 'dev';
 }
 
-/** What a guided step can do FOR the user. Twin of `GUIDED_ACT_KINDS`. */
+/** What a guided step can do FOR the user. */
 export type JourneyActKind =
   | 'click'
   | 'fill'
@@ -146,8 +145,8 @@ export interface JourneyStepGroup {
   indices: number[];
 }
 
-// ── the vocabulary constants, twinned with the Python validator ──
-// `graph_workflow_doc.py:57,62-63`. Kept as plain sets here (not derived from
+// ── the vocabulary constants ──
+// Kept as plain sets here (not derived from
 // the unions above) because a TS type erases at runtime and `problems()` needs
 // to check authored JSON, which is `unknown` by definition.
 

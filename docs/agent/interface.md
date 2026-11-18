@@ -285,7 +285,6 @@ params:
   prepare_system_instruction_assets: "async () -> SystemInstructionAssets | null"
   attach_embedded_asset: "async (entity_ref) -> ApiResponse"
   detach_embedded_asset: "async (entity_ref) -> ApiResponse"
-  list_embedded_assets: "async () -> ApiResponse"
   get_asset_descriptors: "async () -> list[AssetDescriptor]"
   assistant_enabled: "property -> bool"
   resolved_add_dirs: "property -> list[str]"
@@ -400,7 +399,6 @@ params:
   load-embedded-skill: "POST {asset_ref} -> loaded skill"
   attach-embedded-asset: "POST {entity_ref} -> materialized entity"
   detach-embedded-asset: "POST {entity_ref} -> detached entity"
-  list-embedded-assets: "GET -> TypeId[]"
   get-assets: "GET -> {assets: AssetDescriptor[]}"
 returns: ApiResponse
 errors: ["400", "404"]
@@ -419,7 +417,6 @@ name: AgenticProcess.actions.diagnostics_and_context
 description: Read-only diagnostics plus graph-context and additional-directory configuration.
 params:
   restart-info: "GET -> loaded-versus-current launch diff"
-  cmd-line: "GET -> {cmd_line}"
   status: "GET | POST -> {status, busy, worker_status, ready_for_input}"
   set-graph-context: "POST {graph_context_id} -> bound GraphContext"
   add-dir: "POST {path} -> additional_dirs"
@@ -599,8 +596,6 @@ params:
   launch: "static async (opts) -> AgenticProcess"
   spawn: "static async (options, workerOptions?) -> SpawnResult"
   newHeadless: "static (fields={}) -> AgenticProcess"
-  getByIdWithHistory: "static async (id) -> AgenticProcess | null"
-  openRecordInTerminal: "static async (record) -> AgenticProcess"
   getByWorkerId: "static async (workerId, workerType?) -> AgenticProcess | null"
   renameById: "static async (id, name) -> void"
 returns: AgenticProcess
@@ -625,13 +620,11 @@ params:
   dockPointer: "getter -> DockPointerData"
   searchDockPointer: "getter -> DockPointerData"
   wasRestoredFromSession: "getter -> boolean"
-  processIconKey: "getter -> ProcessIconKey"
   status: "getter -> ProcessStatus"
   busy: "getter -> boolean"
   workerStatus: "getter -> WorkerStatus"
   cliOptions: "getter/setter -> ClaudeAgentOptions"
   ptyConnection: "getter -> PtyConnection | undefined"
-  workDirVfs: "getter -> VFSPath | null"
   shellEntity: "getter -> Shell | null"
   compute_node_id: "getter -> string | null"
   compute_node_uname: "getter -> string | null"
@@ -662,7 +655,6 @@ params:
   setQueueEnabled: "async (enabled) -> void"
   pinPrompt: "async (text, name?) -> {promptId}"
   unpinPrompt: "async (promptId) -> void"
-  linkExecutedPrompt: "async (promptId) -> void"
   prompt: "async (text, abortController?, opts?) -> void"
   setVisible: "async (visible) -> void"
   input: "async (text, options?) -> void"

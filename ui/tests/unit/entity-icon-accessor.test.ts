@@ -28,11 +28,8 @@ describe('APIEntity.icon accessor pair', () => {
   });
 
   it('does not let a subclass icon-like member collide with the base accessor', async () => {
-    // `AgenticProcess` computes a vendor glyph KEY, deliberately not called
-    // `icon` — the collision is what used to force a per-construction guard.
     const { AgenticProcess } = await import('@sdk/process/agentic-process');
     const p = new AgenticProcess({ worker_type: 'codex' } as never);
-    expect(p.processIconKey).toBe('codex');
     expect(() => (p.icon = 'Something')).not.toThrow();
   });
 });

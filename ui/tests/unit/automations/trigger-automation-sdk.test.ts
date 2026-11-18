@@ -22,7 +22,6 @@ afterEach(() => vi.restoreAllMocks());
 describe('Trigger automation methods', () => {
   it.each([
     ['overview', () => Trigger.overview(), 'GET', '/graph/trigger/overview'],
-    ['started_last_hour', () => Trigger.startedLastHour(), 'GET', '/graph/trigger/started_last_hour'],
     [
       'runs',
       () => Trigger.runs({ triggerId: 't1', status: 'failed', includeTests: false, limit: 50 }),

@@ -499,27 +499,6 @@ export class FSManager {
   }
 
   /**
-   * Upload a file from Blob
-   * @param typeid - Entity TypeId
-   * @param destinationPath - Destination directory path
-   * @param blob - Blob to upload
-   * @param filename - Name for the uploaded file
-   * @param options - Upload options
-   * @returns FileUpload object for tracking progress
-   * @throws Error if the upload fails
-   */
-  async uploadFromBlob(
-    typeid: TypeId,
-    destinationPath: string,
-    blob: Blob,
-    filename: string,
-    options?: UploadOptions,
-  ): Promise<FileUpload> {
-    const file = new File([blob], filename, { type: blob.type });
-    return this.uploadFile(typeid, destinationPath, file, options);
-  }
-
-  /**
    * Upload and extract a ZIP file
    * @param typeid - Entity TypeId
    * @param destinationPath - Destination directory path
@@ -644,36 +623,6 @@ export class FSManager {
   async open(typeid: TypeId, path: string): Promise<string> {
     const actionInfo = this.createFSAction(typeid, 'open', path, 'GET');
     return await dataManager.callAction<undefined, string>(actionInfo);
-  }
-
-  /**
-   * Get file info (metadata) without downloading content
-   * @param typeid - Entity TypeId
-   * @param path - File path
-   * @returns FSEntry or null if not found
-   */
-  async getInfo(typeid: TypeId, path: string): Promise<FSEntry | null> {
-    try {
-      const browseResult = await this.listDirectory(typeid, path);
-
-      // If path is a directory with multiple items, return null
-      if (browseResult.items.length > 1) {
-        return null;
-      }
-
-      // Try to find the file in parent directory
-      const parentPath = path.substring(0, path.lastIndexOf('/')) || '/';
-      const filename = path.substring(path.lastIndexOf('/') + 1);
-
-      if (!filename) {
-        return null;
-      }
-
-      const parentBrowse = await this.listDirectory(typeid, parentPath);
-      return parentBrowse.items.find((item) => item.name === filename) || null;
-    } catch {
-      return null;
-    }
   }
 
   /**

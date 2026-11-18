@@ -80,15 +80,12 @@ store.clearCache()
 shell?.id; shell?.pty_pid       // shell id / backend PTY id
 shell?.status                   // 'idle' | 'running' | 'closing' | 'closed' | 'error'
 shell?.shellStatus              // 'Not connected' | 'Disconnected' | 'Restarting...' | ...
-shell?.ptyStarted; shell?.attached; shell?.connected
+shell?.ptyConnection.started; shell?.attached; shell?.connected
 
 // Its PtyConnection (one per Shell)
 shell?.ptyConnection.lastSeq    // last PTY chunk seq number received (dedup)
 shell?.ptyConnection.chunks.size  // number of buffered live chunks
 shell?.printPty()               // dump the buffered output as text
-
-// All shells on the compute node (frontend cache)
-computeNode.getAllSessions()    // Shell[] sorted by created_at
 
 // Send raw input to the PTY (for manual testing)
 await shell?.sendInput('ls -la\n')
@@ -209,7 +206,6 @@ console.table({
   entitiesCached:     store.entities.map.size,
   streamingRequests:  store.streamingRequestsCount,
   shellConnected:     shell?.connected ?? false,
-  shellSessions:      computeNode?.getAllSessions().length,
   activeShellId:      context.activeShellId || '(none)',
   snifferActive:      !!context.snifferHook,
   project:            project?.name,
@@ -240,8 +236,7 @@ For PTY/terminal issues:
 ```
 Terminal blank or frozen
   └─ shell (active Shell) not null and shell.connected?
-       ├─ NO  → no active shell / attach never completed (check shell?.shellStatus,
-       │         computeNode.getAllSessions())
+       ├─ NO  → no active shell / attach never completed (check shell?.shellStatus)
        └─ YES → shell.ptyConnection.chunks.size growing?
                   ├─ NO  → PTY process dead (check shell.status, the backend log)
                   └─ YES → xterm not consuming (connect handler not run)

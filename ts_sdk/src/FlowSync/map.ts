@@ -187,19 +187,6 @@ export class WatchQueryMap<T> {
   }
 
   /**
-   * Update results for a specific query and notify all callbacks
-   */
-  public updateQueryResults(request: QueryRequest, results: T[]): void {
-    // Use the request's key directly - no need to reconstruct
-    const key = request.key;
-
-    const watchedQuery = this.watchedQueries.get(key);
-    if (!watchedQuery) return;
-
-    watchedQuery.updateResults(results);
-  }
-
-  /**
    * Remove entity from query results and notify callbacks
    */
   public removeEntityFromResults(

@@ -6,8 +6,6 @@ export { ClaudeSettingsJsonFsRecord } from './base';
 export { ClaudePermissionsFsRecord } from './permissions';
 export { ClaudeSandboxFsRecord } from './sandbox';
 export { ClaudeAttributionFsRecord } from './attribution';
-export { overlayRecord, overlaySettingsLists } from './overlay';
-export type { OverlayResult } from './overlay';
 
 // ── ClaudeSettingsJsonRecordList ────────────────────────────
 

@@ -111,23 +111,4 @@ export class Prompt extends APIEntity<Prompt> implements IPrompt {
       new QueryRequest({ type: Prompt.type, query: new QueryFilter({ type: Prompt.type, match }) }),
     );
   }
-
-  /**
-   * The most recently used prompt in the project — `last_used_at` first,
-   * falling back to `updated_date` so never-used prompts still order.
-   */
-  static async lastUsedForProject(projectId: string | null): Promise<Prompt | null> {
-    const prompts = await Prompt.listForProject(projectId);
-    let best: Prompt | null = null;
-    let bestTime = -Infinity;
-    for (const p of prompts) {
-      const stamp = p.last_used_at ?? (p.updated_date ? new Date(p.updated_date).toISOString() : null);
-      const t = stamp ? Date.parse(stamp) : NaN;
-      if (!Number.isNaN(t) && t > bestTime) {
-        bestTime = t;
-        best = p;
-      }
-    }
-    return best;
-  }
 }

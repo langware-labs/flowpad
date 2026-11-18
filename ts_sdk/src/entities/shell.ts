@@ -2,7 +2,6 @@ import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { isApiError } from '../ApiResponse';
 import apiClient from '../client';
 import { dataContext } from '../FlowSync/context';
-import { QueryRequest } from '../FlowSync/query';
 import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models';
 import { TargetedDock } from '../models/DockPointer';
@@ -10,7 +9,6 @@ import { TypeId } from '../models/TypeId';
 import { PtyConnection, stripAnsi } from '../services/shell/ptyConnection';
 import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
-import type { CliResult } from '../models/ReturnedValue';
 
 export const ShellStatus = {
   IDLE: 'idle',
@@ -167,11 +165,6 @@ export class Shell extends APIEntity<Shell> implements IShell {
   /** True once attach() has completed (no WS dependency). */
   get attached(): boolean {
     return this.ptyConnection.attached;
-  }
-
-  /** True if the PTY process has been started on the compute node. */
-  get ptyStarted(): boolean {
-    return this.ptyConnection.started;
   }
 
   get shellStatus(): string {
@@ -496,20 +489,6 @@ export class Shell extends APIEntity<Shell> implements IShell {
     );
   }
 
-  /** Run `command` in a subprocess OUTSIDE the terminal (nothing shows in it). The answer is
-   *  the command's `CliResult`: `returncode` is its own exit, `exit_code` the verdict. */
-  async runDetached(command: string): Promise<CliResult> {
-    return await this.post<CliResult>('run-detached', { command });
-  }
-
-  async setEnv(vars: Record<string, string>): Promise<void> {
-    const result = await this.post<any>('set-env', { vars });
-    // Apply the server's merged env locally (same convention as `open()`), so a
-    // read of `this.env` right after the await is correct without racing the
-    // `data_op_msg` WS delivery that would otherwise be the only writer.
-    if (result?.env) this.env = result.env as Record<string, string>;
-  }
-
   // ── Static helpers ────────────────────────────────────────────────────────
 
   /** The OSC number of the backend's run markers (`Shell.SENTINEL_OSC`) — `run-command` answers it too. */
@@ -624,13 +603,5 @@ export class Shell extends APIEntity<Shell> implements IShell {
       }
     }
     return results;
-  }
-
-  static async getActiveSessions(): Promise<Shell[]> {
-    // Spelled out rather than `{}`: `query` overrides `type` and reuses the
-    // request's `name`, so this is the exact request the old bare-object call
-    // produced once the static filled it in.
-    const all = await Shell.query<Shell>(new QueryRequest({ type: Shell.type, name: `${Shell.type} static query` }));
-    return all.filter((s) => s.status !== ShellStatus.CLOSED).sort((a, b) => (a.tab_order ?? 0) - (b.tab_order ?? 0));
   }
 }

@@ -115,7 +115,7 @@ action wrappers — the SDK is the only thing the UI calls:
 Group.create({name, namespace, groupId?, icon?, color?})
 Group.listRoot(namespace, {types})        -> {groups, members}
 group.listChildren({types})               -> {groups, members}
-group.rename(name) / group.setAppearance({icon, color})
+group.rename(name)
 group.move(parentGroupId | null)
 group.deleteGroup()                        // move-up semantics
 entity.setGroup(groupId | null)            // on APIEntity (generic)

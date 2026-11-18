@@ -403,25 +403,6 @@ describe('Shell / PTY lifecycle stress — integration', () => {
     await closePtyRaw(computeNode.id, shell.id);
   }, 20000);
 
-  // ── 6. Shell.run() round-trip ──────────────────────────────────────────────
-
-  it('Shell.run() executes a command and returns stdout + returncode=0', async () => {
-    const computeNode = await get_local_compute_node(`stress-run-${Date.now()}`);
-    await computeNode.setup();
-
-    const shellId = uuidv4();
-    await openShellRaw(computeNode as any, shellId, manager.id);
-    await new Promise((r) => setTimeout(r, 400));
-
-    const shell = Object.assign(new Shell(), { id: shellId, compute_node_id: computeNode.id });
-    const result = await shell.runDetached('echo stress-test-ok');
-
-    expect(result.returncode).toBe(0);
-    expect(result.stdout).toContain('stress-test-ok');
-
-    await closePtyRaw(computeNode.id, shellId);
-  }, 20000);
-
   // ── 7. High-volume: 20 rapid newlines, verify seq monotonically increasing ─
 
   it('20 rapid newlines produce monotonically increasing seqs after connect()', async () => {

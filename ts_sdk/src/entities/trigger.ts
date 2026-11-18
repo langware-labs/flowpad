@@ -420,12 +420,6 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return Trigger.createAutomation(messageRuleFields({ project_id: null, ...rule }));
   }
 
-  /** How many of the person's own rules fired in the last hour — the top-bar counter, one light call. */
-  static async startedLastHour(): Promise<number> {
-    const action = new ActionInfo('started_last_hour', Trigger.type, null, 'GET' as HttpMethod);
-    return Number((await dataManager.callAction<undefined, number>(action)) ?? 0);
-  }
-
   /** The fast test: ask the rule's gate about `text` or one `messageId`. Records nothing, runs nothing. */
   static async decideOn(triggerId: string, about: { text?: string; messageId?: string }): Promise<DecisionVerdict> {
     const action = new ActionInfo('decide_on', Trigger.type, triggerId, 'POST' as HttpMethod);
@@ -632,16 +626,6 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
       triggered_only: options.triggeredOnly ? 'true' : 'false',
     };
     return ((await dataManager.callAction<undefined, TriggerLogRow[]>(action)) as TriggerLogRow[]) ?? [];
-  }
-
-  /**
-   * Discover all activation rules from the filesystem and sync them as Trigger entities.
-   * Calls GET /api/v1/graph/trigger/discover
-   */
-  static async discover(): Promise<Trigger[]> {
-    const action = new ActionInfo('discover', Trigger.type, null, 'GET' as HttpMethod);
-    const response = await dataManager.callAction<undefined, ITrigger[]>(action);
-    return (response as ITrigger[] || []).map((d) => new Trigger(d));
   }
 
   /**
