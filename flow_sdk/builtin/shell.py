@@ -17,7 +17,6 @@ import os
 import re
 import shlex
 import tempfile
-import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1652,61 +1651,6 @@ class Shell(Entity):
     async def _http_run_state(self) -> ApiResponse:
         """HTTP: whether a command runs in this terminal now (``running_pid``), and its status."""
         return ApiSuccessResponse(data={"running_pid": await self.running(), "status": self.status})
-
-    @action.post(action_name="run-detached")
-    async def run_detached(self) -> ApiResponse:
-        """HTTP: Execute a command in a subprocess OUTSIDE the terminal (nothing shows in it) and
-        answer with its ``CliResult``. To run in the terminal, ``run-command``.
-
-        POST body: {command: str}. ``returncode`` is the process's own exit;
-        ``exit_code`` is the verdict (``OK`` only for a 0).
-        """
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data() if request_info else {}
-        command = body.get("command")
-        if not command:
-            return ApiFailResponse(message="command is required")
-        env = {**os.environ, **(self.env or {})}
-        started = time.monotonic()
-        try:
-            proc = await asyncio.create_subprocess_shell(
-                command,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=self.workdir or None,
-                env=env,
-            )
-        except (OSError, ValueError) as exc:
-            answer = CliResult.of_process(command, None, "", f"{type(exc).__name__}: {exc}", executor=str(self.typeid))
-            return ApiSuccessResponse(data=answer.model_dump(mode="json"))
-        stdout, stderr = await proc.communicate()
-        answer = CliResult.of_process(
-            command,
-            proc.returncode,
-            stdout.decode("utf-8", errors="replace"),
-            stderr.decode("utf-8", errors="replace"),
-            duration_s=time.monotonic() - started,
-            executor=str(self.typeid),
-        )
-        return ApiSuccessResponse(data=answer.model_dump(mode="json"))
-
-    @action.post(action_name="set-env")
-    async def _http_set_env(self) -> ApiResponse:
-        """HTTP: Set environment variables on this session.
-
-        POST body: {vars: {key: value, ...}}
-        """
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data() if request_info else {}
-        vars_dict: dict = body.get("vars", {})
-        if not vars_dict:
-            return ApiFailResponse(message="vars is required")
-        await self.set_env(**vars_dict)
-        # Return the MERGED env, not just the keys we were handed: the server owns
-        # the merge, so the caller can apply the authoritative result to its local
-        # instance instead of waiting on the `data_op_msg` WS round-trip (which is
-        # a race for anyone reading `shell.env` right after the await).
-        return ApiSuccessResponse(data={"env": dict(self.env or {})})
 
     # ── Tab integration (docs/tab-management.md) ──────────────────────────────
     async def teardown_for_tab(self) -> None:

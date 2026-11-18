@@ -1414,19 +1414,6 @@ class LocalComputeProvider(ComputeProvider):
                 )
         return result
 
-    def reset_all_sessions(self, cn_id: str, pn_id: str | None = None) -> int:
-        """Clear all in-memory PTY state for a node. Returns count of sessions cleared."""
-        from .pty_session_manager import pty_registry
-
-        node_keys = [k for k in pty_registry.states if k[0] == cn_id]
-        for key in node_keys:
-            del pty_registry.states[key]
-        if pn_id:
-            provider_keys = [k for k in self._pty_processes if k[0] == pn_id]
-            for key in provider_keys:
-                del self._pty_processes[key]
-        return len(node_keys)
-
     def get_pty_session(self, cn_id: str, shell_id: str) -> "PtySession | None":
         """Return a LocalPtySession handle if an active session exists."""
         from .local_pty_session import LocalPtySession

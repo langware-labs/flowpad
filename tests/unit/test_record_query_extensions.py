@@ -1,8 +1,7 @@
-"""Tests for RecordQuery extensions — field_predicates, scope, to_provider_params."""
+"""Tests for RecordQuery extensions — field_predicates, scope."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from unittest.mock import MagicMock
 
 from flow_sdk.fs_store.record_query import RecordQuery
@@ -61,46 +60,3 @@ class TestScopeFilter:
         q = RecordQuery(scope=Scope.PROJECT)
         assert not q.matches(rec)
 
-
-class TestToProviderParams:
-    def test_to_provider_params_complete(self):
-        q = RecordQuery(
-            types=["note"],
-            status="active",
-            ids=["id1"],
-            scope=Scope.PROJECT,
-            limit=10,
-            offset=5,
-            sort_by="name",
-            sort_desc=False,
-            modified_after=datetime(2026, 1, 1),
-            modified_before=datetime(2026, 12, 31),
-            created_after=datetime(2026, 1, 1),
-            created_before=datetime(2026, 6, 1),
-            field_predicates={"priority": "high"},
-        )
-        params = q.to_provider_params()
-        assert params["types"] == ["note"]
-        assert params["status"] == "active"
-        assert params["ids"] == ["id1"]
-        assert "parent_id" not in params
-        assert params["scope"] == "project"
-        assert params["limit"] == 10
-        assert params["offset"] == 5
-        assert params["sort_by"] == "name"
-        assert params["sort_desc"] is False
-        assert params["fields"] == {"priority": "high"}
-        assert "modified_after" in params
-        assert "created_after" in params
-
-    def test_to_provider_params_empty(self):
-        q = RecordQuery()
-        params = q.to_provider_params()
-        assert params == {}
-
-    def test_to_provider_params_field_predicates_nested(self):
-        q = RecordQuery(field_predicates={"color": "blue"})
-        params = q.to_provider_params()
-        assert "fields" in params
-        assert params["fields"] == {"color": "blue"}
-        assert "field_predicates" not in params

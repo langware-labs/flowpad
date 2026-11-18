@@ -15,27 +15,6 @@ from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.instances.atomic import write_json_atomic
 
 
-def clear_skill_usage() -> int:
-    """Clear all skill usage counters from ``~/.claude.json``.
-
-    Returns the number of entries cleared.
-    """
-    claude_json_path = get_instance_settings().user_home / ".claude.json"
-    if not claude_json_path.exists():
-        return 0
-
-    with open(claude_json_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    cleared = len(data.get("skillUsage", {}))
-    data["skillUsage"] = {}
-
-    with open(claude_json_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-
-    return cleared
-
-
 def write_claude_flags(*, trust_folders: Sequence[str] = (), onboarding: bool = False, bypass: bool = False) -> None:
     """The launch card's fixes, written as Claude's own answers (atomic; a corrupt file raises, untouched)."""
     path = get_instance_settings().user_home / ".claude.json"

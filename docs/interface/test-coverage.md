@@ -46,11 +46,10 @@ side-effect · ❌ none.
 | `get-plan` | ◐ | ✅ test_agentic_process_actions (alias, no session) | ✅L plan_detection | ❌ |
 | `load-embedded-subagent` | ❌ | ❌ | ✅L load_embedded_subagent | ❌ |
 | `load-embedded-skill` | ✅ test_agentic_process_skill_loading | ❌ | ✅L system_skills | ❌ |
-| `attach-`/`detach-`/`list-embedded-assets` | ❌ | ✅ test_agentic_process_actions (`list`); attach/detach ❌ | ✅L embedded_assets (attach+detach) | ❌ |
+| `attach-`/`detach-embedded-asset` | ❌ | ❌ | ✅L embedded_assets (attach+detach) | ❌ |
 | `get-assets` | ✅ test_agentic_process_get_assets | ❌ | ✅ project_context_dir | ❌ |
 | `get-history` | ✅ test_worker_history | ✅ test_agentic_process_actions (empty is success) | ✅ chat_ui_vs_pty_content | ◐ error-rendering |
 | `restart-info` | ✅ test_agentic_process_restart_info | ✅ test_agentic_process_actions (no baseline) | ❌ | ◐ CommandStatusViewer |
-| `cmd-line` | ✅ test_serialize_no_transcript_parse | ✅ test_agentic_process_actions (returns key) | ❌ | ❌ |
 | `status` | ✅ test_agentic_process_status | ✅ test_agentic_process_status_api | ◐ | ✅ WorkerStatusChip, process-status-line |
 | `set-display-context` / `display-context` | ✅ test_display_context, test_display_context_hook_install | ✅ test_display_context | ✅ mcp-app-preview-page-sdk, html-preview-served-url | ✅ e2e page-sdk-bridge |
 | `add-dir` / `remove-dir` | ✅ via get_assets + restart_snapshot | ✅ test_agentic_process_actions (add then remove) | ❌ | ❌ |
@@ -59,7 +58,6 @@ side-effect · ❌ none.
 | `close` | ✅ test_process_lifecycle | ✅ test_pty_close_context | ◐ | ◐ tab-close-last-in-project |
 | `input-dir` | ❌ | ✅ test_agentic_process_actions (abs path + compute node) | ❌ | ❌ |
 | `createProcess` (ComputeNode) | ✅ test_compute_node_spawn_sites | ✅ pty_process_e2e + lifecycle | ✅ via openTab | ✅ tab loaders |
-| `upsertSessionProcess` (ComputeNode) | ✅ test_compute_node_spawn_sites | ✅ test_pty_process_e2e | ❌ | ❌ |
 
 TS methods: `appendUserMessage` and `getOutputs` now covered by
 `agentic_process_fe_contract.test.ts` (ingest-once + dedup; getByWorkerId
@@ -119,13 +117,13 @@ fast api coverage via `test_agentic_process_actions.py` /
 |---|---|---|---|---|
 | PtyActions | ◐ (streaming tests are placeholders) | ✅ session-transcript, discovery, close-context, stream-endpoint (+L) | ✅ shell_tabs, test-shell-lifecycle (+L) | ◐ L-only |
 | Ops (`ops/command` ± streaming) | ✅ test_compute_streaming (realtime/chunking/concurrent/large/foreground) | ✅ test_compute_node_actions (buffered + streaming + missing-command guard) | ✅ compute_node_command_service (executeCommand[Streaming], stderr, interleave) | ❌ |
-| Scan (incl. createProcess/upsert/findSession) | ✅ test_compute_node_spawn_sites | ✅ test_pty_process_e2e (upsert idempotent, findSession ×3) | ✅ compute_node_command_service (findSession null-on-404) | ◐ loaders |
-| **Desktop** (9 actions) | ❌ | ✅ test_compute_node_actions (machine-status, system-profile, json-file round-trip, pick-folder, open-terminal, open-external, generate-amd-plan) | ❌ | ❌ |
+| Scan (incl. createProcess, session resume) | ✅ test_compute_node_spawn_sites | ✅ test_pty_process_e2e (get_by_worker_id) | ✅ compute_node_command_service (findSession null-on-404) | ◐ loaders |
+| **Desktop** (7 actions) | ❌ | ✅ test_compute_node_actions (machine-status, system-profile, json-file round-trip, pick-folder, open-terminal, open-external) | ❌ | ❌ |
 | FsRecords | ◐ | ✅ fs_records suites | ✅ | ◐ revisions UI |
 | **Analytics** (cost-overview, claude-context) | ❌ | ✅ test_compute_node_actions (cost-overview shape, claude-context envelope) | ❌ | ❌ |
-| core (tabs, get-cwd, git-ops, worker-history…) | ✅ tabs/order/worker_history | ✅ get_cwd, git_ops, create_project_from_git; test_compute_node_actions (worker-history limit/project-scoped) | ✅ tab_* suites | ✅ tab tests, useClaudeHistory |
+| core (tabs, git-ops, worker-history…) | ✅ tabs/order/worker_history | ✅ git_ops, create_project_from_git; test_compute_node_actions (worker-history limit/project-scoped) | ✅ tab_* suites | ✅ tab tests, useClaudeHistory |
 
-Formerly called out and now covered: **worker-history HTTP action**, **findSession null-on-404**,
+Formerly called out and now covered: **worker-history HTTP action**
 and the **`test_compute_streaming.py` / `test_compute_node_env.py` placeholders**
 (both now carry real streaming / env-propagation assertions, not `*_placeholder`
 stubs). `test_compute_node_env.py` covers env visible-to-child, non-persistence,

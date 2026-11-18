@@ -181,9 +181,7 @@ for REST callers).
 
 Adjacent PTY-related ComputeNode actions from the same mixin:
 `GET list-shells` (active Shell entities), `GET session-transcript` /
-`session-transcript-raw` (Claude JSONL), `GET discovery/<record_type>`,
-`POST reset-pty` (wipe in-memory PTY state for the node — mimics a restart),
-`POST update-shell` (tab_order/name).
+`session-transcript-raw` (Claude JSONL), `GET discovery/<record_type>`.
 
 ### WS lifecycle dispatch — `_dispatch_pty_ws_lifecycle` (`server/routes/websocket.py`)
 

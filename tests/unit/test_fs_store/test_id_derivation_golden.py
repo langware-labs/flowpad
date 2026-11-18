@@ -186,23 +186,3 @@ def test_golden_markdown_id_miss_path_is_unchanged(tmp_path: Path) -> None:
     assert Asset.from_path(ref._path).typeid.id == str(uuid.uuid5(uuid.NAMESPACE_URL, str(path.resolve())))
     assert path.read_bytes() == before, "a read-only derive never stamps"
 
-
-def test_golden_subagent_peek_miss_path_diverges_from_the_seam(tmp_path: Path) -> None:
-    """Pinned DIVERGENCE, not agreement.
-
-    ``subagent_peek_entity_id`` reads its carrier through the seam, but its miss
-    path derives ``uuid5(DNS, "subagent:<name-or-stem>")`` where the seam derives
-    ``uuid5(URL, <path>)``. Converging them would move the id of every unstamped
-    subagent, so the divergence is kept and pinned here — a future "cleanup"
-    that quietly merges them must fail this test first.
-    """
-    from flow_sdk.assets.types.subagent import subagent_peek_entity_id
-
-    path = tmp_path / "helper.md"
-    path.write_text("# Helper\n\nbody\n", encoding="utf-8")
-    ref = FSRef(path, record_type="subagent")
-
-    peek = subagent_peek_entity_id(ref)
-    assert peek == str(uuid.uuid5(uuid.NAMESPACE_DNS, "subagent:helper"))
-    assert peek != resolve_id(_info("subagent"), FSRef(ref._path, read_only=True))
-    assert path.read_bytes() == b"# Helper\n\nbody\n", "the peek never writes"

@@ -648,7 +648,6 @@ Backend actions:
 ```text
 POST /api/v1/graph/agentic_process/<id>/attach-embedded-asset
 POST /api/v1/graph/agentic_process/<id>/detach-embedded-asset
-GET  /api/v1/graph/agentic_process/<id>/list-embedded-assets
 ```
 
 TypeScript:
@@ -669,12 +668,12 @@ All graph actions use `/api/v1/graph/{type}/{id}/{action}`.
 
 ```text
 POST /api/v1/graph/compute_node/<id>/createProcess
-POST /api/v1/graph/compute_node/<id>/upsertSessionProcess
+GET  /api/v1/graph/compute_node/<id>/terminals/get_by_worker_id/<session_id>
 ```
 
 `createProcess` creates an idle `AgenticProcess` from serialized `AgenticContext`. It returns process entity data.
 
-`upsertSessionProcess` finds or creates a process for an existing Claude `session_id`. It is used by transcript/session navigation flows.
+`terminals/get_by_worker_id` finds or creates a process for an existing worker `session_id`. It is used by transcript/session navigation flows.
 
 ### AgenticProcess Actions
 
@@ -694,7 +693,6 @@ POST /api/v1/graph/compute_node/<id>/upsertSessionProcess
 | `load-embedded-subagent` | `POST`     | Materialize sub-agent markdown into `<assets>/.claude/agents/<name>.md`; generated instruction files include it. |
 | `attach-embedded-asset`  | `POST`     | Materialize an agent/skill under the process assets dir.                                                         |
 | `detach-embedded-asset`  | `POST`     | Remove a materialized embedded asset.                                                                            |
-| `list-embedded-assets`   | `GET`      | Return current embedded asset TypeIds.                                                                           |
 | `get-history`            | `GET`      | Load transcript history as `FlowData`.                                                                           |
 | `status`                 | `GET/POST` | Return stored `status`, computed `worker_status`, and `ready_for_input`.                                         |
 | `add-dir`                | `POST`     | Append a directory to `additional_dirs`.                                                                         |
@@ -768,7 +766,6 @@ Convenience getters:
 | `compute_node_id` / `compute_node_uname` | Delegated from the linked shell.                                                                                       |
 | `ptyConnection`                          | Delegated from the linked shell.                                                                                       |
 | `completed` / `error` / `historyLoaded`  | Client-side stream state.                                                                                              |
-| `workDirVfs`                             | `workdir` converted to `VFSPath`.                                                                                      |
 
 ### Static Methods
 
@@ -776,10 +773,8 @@ Convenience getters:
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `AgenticProcess.execute(command, options?)`               | Simple one-shot helper. Creates a process on the current compute node and calls `executeInstruction()`.                                 |
 | `AgenticProcess.spawn(options, workerOptions?)`           | Create and optionally activate a process. Without `headless: true` it opens a PTY; pass `visible: true` for user-visible terminal tabs. |
-| `AgenticProcess.getByIdWithHistory(id)`                   | Fetch process and call `loadHistory()`.                                                                                                 |
 | `AgenticProcess.open(sessionId)`                          | Upsert a process for a Claude session ID.                                                                                               |
 | `AgenticProcess.fromWorkerSessionId('claude', sessionId)` | Alias for opening by session ID. The public name is legacy; the entity field is `session_id`.                                           |
-| `AgenticProcess.openRecordInTerminal(record)`             | Ensure an existing record/session has a live PTY.                                                                                       |
 | `AgenticProcess.fromClaudeSession(sessionId, cwd?)`       | Resolve/create a process from a Claude session record.                                                                                  |
 
 ### Instance Methods
@@ -854,7 +849,7 @@ The following names appear in older docs or compatibility shims but are not the 
 | `flow_sdk/builtin/agentic_process/cli_drivers/codex/stream_worker.py`    | `codex exec --json --ephemeral` print-mode worker.                                           |
 | `flow_sdk/builtin/shell.py`                                              | Shell entity that owns PTY sessions and worker OS process metadata.                          |
 | `flow_sdk/cli/commands/wizard_cmd.py`                                    | `flow wizard <process> close <json>` command used by wizard agents.                          |
-| `flow_sdk/builtin/faas/scan_actions.py`                                  | `ComputeNode.createProcess` and `upsertSessionProcess` implementations.                      |
+| `flow_sdk/builtin/faas/scan_actions.py`                                  | `ComputeNode.createProcess` and the session-resume implementation.                        |
 | `flow_sdk/fs_records/agent_status.py`                                    | `WorkerStatus` and Claude transcript tail-status derivation.                                 |
 | `flow_sdk/fs_records/agentic_process_lifecycle.py`                       | `ProcessStatus` lifecycle enum and helpers.                                                  |
 | `flow_sdk/fs_records/agentic_process_record.py`                          | Filesystem record and execution folder layout.                                               |
@@ -869,7 +864,7 @@ The following names appear in older docs or compatibility shims but are not the 
 | `ts_sdk/src/process/process-types.ts`              | `ProcessKind` usage discriminator, including `wizard`.                      |
 | `ts_sdk/src/process/wizard.ts`                     | `launchWizard`, `completeWizard`, prompt builder, and typed result helpers. |
 | `ts_sdk/src/process/index.ts`                      | Process module exports.                                                     |
-| `ts_sdk/src/entities/compute-node/compute-node.ts` | Frontend `createProcess()` and `upsertSessionProcess()` calls.              |
+| `ts_sdk/src/entities/compute-node/compute-node.ts` | Frontend `createProcess()` call.                                         |
 | `ts_sdk/src/entities/shell.ts`                     | Shell entity consumed by PTY mode.                                          |
 | `ts_sdk/src/services/shell/ptyConnection.ts`       | Frontend PTY attachment/input stream.                                       |
 | `ts_sdk/src/cli_workers/claude-cli.ts`             | TypeScript Claude CLI option builder.                                       |

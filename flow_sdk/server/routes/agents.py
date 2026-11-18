@@ -2,10 +2,9 @@
 
 * ``GET  /auto-launch?project_id=`` — the project's once-only marks.
 * ``POST /auto-launch`` ``{project_id}`` — the agent to auto-launch when that
-  project is opened, launched, with its prompt queued. Mirrors
-  ``/api/v1/journeys/auto-launch``: one call the dock loaders make before
-  render, so entering the session is a load-time REDIRECT rather than a
-  post-render hijack.
+  project is opened, launched, with its prompt queued: one call the dock
+  loaders make before render, so entering the session is a load-time REDIRECT
+  rather than a post-render hijack.
 
 All logic lives on the entity (`flow_sdk/builtin/agent.py`) — this is transport.
 """

@@ -17,7 +17,6 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_places import (
     PlaceError,
     email_answers_here,
-    list_places,
     set_place_override,
     version_state,
 )
@@ -166,23 +165,9 @@ async def test_a_schedule_runs_only_on_its_place(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_places_list_this_computer_first_with_what_each_owns(tmp_path):
-    agent = await _agent(tmp_path, "places-list")
-    cloud = await _cloud_place(agent)
-    local = await agent.deploy("local")
-    await set_place_override(agent, cloud.id, "model", "sonnet")
-
-    rows = await list_places(agent)
-    assert [r["deployment"].id for r in rows] == [local.id, cloud.id]
-    assert rows[0]["is_local"] is True and rows[1]["is_local"] is False
-    assert rows[1]["overrides"] == {"model": "sonnet"}
-
-
-@pytest.mark.asyncio
-async def test_listing_places_creates_none_and_deploying_here_is_idempotent(tmp_path):
+async def test_deploying_here_is_idempotent_and_says_which_machine_answers_email(tmp_path):
     agent = await _agent(tmp_path, "places-none")
-    assert await list_places(agent) == []
-    assert await agent.deployments() == [], "looking at an agent's places deploys it nowhere"
+    assert await agent.deployments() == []
     assert await email_answers_here(agent.id) is True, "deployed nowhere: the machine polling answers"
     cloud = await _cloud_place(agent)
     assert await email_answers_here(agent.id) is False, "deployed only elsewhere: that machine answers"
@@ -192,28 +177,7 @@ async def test_listing_places_creates_none_and_deploying_here_is_idempotent(tmp_
     assert first.id == again.id
     assert first.parent_type_id == f"project-{agent.project_id}" and first.main_agent_id == str(agent.typeid)
     assert await email_answers_here(agent.id) is True
-    rows = await list_places(agent)
-    assert [(r["deployment"].id, r["is_local"]) for r in rows] == [(first.id, True), (cloud.id, False)]
-
-
-@pytest.mark.asyncio
-async def test_each_place_says_when_it_was_last_active(tmp_path):
-    """This computer: its newest run here. A cloud place: when its machine was last seen (its runs
-    live on its own box). Neither ever: None."""
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-
-    agent = await _agent(tmp_path, "places-active")
-    cloud = await _cloud_place(agent)
-    local = await agent.deploy("local")
-    rows = await list_places(agent)
-    assert [r["last_active"] for r in rows] == [None, None]
-
-    run = await AgenticProcess(name="a run", deployment_id=local.id, visible=False, pty_mode=False).save()
-    cloud.status = cloud.status.model_copy(update={"observed_at": "2026-09-23T10:00:00+00:00"})
-    await cloud.save()
-    local_row, cloud_row = await list_places(agent)
-    assert local_row["last_active"] and local_row["last_active"][:19] == run.updated_date.isoformat()[:19]
-    assert cloud_row["last_active"] == "2026-09-23T10:00:00+00:00"
+    assert {d.id for d in await agent.deployments()} == {first.id, cloud.id}
 
 
 @pytest.mark.asyncio
@@ -321,39 +285,6 @@ async def test_publish_force_republishes_an_agent_already_on_the_hub(tmp_path, m
     assert calls == [agent.id]
     assert await agent.ensure_on_hub(actor, force=True) is True
     assert calls == [agent.id, agent.id]
-
-
-async def test_a_project_less_agent_moves_into_a_project_keeping_its_id(tmp_path):
-    """A deploy publishes into the agent's project, so the dialog offers to move a project-less agent there."""
-    from flow_sdk.builtin.data_source import DataSource
-
-    project = await seed_project(tmp_path / "home-project")
-    agent = await seed_agent(tmp_path / "user-scope", "helper")
-    agent_id = agent.id
-    channel = DataSource(
-        name="desk",
-        provider="rss",
-        config={"feed_url": "https://example.com/feed"},
-        owner=agent.typeid,
-        asset_ref=str(tmp_path / "user-scope" / "agentic-assets" / "data_source" / "desk"),
-    )
-    await channel.save()
-
-    before, channel_before = Path(agent.asset_ref), Path(channel.asset_ref)
-    await agent.move_to_project(str(project.id))
-
-    assert not before.exists(), "the save after the move wrote nothing back to the old folder"
-    assert not channel_before.exists()
-    travelled = await DataSource.get_by_id(channel.id)
-    assert travelled.project_id == str(project.id)
-    assert Path(travelled.asset_ref).is_relative_to(project.fs_storage_mount_path)
-    assert (Path(travelled.asset_ref) / "data_source.json").is_file()
-    moved = await Agent.get_by_id(agent_id)
-    assert moved.project_id == str(project.id)
-    assert (Path(moved.asset_ref) / "agent.json").is_file()
-    assert Path(moved.asset_ref).is_relative_to(project.fs_storage_mount_path)
-    with pytest.raises(ValueError, match="already belongs"):
-        await moved.move_to_project(str(project.id))
 
 
 async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the_gate(monkeypatch, tmp_path):

@@ -155,25 +155,6 @@ async def test_a_missing_decision_api_is_its_own_finding(monkeypatch):
     assert found["if"].ok is False and "decider" not in found
 
 
-def test_the_last_hour_count_reads_raw_rows():
-    from flow_sdk.automations.runs import started_since
-
-    rows = [
-        {"hook_event": "tag_fire", "trigger": True, "ts": "2026-10-10T12:30:00+00:00"},
-        {"hook_event": "tag_fire_done", "trigger": True, "ts": "2026-10-10T12:30:05+00:00"},  # the same run's outcome
-        {"hook_event": "tag_fire", "trigger": True, "is_test": True, "ts": "2026-10-10T12:31:00+00:00"},
-        {
-            "hook_event": "tag_declined",
-            "trigger": False,
-            "reason_code": "decision_no",
-            "ts": "2026-10-10T12:32:00+00:00",
-        },
-        {"hook_event": "schedule_fire", "trigger": True, "ts": "2026-10-10T12:40:00+00:00"},
-        {"hook_event": "tag_fire", "trigger": True, "ts": "2026-10-10T10:00:00+00:00"},  # older than the floor
-    ]
-    assert started_since(rows, "2026-10-10T12:00:00+00:00") == 2
-
-
 def test_inline_steps_carry_their_ops():
     then = ThenSpec.model_validate(
         {

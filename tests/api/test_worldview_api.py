@@ -12,11 +12,12 @@ from flow_sdk.worldview.models import (
     InventorySnapshot,
     OrganizationInventory,
 )
+from flow_sdk.worldview.service import link_artifact
 
 pytestmark = pytest.mark.asyncio
 
 
-async def test_worldview_load_and_manual_link_use_standard_envelopes(client):
+async def test_worldview_load_shows_a_manually_linked_artifact(client):
     artifact = Artifact(id=mint_uuid(), name="API artifact", kind="application.web")
     deployment = Deployment(
         id=mint_uuid(),
@@ -26,13 +27,8 @@ async def test_worldview_load_and_manual_link_use_standard_envelopes(client):
     await artifact.save(notify=False)
     await deployment.save(notify=False)
 
-    linked = await client.post(
-        f"/api/v1/graph/deployment/{deployment.id}/link-artifact",
-        json={"artifact_id": artifact.id},
-    )
-    linked_body = ApiResponse(**linked.json())
-    assert linked_body.status == "SUCCESS"
-    assert linked_body.data["artifact_link_source"] == "manual"
+    linked = await link_artifact(deployment.id, artifact.id)
+    assert linked.artifact_link_source == "manual"
 
     loaded = await client.get("/api/v1/worldview/deployment")
     loaded_body = ApiResponse(**loaded.json())
@@ -60,26 +56,6 @@ async def test_worldview_rejects_unsupported_local_projections(client, method, p
         "code": "worldview_projection_not_supported",
         "supported_projections": ["deployment"],
     }
-
-
-async def test_worldview_link_validation_uses_fail_envelope_and_http_400(client):
-    invalid = await client.post(
-        "/api/v1/graph/deployment/not-an-id/link-artifact",
-        json={"artifact_id": "also-not-an-id"},
-    )
-    invalid_body = ApiResponse(**invalid.json())
-    assert invalid.status_code == 400
-    assert invalid_body.status == "FAIL"
-    assert "UUID v4 or v5" in invalid_body.message
-
-    missing = await client.post(
-        f"/api/v1/graph/deployment/{mint_uuid()}/link-artifact",
-        json={"artifact_id": mint_uuid()},
-    )
-    missing_body = ApiResponse(**missing.json())
-    assert missing.status_code == 404
-    assert missing_body.status == "FAIL"
-    assert missing_body.message.startswith("Entity not found: deployment/")
 
 
 async def test_worldview_sync_endpoint_accepts_a_fake_read_only_provider(client, monkeypatch):

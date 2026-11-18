@@ -62,10 +62,9 @@ and leave `headless` unset.
 
 | API | Behavior |
 | --- | --- |
-| `AgenticProcess.open(sessionId)` | Uses `ComputeNode.upsertSessionProcess(sessionId)` and returns the linked process without starting a PTY. |
+| `AgenticProcess.open(sessionId)` | Uses the compute node's `terminals/get_by_worker_id/<sessionId>` and returns the linked process without starting a PTY. |
 | `AgenticProcess.fromWorkerSessionId('claude', sessionId)` | Alias for `open(sessionId)`. |
 | `AgenticProcess.fromClaudeSession(sessionId, cwd?)` | Resolves the workdir from the Claude session record when needed, then upserts and returns the process. |
-| `AgenticProcess.openRecordInTerminal(record)` | Finds or creates a process from a record and calls `start()` so it has an active terminal. |
 
 Navigation code then opens the process dock pointer; the shell route calls
 `process.start()` as needed to connect or reconnect the PTY.

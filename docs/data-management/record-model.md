@@ -371,8 +371,6 @@ The path-based API handler in `fs_records_actions._handle_path_based_source_file
 | `limit` | `int \| None` | `None` | Max records to return |
 | `offset` | `int` | `0` | Skip this many records |
 
-`to_provider_params()` serializes the query to a pushdown-safe dict for external providers.
-
 ### Usage example
 
 ```python

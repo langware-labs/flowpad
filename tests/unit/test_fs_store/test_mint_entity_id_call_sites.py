@@ -38,10 +38,6 @@ _PER_TYPE_MINTER_ALLOWLIST = {
     # Provider-owned journals: the run id IS the natural key and doubles as the
     # type's ``id_stable_key_fn``. Read-only source, so nothing is ever stamped.
     ("workflow_run.py", "workflow_run_id"),
-    # A read-only derive for request handlers. Still listed because its
-    # import-order fallback reaches the historic derive; the main path is the
-    # seam. (``markdown_id`` no longer needs an entry — it delegates outright.)
-    ("subagent.py", "subagent_peek_entity_id"),
 }
 
 

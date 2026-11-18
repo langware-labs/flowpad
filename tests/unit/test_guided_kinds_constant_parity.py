@@ -1,14 +1,7 @@
-"""Cross-language parity test for the guided-step vocabulary.
+"""The guided-step vocabulary of a journey's ``graph.json``.
 
-A journey's ``graph.json`` is validated on the Python side
-(``GraphWorkflowDoc.problems``) and, for a code-built journey that never makes
-that round trip, on the TS side (``JourneyGraph.problems``). Each declares its
-own copy of the legal ``present.dock.kind`` and ``act.kind`` sets — no codegen.
-
-If they drift, the two validators disagree about what a valid journey is: a
-step the backend accepts renders as an authoring error in the frontend, or a
-kind the frontend accepts is rejected on load. This test parses both source
-files with a regex and asserts they declare the same members.
+The frontend owns it (``ts_sdk/src/entities/journey/journey-step.ts``): the shipped
+journeys must use the current spelling, and the TS runtime set must match its union type.
 
 # do not increase timeout without approval
 """
@@ -23,17 +16,8 @@ pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_PY_FILE = _REPO_ROOT / "flow_sdk" / "assets" / "types" / "graph_workflow_doc.py"
 _TS_STEP_FILE = _REPO_ROOT / "ts_sdk" / "src" / "entities" / "journey" / "journey-step.ts"
-_TS_WAIT_FILE = _REPO_ROOT / "ts_sdk" / "src" / "entities" / "journey" / "journey-wait.ts"
 
-
-def _ts_file(name: str) -> Path:
-    """Wait kinds live with the wait model, the others with the step model."""
-    return _TS_WAIT_FILE if name == "GUIDED_WAIT_KINDS" else _TS_STEP_FILE
-
-# Python:  GUIDED_PRESENT_KINDS = {"asset_editor", "wiki", ...}
-_PY_RE = r"^{name}\s*=\s*\{{(.*?)\}}"
 # TypeScript:  export const GUIDED_PRESENT_KINDS: ReadonlySet<string> = new Set([...])
 _TS_RE = r"^export const {name}[^=]*=\s*new Set(?:<[^>]*>)?\(\s*\[(.*?)\]"
 
@@ -46,32 +30,6 @@ def _members(path: Path, pattern: str, name: str, lang: str) -> set[str]:
     if not match:
         pytest.fail(f"{lang} {name} declaration not found in {path}")
     return set(_MEMBER_RE.findall(match.group(1)))
-
-
-@pytest.mark.parametrize("name", ["GUIDED_PRESENT_KINDS", "GUIDED_ACT_KINDS", "GUIDED_WAIT_KINDS"])
-def test_python_and_typescript_agree(name: str):
-    """The same vocabulary in both source files."""
-    py_members = _members(_PY_FILE, _PY_RE, name, "Python")
-    ts_members = _members(_ts_file(name), _TS_RE, name, "TypeScript")
-    assert py_members, f"parsed no members for Python {name}"
-    assert py_members == ts_members, (
-        f"{name} drift: only in Python={sorted(py_members - ts_members)!r} "
-        f"only in TS={sorted(ts_members - py_members)!r}. "
-        f"Update both files so the parity contract holds."
-    )
-
-
-def test_python_members_match_runtime():
-    """The parsed Python literals must match what the module actually exports."""
-    from flow_sdk.assets.types.graph_workflow_doc import (
-        GUIDED_ACT_KINDS,
-        GUIDED_PRESENT_KINDS,
-        GUIDED_WAIT_KINDS,
-    )
-
-    assert _members(_PY_FILE, _PY_RE, "GUIDED_PRESENT_KINDS", "Python") == GUIDED_PRESENT_KINDS
-    assert _members(_PY_FILE, _PY_RE, "GUIDED_ACT_KINDS", "Python") == GUIDED_ACT_KINDS
-    assert _members(_PY_FILE, _PY_RE, "GUIDED_WAIT_KINDS", "Python") == GUIDED_WAIT_KINDS
 
 
 def test_shipped_journeys_use_waitFor():

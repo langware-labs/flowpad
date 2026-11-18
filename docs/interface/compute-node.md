@@ -83,7 +83,7 @@ and implemented directly on `ComputeNode`, not via a mixin.
 Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/DELETE);
 `@action.get` / `.post` restrict to that verb.
 
-### PtyActions mixin (`pty_actions.py`) — 7
+### PtyActions mixin (`pty_actions.py`) — 5
 
 | Action | Verb | Delegates to | Description |
 | --- | --- | --- | --- |
@@ -92,8 +92,6 @@ Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/
 | `session-transcript` | GET | `_pty_session_transcript` | Parsed session transcript. |
 | `session-transcript-raw` | GET | `_pty_session_transcript_raw` | Raw (unparsed) transcript bytes. |
 | `discovery` | GET | `_pty_discovery_action` | PTY session discovery. |
-| `reset-pty` | POST | `_pty_reset_pty` | Wipe in-memory PTY state (session_manager, replay_buffer, provider `_pty_sessions`); DB Shell rows untouched. |
-| `update-shell` | POST | `_pty_update_shell` | Update shell session metadata. |
 
 ### Ops mixin (`ops_actions.py`) — 1
 
@@ -101,23 +99,19 @@ Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/
 | --- | --- | --- | --- |
 | `ops` | POST | `_ops_dispatch` | Sub-path router: `ops/setup` (provider init), `ops/command` (execute, incl. streaming). |
 
-### Scan mixin (`scan_actions.py`) — 11
+### Scan mixin (`scan_actions.py`) — 7
 
 | Action | Verb | Delegates to | Description |
 | --- | --- | --- | --- |
 | `terminals` | GET | `_scan_get_by_worker_id` (via router) | `terminals/get_by_worker_id/<id>` resolves an AgenticProcess by worker id. Legacy list/close removed at the Tab cutover. |
 | `scan-resources` | ALL | `_scan_resources` | Full resource scan of the node. |
-| `get-resource-summary` | ALL | `_scan_get_resource_summary` | Aggregated resource summary. |
 | `scan-item` | ALL | `_scan_item` | Scan a single item. |
-| `clear-skill-usage` | ALL | `_scan_clear_skill_usage` | Reset skill-usage analytics data. |
 | `clear-cli-log` | ALL | `_scan_clear_cli_log` | Clear the CLI log. |
 | `list-projects` | ALL | `_scan_list_projects` | Discovered local projects. |
 | `scan-project` | ALL | `_scan_project` | Scan one project. |
 | `createProcess` | POST | `_scan_create_process` | AgenticProcess factory — see subsection. |
-| `upsertSessionProcess` | POST | `_scan_upsert_session_process` | Resume/attach factory — see subsection. |
-| `findSession` | GET | `_scan_find_session` | Read-only session-id → descriptor lookup (no process creation). |
 
-### Desktop mixin (`desktop_actions.py`) — 8
+### Desktop mixin (`desktop_actions.py`) — 7
 
 | Action | Verb | Delegates to | Description |
 | --- | --- | --- | --- |
@@ -128,7 +122,6 @@ Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/
 | `pick-folder` | POST | `_desktop_pick_folder` | Native folder-picker dialog. |
 | `get-json-file` | ALL | `_desktop_get_json_file` | Read a JSON file from the node FS. |
 | `save-json-file` | POST | `_desktop_save_json_file` | Write a JSON file to the node FS. |
-| `generate-amd-plan` | POST | `_desktop_generate_amd_plan` | Generate an AMD (app-materialization) plan. |
 
 ### FsRecords mixin (`fs_records_actions.py`) — 3
 
@@ -153,20 +146,18 @@ Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/
 | `tabs` | POST | `_terminal_close` | Compat router for `tabs/close` — batch terminal teardown (shell + agentic_process). |
 | `recover-orphaned-project` | POST | `_recover_orphaned_project` | `{dangling_id}` — resurrect a deleted Project from a dependent's `workdir`; rebind `project_id`s. |
 | `create-project-from-git` | POST | `_create_project_from_git` | `{git_origin, target_name?}` — clone into workspace + materialize a Project; 409 with `suggested_name` on collision. |
-| `find-local-repo` | POST | `_find_local_repo` | `{git_origin}` → `{found, local_path}` — locate an existing clone by `origin`. |
 | `os-status-batch` | POST | `_os_status_batch` | `{process_ids}` — batched os-status snapshot for many AgenticProcesses (collapses N GETs). |
 | `clear-debug-errors` | POST | `clear_debug_errors_action` | Delete all Claude debug logs + error records. |
 | `search-cloud-errors` | POST | `search_cloud_errors_action` | `{fingerprints}` — proxy error-fingerprint search to Flowpad cloud, apply results locally. |
 | `fix-all-cloud-errors` | POST | `fix_all_cloud_errors_action` | `{fingerprints}` — spawn an AgenticProcess per error with a saved cloud fix instruction. |
-| `get-cwd` | GET | `get_cwd_action` | Runs `pwd`; returns `{cwd}`. |
 | `worker-history` | GET | `worker_history_action` | Unified Recent Sessions across all workers; `?limit=&project_ids=` (per-project when scoped). |
 | `git-ops` | GET | `git_ops_action` → `_git_ops_dispatch` | Read git ops: `status`, `branch`, `is-init`, `is-linked-worktree` (`?workdir=`). Delegates to `GitRepo.dispatch`. |
 | `git-ops` | POST | `git_ops_post_action` → `_git_ops_dispatch` | Mutating git ops: `push`, `restore-file`, `discard-file`, `stage-file`, `unstage-file`. |
 
-### `createProcess` / `upsertSessionProcess` — AgenticProcess factories
+### `createProcess` — the AgenticProcess factory
 
-These two POST actions are the backend factory that mints an `AgenticProcess` on this node.
-They are the entity-creation path behind the TS `ComputeNode.createProcess`. Full process
+This POST action is the backend factory that mints an `AgenticProcess` on this node.
+It is the entity-creation path behind the TS `ComputeNode.createProcess`. Full process
 lifecycle lives in [./agentic-process.md](./agentic-process.md).
 
 **`createProcess`** (`_scan_create_process`) — POST body is `CreateProcessRequest`-shaped:
@@ -193,7 +184,7 @@ explicit false values (`pty_mode:false`, `visible:false`) when the SDK hydrates
 the returned entity. Correctness must not depend on the save broadcast reaching
 the DataManager cache before the HTTP response.
 
-**`upsertSessionProcess`** (`_scan_upsert_session_process`) — resume/attach counterpart: same
+**Resume/attach** is `terminals/get_by_worker_id/<id>` (`_upsert_session_process_impl`): same
 context lift, but reattaches to an existing session instead of a clean spawn.
 
 ## Frontend TS interface
@@ -204,21 +195,16 @@ Class `ComputeNode extends APIEntity<ComputeNode>` (`static type = 'compute_node
 | --- | --- | --- |
 | `getLocal()` | `static async → ComputeNode \| null` | Frontend counterpart to backend `get_local()`. Read-only resolution: context node (if `LOCAL_MACHINE`) → bootstrap `default_compute_node` → fetch by `@local` alias typeid. Never mints (client can't create entities; backend self-heals). |
 | `createProcess(context?, options?)` | `async → AgenticProcess` | Main factory. `context: AgenticContext` (serialized via `serializeAgenticContext`); `options`: `result`, `watchProcess`, `visible`, `pty_mode`, `launchPrompt`. Hydrates the action's full authoritative entity response, then calls `process.watch()` unless `watchProcess === false`. |
-| `findSession(sessionId, workerType?)` | `async → FindSessionResult \| null` | Read-only session lookup; `null` on 404. Never creates a process. |
-| `appendSession` / `addSession` / `createSession` / `getSession` / `hasSession` / `removeSession` / `rekeySession` / `getAllSessions` / `clearLocalSessions` / `sessionCount` | mixed | **Frontend-only session cache** (`Map<id, Shell>`) — the local view of PTY sessions. Reset on node switch; does **not** touch backend PTYs. |
 | `startWatchingMachineSessions(cb?)` / `stopWatchingMachineSessions()` / `isWatchingMachineSessions` | mixed | Subscribe to `on_data_op` and materialize a `Shell` for each new id in `active_pty_sessions`. |
 | `setup()` | `async → string` | `ops/setup` — init provider; sets `node_provider_id`. |
 | `executeCommand(input)` | `async → ShellOutputFlowData` | `ops/command` — run a command, parse the XML flow stream into stdout/stderr/exit-code. |
-| `executeCommandStreaming(input, onCmdProgress?)` | `async → void` | Streaming variant over `ops/command` with `stream:true`. |
 | `getMachineStatus()` | `async → MachineStatus` | `get-machine-status` action. |
 | `healthCheck()` | `async → NodeHealth` | `health` action — every service on the machine, checked now. |
 | `provisionProject(setup)` | `async → ProvisionResult` | Hub `ops/provision-project` — the box's first-launch project setup, run by the hub; `steps` name each step's outcome. The box commands under it are the hub's control plane, never REST verbs. |
 | `signOut()` | `async → unknown` | Hub `sign-out` — end the session inside the box (owner only). |
 | `getArtifactProcess(artifact)` | `async → ProcessInfo \| null` | Find the process serving an artifact's port (via machine status). |
-| `startArtifactProcess` / `stopArtifactProcess` / `restartArtifactProcess` | async → `ProcessInfo` | Service control over an artifact's `start_cmd` / port (poll-until-up; throws `ServiceControlError`). |
+| `startArtifactProcess` / `stopArtifactProcess` | async → `ProcessInfo` | Service control over an artifact's `start_cmd` / port (poll-until-up; throws `ServiceControlError`). |
 | `getJsonFile<T>(path)` / `saveJsonFile(path, data)` | async | `get-json-file` / `save-json-file`. |
-| `resetPty()` | `async → number` | `reset-pty`; returns cleared-session count. |
-| `getCwd()` | `async → string` | `get-cwd`. |
 | `openPathDialog(initialDir?)` | `async → string \| null` | `pick-folder`; `null` on cancel. |
 | `git(workDir)` | `→ GitWorkdir` | Workdir-bound git helper (fronts the `git-ops` action). |
 
@@ -244,7 +230,7 @@ Short cross-references into [./flows.md](./flows.md):
 - **Spawn an agentic session** — `createProcess` → backend `_scan_create_process` →
   `AgenticProcess`. See [./flows.md#create-process](./flows.md#create-process) and
   [./agentic-process.md](./agentic-process.md).
-- **Resume a session** — `findSession` (lookup) → `upsertSessionProcess`. See
+- **Resume a session** — `terminals/get_by_worker_id/<id>`. See
   [./flows.md#resume-session](./flows.md#resume-session).
 - **Run a terminal command** — `executeCommand` / `terminal-command`. See
   [./flows.md#run-command](./flows.md#run-command).

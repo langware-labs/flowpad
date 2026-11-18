@@ -215,7 +215,6 @@ Scan/index bookkeeping is **not** a registry concern; it lives in `index_log` as
 | `get_asset_stats(scope)` | Live per-type asset counts for a `ScopeFilter` (`AssetStats`; counts only). |
 | `project_never_indexed(project_id)` | Whether a project record has never had its index sentinel stamped. |
 | `append_scan_issue(issue)` / `read_scan_issues(type_name)` | Persist / read `ScanIssue` entries (`path`, `kind`, `detail`, `type_name`, `at`) through the same per-type JSONL channel (`scan_issues.jsonl`). Kinds: `unclassified_in_family_dir`, `shape_mismatch`, `foreign_id`, `malformed_carrier`. |
-| `get_errors(type_name)` | `RecordError` list (via `FSRecord.discover(RECORD_ERROR)`), optionally filtered by type, followed by the `ScanIssue`s logged for that type. |
 
 ### Log files
 

@@ -1735,26 +1735,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         except HubEndpointBindError as exc:
             return ApiFailResponse(message=str(exc), status_code=exc.status_code)
 
-    @action.post(action_name="find-local-repo")
-    async def _find_local_repo(self) -> ApiResponse:
-        """Locate a local clone whose ``origin`` matches a GitOrigin.
-
-        Body: ``{ "git_origin": {...} }``. Returns
-        ``{ found: bool, local_path: str | null }``. The url-only counterpart of
-        the task-scoped ``find-project`` endpoint — lets the receiver of a shared
-        repo attach to a clone they already have instead of re-cloning it.
-        """
-        from flow_sdk.fs_store.origin.git_origin import GitOrigin
-
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data() if request_info else {}
-        try:
-            git_origin = GitOrigin.model_validate((body or {}).get("git_origin"))
-        except Exception:
-            return ApiFailResponse(message="git_origin is required", status_code=400)
-        local = git_origin.local_checkout()
-        return ApiSuccessResponse(data={"found": local is not None, "local_path": str(local) if local else None})
-
     # -- ops actions -------------------------------------------------------------
     # Actions that only forward to a mixin method are rows in _FORWARDED_ACTIONS at the end of this file.
 
@@ -1819,10 +1799,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
     @action.post(action_name="createProcess")
     async def create_process_action(self):
         return await self._scan_create_process()
-
-    @action.post(action_name="upsertSessionProcess")
-    async def upsert_session_process(self):
-        return await self._scan_upsert_session_process()
 
     @action.post(action_name="os-status-batch")
     async def _os_status_batch(self) -> ApiResponse:
@@ -2022,13 +1998,6 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         return ApiSuccessResponse(data={"spawned": spawned})
 
-    @action.get(action_name="get-cwd")
-    async def get_cwd_action(self) -> ApiResponse:
-        """Return the current working directory."""
-        cmd = await self.run_command("pwd", background=False)
-        cwd = (cmd.all_stdout or "").strip()
-        return ApiSuccessResponse(data={"cwd": cwd})
-
     @action.get(action_name="worker-history")
     async def worker_history_action(self) -> ApiResponse:
         """Unified Recent Sessions list across every worker (claude, codex, …)."""
@@ -2138,8 +2107,6 @@ _FORWARDED_ACTIONS = (
     ("session-transcript", "get", "_pty_session_transcript"),
     ("session-transcript-raw", "get", "_pty_session_transcript_raw"),
     ("discovery", "get", "_pty_discovery_action"),
-    ("reset-pty", "post", "_pty_reset_pty"),
-    ("update-shell", "post", "_pty_update_shell"),
     ("ops", "post", "_ops_dispatch"),
     ("get-machine-status", "all", "_desktop_get_machine_status"),
     ("get-system-profile", "all", "_desktop_get_system_profile"),
@@ -2149,19 +2116,15 @@ _FORWARDED_ACTIONS = (
     ("pick-folder", "post", "_desktop_pick_folder"),
     ("get-json-file", "all", "_desktop_get_json_file"),
     ("save-json-file", "post", "_desktop_save_json_file"),
-    ("generate-amd-plan", "post", "_desktop_generate_amd_plan"),
     ("scan-resources", "all", "_scan_resources"),
-    ("get-resource-summary", "all", "_scan_get_resource_summary"),
     ("scan-item", "all", "_scan_item"),
     ("get-cost-overview", "all", "_analytics_cost_overview"),
     ("get-claude-context", "all", "_analytics_claude_context"),
-    ("clear-skill-usage", "all", "_scan_clear_skill_usage"),
     ("clear-cli-log", "all", "_scan_clear_cli_log"),
     ("list-projects", "all", "_scan_list_projects"),
     ("project-cleanup-report", "all", "_scan_project_cleanup_report"),
     ("project-git-detail", "all", "_scan_project_git_detail"),
     ("scan-project", "all", "_scan_project"),
-    ("findSession", "get", "_scan_find_session"),
 )
 for _name, _verb, _impl in _FORWARDED_ACTIONS:
     action.register(f"{BuiltinEntityType.COMPUTE_NODE.value}.{_name}", _impl, _forward(_impl), methods=_verb)

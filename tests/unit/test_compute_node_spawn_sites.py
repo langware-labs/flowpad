@@ -2,7 +2,7 @@
 
 Covers:
   - scan_actions.py  ``createProcess``  (_scan_create_process, fresh)
-  - scan_actions.py  ``upsertSessionProcess`` (_scan_upsert_session_process, resume)
+  - scan_actions.py  session resume (_upsert_session_process_impl)
 
 We mock get_current_request_info, AgenticProcess.save, and AgenticProcess.start
 so the tests run in milliseconds without a DB or real PTY. The goal is to
@@ -51,7 +51,7 @@ class _InstalledHarness:
     there must answer that call, or the pre-flight refuses first and the case
     under test never runs.
 
-    The ``upsertSessionProcess`` fakes below deliberately do NOT inherit it:
+    The session-resume fakes below deliberately do NOT inherit it:
     that path has no pre-flight, so requiring the attribute there would assert
     a coupling that doesn't exist.
     """
@@ -296,11 +296,11 @@ async def test_scan_create_process_rejects_unknown_worker_type_with_400():
     assert "not_a_harness" in resp.message
 
 
-# ─── upsertSessionProcess resume path ────────────────────────────────────────
+# ─── session resume path ─────────────── ────────────────────────────────────────
 
 
 @pytest.mark.asyncio
-async def test_scan_upsert_session_process_creates_fresh_when_no_existing():
+async def test_upsert_session_process_creates_fresh_when_no_existing():
     """When no existing AgenticProcess matches session_id, a new one is built
     with session_id, use_worker_history=True, context_data, project_id —
     no source_vfs_path."""
@@ -356,7 +356,7 @@ async def test_scan_upsert_session_process_creates_fresh_when_no_existing():
             }
 
     with patch(_PATCH_REQ_SCAN, return_value=info), patch("flow_sdk.builtin.agentic_process.AgenticProcess", FakeProc):
-        resp = await node._scan_upsert_session_process()
+        resp = await node._upsert_session_process_impl("sess-new-1", "/tmp/wd", None, "claude")
 
     assert resp.status == "SUCCESS", resp
     # Production returns ``process.model_dump(mode="json")`` directly — there's
@@ -370,7 +370,7 @@ async def test_scan_upsert_session_process_creates_fresh_when_no_existing():
 
 
 @pytest.mark.asyncio
-async def test_scan_upsert_session_process_returns_existing_on_resume():
+async def test_upsert_session_process_returns_existing_on_resume():
     """When an AgenticProcess with the same session_id already exists, return it
     without constructing a new one."""
     node = _make_compute_node()
@@ -385,7 +385,7 @@ async def test_scan_upsert_session_process_returns_existing_on_resume():
     existing.worker_type = "claude"
     existing.pty_pid = None
     existing.reconcile_name = AsyncMock(return_value=existing)
-    # ``_scan_upsert_session_process`` returns ``process.model_dump(mode="json")``
+    # ``_upsert_session_process_impl`` returns ``process.model_dump(mode="json")``
     # to the caller; configure the mock to produce a real dict so the response
     # has ``data["id"] == "existing-id"`` instead of a recursive MagicMock.
     existing.model_dump.return_value = {
@@ -410,7 +410,7 @@ async def test_scan_upsert_session_process_returns_existing_on_resume():
             FakeProc.constructed = True
 
     with patch(_PATCH_REQ_SCAN, return_value=info), patch("flow_sdk.builtin.agentic_process.AgenticProcess", FakeProc):
-        resp = await node._scan_upsert_session_process()
+        resp = await node._upsert_session_process_impl("sess-existing", None, None, "claude")
 
     assert resp.status == "SUCCESS"
     assert resp.data["id"] == "existing-id"

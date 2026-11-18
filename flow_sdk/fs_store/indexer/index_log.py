@@ -516,19 +516,3 @@ def _project_record_for_status(project_id: str) -> object | None:
     prec = FSRecord.load_or_none("project", project_id)
     return prec.ensure_asset_ref() if prec is not None else None
 
-
-def get_errors(type_name: object | None = None) -> list:
-    """RECORD_ERROR records (from the record store) followed by the
-    ``ScanIssue`` entries logged for *type_name* — or, with no type, the
-    untyped global scan-issue log. *type_name* may be a str or a ``TypeId``."""
-    from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
-
-    results = FSRecord.discover(RecordType.RECORD_ERROR)
-    name: str | None = None
-    if type_name is not None:
-        name = type_name if isinstance(type_name, str) else type_name.type
-        results = [
-            e for e in results if e.__dict__.get("source_record_type") == name or getattr(e, "type", None) == name
-        ]
-    return [*results, *read_scan_issues(name)]

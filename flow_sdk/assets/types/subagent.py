@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-import uuid
 from pathlib import Path
 from typing import Any
 
-from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.assets.frontmatter import _extract_body, _extract_frontmatter, _yaml_load
 from flow_sdk.assets.identity_carrier import Found, Frontmatter
 from flow_sdk.assets.types.subagent_spec import AGENTS_SPEC_FIELDS, KEY_TO_JSON, SubAgentSpec
@@ -161,45 +159,6 @@ def agent_id(ref: FSRef) -> str:
     if name:
         return name
     return ref._path.stem
-
-
-def subagent_peek_entity_id(ref: FSRef) -> str:
-    """Entity UUID for an agent .md without writing the source.
-
-    Strictly read-only, so it is safe to call from request handlers — hence the
-    probe form of the seam (``derive=False, overwrite=False``), which never
-    stamps a missing capsule onto a read-only mount.
-
-    Carrier reads go through the type's carrier (``read_id``). The miss path does NOT:
-    it derives ``uuid5(DNS, "subagent:<name-or-stem>")`` while the seam would
-    derive ``uuid5(URL, <resolved path>)``. **These disagree**, and the value is
-    kept as-is deliberately — converging it would move the id of every
-    unstamped subagent, which is a data migration, not a refactor. Verified
-    divergent rather than assumed; see the id-derivation golden file.
-    """
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-
-    info = SchemaRegistry.get(str(RecordType.SUBAGENT))
-    if info is not None:
-        existing = info.read_id(ref)
-        if existing is not None:
-            return existing
-    try:
-        text = ref._path.read_text(encoding="utf-8")
-    except OSError:
-        key = ref._path.stem
-    else:
-        fm = _extract_frontmatter(text)
-        fields = (_yaml_load(fm) if fm else None) or {}
-        from flow_sdk.api.api_types.identifier import adopt_entity_id  # noqa: PLC0415
-
-        adopted = adopt_entity_id(fields.get("id"))
-        if adopted:
-            return adopted
-        name = fields.get("name")
-        key = name.strip() if isinstance(name, str) and name.strip() else ref._path.stem
-    return mint_uuid(f"{RecordType.SUBAGENT}:{key}", namespace=uuid.NAMESPACE_DNS)
-
 
 
 # ── Parse + extract ──────────────────────────────────────────────────────────

@@ -773,57 +773,6 @@ class PtyActionsMixin:
             logging.warning("discovery action error for %r uuid=%r: %s", record_type, uuid_param, exc)
             return ApiSuccessResponse(data=None)
 
-    async def _pty_reset_pty(self) -> ApiResponse:
-        """Clear all in-memory PTY state for this compute node (mimics server restart).
-
-        Wipes:
-        - pty_registry sessions for this node
-        - compute_provider._pty_processes for this node
-        - active_pty_sessions list on this entity
-
-        Shell entities in the DB retain their status; _open_shell will detect
-        the dead PTY via is_pty_alive() and reset them on the next resume().
-        """
-        cleared = self.compute_provider.reset_all_sessions(self.id, self.node_provider_id)
-        self.active_pty_sessions.clear()
-        logging.info("[reset_pty] Cleared %d session(s) for compute node %s", cleared, self.id)
-        return ApiSuccessResponse(data={"cleared": cleared})
-
-    async def _pty_update_shell(self) -> ApiResponse:
-        """Update a shell record's display properties.
-
-        Accepts shell_id (required) and optional fields: tab_order (int),
-        name (str). Updates the record on disk and returns
-        the updated record data.
-        """
-        from flow_sdk.builtin.shell import get_shell_record
-
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data()
-        shell_id = body.get("shell_id")
-        if not shell_id:
-            return ApiFailResponse(message="shell_id is required")
-
-        # Entity-first write-through: mutate the Shell entity and save(). The
-        # base store mirrors persisted fields (name) to metadata.json; tab_order
-        # is DB-only (persist=FALSE). No direct record poke / sync_from_record.
-        from flow_sdk.builtin.shell import Shell
-
-        shell_entity = await Shell.get_one({"id": shell_id})
-        if not shell_entity:
-            return ApiFailResponse(message="Shell session not found")
-
-        if "tab_order" in body:
-            shell_entity.tab_order = body["tab_order"]
-        if "name" in body:
-            shell_entity.name = body["name"]
-        await shell_entity.save()
-
-        record = get_shell_record(shell_id)
-        data = record.meta_dict() if record else {}
-        data["tab_order"] = shell_entity.tab_order
-        return ApiSuccessResponse(data=data)
-
     async def _attach_pty_session(self, body: dict) -> ApiResponse:
         """Reattach to an existing PTY session.
 

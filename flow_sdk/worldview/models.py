@@ -358,10 +358,6 @@ class WorldViewGraph(_WorldViewWireModel):
         return self
 
 
-class LinkArtifactRequest(BaseModel):
-    artifact_id: str
-
-
 __all__ = [
     "ArtifactLinkSource",
     "DeploymentObservation",
@@ -372,7 +368,6 @@ __all__ = [
     "InventoryOrganization",
     "InventoryResource",
     "InventorySnapshot",
-    "LinkArtifactRequest",
     "OrganizationInventory",
     "ObservationCoverage",
     "WorldViewEdge",

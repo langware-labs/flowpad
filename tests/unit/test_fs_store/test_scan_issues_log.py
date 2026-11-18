@@ -1,4 +1,4 @@
-"""Scan issues persist through the per-type jsonl channel and surface via get_errors."""
+"""Scan issues persist through the per-type jsonl channel."""
 
 from __future__ import annotations
 
@@ -25,12 +25,3 @@ def test_trim_keeps_newest(tmp_path, monkeypatch):
         issues = read_scan_issues()
     assert [i.path for i in issues] == ["/p2", "/p3", "/p4"]
 
-
-def test_get_errors_surfaces_scan_issues(tmp_path):
-    with (
-        patch("flow_sdk.fs_store.indexer.index_log._schema_dir", lambda: tmp_path),
-        patch("flow_sdk.fs_store.fs_record.FSRecord.discover", return_value=[]),
-    ):
-        append_scan_issue(ScanIssue(path="/x.md", kind="malformed_carrier", type_name="markdown"))
-        errors = index_log.get_errors("markdown")
-    assert [e.path for e in errors if isinstance(e, ScanIssue)] == ["/x.md"]

@@ -286,18 +286,7 @@ def stop(deployment) -> bool:
     return not survivors and not refused
 
 
-async def close_shell(deployment) -> None:
-    """End the deployment's terminal (a deleted deployment has nothing left to show)."""
-    from flow_sdk.builtin.shell import Shell  # noqa: PLC0415
-
-    shell = await Shell.find_belonging_to(f"deployment:{deployment.id}")
-    if shell is None and shell_id_of(deployment):
-        shell = await Shell.get_by_id(shell_id_of(deployment))  # a row from before terminals named their owner
-    if shell is not None:
-        await shell.close()
-
-
 __all__ = [
-    "DEPLOYMENT_ENV", "SHELL_LABEL", "alive", "close_shell", "command_of", "file_of", "hold", "pid_of", "process_table",
+    "DEPLOYMENT_ENV", "SHELL_LABEL", "alive", "command_of", "file_of", "hold", "pid_of", "process_table",
     "shell_id_of", "start", "stop",
 ]

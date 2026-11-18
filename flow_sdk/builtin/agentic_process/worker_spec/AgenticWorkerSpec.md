@@ -66,7 +66,7 @@ Everything below hangs off ONE table row and ONE package. Do these first; most o
   generic machinery asks instead of branching on a key:
   - `hidden` — never offered by a picker (`no_worker_message`,
     `flow llm`); still spawnable by `worker_type`. The TS picker lists
-    (`LAUNCHABLE_WORKERS`, `HARNESS_CAPABILITY_KINDS`, `VALID_OPENER_IDS`) are hand-written —
+    (`LAUNCHABLE_WORKERS`, `HARNESS_CAPABILITY_KINDS`) are hand-written —
     a hidden vendor is simply never added to them.
   - `bootstrap` — the worker of last resort for a BUILTIN process (a capability install, a
     wizard step): used only when the user's selected harness is not installed

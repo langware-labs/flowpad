@@ -180,7 +180,6 @@ Scan/index *orchestration* lives in `FSIndexer` (`flow_sdk/fs_store/indexer/inde
 | `get_entity_cls()` | `(type_name) -> type \| None` | Resolve the `Entity` subclass for a type |
 | `index_log.clear_index()` | `async (types)` | Delete Entity rows + FTS entries, the per-type `index_log.jsonl`, and persisted `RecordError`s. It does **not** touch the on-disk `.hash` sentinels — the `DELETE /fs-records/index` handler and `?rebuild=true` call `FSRecord.clear_hashes_for_type()` themselves (`fs_records_actions.py:1188`, `:1656`) |
 | `index_log.get_index_status()` | `async (types, scope)` | Per-type status: `last_indexed_at` (JSONL run history), `entity_count`, `stale` (= `FSRecord.type_has_pending_changes`). Single-project scope answers from the project record's own sentinel |
-| `index_log.get_errors()` | `(type_name)` | List `RecordError`s from failed indexing, plus logged `ScanIssue`s |
 | `index_log.append_scan()` / `append_index()` | `(...)` | Append a scan/index log entry |
 | `get_default_index_types()` | `()` | Types to index by default (see below) |
 
@@ -341,7 +340,7 @@ No sync needed -- `entity.get_record()` loads the Record from disk by `(type, id
 | `flow_sdk/core/entity/entity_model.py` | `Entity` base (no `record_data_ref`/`indexed_content`); `search()`, `browse()`, `assets_by_path()`; `from_record()`; `get_record()`, `destroy()`, `updateSearchIndex()`/`removeSearchIndex()`; `allocate_id()` |
 | `flow_sdk/fs_store/fs_record.py` | `FSRecord` -- `async def sync_to_db()`, `sync_from_entity()`, `index_required`, `write_hash()`, `meta_dict()`, `search_*` readers; `record_sync_guard()` per-record lock |
 | `flow_sdk/fs_store/schema_registry.py` | `SchemaRegistry`, `TypeInfo` -- type metadata |
-| `flow_sdk/fs_store/indexer/index_log.py` | `clear_index()`, `get_index_status()`, `get_errors()`, scan/index logging, `ScanIssue` log |
+| `flow_sdk/fs_store/indexer/index_log.py` | `clear_index()`, `get_index_status()`, scan/index logging, `ScanIssue` log |
 | `flow_sdk/fs_store/indexer/index_function.py` | `FSIndexer.index()` / `.scan()` -- scan/index orchestration |
 | `flow_sdk/schema/types.py` | `EntityType` -- single consolidated type-name enum (was `RecordType` + `BuiltinEntityType`) |
 | `flow_sdk/schema/type_info/` | per-type `TypeInfo` (`<t>_type_info.py`) + `register_all()`; `post_sync_fn`, `meta_model`, `default_body_fn`, `serializer()`, etc. |

@@ -96,13 +96,6 @@ class Tag(Entity):
             self.system = seeding
         return await super().save(owner=owner, notify=notify)
 
-    @action.get(action_name="message-tag-impact")
-    async def message_tag_impact(self):
-        from flow_sdk.responses.response import ApiSuccessResponse
-        from flow_sdk.stream_inbox.tag_management import impact
-
-        return ApiSuccessResponse(data=await impact(self))
-
     @action.post(action_name="rename-message-tag")
     async def rename_message_tag(self):
         from flow_sdk.request_context.methods import get_current_request_info

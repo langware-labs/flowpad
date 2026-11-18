@@ -120,8 +120,7 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   `status: "running"` while it works and its history row after. No status file, no polling of `runs`.
 - Log rows gain `decision`, `subject_id` and `wizard` (an outline — each step's exit code, short
   detail and session, never its output); `AutomationRun` mirrors them;
-  `AutomationSummary` gains `last_runs` and `passed_over`; the top bar's last-hour count is its own
-  light call (`Trigger.started_last_hour`: the person's own rules, counted on the log tails). The verbs:
+  `AutomationSummary` gains `last_runs` and `passed_over`. The verbs:
   `Trigger.on_message`, `rule.decide_on`, `rule.decide_on_recent`, `Trigger.runs(include_declined=)`,
   `run_once(message_id=)`, `Agent.runnable_here()`; the screen's "Would it catch this?" asks
   `decide_spec` with the fields as typed, before any save. A bare `gate: {sentence}` (the screen's,

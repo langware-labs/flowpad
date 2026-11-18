@@ -93,7 +93,7 @@ async def test_index_consent_event_reaches_listen_route(bootstrapped_client):
         sink.server_close()
         server_json.unlink(missing_ok=True)
 
-    # The frontend contract (ts_sdk indexingConsent.ts) rides in event_data.
+    # The event's contract rides in event_data.
     envelope = json.loads(wire_bytes)
     event_data = envelope["webhook_payload"]["data"]["event_data"]
     assert event_data["kind"] == "index_folder_consent"

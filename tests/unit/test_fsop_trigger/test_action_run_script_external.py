@@ -229,22 +229,26 @@ async def test_external_path_is_told_how_to_reach_this_flowpad(tmp_path):
     assert lines == [f"py={sys.executable}", f"inst={get_instance_settings().instance_name}"]
 
 
+async def _run_actions(trigger):
+    from flow_sdk.automations.execution import AutomationMode, run_automation
+
+    return await run_automation(trigger, mode=AutomationMode.ACTIONS, changes=[])
+
+
 async def test_a_script_that_fails_is_a_failed_run(tmp_path):
     """The shared loop reports an action that ANSWERS a failure (it does not raise): a script that
     exits non-zero, or is not on disk, lands in the run's errors -- never a clean run row."""
-    from flow_sdk.builtin.trigger import run_trigger_actions
-
     def rule(script: Path) -> MagicMock:
         t = _make_fake_trigger()
         t.then, t.trigger_type, t.project_id = None, "tag", None
         t.actions = [TriggerAction(action_type=ActionType.RUN_SCRIPT, script_path=str(script))]
         return t
 
-    broke = await run_trigger_actions(rule(_make_script(tmp_path, "no.sh", "#!/usr/bin/env bash\nexit 3\n")), [])
+    broke = await _run_actions(rule(_make_script(tmp_path, "no.sh", "#!/usr/bin/env bash\nexit 3\n")))
     assert broke.error and "run_script" in broke.error
-    missing = await run_trigger_actions(rule(tmp_path / "absent.sh"), [])
+    missing = await _run_actions(rule(tmp_path / "absent.sh"))
     assert missing.error and "absent.sh" in missing.error or "no script" in missing.error
-    fine = await run_trigger_actions(rule(_make_script(tmp_path, "ok.sh", "#!/usr/bin/env bash\nexit 0\n")), [])
+    fine = await _run_actions(rule(_make_script(tmp_path, "ok.sh", "#!/usr/bin/env bash\nexit 0\n")))
     assert fine.error is None
 
 
@@ -253,10 +257,8 @@ async def test_a_second_fire_while_the_first_still_runs_is_not_a_failed_run(tmp_
     is quiet, like a busy action -- not a failed run."""
     import asyncio
 
-    from flow_sdk.builtin.trigger import run_trigger_actions
-
     t = _make_fake_trigger()
     t.trigger_type, t.project_id, t.actions = "tag", None, []
     t.then = {"run_script": str(_make_script(tmp_path, "slow.sh", "#!/usr/bin/env bash\nsleep 0.5\n"))}
-    first, second = await asyncio.gather(run_trigger_actions(t, []), run_trigger_actions(t, []))
-    assert (first.error, second.error) == (None, None)
+    runs = await asyncio.gather(_run_actions(t), _run_actions(t))
+    assert all(run.error is None or run.reason_code == "busy" for run in runs)

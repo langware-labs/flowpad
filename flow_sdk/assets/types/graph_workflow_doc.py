@@ -57,27 +57,6 @@ FunctionRuntime = Literal["inline", "subprocess"]
 # that the frontend orchestrator observes; when satisfied the orchestrator injects
 # this node's `done`, routed onward by the ordinary edge machinery. No new viewer,
 # no DOM interception — pure guidance/orchestration over standard surfaces.
-GUIDED_PRESENT_KINDS = {"asset_editor", "wiki", "home", "asset_list", "root", "stay"}
-# What a guided step can do FOR the user, offered as a button on the step.
-# `run` types a command into the step's terminal; `fs_check` proves a file
-# landed. The frontend owns each kind's semantics — this is the vocabulary.
-GUIDED_ACT_KINDS = {"click", "fill", "open_terminal", "run", "fs_check",
-                    "setup_capability", "oauth_connect", "device_login", "git_check"}
-# What a step waits for: `node_data.waitFor`, an ORDERED list of conditions,
-# each satisfied before the next is checked. The author says what must be true;
-# HOW each kind is observed (a bus subscription, a DOM observer, the router) is
-# the frontend runtime's business and appears nowhere in the document.
-#
-# Conditions are of two natures, and the distinction is load-bearing: an
-# OCCURRENCE (`click`, `event`) proves someone acted; a STATE
-# (`element`, `location`, `entity`) proves the app actually got somewhere. A
-# step claiming a consequence should end on a state condition — ending on an
-# occurrence only proves a click. `manual` is Continue-only. `any`/`all` group.
-#
-# The engine only requires that the list is non-empty and its kinds are known —
-# the frontend JourneyManager owns the semantics.
-GUIDED_WAIT_KINDS = {"click", "event", "element", "location",
-                     "entity", "manual", "any", "all"}
 
 # Retired spellings → the pointed message users get instead of a pydantic enum error.
 _RETIRED_NODE_TYPES = {
@@ -173,31 +152,6 @@ class GraphWorkflowEdgeDef(BaseModel):
         return self.to.get("node", "")
 
 
-def _wait_condition_problems(node_id: str, conditions: list) -> list[str]:
-    """Unknown or malformed wait conditions, recursing through `any`/`all`."""
-    problems: list[str] = []
-    for condition in conditions:
-        if not isinstance(condition, dict) or len(condition) != 1:
-            problems.append(
-                f"node {node_id}: each waitFor condition is one object with one key, "
-                f"in {sorted(GUIDED_WAIT_KINDS)}"
-            )
-            continue
-        kind = next(iter(condition))
-        if kind not in GUIDED_WAIT_KINDS:
-            problems.append(
-                f"node {node_id}: unknown waitFor condition {kind!r}; "
-                f"must be in {sorted(GUIDED_WAIT_KINDS)}"
-            )
-        elif kind in ("any", "all"):
-            branches = condition[kind]
-            if not isinstance(branches, list) or not branches:
-                problems.append(f"node {node_id}: waitFor {kind!r} needs at least one condition")
-            else:
-                problems.extend(_wait_condition_problems(node_id, branches))
-    return problems
-
-
 class GraphWorkflowDoc(DataSpec):
     # Journey extensions and provider-authored metadata travel with the document.
     model_config = {"extra": "allow"}
@@ -254,110 +208,6 @@ class GraphWorkflowDoc(DataSpec):
         """Trigger nodes referencing the given Trigger ENTITY id — the ONE
         matcher for trigger→node resolution (exact id, never a suffix match)."""
         return [n for n in self.trigger_nodes() if _parse_trigger_ref(n) == trigger_id]
-
-    def validate_graph(self) -> list[str]:
-        """Structural problems (non-fatal — callers decide). Returns messages."""
-        problems: list[str] = []
-        ids = [n.id for n in self.nodes]
-        if len(ids) != len(set(ids)):
-            problems.append("duplicate node ids")
-        known = set(ids)
-        for e in self.edges:
-            # $external is a legal virtual SOURCE (inject-fed edges), never a node.
-            if e.from_.node not in known and e.from_.node != EXTERNAL_SOURCE_NODE:
-                problems.append(f"edge {e.id}: unknown source node {e.from_.node}")
-            if e.to_node not in known:
-                problems.append(f"edge {e.id}: unknown target node {e.to_node}")
-            src = self.node(e.from_.node)
-            if src is not None and src.node_type == "trigger" and e.from_.event not in (
-                TRIGGER_FIRED_EVENT, CATCH_ALL_EVENT,
-            ):
-                problems.append(f"edge {e.id}: trigger nodes only emit '{TRIGGER_FIRED_EVENT}'")
-        for e in self.edges:
-            target = self.node(e.to_node)
-            if target is not None and target.node_type == "trigger":
-                problems.append(f"edge {e.id}: trigger nodes accept no inputs")
-        for sub in self.subscriptions:
-            # The tags-owned bus-pattern grammar gate (same rule as TAG
-            # triggers — one owner, right dependency direction).
-            from flow_sdk.tags import validate_bus_pattern
-
-            problem = validate_bus_pattern(sub.pattern)
-            if problem:
-                problems.append(f"subscription {sub.id or sub.pattern!r}: {problem}")
-            if sub.node and sub.node not in known:
-                problems.append(f"subscription {sub.id or sub.pattern!r}: unknown node {sub.node}")
-        for n in self.nodes:
-            if n.node_type == "agent":
-                nd = n.node_data
-                if not (nd.get("typeid") or nd.get("program_ref") or nd.get("prompt")):
-                    problems.append(
-                        f"node {n.id}: agent nodes need a SubAgent reference (typeid) "
-                        "or an inline program (program_ref / prompt)"
-                    )
-                continue
-            if n.node_type == "guided_step":
-                nd = n.node_data
-                present = nd.get("present") or {}
-                # A dock is REQUIRED, and complete. Loading a step is a plain
-                # navigation to it — nothing is merged onto wherever the user
-                # already was, so a step renders the same however it was reached.
-                # It used to be optional ("highlight in place"), which made a
-                # step's appearance depend on the path taken to it.
-                dock = present.get("dock")
-                if not isinstance(dock, dict):
-                    problems.append(
-                        f"node {n.id}: guided_step needs node_data.present.dock — "
-                        "a step names its whole destination"
-                    )
-                elif dock.get("kind") not in GUIDED_PRESENT_KINDS:
-                    problems.append(
-                        f"node {n.id}: guided_step present.dock.kind must be "
-                        f"in {sorted(GUIDED_PRESENT_KINDS)}"
-                    )
-                # `waitFor` is OPTIONAL and is a GATE, never a driver: it decides
-                # when a pressed Next may land, and nothing else. Most steps have
-                # nothing to wait for.
-                wait_for = nd.get("waitFor")
-                if wait_for is not None:
-                    if not isinstance(wait_for, list):
-                        problems.append(
-                            f"node {n.id}: guided_step node_data.waitFor must be a list "
-                            "of conditions, e.g. [{'entity': {'type': 'capability'}}]"
-                        )
-                    else:
-                        problems.extend(_wait_condition_problems(n.id, wait_for))
-                # `act` — what the journey OFFERS to do for the user (a step
-                # button, not an automatic side effect). It aims at a tag word
-                # like `present.highlight` does, so a missing target is dead.
-                act = nd.get("act")
-                if act is not None:
-                    if act.get("kind") not in GUIDED_ACT_KINDS:
-                        problems.append(
-                            f"node {n.id}: guided_step act.kind must be in {sorted(GUIDED_ACT_KINDS)}"
-                        )
-                    if not (act.get("target") or "").strip():
-                        problems.append(
-                            f"node {n.id}: guided_step act needs a target (a tag word, "
-                            "e.g. 'AgentInstructions')"
-                        )
-                continue
-            if n.node_type != "function":
-                continue
-            ref = str(n.node_data.get("function") or "")
-            if not ref:
-                problems.append(f"node {n.id}: function nodes need node_data.function")
-                continue
-            runtime = n.function_runtime()
-            if runtime not in ("inline", "subprocess"):
-                problems.append(f"node {n.id}: unknown runtime {runtime!r}")
-            if runtime == "inline" and ref.endswith(".py"):
-                problems.append(
-                    f"node {n.id}: flow-folder code never runs in the server process — "
-                    'script functions require runtime "subprocess"'
-                )
-        return problems
-
 
 def _parse_entity_ref(node: GraphWorkflowNodeDef, expected_type: str) -> str | None:
     """A node's referenced ENTITY id (``node_data.typeid``), via the canonical

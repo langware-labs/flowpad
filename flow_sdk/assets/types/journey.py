@@ -64,27 +64,11 @@ def extract_journey(ref: FSRef, resolved_id: str) -> list[FSRecord]:
 
 
 
-def read_auto_launch(journey_dir: Path) -> bool:
-    """The journey's `auto_launch` flag, read from the RAW graph.json — the ONE
-    reader (``Journey.auto_launch_enabled`` calls this too; disk is the single
-    source of truth).
-
-    Read raw rather than off the parsed GraphWorkflowDoc: `auto_launch` is a journey-only
-    concern the shared GraphWorkflowDoc schema doesn't model, so it would be dropped."""
-    import json  # noqa: PLC0415
-
-    try:
-        raw = json.loads((journey_dir / GRAPH_JSON).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return bool(raw.get("auto_launch", False))
-
-
 def read_gate(journey_dir: Path) -> dict | None:
     """The journey's `gate` block from the RAW graph.json, or None.
 
-    Journey-only concern outside the shared GraphWorkflowDoc schema (same rationale as
-    ``read_auto_launch``). Shape: ``{"requires_capabilities": [kind, ...]}`` —
+    Read raw rather than off the parsed GraphWorkflowDoc: `gate` is a journey-only concern the
+    shared schema doesn't model, so it would be dropped. Shape: ``{"requires_capabilities": [kind, ...]}`` —
     the journey is launchable only while at least one listed capability is
     not yet available (there is something left to set up)."""
     import json  # noqa: PLC0415

@@ -384,14 +384,13 @@ async def managed_tag_and_rule():
 @async_context
 async def test_rename_preserves_provenance_queue_identity_and_references(explicit_drain):
     from flow_sdk.builtin.tag import Tag, resolve_tag
-    from flow_sdk.stream_inbox.tag_management import rename, impact
+    from flow_sdk.stream_inbox.tag_management import rename
 
     tag, trigger = await managed_tag_and_rule()
     message = await FlowMessage(text="rename me").save()
     await processing.change_tags(message.id, add=[tag.name])
     before = await FlowMessage.get_by_id(message.id)
     claim = before.message_processing.queue[0].model_dump()
-    assert await impact(tag) == {"messages": 1, "automations": 1}
     renamed = await rename(tag, {"name": tag.name + "-renamed", "color": "#abcdef"})
     name = renamed["tag"]["name"]
     stored = await FlowMessage.get_by_id(message.id)

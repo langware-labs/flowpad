@@ -2274,83 +2274,6 @@ class Project(SetupSkippable, Entity):
         except Exception as exc:  # noqa: BLE001
             return ApiFailResponse(message=str(exc), status_code=400)
 
-    @action.post(action_name="setup-from-bootstrap-git")
-    async def setup_from_bootstrap_git(self, url: str, branch: str = "") -> ApiResponse:
-        """Seed this project from a TEMPLATE repo — files, not history.
-
-        The sibling of ``setup_from_git``, and deliberately its opposite in the
-        one way that matters. ``setup_from_git`` binds a project to a repo it
-        keeps tracking; this SEVERS the link: the checkout's ``.git`` is removed
-        and a fresh empty repo initialized in its place, so the customer's first
-        commit is their own and the vendor's history is not theirs to carry.
-        The template is a starting point, not an upstream.
-
-        Which leaves the obvious question — how does a template improve after it
-        is cloned? It doesn't. That is what the template's ``flow.json``
-        dependencies are for: they stay linked to the vendor's repos, and so keep
-        updating in every engagement long after the template that named them went
-        stale. Anything meant to keep improving belongs in a dependency, not in
-        the template body.
-
-        Not re-committed after init: an initial commit needs a git identity this
-        machine may not have configured, and failing setup on that would be
-        absurd. The customer gets their files staged for a first commit they
-        author.
-        """
-        if not url or not url.strip():
-            return ApiFailResponse(message="url is required")
-
-        origin = GitOrigin.from_url(url.strip(), branch=branch.strip(), rel_path=".")
-        if origin is None:
-            return ApiFailResponse(message=f"Not a recognizable git URL: {url}")
-
-        from flow_sdk.app.actions.oauth_action import (  # noqa: PLC0415
-            _get_github_token_for_current_user,
-        )
-        from flow_sdk.assets import flow_json  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.agentic_process import (  # noqa: PLC0415
-            _index_additional_dir,
-        )
-
-        # A fresh slot every time, named after the ENGAGEMENT rather than the
-        # template: two engagements from one template are two independent
-        # working copies, and a customer whose folder is called
-        # ``globex-bootstrap`` has been handed the vendor's name for their
-        # own work. An empty/absent preferred root is the driver's clone target.
-        from flow_sdk.builtin.fs_origin_driver import get_origin_driver  # noqa: PLC0415
-
-        slot = await asyncio.to_thread(fresh_clone_slot, self.name or origin.name)
-        token = await _get_github_token_for_current_user()
-        try:
-            root, _ = await get_origin_driver(origin.kind).materialize(origin, preferred_root=slot, token=token)
-        except RuntimeError as exc:
-            return ApiFailResponse(message=str(exc), status_code=502)
-        target_dir = str(root)
-
-        target = Path(target_dir)
-        # Read the declaration BEFORE severing history — the file itself stays, it
-        # is only the vendor's `.git` that goes.
-        declared = flow_json.read(target)
-        await asyncio.to_thread(_detach_git_history, target)
-
-        self.fs_storage_mount_path = canonical_posix_path(target_dir)
-        if not self.name:
-            self.name = os.path.basename(target_dir.rstrip(os.sep))
-        await self.save()
-        await self.setup_for_desktop()
-        await _index_additional_dir(target_dir, project_id=str(self.id), own=True)
-
-        states = await self.resolve_dependencies()
-        return ApiSuccessResponse(
-            data={
-                "project_id": self.id,
-                "path": self.fs_storage_mount_path,
-                "template_url": origin.clone_url(),
-                "dependencies": self._states(states),
-                "autolaunch_journey": declared.autolaunch_journey,
-            }
-        )
-
     @property
     def main_ref(self):
         """FSRef pointing to the project working directory."""
@@ -3847,17 +3770,6 @@ class Project(SetupSkippable, Entity):
         await self.save()
         return entry
 
-    async def _touch_member(self, member_id: str) -> bool:
-        presence = list(self.presence or [])
-        now = _now_iso()
-        for m in presence:
-            if m.get("member_id") == member_id:
-                m["last_seen_at"] = now
-                self.presence = presence
-                await self.save()
-                return True
-        return False
-
     @classmethod
     async def get_by_session_code(cls, code: str) -> "Project | None":
         """Find a Project whose session_code matches (case-insensitive)."""
@@ -3907,17 +3819,6 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message="member_id and name are required")
         await self._upsert_member(member_id=member_id, name=name)
         return ApiSuccessResponse(data=self.model_dump(mode="json"))
-
-    @action.post(action_name="heartbeat-collaboration")
-    async def _http_heartbeat_collaboration(self) -> ApiResponse:
-        """POST body: {member_id} → bump last_seen_at for that member."""
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data() if request_info else {}
-        member_id = body.get("member_id")
-        if not member_id:
-            return ApiFailResponse(message="member_id is required")
-        updated = await self._touch_member(member_id)
-        return ApiSuccessResponse(data={"ok": updated, "presence": self.presence})
 
     # -- Move to another workspace -------------------------------------------
 

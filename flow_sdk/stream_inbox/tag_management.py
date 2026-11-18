@@ -20,11 +20,6 @@ async def _affected(tag):
     return messages, rules
 
 
-async def impact(tag) -> dict:
-    messages, rules = await _affected(tag)
-    return {"messages": len(messages), "automations": len(rules)}
-
-
 def _editable(tag):
     if tag.system:
         raise ValueError("Flowpad tags cannot be renamed or deleted.")

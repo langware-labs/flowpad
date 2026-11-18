@@ -139,37 +139,3 @@ class RecordQuery:
             result = result[:self.limit]
 
         return result
-
-    def to_provider_params(self) -> dict:
-        """Serialize query as pushdown-safe dict for external providers.
-
-        Returns dict with top-level filter params + nested "fields" key
-        for field_predicates to avoid key collision.
-        """
-        params: dict[str, Any] = {}
-        if self.types:
-            params["types"] = self.types
-        if self.status:
-            params["status"] = self.status
-        if self.modified_after:
-            params["modified_after"] = self.modified_after.isoformat()
-        if self.modified_before:
-            params["modified_before"] = self.modified_before.isoformat()
-        if self.created_after:
-            params["created_after"] = self.created_after.isoformat()
-        if self.created_before:
-            params["created_before"] = self.created_before.isoformat()
-        if self.ids:
-            params["ids"] = self.ids
-        if self.scope:
-            params["scope"] = self.scope.value if hasattr(self.scope, 'value') else str(self.scope)
-        if self.limit is not None:
-            params["limit"] = self.limit
-        if self.offset:
-            params["offset"] = self.offset
-        if self.sort_by:
-            params["sort_by"] = self.sort_by
-            params["sort_desc"] = self.sort_desc
-        if self.field_predicates:
-            params["fields"] = self.field_predicates
-        return params

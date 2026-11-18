@@ -1,28 +1,23 @@
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, Optional, Union
+from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, Optional
 
 from pydantic import model_validator
 from starlette.requests import Request
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
-from flow_sdk.api.messages import HttpMethod
 from flow_sdk.builtin.hook_models import (
     ErrorMessage,
     ExecutedAction,
     HookEventData,
-    RelationshipSubAction,
-    SuccessMessage,
 )
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.drivers.query import QueryFilter
-from flow_sdk.flowpad_types.enums.entity_enums import BuiltInRelationshipTypes, RelationshipDirection
-from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.models import STORM_CAP_PER_MINUTE
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
@@ -34,12 +29,6 @@ if TYPE_CHECKING:
     from flow_sdk.schema.data_spec.compute_op_spec import DecisionOp
 
 logger = logging.getLogger(__name__)
-
-#: How far back one rule's log tail is read for the top-bar's last-hour count.
-LAST_HOUR_ROWS = 50
-
-
-
 
 
 def _allowlisted_roots() -> list[Path]:
@@ -222,39 +211,6 @@ async def activate_flows_for_trigger(trigger_id: str, trigger_name: str,
         return f"Workflow activation failed: {exc}"
 
 
-class DispatchOutcome:
-    """What one dispatch did: each handler's answer, the errors, how long it took.
-
-    In-process only — the log row is what travels. ``process_id`` is the run a
-    RUN_AGENT action started, the handle a run detail links to."""
-
-    __slots__ = ("results", "errors", "duration_ms")
-
-    def __init__(self, results: list[Any], errors: list[str], duration_ms: int) -> None:
-        self.results = results
-        self.errors = errors
-        self.duration_ms = duration_ms
-
-    @property
-    def process_id(self) -> Optional[str]:
-        from flow_sdk.builtin.agent_run import process_id_of  # noqa: PLC0415
-
-        return next((pid for pid in map(process_id_of, self.results) if pid), None)
-
-    @property
-    def error(self) -> Optional[str]:
-        return "; ".join(self.errors) or None
-
-    @property
-    def wizard(self) -> Optional[dict[str, Any]]:
-        """How the `then` wizard went, as the log row keeps it (``WizardResult.outline``: verdicts and
-        sessions, never a step's output) — None when actions ran instead."""
-        from flow_sdk.schema.data_spec.returned_value_spec import WizardResult  # noqa: PLC0415
-
-        found = next((r for r in self.results if isinstance(r, WizardResult)), None)
-        return found.outline() if found is not None else None
-
-
 def _failure_of(result: Any) -> str:
     """Why an action's answer is a FAILED run, or ``""``. Not reaching the goal is a failure; being
     refused here, busy, or not for this machine is not (a schedule on a switched-off place stays quiet)."""
@@ -263,21 +219,6 @@ def _failure_of(result: Any) -> str:
     if not isinstance(result, ReturnedValue) or result.ok or result.busy or result.exit_code == ExitCode.REFUSED:
         return ""
     return result.detail or f"ended {result.exit_code.name.lower()}"
-
-
-async def run_trigger_actions(trigger: "Trigger", changes: list, *, inputs: Optional[dict[str, Any]] = None,
-                              scope_key: str = "") -> DispatchOutcome:
-    """Compatibility projection of the shared wizard action sequence."""
-    from flow_sdk.automations.execution import AutomationMode, run_automation
-
-    execution = await run_automation(
-        trigger, mode=AutomationMode.ACTIONS, changes=changes,
-        inputs=inputs, scope_key=scope_key,
-    )
-    # The compatibility dispatcher has always kept held/refused actions quiet;
-    # the actual WizardResult still carries that outcome for structured callers.
-    error = None if execution.reason_code in {"busy", "refused"} else execution.error
-    return DispatchOutcome([execution.result], [error] if error else [], execution.duration_ms)
 
 
 #: One-shot schedules whose fire is in flight. A one-shot counts as fired only once its accept step
@@ -793,31 +734,6 @@ class Trigger(ProjectedFields, Entity):
         result._execution = execution
         return result
 
-    async def get_agent_hooks(self) -> list[TypeId]:
-        """Get all agent hooks connected to this trigger."""
-        relationships = await self.get_incoming_relationships(
-            relationships_filter=QueryFilter(type=BuiltInRelationshipTypes.ConnectedTo)
-        )
-        return [rel.from_typeid for rel in relationships if rel.from_typeid]
-
-    async def connect_to_agent_hook(self, agent_hook: Union[Entity, TypeId]) -> None:
-        """Connect this trigger to an agent hook."""
-        if isinstance(agent_hook, Entity):
-            agent_hook = agent_hook.typeid
-
-        await self.save_relationship(
-            to_e=agent_hook,
-            relationship_or_str=BuiltInRelationshipTypes.ConnectedTo,
-            direction=RelationshipDirection.Incoming,
-        )
-
-    async def disconnect_from_agent_hook(self, agent_hook: Union[Entity, TypeId]) -> None:
-        """Disconnect this trigger from an agent hook."""
-        if isinstance(agent_hook, Entity):
-            agent_hook = agent_hook.typeid
-
-        await self.delete_relationship(to_e=agent_hook, relationship=BuiltInRelationshipTypes.ConnectedTo)
-
     # ── API Actions ───────────────────────────────────────────────────────────
 
     @core_action.post(action_name="create")
@@ -986,61 +902,6 @@ class Trigger(ProjectedFields, Entity):
         await self.delete()
         return ApiSuccessResponse(data={"deleted": True})
 
-    @core_action.all(action_name="agent_hook")
-    async def agent_hook_action(self, request: Request) -> ApiResponse:
-        """
-        Handle agent hook relationship management for this trigger.
-
-        Routes:
-        - GET  /api/v1/graph/trigger/{id}/agent_hook        -> list connected agent hooks
-        - POST /api/v1/graph/trigger/{id}/agent_hook/add    -> add agent hook connection
-        - POST /api/v1/graph/trigger/{id}/agent_hook/remove -> remove agent hook connection
-        """
-        from flow_sdk.builtin.agent_hook import AgentHook
-
-        request_info = get_current_request_info()
-        if not request_info:
-            return ApiFailResponse(message=ErrorMessage.REQUEST_INFO_NOT_AVAILABLE, status_code=500)
-
-        method = request.method.upper()
-        sub_action = request_info.sub_path
-
-        if method == HttpMethod.GET.value:
-            agent_hook_typeids = await self.get_agent_hooks()
-            agent_hooks = []
-            for typeid in agent_hook_typeids:
-                agent_hook = await AgentHook.get_by_typeid(typeid)
-                if agent_hook:
-                    agent_hooks.append(agent_hook.model_dump())
-            return ApiSuccessResponse(data=agent_hooks)
-
-        elif method == HttpMethod.POST.value:
-            body = await request_info.get_post_data()
-            if not body:
-                return ApiFailResponse(message=ErrorMessage.REQUEST_BODY_REQUIRED, status_code=422)
-
-            agent_hook_id = body.get("agent_hook_id")
-            if not agent_hook_id:
-                return ApiFailResponse(message=ErrorMessage.AGENT_HOOK_ID_REQUIRED, status_code=422)
-
-            try:
-                agent_hook_typeid = TypeId.model_validate(agent_hook_id)
-            except Exception as e:
-                return ApiFailResponse(message=f"{ErrorMessage.INVALID_AGENT_HOOK_ID_FORMAT}: {e}", status_code=422)
-
-            if sub_action == RelationshipSubAction.ADD:
-                await self.connect_to_agent_hook(agent_hook_typeid)
-                return ApiSuccessResponse(message=SuccessMessage.AGENT_HOOK_CONNECTED)
-
-            elif sub_action == RelationshipSubAction.REMOVE:
-                await self.disconnect_from_agent_hook(agent_hook_typeid)
-                return ApiSuccessResponse(message=SuccessMessage.AGENT_HOOK_DISCONNECTED)
-
-            else:
-                return ApiFailResponse(message=f"{ErrorMessage.UNKNOWN_SUB_ACTION}: {sub_action}", status_code=404)
-
-        return ApiFailResponse(message=f"{ErrorMessage.METHOD_NOT_ALLOWED} agent_hook", status_code=405)
-
     @core_action.get(action_name="fires")
     async def fires_action(cls, request: Request) -> ApiResponse:
         """
@@ -1182,21 +1043,6 @@ class Trigger(ProjectedFields, Entity):
         return await join_processes(runs[:limit])
 
     @classmethod
-    async def started_last_hour(cls) -> int:
-        """Real fires (not tests, not skips) younger than an hour over the person's own rules — the
-        top-bar count. Tails the logs; no describing, no joining."""
-        from flow_sdk.automations.runs import rows_for, started_since  # noqa: PLC0415
-        from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
-
-        # Each own rule's log tail, read by name (Flowpad's own rules are never opened), counted on the
-        # raw rows: nothing is folded, described or joined for a number.
-        floor = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-        return sum(
-            started_since(rows_for(str(t.id), t.name, discover(t.name, limit=LAST_HOUR_ROWS)), floor)
-            for t in await cls.every() if not t.is_builtin and t.name
-        )
-
-    @classmethod
     async def overview(cls, *, include_inactive: bool = False) -> list[Any]:
         """Every automation as a sentence with its health (``automation.summary``)."""
         from flow_sdk.automations.overview import overview  # noqa: PLC0415
@@ -1238,12 +1084,6 @@ class Trigger(ProjectedFields, Entity):
         params = get_current_request_info().request_parameters or {}
         limit = max(1, min(50, int(params.get("limit", 20))))
         return ApiSuccessResponse(data=await self.decide_on_recent(limit))
-
-    @core_action.get(action_name="started_last_hour")
-    async def started_last_hour_action(cls, request: Request) -> ApiResponse:
-        """GET /api/v1/graph/trigger/started_last_hour — real fires in the last hour over the person's
-        own rules: the top-bar count, cheap enough to poll."""
-        return ApiSuccessResponse(data=await cls.started_last_hour())
 
     @core_action.post(action_name="set-package-on")
     async def set_package_on_action(cls, request: Request) -> ApiResponse:
@@ -1436,33 +1276,6 @@ class Trigger(ProjectedFields, Entity):
             return ApiFailResponse(message="That run is no longer in the history.", status_code=404)
         return ApiSuccessResponse(data=run.model_dump(mode="json"))
 
-    @core_action.get(action_name="discover")
-    async def discover_action(cls, request: Request) -> ApiResponse:
-        """
-        GET /api/v1/graph/trigger/discover — scan filesystem rules, sync to DB.
-        All discovered triggers are hook type.
-        """
-        from flow_sdk.rules.engine import RuleEngine
-        engine = RuleEngine()
-        rules = engine.all_rules()
-        triggers = []
-        for rule in rules:
-            existing = await cls.get_one({"name": rule.name})
-            if existing is None:
-                existing = cls(name=rule.name)
-            existing.trigger_type = "hook"
-            existing.description = getattr(rule, "description", "") or existing.description
-            existing.scope = str(getattr(rule, "scope", "system") or "system")
-            existing.hook_events = list(getattr(rule, "hook_events", []) or [])
-            existing.log_mode = getattr(rule, "log_mode", "activations") or "activations"
-            existing.path = str(rule.record_dir) if rule.record_dir else None
-            if existing.id:
-                await existing.update()
-            else:
-                await existing.save()
-            triggers.append(existing)
-        return ApiSuccessResponse(data=triggers)
-
     @core_action.post(action_name="test")
     async def test_action(self, request: Request) -> ApiResponse:
         """
@@ -1531,34 +1344,6 @@ class Trigger(ProjectedFields, Entity):
         if triggered_only:
             entries = [e for e in entries if e.get("trigger")]
         return ApiSuccessResponse(data=entries)
-
-    @core_action.all(action_name="meta")
-    async def meta_action(self, request: Request) -> ApiResponse:
-        """
-        PATCH /api/v1/graph/trigger/{id}/meta — update log_mode.
-        """
-        if request.method.upper() != "PATCH":
-            return ApiFailResponse(message=f"{ErrorMessage.METHOD_NOT_ALLOWED} meta", status_code=405)
-        request_info = get_current_request_info()
-        body = await request_info.get_post_data() if request_info else {}
-        log_mode = (body or {}).get("log_mode")
-        if log_mode not in ("all", "activations"):
-            return ApiFailResponse(message="log_mode must be 'all' or 'activations'", status_code=422)
-        self.log_mode = log_mode
-        await self.update()
-        if self.path:
-            from pathlib import Path
-
-            from flow_sdk.rules.activation_rule import ActivationRule
-            record_file = Path(self.path) / "record.json"
-            if record_file.exists():
-                try:
-                    rule = ActivationRule.load_record(record_file)
-                    rule.save_log_mode(log_mode)
-                except Exception:
-                    pass
-        return ApiSuccessResponse(data={"log_mode": log_mode})
-
 
 async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> Trigger:
     """Turn ``trigger`` on or off on THIS machine — the only writer of ``enabled``.

@@ -10,14 +10,12 @@ commits the box is behind. The hub is faked at ``hub_http``. No network.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.agent_places import PlaceError, _agent_repo, adopt_deployment, behind_count, list_places
+from flow_sdk.builtin.agent_places import PlaceError, adopt_deployment
 from flow_sdk.builtin.deployment import Deployment, DeploymentActionError
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
@@ -174,48 +172,6 @@ async def test_adopt_placement_refuses_a_bad_or_foreign_id(tmp_path):
 
 
 # ── on this computer: behind ──────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_behind_counts_published_commits_the_machine_lacks(tmp_path):
-    agent = await _agent(tmp_path, "behind-count")
-    folder = Path(agent.asset_ref)
-    root = folder.parents[2]
-
-    def git(*args) -> str:
-        out = subprocess.run(
-            ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
-            cwd=root,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        return out.stdout.strip()
-
-    git("init", "-q")
-    git("add", "-A")
-    git("commit", "-q", "-m", "first")
-    deployed = git("rev-parse", "HEAD")
-    (folder / "system_prompt.md").write_text((folder / "system_prompt.md").read_text() + "\nSecond.\n")
-    git("commit", "-q", "-am", "second")
-    (root / "unrelated.txt").write_text("x")
-    git("add", "-A")
-    git("commit", "-q", "-m", "outside the agent")
-    published = git("rev-parse", "HEAD")
-
-    repo = _agent_repo(agent)
-    assert behind_count(deployed, published, repo) == 1, "only commits touching the agent's folder count"
-    assert behind_count(published, published, repo) == 0
-    assert behind_count(None, published, repo) is None
-    assert behind_count(deployed, "", repo) is None
-    assert behind_count(deployed, published, None) is None, "not in a checkout here: unknown"
-
-    cloud = await _cloud_place(agent, source_revision=deployed)
-    local = await agent.deploy("local")
-    object.__setattr__(agent, "origin", SimpleNamespace(kind="git", head_commit=published))
-    rows = {row["deployment"].id: row for row in await list_places(agent)}
-    assert rows[cloud.id]["behind"] == 1
-    assert rows[local.id]["behind"] is None
 
 
 # ── on this computer: relayed verbs ───────────────────────────────────────

@@ -312,7 +312,7 @@ All filter fields default to `None` ("no constraint"); active constraints are AN
 - `parent_id` requires a non-`None` `parent_ref` whose `.id` matches.
 - `scope` is value-coerced on both sides; `field_predicates` checks attr equality.
 
-`apply(records)` filters via `matches`, sorts (records whose sort attr is `None` get key `(1, "")`, pushing them to the end regardless of direction), then paginates `offset` → `limit`. `to_provider_params()` serializes the query into a pushdown-safe dict for external providers.
+`apply(records)` filters via `matches`, sorts (records whose sort attr is `None` get key `(1, "")`, pushing them to the end regardless of direction), then paginates `offset` → `limit`.
 
 ### Usage Example
 
@@ -443,7 +443,7 @@ Both scan and index emit `progress_report` FlowData events via the shared indexe
 
 **Source:** `flow_sdk/builtin/faas/scan_actions.py` (`ScanActionsMixin`) + `scan_indexer.py`
 
-`scan-resources`, `get-resource-summary`, `scan-item`, `scan-project`, and `list-projects` all route through `scan_indexer.*`, which drive the shared `FSIndexer` against scoped roots resolved by `_scan_scoped_roots()` (`get_all_scope_filter()` → `_resolve_scoped_roots`). Session-process actions (`scan-create-process`, `upsert-session-process`, `get-by-worker-id`, `find-session`) resolve sessions on disk via `_resolve_session_record` and create/heal `AgenticProcess` rows.
+`scan-resources`, `scan-item`, `scan-project`, and `list-projects` all route through `scan_indexer.*`, which drive the shared `FSIndexer` against scoped roots resolved by `_scan_scoped_roots()` (`get_all_scope_filter()` → `_resolve_scoped_roots`). Session-process actions (`scan-create-process`, `upsert-session-process`, `get-by-worker-id`, `find-session`) resolve sessions on disk via `_resolve_session_record` and create/heal `AgenticProcess` rows.
 
 ---
 

@@ -264,7 +264,7 @@ def gate_root(path: str | Path, *, foreground: bool = False) -> IndexDecision:
     return decision
 
 
-# ── consent event contract (shared with ts_sdk indexingConsent.ts) ───────────
+# ── consent event contract ────────────────────────────────────────────────────
 CONSENT_EVENT_KIND = "index_folder_consent"
 
 

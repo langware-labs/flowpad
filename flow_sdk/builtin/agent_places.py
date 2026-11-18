@@ -119,25 +119,6 @@ def _count(root: str, revisions: str, rel: str) -> Optional[int]:
     return int(count) if count.isdigit() else None
 
 
-def behind_count(
-    source_revision: Optional[str],
-    published_commit: str,
-    repo: Optional[tuple[str, str]],
-) -> Optional[int]:
-    """Published commits touching the agent's folder that a cloud machine does not run yet.
-
-    ``repo`` is ``_agent_repo(agent)``. None when it cannot be known here:
-    nothing published, the machine never recorded its revision, or the agent
-    is not in a checkout on this computer. Blocking (git); call it off the
-    event loop.
-    """
-    if not source_revision or not published_commit:
-        return None
-    if source_revision == published_commit:
-        return 0
-    return _count(repo[0], f"{source_revision}..{published_commit}", repo[1]) if repo else None
-
-
 def _project_checkout_state(agent: "Agent", hub: Optional[tuple[str, str]]):
     """The agent's project folder as a git checkout (``git_source_state``), or None when it is not one."""
     from flow_sdk.assets.hub_repo_sync import git_source_state  # noqa: PLC0415
@@ -213,70 +194,6 @@ def version_state(agent: "Agent") -> dict[str, Any]:
 
 
 # ── reading the places ────────────────────────────────────────────────────
-
-
-async def list_places(agent: "Agent") -> list[dict[str, Any]]:
-    """Every place this agent runs on — this computer first — with what each owns."""
-    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.trigger_types import TriggerType  # noqa: PLC0415
-
-    # Listing places never creates one: this computer is a deployment only once it was launched here.
-    placed, triggers = await asyncio.gather(
-        agent.deployments(),
-        Trigger.get_all({"match": {"parent_type_id": str(agent.typeid)}}),
-    )
-    local = next((d for d in placed if d.is_local), None)
-    deployments = ([local] if local is not None else []) + [d for d in placed if d is not local]
-    schedules = [t for t in triggers if t.trigger_type == TriggerType.SCHEDULE]
-    published = str(getattr(agent.origin, "head_commit", "") or "")
-    cloud = [d for d in deployments if not d.is_local]
-    repo = await asyncio.to_thread(_agent_repo, agent) if cloud and published else None
-    counts = await asyncio.gather(*(asyncio.to_thread(behind_count, d.source_revision, published, repo) for d in cloud))
-    behind = dict(zip((d.id for d in cloud), counts))
-
-    last_active = dict(zip((d.id for d in deployments), await asyncio.gather(*(_last_active(d) for d in deployments))))
-
-    rows = []
-    for deployment in deployments:
-        rows.append(
-            {
-                "deployment": deployment,
-                "is_local": deployment.is_local,
-                "overrides": dict(deployment.main_agent_overrides or {}),
-                "enabled": bool(agent.enabled),
-                "schedule_count": sum(
-                    1
-                    for t in schedules
-                    if (t.runs_on or "") == deployment.id or (not t.runs_on and deployment.is_local)
-                ),
-                "behind": behind.get(deployment.id),
-                "last_active": last_active.get(deployment.id),
-            }
-        )
-    return rows
-
-
-async def _last_active(deployment) -> str | None:
-    """When this place last did something: its newest run here, else the last time the machine was
-    seen (a cloud place's runs live on its own box). ISO time, or ``None`` when it never has."""
-    if deployment.is_local:
-        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-
-        newest = await AgenticProcess.local_rows(
-            {"match": {"deployment_id": deployment.id}, "order_by": {"updated_date": "desc"}, "limit": 1}
-        )
-        stamp = getattr(newest[0], "updated_date", None) if newest else None
-        return stamp.isoformat() if hasattr(stamp, "isoformat") else (str(stamp) if stamp else None)
-    # A cloud place's runs live on its box: its newest conversation is when it last did something.
-    # A box the hub cannot read (paused, unreachable) answers with when it was last seen instead.
-    try:
-        data = await deployment._read_remote("threads", {})
-        stamps = [t.get("last_at") for t in (data.get("threads") or []) if isinstance(t, dict) and t.get("last_at")]
-        if stamps:
-            return max(stamps)
-    except Exception:  # noqa: BLE001 — a listing must not fail over a decoration
-        pass
-    return getattr(deployment.status, "observed_at", None) or None
 
 
 async def email_answers_here(agent_id: str) -> bool:

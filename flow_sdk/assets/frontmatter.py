@@ -132,23 +132,6 @@ def _extract_body(text: str) -> str:
     return text
 
 
-def carry_capsules(rendered: str, existing: str) -> str:
-    """``rendered`` with the capsule blocks of ``existing`` re-attached — every
-    non-identity capsule (a ``tag`` block another skill wrote) survives a save.
-    The ``identity`` block is carried only while ``rendered`` has no
-    frontmatter ``id``: once the id is in the header the block is legacy."""
-    from flow_sdk.capsules import (  # noqa: PLC0415
-        restore_capsule_blocks,
-        snapshot_capsule_blocks,
-        strip_capsule_blocks,
-    )
-
-    header = _extract_frontmatter(rendered)
-    has_id = bool(header) and "id" in (_yaml_load(header) or {})
-    kept = strip_capsule_blocks(existing, names={"identity"}) if has_id else existing
-    return restore_capsule_blocks(rendered, snapshot_capsule_blocks(kept))
-
-
 def merge_frontmatter(
     text: str,
     updates: dict[str, Any],
@@ -245,32 +228,6 @@ def _atomic_write_text(path: Path, text: str, *, expect=_UNCHECKED) -> None:
     path = Path(path).resolve()
     with capsule_lock(path):
         _atomic_write_text_unlocked(path, text, expect=expect)
-
-
-def write_frontmatter_id(path: Any, entity_id: str) -> bool:
-    """Force ``entity_id`` into a file's frontmatter ``id:`` — returns whether it
-    persisted. Preserves the body and every existing field, including legacy id
-    fields: writing identity is not a cleanup or migration operation."""
-    from flow_sdk.api.api_types.identifier import adopt_entity_id  # noqa: PLC0415
-
-    path = _asset_path(path)
-    adopted = adopt_entity_id(entity_id)
-    if adopted is None:
-        return False
-    from flow_sdk.capsules.atomic import atomic_write, capsule_lock
-
-    target = path.resolve()
-    try:
-        with capsule_lock(target):
-            try:
-                text = target.read_bytes().decode("utf-8")
-            except FileNotFoundError:
-                text = ""
-            rendered = merge_frontmatter(text, {"id": adopted}, prepend=True)
-            atomic_write(target, rendered.encode("utf-8"))
-        return True
-    except (OSError, ValueError):
-        return False
 
 
 def _plain_yaml(value: Any) -> Any:

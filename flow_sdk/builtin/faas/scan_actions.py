@@ -211,23 +211,6 @@ class ScanActionsMixin:
             logging.exception(f"scan-resources failed: {e}")
             return ApiFailResponse(message=str(e))
 
-    async def _scan_get_resource_summary(self) -> ApiResponse:
-        """Get quick counts per resource type without full scan.
-
-        Ported from FlowPad: flowpad/hub/builtin/faas/compute_node.py
-        Desktop stub: returns empty summary.
-
-        Returns:
-            ApiResponse with dict mapping resource_type -> count
-        """
-        try:
-            scoped_roots = await self._scan_scoped_roots()
-            result = await scan_indexer.get_resource_summary_from_indexer(scoped_roots)
-            return ApiSuccessResponse(data=result)
-        except Exception as e:
-            logging.exception(f"get-resource-summary failed: {e}")
-            return ApiFailResponse(message=str(e))
-
     async def _scan_item(self) -> ApiResponse:
         """Scan a specific item type (costOverview, sessions, projects, etc).
 
@@ -271,17 +254,6 @@ class ScanActionsMixin:
             return ApiSuccessResponse(data=res.get("items", []))
         except Exception as e:
             logging.exception(f"scan-item failed: {e}")
-            return ApiFailResponse(message=str(e))
-
-    async def _scan_clear_skill_usage(self) -> ApiResponse:
-        """Clear all skill usage counters from ~/.claude.json."""
-        try:
-            from flow_sdk.fs_store.operations.claude_settings import clear_skill_usage
-
-            cleared = clear_skill_usage()
-            return ApiSuccessResponse(data={"cleared": cleared})
-        except Exception as e:
-            logging.exception(f"clear-skill-usage failed: {e}")
             return ApiFailResponse(message=str(e))
 
     async def _scan_clear_cli_log(self) -> ApiResponse:
@@ -976,44 +948,6 @@ class ScanActionsMixin:
             )
             return ApiFailResponse(message=str(e))
 
-    async def _scan_upsert_session_process(self) -> ApiResponse:
-        """Thin POST wrapper — reads body params and delegates to the shared impl.
-
-        Idempotent on ``session_id``. Frontend callers are expected to use
-        ``terminals/get_by_worker_id/<id>`` (which auto-discovers worker_type);
-        this POST endpoint remains for backend-internal callers and tests.
-
-        POST body (camelCase):
-            sessionId:  str           — session/thread ID
-            workdir:    str | None    — working directory
-            projectId:  str | None    — project ID for context
-            workerType: str | None    — a vendor key (``VENDOR_KEYS``); default "claude"
-            theme:      str | None    — "light" | "dark", palette to pin on the spawn
-
-        Returns: ApiSuccessResponse with the full AgenticProcess entity dict.
-        """
-        request_info = get_current_request_info()
-        if not request_info or not request_info.request:
-            return ApiFailResponse(message="No request info available")
-
-        body = await request_info.get_post_data()
-        if not isinstance(body, dict):
-            return ApiFailResponse(message="Invalid request body (expected JSON object)")
-
-        session_id = body.get("sessionId")
-        if not session_id:
-            return ApiFailResponse(message="sessionId is required")
-
-        theme = body.get("theme")
-        return await self._upsert_session_process_impl(
-            session_id=session_id,
-            workdir=body.get("workdir"),
-            project_id=body.get("projectId"),
-            worker_type_raw=(body.get("workerType") or "claude").lower(),
-            terminal_theme=theme if theme in ("light", "dark") else None,
-            launch_surface=body.get("launch_surface"),
-        )
-
     async def _upsert_session_process_impl(
         self,
         session_id: str,
@@ -1070,7 +1004,7 @@ class ScanActionsMixin:
                         project_id = project.id
             except Exception:
                 logging.debug(
-                    "ComputeNode %s upsertSessionProcess session context resolve failed for %s",
+                    "ComputeNode %s upsert_session_process session context resolve failed for %s",
                     self.id,
                     session_id,
                     exc_info=True,
@@ -1122,7 +1056,7 @@ class ScanActionsMixin:
                             await shell.save()
                     except Exception:
                         logging.debug(
-                            "ComputeNode %s upsertSessionProcess shell context heal failed for %s",
+                            "ComputeNode %s upsert_session_process shell context heal failed for %s",
                             self.id,
                             process.id,
                             exc_info=True,
@@ -1134,7 +1068,7 @@ class ScanActionsMixin:
                         start_resp = await process.start_pty(visible=True, terminal_theme=terminal_theme)
                     except Exception as start_err:
                         logging.exception(
-                            f"ComputeNode {self.id} upsertSessionProcess heal-start error for {process.id}: {start_err}"
+                            f"ComputeNode {self.id} upsert_session_process heal-start error for {process.id}: {start_err}"
                         )
                         return ApiFailResponse(message=f"Process {process.id} found but failed to start: {start_err}")
                     if isinstance(start_resp, ApiFailResponse):
@@ -1253,7 +1187,7 @@ class ScanActionsMixin:
                 start_resp = await process.start_pty(visible=True, terminal_theme=terminal_theme)
             except Exception as start_err:
                 logging.exception(
-                    f"ComputeNode {self.id} upsertSessionProcess start error for {process.id}: {start_err}"
+                    f"ComputeNode {self.id} upsert_session_process start error for {process.id}: {start_err}"
                 )
                 return ApiFailResponse(message=f"Process {process.id} created but failed to start: {start_err}")
 
@@ -1274,7 +1208,7 @@ class ScanActionsMixin:
             return ApiSuccessResponse(data=data)
 
         except Exception as e:
-            logging.exception(f"ComputeNode {self.id} upsertSessionProcess error: {e}")
+            logging.exception(f"ComputeNode {self.id} upsert_session_process error: {e}")
             return ApiFailResponse(message=str(e))
 
     async def _scan_get_by_worker_id(self, worker_id: str) -> ApiResponse:
@@ -1336,81 +1270,3 @@ class ScanActionsMixin:
             session_rec=session_rec,
             launch_surface=request_info.get_param("launch_surface") if request_info else None,
         )
-
-    async def _scan_find_session(self) -> ApiResponse:
-        """Look up a session by id across Claude, Codex, and Copilot on-disk history.
-
-        Pure read-only resolver: returns the descriptor a caller needs to render
-        the transcript and open the session, without creating an AgenticProcess.
-
-        Query params (camelCase or snake_case both accepted via get_param):
-            session_id: required — UUID/thread id.
-            worker_type: optional — "claude" | "codex" | "copilot" to skip other lookups.
-
-        Returns ApiSuccessResponse with:
-            session_id, worker_type, transcript_path, cwd, project_id, session_name.
-
-        Returns ApiFailResponse(status_code=404) when not found in either history.
-        """
-        from flow_sdk.builtin.project import Project
-
-        request_info = get_current_request_info()
-        if not request_info or not request_info.request:
-            return ApiFailResponse(message="No request info available")
-
-        session_id = request_info.get_param("session_id") or request_info.get_param("sessionId")
-        if not session_id:
-            return ApiFailResponse(message="session_id is required", status_code=400)
-
-        worker_hint_raw = request_info.get_param("worker_type") or request_info.get_param("workerType") or ""
-        worker_hint = worker_hint_raw.lower() or None
-        if worker_hint and worker_hint not in VENDOR_KEYS:
-            return ApiFailResponse(message=_bad_worker_type(worker_hint_raw), status_code=400)
-
-        try:
-            rec, worker_type = _resolve_session_record(session_id, hint=worker_hint)
-            if rec is None:
-                return ApiFailResponse(
-                    message=f"Session {session_id} not found in Claude, Codex, or Copilot history",
-                    status_code=404,
-                )
-
-            cwd = getattr(rec, "cwd", None) or None
-            transcript_path = getattr(rec, "jsonl_path", None) or getattr(rec, "source_file", None) or None
-            from flow_sdk.builtin.worker_history import get_worker_session_name
-
-            session_name = await get_worker_session_name(
-                worker_type,
-                session_id,
-                jsonl_path=Path(transcript_path) if transcript_path else None,
-                prompt_fallback=True,
-            )
-
-            project_id: str | None = None
-            if cwd:
-                try:
-                    project = await Project.recover_by_path(cwd)
-                    if project:
-                        project_id = project.id
-                except Exception:
-                    logging.debug(
-                        "ComputeNode %s findSession project recover failed for %s",
-                        self.id,
-                        session_id,
-                        exc_info=True,
-                    )
-
-            return ApiSuccessResponse(
-                data={
-                    "session_id": session_id,
-                    "worker_type": worker_type,
-                    "transcript_path": str(transcript_path) if transcript_path else None,
-                    "cwd": cwd,
-                    "project_id": project_id,
-                    "session_name": session_name,
-                }
-            )
-
-        except Exception as e:
-            logging.exception(f"ComputeNode {self.id} findSession error: {e}")
-            return ApiFailResponse(message=str(e))

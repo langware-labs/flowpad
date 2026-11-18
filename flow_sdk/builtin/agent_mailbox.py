@@ -821,35 +821,6 @@ class AgentMailbox(Entity):
                 await source.save_runtime()
         return {**await _state_payload(agent.id, mailbox, source), "offered": offered}
 
-    # ── messages ──────────────────────────────────────────────────────────
-
-    async def messages(self, **filters: Any) -> dict:
-        """A page of this mailbox's messages.
-
-        Filters are the Hub's wire names — ``limit``, ``page_token``, ``from``,
-        ``to``, ``subject``, ``labels``, ``before``, ``after``, ``ascending``.
-        ``from`` is a Python keyword, so pass it as ``**{"from": ...}``.
-        """
-        from flow_sdk.builtin.agent_mailbox_driver import get_agent_mailbox_driver  # noqa: PLC0415
-
-        return await get_agent_mailbox_driver().list_messages(self.agent_id, **filters)
-
-    async def message(self, message_id: str) -> dict:
-        """One message, body included — :meth:`messages` carries only a preview."""
-        from flow_sdk.builtin.agent_mailbox_driver import get_agent_mailbox_driver  # noqa: PLC0415
-
-        return await get_agent_mailbox_driver().get_message(self.agent_id, message_id)
-
-    async def send(self, body: dict) -> dict:
-        from flow_sdk.builtin.agent_mailbox_driver import get_agent_mailbox_driver  # noqa: PLC0415
-
-        return await get_agent_mailbox_driver().send(self.agent_id, body)
-
-    async def reply(self, message_id: str, body: dict) -> dict:
-        from flow_sdk.builtin.agent_mailbox_driver import get_agent_mailbox_driver  # noqa: PLC0415
-
-        return await get_agent_mailbox_driver().reply(self.agent_id, message_id, body)
-
     # ── internals ─────────────────────────────────────────────────────────
 
     def _adopt(self, descriptor: "Mapping[str, Any] | None") -> "AgentMailbox":

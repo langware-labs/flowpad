@@ -870,92 +870,6 @@ class Agent(Entity):
             return ApiFailResponse(message=f"publish failed: {exc}")
         return ApiSuccessResponse(data={"agent_id": self.id, "published": published, "already_on_hub": not published})
 
-    # ── its project ───────────────────────────────────────────────────────
-
-    async def move_to_project(self, project_id: str) -> None:
-        """Move this project-less agent into a project, its channels with it: a deploy publishes the agent's
-        project, so an agent in the user scope has nowhere to go, and a channel left there would not reach
-        the machine. Rows keep their ids (each document carries its own). Refused, with nothing moved, when
-        the agent has a project or the target already holds one of the names."""
-        import shutil  # noqa: PLC0415
-        from pathlib import Path  # noqa: PLC0415
-
-        from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR  # noqa: PLC0415
-        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.builtin.project import Project  # noqa: PLC0415
-        from flow_sdk.fs_store import FSRecord  # noqa: PLC0415
-
-        if self.project_id:
-            raise ValueError(f"{self.name!r} already belongs to a project")
-        project = await Project.get_by_id(project_id)
-        if project is None or project.system or not project.fs_storage_mount_path:
-            raise ValueError("that project cannot hold an agent")
-        if not Path(self.asset_ref or "").is_dir():
-            raise ValueError(f"{self.name!r} has no folder on this computer")
-        channels = [s for s in await DataSource.find_owned(self.typeid) if s.asset_ref and not s.project_id]
-        moves = []
-        for asset in (self, *channels):
-            source = Path(asset.asset_ref)
-            target = Path(project.fs_storage_mount_path) / AGENTIC_ASSETS_DIR / asset.type / source.name
-            if target.exists():
-                raise ValueError(f"{project.name!r} already has a {asset.type} named {source.name!r}")
-            moves.append((asset, source, target))
-        for asset, source, target in moves:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            await asyncio.to_thread(shutil.move, str(source), str(target))
-            # A save writes where the shadow says the asset is: left as it was, it would rebuild the old folder.
-            FSRecord.load(asset.type, asset.id).save_metadata({"asset_ref": str(target)})
-            asset.asset_ref, asset.project_id = str(target), str(project.id)
-            await asset.save()
-
-    @action.get(action_name="deploy_defaults")
-    async def deploy_defaults_action(self):
-        """`GET /agent/<id>/deploy_defaults` — the environment a deploy dialog starts on, and the ones to offer."""
-        from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, default_cloud_environment  # noqa: PLC0415
-
-        placed = await self.deployments()
-        used = [row.environment for row in placed if row.environment and not row.is_local]
-        return ApiSuccessResponse(
-            data={
-                "environment": default_cloud_environment(),
-                "environments": sorted({DEFAULT_CLOUD_ENVIRONMENT, "staging", *used}),
-            }
-        )
-
-    @action.post(action_name="move_to_project")
-    async def move_to_project_action(self):
-        """`POST /agent/<id>/move_to_project {project_id}` — what the deploy dialog offers a project-less agent."""
-        try:
-            await self.move_to_project(str((await self._body()).get("project_id") or ""))
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        return ApiSuccessResponse(data={"project_id": self.project_id})
-
-    # ── requirements and readiness ────────────────────────────────────────
-
-    @action.get(action_name="requirements")
-    async def requirements_action(self):
-        """`GET /agent/<id>/requirements` — what this agent needs to run anywhere. Names only."""
-        from flow_sdk.builtin.readiness import requirements  # noqa: PLC0415
-
-        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in await requirements(self)])
-
-    @action.get(action_name="readiness")
-    async def readiness_action(self):
-        """`GET /agent/<id>/readiness?deployment_id=` — does that deployment (default: this computer)
-        satisfy each requirement? Names only."""
-        from flow_sdk.builtin.readiness import readiness  # noqa: PLC0415
-        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-
-        request_info = get_current_request_info()
-        try:
-            deployment = await Deployment.resolve(
-                (request_info.get_param("deployment_id") if request_info else None) or ""
-            )
-        except LookupError as e:
-            return ApiFailResponse(message=str(e), status_code=404)
-        return ApiSuccessResponse(data=(await readiness(self, deployment)).model_dump(mode="json"))
-
     async def delete(self):
         """Delete the agent with its mailbox: nobody is left to answer the address, so it is
         released on the Hub, and the local source that polled it goes too — otherwise the
@@ -1068,19 +982,6 @@ class Agent(Entity):
         mailbox = await self.allocate_mailbox(**body)
         return ApiSuccessResponse(data=await mailbox.state())
 
-    @action.post(action_name="disable_mailbox")
-    @_mailbox_failures("disable the mailbox")
-    async def disable_mailbox_action(self):
-        """Pause the mailbox and its local source without releasing the address."""
-        request_info = get_current_request_info()
-        if await request_info.get_post_data() if request_info else False:
-            return ApiFailResponse(message="disable_mailbox does not accept settings", status_code=400)
-        mailbox = await AgentMailbox.for_agent(self)
-        if mailbox is None:
-            return ApiFailResponse(message="this agent has no mailbox", status_code=404)
-        await mailbox.disable()
-        return ApiSuccessResponse(data=await mailbox.state())
-
     @action.post(action_name="configure_mailbox")
     @_mailbox_failures("configure the mailbox")
     async def configure_mailbox_action(self):
@@ -1116,17 +1017,6 @@ class Agent(Entity):
                 **{name: body.get(name) for name in (*POLICY_LISTS, *POLICY_SWITCHES)},
             )
         )
-
-    @action.post(action_name="release_mailbox")
-    @_mailbox_failures("release the mailbox")
-    async def release_mailbox_action(self):
-        """Release the address for good. Distinct from disabling, on purpose."""
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required", status_code=401)
-        mailbox = await AgentMailbox.for_agent(self)
-        released = await mailbox.release() if mailbox is not None else False
-        return ApiSuccessResponse(data={"agent_id": self.id, "released": released})
 
     @action.get(action_name="stream_inbox_scope")
     async def stream_inbox_scope_action(self):
@@ -1275,33 +1165,6 @@ class Agent(Entity):
             return ApiSuccessResponse(data=await run())
         except ScheduleError as exc:
             return ApiFailResponse(message=str(exc), status_code=exc.status_code)
-
-    @action.get(action_name="places")
-    async def places_action(self):
-        """`GET /agent/<id>/places` — this computer first, then every cloud place, with
-        each place's overrides, whether it is enabled, schedule count and whether it answers email."""
-        from flow_sdk.builtin import agent_places  # noqa: PLC0415
-
-        async def run():
-            # Local now, the hub's list in the background: a change lands as ``deployment.synced``.
-            if self.project_id:
-                Deployment.reconcile_soon(f"project-{self.project_id}")
-            rows = await agent_places.list_places(self)
-            return [{**row, "deployment": row["deployment"].model_dump(mode="json")} for row in rows]
-
-        return await self._place_answer(run)
-
-    @action.post(action_name="set_place_override")
-    async def set_place_override_action(self):
-        """`POST /agent/<id>/set_place_override {deployment_id, field, value}` — `value: null` resets."""
-        from flow_sdk.builtin import agent_places  # noqa: PLC0415
-
-        body = await self._body()
-        return await self._place_answer(
-            lambda: agent_places.set_place_override(
-                self, str(body.get("deployment_id") or ""), str(body.get("field") or ""), body.get("value")
-            )
-        )
 
     @action.post(action_name="place_action")
     async def place_action(self):

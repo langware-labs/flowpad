@@ -5935,15 +5935,6 @@ class AgenticProcess(Entity):
             out["git"] = {k: v for k, v in git.items() if k in {"branch", "commit_hash", "repository_url"} and v}
         return out
 
-    @action.post(action_name="get-plan")
-    async def get_plan(self) -> ApiSuccessResponse | ApiFailResponse:
-        """Back-compat alias for ``transcript/plan`` — delegates to the new
-        action so existing TS callers (``process.getPlan()``) keep working.
-        """
-        descriptor = self.transcript
-        await self._persist_transcript_session_id(descriptor)
-        return await self._transcript_plan(await self._caught_up_transcript())
-
     # ── State ─────────────────────────────────────────────────────────────────
 
     @action.post(action_name="load-embedded-subagent")
@@ -6291,12 +6282,6 @@ class AgenticProcess(Entity):
     @action.post(action_name="detach-embedded-asset")
     async def detach_embedded_asset(self, entity_ref: str = "") -> "ApiSuccessResponse | ApiFailResponse":
         return await self.asset_workspace.detach_embedded_asset(entity_ref=entity_ref)
-
-    @action.get(action_name="list-embedded-assets")
-    async def list_embedded_assets(self) -> "ApiSuccessResponse":
-        """Return the current embedded_asset_refs as serialized TypeId strings."""
-        refs = [str(r) for r in (self.embedded_asset_refs or [])]
-        return ApiSuccessResponse(data={"refs": refs})
 
     # ── Asset descriptors (read-only unified view) ────────────────────────────
 
@@ -6998,22 +6983,6 @@ class AgenticProcess(Entity):
             }
         )
 
-    @action.get(action_name="cmd-line")
-    async def cmd_line_action(self) -> "ApiSuccessResponse":
-        """Live launch command for this process, computed on demand.
-
-        Deliberately an explicit per-process read, NOT a serialized field:
-        resolving ``cmd_line`` walks cli_options -> transcript_descriptor ->
-        get_claude_session (disk I/O), which must never run inside model_dump().
-        The UI fetches this only for the one process whose run drawer / session
-        info popover is open. Failure-tolerant: returns ``cmd_line: None`` if a
-        driver isn't wired or the cli_config is malformed.
-        """
-        try:
-            return ApiSuccessResponse(data={"cmd_line": self.cmd_line})
-        except Exception:
-            return ApiSuccessResponse(data={"cmd_line": None})
-
     @cached_property
     def driver(self) -> WorkerDriver:
         """The vendor-specific driver for this process's ``worker_type``.
@@ -7353,8 +7322,7 @@ class AgenticProcess(Entity):
         # cli_options -> transcript_descriptor -> get_claude_session, i.e. live
         # worker work with disk I/O — which must never run inside a model_dump()
         # (the universal currency for persistence, query-filter, WS broadcast and
-        # REST response). The launch command is fetched explicitly, per-process,
-        # via the "cmd-line" action below, only when the UI actually needs it.
+        # REST response). Code that needs the launch command reads the ``cmd_line`` property.
         # Derive per-process execution folders when absent from the row.
         # Rows synced before this field existed have no folder dicts; the
         # record's on-disk layout is deterministic from (type, id), so we

@@ -110,34 +110,22 @@ has no dedicated Python test here; it is exercised transitively by the recovery 
 suites (`agentic-process-switch-mode.test.ts` asserts the `restarted` emit that triggers the
 terminal's re-attach) — see [Findings](#findings).
 
-**Bottom-up (worker discovered from disk, AP synthesized):** two idempotent entry points —
+**Bottom-up (worker discovered from disk, AP synthesized):** one idempotent entry point —
 
-- `POST /api/v1/graph/compute_node/{cn}/upsertSessionProcess` `{ sessionId }` → creates (or
-  returns the existing) AP bound to that session; a second call with the same `sessionId`
-  returns the **same** AP id. Once a session has started, a later upsert with a different
-  `workdir`/`projectId` is a **no-op** — the `(workdir, project_id)` binding is frozen to keep
-  the record aligned with where the transcript lives.
 - `GET /api/v1/graph/compute_node/{cn}/terminals/get_by_worker_id/{sessionId}` →
   auto-discovers the on-disk Claude/Codex transcript, **atomically upserts** an AP *and*
   spawns its linked Shell (`shell_id` populated), returning the descriptor;
   idempotent on repeat.
-- `GET /api/v1/graph/compute_node/{cn}/findSession?session_id=…` → resolves a raw session id
-  to `{ session_id, worker_type, transcript_path, cwd }` (404 + FAIL when unknown). This is
-  the read-only lookup the two upsert paths sit on top of.
 
 **Reference test:** `tests/api/test_pty_process_e2e.py`
 - top-down: `test_open_pty_creates_pty_session` (lines 32-86)
-- bottom-up upsert + idempotency + binding-freeze: `test_upsert_session_process`,
-  `test_upsert_session_process_does_not_rebind_started_process` (lines 89-181)
-- discovery: `test_find_session_claude/codex/404`, `test_get_by_worker_id_claude/codex/404`
-  (lines 236-390)
+- discovery + upsert: `test_get_by_worker_id_claude/codex/404`
 - PTY env: `test_flowpad_pty_pid_in_env` asserts `FLOWPAD_PTY_SESSION_ID` is set (lines 393-402)
 
 **Slickness:** Top-down is a clean 3-call ceremony (bootstrap → createProcess → open).
 The bottom-up story is **not** a single "raw PTY → elevate → process" call as one might
-expect — there is no `elevate-pty` action in this suite. Instead the caller picks between
-`upsertSessionProcess`, `terminals/get_by_worker_id`, and `findSession` depending on whether
-they want a spawn, a discovery-upsert, or a lookup. See [Findings](#findings).
+expect — there is no `elevate-pty` action in this suite. Instead the caller uses
+`terminals/get_by_worker_id`, a discovery-upsert. See [Findings](#findings).
 
 ---
 
@@ -500,7 +488,7 @@ every serialized payload. There is exactly one live seam, in
 - Deliberately **not** computed in the serializer: `cmd_line` — resolving it walks
   `cli_options → transcript_descriptor → get_claude_session`, i.e. live disk I/O, which must never
   run inside a `model_dump()` (the currency for persistence, query filters, WS broadcast, and REST
-  responses). The launch command is fetched on demand via the separate `cmd-line` action.
+  responses). Code that needs the launch command reads the `cmd_line` property.
 
 So the field a client reads as `worker_status` is a projection re-run on every serialization, and
 the `IDLE` fallback is what an undiscovered-transcript process serializes as. See
@@ -553,9 +541,8 @@ the same `visible` split that routes [#prompt-streaming](#prompt-streaming) and
 Honorable mentions: the **prompt-queue drain** forces the caller to know that visible processes
 boot through the dock loader's `start_pty` while headless boot through `_maybe_drain_queue`, and
 that enqueue must *not* cold-start a visible process (a loader-ordering invariant the queue API
-can't express, `test_prompt_queue_integration.py:53-66`). The **bottom-up PTY attach** is three
-different actions (`upsertSessionProcess`, `terminals/get_by_worker_id`, `findSession`) rather
-than the single "raw PTY → elevate → process" the task framing implies. **Shell teardown** has
+can't express, `test_prompt_queue_integration.py:53-66`). The **bottom-up PTY attach** is
+`terminals/get_by_worker_id` rather than the "raw PTY → elevate → process" the task framing implies. **Shell teardown** has
 two verbs (`terminal-command/close` vs `tabs/close`) and creation has two (`terminal-command/start`
 vs `POST /graph/shell`).
 
@@ -575,7 +562,6 @@ vs `POST /graph/shell`).
   never exercised by an automated run.
 - **Codex `get_by_worker_id` is gated on the `codex` binary** (`requires_codex`
   in `test_pty_process_e2e.py`) because its upsert launches a real Shell and PTY.
-  Codex `findSession` is a read-only lookup and runs without the optional CLI.
 - **`recovery` mixes on-demand `open()` resume with a visible-AP watchdog**, but no single test
   proves the two don't double-spawn (one revives on load, one revives on a ~5s watchdog tick);
   `test_pty_recovery_on_demand.py` proves the *global* sweep is gone, and the TS tests prove the

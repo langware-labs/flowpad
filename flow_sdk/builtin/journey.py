@@ -130,13 +130,6 @@ class Journey(Entity):
     # Step DESCRIPTORS are not returned here: read them from this folder's
     # graph.json and derive done/current/upcoming from cursor + entries.
 
-    def auto_launch_enabled(self) -> bool:
-        """The `auto_launch` flag — disk (graph.json) is the single source of
-        truth, read through the one shared reader the indexer also uses."""
-        from flow_sdk.assets.types.journey import read_auto_launch
-
-        return read_auto_launch(Path(self.asset_ref)) if self.asset_ref else False
-
     def gate(self) -> Optional[dict]:
         """The `gate` block from graph.json (disk is truth), or None."""
         from flow_sdk.assets.types.journey import read_gate
@@ -159,106 +152,6 @@ class Journey(Entity):
             if await capability_available(kind) is not True:
                 return True
         return False
-
-    def is_system(self) -> bool:
-        """True when this journey ships inside an SDK system project.
-
-        Systemness is a property of the LOCATION (see
-        ``config.is_system_project_path``); a journey sits a few levels below
-        the project dir (``<project>/agentic-assets/journey/<name>``), so walk up."""
-        from flow_sdk.config import is_system_project_path
-
-        if not self.asset_ref:
-            return False
-        return any(is_system_project_path(p) for p in Path(self.asset_ref).parents)
-
-    def matches_selector(self, selector: str) -> bool:
-        """Whether a manifest selector names this Journey."""
-        return bool(
-            selector
-            and (
-                self.id == selector
-                or self.name == selector
-                or (self.asset_ref and Path(self.asset_ref).name == selector)
-            )
-        )
-
-    @staticmethod
-    async def auto_launch_for(
-        user_id: str,
-        project_id: Optional[str] = None,
-    ) -> Optional["JourneyJournal"]:
-        """The JOURNAL to enter on project load, or None — launched if needed.
-
-        Auto-LAUNCH, not merely auto-show: an existing active journal is
-        returned as-is (its `progress` fetch is the only journal query), else a
-        fresh one is started. A journey the user already completed is never
-        re-entered.
-
-        With ``project_id``, only journeys rooted in that Project or one of its
-        direct context folders are eligible. This is the install-link contract:
-        opening Project B must never launch Project A's vendor onboarding.
-        Without it, retain the legacy home-loader behavior where a user's own
-        journey beats a shipped system journey.
-        """
-        from flow_sdk.builtin.journey_journal import JourneyStatus
-
-        candidates = await Journey.get_all({})
-        if project_id:
-            from flow_sdk.assets.flow_json import read_autolaunch_journey  # noqa: PLC0415
-            from flow_sdk.builtin.project import Project  # noqa: PLC0415
-            from flow_sdk.fs_store.path_utils import (  # noqa: PLC0415
-                canonical_posix_path,
-                is_path_under,
-            )
-
-            project = await Project.get_by_id(project_id)
-            if project is None:
-                return None
-            roots = project.direct_context_roots()
-
-            preferred: dict[str, str] = {}
-            for root in roots:
-                declared = read_autolaunch_journey(Path(root))
-                if declared:
-                    preferred[root] = declared
-
-            def scope_rank(journey: Journey) -> tuple[int, int]:
-                if not journey.asset_ref:
-                    return (2, len(roots))
-                try:
-                    ref = canonical_posix_path(journey.asset_ref)
-                except OSError:
-                    return (2, len(roots))
-                for index, root in enumerate(roots):
-                    if is_path_under(ref, root):
-                        selector = preferred.get(root)
-                        is_preferred = journey.matches_selector(selector or "")
-                        return (0 if is_preferred else 1, index)
-                return (2, len(roots))
-
-            ranked = [(scope_rank(journey), journey) for journey in candidates]
-            candidates = [
-                journey
-                for rank, journey in sorted(ranked, key=lambda item: item[0])
-                if rank[0] < 2
-            ]
-        else:
-            # Stable sort → project journeys first, original order kept within
-            # each group. This preserves the existing home-page behavior.
-            candidates.sort(key=lambda journey: journey.is_system())
-        for journey in candidates:
-            if not journey.enabled or not journey.auto_launch_enabled():
-                continue
-            if not await journey.gate_open():
-                continue
-            current = await journey.progress(user_id)
-            if current is not None and current.status == JourneyStatus.COMPLETE.value:
-                continue
-            if current is not None and current.is_active:
-                return current
-            return await journey.launch(user_id)
-        return None
 
     def doc(self) -> Optional["GraphWorkflowDoc"]:
         """This journey's parsed graph.json (disk is truth)."""

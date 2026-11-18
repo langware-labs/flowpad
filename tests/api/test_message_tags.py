@@ -32,6 +32,10 @@ async def test_message_tag_actions_share_persisted_provenance(client):
 
 
 async def test_classification_settings_roundtrip_and_invalid_input(client):
+    # ``enabled`` is the classifier rule's own switch; server startup seeds that rule, a bare test DB has none.
+    from flow_sdk.server.builtin_triggers import seed_service_entities
+
+    await seed_service_entities()
     url = "/api/v1/graph/flow_message/classification-settings"
     before = await client.get(url)
     assert before.status_code == 200, before.text
@@ -155,10 +159,6 @@ async def test_stream_inbox_tag_management_actions_preserve_associations_and_del
     assert rule_response.status_code == 200, rule_response.text
     rule_id = rule_response.json()["data"]["id"]
     url = f"/api/v1/graph/tag/{tag_id}"
-    impact = await client.get(f"{url}/message-tag-impact")
-    assert impact.status_code == 200, impact.text
-    assert impact.json()["data"] == {"messages": 1, "automations": 1}
-
     renamed = await client.post(f"{url}/rename-message-tag", json={
         "name": f"{name}.renamed", "title": "Renamed", "color": "#2563eb",
     })

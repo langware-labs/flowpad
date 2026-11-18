@@ -2,7 +2,7 @@
 
 Drives the documented `/api/v1/graph/compute_node/{id}/{action}` interface via
 `bootstrapped_client`. Covers the Desktop mixin (machine-status, system-profile, get/save-json-file round-trip, guarded
-pick-folder / open-terminal / open-external, generate-amd-plan), the Analytics
+pick-folder / open-terminal / open-external), the Analytics
 mixin (get-cost-overview, get-claude-context), the unified worker-history
 action (limit + project_ids scoping), and `ops/command` (buffered + streaming)
 against a cheap real command.
@@ -167,21 +167,6 @@ async def test_open_external_missing_path_guarded(bootstrapped_client, bootstrap
         json={"path": "/no/such/path/nowhere-xyz-123"},
     )
     assert resp.json()["status"] == "FAIL", resp.text
-
-
-@pytest.mark.asyncio
-@pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_generate_amd_plan_envelope(bootstrapped_client, bootstrap_payload):
-    """generate-amd-plan is wired and returns an envelope (desktop stub → FAIL)."""
-    node_id = default_compute_node_id(bootstrap_payload)
-    resp = await bootstrapped_client.post(
-        f"/api/v1/graph/compute_node/{node_id}/generate-amd-plan",
-        json={"content": "build me a todo app"},
-    )
-    payload = resp.json()
-    # Desktop mode has no AMD generator; the documented behavior is a clean FAIL.
-    assert payload["status"] == "FAIL", resp.text
-    assert "desktop" in payload["message"].lower()
 
 
 # ---------------------------------------------------------------------------

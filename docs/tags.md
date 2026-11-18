@@ -197,8 +197,7 @@ the old definition resolves to the successor, and message assignments, provenanc
 suppression and automation references follow it without firing again. Its explicit
 delete action removes message attachments, retains messages and disables affected
 automations. Generic Tag deletion retains its existing anonymous-tag semantics.
-The management actions are `GET tag/<id>/message-tag-impact`,
-`POST tag/<id>/rename-message-tag` and `POST tag/<id>/delete-message-tag` under
+The management actions are `POST tag/<id>/rename-message-tag` and `POST tag/<id>/delete-message-tag` under
 `/api/v1/graph/`.
 
 The browser acceptance inventory is versioned in

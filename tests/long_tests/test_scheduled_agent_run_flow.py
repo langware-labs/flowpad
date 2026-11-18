@@ -93,15 +93,14 @@ async def test_a_schedule_one_second_ahead_runs_the_agent_headlessly(tmp_path: P
         agent_folder = Path(agent["asset_ref"])
         prompt = "Reply with the single word: scheduled"
 
-        # ── the places: this computer first ─────────────────────────────────
-        # Listing places never creates one: this computer becomes a place once the
-        # project is deployed here with the agent as main — "New deployment → This computer".
+        # ── the place: this computer ────────────────────────────────────────
+        # This computer becomes a place once the project is deployed here with the agent as
+        # main — "New deployment → This computer".
         await _data(client, "POST", f"/api/v1/graph/project/{project['id']}/deploy", json={
             "provider": "local", "main_agent_id": f"agent-{agent_id}",
         })
-        places = await _data(client, "GET", f"/api/v1/graph/agent/{agent_id}/places")
-        assert places and places[0]["is_local"] is True, places
-        here_id = places[0]["deployment"]["id"]
+        deployments = await _data(client, "GET", "/api/v1/graph/deployment")
+        here_id = next(d["id"] for d in deployments if d.get("main_agent_id") == f"agent-{agent_id}")
 
         # ── add on this computer: one second ahead ──────────────────────────
         fire_at = datetime.now(timezone.utc) + timedelta(seconds=1)

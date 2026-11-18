@@ -69,7 +69,6 @@ def test_the_frontend_picker_lists_do_not_name_a_hidden_vendor():
     sources = {
         "ui/src/components/workers/worker-types.ts": r"LAUNCHABLE_WORKERS[^;]*;",
         "ts_sdk/src/capabilities/index.ts": r"HARNESS_CAPABILITY_KINDS[^;]*;",
-        "ui/src/components/terminal/openers/tab_opener_types.ts": r"VALID_OPENER_IDS[^;]*;",
     }
     for relative, pattern in sources.items():
         text = (REPO / relative).read_text(encoding="utf-8")

@@ -29,8 +29,8 @@ def manifest_str(manifest: dict[str, Any], key: str) -> str | None:
 def read_manifest(helpdesk_dir: Path) -> dict[str, Any]:
     """The desk's raw manifest, or ``{}`` when absent/unparseable.
 
-    Disk is the single source of truth (same contract as ``read_auto_launch``
-    for journeys): callers read through here at use time rather than trusting a
+    Disk is the single source of truth (same contract as a journey's ``read_gate``):
+    callers read through here at use time rather than trusting a
     denormalized copy, so a ``git pull`` that changes the desk takes effect
     without a re-index.
     """

@@ -376,35 +376,3 @@ class DesktopActionsMixin:
         except Exception as e:
             logging.exception(f"ComputeNode {self.id} save-json-file error: {e}")
             return ApiFailResponse(message=str(e))
-
-    async def _desktop_generate_amd_plan(self) -> ApiResponse:
-        """Generate an AMD execution plan from user content.
-
-        This is a stub implementation for the desktop version.
-
-        POST body:
-            content: The content to create a plan for
-
-        Returns:
-            ApiResponse with stub message
-        """
-        request_info = get_current_request_info()
-        if not request_info or not request_info.request:
-            return ApiFailResponse(message="No request info available")
-
-        try:
-            body = await request_info.get_post_data()
-            if not isinstance(body, dict):
-                return ApiFailResponse(message="Invalid request body (expected JSON object)")
-
-            content = body.get("content")
-            if not content:
-                return ApiFailResponse(message="content field is required")
-
-            return ApiFailResponse(
-                message="AMD plan generation is not available in desktop mode. Use AgenticProcessor for task execution."
-            )
-
-        except Exception as e:
-            logging.exception(f"Failed to generate AMD plan: {e}")
-            return ApiFailResponse(message=str(e))

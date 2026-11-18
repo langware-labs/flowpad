@@ -14,9 +14,8 @@ Covered here:
   * ``input`` / ``submit`` — headless staged-queue vs nothing-staged error.
   * ``fork`` — child gets a fresh id, ``fork_session_id`` baked, workdir inherited.
   * ``self-restart`` — ``{scheduled:true}`` + a ``worker.restarted`` entity event.
-  * dark reads — ``input-dir`` / ``os-status`` /
-    ``list-embedded-assets`` / ``transcript`` (plan|prompts|full) / ``get-plan`` /
-    ``get-history`` / ``restart-info`` / ``cmd-line`` / ``add-dir`` / ``remove-dir``.
+  * dark reads — ``input-dir`` / ``os-status`` / ``transcript`` (plan|prompts|full) /
+    ``get-history`` / ``restart-info`` / ``add-dir`` / ``remove-dir``.
 """
 
 from __future__ import annotations
@@ -1074,16 +1073,6 @@ async def test_os_status_headline_ready_false_no_shell(bootstrapped_client, user
 
 
 @pytest.mark.asyncio
-async def test_list_embedded_assets_empty(bootstrapped_client, user):
-    pid = await create_agentic_process(bootstrapped_client)
-    resp = await bootstrapped_client.get(
-        f"/api/v1/graph/agentic_process/{pid}/list-embedded-assets"
-    )
-    assert resp.status_code == 200, resp.text
-    assert ApiResponse(**resp.json()).data == {"refs": []}
-
-
-@pytest.mark.asyncio
 async def test_transcript_prompts_full_and_plan_no_session(bootstrapped_client, user):
     """With no session/transcript the three transcript sub-paths return their
     documented empty envelopes (never a 404)."""
@@ -1116,16 +1105,6 @@ async def test_transcript_unknown_subpath_fails(bootstrapped_client, user):
 
 
 @pytest.mark.asyncio
-async def test_get_plan_alias_no_session(bootstrapped_client, user):
-    pid = await create_agentic_process(bootstrapped_client)
-    resp = await bootstrapped_client.post(
-        f"/api/v1/graph/agentic_process/{pid}/get-plan"
-    )
-    assert resp.status_code == 200, resp.text
-    assert ApiResponse(**resp.json()).data == {"markdown": None, "plan_path": None}
-
-
-@pytest.mark.asyncio
 async def test_get_history_empty_is_success(bootstrapped_client, user):
     pid = await create_agentic_process(bootstrapped_client)
     resp = await bootstrapped_client.get(
@@ -1151,17 +1130,6 @@ async def test_restart_info_no_baseline(bootstrapped_client, user):
     # No successful start yet → no baseline snapshot, nothing has drifted.
     assert data["loaded"] is None
     assert data["changed"] == []
-
-
-@pytest.mark.asyncio
-async def test_cmd_line_action_returns_key(bootstrapped_client, user):
-    pid = await create_agentic_process(bootstrapped_client)
-    resp = await bootstrapped_client.get(
-        f"/api/v1/graph/agentic_process/{pid}/cmd-line"
-    )
-    assert resp.status_code == 200, resp.text
-    # Failure-tolerant: always carries the ``cmd_line`` key (str or None).
-    assert "cmd_line" in ApiResponse(**resp.json()).data
 
 
 @pytest.mark.asyncio

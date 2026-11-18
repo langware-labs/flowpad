@@ -35,5 +35,7 @@ async def test_a_started_local_deployment_runs_its_file_in_its_terminal(bootstra
         assert deployment_process.alive(row), f"the typed command never ran the deployment's file:\n{typed}"
     finally:
         deployment_process.stop(row)
-        await deployment_process.close_shell(row)
+        shell = await Shell.find_belonging_to(f"deployment:{row.id}")
+        if shell is not None:
+            await shell.close()
         await row.delete()

@@ -1,11 +1,10 @@
-"""Ordinary document saves preserve capsules; legacy pure carry remains explicit."""
+"""Ordinary document saves preserve capsules."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from flow_sdk.assets.frontmatter import carry_capsules
 from flow_sdk.capsules import AssetCapsule, CapsuleData, snapshot_capsule_blocks
 from flow_sdk.fs_store.fs_ref.frontmatter_ref import FrontMatterFsRef
 
@@ -46,9 +45,3 @@ def test_write_doc_applies_the_same_rule(tmp_path: Path) -> None:
     FrontMatterFsRef(path).write_doc("\nnew body\n", {"id": ID, "title": "Note"})
     assert _names(path.read_text(encoding="utf-8")) == ["identity", "tag"]
 
-
-def test_carry_capsules_is_a_pure_function_of_the_two_texts() -> None:
-    old = f"---\ntitle: T\n---\n\nbody\n\n<!-- flowpad:capsule identity\nversion: 1\ndata:\n  id: {ID}\nflowpad:endcapsule identity -->\n\n<!-- flowpad:capsule tag\nversion: 1\ndata:\n  tags: []\nflowpad:endcapsule tag -->\n"
-    assert _names(carry_capsules(f"---\nid: {ID}\n---\n\nnew\n", old)) == ["tag"]
-    assert _names(carry_capsules("---\ntitle: T\n---\n\nnew\n", old)) == ["identity", "tag"]
-    assert carry_capsules("plain\n", "no capsules here\n") == "plain\n"

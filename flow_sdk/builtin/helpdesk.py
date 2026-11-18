@@ -26,7 +26,7 @@ context-bucket sidecar written on the adoption prompt); this entity only reports
 what the folder says.
 
 Fields are read THROUGH to disk rather than denormalized onto the row (the same
-contract as ``Journey.auto_launch_enabled``): the manifest is the single source
+contract as ``Journey.gate``): the manifest is the single source
 of truth, so a ``git pull`` that changes the desk takes effect immediately, with
 no re-index and no stale copy to reconcile.
 """

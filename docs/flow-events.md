@@ -304,9 +304,7 @@ can't double-start a run. Removes the one-Trigger-entity-per-source indirection.
 flow gets a FRESH run whose entry event is `event` (default: the bus tag
 string), `data = {tag, target, data}` (the envelope's payload nested — a
 function reads the full context), delivered to `node` directly when set, else
-edge-routed from `$external`. `validate_graph`: non-empty/non-`*` pattern
-(same pointed message as TAG triggers — reuse `validate_tag_trigger`),
-`node` must exist.
+edge-routed from `$external`.
 
 *Manager*: per-flow arming — `_arm_subscriptions(loaded)` diffs on doc load
 (`_flow_subs: dict[flow_id, list[unsub]]`; disabled flow → disarmed). Two
@@ -588,7 +586,7 @@ deletion is the only way to add the pattern.
 
 **Still outstanding:** the fire paths still emit at their own call sites rather
 than through one `record_trigger_outcome` seam — each kind calls
-`activate_flows_for_trigger` / `run_trigger_actions` itself, and only TAG writes a
+`activate_flows_for_trigger` itself, and only TAG writes a
 start row plus a `tag_fire_done` row (schedule and FSOp write one row after the
 work). A matched HOOK fire now writes a row (2026-10-05, docs/automations.md).
 

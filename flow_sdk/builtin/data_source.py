@@ -2068,21 +2068,6 @@ class DataSource(SetupSkippable, Entity):
             return ApiFailResponse(message="the hub did not take the new place", status_code=502)
         return ApiSuccessResponse(data={"claim": moved, "current": place})
 
-    @core_action.post(action_name="probe_reach")
-    async def probe_reach_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/probe_reach — ask the hub whether the claim that delivers to this
-        channel is active and its place is live (the hub's ``probe`` ``reach`` phase), with this instance's own
-        hub sign-in: a page testing the route needs no hub key of its own."""
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-
-        claim = await self._hub_route()
-        if claim is None:
-            return _no_hub_route()
-        answer = await HubProxy.call("POST", "webhook", str(claim.get("id")), "probe", payload={"phase": "reach"})
-        if not answer:
-            return ApiFailResponse(message="the hub did not answer the reach probe", status_code=502)
-        return ApiSuccessResponse(data=answer)
-
     @core_action.post(action_name="add_route")
     async def add_route_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/add_route ``{"place": <deployment id>}`` — ALSO deliver this channel's

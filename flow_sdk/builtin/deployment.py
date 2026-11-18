@@ -231,8 +231,8 @@ class Deployment(Entity):
     )
 
     #: What this deployment DECLARES it exposes — every service it runs, what for, what it speaks and how
-    #: to tell it is alive. Its ``ServiceEndpoint`` rows serve the declaration (:meth:`sync_endpoints`);
-    #: a declared service no row serves is failing in the node's health report.
+    #: to tell it is alive. Its ``ServiceEndpoint`` rows serve the declaration; a declared service no row
+    #: serves is failing in the node's health report.
     exposes: list[EndpointDeclaration] = APIField(
         default_factory=list, description="The services this deployment declares it exposes"
     )
@@ -713,45 +713,6 @@ class Deployment(Entity):
 
         return await ServiceEndpoint.of_deployment(str(self.typeid))
 
-    def declare(self, *declarations: EndpointDeclaration) -> bool:
-        """Add *declarations* to what this deployment exposes, by name (a re-declared name replaces its
-        entry). Returns whether anything changed — the caller saves."""
-        by_name = {d.name: d for d in self.exposes}
-        before = dict(by_name)
-        by_name.update({d.name: d for d in declarations})
-        if by_name == before:
-            return False
-        self.exposes = list(by_name.values())
-        return True
-
-    async def sync_endpoints(self) -> list:
-        """Make its ``ServiceEndpoint`` rows serve the declaration: each declared service gets its row
-        (found by name — never a derived id), carrying the declared subkind, protocol and check. A
-        declaration whose backend is not known yet (a port not picked, a channel not made) keeps the
-        row's backend, or waits for whoever places it. Rows it does not declare are left alone — a dev
-        server shown by port is registered as it runs."""
-        from flow_sdk.builtin.service_endpoint import ServiceEndpoint  # noqa: PLC0415
-        from flow_sdk.builtin.webapp_placement import upsert_endpoint  # noqa: PLC0415
-
-        rows = []
-        for declared in self.exposes:
-            existing = await ServiceEndpoint.find_existing(str(self.typeid), declared.name)
-            backend = declared.backend or (existing.backend if existing is not None else None)
-            if backend is None:
-                continue
-            row, _saved = await upsert_endpoint(
-                self,
-                name=declared.name,
-                subkind=declared.subkind,
-                protocol=declared.model_dump(mode="json")["protocol"],
-                backend=backend.model_dump(mode="json") if hasattr(backend, "model_dump") else backend,
-                check=declared.check.model_dump(mode="json") if declared.check is not None else None,
-                project_id=self.project_id,
-                existing=existing,
-            )
-            rows.append(row)
-        return rows
-
     async def health(self) -> str:
         """As healthy as its least healthy service, by each endpoint's last check. Derived, never stored."""
         from flow_sdk.schema.data_spec.health_spec import worst  # noqa: PLC0415
@@ -1029,27 +990,6 @@ class Deployment(Entity):
             self.source_kind, self.source_ref = kind or self.source_kind, ref or self.source_ref
             await self.save()
         return await self._answer("update", self.update)
-
-    @action.post(action_name="set_main_agent")
-    async def set_main_agent_action(self):
-        """`POST /deployment/<id>/set_main_agent {main_agent_id | null}` — the agent answering here; its
-        overrides go with the old one."""
-        from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
-        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-
-        request_info = get_current_request_info()
-        body = (await request_info.get_post_data() if request_info else None) or {}
-        raw = str(body.get("main_agent_id") or "").strip()
-        if raw:
-            agent = await Agent.get_by_id(raw.removeprefix("agent-"))
-            if agent is None:
-                return ApiFailResponse(message="agent not found", status_code=404)
-            if agent.project_id and f"project-{agent.project_id}" != str(self.parent_type_id):
-                return ApiFailResponse(message="agent belongs to another project", status_code=400)
-            raw = str(agent.typeid)
-        if self.assign_main_agent(raw or None):
-            await self.save()
-        return ApiSuccessResponse(data=self.model_dump(mode="json"))
 
     @action.post(action_name="set_main_agent_override")
     async def set_main_agent_override_action(self):

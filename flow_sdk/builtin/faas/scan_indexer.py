@@ -1,7 +1,7 @@
 """Indexer-backed serving for the resource-browser scan actions.
 
 Replaces the deleted ``system_profile/scanner.py`` dispatch. Each
-``scan-resources`` / ``scan-project`` / ``get-resource-summary`` request runs
+``scan-resources`` / ``scan-project`` request runs
 the canonical FSIndexer (``get_shared_indexer``) for the requested
 ``EntityType``, parses the discovered FSRefs via their ``from_disk_fn``, and
 then filters / sorts / paginates in Python — preserving the exact response
@@ -235,34 +235,6 @@ async def scan_resources_from_indexer(
         "has_more": has_more,
         "resource_type": full,
     }
-
-
-async def get_resource_summary_from_indexer(scoped_roots) -> dict:
-    """Serve ``get-resource-summary`` — per-type counts from the indexer.
-
-    One multi-type walk over the roots, then bucket + count per type — instead
-    of a separate full walk per type.
-    """
-    idx = get_shared_indexer()
-    all_types = [RecordType(str(et)) for et in RESOURCE_TYPE_TO_ENTITY.values()]
-    nodes = await idx.scan(IndexerOptions(types=all_types, roots=scoped_roots))
-
-    by_type: dict[str, list] = {}
-    for n in nodes:
-        if n.record_type is not None:
-            by_type.setdefault(str(n.record_type), []).append(n)
-
-    summary: dict[str, int] = {}
-    for simple, entity_type in RESOURCE_TYPE_TO_ENTITY.items():
-        full = get_system_resource_type(simple)
-        try:
-            items = await _project_nodes(
-                by_type.get(str(entity_type), []), entity_type, simple, full,
-            )
-            summary[full] = len(items)
-        except Exception:
-            summary[full] = 0
-    return summary
 
 
 # ── scan-project: per-project resources via a single REAL_PROJECT_CWD walk ────

@@ -91,24 +91,6 @@ def test_graph_workflow_doc_rejects_retired_spellings():
               "node_data": {"program_kind": "callback", "program_ref": "x"}}], []))
 
 
-def test_graph_workflow_doc_validation():
-    doc = parse_graph_workflow_doc(_doc(
-        [{"id": "t1", "node_type": "trigger", "node_data": {}},
-         _fn("a", "x"),
-         _fn("bad", "scripts/x.py", runtime="inline"),
-         {"id": "empty", "node_type": "function", "node_data": {}}],
-        [_edge("e1", "t1", "custom", "a"),   # trigger emits only 'fired'
-         _edge("e2", "a", "done", "t1"),     # triggers accept no inputs
-         _edge("e3", "ghost", "x", "a")],    # unknown source
-    ))
-    problems = "\n".join(doc.validate_graph())
-    assert "only emit 'fired'" in problems
-    assert "accept no inputs" in problems
-    assert "unknown source" in problems
-    assert "never runs in the server process" in problems
-    assert "need node_data.function" in problems
-
-
 def test_graph_workflow_doc_function_runtime_defaults():
     doc = parse_graph_workflow_doc(_doc(
         [_fn("a", "flow_echo"), _fn("b", "scripts/x.py"),
@@ -671,7 +653,6 @@ async def test_agent_node_resolves_agent_entity_definition(tmp_path):
     fm = GraphWorkflowManager()
     loaded = await fm.load_flow(flow.id)
     node = loaded.doc.node("a")
-    assert loaded.doc.validate_graph() == []
 
     agent_def = await fm._resolve_agent_def(node)
     assert agent_def["agent_id"] == agent.id
@@ -702,17 +683,6 @@ async def test_agent_node_dangling_reference_fails_loudly(tmp_path):
     loaded = await fm.load_flow(flow.id)
     with pytest.raises(RuntimeError, match="not found"):
         await fm._resolve_agent_def(loaded.doc.node("a"))
-
-
-def test_agent_node_without_definition_fails_validation():
-    doc = parse_graph_workflow_doc(_doc(
-        [{"id": "a", "node_type": "agent", "node_data": {}}], []))
-    problems = "\n".join(doc.validate_graph())
-    assert "need a SubAgent reference" in problems
-    # Any one of typeid / program_ref / prompt satisfies it.
-    ok = parse_graph_workflow_doc(_doc(
-        [{"id": "a", "node_type": "agent", "node_data": {"prompt": "hi"}}], []))
-    assert ok.validate_graph() == []
 
 
 # ── phase 2: unified-bus boundary emissions (docs/flow-events.md) ────────────
@@ -954,20 +924,6 @@ async def test_flow_subscription_self_loop_brake_allows_chaining(tmp_path):
     await asyncio.sleep(0.1)
     assert entered == ["graph_workflow.done"]
     await _until(lambda: not fm.live_run_ids(), "all runs finalized")
-
-
-def test_graph_workflow_doc_subscription_validation():
-    import json as _json
-    parsed = parse_graph_workflow_doc(_json.dumps({
-        "version": 1, "nodes": [{"id": "a", "node_type": "function",
-                                 "node_data": {"function": "x"}}],
-        "edges": [],
-        "subscriptions": [{"pattern": "*"},
-                          {"pattern": "ok.*", "node": "ghost"}],
-    }))
-    problems = "\n".join(parsed.validate_graph())
-    assert "EVERY event" in problems
-    assert "unknown node ghost" in problems
 
 
 @async_context
