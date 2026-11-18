@@ -34,7 +34,6 @@ const AUTOMATIONS_POLL_MS = 5000;
 const automationKeys = {
   all: ['automations'] as const,
   overview: () => ['automations', 'overview'] as const,
-  startedLastHour: () => ['automations', 'started-last-hour'] as const,
   runs: (q: RunsQuery) =>
     ['automations', 'runs', q.triggerId ?? null, q.status ?? null, q.includeTests ?? true, q.includeBuiltin ?? true, q.limit ?? null] as const,
   run: (id: string | null) => ['automations', 'run', id] as const,
@@ -170,22 +169,6 @@ export function useRunnableAgents() {
   });
 }
 
-/** How often the top bar's counter refreshes: one light request a minute, and on focus. */
-const STARTED_POLL_MS = 60_000;
-
-/** The person's own automations started in the last hour — the top-bar counter. One light call
- *  (a count, not the overview), once a minute and on focus. */
-export function useStartedLastHour(): number {
-  const { data } = useQuery<number>({
-    queryKey: automationKeys.startedLastHour(),
-    queryFn: () => Trigger.startedLastHour(),
-    refetchInterval: STARTED_POLL_MS,
-    refetchOnWindowFocus: true,
-    staleTime: STARTED_POLL_MS / 2,
-  });
-  return data ?? 0;
-}
-
 export function useSetAutomationEnabled() {
   const invalidate = useInvalidateAutomations();
   return useMutation<Trigger, Error, { triggerId: string; enabled: boolean }>({
@@ -293,13 +276,4 @@ export function useRuleCode(triggerId: string | null | undefined, enabled = true
     onSuccess: () => void client.invalidateQueries({ queryKey: ['automations', 'code', triggerId ?? null] }),
   });
   return { ...query, save };
-}
-
-/** Find agent rule folders on disk and list them as automations. */
-export function useDiscoverRules() {
-  const invalidate = useInvalidateAutomations();
-  return useMutation<Trigger[], Error, void>({
-    mutationFn: () => Trigger.discover(),
-    onSettled: () => void invalidate(),
-  });
 }

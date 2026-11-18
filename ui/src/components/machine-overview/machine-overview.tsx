@@ -48,6 +48,31 @@ interface SortState<T> {
   direction: SortDirection;
 }
 
+/** Click cycle of one column: ascending, descending, unsorted; a new column starts ascending. */
+function nextSort<T>(prev: SortState<T>, key: T): SortState<T> {
+  const direction =
+    prev.key === key ? (prev.direction === 'asc' ? 'desc' : prev.direction === 'desc' ? null : 'asc') : 'asc';
+  return { key, direction };
+}
+
+function sortRows<R, K extends keyof R>(rows: R[], sort: SortState<K>): R[] {
+  const { key, direction } = sort;
+  if (!key || !direction) return rows;
+  return [...rows].sort((a, b) => {
+    const aVal = a[key];
+    const bVal = b[key];
+    const cmp = typeof aVal === 'number' ? aVal - (bVal as number) : String(aVal).localeCompare(String(bVal));
+    return direction === 'asc' ? cmp : -cmp;
+  });
+}
+
+function SizeTier({ size }: { size: string }) {
+  if (size === 'sm') return <Trans>Small</Trans>;
+  if (size === 'md') return <Trans>Medium</Trans>;
+  if (size === 'lg') return <Trans>Large</Trans>;
+  return <>{size}</>;
+}
+
 function SortIcon({ direction }: { direction: SortDirection }) {
   if (direction === 'asc') return <ArrowUp className="ms-1 inline h-3 w-3" />;
   if (direction === 'desc') return <ArrowDown className="ms-1 inline h-3 w-3" />;
@@ -199,21 +224,8 @@ export const MachineOverview: React.FC = () => {
     [navigation, nodeId],
   );
 
-  const handleProcessSort = useCallback((key: ProcessSortKey) => {
-    setProcessSort((prev) => ({
-      key,
-      direction:
-        prev.key === key ? (prev.direction === 'asc' ? 'desc' : prev.direction === 'desc' ? null : 'asc') : 'asc',
-    }));
-  }, []);
-
-  const handleNetworkSort = useCallback((key: NetworkSortKey) => {
-    setNetworkSort((prev) => ({
-      key,
-      direction:
-        prev.key === key ? (prev.direction === 'asc' ? 'desc' : prev.direction === 'desc' ? null : 'asc') : 'asc',
-    }));
-  }, []);
+  const handleProcessSort = useCallback((key: ProcessSortKey) => setProcessSort((prev) => nextSort(prev, key)), []);
+  const handleNetworkSort = useCallback((key: NetworkSortKey) => setNetworkSort((prev) => nextSort(prev, key)), []);
 
   const sortedProcesses = useMemo(() => {
     if (!machineStatus?.processes) return [];
@@ -224,14 +236,7 @@ export const MachineOverview: React.FC = () => {
         p.pid.toString().includes(processFilter) ||
         p.status.toLowerCase().includes(processFilter.toLowerCase()),
     );
-    if (!processSort.key || !processSort.direction) return filtered;
-    return [...filtered].sort((a, b) => {
-      const key = processSort.key!;
-      const aVal = a[key];
-      const bVal = b[key];
-      const cmp = typeof aVal === 'number' ? aVal - (bVal as number) : String(aVal).localeCompare(String(bVal));
-      return processSort.direction === 'asc' ? cmp : -cmp;
-    });
+    return sortRows(filtered, processSort);
   }, [machineStatus?.processes, processFilter, processSort]);
 
   const sortedNetwork = useMemo(() => {
@@ -243,14 +248,7 @@ export const MachineOverview: React.FC = () => {
         c.process_name.toLowerCase().includes(networkFilter.toLowerCase()) ||
         c.type.toLowerCase().includes(networkFilter.toLowerCase()),
     );
-    if (!networkSort.key || !networkSort.direction) return filtered;
-    return [...filtered].sort((a, b) => {
-      const key = networkSort.key!;
-      const aVal = a[key];
-      const bVal = b[key];
-      const cmp = typeof aVal === 'number' ? aVal - (bVal as number) : String(aVal).localeCompare(String(bVal));
-      return networkSort.direction === 'asc' ? cmp : -cmp;
-    });
+    return sortRows(filtered, networkSort);
   }, [machineStatus?.network, networkFilter, networkSort]);
 
   const cpuCount = machineStatus?.node_info?.cpu_count;
@@ -420,16 +418,8 @@ export const MachineOverview: React.FC = () => {
                           <span className="font-medium">
                             <Trans>Size:</Trans>
                           </span>{' '}
-                          {machineStatus.node_info.size === 'sm' ? (
-                            <Trans>Small</Trans>
-                          ) : machineStatus.node_info.size === 'md' ? (
-                            <Trans>Medium</Trans>
-                          ) : machineStatus.node_info.size === 'lg' ? (
-                            <Trans>Large</Trans>
-                          ) : (
-                            machineStatus.node_info.size
-                          )}{' '}
-                          ({machineStatus.node_info.cpu_count} <Trans>CPU</Trans>, {machineStatus.node_info.memory_gb}
+                          <SizeTier size={machineStatus.node_info.size} /> ({machineStatus.node_info.cpu_count}{' '}
+                          <Trans>CPU</Trans>, {machineStatus.node_info.memory_gb}
                           <Trans>GB</Trans>)
                           {machineStatus.node_info.template_version && (
                             <>
@@ -481,16 +471,8 @@ export const MachineOverview: React.FC = () => {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span className="cursor-help border-e border-border pe-3">
-                        {machineStatus.node_info.size === 'sm' ? (
-                          <Trans>Small</Trans>
-                        ) : machineStatus.node_info.size === 'md' ? (
-                          <Trans>Medium</Trans>
-                        ) : machineStatus.node_info.size === 'lg' ? (
-                          <Trans>Large</Trans>
-                        ) : (
-                          machineStatus.node_info.size
-                        )}{' '}
-                        ({machineStatus.node_info.cpu_count} <Trans>CPU</Trans>, {machineStatus.node_info.memory_gb}
+                        <SizeTier size={machineStatus.node_info.size} /> ({machineStatus.node_info.cpu_count}{' '}
+                        <Trans>CPU</Trans>, {machineStatus.node_info.memory_gb}
                         <Trans>GB</Trans>)
                       </span>
                     </TooltipTrigger>
@@ -500,15 +482,7 @@ export const MachineOverview: React.FC = () => {
                           <span className="font-medium">
                             <Trans>Size:</Trans>
                           </span>{' '}
-                          {machineStatus.node_info.size === 'sm' ? (
-                            <Trans>Small</Trans>
-                          ) : machineStatus.node_info.size === 'md' ? (
-                            <Trans>Medium</Trans>
-                          ) : machineStatus.node_info.size === 'lg' ? (
-                            <Trans>Large</Trans>
-                          ) : (
-                            machineStatus.node_info.size
-                          )}
+                          <SizeTier size={machineStatus.node_info.size} />
                         </div>
                         <div>
                           <span className="font-medium">
@@ -666,41 +640,24 @@ export const MachineOverview: React.FC = () => {
               <table className="w-full text-xs">
                 <thead className="sticky top-9 z-10 bg-background shadow-sm">
                   <tr className="border-b">
-                    <SortableHeader
-                      label={t`PID`}
-                      sortKey="pid"
-                      currentSort={processSort}
-                      onSort={handleProcessSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`Name`}
-                      sortKey="name"
-                      currentSort={processSort}
-                      onSort={handleProcessSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`CPU %`}
-                      sortKey="cpu_percent"
-                      currentSort={processSort}
-                      onSort={handleProcessSort}
-                      className="text-end"
-                    />
-                    <SortableHeader
-                      label={t`RAM (MB)`}
-                      sortKey="memory_mb"
-                      currentSort={processSort}
-                      onSort={handleProcessSort}
-                      className="text-end"
-                    />
-                    <SortableHeader
-                      label={t`Status`}
-                      sortKey="status"
-                      currentSort={processSort}
-                      onSort={handleProcessSort}
-                      className="text-start"
-                    />
+                    {(
+                      [
+                        [t`PID`, 'pid', 'text-start'],
+                        [t`Name`, 'name', 'text-start'],
+                        [t`CPU %`, 'cpu_percent', 'text-end'],
+                        [t`RAM (MB)`, 'memory_mb', 'text-end'],
+                        [t`Status`, 'status', 'text-start'],
+                      ] as const
+                    ).map(([label, sortKey, className]) => (
+                      <SortableHeader
+                        key={sortKey}
+                        label={label}
+                        sortKey={sortKey}
+                        currentSort={processSort}
+                        onSort={handleProcessSort}
+                        className={className}
+                      />
+                    ))}
                     <th className="px-2 py-1.5 text-start font-medium">
                       <Trans>Path</Trans>
                     </th>
@@ -750,41 +707,24 @@ export const MachineOverview: React.FC = () => {
               <table className="w-full text-xs">
                 <thead className="sticky top-9 z-10 bg-background shadow-sm">
                   <tr className="border-b">
-                    <SortableHeader
-                      label={t`Port`}
-                      sortKey="port"
-                      currentSort={networkSort}
-                      onSort={handleNetworkSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`Type`}
-                      sortKey="type"
-                      currentSort={networkSort}
-                      onSort={handleNetworkSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`PID`}
-                      sortKey="pid"
-                      currentSort={networkSort}
-                      onSort={handleNetworkSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`Process`}
-                      sortKey="process_name"
-                      currentSort={networkSort}
-                      onSort={handleNetworkSort}
-                      className="text-start"
-                    />
-                    <SortableHeader
-                      label={t`Status`}
-                      sortKey="status"
-                      currentSort={networkSort}
-                      onSort={handleNetworkSort}
-                      className="text-start"
-                    />
+                    {(
+                      [
+                        [t`Port`, 'port', 'text-start'],
+                        [t`Type`, 'type', 'text-start'],
+                        [t`PID`, 'pid', 'text-start'],
+                        [t`Process`, 'process_name', 'text-start'],
+                        [t`Status`, 'status', 'text-start'],
+                      ] as const
+                    ).map(([label, sortKey, className]) => (
+                      <SortableHeader
+                        key={sortKey}
+                        label={label}
+                        sortKey={sortKey}
+                        currentSort={networkSort}
+                        onSort={handleNetworkSort}
+                        className={className}
+                      />
+                    ))}
                     <th className="px-2 py-1.5 text-start font-medium">
                       <Trans>Path</Trans>
                     </th>

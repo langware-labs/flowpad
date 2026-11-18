@@ -7,8 +7,7 @@ import { adoptScopeProject } from './load-dock-pointer';
 import { DockPointer, VIEW_MODE_PARAM } from '@src/navigation/DockPointer';
 import { registerLoadRedirect, runLoadRedirects } from './load-redirects';
 // Side-effect import: features register their load-redirect resolvers here.
-import '@src/journey/journey-load-redirect';
-import '@src/agents/agent-auto-launch-redirect'; // after journeys: first redirect wins
+import '@src/agents/agent-auto-launch-redirect';
 import '@src/project-home-page/project-home-page-redirect'; // the Home button's `?homePage=open` target
 import { endLaunch, forgetLastPlace, isSafeStart, lastPlaceRestoreRedirect } from '@src/tabs/last-tab-restore';
 
@@ -107,7 +106,7 @@ export async function loadHomePage(args: LoaderArgs) {
     return;
   }
 
-  // Feature load-redirects (journey auto-launch et al) — done here, at load
+  // Feature load-redirects (agent auto-launch et al) — done here, at load
   // time, so the destination is real URL state (reload/back safe) rather than
   // a post-render navigation hijack. The loader stays feature-agnostic:
   // features register resolvers from their own modules.

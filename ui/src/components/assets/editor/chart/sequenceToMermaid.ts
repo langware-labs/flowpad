@@ -1,8 +1,7 @@
 /**
  * chart.json (a `chartit.sequence` value) → mermaid `sequenceDiagram`.
  *
- * Paired with `sequence_to_mermaid` in `flow_sdk/assets/types/chart_mermaid.py`: both
- * write CHART.md's auto block, so the rules are the same — participant id as the
+ * Writes CHART.md's auto block: participant id as the
  * mermaid id with its label after `as`, `->>` for a call, `-->>` for a dashed reply,
  * and a sub-flow (`ref`) as a `Note over` its lanes followed by its dashed `returns`.
  */

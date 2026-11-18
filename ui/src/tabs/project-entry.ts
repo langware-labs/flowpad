@@ -7,11 +7,9 @@ import {
   childrenOfTab,
   ContextEntitiesEnum,
   dataContext,
-  resolveNextTabPure,
   tabHasRecency,
   tabInProject,
   tabManager,
-  topLevelTabsForProject,
   type Tab,
 } from '@sdk';
 
@@ -80,16 +78,6 @@ export function resumeDock(tab: Tab | null | undefined, tabs: readonly Tab[]): D
   const child = childrenOfTab(tabs, tab.id).reduce<Tab | null>((best, c) => (at(c) > (best ? at(best) : at(tab)) ? c : best), null);
   const childDock = tabDock(child);
   return childDock ? childDock.withHost(dock.pointer).withViewMode(ViewMode.Vibe) : dock;
-}
-
-/**
- * The scope's KNOWN last-active top-level tab — what the bar's "Back to tabs"
- * returns to. Same rule as {@link dockForScopeEntry}: only `last_active_at`-stamped
- * tabs count, never a strip-order guess. Pure (it never consumes the manager's
- * pending intent), so it is safe as a store selector.
- */
-export function lastKnownTab(tabs: readonly Tab[], projectId: string | null): Tab | null {
-  return resolveNextTabPure({ tabs: topLevelTabsForProject(tabs, projectId).filter(tabHasRecency) }).tab;
 }
 
 /**

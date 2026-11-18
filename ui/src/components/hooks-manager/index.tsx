@@ -14,6 +14,11 @@ import { ToastTitle, ToastDescription, ErrorMessage } from './constants';
 import { useSnifferContext } from '@src/contexts/SnifferContext';
 import { errorMessage } from '@src/lib/error-message';
 
+const ok = (key: keyof typeof ToastDescription) =>
+  notify.success({ title: ToastTitle[key], message: ToastDescription[key] });
+const fail = (title: ToastTitle, fallback: ErrorMessage, error: unknown) =>
+  notify.error({ title, message: errorMessage(error, fallback) });
+
 interface HooksManagerProps {
   entityTypeId?: TypeId;
 }
@@ -124,10 +129,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
       const hooksList = await AgentHook.list();
       setHooks(hooksList);
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_LOAD_HOOKS,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_LOAD_HOOKS),
-      });
+      fail(ToastTitle.FAILED_TO_LOAD_HOOKS, ErrorMessage.COULD_NOT_LOAD_HOOKS, error);
     }
   }, []);
 
@@ -136,10 +138,7 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
       const triggersList = await Trigger.list();
       setTriggers(triggersList);
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_LOAD_TRIGGERS,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_LOAD_TRIGGERS),
-      });
+      fail(ToastTitle.FAILED_TO_LOAD_TRIGGERS, ErrorMessage.COULD_NOT_LOAD_TRIGGERS, error);
     }
   }, []);
 
@@ -183,15 +182,9 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
     try {
       await hook.delete();
       await fetchHooks();
-      notify.success({
-        title: ToastTitle.HOOK_DELETED,
-        message: ToastDescription.HOOK_DELETED,
-      });
+      ok('HOOK_DELETED');
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_DELETE_HOOK,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_DELETE_HOOK),
-      });
+      fail(ToastTitle.FAILED_TO_DELETE_HOOK, ErrorMessage.COULD_NOT_DELETE_HOOK, error);
     }
   };
 
@@ -205,15 +198,9 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
       if (selectedHook) hook.markEdit();
       setShowHookForm(false);
       await fetchHooks();
-      notify.success({
-        title: ToastTitle.HOOK_SAVED,
-        message: ToastDescription.HOOK_SAVED,
-      });
+      ok('HOOK_SAVED');
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_SAVE_HOOK,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_SAVE_HOOK),
-      });
+      fail(ToastTitle.FAILED_TO_SAVE_HOOK, ErrorMessage.COULD_NOT_SAVE_HOOK, error);
     }
   };
 
@@ -234,15 +221,9 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
       await trigger.delete();
       await fetchTriggers();
       await fetchTriggersForHooks();
-      notify.success({
-        title: ToastTitle.TRIGGER_DELETED,
-        message: ToastDescription.TRIGGER_DELETED,
-      });
+      ok('TRIGGER_DELETED');
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_DELETE_TRIGGER,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_DELETE_TRIGGER),
-      });
+      fail(ToastTitle.FAILED_TO_DELETE_TRIGGER, ErrorMessage.COULD_NOT_DELETE_TRIGGER, error);
     }
   };
 
@@ -265,15 +246,9 @@ export function HooksManager({ entityTypeId }: HooksManagerProps) {
       await fetchTriggers();
       await fetchTriggersForHooks();
 
-      notify.success({
-        title: ToastTitle.TRIGGER_SAVED,
-        message: ToastDescription.TRIGGER_SAVED,
-      });
+      ok('TRIGGER_SAVED');
     } catch (error: unknown) {
-      notify.error({
-        title: ToastTitle.FAILED_TO_SAVE_TRIGGER,
-        message: errorMessage(error, ErrorMessage.COULD_NOT_SAVE_TRIGGER),
-      });
+      fail(ToastTitle.FAILED_TO_SAVE_TRIGGER, ErrorMessage.COULD_NOT_SAVE_TRIGGER, error);
     }
   };
 

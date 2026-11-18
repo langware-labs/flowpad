@@ -6,7 +6,6 @@ import { Button } from '@src/components/ui/button';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { clearJourneyDismissed } from './journey-dismissed';
 import { useActiveJournal, useBusyRun, useJourneySteps } from './use-journey';
 
 const NO_DONE_IDS: ReadonlySet<string> = new Set<string>();
@@ -41,10 +40,7 @@ export function JourneyViewer({ journey }: { journey: Journey }) {
   const stepCount = graph.length;
   const stepsLeft = journal?.steps_left ?? 0;
 
-  const show = () => {
-    clearJourneyDismissed();
-    navigation.showJourney(journey.id);
-  };
+  const show = () => navigation.showJourney(journey.id);
 
   if (loading && graph.isEmpty) {
     return (

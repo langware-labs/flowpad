@@ -35,8 +35,7 @@ import { runLoadRedirects } from './load-redirects';
 import { getDockLoadError } from './dock-load-error-store';
 import { rememberLastPlace } from '@src/tabs/last-tab-restore';
 // Side-effect import: feature-owned redirect resolvers register themselves.
-import '@src/journey/journey-load-redirect';
-import '@src/agents/agent-auto-launch-redirect'; // after journeys: first redirect wins
+import '@src/agents/agent-auto-launch-redirect';
 
 // Re-export kept for existing consumers (unit tests import from here).
 export { describeProcessStartError };

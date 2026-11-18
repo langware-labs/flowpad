@@ -1,17 +1,6 @@
-import {
-  dataContext,
-  getMemoryJourney,
-  isHubOnly,
-  Journey,
-  JourneyGraph,
-  JourneyJournal,
-  memoryJourneysVersion,
-  QueryRequest,
-  subscribeMemoryJourneys,
-  type JourneyStep,
-} from '@sdk';
+import { dataContext, isHubOnly, Journey, JourneyGraph, JourneyJournal, QueryRequest, type JourneyStep } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useActiveJourneyId, useActiveJourneyStep } from './use-active-journey-id';
 
 /**
@@ -98,8 +87,7 @@ function useJournals(enabled = true) {
 }
 
 /**
- * The in-progress journey, regardless of what the URL shows — the badge's
- * signal. Server state (the journal), so it survives reload and tells the user
+ * The in-progress journey, regardless of what the URL shows. Server state (the journal), so it survives reload and tells the user
  * they have something to resume even after they close the tray.
  */
 export function useActiveJournal(): {
@@ -169,26 +157,14 @@ export function useJourneySteps(journey: Journey | null): { graph: JourneyGraph;
  */
 export function useShownJourney(): UseJourneyResult {
   const shownId = useActiveJourneyId();
-  // Probe journeys register from a dynamic import that can land AFTER this
-  // first render; subscribing makes that registration a re-render instead of
-  // a journey that stays null until something unrelated repaints.
-  useSyncExternalStore(subscribeMemoryJourneys, memoryJourneysVersion, memoryJourneysVersion);
-  // A code-defined journey resolves from the registry, so it stands up NO
-  // queries at all — the `enabled` flags below are what make that true rather
-  // than merely unused.
-  const memory = getMemoryJourney(shownId);
-  const live = !!shownId && !memory;
   // No journey on the URL ⇒ the feature is idle — don't stand up live queries
-  // for it. (The badge's useActiveJournal keeps its own journals query: telling
-  // the user they have something to resume is exactly its job.)
+  // for it. (The viewer's useActiveJournal keeps its own journals query.)
+  const live = !!shownId;
   const { data: journeys = [], isLoading: journeysLoading } = useJourneys(live);
   const { data: journals = [], isLoading: journalsLoading, refetch: refetchJournals } = useJournals(live);
 
-  // A memory journey owns its own run in memory, so nothing arrives over WS to
-  // re-render on. `refresh()` — which every mutation already calls — forces the
-  // render instead. Unconditional on purpose: an in-place mutation of a SERVER
-  // journal has the same problem, so branching here would be asymmetric for no
-  // reason.
+  // An in-place mutation of a journal arrives as no new object to re-render on.
+  // `refresh()` — which every mutation already calls — forces the render.
   const [, forceRender] = useReducer((n: number) => n + 1, 0);
 
   // Stable: `refresh` forces a render, so a fresh arrow per render meant every
@@ -200,8 +176,8 @@ export function useShownJourney(): UseJourneyResult {
     if (live) void refetchJournals();
   }, [live, refetchJournals]);
 
-  const journey = memory ?? (shownId ? (journeys.find((j) => j.id === shownId) ?? null) : null);
-  const journal = memory ? memory.currentJournal : JourneyJournal.pick(journals, shownId);
+  const journey = shownId ? (journeys.find((j) => j.id === shownId) ?? null) : null;
+  const journal = JourneyJournal.pick(journals, shownId);
 
   const { graph, loading: stepsLoading } = useJourneySteps(journey);
 

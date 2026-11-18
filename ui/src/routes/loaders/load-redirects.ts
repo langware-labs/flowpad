@@ -1,6 +1,6 @@
 /**
  * Load-time redirect resolvers — the generic seam for "redirect into X on
- * page load" features (journeys' auto-launch is the first). The loader stays
+ * page load" features (an agent's auto-launch is the first). The loader stays
  * feature-agnostic: features register a resolver from their own module; the
  * home loader just runs the list before render.
  *

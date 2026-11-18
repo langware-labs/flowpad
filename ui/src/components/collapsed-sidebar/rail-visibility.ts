@@ -2,7 +2,7 @@
  * THE left rail spec — what appears on the desk rail and in what order.
  *
  * Scope, so this is not read as total: the account cluster at the foot of the
- * sidebar (dev-mode toggle, JourneyBadge, Org & teams, assistant, theme,
+ * sidebar (dev-mode toggle, Org & teams, assistant, theme,
  * user menu) is a deliberately separate region rendered directly by
  * collapsed-sidebar.tsx. Those buttons carry `data-testid` rather than
  * `data-rail-item` — do not "fix" one into RAIL_ITEMS.

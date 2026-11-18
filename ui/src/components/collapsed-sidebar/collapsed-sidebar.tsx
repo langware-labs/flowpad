@@ -22,8 +22,6 @@ import {
 import { AgenticProcess, PageId } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
-import { JourneyBadge } from '@src/journey/JourneyBadge';
-import { AMBIENT_JOURNEYS_ENABLED } from '@src/journey/journeys-enabled';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
 import { tagAttrs } from '@src/tags/tag-attrs';
@@ -235,7 +233,6 @@ export function CollapsedSidebar() {
               <Bug className="h-4 w-4" />
             </Button>
           )}
-          {AMBIENT_JOURNEYS_ENABLED && <JourneyBadge />}
           {/* Desk only: the hub rail already carries an `organization` entry to the
               same ViewType, and two buttons for one destination lights both. */}
           {!hubMode && <OrgTeamsButton />}

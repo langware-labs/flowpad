@@ -280,29 +280,6 @@ async function prepareProcessTranscript(typeId: TypeId, o: SharePrepOptions): Pr
 }
 
 /**
- * Collaborate on the current vibe workspace: like {@link agenticProcessShareSource}
- * (attaches the session transcript, offers the transcript checkbox) but framed as
- * a collaboration — the user names what they want to collaborate on (`requiresTitle`).
- * When no session process is active yet (`typeId` is null), falls back to a
- * title-only invite with nothing attached, so the modal still works.
- */
-export function collaborateShareSource(typeId: TypeId | null, opts: { label?: string } = {}): ShareSource {
-  return {
-    label: opts.label ?? 'Collaborate',
-    typeLabel: 'COLLABORATE',
-    requiresTitle: true,
-    // A process gives us a transcript to attach (+ the checkbox); without one
-    // the invite is title-only.
-    ...(typeId ? { supportsFiles: true, isProcess: true } : {}),
-    prepare: resolveOnce((o) =>
-      typeId
-        ? prepareProcessTranscript(typeId, o)
-        : Promise.resolve({ assetReferences: [], sharedContextEntities: [] }),
-    ),
-  };
-}
-
-/**
  * Raw file on a compute node (file browser / interactive-tab side menu): the
  * bytes ride as a FILE attachment in the body bundle — the same mechanism as
  * pasted screenshots. No entity is minted; the receiver gets the file itself.

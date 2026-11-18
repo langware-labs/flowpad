@@ -7,8 +7,6 @@ import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { topmost } from '@src/lib/topmost';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { animateMinimizeToElement } from '@src/lib/minimize-to-element';
-import { markJourneyDismissed } from './journey-dismissed';
 import { JourneyStepLive } from './JourneyStepLive';
 import type { JourneyStep } from '@sdk';
 import { useBusyRun, type UseJourneyResult } from './use-journey';
@@ -138,17 +136,8 @@ export function JourneyTray({ state, view }: { state: UseJourneyResult; view?: J
     }
   }, []);
 
-  // ── minimize: fly into the badge (shared genie helper), then clear the URL ──
-  const minimize = useCallback(() => {
-    animateMinimizeToElement(
-      containerRef.current,
-      document.querySelector<HTMLElement>('[data-minimize-anchor="journey-badge"]'),
-    );
-    // The explicit close is journey-domain state: without it the auto-launch
-    // load-redirect re-enters the journey on the very next home load.
-    markJourneyDismissed();
-    navigation.closeJourney();
-  }, [navigation]);
+  // ── minimize: clear the URL ──
+  const minimize = useCallback(() => navigation.closeJourney(), [navigation]);
 
   // ── the finale, IN PLACE: completing the last step flips the journal to
   // `complete` and the celebration happens right here — confetti bursting from

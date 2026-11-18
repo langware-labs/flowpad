@@ -12,7 +12,7 @@
  * localStorage because its lifetime is exactly the one the ticket describes —
  * per tab, survives a reload, gone when the window closes, so a draft never
  * outlives the app it was typed into. Same reasoning, and the same choice, as
- * `navigation/history-position-store.ts` and `journey/journey-dismissed.ts`.
+ * `navigation/history-position-store.ts`.
  *
  * Per-TAB is a feature, not a side effect: two windows on the same chat are two
  * places to type, and each keeps the text its own user actually left there.

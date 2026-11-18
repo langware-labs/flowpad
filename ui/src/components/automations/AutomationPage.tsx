@@ -23,7 +23,6 @@ import {
   useAutomationRuns,
   useAutomationTrigger,
   useDeleteAutomation,
-  useDiscoverRules,
   useRuleCode,
   useRunnableAgents,
   useSaveAutomation,
@@ -628,7 +627,6 @@ function RuleCodeBlock({ triggerId }: { triggerId: string }) {
 }
 
 function AgentRulesExplainer({ onBack }: { onBack: () => void }) {
-  const discover = useDiscoverRules();
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-6" data-testid="automation-agent-rules">
       <button
@@ -650,18 +648,10 @@ function AgentRulesExplainer({ onBack }: { onBack: () => void }) {
       </p>
       <p className="text-sm text-muted-foreground">
         <Trans>
-          Put the folder under ~/.flow/skill_rules/ (or ask the assistant to write one), then find it here. It shows up
-          in the list like any other automation, with its runs.
+          Put the folder under ~/.flow/skill_rules/ (or ask the assistant to write one). It shows up in the list like any
+          other automation, with its runs.
         </Trans>
       </p>
-      <Button
-        className="w-fit"
-        onClick={() => discover.mutate()}
-        disabled={discover.isPending}
-        data-testid="automation-discover-rules"
-      >
-        {discover.isSuccess ? <Trans>Found {discover.data?.length ?? 0} rules</Trans> : <Trans>Find agent rules</Trans>}
-      </Button>
     </div>
   );
 }

@@ -73,8 +73,7 @@ Auto-launch is **once per agent in each project's device state**. Authored saves
 and editor selections turn off the other agents in that project's direct scope;
 enabling a second agent replaces the first selection. Imported legacy documents
 are not rewritten. The dock loaders run a load-redirect
-resolver (`ui/src/agents/agent-auto-launch-redirect.ts`, registered after the
-journey one) that calls `POST /api/v1/agents/auto-launch {project_id}`.
+resolver (`ui/src/agents/agent-auto-launch-redirect.ts`) that calls `POST /api/v1/agents/auto-launch {project_id}`.
 `Agent.auto_launch_for` scopes candidates to agents rooted in the project or
 one of its dependencies (`flow.json`), `enabled` with `auto_launch` on, and not yet
 in the project's device state (`<instance_dir>/projects/<project_id>/device_state.json`,

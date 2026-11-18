@@ -17,7 +17,7 @@ export type { AgentAutoLaunchResponse } from './agent-auto-launch';
 /**
  * The project agent auto-launch redirect, or null when there is nothing to enter.
  *
- * Same contract as the journey resolver: runs in the dock loaders after the
+ * Runs in the dock loaders after the
  * scope project is adopted, never blocks the load (any failure means no
  * auto-launch), and lands the user on the session as real URL state. The
  * backend owns the policy — which agent, once per project, oldest wins — and
@@ -40,7 +40,4 @@ export async function agentAutoLaunchRedirect(request: Request): Promise<Respons
     : null;
 }
 
-// After journeys on purpose: first redirect wins, so an active journey takes the
-// load and the agent auto-launch fires on the next open (its once-only mark is
-// taken by the backend call, which never happens on a lost race).
 if (AGENT_AUTO_LAUNCH_ENABLED) registerLoadRedirect(agentAutoLaunchRedirect);

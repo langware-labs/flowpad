@@ -479,19 +479,6 @@ export function useWorkerList(): ReadonlyArray<WorkerListEntry> {
 }
 
 /**
- * Per-mode counts over the supported set — drives the filter-toggle badges.
- * Modes with no live workers report 0 (every supported mode is a key).
- */
-export function useWorkerCounts(): Record<WorkerListEntry['state'], number> {
-  const list = useWorkerList();
-  return useMemo(() => {
-    const counts: Record<WorkerListEntry['state'], number> = { running: 0, waiting: 0, completed: 0, error: 0 };
-    for (const e of list) counts[e.state]++;
-    return counts;
-  }, [list]);
-}
-
-/**
  * Test-only: clear all tracker state (the module `trackers` map + the pending
  * snapshot) so each unit test starts from an empty store. Not used in
  * production — the store is module-scoped and never reset at runtime.
