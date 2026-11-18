@@ -49,7 +49,7 @@ MAX_CANDIDATES = 5
 
 def _load_contract():
     """``flow_sdk.utils.compat`` and ``.semver`` -- THE contract, executed from their files. The parent
-    packages are stubs so ``flow_sdk/__init__`` (auth, claude_env, ...) never runs and this script needs no
+    packages are stubs so ``flow_sdk/__init__`` (auth, ...) never runs and this script needs no
     installed flowpad; a second copy of the rules here would be the one that drifts silently."""
     if "flow_sdk" not in sys.modules:
         for name, rel in (("flow_sdk", "flow_sdk"), ("flow_sdk.utils", "flow_sdk/utils")):

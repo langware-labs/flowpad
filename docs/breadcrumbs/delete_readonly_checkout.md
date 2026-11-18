@@ -34,7 +34,7 @@ Deleting a project with `folder="rmtree"` (the default, what the assets-page del
 
 * **What swallows it.** The failure is an `OSError`, which `project.py:3771` catches and only logs: `[project-delete] source folder rmtree failed <mount>: [WinError 5] ...`. The cascade carries on and the project row and its children are destroyed. Nothing tells the user the folder is still there.
 
-* **The helper.** `_rmtree_safe` (`flow_sdk/claude_env.py:90`) passes `_rmtree_onexc` (`claude_env.py:78`) as the error handler: on an `OSError` it `chmod`s the path writable, waits 0.1 s and retries the failed call.
+* **The helper.** `_rmtree_safe` (`flow_sdk/claude_env.py:43`) passes `_rmtree_onexc` (`claude_env.py:31`) as the error handler: on an `OSError` it `chmod`s the path writable, waits 0.1 s and retries the failed call.
 
 * **Why the stale folder blocks a clone.** The clone dialog's 409 comes from `compute_node.py:1212-1220` (`create-project-from-git`). It calls `_next_free_leaf` (`compute_node.py:1269`) → `fresh_clone_slot(..., reuse_empty=False)` (`flow_sdk/fs_store/origin/git_origin.py:214`), which asks only whether `<workspace>/<leaf>` **exists on disk**. It never looks at Project rows. A leftover folder therefore blocks the name even though the project is gone.
 

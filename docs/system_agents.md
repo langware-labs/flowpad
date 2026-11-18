@@ -133,43 +133,6 @@ agents_json = subagent_to_cli_json(agent)
 text = render_subagent_markdown(agent)
 ```
 
-#### ClaudeProjectEnvManager
-
-Creates an isolated project folder for agent execution.
-
-**File:** `flow_sdk/claude_env.py`
-
-```
-<root>/
-    CLAUDE.md                     # System prompt (context injected here)
-    .claude/agents/<name>.md      # Agent definitions copied here
-    .claude/settings.json         # Project settings
-    output/                       # Where agents write their results
-```
-
-**Key properties and methods:**
-
-```python
-env = ClaudeProjectEnvManager(root=tmp_path / "project")
-
-env.path                # Root directory
-env.output_dir          # <root>/output/
-env.agents_dir          # <root>/.claude/agents/
-env.claude_md_path      # <root>/CLAUDE.md
-
-from pathlib import Path
-from flow_sdk.assets import Asset
-from flow_sdk.assets.directory import AssetDir
-
-Asset.from_path(agent.asset_ref).install(Path(project_dir) / ".claude/agents/agent.md")
-AssetDir(project_dir).load_asset("CLAUDE.md", content="You are...")
-env.env_set("KEY", "value")             # Set env var for subprocess
-env.build_env()                          # Build sanitized env dict
-env.cleanup()                            # Remove the root directory
-```
-
-`build_env()` strips all `CLAUDECODE*` variables from the environment, sets `CLAUDE_PROJECT_DIR`, and overlays any custom env vars.
-
 #### Embedding a SubAgent into an AgenticProcess
 
 There is no per-agent execution object. A sub-agent reaches a run by being embedded into an
