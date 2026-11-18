@@ -35,9 +35,9 @@ any install.
   indistinguishable from a recipe its own wheel never carried.
 * `_release_commit(v)` finds the commit that set `__version__ = "<v>"` in
   `flow_sdk/_version.py`; a version with no such commit is unreleased.
-* `_catch_up_coverage()` unions the module-level `STRANDED` tuples of recipes that
-  did ship. The standing debt is declared in `migrations/0.2.152/scripts/migrate.py`
-  and `0.2.153/scripts/migrate.py` — six versions, unchanged by this rule.
+* `_catch_up_coverage()` starts from the standing debt — the `STRANDED` tuple in the test itself,
+  six versions, unchanged by this rule — and unions the module-level `STRANDED` tuples of recipes
+  that did ship.
 
 ## Invariants
 

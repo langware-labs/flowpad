@@ -88,22 +88,26 @@ def _shipped_in_own_wheel(version: str, commit: str, tmp: Path) -> bool:
         os.environ.pop("FLOWPAD_MIGRATIONS_ROOT", None)
 
 
+#: Recipes that were never in their own wheel, oldest first: the declared debt. Re-driving them at
+#: launch took minutes on a real install with no progress and no resume, so they are DECLARED here,
+#: not re-driven; repaying them belongs in an explicit maintenance command. Keep the list accurate —
+#: the guard compares it against the versions it computes from git history.
+STRANDED = ("0.2.95", "0.2.103", "0.2.112", "0.2.121", "0.2.137", "0.2.150")
+
+
 def _catch_up_coverage(never_shipped: dict[str, str]) -> set[str]:
-    """Versions re-driven by a recipe that will actually run. A catch-up recipe
-    declares them in a module-level ``STRANDED`` tuple; one without it covers
-    nothing.
+    """The declared debt (``STRANDED`` above), plus the versions re-driven by a recipe
+    that will actually run. A catch-up recipe declares them in a module-level
+    ``STRANDED`` tuple; one without it covers nothing.
 
     The disqualifier is being STRANDED, not being released. A recipe that
     shipped in its own wheel runs on every install of that version, so it CAN
     repay debt — and it is the normal place to do so, because the release that
-    carries a repayment is cut right after it lands. Excluding every released
-    version instead made the repayment stop counting the moment its own version
-    was bumped: 0.2.153's recipe declared the six stranded versions, the bump
-    commit followed minutes later, and this guard then reported that nothing
-    covered them. Only a recipe that never shipped is disqualified — it will
-    never run, so it can repay nothing, including itself.
+    carries a repayment is cut right after it lands. Only a recipe that never
+    shipped is disqualified — it will never run, so it can repay nothing,
+    including itself.
     """
-    covered: set[str] = set()
+    covered: set[str] = set(STRANDED)
     for version in _recipe_versions():
         if version in never_shipped:
             continue  # stranded itself — it never runs, so it covers nothing
@@ -161,14 +165,15 @@ def test_no_recipe_is_stranded(never_shipped) -> None:
         "run_if_needed() can never find them and they will never run:\n  "
         + "\n  ".join(stranded)
         + "\nPut a NEW migration under the next unreleased version; repay an "
-        "already-stranded one by naming it in that recipe's STRANDED tuple."
+        "already-stranded one by naming it in that recipe's STRANDED tuple (the declared debt is STRANDED in this file)."
     )
 
 
 def test_the_resolver_finds_a_recipe_that_did_ship(released, tmp_path: Path) -> None:
     """Control: the check is capable of passing, so a green run above means
-    something. 0.2.26 shipped its recipe in its own wheel."""
-    commit = released.get("0.2.26")
+    something. 0.2.26 shipped its recipe in its own wheel (the folder itself has
+    since been retired, so the commit is looked up directly)."""
+    commit = _release_commit("0.2.26")
     if not commit:
         pytest.skip("0.2.26 not in this history")
     assert _shipped_in_own_wheel("0.2.26", commit, tmp_path)

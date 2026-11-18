@@ -17,10 +17,8 @@ prompt at a friendly moment.
 
 Phase C of the InstanceSettings consolidation. The legacy OS keychain
 ``Flowpad.ai.app_secrets/flowpad_api_key[:<instance>]`` entries are no
-longer read or written here; the migration script at
-``system_projects/flowpad_assistant/migrations/0.2.26/scripts/migrate.py``
-leaves them in place for rollback safety but does not bootstrap them
-into the new sodot.
+longer read or written here; the 0.2.26 migration left them in place for
+rollback safety and did not bootstrap them into the new sodot.
 """
 
 from __future__ import annotations

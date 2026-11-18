@@ -55,7 +55,6 @@ EXEMPT_FILES = {
     r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agentmail/": "AgentMail's API: an inbox is its resource and `inbox` its config key",
     r"^tests/long_tests/test_(agentmail_roundtrip|blocks_email_workflow)\.py$": "live AgentMail legs create and delete the vendor's inboxes",
     r"^flow_sdk/server/icons/|^examples/icon-gallery/|^docs/icons(_map\.html|\.md)$": "the lucide icon set and its catalogs",
-    r"^flow_sdk/system_projects/flowpad_assistant/migrations/0\.2\.26/": "a shipped historical migration",
     r"^tests/unit/test_no_bare_inbox_name\.py$": "this guard",
 }
 
