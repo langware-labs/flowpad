@@ -294,3 +294,22 @@ async def test_the_guest_adopts_the_hosts_approval(bootstrapped_client, user):
 
     after = await RemoteWorkerSession.get_one({"id": rws.id})
     assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL
+
+
+async def test_a_host_whose_clock_is_behind_still_approves(bootstrapped_client, user):
+    """The approval's clock is the host's; a host behind the guest's clock had it thrown away as stale."""
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
+    rws.last_activity_at = "2020-01-01T10:00:05+00:00"  # the guest's own request, by the guest's clock
+    await rws.save(notify=False)
+    behind = rws.snapshot() | {"status": S.IDLE.value, "turn_kinds": ASKED_ALL, "last_activity_at": "2020-01-01T10:00:04+00:00"}
+
+    await RemoteWorkerSession.adopt_snapshot(behind)
+
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL
+    # Past waiting, the clock rule holds: an older snapshot never undoes what the guest has.
+    after.mark_activity(S.ENDED.value)
+    await after.save(notify=False)
+    await RemoteWorkerSession.adopt_snapshot(behind)
+    assert (await RemoteWorkerSession.get_one({"id": rws.id})).status == S.ENDED.value

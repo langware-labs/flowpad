@@ -388,7 +388,14 @@ class RemoteWorkerSession(Entity):
 
         snap_clock = data.get("last_activity_at") or ""
         local_clock = local.last_activity_at or ""
-        adopt_authoritative = bool(snap_clock) and snap_clock > local_clock
+        # The two clocks are two machines'. A snapshot that moves a row still waiting for the host
+        # (PENDING, or not sent yet) on to any other state is the host's answer and never stale --
+        # nothing comes before waiting -- so it is adopted whatever the clocks say. Compared by clock,
+        # a host a fraction of a second behind the guest lost every approval it gave quickly (the
+        # Windows rig, 2026-11-26); one minutes behind would lose them all.
+        waiting = (RemoteWorkerSessionStatus.PENDING, RemoteWorkerSessionStatus.DRAFT)
+        answered = local.status in waiting and data.get("status") not in (None, *waiting)
+        adopt_authoritative = answered or (bool(snap_clock) and snap_clock > local_clock)
         for field, value in data.items():
             if field in ("id", "type"):
                 continue
