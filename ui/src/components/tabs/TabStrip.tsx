@@ -39,7 +39,7 @@ import {
 } from '@src/hooks/use-entity-notes';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
-import { TabNoteButton, TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
+import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { useCloseOnIframeFocus } from '@src/hooks/use-close-on-iframe-focus';
@@ -113,7 +113,7 @@ export interface TabStripItem {
    *  tab is bookmarkable; the chip then leads with its own star. */
   favorite?: FavoriteRef | null;
   /** The entity this tab's sticky notes sit on — present iff the tab can carry
-   *  notes; the chip then offers "Add a note" beside its star and a notes badge. */
+   *  notes; its hover card then offers the color and "Add a note", the chip a notes badge. */
   notes?: NoteTarget | null;
   /** Whether the chip can be closed (default true). A `closable: false` chip
    *  hides its X, is excluded from close-all/close-others/close-right, and shows
@@ -615,15 +615,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
               className={`invisible absolute inset-0 flex items-center justify-center ${TAB_STAR_SWAP} group-hover:visible`}
             >
               <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
-            </span>
-          )}
-          {noteTarget && isActive && !iconOnly && (
-            // Beside the star, after the same hover delay; it floats over the
-            // title's first letters rather than reserving width on every chip.
-            <span
-              className={`invisible absolute start-full ms-1 flex items-center rounded bg-muted px-0.5 ${TAB_STAR_SWAP} group-hover:visible`}
-            >
-              <TabNoteButton onClick={() => setNotesView({ key, mode: 'compose' })} />
             </span>
           )}
         </span>
