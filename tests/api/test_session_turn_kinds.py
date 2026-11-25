@@ -283,3 +283,14 @@ async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstr
 
     after = await RemoteWorkerSession.get_one({"id": rws.id})
     assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL
+
+
+async def test_the_guest_adopts_the_hosts_approval(bootstrapped_client, user):
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
+    approved = rws.snapshot() | {"status": S.IDLE.value, "turn_kinds": ASKED_ALL, "last_activity_at": "2999-01-01T00:00:00+00:00"}
+
+    await RemoteWorkerSession.adopt_snapshot(approved)
+
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL

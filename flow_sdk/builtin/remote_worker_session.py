@@ -429,8 +429,9 @@ class RemoteWorkerSession(Entity):
             # nothing approved (the rig, 2026-11-25: every turn of that session parked forever).
             current = await cls.get_one({"id": sid}) if existing is not None else None
             if current is not None:
+                unchanged = current.snapshot()  # apply_snapshot merges INTO the row it is given
                 rws = cls.apply_snapshot(current, {**snap, "id": sid}, local_is_host=local_is_host)
-                if rws.snapshot() == current.snapshot():
+                if rws.snapshot() == unchanged:
                     return rws
             await rws.save(someone_typeid)
         return rws
