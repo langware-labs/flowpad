@@ -254,3 +254,32 @@ async def test_turns_that_arrived_while_the_host_was_away_run_once_it_catches_up
 
     got = [m.text for m in await FlowMessage.get_all({"conversation_id": conv_id}) if (m.text or "").startswith("exit ")]
     assert sorted(got) == ["exit 0\nmissed-1", "exit 0\nmissed-2"]
+
+
+async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstrapped_client, user, monkeypatch):
+    """The request's bundle carries a PENDING snapshot. Adopting it read the row, the host approved,
+    and the adopt then saved its stale copy whole: the session went back to pending, every turn parked."""
+    from flow_sdk.cli import app_config
+
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL, host_user_id="me-host")
+    monkeypatch.setattr(app_config, "get_user", lambda: {"id": "me-host"})
+    stale = rws.snapshot() | {"starting_message_id": str(uuid.uuid4())}  # what the request's bundle fills in
+
+    real_get_one = RemoteWorkerSession.get_one
+    reads = {"n": 0}
+
+    async def approve_after_the_first_read(*a, **k):
+        row = await real_get_one(*a, **k)
+        reads["n"] += 1
+        if reads["n"] == 1:  # the host's Approve lands between the adopt's read and its save
+            assert (await bootstrapped_client.post(
+                f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True})).status_code == 200
+        return row
+
+    monkeypatch.setattr(RemoteWorkerSession, "get_one", approve_after_the_first_read)
+    await RemoteWorkerSession.adopt_snapshot(stale)
+    monkeypatch.setattr(RemoteWorkerSession, "get_one", real_get_one)
+
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL

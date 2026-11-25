@@ -424,6 +424,14 @@ class RemoteWorkerSession(Entity):
         # The header fast path and the bundle both adopt the same snapshot:
         # the second pass must not write (and broadcast) an unchanged row.
         if before is None or rws.snapshot() != before:
+            # Merge onto the row as it is NOW, not as it was read above: the host's own Approve may
+            # have saved in between, and saving this older copy whole reverted it to pending with
+            # nothing approved (the rig, 2026-11-25: every turn of that session parked forever).
+            current = await cls.get_one({"id": sid}) if existing is not None else None
+            if current is not None:
+                rws = cls.apply_snapshot(current, {**snap, "id": sid}, local_is_host=local_is_host)
+                if rws.snapshot() == current.snapshot():
+                    return rws
             await rws.save(someone_typeid)
         return rws
 
