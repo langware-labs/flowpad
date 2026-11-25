@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import { RefreshCw } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ActionInfo, dataManager, TypeId, type AnyEntity } from '@sdk';
 import { withStateKey } from '@sdk/page-state';
@@ -134,13 +135,21 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
     <GitShareFrame entity={sharedAs}>
       {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
       <div className="relative h-full w-full bg-white">
-        {htmlRef && (
-          <OpenInBrowserButton
-            fileRef={htmlRef}
-            testId="html-preview-open-browser"
-            className="absolute right-3 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
-          />
-        )}
+        <div className="absolute right-3 top-2 z-10 flex gap-1">
+          <button
+            type="button"
+            title={t`Refresh`}
+            aria-label={t`Refresh`}
+            data-testid="html-preview-refresh"
+            onClick={() => frameRef.current?.refresh()}
+            className={OVERLAY_BUTTON}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          {htmlRef && (
+            <OpenInBrowserButton fileRef={htmlRef} testId="html-preview-open-browser" className={OVERLAY_BUTTON} />
+          )}
+        </div>
         <PersistentIframe
           ref={frameRef}
           src={src}
@@ -153,5 +162,8 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
     </GitShareFrame>
   );
 }
+
+const OVERLAY_BUTTON =
+  'flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground';
 
 export default HtmlPreview;
