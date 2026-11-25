@@ -1609,9 +1609,9 @@ export function StreamInboxView({
 
   // List mode
   // The list's main verbs get a row of their own; the channel buttons sit at its far end. Where that
-  // row is not drawn (an agent's StreamInbox, an embedded list, a selection in progress) they fall back to the filter row.
-  const hasTopRow = !agentId && !embedded && selectedCount === 0;
-  const invitesChip = !agentId && !embedded && (
+  // row is not drawn (an agent's StreamInbox, an embedded list) they fall back to the filter row.
+  const hasTopRow = !agentId && !embedded;
+  const invitesChip = hasTopRow && (
     <InvitesChannelChip
       active={inInvitesView}
       pending={membershipPendingCount}
@@ -1655,130 +1655,58 @@ export function StreamInboxView({
           description={t`Sign in to your Flowpad Cloud account to view your stream inbox and conversations.`}
         />
       )}
-      {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
-      {hasTopRow && (
-        <div
-          className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
-          data-testid="stream-inbox-primary-actions"
-        >
-          <Button
-            onClick={() => setShowNewConversation(true)}
-            data-testid="stream-inbox-new-conversation-button"
-            title={t`Start a new conversation`}
-          >
-            <SquarePen />
-            <Trans>New conversation</Trans>
-          </Button>
-          <OpenTasksButton />
-          {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
-          <Button variant="outline" onClick={() => setShowContacts(true)} data-testid="stream-inbox-contacts-button">
-            <BookUser />
-            <Trans>Contacts</Trans>
-          </Button>
-          {desktopStreamInbox && <ProjectUploadMessageButton variant="outline" size="default" />}
-          {/* Classify the newest conversations that wait for a tag (the backend picks them); drawn only while one waits. */}
-          {desktopStreamInbox && unclassified > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => classifying.start()}
-              data-testid="stream-inbox-classify-button"
+      {/* The header keeps its size in selection mode: the selection bar covers it, so the list doesn't jump. */}
+      <div className="relative shrink-0">
+        {/* inert while selecting: the covered controls must not take focus or typing. */}
+        <div {...(selectedCount > 0 ? { inert: '' } : {})}>
+          {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
+          {hasTopRow && (
+            <div
+              className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
+              data-testid="stream-inbox-primary-actions"
             >
-              <Tags className="me-1 h-3.5 w-3.5" />
-              <Trans>Classify</Trans>
-              <span
-                className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground"
-                data-testid="stream-inbox-classify-count"
+              <Button
+                onClick={() => setShowNewConversation(true)}
+                data-testid="stream-inbox-new-conversation-button"
+                title={t`Start a new conversation`}
               >
-                {unclassified}
-              </span>
-            </Button>
-          )}
-          <div className="ms-auto flex min-w-0 items-center gap-2">{channelButtons}</div>
-        </div>
-      )}
-      <div className="flex shrink-0 items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
-        {/* Selection mode takes over the whole toolbar: the view pills, search and
-            New buttons act on the list, not on the ticked rows, so they step aside
-            until the selection is closed (X). */}
-        {selectedCount > 0 ? (
-          <div className="flex flex-1 items-center gap-1" data-testid="stream-inbox-selection-bar">
-            <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
-              <Trans>{selectedCount} selected</Trans>
-            </span>
-            {desktopStreamInbox && (
-              <>
+                <SquarePen />
+                <Trans>New conversation</Trans>
+              </Button>
+              <OpenTasksButton />
+              {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
+              <Button
+                variant="outline"
+                onClick={() => setShowContacts(true)}
+                data-testid="stream-inbox-contacts-button"
+              >
+                <BookUser />
+                <Trans>Contacts</Trans>
+              </Button>
+              {desktopStreamInbox && <ProjectUploadMessageButton variant="outline" size="default" />}
+              {/* Classify the newest conversations that wait for a tag (the backend picks them); drawn only while one waits. */}
+              {desktopStreamInbox && unclassified > 0 && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => void handleBulkMarkRead(true)}
-                  data-testid="stream-inbox-selection-mark-read"
-                >
-                  <MailOpen className="me-1 h-3.5 w-3.5" />
-                  <Trans>Read</Trans>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => void handleBulkMarkRead(false)}
-                  data-testid="stream-inbox-selection-mark-unread"
-                >
-                  <Mail className="me-1 h-3.5 w-3.5" />
-                  <Trans>Unread</Trans>
-                </Button>
-                {!inArchivedView && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => void handleBulkArchive()}
-                    data-testid="stream-inbox-selection-archive"
-                  >
-                    <Archive className="me-1 h-3.5 w-3.5" />
-                    <Trans>Archive</Trans>
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => {
-                    classifying.start(selectedConvs.map((conv) => conv.id).filter((id): id is string => !!id));
-                    clearSelection(); // as the other bulk actions: the run has the rows, a click opens a row again
-                  }}
-                  data-testid="stream-inbox-selection-classify"
+                  onClick={() => classifying.start()}
+                  data-testid="stream-inbox-classify-button"
                 >
                   <Tags className="me-1 h-3.5 w-3.5" />
                   <Trans>Classify</Trans>
+                  <span
+                    className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground"
+                    data-testid="stream-inbox-classify-count"
+                  >
+                    {unclassified}
+                  </span>
                 </Button>
-              </>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => void handleBulkDelete()}
-              data-testid="stream-inbox-selection-delete"
-            >
-              <Trash2 className="me-1 h-3.5 w-3.5" />
-              <Trans>Delete</Trans>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ms-auto h-7 w-7"
-              onClick={clearSelection}
-              title={t`Clear selection`}
-              data-testid="stream-inbox-selection-clear"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        ) : (
-          <>
+              )}
+              <div className="ms-auto flex min-w-0 items-center gap-2">{channelButtons}</div>
+            </div>
+          )}
+          <div className="flex items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
             {/* LEFT — view selector. flex-1 here + on RIGHT keeps the CENTER truly centered. */}
             <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
               <div
@@ -1853,7 +1781,86 @@ export function StreamInboxView({
                 </Button>
               </>
             </div>
-          </>
+          </div>
+        </div>
+        {selectedCount > 0 && (
+          <div
+            className="absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3"
+            data-testid="stream-inbox-selection-bar"
+          >
+            <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
+              <Trans>{selectedCount} selected</Trans>
+            </span>
+            {desktopStreamInbox && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => void handleBulkMarkRead(true)}
+                  data-testid="stream-inbox-selection-mark-read"
+                >
+                  <MailOpen className="me-1 h-3.5 w-3.5" />
+                  <Trans>Read</Trans>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => void handleBulkMarkRead(false)}
+                  data-testid="stream-inbox-selection-mark-unread"
+                >
+                  <Mail className="me-1 h-3.5 w-3.5" />
+                  <Trans>Unread</Trans>
+                </Button>
+                {!inArchivedView && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => void handleBulkArchive()}
+                    data-testid="stream-inbox-selection-archive"
+                  >
+                    <Archive className="me-1 h-3.5 w-3.5" />
+                    <Trans>Archive</Trans>
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    classifying.start(selectedConvs.map((conv) => conv.id).filter((id): id is string => !!id));
+                    clearSelection(); // as the other bulk actions: the run has the rows, a click opens a row again
+                  }}
+                  data-testid="stream-inbox-selection-classify"
+                >
+                  <Tags className="me-1 h-3.5 w-3.5" />
+                  <Trans>Classify</Trans>
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => void handleBulkDelete()}
+              data-testid="stream-inbox-selection-delete"
+            >
+              <Trash2 className="me-1 h-3.5 w-3.5" />
+              <Trans>Delete</Trans>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ms-auto h-7 w-7"
+              onClick={clearSelection}
+              title={t`Clear selection`}
+              data-testid="stream-inbox-selection-clear"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         )}
       </div>
 
