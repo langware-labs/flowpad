@@ -767,7 +767,13 @@ class SQLiteDBDriver(DBDriver):
                 params,
             )
 
-    async def fts_upsert(self, entry: "FtsEntry | list[FtsEntry]", batch_size: int = 500) -> None:
+    async def fts_upsert(
+        self,
+        entry: "FtsEntry | list[FtsEntry]",
+        batch_size: int = 500,
+        *,
+        skip_delete: bool = False,
+    ) -> None:
         """Insert or replace one or more rows in the FTS5 ``entities_fts`` table.
 
         Accepts a single FtsEntry or a list. All entries share one connection
@@ -786,7 +792,7 @@ class SQLiteDBDriver(DBDriver):
 
         proven_new = PROVEN_NEW_ROW.get()
         async with self._session_ctx() as session:
-            stale = [e.entity_id for e in entries if str(e.entity_id) != proven_new]
+            stale = [] if skip_delete else [e.entity_id for e in entries if str(e.entity_id) != proven_new]
             if stale:
                 await self._fts_delete_batch(session, stale, batch_size)
             await self._fts_insert_batch(session, entries, batch_size)
@@ -1831,22 +1837,23 @@ class SQLiteDBDriver(DBDriver):
         # Convert to schema
         schema = self._entity_to_schema(entity)
         session.add(schema)
-        try:
-            await session.flush()
-        except Exception as e:
-            if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
-                label = entity.get_type().capitalize()
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
-                ) from e
-            raise
+        if not (PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None):
+            try:
+                await session.flush()
+            except Exception as e:
+                if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
+                    label = entity.get_type().capitalize()
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
+                    ) from e
+                raise
 
         await sync_context_rows(session, entity, None, schema.data)
 
         # Create owner relationship
         if owner:
-            await self._create_owner_relationship(entity, owner, known_new=True)
+            await self._create_owner_relationship(entity, owner, known_new=True, session=session)
         elif entity.get_type() == BuiltinEntityType.USER.value.lower():
             # For users without an explicit owner, create self-loop relationship
             await self._create_owner_relationship(entity, entity.typeid)
@@ -2962,12 +2969,56 @@ class SQLiteDBDriver(DBDriver):
 
     # ==================== Helper Methods ====================
 
-    async def _create_owner_relationship(self, entity: DBBaseRecord, owner: TypeId, *, known_new: bool = False):
+    async def _create_owner_relationship(
+        self,
+        entity: DBBaseRecord,
+        owner: TypeId,
+        *,
+        known_new: bool = False,
+        session: AsyncSession | None = None,
+    ):
         """Create owner role relationship."""
-        from flow_sdk.db.rolerelationship import RoleRelationship
-
         is_self_loop = owner.type == BuiltinEntityType.USER.value.lower() and owner.id == entity.id
         from_role = "$start_path" if is_self_loop else "*"
+
+        if known_new and session is not None:
+            from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
+            from flow_sdk.core.entity.entity_model import _REMOTE_REFLECTION  # noqa: PLC0415
+            from flow_sdk.flowpad_types.enums import BuiltInConstant, BuiltInRelationshipTypes  # noqa: PLC0415
+
+            now = datetime.now(UTC)
+            if _REMOTE_REFLECTION.get():
+                created_by = None
+            else:
+                request_info = get_current_request_info()
+                creator_id = None
+                if request_info and request_info.user:
+                    creator_id = request_info.user.id
+                elif request_info and request_info.visitor_typeid:
+                    creator_id = request_info.visitor_typeid.id
+                created_by = creator_id or BuiltInConstant.SystemUserId.value
+            session.add(
+                RelationshipSchema(
+                    id=mint_uuid(),
+                    type=BuiltInRelationshipTypes.Role.value,
+                    from_id=owner.id,
+                    from_type=owner.type,
+                    to_id=entity.id,
+                    to_type=entity.get_type(),
+                    created_by=created_by,
+                    created_date=now,
+                    updated_by=created_by,
+                    updated_date=now,
+                    from_role=from_role,
+                    to_role="owner",
+                    is_child=True,
+                    is_final=False,
+                    data=None,
+                )
+            )
+            return None
+
+        from flow_sdk.db.rolerelationship import RoleRelationship
 
         role_rel = RoleRelationship(from_typeid=owner, to_typeid=entity.typeid)
         role_rel.set_mapping(from_role, "owner")

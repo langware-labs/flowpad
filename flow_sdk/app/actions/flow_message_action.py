@@ -4122,8 +4122,38 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         seen_ids = {c.get("id") for c in hub_convs if c.get("id") and not c.get("deleted_at")}
         seen_ids.update(invitation_conv_ids)
         # The local state AFTER the upsert + invitation steps (they may have added rows): the
-        # caller's read of it when it has one, a fresh read otherwise (the deferred reconcile).
-        for c in local_rows if local_rows is not None else await Conversation.get_all({}):
+        # caller's read of it when it has one, otherwise only rows NOT in seen_ids so a 2,400-row
+        # deferred reconcile does not re-hydrate every row it just inserted.
+        if local_rows is not None:
+            candidates = local_rows
+        else:
+            driver = Conversation._db
+            session_ctx = getattr(driver, "_session_ctx", None)
+            if session_ctx is not None and getattr(driver, "session_factory", None):
+                from sqlalchemy import text  # noqa: PLC0415
+
+                async with session_ctx(write=False) as session:
+                    rows = (
+                        await session.execute(
+                            text("SELECT id FROM entities WHERE type = :t"),
+                            {"t": Conversation.get_type()},
+                        )
+                    ).all()
+                missing_ids = [str(r[0]) for r in rows if r[0] and str(r[0]) not in seen_ids]
+                candidates = []
+                if missing_ids:
+                    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+                    for start in range(0, len(missing_ids), 500):
+                        chunk_ids = missing_ids[start : start + 500]
+                        candidates.extend(
+                            await Conversation.get_all(
+                                QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", chunk_ids]))
+                            )
+                        )
+            else:
+                candidates = await Conversation.get_all({})
+        for c in candidates:
             # A row a data source feeds (a help-desk ticket staff returned) is the source's to keep:
             # out of the hub list means "not in it", not "gone".
             # A conversation holding invites is the record of what was shared: kept even when the hub
@@ -4147,8 +4177,12 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         pruned_ids = await prune(current)
 
     # (f) one unread reconcile for the whole batch — invitations materialized
-    # in (d) and conversations pruned in (e) both change the projection.
-    stream_inbox.touch("conversation-list")
+    # in (d) and conversations pruned in (e) both change the projection. When
+    # deferred rows remain (and no new invitations landed), _dispatch_deferred_reconcile
+    # touches conversation-list once the full batch and prune finish so it does
+    # not race a full-table unread scan against the background mirror batches.
+    if not deferred or invitation_conv_ids:
+        stream_inbox.touch("conversation-list")
 
     # return the freshly-merged list.
     gone = set(pruned_ids)

@@ -1,3 +1,4 @@
+import functools
 import logging
 import uuid
 from datetime import datetime
@@ -220,51 +221,15 @@ class DBBaseRecord(BaseModel):
 
     @classmethod
     def is_api_field(cls, field_name: str) -> bool:
-        # Check in the current class
-        if field_name not in cls.model_fields:
-            # Computed fields are emitted on every outbound API payload, so a
-            # client echoing one back (e.g. Project.include_dirs) is not a
-            # foreign key — accept it and let the model's validators decide
-            # (a before-validator may adopt it; otherwise pydantic drops it).
-            if field_name in getattr(cls, "model_computed_fields", {}):
-                return True
-            return False
-        field_info = cls.model_fields[field_name]
-        if is_api_visible_field(field_info):
-            return True
-        # Recursively check the base classes
-        for base in cls.__bases__:
-            if issubclass(base, DBBaseRecord) and base.is_api_field(field_name):
-                return True
-        return False
+        return field_name in _api_field_names(cls)
 
     @classmethod
     def is_blob_field(cls, field_name: str) -> bool:
-        # Check in the current class
-        if field_name not in cls.model_fields:
-            return False
-        field_info = cls.model_fields[field_name]
-        if is_blob_field(field_info):
-            return True
-        # Recursively check the base classes
-        for base in cls.__bases__:
-            if issubclass(base, DBBaseRecord) and base.is_blob_field(field_name):
-                return True
-        return False
+        return field_name in _blob_field_names(cls)
 
     @classmethod
     def is_db_excluded(cls, field_name: str) -> bool:
-        # Check in the current class
-        if field_name not in cls.model_fields:
-            return False
-        field_info = cls.model_fields[field_name]
-        if is_db_excluded(field_info):
-            return True
-        # Recursively check the base classes
-        for base in cls.__bases__:
-            if issubclass(base, DBBaseRecord) and base.is_db_excluded(field_name):
-                return True
-        return False
+        return field_name in _db_excluded_names(cls)
 
     @classmethod
     def get_blob_fields_names(cls) -> List[str]:
@@ -438,3 +403,46 @@ class VectorSearch:
 
 
 db_fields_sync = ["created_date", "created_by", "updated_by", "updated_date"]
+
+
+@functools.cache
+def _api_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
+    names: set[str] = set(getattr(cls, "model_computed_fields", ()))
+    for field_name, field_info in cls.model_fields.items():
+        if is_api_visible_field(field_info):
+            names.add(field_name)
+        else:
+            for base in cls.__bases__:
+                if issubclass(base, DBBaseRecord) and field_name in _api_field_names(base):
+                    names.add(field_name)
+                    break
+    return frozenset(names)
+
+
+@functools.cache
+def _blob_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
+    names: set[str] = set()
+    for field_name, field_info in cls.model_fields.items():
+        if is_blob_field(field_info):
+            names.add(field_name)
+        else:
+            for base in cls.__bases__:
+                if issubclass(base, DBBaseRecord) and field_name in _blob_field_names(base):
+                    names.add(field_name)
+                    break
+    return frozenset(names)
+
+
+@functools.cache
+def _db_excluded_names(cls: type[DBBaseRecord]) -> frozenset[str]:
+    names: set[str] = set()
+    for field_name, field_info in cls.model_fields.items():
+        if is_db_excluded(field_info):
+            names.add(field_name)
+        else:
+            for base in cls.__bases__:
+                if issubclass(base, DBBaseRecord) and field_name in _db_excluded_names(base):
+                    names.add(field_name)
+                    break
+    return frozenset(names)
+
