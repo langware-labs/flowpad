@@ -324,6 +324,13 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             yield error_frame(str(e))
             raise
 
+        # A cancel that landed before spawn (e.g. while refreshing credentials
+        # or before the task started) must not launch an orphan CLI subprocess.
+        if self._cancel_requested:
+            yield abort_status_frame()
+            yield final_end_frame()
+            return
+
         logger.info("ClaudeCLIStreamWorker: launching %s", " ".join(argv))
         self._process_run_id = stamp_cli_run_id(env)
 
@@ -342,6 +349,13 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             message = f"spawn failed: {e}"
             yield error_frame(message)
             raise WorkerSpawnError("claude", message) from e
+
+        # A cancel that landed while the spawn was pending found no process to signal.
+        if self._cancel_requested:
+            await self._terminate_process()
+            yield abort_status_frame()
+            yield final_end_frame()
+            return
 
         # Deliver the prompt over stdin and KEEP the pipe open — it's the
         # channel ``close_session()`` uses for the graceful interrupt.
