@@ -151,14 +151,41 @@ def _starting(deployment) -> Optional[int]:
     """The process typed for *deployment* (``… <file> <id>``), still importing. Exactly that tail:
     anything else naming the id — a ``grep``, a script driving the deployment — is not it, and taking
     it for the loop left the deployment dead with nobody starting it."""
-    table = _table.get()
+    active_pass = _table.get()
+    table = active_pass.current() if active_pass is not None else None
     return (table if table is not None else _scan()).get((str(file_of(deployment)), str(deployment.id)))
+
+
+class _TablePass:
+    """One active ``process_table()`` snapshot, bound to the asyncio task that opened it.
+
+    ``asyncio.create_task`` / ``create_detached_task`` copy the caller's contextvars, so a
+    follow-up reconcile scheduled from inside a pass (e.g. ``current.save()`` -> ``_touch()`` ->
+    ``create_detached_task(self._drain())``) inherits ``_table``. Checking both ``active`` and the
+    owning task prevents a child task from reusing a pre-start snapshot and double-starting a loop.
+    """
+
+    __slots__ = ("table", "owner", "active")
+
+    def __init__(self, table: dict[tuple[str, str], int], owner: Optional[asyncio.Task]) -> None:
+        self.table = table
+        self.owner = owner
+        self.active = True
+
+    def current(self) -> Optional[dict[tuple[str, str], int]]:
+        if not self.active:
+            return None
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:
+            return self.table
+        return self.table if task is self.owner else None
 
 
 # Reading the process list asks the kernel for every process's command line: ~20ms for 750 processes
 # on a calm Mac, seconds under swap. Done once per deployment on the loop, a reconcile over 124
 # deployments held prod's loop 2.9s every 10s and every terminal froze with it.
-_table: ContextVar[Optional[dict[tuple[str, str], int]]] = ContextVar("deployment_process_table", default=None)
+_table: ContextVar[Optional[_TablePass]] = ContextVar("deployment_process_table", default=None)
 
 
 def _scan() -> dict[tuple[str, str], int]:
@@ -176,14 +203,17 @@ def _scan() -> dict[tuple[str, str], int]:
 @asynccontextmanager
 async def process_table():
     """One read of the process list, off the loop, for every ``alive``/``pid_of`` inside the block —
-    a pass over many deployments. Nested blocks share the outer read."""
-    if _table.get() is not None:
+    a pass over many deployments. Nested blocks in the same task share the outer read."""
+    existing = _table.get()
+    if existing is not None and existing.current() is not None:
         yield
         return
-    token = _table.set(await asyncio.to_thread(_scan))
+    opened = _TablePass(await asyncio.to_thread(_scan), asyncio.current_task())
+    token = _table.set(opened)
     try:
         yield
     finally:
+        opened.active = False
         _table.reset(token)
 
 
