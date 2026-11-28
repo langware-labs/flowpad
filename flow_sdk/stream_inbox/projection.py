@@ -1199,12 +1199,22 @@ def start_stream_inbox_projection() -> None:
     logger.info("[stream-inbox] projection armed (item + reconcile lanes)")
 
 
+#: Per loop: in-flight ``_on_item`` burst state so a page of ingested items
+#: triggers ``_touch()`` once when the burst drains instead of once per item
+#: (per-item projection holds ``_thread_lock`` longer than a small ``recompute_unread``,
+#: so the coalescer in ``stream_inbox.touch`` otherwise runs one full scan per item).
+_item_bursts = new_registry()
+
+
 async def _on_item(event) -> None:
+    import asyncio  # noqa: PLC0415
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
     entity_id = str((event.data or {}).get("entity_id") or "")
     if not entity_id:
         return
+    burst = _item_bursts.setdefault(asyncio.get_running_loop(), {"in_flight": 0, "dirty": False})
+    burst["in_flight"] += 1
     try:
         item = await SourceItem.get_one({"id": entity_id})
         if item is None:
@@ -1218,9 +1228,14 @@ async def _on_item(event) -> None:
         # `emit_item_tag` returns early on `unchanged`.
         first_placement = event.tag.rsplit(".", 1)[-1] == "created"
         await project_source_item(item, announce=first_placement, item_changed=not first_placement)
-        _touch()
+        burst["dirty"] = True
     except Exception:  # noqa: BLE001 — never fail the ingest that triggered us
         logger.exception("[stream-inbox] projection failed for source_item %s", entity_id)
+    finally:
+        burst["in_flight"] -= 1
+        if burst["in_flight"] == 0 and burst["dirty"]:
+            burst["dirty"] = False
+            _touch()
 
 
 #: Per loop: source id → "a sync completed while its sweep was running".

@@ -59,3 +59,37 @@ async def test_a_failed_recompute_does_not_wedge_later_touches(monkeypatch):
     for _ in range(20):
         await asyncio.sleep(0)
     assert runs == ["one", "two"]
+
+
+# tag: breadcrumb.test.stream_inbox_on_item_burst_touch.rules
+async def test_on_item_burst_calls_touch_once_when_in_flight_drains(monkeypatch):
+    """A burst of concurrent _on_item events touches unread once when the burst finishes,
+    not once per item while slower per-item projection lets fast recomputes finish between items."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.source_item import SourceItem
+    import flow_sdk.stream_inbox.projection as projection
+
+    touches: list[int] = []
+    projected: list[str] = []
+    lock = asyncio.Lock()
+
+    async def fake_get_one(query):
+        await asyncio.sleep(0)
+        return SimpleNamespace(id=query["id"])
+
+    async def fake_project(item, **kwargs):
+        async with lock:
+            await asyncio.sleep(0.005)
+            projected.append(item.id)
+
+    monkeypatch.setattr(SourceItem, "get_one", classmethod(lambda cls, q: fake_get_one(q)))
+    monkeypatch.setattr(projection, "project_source_item", fake_project)
+    monkeypatch.setattr(projection, "_touch", lambda: touches.append(len(projected)))
+
+    events = [SimpleNamespace(tag="ingest.agent.item.created", data={"entity_id": f"item-{i}"}) for i in range(10)]
+    await asyncio.gather(*(projection._on_item(ev) for ev in events))
+
+    assert len(projected) == 10
+    assert len(touches) == 1, f"expected 1 trailing _touch after burst, got {len(touches)}: {touches}"
+

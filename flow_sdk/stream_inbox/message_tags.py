@@ -343,7 +343,27 @@ async def classify(message, definitions: list[dict[str, str]]):
 async def _classify(message):
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
-    claimed = forced = False
+    state = message.message_processing
+    if state is None or state.classification != "pending":
+        return
+    forced = bool(state.classification_forced)
+    enabled = forced or await classifier_on()
+    definitions = await ontology() if enabled else []
+    if not definitions:
+        # No LLM work to run: settle pending -> succeeded/skipped in a single
+        # writer transaction instead of pending -> running -> succeeded/skipped.
+        def settle(m, s):
+            if s.classification != "pending":
+                return m.tags
+            s.classification = "succeeded" if enabled else "skipped"
+            s.classification_error = ""
+            s.classification_forced = False
+            return m.tags
+
+        await _mutate(str(message.id), settle)
+        return
+
+    claimed = False
 
     def claim(m, s):
         nonlocal claimed, forced
@@ -357,17 +377,14 @@ async def _classify(message):
         return
     error = ""
     tags = []
-    enabled = forced or await classifier_on()
     try:
-        definitions = await ontology() if enabled else []
-        if definitions:
-            answer = await classify(message, definitions)
-            if answer.exit_code is not ExitCode.OK or not answer.has_value:
-                raise ValueError(answer.detail or "Classification returned no successful value.")
-            tag = getattr(answer.value, "tag", None)
-            if tag and tag not in {d["name"] for d in definitions}:
-                raise ValueError("Classification returned a tag outside the configured ontology.")
-            tags = [tag] if tag else []  # "none of these" leaves the message untagged
+        answer = await classify(message, definitions)
+        if answer.exit_code is not ExitCode.OK or not answer.has_value:
+            raise ValueError(answer.detail or "Classification returned no successful value.")
+        tag = getattr(answer.value, "tag", None)
+        if tag and tag not in {d["name"] for d in definitions}:
+            raise ValueError("Classification returned a tag outside the configured ontology.")
+        tags = [tag] if tag else []  # "none of these" leaves the message untagged
     except Exception as exc:
         error = str(exc)
     async def finish(m, s):
