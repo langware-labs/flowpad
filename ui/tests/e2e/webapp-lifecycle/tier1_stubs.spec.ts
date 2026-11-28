@@ -48,6 +48,12 @@ test.afterAll(async () => {
   await api.json('POST', `${api.graph}/project/${project.id}/app-stop`).catch(() => undefined);
 });
 
+test.beforeEach(async ({ page }) => {
+  // Suppress the first-run "Assistants & keys" modal so its backdrop does not
+  // intercept top-nav clicks (same pattern as all other Playwright E2E specs).
+  await page.addInitScript(() => localStorage.setItem('llm-setup-modal-seen', 'true'));
+});
+
 const stateOf = (app: App) => async () => (await api.lifecycle(app.typeid)) ?? null;
 
 /** Open `app` and watch it: time to the stub's ready marker, the record's states meanwhile. */
