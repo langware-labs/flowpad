@@ -41,10 +41,19 @@ DECISION_KIND = DECISION
 #: The header the hub reads the kind from. It is the hub's business only: never forwarded.
 KIND_HEADER = "x-flowpad-kind"
 _LIST_TTL_SECONDS = 30.0
+#: An allocation's chain changes only when its roots do, so its answer is kept far longer than the
+#: listing. Re-asking every 30s sent one hub read per allocation (52 at once) and stalled the hub.
+_SERVES_TTL_SECONDS = 3600.0
+#: A chain read that failed with nothing to fall back on is not retried before this: re-sending into
+#: a slow hub is what stacked three rounds into one minute on 2026-11-25.
+_SERVES_RETRY_SECONDS = 60.0
 #: instance name -> (fetched_at, offers)
 _list_cache: dict[str, tuple[float, list[APIEndpointOffer]]] = {}
-#: "<instance>:<endpoint id>" -> (fetched_at, {kind: vendor host})
+#: "<instance>:<endpoint id>" -> (good until, {kind: vendor host})
 _serves_cache: dict[str, tuple[float, dict[str, str]]] = {}
+#: The chain read in flight, per "<instance>:<endpoint id>" and event loop: callers that miss at the
+#: same moment join it instead of each sending the same read.
+_serves_inflight: dict[tuple[str, int], asyncio.Future] = {}
 
 
 #: What the hub places on a machine it gives an API budget to (hub ``agent_visitor_deployment``).
@@ -107,6 +116,7 @@ def invalidate_api_endpoint_listing() -> None:
     global _sealed_cache  # noqa: PLW0603
     _list_cache.pop(get_instance_settings().instance_name, None)
     _serves_cache.clear()
+    _serves_inflight.clear()
     _sealed_cache = None
 
 
@@ -122,12 +132,14 @@ def _rows(body) -> list | None:
 
 def _offer(row: dict) -> APIEndpointOffer:
     target = row.get("target") if isinstance(row.get("target"), dict) else {}
+    serves = row.get("serves") if isinstance(row.get("serves"), dict) else {}
     return APIEndpointOffer(
         id=str(row["id"]),
         name=str(row.get("name") or ""),
         kinds=[str(k) for k in (row.get("kinds") or [])],
         enabled=bool(row.get("enabled", True)),
         host=(urlparse(str(target.get("base_url") or "")).hostname or ""),
+        serves={str(k): str(v) for k, v in serves.items()},
     )
 
 
@@ -171,22 +183,44 @@ async def decision_endpoints(*, cached_only: bool = False) -> list[APIEndpointOf
 
 async def _chain_serves(endpoint_id: str, *, cached_only: bool = False) -> dict[str, str]:
     """``{kind: vendor host}`` of what an ALLOCATION reaches through its chain, as the hub reports it
-    (``api_endpoint/<id>/chain`` -> ``serves``). Memoised like the listing, and like it ``cached_only``
-    never calls out; ``{}`` when the read fails."""
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-
+    (``api_endpoint/<id>/chain`` -> ``serves``), for a hub whose listing does not carry it. Kept for
+    ``_SERVES_TTL_SECONDS``; a failed refresh keeps the last answer, and with none to keep, answers
+    ``{}`` and does not ask again for ``_SERVES_RETRY_SECONDS``. ``cached_only`` never calls out."""
     key = f"{get_instance_settings().instance_name}:{endpoint_id}"
     cached = _serves_cache.get(key)
-    if cached is not None and (cached_only or (time.monotonic() - cached[0]) < _LIST_TTL_SECONDS):
+    if cached is not None and (cached_only or time.monotonic() < cached[0]):
         return cached[1]
     if cached_only:
         return {}
+    flight = (key, id(asyncio.get_running_loop()))
+    pending = _serves_inflight.get(flight)
+    if pending is None:
+        pending = asyncio.ensure_future(_read_chain_serves(key, endpoint_id))
+        _serves_inflight[flight] = pending
+
+        def _settled(done: asyncio.Future) -> None:
+            if _serves_inflight.get(flight) is done:
+                _serves_inflight.pop(flight, None)
+            if not done.cancelled():
+                done.exception()  # retrieved: a read nobody awaits must not log "never retrieved"
+
+        pending.add_done_callback(_settled)
+    return await asyncio.shield(pending)
+
+
+async def _read_chain_serves(key: str, endpoint_id: str) -> dict[str, str]:
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
     body = await HubProxy.try_call("GET", "api_endpoint", endpoint_id, "chain", quiet=True)
+    if body is None:
+        kept = _serves_cache.get(key)
+        found = kept[1] if kept is not None else {}
+        _serves_cache[key] = (time.monotonic() + _SERVES_RETRY_SECONDS, found)
+        return found
     report = body.get("data") if isinstance(body, dict) and isinstance(body.get("data"), dict) else body
     serves = report.get("serves") if isinstance(report, dict) else None
     found = {str(k): str(v) for k, v in serves.items()} if isinstance(serves, dict) else {}
-    if body is not None:
-        _serves_cache[key] = (time.monotonic(), found)
+    _serves_cache[key] = (time.monotonic() + _SERVES_TTL_SECONDS, found)
     return found
 
 
@@ -201,6 +235,8 @@ async def endpoints_serving(
     async def host_of(offer: APIEndpointOffer) -> str:
         if offer.host:
             return offer.host if kind in offer.kinds else ""
+        if offer.serves:  # the hub's listing already says what the allocation reaches
+            return offer.serves.get(kind, "")
         return (await _chain_serves(offer.id, cached_only=cached_only)).get(kind, "")
 
     offers = [
