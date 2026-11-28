@@ -30,6 +30,10 @@ from flow_sdk.server import run  # noqa: E402
 from tests.utils.mock_worker import MockDriver  # noqa: E402
 
 
+async def _installed() -> bool:
+    return True
+
+
 def main() -> None:
     # The same knobs as tests/utils/mock_flow_cli.py, so a test can run the backend's agents on a
     # behavior of its own: ``MOCK_BEHAVIOR`` (``module:function``) and ``MOCK_TRANSCRIPTS``.
@@ -41,6 +45,9 @@ def main() -> None:
     else:
         driver = MockDriver(root)
     agentic_process.get_driver = lambda _worker_type: driver
+    # Every worker IS the mock now, so every worker is installed: without this the install gate asks the
+    # mock's name of PATH, finds nothing, and a worker can never be launched from the UI.
+    agentic_process.AgenticProcess.is_installed = classmethod(lambda cls, worker_type=None: _installed())
     print(f"[mock-worker] every agent turn answers from MockDriver ({driver.transcript_root})", flush=True)
     if os.environ.get("MOCK_MESSAGE_CLASSIFIER"):
         from tests.utils.message_tag_classifier import install  # noqa: PLC0415
