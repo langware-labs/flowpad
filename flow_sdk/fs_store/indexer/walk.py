@@ -136,6 +136,7 @@ def gitignore_walk(
     gitignore: bool = True,
     denylist: bool = True,
     include_files: bool = True,
+    extra_deny: frozenset[str] = frozenset(),
 ) -> Iterator[tuple[Path, list[Path], list[Path]]]:
     """Pre-order DFS yielding ``(dir_path, subdirs, files)`` per directory.
 
@@ -145,9 +146,13 @@ def gitignore_walk(
     denylist; ``gitignore=False, denylist=False`` is a pure pass-through (only
     symlink/unreadable skips) — the FSIndexer's legacy ``gitignore=False``
     behavior. ``include_files=False`` yields empty file lists and skips the
-    per-file match cost for folder-only consumers.
+    per-file match cost for folder-only consumers. ``extra_deny`` prunes
+    additional directory/file basenames for this walk only, without adding them
+    to global ``_WALK_IGNORED``.
     """
-    staged = _stage1_walk(root, gitignore=gitignore, denylist=denylist, include_files=include_files)
+    staged = _stage1_walk(
+        root, gitignore=gitignore, denylist=denylist, include_files=include_files, extra_deny=extra_deny,
+    )
     if staged is not None:
         yield from staged
         return
@@ -156,10 +161,17 @@ def gitignore_walk(
         flow = FlowIgnore()
 
         def skip(path: Path, is_dir: bool, stack: GitignoreStack) -> bool:
+            if extra_deny and path.name in extra_deny:
+                return True
             return is_ignored(path, is_dir, stack, root, flow)
     elif denylist:
         def skip(path: Path, is_dir: bool, stack: GitignoreStack) -> bool:
+            if extra_deny and path.name in extra_deny:
+                return True
             return is_denylisted(path)
+    elif extra_deny:
+        def skip(path: Path, is_dir: bool, stack: GitignoreStack) -> bool:
+            return path.name in extra_deny
     else:
         skip = None
     for dir_path, subdirs, files, _error in walk_entries(
@@ -170,6 +182,7 @@ def gitignore_walk(
 
 def _stage1_walk(
     root: Path, *, gitignore: bool, denylist: bool, include_files: bool,
+    extra_deny: frozenset[str] = frozenset(),
 ) -> Iterator[tuple[Path, list[Path], list[Path]]] | None:
     """The same walk from the ``diskio`` stage-1 backend, or None to run the descent above.
 
@@ -189,7 +202,7 @@ def _stage1_walk(
     except OSError:
         return None
     items = stage1_items(str(root), gitignore=gitignore, denylist=denylist,
-                         file_exts=None if include_files else ())
+                         file_exts=None if include_files else (), extra_deny=tuple(sorted(extra_deny)))
     if items is None:
         return None
     # Paths are built as each entry is consumed: only the verified names are held.

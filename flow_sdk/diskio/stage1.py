@@ -76,6 +76,7 @@ def scan_stage1(request: ScanRequest) -> list[Stage1Item]:
 def stage1_items(
     root: str, *, gitignore: bool, denylist: bool, file_exts: tuple[str, ...] | None,
     specs: Sequence[TypeScanSpec] = (),
+    extra_deny: Sequence[str] = (),
 ) -> list[Stage1Item] | None:
     """One root's stage-1 items when a non-Python backend answers, else None.
 
@@ -89,6 +90,6 @@ def stage1_items(
 
     return scan_stage1(ScanRequest(
         roots=(ScanRoot(path=root, kind="real_project_cwd"),),
-        policy=walk_policy(gitignore=gitignore, denylist=denylist, file_exts=file_exts),
+        policy=walk_policy(gitignore=gitignore, denylist=denylist, file_exts=file_exts, extra_deny=extra_deny),
         specs=tuple(specs),
     ))

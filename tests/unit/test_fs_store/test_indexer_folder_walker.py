@@ -198,3 +198,61 @@ async def test_folder_is_transient_not_persisted(tmp_path: Path) -> None:
             "every walked directory"
         )
         assert info.identity_carrier is None
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.folder_walker_prunes_agentic_assets.rules: FAILING? read this
+#       tag's rules before editing — project_folder_walker_fn must not descend into
+#       agentic-assets/
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_folder_walker_prunes_agentic_assets_tree(tmp_path: Path) -> None:
+    """``project_folder_walker_fn`` must not descend into ``agentic-assets/``.
+
+    ``repo_assets_fn`` owns the entire ``agentic-assets/`` hierarchy with
+    type-pruned scanning. Walking ``agentic-assets/`` in the generic FOLDER
+    pass emitted a FOLDER ref for every data-record directory (tens of
+    thousands in real projects), breaking the 5s per-type ``?type=skill``
+    index SLO while every FOLDER consumer ignores or duplicates it.
+    """
+    (tmp_path / ".claude" / "skills" / "demo").mkdir(parents=True)
+    (tmp_path / ".claude" / "skills" / "demo" / "SKILL.md").write_text(
+        "---\nname: demo\ndescription: demo skill\n---\n# Demo\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs").mkdir(parents=True)
+    (tmp_path / "docs" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+
+    # Repo-asset subtree: one real chart plus many data-record folders.
+    chart_dir = tmp_path / "agentic-assets" / "chart" / "board-1"
+    chart_dir.mkdir(parents=True)
+    (chart_dir / "CHART.md").write_text("---\nname: board-1\n---\n# Board\n", encoding="utf-8")
+    for i in range(25):
+        rec_dir = tmp_path / "agentic-assets" / "qa_test_case" / f"case_{i:03d}"
+        rec_dir.mkdir(parents=True)
+        (rec_dir / "qa_test_case.json").write_text('{"name": "c"}\n', encoding="utf-8")
+
+    root = (FSRef(tmp_path, record_type=RecordType.REAL_PROJECT_CWD, read_only=True),)
+    indexer = build_default_indexer()
+
+    skill_refs = await indexer.scan(IndexerOptions(roots=root, types=[RecordType.SKILL], gitignore=True))
+    skill_folders = [r for r in skill_refs if r.record_type == RecordType.FOLDER]
+    skill_hits = [Path(r.path) for r in skill_refs if r.record_type == RecordType.SKILL]
+
+    assert (tmp_path / ".claude" / "skills" / "demo") in skill_hits
+    leaked = [r.path for r in skill_folders if "agentic-assets" in Path(r.path).parts]
+    assert not leaked, (
+        f"project_folder_walker_fn descended into agentic-assets/ ({len(leaked)} folders, sample: {leaked[:3]})"
+    )
+
+    # Full scan still discovers repo assets via repo_assets_fn alongside docs and skills.
+    all_refs = await indexer.scan(IndexerOptions(roots=root, gitignore=True))
+    assert any(r.record_type == RecordType.CHART and Path(r.path) == chart_dir for r in all_refs), (
+        "repo_assets_fn must still discover repo assets under agentic-assets/"
+    )
+    assert any(r.record_type == RecordType.MARKDOWN and Path(r.path).name == "guide.md" for r in all_refs)
+    assert not [r for r in all_refs if r.record_type == RecordType.FOLDER and "agentic-assets" in Path(r.path).parts]
+
