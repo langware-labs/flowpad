@@ -313,3 +313,34 @@ async def test_a_host_whose_clock_is_behind_still_approves(bootstrapped_client, 
     await after.save(notify=False)
     await RemoteWorkerSession.adopt_snapshot(behind)
     assert (await RemoteWorkerSession.get_one({"id": rws.id})).status == S.ENDED.value
+
+
+async def test_a_turn_read_before_the_hosts_approve_does_not_undo_it(bootstrapped_client, user, monkeypatch):
+    """resolve_or_mint_session read the PENDING row, the host approved, and its fill-in save wrote the
+    older copy back: pending with nothing approved, so the turn and every later one were parked."""
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
+    from flow_sdk.builtin.conversation import Conversation
+
+    conv = await Conversation.get_one({"id": conv_id})
+    fm = _turn(conv_id, rws.id, "command", "echo hi")
+    # The opening request's marker: the row lacks the starting message id it fills in.
+    fm.attachment[1].prompt_preview = json.dumps({"session_start": {"reply_policy": "auto", "turn_kinds": ASKED_ALL}})
+    real_get_one = RemoteWorkerSession.get_one
+    reads = {"n": 0}
+
+    async def approve_after_the_first_read(*a, **k):
+        row = await real_get_one(*a, **k)
+        reads["n"] += 1
+        if reads["n"] == 1:
+            assert (await bootstrapped_client.post(
+                f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True})).status_code == 200
+        return row
+
+    monkeypatch.setattr(RemoteWorkerSession, "get_one", approve_after_the_first_read)
+    monkeypatch.setattr(RemoteWorkerSession, "resolve_state", classmethod(lambda cls, sid: approve_after_the_first_read({"id": sid})))
+    await ep.resolve_or_mint_session(fm, conv, host_user_id=None, host_name=None)
+    monkeypatch.undo()
+
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL and after.starting_message_id == fm.id

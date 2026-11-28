@@ -710,6 +710,7 @@ async def resolve_or_mint_session(
         sid = session.id if session else mint_uuid()
     start = session_start_settings(fm)
     changed = session is None
+    fills: dict = {}  # what this call adds to an existing row, re-applied on a fresh read before saving
     if session is None:
         session = RemoteWorkerSession(
             id=sid,
@@ -732,10 +733,12 @@ async def resolve_or_mint_session(
             nonlocal changed
             if not getattr(session, field, None) and value:
                 setattr(session, field, value)
+                fills[field] = value
                 changed = True
 
         if session.status == RemoteWorkerSessionStatus.DRAFT:
             session.status = RemoteWorkerSessionStatus.PENDING
+            fills["status"] = RemoteWorkerSessionStatus.PENDING
             changed = True
         if start is not None:
             _fill("starting_message_id", fm.id)
@@ -752,6 +755,19 @@ async def resolve_or_mint_session(
             _fill("project_id", getattr(conv, "project_id", None))
         _fill("conversation_id", conv.id)
     if changed:
+        if fills:
+            # The host's own Approve may have saved since this row was read: saving this older copy
+            # whole put it back to PENDING with nothing approved, and every turn of the session was
+            # parked (the rig, 2026-11-28). Apply only what was filled, to the row as it is NOW.
+            current = await RemoteWorkerSession.get_one({"id": session.id})
+            if current is not None:
+                for field, value in fills.items():
+                    if field == "status":
+                        if current.status == RemoteWorkerSessionStatus.DRAFT:
+                            current.status = value
+                    elif not getattr(current, field, None):
+                        setattr(current, field, value)
+                session = current
         await session.save()
     if fm.remote_worker_session_id != session.id:
         fm.remote_worker_session_id = session.id
