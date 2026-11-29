@@ -136,6 +136,11 @@ class MockTurn:
     flow_calls: list[list[str]] = field(default_factory=list)
 
     @property
+    def message(self) -> str:
+        """The prompt without the context line a channel turn opens with: what the person wrote."""
+        return _CHANNEL_CONTEXT_LINE.sub("", self.prompt or "", count=1)
+
+    @property
     def is_chief_of_staff(self) -> bool:
         from flow_sdk.tasks.cos import COS_MARKER  # noqa: PLC0415
 
