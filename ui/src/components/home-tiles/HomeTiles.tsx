@@ -16,6 +16,7 @@ import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { BreadcrumbChevron } from '@src/components/ui/breadcrumb';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
+import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useOpenProjectApp, useProjectApps } from '@src/components/top-nav-bar/use-project-apps';
 import { WebAppAvatar } from '@src/components/webapp-display/WebAppIcon';
 import { MAX_HOME_AGENTS, useProjectAgents } from '@src/hooks/use-project-agents';
@@ -28,14 +29,17 @@ import {
   buildHubAgentTiles,
   BY_NAME,
   deploymentCount,
+  loadAgentScope,
   loneDeployment,
   nextSort,
   pageOf,
   resolveSelection,
   sortTiles,
+  saveAgentScope,
   TILES_PAGE_SIZE,
   tileIsLocal,
   tileSearchText,
+  type AgentScope,
   type HomeSelection,
   type HomeTile,
   type PageSlice,
@@ -62,6 +66,8 @@ export interface HomeTilesState {
   busyKey: string | null;
   /** What is yours runs on this machine (the desktop); on the hub it lives in the cloud. */
   ownIsLocal: boolean;
+  /** All | Project beside the Agents title; absent where there is no current project (the hub). */
+  agentScope?: { value: AgentScope; set: (scope: AgentScope) => void };
 }
 
 /** The selection read from the URL, and the one way to change it. */
@@ -92,10 +98,15 @@ export function useHomeTiles(project: Project | null | undefined): HomeTilesStat
   const projectId = project?.id ? String(project.id) : '';
   const openApp = useOpenProjectApp(projectId);
   const { launch, busyId } = useAgentLauncher();
+  const [scope, setScope] = useState(loadAgentScope);
+  const setAgentScope = (next: AgentScope) => {
+    saveAgentScope(next);
+    setScope(next);
+  };
 
   const agents = useMemo(
-    () => buildAgentTiles(projectAgents.slice(0, MAX_HOME_AGENTS), knownAgents, deployments, issues),
-    [projectAgents, knownAgents, deployments, issues],
+    () => buildAgentTiles(projectAgents.slice(0, MAX_HOME_AGENTS), knownAgents, deployments, issues, scope),
+    [projectAgents, knownAgents, deployments, issues, scope],
   );
   const apps = useMemo(() => buildAppTiles(projectApps, deployments, issues), [projectApps, deployments, issues]);
 
@@ -122,7 +133,9 @@ export function useHomeTiles(project: Project | null | undefined): HomeTilesStat
   );
 
   const busyKey = busyId ? (agents.find((tile) => tile.agent?.id === busyId)?.key ?? null) : null;
-  return { agents, apps, selection, select, open, manage, busyKey, ownIsLocal: true };
+  // No project, nothing to narrow to: no toggle.
+  const agentScope = project ? { value: scope, set: setAgentScope } : undefined;
+  return { agents, apps, selection, select, open, manage, busyKey, ownIsLocal: true, agentScope };
 }
 
 const NO_APPS: HomeTile[] = [];
@@ -304,6 +317,22 @@ function fillerCount(listed: number, shown: number): number {
   return listed > TILES_PAGE_SIZE ? Math.max(0, TILES_PAGE_SIZE - shown) : 0;
 }
 
+/** All | Project: which agents the row lists. */
+function AgentScopeToggle({ scope }: { scope: NonNullable<HomeTilesState['agentScope']> }) {
+  const { t } = useLingui();
+  return (
+    <SegmentedControl<AgentScope>
+      options={[
+        ['all', t`All`],
+        ['project', t`Project`],
+      ]}
+      value={scope.value}
+      onChange={scope.set}
+      testId="home-agents-scope"
+    />
+  );
+}
+
 /** One row of icons, 25 to a page; a short page keeps the height of a full one. */
 function TilePages({
   title,
@@ -313,6 +342,8 @@ function TilePages({
   onPage,
   extra,
   testId,
+  headerExtra,
+  empty,
 }: {
   title: ReactNode;
   tiles: HomeTile[];
@@ -322,6 +353,10 @@ function TilePages({
   /** Shown after the arrows in the header (the Agents section's List / Table switch). */
   extra?: ReactNode;
   testId: string;
+  /** Sits beside the title, before the pager. */
+  headerExtra?: ReactNode;
+  /** Shown in place of the icons when there are none. */
+  empty?: ReactNode;
 }) {
   const slice = pageOf(tiles, page, TILES_PAGE_SIZE);
   return (
@@ -329,6 +364,7 @@ function TilePages({
       title={title}
       headerExtra={
         <>
+          {headerExtra}
           <PageArrows slice={slice} total={tiles.length} onPage={onPage} testId={testId} />
           {extra}
         </>
@@ -340,6 +376,7 @@ function TilePages({
       {Array.from({ length: fillerCount(tiles.length, slice.rows.length) }, (_, i) => (
         <div key={`filler-${i}`} aria-hidden className="invisible h-20 w-20" data-testid={`${testId}-filler`} />
       ))}
+      {tiles.length === 0 && empty}
     </TileSection>
   );
 }
@@ -362,12 +399,15 @@ function AgentTable({
   page,
   onPage,
   extra,
+  headerExtra,
 }: {
   title: ReactNode;
   home: HomeTilesState;
   page: number;
   onPage: (page: number) => void;
   extra: ReactNode;
+  /** Sits beside the title, before the pager. */
+  headerExtra?: ReactNode;
 }) {
   const { t } = useLingui();
   const [query, setQuery] = useState('');
@@ -398,6 +438,7 @@ function AgentTable({
       title={title}
       headerExtra={
         <>
+          {headerExtra}
           <PageArrows slice={slice} total={rows.length} onPage={onPage} testId="home-agents" />
           {extra}
         </>
@@ -504,7 +545,11 @@ function AgentPages({ home }: { home: HomeTilesState }) {
       testId="home-agents-view"
     />
   );
-  if (view === 'table') return <AgentTable title={title} home={home} page={page} onPage={setPage} extra={views} />;
+  const scope = home.agentScope && <AgentScopeToggle scope={home.agentScope} />;
+  if (view === 'table')
+    return (
+      <AgentTable title={title} home={home} page={page} onPage={setPage} extra={views} headerExtra={scope} />
+    );
   return (
     <TilePages
       title={title}
@@ -514,6 +559,12 @@ function AgentPages({ home }: { home: HomeTilesState }) {
       onPage={setPage}
       extra={views}
       testId="home-agents"
+      headerExtra={scope}
+      empty={
+        <p className="text-xs text-muted-foreground" data-testid="home-agents-empty">
+          <Trans>This project has no agents.</Trans>
+        </p>
+      }
     />
   );
 }
@@ -534,10 +585,12 @@ function AppPages({ home }: { home: HomeTilesState }) {
 
 /** The home's agents and apps: one icon each. A click selects, a double click opens. */
 export function HomeTiles({ home, className }: { home: HomeTilesState; className?: string }) {
-  if (!home.agents.length && !home.apps.length) return null;
+  // Project scope with no agents keeps the row, so the toggle back to All stays reachable.
+  const showAgents = home.agents.length > 0 || home.agentScope?.value === 'project';
+  if (!showAgents && !home.apps.length) return null;
   return (
     <div className={cn('flex flex-col gap-4 text-start', className)} data-testid="home-tiles">
-      {home.agents.length > 0 && (
+      {showAgents && (
         <div data-testid="project-agents-strip">
           <AgentPages home={home} />
         </div>
