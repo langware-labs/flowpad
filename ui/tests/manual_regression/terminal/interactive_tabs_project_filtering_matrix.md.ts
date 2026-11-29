@@ -1008,9 +1008,18 @@ test.describe('Interactive tabs / project filtering matrix', () => {
   test('test 28: "Switch Project" modal (top bar → Open project) switches end-to-end', async ({ page }) => {
     const rq = await api();
     const rootA = disposableProjectRoot('switch-modal-a');
+    const rootB = disposableProjectRoot('switch-modal-b');
     const suffix = Date.now();
     const nameA = `Modal-A-${suffix}`;
+    // Match folder basename as project name (the Switch Project modal renders
+    // the folder basename from list-projects while the top-nav chip renders
+    // project.name).
+    const nameB = path.basename(rootB);
     const projectA = await createProject(rq, nameA, rootA);
+    // Seed a second disposable project with no open tabs so Recent always has a
+    // self-contained target on this instance instead of falling back to an
+    // unrelated host folder from shared Claude history.
+    const projectB = await createProject(rq, nameB, rootB);
     const shellA = await createShell(rq, projectA);
     const beforeResponse = await rq.get(`${API}/api/v1/graph/project`);
     expect(beforeResponse.status()).toBe(200);
@@ -1084,8 +1093,10 @@ test.describe('Interactive tabs / project filtering matrix', () => {
       if (selectedProjectId && !preexistingProjectIds.has(selectedProjectId)) {
         await rq.delete(`${API}/api/v1/graph/project/${selectedProjectId}`);
       }
+      await rq.delete(`${API}/api/v1/graph/project/${projectB}`);
       await rq.delete(`${API}/api/v1/graph/project/${projectA}`);
       await rq.dispose();
+      rmSync(rootB, { recursive: true, force: true });
       rmSync(rootA, { recursive: true, force: true });
     }
   });
