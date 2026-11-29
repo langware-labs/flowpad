@@ -73,11 +73,26 @@ def test_store_and_erase_do_nothing(monkeypatch, capsys, action):
     assert fg.main([action]) == 0 and capsys.readouterr().out == ""
 
 
-def test_git_itself_uses_the_installed_helper(hub, monkeypatch, tmp_path):
-    """Real git, real helper process: `git credential fill` gets an answer (signed out here → no password)."""
+def _fill(extra_env):
+    import os
+
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", **extra_env}
+    return subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=hub.example.test\n\n",
+                          capture_output=True, text=True, env=env, timeout=120, check=False)
+
+
+def test_real_git_runs_the_helper_and_gets_the_live_key(hub):
+    """Real git (its own sh on Windows) launches this Python by its quoted path and gets the key."""
+    from flow_sdk.instance_settings.base_settings import ENV_FLOWPAD_CLOUD_API_KEY
+
     fg.configure_flowpad_git()
-    done = subprocess.run(["git", "credential", "fill"], input=f"protocol=https\nhost=hub.example.test\n\n",
-                          capture_output=True, text=True, env={**__import__("os").environ, "GIT_TERMINAL_PROMPT": "0"},
-                          timeout=60, check=False)
-    # signed out in the sandbox: the helper answers nothing, so git cannot prompt and fails — but never pops a manager
-    assert "password=" not in done.stdout
+    done = _fill({ENV_FLOWPAD_CLOUD_API_KEY: "k3y-from-the-login"})
+    assert "username=flowpad" in done.stdout and "password=k3y-from-the-login" in done.stdout, done.stderr
+
+
+def test_real_git_signed_out_gets_nothing_and_never_prompts(hub):
+    from flow_sdk.instance_settings.base_settings import ENV_FLOWPAD_CLOUD_API_KEY
+
+    fg.configure_flowpad_git()
+    done = _fill({ENV_FLOWPAD_CLOUD_API_KEY: ""})
+    assert done.returncode != 0 and "password=" not in done.stdout
