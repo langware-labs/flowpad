@@ -37,6 +37,7 @@ from flow_sdk.external_apis.image import vertex
 from flow_sdk.external_apis.video import kie
 from flow_sdk.external_apis.video import vertex as veo
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.instance_settings.api_endpoint import endpoints_serving
 from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec, EndpointOp, OpSubkind
 from flow_sdk.schema.data_spec.decision_spec import DecisionResult, DecisionSpec
 from flow_sdk.schema.data_spec.media_spec import FILE_UPLOAD
@@ -78,6 +79,7 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         "rows": [ALLOCATION],
         "serves": dict(SERVES),
         "sent": [],
+        "chains": 0,
         "image": httpx.Response(200, json=vertex_answer(PNG)),
         "created": httpx.Response(200, json=kie_record("waiting")),
         "records": [
@@ -90,7 +92,8 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         if entity_type != "api_endpoint":
             return {"data": []}
         if action == "chain":
-            return {"serves": state["serves"], "hops": []}
+            state["chains"] += 1
+            return None if state["serves"] is None else {"serves": state["serves"], "hops": []}
         return state["rows"] if action == "catalog" else {"data": []}
 
     async def _send(method, url, *, json=None, params=None, headers=None, **kwargs):
@@ -604,3 +607,38 @@ def test_the_sealed_transport_probes_a_silent_connection():
 
     options = _keepalive_transport()._pool._socket_options
     assert (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1) in options and len(options) >= 3
+
+
+async def test_a_listing_that_says_what_an_allocation_serves_needs_no_chain_read(hub):
+    """A hub that lists ``serves`` on the row is answered from the row: no per-allocation chain read."""
+    hub["rows"] = [{**ALLOCATION, "serves": {DECISION: "api.typesafe.ai"}}]
+    found = await endpoints_serving(DECISION)
+    assert [(o.id, h) for o, h in found] == [(MINE, "api.typesafe.ai")]
+    assert hub["chains"] == 0
+
+
+async def test_a_failed_chain_read_keeps_the_last_answer_and_is_not_resent(hub, monkeypatch: pytest.MonkeyPatch):
+    """A chain answer is kept past the listing's 30s; a failed refresh keeps it and backs off, so a slow
+    hub is not asked again by every caller."""
+    import flow_sdk.instance_settings.api_endpoint as api_endpoint
+
+    assert await endpoints_serving(VIDEO_GENERATE)
+    now = api_endpoint.time.monotonic()
+    monkeypatch.setattr(api_endpoint.time, "monotonic", lambda: now + 120)
+    api_endpoint._list_cache.clear()
+    assert await endpoints_serving(VIDEO_GENERATE), "still fresh after 2 min: no read"
+    assert hub["chains"] == 1
+
+    monkeypatch.setattr(api_endpoint.time, "monotonic", lambda: now + 4000)
+    hub["serves"] = None  # the hub stops answering
+    assert [h for _, h in await endpoints_serving(VIDEO_GENERATE)] == ["api.kie.ai"], "kept on failure"
+    assert await endpoints_serving(VIDEO_GENERATE)
+    assert hub["chains"] == 2, "no second read inside the back-off"
+
+
+async def test_callers_asking_at_once_share_one_chain_read(hub):
+    """Navigator, decide() and automations asking together cause one read per allocation, not one each."""
+    import asyncio
+
+    await asyncio.gather(*(endpoints_serving(VIDEO_GENERATE) for _ in range(10)))
+    assert hub["chains"] == 1
