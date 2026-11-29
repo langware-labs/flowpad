@@ -22,6 +22,8 @@ class MessageAutomationEntry(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed", "skipped", "cancelled", "interrupted"] = "queued"
     run_id: str | None = None
     error: str = ""
+    #: When the entry was queued (ISO, UTC). Empty on entries queued before it was recorded.
+    queued_at: str = ""
 
 
 class MessageProcessing(BaseModel):

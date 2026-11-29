@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from datetime import datetime, timezone
 from contextvars import ContextVar
 from functools import partial
 from typing import Callable
@@ -84,11 +85,15 @@ async def classifier_on() -> bool:
     return rule is None or bool(rule.enabled)
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 def _classifier_entry(rule) -> list[MessageAutomationEntry]:
     """The classifier's place in a message's queue: first, with no tag of its own."""
     if rule is None:
         return []
-    return [MessageAutomationEntry(id=str(mint_uuid()), trigger_id=str(rule.id), automation_name=rule.name or "", tag="")]
+    return [MessageAutomationEntry(id=str(mint_uuid()), trigger_id=str(rule.id), automation_name=rule.name or "", tag="", queued_at=_now())]
 
 
 def _mark_classifier(state: MessageProcessing) -> None:
@@ -195,7 +200,7 @@ def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(),
         if tag and str(rule.id) not in spent:
             identity = str(mint_uuid())
             state.queue.append(MessageAutomationEntry(id=identity, run_id=identity,
-                               trigger_id=str(rule.id), automation_name=rule.name or "", tag=tag))
+                               trigger_id=str(rule.id), automation_name=rule.name or "", tag=tag, queued_at=_now()))
             spent.add(str(rule.id))
     return desired
 

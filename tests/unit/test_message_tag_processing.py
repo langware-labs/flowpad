@@ -46,6 +46,7 @@ def test_alternative_tag_keeps_queued_and_running_is_not_cancelled():
     tags = processing.apply_delta([], state, add=["billing.refund", "priority.today"], source=TagAssignment(), rules=[trigger])
     tags = processing.apply_delta(tags, state, remove=["billing.refund"], source=TagAssignment(), rules=[trigger])
     assert state.queue[0].status == "queued"
+    assert state.queue[0].queued_at  # the Automations tab says how long ago
     state.queue[0].status = "running"
     processing.apply_delta(tags, state, remove=tags, source=TagAssignment(), rules=[trigger])
     assert state.queue[0].status == "running"

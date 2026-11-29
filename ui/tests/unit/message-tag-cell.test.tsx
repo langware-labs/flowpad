@@ -14,8 +14,10 @@ vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support.billing', color: '#8b5cf6' }] }),
 }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined }) }));
+const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
+vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
-import { MessageTags, treeRows } from '@src/components/tags/MessageTags';
+import { AutomationRunList, MessageTags, treeRows } from '@src/components/tags/MessageTags';
 import type { FlowMessage } from '@sdk';
 
 const cell = (tags: string[]) => {
@@ -27,6 +29,20 @@ describe('MessageTags compact cell', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    rules.length = 0;
+  });
+
+  it('shows ⚡ when an automation runs on its tags, and the count when more than one', () => {
+    const rule = (id: string, enabled = true) => ({ id, enabled, when: { event: { message_tags: ['stream_inbox.support'] } } });
+    expect(cell(['stream_inbox.support.billing']).querySelector('[data-testid=message-tags-automations-count]')).toBeNull();
+    cleanup();
+    rules.push(rule('r1'), rule('r2', false));
+    expect(screen.queryByTestId('message-tags-automations-count')).toBeNull();
+    expect(cell(['stream_inbox.support.billing']).textContent).toBe('billing');
+    expect(screen.getByTestId('message-tags-automations-count')).toBeTruthy();
+    cleanup();
+    rules.push(rule('r3'));
+    expect(cell(['stream_inbox.support.billing']).textContent).toBe('billing2');
   });
 
   it('shows the crossed tag alone when there are no tags', () => {
@@ -57,6 +73,26 @@ describe('MessageTags compact cell', () => {
     const message = { id: 'm1', conversation_id: 'c1', tags: ['stream_inbox.support.bug'], message_processing: { queue } };
     render(<MessageTags message={message as unknown as FlowMessage} compact />);
     expect(screen.getByTestId('stream-inbox-row-failed').getAttribute('title')).toBe('Bug → open a ticket failed');
+  });
+});
+
+describe('AutomationRunList', () => {
+  afterEach(cleanup);
+
+  it('shows each automation with its tag and status; a ran one opens its run', () => {
+    const entries = [
+      { id: 'e1', trigger_id: 't1', automation_name: 'Newsletter digest', tag: 'stream_inbox.newsletter', status: 'succeeded', run_id: 'r1' },
+      { id: 'e2', trigger_id: 't2', automation_name: 'Archive later', tag: 'stream_inbox.newsletter', status: 'queued' },
+    ] as const;
+    render(<AutomationRunList entries={[...entries]} context={{ message: 'm1' }} newOn="stream_inbox.newsletter" />);
+    const done = screen.getByTestId('conversation-automation-e1');
+    expect(done.textContent).toContain('Newsletter digest');
+    expect(done.textContent).toContain('newsletter');
+    expect(done.textContent).toContain('Done');
+    expect(screen.getByTestId('conversation-automation-e2').textContent).toContain('Scheduled');
+    expect(screen.getByTestId('conversation-automation-new').textContent).toBe('+New automation on newsletter');
+    fireEvent.click(done);
+    expect(openDock).toHaveBeenCalledTimes(1);
   });
 });
 

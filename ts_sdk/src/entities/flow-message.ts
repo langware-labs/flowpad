@@ -267,6 +267,8 @@ export interface MessageAutomationEntry {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted';
   run_id?: string;
   error?: string;
+  /** ISO time the entry was queued; absent on older entries. */
+  queued_at?: string;
 }
 export interface MessageProcessing {
   classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
