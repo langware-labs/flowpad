@@ -2,7 +2,7 @@
 
     flow git setup    — install the hub credential helper in ~/.gitconfig, then check it (exit 1 if it fails)
     flow git clear    — remove it (plain git goes back to the OS sign-in)
-    flow git status   — is it installed, are you signed in, does the current repo's hub remote answer
+    flow git status   — is it installed, are you signed in (quick: no network)
 
 The helper prints the live hub key when git asks and stores nothing (``flow_sdk.utils.flowpad_git``).
 """
@@ -31,20 +31,25 @@ def _hub_remote_check(origin: str) -> bool | None:
     if not git_usable():
         return None
     remotes = subprocess.run(["git", "remote", "-v"], capture_output=True, text=True, check=False)
-    url = next((p.split()[1] for p in remotes.stdout.splitlines() if len(p.split()) > 1 and p.split()[1].startswith(origin)), None)
+    urls = (parts[1] for parts in map(str.split, remotes.stdout.splitlines()) if len(parts) > 1)
+    url = next((u for u in urls if u.startswith(origin)), None)
     if not url:
         return None
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+    from flow_sdk.utils.git_folder import NO_PROMPT_ENV
+
+    env = {**os.environ, **NO_PROMPT_ENV}
     done = subprocess.run(["git", "ls-remote", url, "HEAD"], capture_output=True, text=True, env=env, timeout=60, check=False)
     return done.returncode == 0
 
 
-def _state() -> dict:
+def _state(check_remote: bool = False) -> dict:
     from flow_sdk.utils.flowpad_git import get_flowpad_credentials, hub_git_origin, is_flowpad_git_configured
 
     origin = hub_git_origin()
-    return {"hub": origin, "configured": is_flowpad_git_configured(), "signed_in": bool(get_flowpad_credentials()),
-            "remote_ok": _hub_remote_check(origin) if origin else None}
+    state = {"hub": origin, "configured": is_flowpad_git_configured(), "signed_in": bool(get_flowpad_credentials())}
+    if check_remote:
+        state["remote_ok"] = _hub_remote_check(origin) if origin else None
+    return state
 
 
 @git_app.command("setup")
@@ -56,17 +61,17 @@ def setup() -> None:
         fail(ExitCode.NOT_APPLICABLE, "NO_HUB", "no Flowpad hub here (Local mode): nothing to sign in to")
     if not configure_flowpad_git():
         fail(ExitCode.NOT_YET, "NOT_CONFIGURED", "could not write ~/.gitconfig (is git installed?)")
-    state = _state()
+    state = _state(check_remote=True)
     if not state["signed_in"]:
         fail(ExitCode.NOT_YET, "SIGNED_OUT", "installed, but you are signed out of Flowpad: sign in, then git works", state)
-    if state["remote_ok"] is False:
+    if state.get("remote_ok") is False:
         fail(ExitCode.NOT_YET, "REMOTE_REFUSED", "installed and signed in, but the hub refused this repo", state)
     ok(state)
 
 
 @git_app.command("status")
 def status() -> None:
-    """Installed? Signed in? Does this repo's hub remote answer?"""
+    """Installed? Signed in? (No network: `setup` also asks the hub.)"""
     ok(_state())
 
 

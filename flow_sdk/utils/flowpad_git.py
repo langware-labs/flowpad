@@ -52,39 +52,43 @@ def helper_command() -> str:
 
 
 def _git_config(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "config", "--global", *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["git", "config", "--global", *args], capture_output=True, text=True, timeout=30, check=False)
 
 
-def is_flowpad_git_configured() -> bool:
-    """True when ``~/.gitconfig`` holds exactly the reset + this Flowpad's helper for the hub."""
+def _usable_origin() -> str | None:
     origin = hub_git_origin()
-    if not origin or not git_usable():
-        return False
+    return origin if origin and git_usable() else None
+
+
+def _is_configured(origin: str) -> bool:
     got = _git_config("--get-all", f"credential.{origin}.helper")
     return got.returncode == 0 and got.stdout.split("\n")[:-1] == ["", helper_command()]
 
 
+def is_flowpad_git_configured() -> bool:
+    """True when ``~/.gitconfig`` holds exactly the reset + this Flowpad's helper for the hub."""
+    origin = _usable_origin()
+    return bool(origin) and _is_configured(origin)
+
+
 def configure_flowpad_git() -> bool:
     """Write the helper for the hub origin (idempotent). Touches only that host's keys."""
-    origin = hub_git_origin()
-    if not origin or not git_usable():
+    origin = _usable_origin()
+    if not origin:
         return False
-    if is_flowpad_git_configured():
+    if _is_configured(origin):
         return True
-    _git_config("--unset-all", f"credential.{origin}.helper")
+    key = f"credential.{origin}.helper"
     _git_config("--unset-all", f"credential.{origin}.provider")  # left by GCM's sign-in popup
-    _git_config("--add", f"credential.{origin}.helper", "")
-    _git_config("--add", f"credential.{origin}.helper", helper_command())
-    return is_flowpad_git_configured()
+    _git_config("--replace-all", key, "")
+    _git_config("--add", key, helper_command())
+    return _is_configured(origin)
 
 
 def clear_flowpad_git() -> bool:
     """Remove the helper for the hub origin; plain git is back to the OS manager. True when gone."""
-    origin = hub_git_origin()
-    if not origin or not git_usable():
-        return False
-    _git_config("--unset-all", f"credential.{origin}.helper")
-    return not is_flowpad_git_configured()
+    origin = _usable_origin()
+    return bool(origin) and _git_config("--unset-all", f"credential.{origin}.helper").returncode in (0, 5)
 
 
 def ensure_flowpad_git() -> None:

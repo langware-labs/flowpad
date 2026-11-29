@@ -272,7 +272,7 @@ async def _finalize_login(login_data: LoginData) -> None:
     if stored_ok:
         from flow_sdk.utils.flowpad_git import ensure_flowpad_git  # noqa: PLC0415
 
-        ensure_flowpad_git()  # plain git to the hub signs in with this login
+        await asyncio.to_thread(ensure_flowpad_git)  # plain git to the hub signs in with this login
     sodot_path = get_instance_settings().sodot_path
     logger.info(
         "credentials write %s — sodot=%s",

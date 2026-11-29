@@ -76,7 +76,9 @@ def test_store_and_erase_do_nothing(monkeypatch, capsys, action):
 def _fill(extra_env):
     import os
 
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", **extra_env}
+    from flow_sdk.utils.git_folder import NO_PROMPT_ENV
+
+    env = {**os.environ, **NO_PROMPT_ENV, **extra_env}
     return subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=hub.example.test\n\n",
                           capture_output=True, text=True, env=env, timeout=120, check=False)
 

@@ -73,7 +73,7 @@ from flow_sdk.fs_store.indexer.auto_index import (
 )
 from flow_sdk.models import AppPaths, BootstrapInfo, EnvInfo, LmInfo
 from flow_sdk.models.bootstrap_models import RuntimeKind
-from flow_sdk.models.responses import ApiResponseStatus, ApiSuccessResponse
+from flow_sdk.models.responses import ApiFailResponse, ApiResponseStatus, ApiSuccessResponse
 from flow_sdk.preferences import (
     DEFAULT_SHARE_MESSAGE_STATUS,
     DEFAULT_SMART_NAVIGATION_LOG,
@@ -1563,22 +1563,20 @@ async def flowpad_git_status() -> ApiSuccessResponse[dict]:
     return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
 
 
-@router.post("/api/v1/flowpad-git/configure")
-async def flowpad_git_configure() -> ApiSuccessResponse[dict]:
-    """Install the hub credential helper (idempotent)."""
-    from flow_sdk.utils.flowpad_git import configure_flowpad_git  # noqa: PLC0415
+@router.post("/api/v1/flowpad-git/{action}")
+async def flowpad_git_change(action: str) -> ApiSuccessResponse[dict] | ApiFailResponse:
+    """``configure`` installs the hub credential helper (idempotent); ``clear`` removes it. Answers the new state."""
+    from flow_sdk.utils.flowpad_git import clear_flowpad_git, configure_flowpad_git  # noqa: PLC0415
 
-    await asyncio.to_thread(configure_flowpad_git)
-    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+    change = {"configure": configure_flowpad_git, "clear": clear_flowpad_git}.get(action)
+    if change is None:
+        return ApiFailResponse(message="action is configure or clear", status_code=400)
 
+    def run() -> dict:
+        change()
+        return _flowpad_git_state()
 
-@router.post("/api/v1/flowpad-git/clear")
-async def flowpad_git_clear() -> ApiSuccessResponse[dict]:
-    """Remove the hub credential helper."""
-    from flow_sdk.utils.flowpad_git import clear_flowpad_git  # noqa: PLC0415
-
-    await asyncio.to_thread(clear_flowpad_git)
-    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(run))
 
 
 @router.post("/api/v1/onboarding/reset")

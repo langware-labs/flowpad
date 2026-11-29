@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@src/components/ui/switch';
 import { setDev, useIsDev } from '@src/components/view-mode';
 import { notify } from '@src/notifications';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -29,24 +29,27 @@ export function SettingsSection() {
   const [resettingOnboarding, setResettingOnboarding] = useState(false);
 
   // Plain git to the Flowpad hub: the credential helper in ~/.gitconfig.
-  const { data: flowpadGit, refetch: refetchFlowpadGit } = useQuery({
+  type FlowpadGit = { hub: string | null; configured: boolean };
+  const queryClient = useQueryClient();
+  const { data: flowpadGit } = useQuery({
     queryKey: ['flowpad-git-status'],
-    queryFn: () => apiClient.get<{ hub: string | null; configured: boolean }>('/api/v1/flowpad-git/status'),
+    queryFn: () => apiClient.get<FlowpadGit>('/api/v1/flowpad-git/status'),
+    // Changes only through the Configure/Clear button below, which answers the new state.
+    staleTime: Infinity,
   });
   const [changingFlowpadGit, setChangingFlowpadGit] = useState(false);
   const handleFlowpadGit = useCallback(
     async (action: 'configure' | 'clear') => {
       setChangingFlowpadGit(true);
       try {
-        await apiClient.post(`/api/v1/flowpad-git/${action}`);
-        await refetchFlowpadGit();
+        queryClient.setQueryData(['flowpad-git-status'], await apiClient.post<FlowpadGit>(`/api/v1/flowpad-git/${action}`));
       } catch (err) {
         notify.error({ title: t`Git sign-in change failed`, message: err instanceof Error ? err.message : String(err) });
       } finally {
         setChangingFlowpadGit(false);
       }
     },
-    [refetchFlowpadGit, t],
+    [queryClient, t],
   );
   const handleResetOnboarding = useCallback(async () => {
     setResettingOnboarding(true);
