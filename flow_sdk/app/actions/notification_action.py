@@ -1068,6 +1068,13 @@ async def handle_add_message(
         if turn_kind not in ALL_TURN_KINDS or not remote_worker_session_id:
             return ApiFailResponse(message="a command or a script runs in a live session — name it", status_code=400)
         held = await RemoteWorkerSession.resolve_state(remote_worker_session_id)
+        if held is not None and held.approved_at and not held.host_version and not held.allows(turn_kind):
+            who = held.host_name or "the host"
+            return ApiFailResponse(
+                message=f"{who}'s Flowpad is too old to run a {turn_kind} in a live session (prompts only): "
+                "ask them to update Flowpad, then start a new live session",
+                status_code=409,
+            )
         if held is None or not held.allows(turn_kind):  # nothing is approved before Approve
             return ApiFailResponse(message=f"this live session is not approved to run a {turn_kind}", status_code=409)
     if is_prompt_send and not remote_worker_session_id:

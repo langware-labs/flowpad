@@ -1551,6 +1551,36 @@ async def onboarding_status() -> ApiSuccessResponse[dict]:
     )
 
 
+def _flowpad_git_state() -> dict:
+    from flow_sdk.utils.flowpad_git import hub_git_origin, is_flowpad_git_configured  # noqa: PLC0415
+
+    return {"hub": hub_git_origin(), "configured": is_flowpad_git_configured()}
+
+
+@router.get("/api/v1/flowpad-git/status")
+async def flowpad_git_status() -> ApiSuccessResponse[dict]:
+    """Is plain git signed in to the hub (the credential helper in ~/.gitconfig)? Shown in settings."""
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+
+
+@router.post("/api/v1/flowpad-git/configure")
+async def flowpad_git_configure() -> ApiSuccessResponse[dict]:
+    """Install the hub credential helper (idempotent)."""
+    from flow_sdk.utils.flowpad_git import configure_flowpad_git  # noqa: PLC0415
+
+    await asyncio.to_thread(configure_flowpad_git)
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+
+
+@router.post("/api/v1/flowpad-git/clear")
+async def flowpad_git_clear() -> ApiSuccessResponse[dict]:
+    """Remove the hub credential helper."""
+    from flow_sdk.utils.flowpad_git import clear_flowpad_git  # noqa: PLC0415
+
+    await asyncio.to_thread(clear_flowpad_git)
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+
+
 @router.post("/api/v1/onboarding/reset")
 async def onboarding_reset() -> ApiSuccessResponse[dict]:
     """Reset onboarding: delete the seeded assets, turn the

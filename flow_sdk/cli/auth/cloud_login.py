@@ -269,6 +269,10 @@ async def _finalize_login(login_data: LoginData) -> None:
     login_user_id = str(user_info["id"]) if isinstance(user_info, dict) and user_info.get("id") else None
     stored = load_credentials(login_user_id)
     stored_ok = stored is not None and stored.api_key == login_data.token
+    if stored_ok:
+        from flow_sdk.utils.flowpad_git import ensure_flowpad_git  # noqa: PLC0415
+
+        ensure_flowpad_git()  # plain git to the hub signs in with this login
     sodot_path = get_instance_settings().sodot_path
     logger.info(
         "credentials write %s — sodot=%s",
