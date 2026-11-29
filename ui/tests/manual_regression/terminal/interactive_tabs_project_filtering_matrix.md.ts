@@ -1425,9 +1425,9 @@ test.describe('Interactive tabs / project filtering matrix', () => {
     for (let r = 0; r < 2; r++) {
       await clickHome(page);
       await waitForRootUrl(page);
-      // Re-enter the way gotoDockShell entered: a bare /dock/shell shows the UNSTATED mode (Vibe), whose
-      // strip lists no shell tabs, so the count read 0.
-      await page.goto(withViewMode('/dock/shell', 'advanced'));
+      // Re-enter via the sidebar Chats/Shell rail item (in-SPA nav) rather than a full
+      // hard reload: tests rail round-trip dock preservation without burning Vite reload budget.
+      await page.locator('[data-rail-item="chats"]').click();
       await page.waitForURL(/\/dock\/shell/, { timeout: 15_000 });
       await expect.poll(async () => (await tabIds(page)).length, { timeout: 15_000 }).toBe(3);
       expect(await tabIds(page)).toEqual(before);
