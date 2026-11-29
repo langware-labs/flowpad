@@ -1297,6 +1297,10 @@ msgstr "إجابات {answererName} — تم التحديث"
 #~ msgid "{applied} applied · no automation started"
 #~ msgstr ""
 
+#: src/components/tags/MessageTags.tsx
+msgid "{automations} automations run on these tags"
+msgstr ""
+
 #: src/components/conversation/conversation-category.ts
 msgid "{base} help desk"
 msgstr "مكتب مساعدة {base}"
@@ -5583,6 +5587,7 @@ msgstr "تلقائي"
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "الأتمتة"
 
@@ -5601,6 +5606,7 @@ msgstr "قائمة انتظار الأتمتة"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
 msgstr "الأتمتة"
@@ -7355,6 +7361,7 @@ msgid "clear"
 msgstr "مسح"
 
 #: src/components/account/network-errors.tsx
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
@@ -8274,6 +8281,7 @@ msgstr "التهيئة"
 msgid "Config fields"
 msgstr "حقول الإعدادات"
 
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Configure"
@@ -8290,6 +8298,11 @@ msgstr "تكوين خطافات Claude Code لأتمتة سير العمل با�
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Configure your account, app preferences, and notifications"
 msgstr "إعداد حسابكم وتفضيلات التطبيق والإشعارات"
+
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Configured: git signs in to {0} with your Flowpad login."
+msgstr ""
 
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/conversation/ConversationActions.tsx
@@ -12391,6 +12404,7 @@ msgstr "تم"
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/wizard/WizardHost.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -13914,6 +13928,7 @@ msgstr "فشل"
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Failed"
 msgstr "فشل"
 
@@ -15634,6 +15649,14 @@ msgstr "فشل إعداد Git"
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "Git share failed"
 msgstr "فشلت المشاركة عبر Git"
+
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in"
+msgstr ""
+
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in change failed"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 msgid "Git status of the working directory"
@@ -20632,6 +20655,11 @@ msgstr "أصل جديد"
 msgid "New automation"
 msgstr "أتمتة جديدة"
 
+#. placeholder {0}: newOn.split('.').at(-1)
+#: src/components/tags/MessageTags.tsx
+msgid "New automation on {0}"
+msgstr ""
+
 #: src/components/automations/BusView.tsx
 msgid "New automation on this event"
 msgstr "أتمتة جديدة لهذا الحدث"
@@ -22641,6 +22669,11 @@ msgstr "لم يتم الفحص"
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Not checked yet"
 msgstr "لم يتم الفحص بعد"
+
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Not configured: git to {0} asks for a username or fails."
+msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
 msgid "not connected"
@@ -29339,6 +29372,7 @@ msgstr "قيد التشغيل"
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/ClassifyTable.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Running"
 msgstr "قيد التشغيل"
@@ -29893,6 +29927,7 @@ msgid "Schedule enabled"
 msgstr "الجدول الزمني مفعّل"
 
 #: src/components/automations/automation-words.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Scheduled"
 msgstr "مجدولة"
 
@@ -32916,6 +32951,11 @@ msgstr "بدأ {started}"
 msgid "Started again as a test run."
 msgstr "بدأ التشغيل مجدداً كتشغيل تجريبي."
 
+#. placeholder {0}: entry.tag
+#: src/components/tags/MessageTags.tsx
+msgid "Started by the {0} tag"
+msgstr ""
+
 #: src/components/automations/TestPanel.tsx
 msgid "Started. Follow it under Runs."
 msgstr "بدأ التشغيل. تابعوه ضمن التشغيلات."
@@ -33649,6 +33689,7 @@ msgid "Tag view not found"
 msgstr "عرض الوسم غير موجود"
 
 #: src/components/preferences-view/TraceLoggingSection.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
 msgid "Tags"
 msgstr "وسوم"

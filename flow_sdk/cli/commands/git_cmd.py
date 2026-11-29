@@ -26,6 +26,10 @@ git_app = typer.Typer(
 
 def _hub_remote_check(origin: str) -> bool | None:
     """``git ls-remote`` on the current repo's first hub remote, with no prompt; None when there is none."""
+    from flow_sdk.utils.git_usable import git_usable
+
+    if not git_usable():
+        return None
     remotes = subprocess.run(["git", "remote", "-v"], capture_output=True, text=True, check=False)
     url = next((p.split()[1] for p in remotes.stdout.splitlines() if len(p.split()) > 1 and p.split()[1].startswith(origin)), None)
     if not url:

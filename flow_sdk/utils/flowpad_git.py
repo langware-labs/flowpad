@@ -16,10 +16,11 @@ The hub takes HTTP Basic with the key as the password, so any git version works.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from urllib.parse import urlsplit
+
+from flow_sdk.utils.git_usable import git_usable
 
 USERNAME = "flowpad"
 
@@ -57,7 +58,7 @@ def _git_config(*args: str) -> subprocess.CompletedProcess:
 def is_flowpad_git_configured() -> bool:
     """True when ``~/.gitconfig`` holds exactly the reset + this Flowpad's helper for the hub."""
     origin = hub_git_origin()
-    if not origin or not shutil.which("git"):
+    if not origin or not git_usable():
         return False
     got = _git_config("--get-all", f"credential.{origin}.helper")
     return got.returncode == 0 and got.stdout.split("\n")[:-1] == ["", helper_command()]
@@ -66,7 +67,7 @@ def is_flowpad_git_configured() -> bool:
 def configure_flowpad_git() -> bool:
     """Write the helper for the hub origin (idempotent). Touches only that host's keys."""
     origin = hub_git_origin()
-    if not origin or not shutil.which("git"):
+    if not origin or not git_usable():
         return False
     if is_flowpad_git_configured():
         return True
@@ -80,7 +81,7 @@ def configure_flowpad_git() -> bool:
 def clear_flowpad_git() -> bool:
     """Remove the helper for the hub origin; plain git is back to the OS manager. True when gone."""
     origin = hub_git_origin()
-    if not origin or not shutil.which("git"):
+    if not origin or not git_usable():
         return False
     _git_config("--unset-all", f"credential.{origin}.helper")
     return not is_flowpad_git_configured()

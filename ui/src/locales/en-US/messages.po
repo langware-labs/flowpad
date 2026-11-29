@@ -1297,6 +1297,10 @@ msgstr "{answererName}'s answers — updated"
 #~ msgid "{applied} applied · no automation started"
 #~ msgstr "{applied} applied · no automation started"
 
+#: src/components/tags/MessageTags.tsx
+msgid "{automations} automations run on these tags"
+msgstr "{automations} automations run on these tags"
+
 #: src/components/conversation/conversation-category.ts
 msgid "{base} help desk"
 msgstr "{base} help desk"
@@ -5583,6 +5587,7 @@ msgstr "automatic"
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "Automation"
 
@@ -5601,6 +5606,7 @@ msgstr "Automation queue"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
 msgstr "Automations"
@@ -7355,6 +7361,7 @@ msgid "clear"
 msgstr "clear"
 
 #: src/components/account/network-errors.tsx
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
@@ -8274,6 +8281,7 @@ msgstr "Config"
 msgid "Config fields"
 msgstr "Config fields"
 
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Configure"
@@ -8290,6 +8298,11 @@ msgstr "Configure Claude Code hooks to automate workflows with custom scripts an
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Configure your account, app preferences, and notifications"
 msgstr "Configure your account, app preferences, and notifications"
+
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Configured: git signs in to {0} with your Flowpad login."
+msgstr "Configured: git signs in to {0} with your Flowpad login."
 
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/conversation/ConversationActions.tsx
@@ -12391,6 +12404,7 @@ msgstr "done"
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/wizard/WizardHost.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -13914,6 +13928,7 @@ msgstr "failed"
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Failed"
 msgstr "Failed"
 
@@ -15634,6 +15649,14 @@ msgstr "Git setup failed"
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "Git share failed"
 msgstr "Git share failed"
+
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in"
+msgstr "Git sign-in"
+
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in change failed"
+msgstr "Git sign-in change failed"
 
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 msgid "Git status of the working directory"
@@ -20632,6 +20655,11 @@ msgstr "New asset"
 msgid "New automation"
 msgstr "New automation"
 
+#. placeholder {0}: newOn.split('.').at(-1)
+#: src/components/tags/MessageTags.tsx
+msgid "New automation on {0}"
+msgstr "New automation on {0}"
+
 #: src/components/automations/BusView.tsx
 msgid "New automation on this event"
 msgstr "New automation on this event"
@@ -22641,6 +22669,11 @@ msgstr "Not checked"
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Not checked yet"
 msgstr "Not checked yet"
+
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Not configured: git to {0} asks for a username or fails."
+msgstr "Not configured: git to {0} asks for a username or fails."
 
 #: src/components/footer/BrowserChip.tsx
 msgid "not connected"
@@ -29339,6 +29372,7 @@ msgstr "running"
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/ClassifyTable.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Running"
 msgstr "Running"
@@ -29893,6 +29927,7 @@ msgid "Schedule enabled"
 msgstr "Schedule enabled"
 
 #: src/components/automations/automation-words.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Scheduled"
 msgstr "Scheduled"
 
@@ -32916,6 +32951,11 @@ msgstr "started {started}"
 msgid "Started again as a test run."
 msgstr "Started again as a test run."
 
+#. placeholder {0}: entry.tag
+#: src/components/tags/MessageTags.tsx
+msgid "Started by the {0} tag"
+msgstr "Started by the {0} tag"
+
 #: src/components/automations/TestPanel.tsx
 msgid "Started. Follow it under Runs."
 msgstr "Started. Follow it under Runs."
@@ -33649,6 +33689,7 @@ msgid "Tag view not found"
 msgstr "Tag view not found"
 
 #: src/components/preferences-view/TraceLoggingSection.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
 msgid "Tags"
 msgstr "Tags"
