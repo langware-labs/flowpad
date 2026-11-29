@@ -89,6 +89,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _queue_entry(rule, tag: str) -> MessageAutomationEntry:
+    """A queued run of ``rule`` for ``tag``: its id is also the run's id."""
+    identity = str(mint_uuid())
+    return MessageAutomationEntry(id=identity, run_id=identity, trigger_id=str(rule.id),
+                                  automation_name=rule.name or "", tag=tag, queued_at=_now())
+
+
 def _classifier_entry(rule) -> list[MessageAutomationEntry]:
     """The classifier's place in a message's queue: first, with no tag of its own."""
     if rule is None:
@@ -198,9 +205,7 @@ def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(),
     for rule in rules if start_automations else ():
         tag = matching_tag(rule, added)
         if tag and str(rule.id) not in spent:
-            identity = str(mint_uuid())
-            state.queue.append(MessageAutomationEntry(id=identity, run_id=identity,
-                               trigger_id=str(rule.id), automation_name=rule.name or "", tag=tag, queued_at=_now()))
+            state.queue.append(_queue_entry(rule, tag))
             spent.add(str(rule.id))
     return desired
 
@@ -388,8 +393,9 @@ async def _classify(message):
             definition = await resolve_tag(name)
             if definition is not None and not definition.deprecated:
                 current_tags.append(definition.name)
-        return apply_delta(m.tags, s, add=current_tags,
-                           source=TagAssignment(source="classification"), rules=await scoped_rules(m, rules))
+        runs, s.classification_runs = s.classification_runs, True
+        return apply_delta(m.tags, s, add=current_tags, source=TagAssignment(source="classification"),
+                           rules=await scoped_rules(m, rules), start_automations=runs)
 
     await _mutate(str(message.id), finish)
 
@@ -497,15 +503,17 @@ async def process_message(message_id: str) -> None:
             await _mutate(message_id, finish)
 
 
-async def classify_now(message_id: str):
+async def classify_now(message_id: str, *, run_automations: bool = False):
     """A person asks for this message to be classified now — whatever the switch says, and again
-    after a failure. A classification already under way is left alone."""
+    after a failure. A classification already under way is left alone. The automations on the tag it
+    adds start only when the person asked for them (``run_automations``)."""
     rule = await classifier()
 
     def ask(m, s):
         if s.classification in {"pending", "running"}:
             return m.tags
         s.classification, s.classification_error, s.classification_forced = "pending", "", True
+        s.classification_runs = run_automations
         if not any(not e.tag for e in s.queue):
             s.queue[:0] = _classifier_entry(rule)
         return m.tags
@@ -513,18 +521,21 @@ async def classify_now(message_id: str):
     return await _mutate(message_id, ask, wake_worker=True)
 
 
-async def apply_classification(message_id: str, tag: str):
+async def apply_classification(message_id: str, tag: str, *, run_automations: bool = False):
     """A person makes a dry run's answer the message's classification: the tag the classifier gave before
-    goes, ``tag`` takes its place, tags a person added stay. Starts no automation."""
+    goes, ``tag`` takes its place, tags a person added stay. Starts the automations on it only when the
+    person asked for them (``run_automations``)."""
     if tag not in {d["name"] for d in await ontology()}:
         raise ValueError("The tag is outside the configured classification tree.")
     return await retag_as_classification(
-        message_id, add=[tag], remove=lambda m, s: [t for t, a in s.assignments.items() if a.source == "classification" and t != tag])
+        message_id, add=[tag], remove=lambda m, s: [t for t, a in s.assignments.items() if a.source == "classification" and t != tag],
+        start_automations=run_automations)
 
 
-async def retag_as_classification(message_id: str, *, add, remove, rules=None):
+async def retag_as_classification(message_id: str, *, add, remove, rules=None, start_automations=False):
     """An applied classification on one message: ``add`` goes on (a person's earlier removal of it is forgotten),
-    ``remove`` -- names, or ``(message, state) -> names`` read inside the write -- goes off. Nothing is queued.
+    ``remove`` -- names, or ``(message, state) -> names`` read inside the write -- goes off. Nothing is queued
+    unless ``start_automations``.
     ``rules`` spares the read when one caller retags many messages."""
     add = list(add)
     rules = await _rules() if rules is None else rules
@@ -537,9 +548,31 @@ async def retag_as_classification(message_id: str, *, add, remove, rules=None):
             s.classification, s.classification_error = "succeeded", ""
         return apply_delta(m.tags, s, add=add, remove=remove(m, s) if callable(remove) else remove,
                            source=TagAssignment(source="classification"),
-                           rules=await scoped_rules(m, rules), start_automations=False)
+                           rules=await scoped_rules(m, rules), start_automations=start_automations)
 
-    return await _mutate(message_id, change)
+    return await _mutate(message_id, change, wake_worker=start_automations)
+
+
+async def run_automation(message_id: str, trigger_id: str):
+    """A person runs one automation that never ran on this message: queued once, for the message's tag
+    that qualifies it. ``None`` when the rule is unknown, no tag qualifies it, or it already has an entry."""
+    rules = [r for r in await _rules() if str(r.id) == trigger_id]
+    found = False
+
+    async def queue(m, s):
+        nonlocal found
+        rule = next(iter(await scoped_rules(m, rules)), None)
+        tag = matching_tag(rule, m.tags) if rule is not None else None
+        if tag and all(entry.trigger_id != trigger_id for entry in s.queue):
+            s.queue.append(_queue_entry(rule, tag))
+            found = True
+        return m.tags
+
+    message = await _mutate(message_id, queue)
+    if not found:
+        return None
+    wake(message_id)
+    return message
 
 
 async def run_again(message_id: str, entry_id: str):

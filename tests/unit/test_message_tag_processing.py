@@ -634,3 +634,26 @@ async def test_apply_classification_swaps_the_classifiers_tag_and_starts_nothing
     assert [e.status for e in applied.message_processing.queue if e.tag] == ["cancelled"]
     with pytest.raises(ValueError):
         await processing.apply_classification(message.id, "qa.outside")
+
+
+@async_context
+async def test_classification_runs_automations_only_when_asked_and_a_not_run_one_runs_once(explicit_drain, monkeypatch):
+    first, second = (f"qa.{mint_uuid()}" for _ in range(2))
+    on_first, on_second = await rule(first), await rule(second)
+
+    async def ontology():
+        return [{"name": first, "description": ""}, {"name": second, "description": ""}]
+
+    monkeypatch.setattr(processing, "ontology", ontology)
+    message = await FlowMessage(text="incoming").save()
+    quiet = await processing.apply_classification(message.id, first)
+    assert not [e for e in quiet.message_processing.queue if e.tag]        # off by default: nothing queued
+    asked = await processing.apply_classification(message.id, second, run_automations=True)
+    assert [(e.trigger_id, e.status) for e in asked.message_processing.queue if e.tag] == [(str(on_second.id), "queued")]
+    other = await FlowMessage(text="incoming").save()
+    await processing.apply_classification(other.id, first)
+    ran = await processing.run_automation(other.id, str(on_first.id))   # the one that never ran: once
+    assert [(e.trigger_id, e.tag, e.status) for e in ran.message_processing.queue] == [(str(on_first.id), first, "queued")]
+    assert ran.message_processing.queue[0].queued_at
+    assert await processing.run_automation(other.id, str(on_first.id)) is None
+    assert await processing.run_automation(other.id, str(on_second.id)) is None   # no tag qualifies it

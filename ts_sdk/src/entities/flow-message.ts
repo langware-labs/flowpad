@@ -642,8 +642,18 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   }
 
   /** Classify this message now — whatever the classifier's switch says, and again after a failure. */
-  async classifyNow(): Promise<void> {
-    await this.tagAction('classify-now', {});
+  async classifyNow(runAutomations = false): Promise<void> {
+    await this.tagAction('classify-now', { run_automations: runAutomations });
+  }
+
+  /** Make `tag` this message's classification; its automations start only with `runAutomations`. */
+  async applyClassification(tag: string, runAutomations = false): Promise<void> {
+    await this.tagAction('apply-classification', { tag, run_automations: runAutomations });
+  }
+
+  /** Run one automation on this message's tags that never ran (`trigger` is its rule's id). Once. */
+  async runAutomation(trigger: string): Promise<void> {
+    await this.tagAction('run-automation', { trigger });
   }
 
   /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */

@@ -91,8 +91,17 @@ describe('AutomationRunList', () => {
     expect(done.textContent).toContain('Done');
     expect(screen.getByTestId('conversation-automation-e2').textContent).toContain('Scheduled');
     expect(screen.getByTestId('conversation-automation-new').textContent).toBe('+New automation on newsletter');
-    fireEvent.click(done);
+    fireEvent.click(done.querySelector('button')!);
     expect(openDock).toHaveBeenCalledTimes(1);
+  });
+
+  it('an automation that never ran says so and runs on one click', () => {
+    const run = vi.fn(() => Promise.resolve());
+    const row = { id: 'm1:t1', trigger_id: 't1', automation_name: 'Archive later', tag: 'stream_inbox.newsletter', status: 'not_run' } as const;
+    render(<AutomationRunList entries={[row]} context={{}} onRun={run} />);
+    expect(screen.getByTestId('conversation-automation-m1:t1').textContent).toContain('Not run');
+    fireEvent.click(screen.getByTestId('automation-run'));
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
 

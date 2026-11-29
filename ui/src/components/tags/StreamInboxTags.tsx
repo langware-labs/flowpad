@@ -597,7 +597,9 @@ export function StreamInboxTags() {
                       className="mt-2"
                       data-testid="stream-inbox-tag-try-apply"
                       onClick={() =>
-                        void message!.addTag(landed).catch((e) => setError(errorMessage(e, t`Could not change tags`)))
+                        void message!
+                          .applyClassification(landed, options.automations === '1')
+                          .catch((e) => setError(errorMessage(e, t`Could not change tags`)))
                       }
                     >
                       <Trans>Apply to message</Trans>

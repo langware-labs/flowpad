@@ -34,6 +34,9 @@ class MessageProcessing(BaseModel):
     classification_error: str = ""
     #: A person asked for this classification ("Classify now"): it runs whatever the switch says.
     classification_forced: bool = False
+    #: Whether the classification under way starts the automations on the tags it adds. Arrival: yes;
+    #: a person's "Classify now" only when they ticked "Run automations".
+    classification_runs: bool = True
     assignments: dict[str, TagAssignment] = Field(default_factory=dict)
     queue: list[MessageAutomationEntry] = Field(default_factory=list)
     # A classifier finishing after a person's removal must not restore that tag.
