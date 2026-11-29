@@ -92,3 +92,67 @@ def test_killing_one_instance_spares_a_sibling_listening_on_a_port_it_also_recor
     finally:
         sibling.terminate()
         sibling.wait(timeout=5)
+
+
+@pytest.mark.long  # ~5s: cmd_kill gives TERM a grace window before escalating to KILL
+def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
+    """Regression guard (qa-20261126-183641 / interactive_tabs_project_filtering_matrix test 33):
+    Rule: `instance_ctl.sh kill` must wait for its recorded PIDs (and process groups) to exit —
+    escalating to SIGKILL after the grace window — before returning. Returning while the old
+    backend still holds its singleton lock makes an immediate relaunch exit with
+    `Server already running` and leaves the instance dead."""
+    stubborn = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); sys.stdout.write('ready\\n'); sys.stdout.flush(); time.sleep(60)",
+        ],
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert stubborn.stdout is not None and stubborn.stdout.readline().strip() == "ready"
+        _register(tmp_path, "stubborn", backend_port=_free_port(), backend_pid=stubborn.pid)
+        out = subprocess.run(
+            ["bash", str(SCRIPT), "kill", "stubborn", "--keep-env"],
+            env={**os.environ, "FLOW_HOME": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert out.returncode == 0, out.stderr
+        # Must already be dead by the time `kill` returns (give waitpid a tiny slice to reap zombie).
+        assert stubborn.wait(timeout=1) is not None
+    finally:
+        if stubborn.poll() is None:
+            stubborn.kill()
+            stubborn.wait(timeout=5)
+
+
+def test_server_run_configures_finite_graceful_shutdown_timeout(monkeypatch):
+    """Regression guard (qa-20261126-183641 / interactive_tabs_project_filtering_matrix test 33):
+    Rule: `flow_sdk.server.run.main` must pass a finite positive `timeout_graceful_shutdown`
+    to `uvicorn.run` so open WebSocket connections cannot stall SIGTERM shutdown indefinitely
+    and keep the singleton lock held across restarts."""
+    import flow_sdk.server.run as server_run
+
+    captured: dict = {}
+
+    def fake_uvicorn_run(target, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(server_run, "_acquire_singleton_lock", lambda: True)
+    monkeypatch.setattr(server_run, "_release_singleton_lock", lambda: None)
+    monkeypatch.setattr(server_run, "_adopt_terminal_path", lambda _p: None)
+    monkeypatch.setattr(server_run.uvicorn, "run", fake_uvicorn_run)
+    monkeypatch.setenv("MINIHUB_RELOAD", "True")
+
+    server_run.main()
+
+    timeout = captured.get("timeout_graceful_shutdown")
+    assert isinstance(timeout, (int, float)) and 0 < timeout <= 10, (
+        f"Expected finite timeout_graceful_shutdown in (0, 10], got {timeout!r}"
+    )
+
