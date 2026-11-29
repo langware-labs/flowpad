@@ -555,6 +555,10 @@ SESSION_ROLE = {"role": "session"}
 #: The sidecar that marks a linked process as a message's plan-implementation session, with the message it
 #: implements (``message_id``). Mirrors the frontend ``PLAN_ROLE``.
 PLAN_ROLE = {"role": "plan"}
+#: The sidecar on a session's ``flow_message-`` entry for a message the session SENT (``link_origin_session``):
+#: the ``--on-reply`` wait reads it to tell the session's own sends from replies. It is not a message the
+#: session was started on, so the message shows no session chip for it. Mirrors the frontend ``SENT_ROLE``.
+SENT_ROLE = {"role": "sent"}
 
 
 async def link_origin_session(
@@ -565,7 +569,8 @@ async def link_origin_session(
 ) -> None:
     """A session wrote into this conversation (``flow conversation send/new/attach/reply``): link it the
     way a launch from the conversation does — the conversation learns its session, the session learns the
-    message (its chip). Local links only: the session never rides the message, whose shared context is
+    message it sent (``SENT_ROLE``: no chip on the message — only a launch from a message starts its own
+    session there). Local links only: the session never rides the message, whose shared context is
     what ships. Best-effort: a stale id or a failed save never undoes the send."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
 
@@ -574,7 +579,7 @@ async def link_origin_session(
         if proc is None:
             return
         if flow_message_id and proc.add_shared_context_entities(
-            TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}")
+            TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
         ):
             await proc.save(someone_typeid)
         conv = await Conversation.get_one({"id": conversation_id})
