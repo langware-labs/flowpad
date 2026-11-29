@@ -3260,8 +3260,8 @@ msgstr "Add a name (optional)"
 
 #: src/components/notes/TabNotes.tsx
 #: src/components/notes/TabNotes.tsx
-msgid "Add a note"
-msgstr "Add a note"
+#~ msgid "Add a note"
+#~ msgstr "Add a note"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Add a note to the running session"
@@ -27499,6 +27499,8 @@ msgstr "Refill the LLM budget of {0} machines?"
 #: src/components/git/RepoPicker.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
+#: src/components/html-preview/HtmlPreview.tsx
+#: src/components/html-preview/HtmlPreview.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx

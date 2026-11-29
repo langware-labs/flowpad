@@ -3260,8 +3260,8 @@ msgstr "הוספת שם (אופציונלי)"
 
 #: src/components/notes/TabNotes.tsx
 #: src/components/notes/TabNotes.tsx
-msgid "Add a note"
-msgstr "הוספת הערה"
+#~ msgid "Add a note"
+#~ msgstr "הוספת הערה"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Add a note to the running session"
@@ -27499,6 +27499,8 @@ msgstr "למלא מחדש את תקציב ה-LLM של {0} מכונות?"
 #: src/components/git/RepoPicker.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
+#: src/components/html-preview/HtmlPreview.tsx
+#: src/components/html-preview/HtmlPreview.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
