@@ -113,13 +113,10 @@ function ownedInstance(): OwnedInstance {
 }
 
 async function restartOwnedInstance(instance: OwnedInstance): Promise<void> {
-  // `launch` scans UPWARD for a free port, so a port the dying backend still
-  // holds moves the instance — and this suite pins `API` at import, turning one
-  // restart into `ECONNREFUSED` for every test after it. Preventing that needs a
-  // fast backend-only restart that PRESERVES the DB (kill-then-wait blows the
-  // 60s test budget; `reset --backend-only` wipes the DB this test is proving
-  // survives), so until one exists we detect the drift rather than avoid it.
-  execFileSync(path.join(REPO_ROOT, 'scripts', 'instance_ctl.sh'), ['launch', instance.name], {
+  // Restart ONLY the backend while preserving the DB and keeping the pinned
+  // port + warm Vite dev server (restart-backend reuses the existing env file
+  // and data dir without wiping SQLite or cold-restarting Vite).
+  execFileSync(path.join(REPO_ROOT, 'scripts', 'instance_ctl.sh'), ['restart-backend', instance.name], {
     cwd: REPO_ROOT,
     stdio: 'pipe',
   });
@@ -132,11 +129,6 @@ async function restartOwnedInstance(instance: OwnedInstance): Promise<void> {
       `'${instance.name}' came back on backend port ${relaunched.backendPort}, but this run is pinned to ${instance.backendPort}`,
     );
   }
-  // `launch` waits for the BACKEND only, but it restarts vite too. Reloading
-  // the moment it returns hit a dev server that was not listening yet, so
-  // `terminal-panels` never appeared and every later test talked to a backend
-  // the page had never reconnected to. Gate on the frontend answering — a
-  // readiness probe, not a budget: it returns the instant the server responds.
   const base = `http://localhost:${process.env.VITE_PORT ?? '4097'}`;
   const deadline = Date.now() + 90_000;
   for (;;) {
