@@ -86,7 +86,8 @@ function apply(tr: Transaction, prev: AutoDirState): AutoDirState {
     // A block the change reached is decorated afresh: drop what it had, including a mapped deco that no longer
     // spans a whole block, and decorate each block those decos or the range touch.
     const stale = set.find(from, to);
-    set = set.remove(stale);
+    // A copy: DecorationSet.remove nulls out each entry of the array it is handed as it removes it.
+    set = set.remove([...stale]);
     const fresh = decorateRange(doc, from, to, prev.tiebreak);
     const covered = new Set(fresh.map((d) => d.from));
     for (const old of stale) {
