@@ -4264,7 +4264,7 @@ _action_registry.register(
 )
 
 
-@functools.cache
+@functools.lru_cache(maxsize=1000)
 def _metadata_persisted_names(entity_cls: type, meta_model: type) -> frozenset[str]:
     """The names of ``entity_cls``'s fields mirrored into metadata.json — a fact of (class, meta_model)."""
     from flow_sdk.api.api_types.api_field import Persist, persist_policy  # noqa: PLC0415
