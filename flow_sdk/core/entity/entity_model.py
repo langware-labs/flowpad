@@ -139,6 +139,19 @@ _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent",
 # INSERT replaces per-row aiosqlite round trips while keeping ordering exact on any update/delete.
 _PENDING_PROVEN_NEW_FTS: "ContextVar[list | None]" = ContextVar("_pending_proven_new_fts", default=None)
 
+
+async def _flush_pending_fts(fts_upsert, pending: list | None) -> None:
+    """Write the buffered proven-new FTS entries in one multi-row insert and empty the buffer.
+
+    ``fts_upsert`` is the driver's bound method, looked up with ``getattr`` because only a driver
+    with an FTS table has one.
+    """
+    if pending:
+        entries = list(pending)
+        pending.clear()
+        await fts_upsert(entries, skip_delete=True)
+
+
 _MIRROR_DELETE: "ContextVar[bool]" = ContextVar("_mirror_delete", default=False)
 
 
@@ -1497,13 +1510,10 @@ class Entity(DBEntity):
             if entry.has_content:
                 pending.append(entry)
             return
-        driver = get_db_driver()
-        if hasattr(driver, "fts_upsert"):
-            if pending:
-                to_flush = list(pending)
-                pending.clear()
-                await driver.fts_upsert(to_flush, skip_delete=True)
-            await driver.fts_upsert(entry)
+        fts_upsert = getattr(get_db_driver(), "fts_upsert", None)
+        if fts_upsert is not None:
+            await _flush_pending_fts(fts_upsert, pending)
+            await fts_upsert(entry)
 
     async def _fts_upsert(self, type_name: str, record) -> bool:
         """Write the record's four weighted text columns into FTS5.
@@ -2775,11 +2785,9 @@ class Entity(DBEntity):
                 if pending_fts:
                     from flow_sdk.db import get_db_driver  # noqa: PLC0415
 
-                    driver = get_db_driver()
-                    if hasattr(driver, "fts_upsert"):
-                        to_flush = list(pending_fts)
-                        pending_fts.clear()
-                        await driver.fts_upsert(to_flush, skip_delete=True)
+                    fts_upsert = getattr(get_db_driver(), "fts_upsert", None)
+                    if fts_upsert is not None:
+                        await _flush_pending_fts(fts_upsert, pending_fts)
             finally:
                 _PENDING_PROVEN_NEW_FTS.reset(fts_token)
                 _VERIFIED_ABSENT.reset(token)
