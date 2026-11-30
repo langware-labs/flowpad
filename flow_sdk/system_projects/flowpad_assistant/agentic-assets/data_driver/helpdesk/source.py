@@ -160,7 +160,11 @@ class HelpdeskSource(HubConversationSource):
 
         if try_read_agent_login():
             # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
-            # source of its own here would read the same desk twice.
+            # source of its own here would read the same desk twice. That source may have been refused once, read
+            # before this sign-in was complete; the sign-in that just succeeded is the news it waited for.
+            for source in await DataSource.get_all({"match": {"provider": cls.provider}}):
+                if source.error_code == ACCESS_DENIED and source.health == SourceHealth.CONFIG_ERROR:
+                    await source.poll_now()
             return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)

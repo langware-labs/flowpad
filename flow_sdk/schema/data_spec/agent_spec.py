@@ -64,6 +64,7 @@ class AgentSpec(AssetDocumentSpec):
     #: Whether a turn's closing text goes back to the person. Unset: the channel's driver declares its own default
     #: (a help desk says ``auto``), else ``always``.
     reply_mode: Optional[AgentReplyMode] = None
+    poll_interval_seconds: Optional[int] = None
     cli_options: Optional[dict] = None
     enabled: Optional[bool] = None
     intro: Optional[str] = None

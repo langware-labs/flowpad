@@ -339,6 +339,8 @@ export class Agent extends APIEntity<Agent> {
   chief_of_staff: boolean;
   /** Whether a turn's closing text goes back to the person; unset = the channel's default (a help desk: `auto`), else `always`. */
   reply_mode?: AgentReplyMode | null;
+  /** How often (seconds) the channels this agent answers are re-read while it serves them; unset = each channel's own pace. */
+  poll_interval_seconds?: number | null;
   /** Vendor-specific launch keys the schema does not enumerate (e.g. Claude's
    *  `chrome: true`). Nested by nature — which is why this type must never be
    *  round-tripped through the markdown frontmatter editor. */
@@ -416,6 +418,7 @@ export class Agent extends APIEntity<Agent> {
     this.assistant_skills = entity.assistant_skills ?? null;
     this.chief_of_staff = entity.chief_of_staff ?? false;
     this.reply_mode = entity.reply_mode ?? null;
+    this.poll_interval_seconds = entity.poll_interval_seconds ?? null;
     this.cli_options = entity.cli_options || {};
 
     this.enabled = entity.enabled ?? true;

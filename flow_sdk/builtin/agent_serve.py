@@ -976,7 +976,7 @@ async def serve(agent, deployment, *, sources=None, poll_every: "float | None" =
     task = asyncio.current_task()
     if task is not None:
         _STOPS[task] = stop
-    waiting = asyncio.get_running_loop().create_task(_keep_attention(sources))
+    waiting = asyncio.get_running_loop().create_task(_keep_attention(sources, agent.poll_interval_seconds))
     try:
         with stoppable(stop):
             await (loop or _default_loop())(TurnEngine(agent, deployment), sources, bound, poll_every)
@@ -992,11 +992,12 @@ def _default_loop():
     return answer_every_message
 
 
-async def _keep_attention(sources) -> None:
-    """Renew each source's attention lease for as long as the loop serves it."""
+async def _keep_attention(sources, cadence: Optional[int] = None) -> None:
+    """Renew each source's attention lease for as long as the loop serves it, at the agent's own pace (*cadence*,
+    its ``poll_interval_seconds``) when it sets one."""
     while True:
         for source in sources:
-            source.note_attention()
+            source.note_attention(cadence)
         await asyncio.sleep(ATTENTION_RENEW_SECONDS)
 
 
@@ -1251,8 +1252,14 @@ async def answer_one(
     await message.react_seen()
     # Told before the turn whether its text goes back by itself, so the agent knows when to reply explicitly.
     # The decision that counts is taken again after the turn (``may_speak``).
-    forwarded = not getattr(driver_cls, "replies_explicitly", False) and sends_turn_text(
-        reply_mode_of(agent, driver_cls), attended=bool(attended)
+    header = turn_header(driver_cls, message, attended)
+    # A team member's words are not the person's: the turn they start is no answer to the person, so its text is
+    # never sent by itself, whatever the reply mode (the desk's own welcome must not be "answered" to the customer).
+    from_team = header == TEAM_HEADER
+    forwarded = (
+        not from_team
+        and not getattr(driver_cls, "replies_explicitly", False)
+        and sends_turn_text(reply_mode_of(agent, driver_cls), attended=bool(attended))
     )
     outcome = await engine.run(
         Turn(
@@ -1263,7 +1270,7 @@ async def answer_one(
                 outbox=outbox if getattr(getattr(driver_cls, "files", None), "kinds", None) else None,
                 conversation_id=conversation,
                 forwarded=forwarded,
-                header=turn_header(driver_cls, message, attended),
+                header=header,
             ),
             name=" · ".join(p for p in (agent.name, source.channel or source.provider, who) if p) or None,
         ),
@@ -1280,8 +1287,8 @@ async def answer_one(
         await skip_message(message)
         return True
     # Decided AFTER the turn, right before the send: a person may have picked the conversation up while it ran.
-    if not await may_speak(agent, source, thread):
-        console.info("✗ %s  %s — the turn ran; its text is not sent (reply mode)", channel, who)
+    if from_team or not await may_speak(agent, source, thread):
+        console.info("✗ %s  %s — the turn ran; its text is not sent (a team member wrote, or reply mode)", channel, who)
         await skip_message(message)
         return True
     # quote=None: the answer quotes the message only when the person wrote again meanwhile.

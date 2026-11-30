@@ -7024,6 +7024,10 @@ msgstr "فشل الفحص"
 msgid "Check for new messages"
 msgstr "التحقق من الرسائل الجديدة"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Check its channels every (seconds)"
+msgstr ""
+
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/RouteCheck.tsx
 msgid "Check route"
@@ -12890,6 +12894,10 @@ msgstr "مثال: \"Read\"، \"Edit|Write\"، \"*\" (اتركوا الحقل ف�
 #: src/components/hooks-view/HookEditor.tsx
 msgid "e.g., /path/to/script.sh or if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
 msgstr "مثال: /path/to/script.sh أو if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
+
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "each channel's own pace"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "Each code opens its own machine. Give one code to each user."

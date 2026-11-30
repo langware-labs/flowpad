@@ -187,3 +187,18 @@ async def test_a_project_deployed_on_this_machine_reads_the_placed_environment(m
     monkeypatch.setattr(runtime, 'get_assigned_compute_node', lambda: 'compute_node-dad8871a-0000-4000-8000-000000000000')
     here = await Placement.of(await Deployment.get_by_id(deployment_id))
     assert here.deployment_id == str((await Deployment.this_computer()).id)
+
+
+async def test_a_mirrored_placement_stays_under_the_project_it_places():
+    """The hub's ``project_id`` names the clone on the machine; here the row is listed by its owning project."""
+    deployment_id, owning = "5f0f4f0e-4a3e-4f43-9d5a-3f5a1f0c6a11", "006421bf-aa96-4428-bc9b-ea8dbf75bde1"
+    await Deployment.mirror_from_hub(
+        {
+            "id": deployment_id,
+            "name": "eran-desk (e2b)",
+            "parent_type_id": f"project-{owning}",
+            "project_id": "ecf82baf-3c60-49bb-9d29-7899beb9b870",
+            "target": {"provider": "e2b", "scope": f"project-{owning}"},
+        }
+    )
+    assert (await Deployment.get_by_id(deployment_id)).project_id == owning
