@@ -1,7 +1,8 @@
 """Steer: an admin's message into the process of the agent working one ticket, with a status back and never its words.
 
-``steer(run)`` runs one steer on this machine. Its only caller is the box route (``server/routes/agent_steer.py``),
-which only the hub's hop reaches: the hub checks that the caller holds ``admin`` on the agent, writes the steer message
+``steer(run)`` runs one steer on this machine. Its callers are the box route (``server/routes/agent_steer.py``) and,
+on a machine the hub cannot reach, :func:`pull`, which reads the agent's queued steers from the hub. The route is one
+only the hub's hop reaches: the hub checks that the caller holds ``admin`` on the agent, writes the steer message
 into the ticket's team conversation and relays it here (``flow agent steer`` and the desktop ask the hub's ``steer``;
 there is no local one, so no local process can inject an admin turn). It finds the ONE deployment on this machine that
 answers the ticket's channel (zero or several: refused -- two deployments must not answer one desk), runs one
@@ -14,6 +15,8 @@ status; the text is never returned.
 from __future__ import annotations
 
 import logging
+import time
+from typing import Optional
 
 from flow_sdk.builtin import agent_serve as serve
 from flow_sdk.schema.data_spec.steer_run_spec import SteerOutcome, SteerRun, SteerStatus
@@ -58,8 +61,23 @@ def _short(text: object) -> str:
     return " ".join(str(text or "").split())[:_DETAIL_MAX]
 
 
-async def steer(run: SteerRun) -> SteerOutcome:
-    """Run one admin turn for the ticket's agent. Raises :class:`SteerRefused` when it cannot be placed."""
+async def pull(agent, deployment, source, driver) -> None:
+    """Run the steers the hub holds for *agent* on its channel *source* and report how each went -- the way a steer
+    reaches an agent the hub cannot push to. One whose ticket is busy stays queued."""
+    for item in await driver.queued_steers(source):
+        run = SteerRun(agent_id=str(agent.id), **{k: item.get(k) for k in ("conversation_id", "message_id", "text")})
+        try:
+            outcome = await steer(run, place=(deployment, source))
+        except SteerRefused as e:
+            logger.warning("steer %s refused here: %s", run.message_id, e)
+            outcome = SteerOutcome(status=SteerStatus.FAILED, detail=_short(e))
+        if outcome.status is not SteerStatus.BUSY:
+            await driver.report_steer(source, run.message_id, outcome.status.value)
+
+
+async def steer(run: SteerRun, *, place: Optional[tuple] = None) -> SteerOutcome:
+    """Run one admin turn for the ticket's agent. Raises :class:`SteerRefused` when it cannot be placed. *place* is
+    the ``(deployment, source)`` of a caller that already holds it (:func:`pull`)."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
@@ -68,13 +86,14 @@ async def steer(run: SteerRun) -> SteerOutcome:
     agent = await Agent.get_by_id(run.agent_id.removeprefix("agent-"))
     if agent is None:
         raise SteerRefused("no such agent", 404)
-    deployment, source = await placement(agent, run.conversation_id)
+    deployment, source = place or await placement(agent, run.conversation_id)
     engine = serve.TurnEngine(agent, deployment)
     session = str(TypeId(type=EntityType.CONVERSATION.value, id=run.conversation_id))
 
     attended = await serve.attendance_of(source, run.conversation_id)
     if not await serve.before_turn(engine, await engine.find_process(session), attended):
         return SteerOutcome(status=SteerStatus.CAPPED, detail=serve.CAP_REACHED)
+    began = time.time()
     outcome = await engine.run(
         serve.Turn(
             session=session,
@@ -93,6 +112,8 @@ async def steer(run: SteerRun) -> SteerOutcome:
     if not getattr(outcome, "ran", True):
         return SteerOutcome(status=SteerStatus.RAN, detail="already run: answered from the turn record")
     # Decided after the turn, right before the send: a person may have picked the ticket up while it ran.
+    if serve.agent_said_since(run.conversation_id, began):
+        return SteerOutcome(status=SteerStatus.RAN)
     if outcome.text and await serve.may_speak(agent, source, run.conversation_id):
         try:
             driver = DataDriver.loaded(str(source.provider))

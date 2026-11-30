@@ -5570,6 +5570,10 @@ msgstr "تلقائي"
 msgid "Auto index"
 msgstr "الفهرسة التلقائية"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Auto mode"
+msgstr "الوضع التلقائي"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Auto prompt"
 msgstr "الموجّه التلقائي"
@@ -17658,8 +17662,8 @@ msgid "It answered without using any tool."
 msgstr "أُجيب عنه دون استخدام أي أداة."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It answers customers while nobody on the team has picked the ticket up. It runs in the cloud, not on this computer."
-msgstr "يردّ على العملاء ما دام لم يستلم أحد من الفريق التذكرة. يعمل في السحابة، لا على هذا الحاسوب."
+msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+msgstr "يردّ على العملاء ما دام لم يستلم أحد من الفريق التذكرة. يعمل على هذا الحاسوب، لذا لا يردّ إلا والحاسوب قيد التشغيل."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
@@ -23584,6 +23588,10 @@ msgstr "معطَّل — لا يمكن لأحد الطلب بعد"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "متوقف · يمكن التفعيل للتشغيل هنا مجاناً ما دام الكمبيوتر مستيقظاً"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Off: every action runs without asking (dangerously skip permissions)."
+msgstr "متوقف: يُنفَّذ كل إجراء دون سؤال (dangerously skip permissions)."
 
 #. placeholder {0}: port.port
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
@@ -32746,6 +32754,10 @@ msgstr "لم تتم ترقية بعض الأجهزة"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Some of the selected cannot be removed from the project"
 msgstr "تعذّرت إزالة بعض العناصر المحددة من المشروع"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Some risky actions are blocked. This does not fully protect the computer."
+msgstr "تُحظر بعض الإجراءات الخطرة. هذا لا يحمي الحاسوب بالكامل."
 
 #: src/components/automations/TestPanel.tsx
 msgid "Some things need attention."

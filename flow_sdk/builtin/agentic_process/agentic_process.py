@@ -106,10 +106,10 @@ from flow_sdk.transcript_analyzer.worker_status import (
     USER_INPUT_TOOLS,
     StatusDetail,
     WorkerStatus,
+    is_turn_over,
     running_background_tasks,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
-from flow_sdk.transcript_analyzer.worker_status import is_turn_over
 
 if TYPE_CHECKING:
     from starlette.responses import JSONResponse
@@ -147,6 +147,7 @@ BACKGROUND_TASKS_RUNNING = "background tasks are running"
 
 #: Chunk size for scanning a transcript forward for a pending question's answer.
 _PENDING_INPUT_CHUNK_BYTES = 256 * 1024
+
 
 def _transcript_has_after(path, needle: bytes, offset: int) -> bool:
     """``needle`` occurs in the file at or after byte ``offset`` (read forward in chunks)."""
@@ -793,7 +794,6 @@ def _union_display_stacks(a: list, b: list) -> list[dict]:
     return result
 
 
-
 _RESTART_PREVIEW_CHARS = 120
 
 
@@ -804,6 +804,7 @@ def _value_preview(value: Any) -> str:
         return "∅"
     text = value if isinstance(value, str) else json.dumps(value, default=str)
     return text if len(text) <= _RESTART_PREVIEW_CHARS else text[:_RESTART_PREVIEW_CHARS] + "…"
+
 
 def _short_item(value: Any) -> str:
     """One item of a restart diff, short: a path becomes its last segment."""
@@ -850,12 +851,12 @@ def _change_summary(loaded: Any, current: Any) -> str:
     return f"{_short_item(loaded)} → {_short_item(current)}"
 
 
-
 #: A shell command typed again within this many seconds is the same click (a double click on a run link).
 _SHELL_COMMAND_REPEAT_S = 5.0
 _SHELL_COMMAND_LOCKS = new_registry()
 #: Each session's last typed command and when; entries older than the window are dropped on write.
 _last_shell_command: dict[str, tuple[str, float]] = {}
+
 
 class AgenticProcess(Entity):
     _api_visible = True
@@ -1496,7 +1497,9 @@ class AgenticProcess(Entity):
         # singleton when it is genuinely gone. Never returns None by default.
         return await ComputeNode.get_local()
 
-    def latch_launch_failure(self, error: LaunchError, *, phase="spawn", evidence="", facts=None, status=ProcessStatus.FAILED.value) -> None:
+    def latch_launch_failure(
+        self, error: LaunchError, *, phase="spawn", evidence="", facts=None, status=ProcessStatus.FAILED.value
+    ) -> None:
         self.launch_failure = error.wire(phase, evidence=evidence, facts=facts)
         if status:  # the latch (start_failure stays for old clients); no status = a prompt shown, not latched
             self.status, self.start_failure = status, error.detail or str(error.code)
@@ -1540,7 +1543,10 @@ class AgenticProcess(Entity):
             folder = screen.trust_prompt_folder(text) or proc.workdir if verdict == "folder_not_trusted" else None
             error = LaunchError.of(verdict, "Waiting on a launch prompt", self.driver.name)
             proc.latch_launch_failure(error, phase="blocked", evidence=text, facts={"folder": folder}, status=None)
-            proc.context_data = {**proc.context_data, PENDING_USER_INPUT_KEY: {"kind": "launch_blocked", "code": verdict}}
+            proc.context_data = {
+                **proc.context_data,
+                PENDING_USER_INPUT_KEY: {"kind": "launch_blocked", "code": verdict},
+            }
         elif not proc.start_failure:
             proc.launch_failure = None
         await proc.save()
@@ -1939,6 +1945,7 @@ class AgenticProcess(Entity):
             )
             on_exit = self._make_pty_exit_callback()
             from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import on_exit_cleanup
+
             worker_is_alive = False
             execution_info = None
 
@@ -2021,7 +2028,9 @@ class AgenticProcess(Entity):
                 hide_flowpad_interpreter(spawn_env)  # an install agent must not see our python
                 if _shell_compute_is_local(shell):
                     await apply_worker_secret_env(spawn_env, self)
-                spawned = await shell.start_pty(on_exit=on_exit_cleanup(self, on_exit), spawn_args=spawn_argv, extra_env=spawn_env)
+                spawned = await shell.start_pty(
+                    on_exit=on_exit_cleanup(self, on_exit), spawn_args=spawn_argv, extra_env=spawn_env
+                )
                 toplog.log(
                     "agentic_process.load",
                     "open PTY spawned process=%s spawned=%s ms=%.0f",
@@ -2043,7 +2052,9 @@ class AgenticProcess(Entity):
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
                 if shell is not None and self.driver.launch_screen is not None:
-                    _LAUNCH_WATCHES.add(task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen)))
+                    _LAUNCH_WATCHES.add(
+                        task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
+                    )
                     task.add_done_callback(_LAUNCH_WATCHES.discard)
 
             # Completion detection is now driven by the TranscriptStreamer
@@ -2391,7 +2402,9 @@ class AgenticProcess(Entity):
         if blocked:
             await self.exit()
         result = await self.start_pty(retry=True)
-        return result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        return (
+            result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        )
 
     @action.post(action_name="self-restart")
     async def http_self_restart(self) -> ApiSuccessResponse:
@@ -2940,25 +2953,31 @@ class AgenticProcess(Entity):
             await self.notify_updated()
             started = await self.start_pty() if self.queue.enabled else None
             if isinstance(started, ApiFailResponse):
-                return PromptResult.not_yet(started.message or "The session could not be started.",
-                                            ran=False, executor=executor)
+                return PromptResult.not_yet(
+                    started.message or "The session could not be started.", ran=False, executor=executor
+                )
         return PromptResult.satisfied("Queued for the session.", executor=executor, value_present=False)
 
     @action.get(action_name="scheduled-prompts")
     async def _scheduled_prompts_action(self) -> ApiSuccessResponse | ApiFailResponse:
         """GET /graph/agentic_process/<id>/scheduled-prompts — the callbacks this session has waiting."""
-        from flow_sdk.builtin.trigger import pending_callbacks  # noqa: PLC0415
-
         from flow_sdk.automations import lifecycle  # noqa: PLC0415
+        from flow_sdk.builtin.trigger import pending_callbacks  # noqa: PLC0415
 
         def _row(t) -> dict:
             repeats = t.sched_trigger_type in ("interval", "cron")
-            return {"id": t.id, "name": t.name, "prompt": next((a.prompt for a in t.actions if a.prompt), ""),
-                    "status": lifecycle.status(t), "runs": int(t.counter or 0), "max_runs": lifecycle.run_limit(t),
-                    "next": t.next_run.isoformat() if t.next_run else None,
-                    "until": t.expires_at.isoformat() if t.expires_at else None,
-                    **({"every": t.expr} if repeats else {"at": t.expr} if t.sched_trigger_type == "date" else {}),
-                    **({"awaits_reply": t.awaits_reply} if t.awaits_reply else {})}
+            return {
+                "id": t.id,
+                "name": t.name,
+                "prompt": next((a.prompt for a in t.actions if a.prompt), ""),
+                "status": lifecycle.status(t),
+                "runs": int(t.counter or 0),
+                "max_runs": lifecycle.run_limit(t),
+                "next": t.next_run.isoformat() if t.next_run else None,
+                "until": t.expires_at.isoformat() if t.expires_at else None,
+                **({"every": t.expr} if repeats else {"at": t.expr} if t.sched_trigger_type == "date" else {}),
+                **({"awaits_reply": t.awaits_reply} if t.awaits_reply else {}),
+            }
 
         return ApiSuccessResponse(data=[_row(t) for t in await pending_callbacks(self)])
 
@@ -4403,6 +4422,7 @@ class AgenticProcess(Entity):
             resume_session_id=fork_source or (self.session_id if resumable else None),
             fork_session=bool(fork_source),
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
+            ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
             **self._process_asset_context_kwargs(process_assets),
         )
 
@@ -6157,7 +6177,11 @@ class AgenticProcess(Entity):
         outlives its worker.
         """
         tasks = [
-            {"id": str(t.get("id") or ""), "type": str(t.get("type") or ""), "description": str(t.get("description") or "")}
+            {
+                "id": str(t.get("id") or ""),
+                "type": str(t.get("type") or ""),
+                "description": str(t.get("description") or ""),
+            }
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
@@ -6195,7 +6219,9 @@ class AgenticProcess(Entity):
             return None
         path = self.transcript_path
         if path is not None:
-            if _transcript_has_after(path, f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)):
+            if _transcript_has_after(
+                path, f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
+            ):
                 return None
         return {k: v for k, v in pending.items() if k != "offset"}
 
@@ -6840,9 +6866,7 @@ class AgenticProcess(Entity):
                 self.last_started_hash = reference
             payload = self._restart_snapshot_payload()
             self.restart_required = self._restart_snapshot(payload) != reference
-            changes = (
-                self._diff_snapshot_fields(self.last_started_snapshot, payload) if self.restart_required else []
-            )
+            changes = self._diff_snapshot_fields(self.last_started_snapshot, payload) if self.restart_required else []
             self.restart_changes = [
                 {
                     "field": c["field"],
@@ -7417,9 +7441,10 @@ class AgenticProcess(Entity):
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
         data["background_work"] = prompt_worker_parked(self.id)
-        data["ready_for_input"] = is_ready_from_busy(
-            self.status, busy, pty_mode=self.pty_mode, session_id=self.session_id
-        ) and not self.launch_blocked()
+        data["ready_for_input"] = (
+            is_ready_from_busy(self.status, busy, pty_mode=self.pty_mode, session_id=self.session_id)
+            and not self.launch_blocked()
+        )
         data["queue"] = self._queue_state()
         data["supports_plan_mode"] = self._supports_plan_mode()
         # A command link can run in this session's own shell mode (``run_shell_command``).
@@ -9329,8 +9354,12 @@ class AgenticProcess(Entity):
                     proc.sidecar_shell_id = None
                     if (blocked := proc.launch_blocked()) and exit_code is not None and exit_code >= 0:
                         # Left from a launch prompt ("No, exit"): a respawn shows it again, so latch it.
-                        proc.latch_launch_failure(LaunchError.of(blocked, "Exited at a launch prompt"), phase="blocked",
-                                                  evidence=(proc.launch_failure or {}).get("evidence", ""), facts=(proc.launch_failure or {}).get("facts"))
+                        proc.latch_launch_failure(
+                            LaunchError.of(blocked, "Exited at a launch prompt"),
+                            phase="blocked",
+                            evidence=(proc.launch_failure or {}).get("evidence", ""),
+                            facts=(proc.launch_failure or {}).get("facts"),
+                        )
                         proc._clear_pending_input(launch=True)
                     elif exit_code is not None and exit_code < 0:
                         await _latch_crash(proc, f"Worker terminated by crash signal {-exit_code}.")
@@ -9347,7 +9376,9 @@ class AgenticProcess(Entity):
                         # Latch ``start_failure`` so auto-recovery (the 5s os-status
                         # sweep and plain open() calls) stops relaunching it; only
                         # an explicit user retry clears the latch.
-                        await _latch_crash(proc, f"Worker exited {worker_lifetime:.1f}s after launch (exit code {exit_code}).")
+                        await _latch_crash(
+                            proc, f"Worker exited {worker_lifetime:.1f}s after launch (exit code {exit_code})."
+                        )
                         logger.warning(
                             "AgenticProcess %s: failed to start — %s Auto-relaunch paused until user retry.",
                             agentic_process_id,

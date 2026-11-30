@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -976,13 +977,17 @@ async def serve(agent, deployment, *, sources=None, poll_every: "float | None" =
     task = asyncio.current_task()
     if task is not None:
         _STOPS[task] = stop
-    waiting = asyncio.get_running_loop().create_task(_keep_attention(sources))
+    waiting = [
+        asyncio.get_running_loop().create_task(coro)
+        for coro in (_keep_attention(sources), _pull_steers(agent, deployment, sources))
+    ]
     try:
         with stoppable(stop):
             await (loop or _default_loop())(TurnEngine(agent, deployment), sources, bound, poll_every)
     finally:
-        waiting.cancel()
-        await asyncio.gather(waiting, return_exceptions=True)
+        for task in waiting:
+            task.cancel()
+        await asyncio.gather(*waiting, return_exceptions=True)
 
 
 def _default_loop():
@@ -990,6 +995,30 @@ def _default_loop():
     from flow_sdk.builtin.deployment_loop import answer_every_message  # noqa: PLC0415
 
     return answer_every_message
+
+
+async def _pull_steers(agent, deployment, sources) -> None:
+    """Run the steers the hub holds for the agent, on the channels that queue any (their source overrides
+    ``queued_steers``), at the pace the channel is read while served."""
+    from flow_sdk.builtin.agent_steer import pull  # noqa: PLC0415
+    from flow_sdk.sources.families import MessageSource  # noqa: PLC0415
+
+    pulling = [
+        (s, d)
+        for s in sources
+        if (d := loaded_driver(s)) is not None
+        and getattr(d.cls, "queued_steers", MessageSource.queued_steers) is not MessageSource.queued_steers
+    ]
+    if not pulling:
+        return
+    pace = min(d.cls.attention_poll_seconds or ATTENTION_RENEW_SECONDS for _s, d in pulling)
+    while True:
+        for source, driver in pulling:
+            try:
+                await pull(agent, deployment, source, driver)
+            except Exception:  # noqa: BLE001 -- the queue keeps the steer; the next round tries again
+                logger.warning("agent %s: could not pull steers of %s", agent.id, source.id, exc_info=True)
+        await asyncio.sleep(pace)
 
 
 async def _keep_attention(sources) -> None:
@@ -1077,6 +1106,29 @@ async def may_speak_in(agent, conversation_id: str) -> bool:
     source_id = str(getattr(conversation, "channel_source_id", "") or "")
     source = await DataSource.get_by_id(source_id) if source_id else None
     return source is None or await may_speak(agent, source, str(conversation_id))
+
+
+def _said_mark(conversation_id: str):
+    from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+    return data_dir_for("conversation", conversation_id) / "agent_said_at"
+
+
+def note_agent_said(conversation_id: str) -> None:
+    """The agent sent into *conversation_id* itself (``flow conversation send`` / ``reply``). A file: the send arrives
+    in the app's process, while the turn that must know about it may run in the deployment's own."""
+    mark = _said_mark(str(conversation_id))
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(str(time.time()))
+
+
+def agent_said_since(conversation_id: str, since: float) -> bool:
+    """Whether the agent sent into *conversation_id* itself at or after *since* — then its turn's closing text is not
+    sent too, or the person would be answered twice."""
+    try:
+        return float(_said_mark(str(conversation_id)).read_text()) >= since
+    except (OSError, ValueError):
+        return False
 
 
 async def deployed_agent_of(process_id: str):
@@ -1254,6 +1306,7 @@ async def answer_one(
     forwarded = not getattr(driver_cls, "replies_explicitly", False) and sends_turn_text(
         reply_mode_of(agent, driver_cls), attended=bool(attended)
     )
+    began = time.time()
     outcome = await engine.run(
         Turn(
             session=session,
@@ -1283,6 +1336,11 @@ async def answer_one(
     if not await may_speak(agent, source, thread):
         console.info("✗ %s  %s — the turn ran; its text is not sent (reply mode)", channel, who)
         await skip_message(message)
+        return True
+    if conversation and not answer_files and agent_said_since(conversation, began):
+        console.info("✗ %s  %s — the agent answered during the turn; its text is not sent again", channel, who)
+        await skip_message(message)
+        await message.react_received()
         return True
     # quote=None: the answer quotes the message only when the person wrote again meanwhile.
     await message.reply(await message.reply_spec(body=outcome.text or "", files=answer_files))
@@ -1554,12 +1612,17 @@ async def skip_message(message) -> bool:
     return False
 
 
+def loaded_driver(source):
+    """The loaded driver of *source*, or ``None``."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    return DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+
+
 def driver_class(source):
     """The source class of *source*'s driver -- where a channel declares what the serve loop asks (``None``: not
     loaded)."""
-    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-
-    driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+    driver = loaded_driver(source)
     return driver.cls if driver is not None else None
 
 

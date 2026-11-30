@@ -327,6 +327,8 @@ export class Agent extends APIEntity<Agent> {
   // harness allows, an empty list revokes it. Never normalize one to the other.
   tools?: string[] | null;
   disallowed_tools?: string[] | null;
+  /** Run without the machine owner's own instruction files (their user CLAUDE.md and rules). */
+  ignore_user_instructions?: boolean | null;
   skills: string[];
   mcp_servers: string[];
   /** SubAgent NAMES this agent may delegate to. */
@@ -408,6 +410,7 @@ export class Agent extends APIEntity<Agent> {
     // Preserve the tri-state: absent stays absent, [] stays [].
     this.tools = entity.tools;
     this.disallowed_tools = entity.disallowed_tools;
+    this.ignore_user_instructions = entity.ignore_user_instructions;
     this.skills = entity.skills || [];
     this.mcp_servers = entity.mcp_servers || [];
     this.subagents = entity.subagents || [];

@@ -94,6 +94,15 @@ def test_a_steer_runs_one_admin_turn_and_sends_its_text_while_the_agent_is_alone
     assert serve.unattended_turns(_Engine.ap) == 1
 
 
+def test_a_steer_whose_agent_sent_the_customer_itself_sends_nothing_more(rig, monkeypatch):
+    async def run(self, turn, *, process=None):
+        serve.note_agent_said(RUN.conversation_id)
+        return type(self).result
+
+    monkeypatch.setattr(_Engine, "run", run)
+    assert _steer().status is SteerStatus.RAN and rig.sent == []
+
+
 def test_once_a_person_attends_the_turn_runs_and_the_customer_gets_nothing(rig):
     rig.attended = True
     assert _steer().status is SteerStatus.RAN

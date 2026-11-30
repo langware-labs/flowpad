@@ -5570,6 +5570,10 @@ msgstr "אוטומטי"
 msgid "Auto index"
 msgstr "אינדוקס אוטומטי"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Auto mode"
+msgstr "מצב אוטומטי"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Auto prompt"
 msgstr "הנחיה אוטומטית"
@@ -17658,8 +17662,8 @@ msgid "It answered without using any tool."
 msgstr "התשובה ניתנה בלי להשתמש בכלים."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It answers customers while nobody on the team has picked the ticket up. It runs in the cloud, not on this computer."
-msgstr "הוא עונה ללקוחות כל עוד אף אחד מהצוות לא לקח את הפנייה לטיפול. הוא פועל בענן, ולא במחשב הזה."
+msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+msgstr "הוא עונה ללקוחות כל עוד אף אחד מהצוות לא לקח את הפנייה לטיפול. הוא פועל במחשב הזה, ולכן עונה רק כשהמחשב דלוק."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
@@ -23584,6 +23588,10 @@ msgstr "כבוי — עדיין אי אפשר לפנות"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "כבוי · ניתן להפעיל כדי להריץ כאן בחינם, כל עוד המחשב ער"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Off: every action runs without asking (dangerously skip permissions)."
+msgstr "כבוי: כל פעולה רצה בלי לשאול (dangerously skip permissions)."
 
 #. placeholder {0}: port.port
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
@@ -32746,6 +32754,10 @@ msgstr "חלק מהמכונות לא שודרגו"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Some of the selected cannot be removed from the project"
 msgstr "חלק מהפריטים שנבחרו לא ניתנים להסרה מהפרויקט"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Some risky actions are blocked. This does not fully protect the computer."
+msgstr "חלק מהפעולות המסוכנות נחסמות. זה לא מגן על המחשב באופן מלא."
 
 #: src/components/automations/TestPanel.tsx
 msgid "Some things need attention."

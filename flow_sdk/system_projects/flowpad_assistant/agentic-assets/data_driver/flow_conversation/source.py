@@ -91,6 +91,8 @@ class FlowConversationSource(MessageSource, CollectionSource):
     default_reply_mode: ClassVar[Optional[AgentReplyMode]] = AgentReplyMode.ALWAYS
     #: The desk's internal agent serves its team conversations; it never reads a ticket.
     desk_agent_side: ClassVar[Optional[HelpdeskAgentSide]] = HelpdeskAgentSide.TEAM
+    #: Its words and its steers are the internal agent's own, so the team reads who wrote them.
+    speaks_as_agent = True
     #: The hub id a teammate's tag names this agent by, once read (``_identity``).
     _identity_id: Optional[str] = None
 
@@ -188,11 +190,15 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
     async def _identity(self) -> str:
         """The hub id this agent is known by, which a teammate's tag carries, or ``""``. On the agent's own box the
-        machine signs in as that Identity. On the owner's computer the agent runs under the OWNER's login, so the
-        principal is the owner -- whose own messages must still call it -- and the id is read from the agent's hub row."""
+        machine signs in as that Identity. On a computer signed in as a person the principal is that person -- whose
+        own messages must still call it -- and the id is read from the agent's hub row."""
         if self._identity_id is None:
             self._identity_id = try_read_agent_login() or await self._owner_identity()
         return self._identity_id
+
+    def _hub(self) -> AppHub:
+        """The hub as this source asks it: as its agent on a person's computer (``binding.acting_as``)."""
+        return AppHub(self.binding.acting_as)
 
     async def _owner_identity(self) -> str:
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
@@ -206,15 +212,14 @@ class FlowConversationSource(MessageSource, CollectionSource):
         if owner is None or owner.type != EntityType.AGENT.value:
             return ""
         try:
-            agent = await AppHub().get(EntityType.AGENT.value, str(owner.id), "")
+            agent = await self._hub().get(EntityType.AGENT.value, str(owner.id), "")
         except SourceError:
             return ""
         raw = str((agent or {}).get("identity_typeid") or "") if isinstance(agent, dict) else ""
         return str(TypeId(raw).id or "") if raw else ""
 
     async def _sent_it(self, fm: Any) -> bool:
-        """``fm`` is a message this source posted: the send is recorded under ``<message id>:sent``. On the owner's
-        computer that is the only way to tell the agent's words from the owner's -- both are signed by the owner."""
+        """``fm`` is a message this source posted: the send is recorded under ``<message id>:sent``."""
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
         if not self.binding.source_id:
@@ -289,7 +294,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
     async def _post(self, conversation_id: str, text: str, answered: Optional[CloudOrigin]) -> MessageItem:
         if await self._conversation(conversation_id) is None:
             raise NotFound("not a team conversation of this desk", origin=self.thread(conversation_id))
-        body = await AppHub().post(
+        body = await self._hub().post(
             "conversation", {"text": text, "conversation_id": conversation_id}, conversation_id, "add_message"
         )
         me = await self._identity()

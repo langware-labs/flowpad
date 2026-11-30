@@ -1,16 +1,20 @@
 """A desk's optional agent, made from the desk's page: the agent, its source on the desk saying the side and when
-it replies, and where it runs -- the support agent on a cloud machine of its own, the internal agent here; one per
+it replies, and where it runs -- both here, unless the support agent is placed in the cloud; one per
 side, and the hub told which one it is."""
 
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
 
 import pytest
 
+from flow_sdk.builtin import desk_agents as desk_agents_module
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_run import create_agentic_process_from_agent
+from flow_sdk.builtin.agentic_process.assistant_view import skill_catalog
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.desk_agents import (
     DEFAULT_INSTRUCTIONS,
@@ -22,7 +26,8 @@ from flow_sdk.builtin.desk_agents import (
     wire_desk_agent,
 )
 from flow_sdk.builtin.project import Project
-from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentSide
+from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentPermissions, HelpdeskAgentSide
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -75,11 +80,42 @@ async def test_the_internal_agent_owns_a_source_over_the_desks_team_conversation
     assert not [s for s in await DataSource.get_all({"provider": "helpdesk"}) if str(s.owner) == str(agent.typeid)], (
         "it reads no ticket"
     )
+    assert agent.load_flowpad_assistant and agent.assistant_skills == ["rca"], "its instructions run /rca"
+    assert "rca" in [skill["name"] for skill in skill_catalog()], "shipped with the assistant"
     assert source.answer_place, "the desk is named for this deployment alone"
     assert deployed == [("local", made.agent_id)], "it runs on this computer"
 
 
-async def test_the_support_agent_runs_only_in_the_cloud_as_its_own_identity(deployed):
+async def test_the_support_agent_runs_here_and_is_read_only_once_started(deployed):
+    spec = HelpdeskAgent(desk_project_id=str(uuid.uuid4()), side=HelpdeskAgentSide.CUSTOMER)
+    made = await make_desk_agent(spec, "Here", OWNER)
+
+    async def source():
+        agent = await Agent.get_by_id(made.agent_id)
+        (own,) = [s for s in await DataSource.find_owned(agent.typeid) if s.provider == "helpdesk"]
+        return own
+
+    assert not (await source()).enabled, "not read before the desk names the agent: that would ask as the person"
+    await place_desk_agent(made, OWNER)
+    assert deployed == [("local", made.agent_id)]
+    assert (await source()).enabled and (await source()).answer_place
+
+
+@pytest.mark.parametrize("permissions", list(HelpdeskAgentPermissions))
+async def test_the_permissions_chosen_at_setup_are_what_the_agent_launches_with(deployed, permissions):
+    made = await make_desk_agent(
+        HelpdeskAgent(desk_project_id=DESK, side=HelpdeskAgentSide.TEAM, permissions=permissions), permissions.name
+    )
+
+    process = await create_agentic_process_from_agent(await Agent.get_by_id(made.agent_id), "hi")
+    flags = ClaudeAgentOptions.from_json(process.cli_config)._emit_flags()
+    skips = permissions is HelpdeskAgentPermissions.SKIP
+    assert ("--dangerously-skip-permissions" in flags) is skips
+    assert ("auto" in flags) is not skips
+
+
+async def test_a_support_agent_placed_in_the_cloud_runs_there(deployed, monkeypatch):
+    monkeypatch.setattr(desk_agents_module, "SUPPORT_AGENT_PROVIDER", "gcp_vm")
     made = await create_desk_agent(
         HelpdeskAgent(desk_project_id=OTHER_DESK, side=HelpdeskAgentSide.CUSTOMER), "Cloud", OWNER
     )
@@ -106,6 +142,11 @@ async def test_what_the_owner_writes_replaces_the_default_in_what_the_agent_is_t
     process = await create_agentic_process_from_agent(await Agent.get_by_id(made.agent_id))
 
     assert process.context_data["instructions"] == (written.strip() or DEFAULT_INSTRUCTIONS[side])
+    # Its owner's own CLAUDE.md and rules are left out of what it runs with: they would reach what it says to others.
+    argv = ClaudeAgentOptions.from_json(process.cli_config)._emit_flags()
+    excluded = json.loads(argv[argv.index("--settings") + 1])["claudeMdExcludes"]
+    home = get_instance_settings().claude_home
+    assert excluded == [(home / "CLAUDE.md").as_posix(), (home / "rules" / "**").as_posix()]
 
 
 async def test_the_desk_lists_its_agents_by_side(deployed):
@@ -184,6 +225,7 @@ async def test_the_hub_is_asked_first_and_a_failed_start_is_picked_up_again_not_
 
     monkeypatch.setattr(HubProxy, "call", classmethod(call))
     monkeypatch.setattr(Agent, "ensure_on_hub", ensure_on_hub)
+    monkeypatch.setattr(desk_agents_module, "SUPPORT_AGENT_PROVIDER", "gcp_vm")
     spec = HelpdeskAgent(desk_project_id=desk, side=HelpdeskAgentSide.CUSTOMER)
     with pytest.raises(HubError):
         await set_up_desk_agent(spec, "Refused", OWNER)
@@ -210,8 +252,6 @@ async def test_the_hub_is_asked_first_and_a_failed_start_is_picked_up_again_not_
 
     async def placed(made):
         return True
-
-    import flow_sdk.builtin.desk_agents as desk_agents_module
 
     monkeypatch.setattr(desk_agents_module, "is_placed", placed)
     with pytest.raises(DeskAgentExists):

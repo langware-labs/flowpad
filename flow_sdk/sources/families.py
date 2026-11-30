@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Mapping, Optional
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.files import FileSupport
 
 
@@ -92,6 +93,18 @@ class MessageSource(RecordSource):
     #: The side of a help desk an agent serving this channel works: the desk's page sets its agents up by side and
     #: finds the driver for each here. ``None``: not a desk agent's channel.
     desk_agent_side: ClassVar[Optional[HelpdeskAgentSide]] = None
+    #: The channel's host tells an agent from a person by who is asking, so on a machine signed in as a person the
+    #: application binds the owning agent (``SourceBinding.acting_as``) and the source asks as it.
+    speaks_as_agent: ClassVar[bool] = False
+
+    async def queued_steers(self) -> list[dict]:
+        """Admin messages (``{message_id, conversation_id, text}``) waiting for this channel's agent to run, on a
+        channel whose host cannot push them to this machine. None on any other channel."""
+        return []
+
+    async def report_steer(self, message_id: str, status: str) -> None:
+        """How a queued steer went; it leaves the queue."""
+        raise Unsupported(f"{type(self).__name__} queues no steers")
 
     async def attended(self, conversation: str) -> bool:
         """Whether a person (not the agent) is handling ``conversation`` (the thread key this channel gave it) now.

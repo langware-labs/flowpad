@@ -7,6 +7,7 @@ the engine, the source and the message, so each case takes no database and no wo
 from __future__ import annotations
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -292,3 +293,55 @@ def test_on_an_agents_box_a_write_that_names_no_process_is_still_the_agents(monk
 
     monkeypatch.setattr(hub_conversations, "try_resolve_login_agent", signed_in_as_a_person)
     assert asyncio.run(serve.deployed_agent_of("")) is None, "a person's own session speaks for the person"
+
+
+TICKET = "d0d0d0d0-0000-4000-8000-000000000001"
+
+
+def test_an_agent_that_answered_by_itself_during_the_turn_is_not_sent_again(rig, monkeypatch):
+    async def ticket(message, source):
+        return TICKET
+
+    class SendsItself(_Engine):
+        async def run(self, turn, *, process=None):
+            serve.note_agent_said(TICKET)
+            return await super().run(turn, process=process)
+
+    monkeypatch.setattr(serve, "conversation_of", ticket)
+    agent, ap = SimpleNamespace(reply_mode=None, name="a"), _Process()
+    first, second = _Message(), _Message()
+    assert asyncio.run(serve.answer_one(SendsItself(agent, ap), first, process=ap))
+    assert first.replies == [] and first.acked == 1
+    assert asyncio.run(serve.answer_one(_Engine(agent, ap), second, process=ap))
+    assert [r["body"] for r in second.replies] == ["We are on it."], "an earlier turn's send does not silence this one"
+
+
+def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch):
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.responses.response import ApiSuccessResponse
+
+    async def body():
+        return {"text": "hi"}
+
+    async def agent_of(process_id):
+        return SimpleNamespace(reply_mode=None)
+
+    async def allowed(agent, conversation_id):
+        return True
+
+    async def added(*_a, **_kw):
+        return ApiSuccessResponse(data={})
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="ticket-sent"),
+        someone_typeid="user-1",
+        get_post_data=body,
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", agent_of)
+    monkeypatch.setattr(serve, "may_speak_in", allowed)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    began = time.time()
+    asyncio.run(share_action.conversation_add_message())
+    assert serve.agent_said_since("ticket-sent", began)

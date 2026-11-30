@@ -235,6 +235,12 @@ class Agent(Entity):
     )
     additional_dirs: list[str] = APIField(default_factory=list)
     load_flowpad_assistant: bool = APIField(default=False)
+    ignore_user_instructions: bool = APIField(
+        default=False,
+        description="Run without the machine owner's own instruction files (their user CLAUDE.md and rules): for an "
+        "agent that speaks to others, whose words must not carry its owner's private instructions. Honoured by "
+        "Claude; ignored by other vendors.",
+    )
     assistant_skills: Optional[list[str]] = APIField(
         default=None,
         description="Which of the Flowpad Assistant's skills a launch carries when "
@@ -1590,6 +1596,7 @@ class Agent(Entity):
             ("permission_mode", self.permission_mode),
             ("effort", self.effort),
             ("disallowed_tools", self.disallowed_tools),
+            ("ignore_user_instructions", self.ignore_user_instructions or None),
         ):
             if value is not None:
                 cli_json[key] = value

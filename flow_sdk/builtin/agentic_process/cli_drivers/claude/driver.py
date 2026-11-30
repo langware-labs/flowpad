@@ -8,8 +8,6 @@ location, history loading, and the prompt-composition compatibility hook.
 
 from __future__ import annotations
 
-from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
-
 import json
 import logging
 import os
@@ -23,7 +21,9 @@ from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.frontmatter_check import WRITE_TOOLS as FRONTMATTER_WRITE_TOOLS
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     load_session_history as _claude_load_session_history,
 )
@@ -43,7 +43,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -510,6 +509,8 @@ class ClaudeDriver:
             model=parent_model,
             effort=parent_effort,
             permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
+            disallowed_tools=cli_cfg.get("disallowed_tools") or [],
+            ignore_user_instructions=bool(cli_cfg.get("ignore_user_instructions")),
             resume_session_id=(fork_source or process.session_id) if (is_resume or fork_source) else None,
             session_id=process.session_id if fork_source else (None if is_resume else process.session_id),
             fork_session=bool(fork_source),

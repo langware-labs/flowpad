@@ -535,6 +535,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             add_dirs=list(context.add_dirs),
             plugin_dirs=list(context.plugin_dirs),
             disallowed_tools=context.disallowed_tools,
+            ignore_user_instructions=context.ignore_user_instructions,
             # Debug is ALWAYS on for the headless per-turn spawn, redirected to
             # a file we own. This is not a tuning knob: the CLI's own auth /
             # token-refresh failures are only ever explained by this stream,
@@ -672,7 +673,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         except Exception:
             logger.warning("stderr drain error", exc_info=True)
 
-    def _fail_auth(self, failure: tuple[str, str] | None) -> None:  # first wins; reported at the turn's end, never a kill
+    def _fail_auth(
+        self, failure: tuple[str, str] | None
+    ) -> None:  # first wins; reported at the turn's end, never a kill
         if failure and self._auth_failure is None:
             self._auth_failure = failure
 

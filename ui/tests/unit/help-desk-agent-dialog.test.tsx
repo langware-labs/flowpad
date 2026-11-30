@@ -62,6 +62,16 @@ describe('HelpDeskAgentDialog — instructions', () => {
     await pickFile(box, 'from the file');
     expect(await launchedWith()).toBe('from the file');
   });
+
+  it('the auto mode switch decides the permissions it is launched with', async () => {
+    vi.mocked(createHelpDeskAgent).mockClear();
+    open();
+    fireEvent.click(screen.getByTestId('help-desk-agent-next'));
+    fireEvent.click(screen.getByTestId('help-desk-agent-auto-mode'));
+    fireEvent.click(screen.getByTestId('help-desk-agent-launch'));
+    await waitFor(() => expect(createHelpDeskAgent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createHelpDeskAgent).mock.calls[0][0].permissions).toBe('auto');
+  });
 });
 
 describe('HelpDeskAgentDialog — a failed launch', () => {
