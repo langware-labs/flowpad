@@ -9,12 +9,16 @@ import type { WorkerType } from './conversation-session-constants';
 import { SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';
 
 /** Undo of a message launch's stamp (`startSession`): the message leaves the session's
- *  context, and with it the session's chip leaves the message. */
-export function detachMessageFromSession(session: AgenticProcess, messageId: string): void {
-  session.unshareContextEntities(new TypeId(FlowMessage.type, messageId)).catch((err) => {
+ *  context, and with it the session's chip leaves the message. Resolves to whether it did. */
+export async function detachMessageFromSession(session: AgenticProcess, messageId: string): Promise<boolean> {
+  try {
+    await session.unshareContextEntities(new TypeId(FlowMessage.type, messageId));
+    return true;
+  } catch (err) {
     console.error('[useConversationSession] detach message failed', err);
     notify.error({ title: t`Could not detach the message from the session` });
-  });
+    return false;
+  }
 }
 
 /**

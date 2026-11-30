@@ -99,7 +99,6 @@ import { openArtifact } from '@src/components/artifacts/open-artifact';
 import { useOpenGitShare, type OpenShareOutcome } from './asset-review/use-open-git-share';
 import { ShareReplyCard } from './ShareReplyCard';
 import type { WorkerType } from './conversation-session-constants';
-import { detachMessageFromSession } from './useConversationSession';
 import { PromptCallCard } from './PromptCallCard';
 import { MessageFormCard } from './MessageFormCard';
 import { FormAnswersCard } from './FormAnswersCard';
@@ -271,6 +270,8 @@ interface FlowMessageBubbleProps {
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
   session?: AgenticProcess | null;
+  /** Remove that session's chip from this message (its X). */
+  onDetachSession?: (session: AgenticProcess, messageId: string) => void;
   /** Where this message, come in on a channel, is on its way to an answer (`message-lifecycle`). */
   lifecycle?: Lifecycle | null;
   /** The message this one quotes, resolved by the parent from the loaded list. */
@@ -346,6 +347,7 @@ export function FlowMessageBubble({
   onAutomate,
   automationSession = null,
   session = null,
+  onDetachSession,
   quoted = null,
   onReply,
 }: FlowMessageBubbleProps) {
@@ -996,7 +998,7 @@ export function FlowMessageBubble({
             ? {
                 name: resolveProcessDisplayName(session),
                 onOpen: () => void navigation.openShellProcess(session.id),
-                onDetach: () => detachMessageFromSession(session, messageId),
+                onDetach: onDetachSession ? () => onDetachSession(session, messageId) : undefined,
               }
             : null
         }
