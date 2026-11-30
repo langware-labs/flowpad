@@ -22891,6 +22891,10 @@ msgstr "ليس جاهزاً بعد"
 msgid "Not reported"
 msgstr "لم يُبلَّغ"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Not run"
+msgstr ""
+
 #: src/components/conversation/it-reply.ts
 msgid "Not run — someone is signed in on this machine"
 msgstr "لم يتم التشغيل — هناك مستخدم مسجّل الدخول على هذا الجهاز"
@@ -28295,13 +28299,13 @@ msgstr "الرد على {asker}"
 msgid "Reply to sender…"
 msgstr "الرد على المرسل…"
 
-#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-msgid "Reply…"
-msgstr "رد…"
-
 #: src/components/nano-app/ReceivedNanoAppFrame.tsx
 msgid "Reply:"
 msgstr ""
+
+#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+msgid "Reply…"
+msgstr "رد…"
 
 #. placeholder {0}: replyTo.sender
 #: src/components/conversation/MessageComposer.tsx
@@ -29111,6 +29115,7 @@ msgstr "القواعد"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Run"
 msgstr "تشغيل"
@@ -29203,6 +29208,10 @@ msgstr "وقت التشغيل"
 #: src/components/graph-context/RunAutomationPanel.tsx
 msgid "Run automation"
 msgstr "تشغيل الأتمتة"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Run automations"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
@@ -30604,6 +30613,7 @@ msgstr "الملخص الذاتي"
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Send"
@@ -32930,6 +32940,10 @@ msgstr "بدء المراجعة"
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Start room"
 msgstr "بدء الغرفة"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Start the automations on the tags it adds"
+msgstr ""
 
 #: src/components/automations/automation-words.ts
 msgid "start the workflow {name}"
@@ -35853,6 +35867,10 @@ msgstr "لم تُشغَّل هذه الخطوة بعد."
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "This stops the project on this computer."
 msgstr "يؤدي هذا إلى إيقاف المشروع على هذا الكمبيوتر."
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "This tag has no record to recolor"
+#~ msgstr ""
 
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "This task"

@@ -22891,6 +22891,10 @@ msgstr "עדיין לא מוכן"
 msgid "Not reported"
 msgstr "לא דווח"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Not run"
+msgstr ""
+
 #: src/components/conversation/it-reply.ts
 msgid "Not run — someone is signed in on this machine"
 msgstr "לא הופעל — מישהו מחובר למכונה זו"
@@ -28295,13 +28299,13 @@ msgstr "תשובה ל-{asker}"
 msgid "Reply to sender…"
 msgstr "הגיבו למשלח…"
 
-#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-msgid "Reply…"
-msgstr "תשובה…"
-
 #: src/components/nano-app/ReceivedNanoAppFrame.tsx
 msgid "Reply:"
 msgstr ""
+
+#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+msgid "Reply…"
+msgstr "תשובה…"
 
 #. placeholder {0}: replyTo.sender
 #: src/components/conversation/MessageComposer.tsx
@@ -29111,6 +29115,7 @@ msgstr "חוקים"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Run"
 msgstr "הריצו"
@@ -29203,6 +29208,10 @@ msgstr "מועד ההרצה"
 #: src/components/graph-context/RunAutomationPanel.tsx
 msgid "Run automation"
 msgstr "הריצו אוטומציה"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Run automations"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
@@ -30604,6 +30613,7 @@ msgstr "סיכום עצמי"
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Send"
@@ -32930,6 +32940,10 @@ msgstr "התחלת סקירה"
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Start room"
 msgstr "התחילו חדר"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Start the automations on the tags it adds"
+msgstr ""
 
 #: src/components/automations/automation-words.ts
 msgid "start the workflow {name}"
@@ -35853,6 +35867,10 @@ msgstr "השלב הזה עדיין לא רץ."
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "This stops the project on this computer."
 msgstr "פעולה זו תעצור את הפרויקט במחשב זה."
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "This tag has no record to recolor"
+#~ msgstr ""
 
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "This task"
