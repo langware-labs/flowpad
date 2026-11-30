@@ -397,6 +397,11 @@ msgstr "{0, plural, zero {لا مرفقات} one {مرفق واحد} two {مرف
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, zero {لا روابط خلفية} one {رابط خلفي واحد} two {رابطان خلفيان} few {# روابط خلفية} many {# رابطًا خلفيًا} other {# رابط خلفي}}"
 
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}}"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 #~ msgid "{0, plural, one {# dependency is behind} other {# dependencies are behind}}"
 #~ msgstr ""
@@ -514,6 +519,11 @@ msgstr "{0, plural, one {# فريق} two {# فريقان} few {# فرق} many {#
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, zero {لا مشغّلات} one {مشغّل واحد} two {مشغّلان} few {# مشغّلات} many {# مشغّلًا} other {# مشغّل}}"
+
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {تصنيف محادثة واحدة} two {تصنيف محادثتين} few {تصنيف # محادثات} many {تصنيف # محادثة} other {تصنيف # محادثة}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -657,11 +667,6 @@ msgstr "{0} متصل"
 msgid "{0} connection failed"
 msgstr "فشل الاتصال بـ {0}"
 
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {# conversation} other {# conversations}}"
-msgstr "{0, plural, one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}}"
-
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -803,7 +808,7 @@ msgstr "{0} يُصدر طلبات LLM الخاصة بكم. أغلقوا هذه �
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "تم ربط {0}. سيبدأ وكيلكم العمل فور جاهزية جهازه."
 
-#. placeholder {0}: asked.title
+#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
 msgid "{0} is not for this worker"
 msgstr "{0} غير مخصص لهذا العامل"
@@ -1898,6 +1903,10 @@ msgstr "{pending} تغييرات غير منشورة"
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} من {total} غير محلولة"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "متأكد بنسبة {percent}%"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "لا يوجد مدير أسرار لدى {projectName}"
@@ -2281,8 +2290,8 @@ msgid "+ Add"
 msgstr "+ إضافة"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "+ Add browser"
-msgstr "+ إضافة متصفح"
+#~ msgid "+ Add browser"
+#~ msgstr "+ إضافة متصفح"
 
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
@@ -3408,8 +3417,8 @@ msgid "Add Bookmark"
 msgstr "إضافة إشارة مرجعية"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Add browser"
-msgstr "إضافة متصفح"
+#~ msgid "Add browser"
+#~ msgstr "إضافة متصفح"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -4377,6 +4386,11 @@ msgstr "تمت الترقية بالفعل؟ إعادة التحقق"
 #: src/components/automations/blocks/ThenBlock.tsx
 msgid "Also"
 msgstr "أيضًا"
+
+#. placeholder {0}: other.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "also {0}"
+msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -7002,7 +7016,6 @@ msgstr "إعادة فحص {0}"
 msgid "check again"
 msgstr "إعادة التحقق"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -7313,11 +7326,6 @@ msgstr "classification.json"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Classify"
 msgstr "تصنيف"
-
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
-msgstr "{0, plural, one {تصنيف محادثة واحدة} two {تصنيف محادثتين} few {تصنيف # محادثات} many {تصنيف # محادثة} other {تصنيف # محادثة}}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
@@ -8538,7 +8546,6 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "ربط حساب GitHub مطلوب لفتح Sandbox. الشخص الذي شارك معكم Sandbox لا يمكنه القيام بذلك نيابةً عنكم."
 
 #: src/components/conversation/SessionCard.tsx
-#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "متصل"
 
@@ -10799,8 +10806,8 @@ msgid "Created"
 msgstr "تاريخ الإنشاء"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "created {created}"
-msgstr ""
+#~ msgid "created {created}"
+#~ msgstr ""
 
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
@@ -14053,8 +14060,8 @@ msgstr "تم التصدير"
 #~ msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "extension ✓"
-msgstr "الإضافة ✓"
+#~ msgid "extension ✓"
+#~ msgstr "الإضافة ✓"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Extension installed"
@@ -14085,6 +14092,7 @@ msgid "Extracting…"
 msgstr "جارٍ الاستخراج…"
 
 #: src/components/footer/activity-words.ts
+#: src/components/footer/BrowserChip.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
@@ -16313,8 +16321,6 @@ msgid "Hide"
 msgstr ""
 
 #. placeholder {0}: header.title
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/navigator-panel/NavigatorPanel.tsx
 msgid "Hide {0}"
 msgstr "إخفاء {0}"
@@ -17258,7 +17264,6 @@ msgstr "داخل"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
@@ -18179,18 +18184,6 @@ msgid "label / pattern"
 msgstr "التسمية / النمط"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "Suggest a new tag"
-msgstr "اقتراح وسم جديد"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "Open this tag"
-msgstr "فتح هذا الوسم"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "{percent}% sure"
-msgstr "متأكد بنسبة {percent}%"
-
-#: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"
 msgstr "تصل إلى الوسم"
 
@@ -18810,6 +18803,7 @@ msgstr "الاستماع على {0}"
 msgid "listening"
 msgstr "قيد الاستماع"
 
+#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20442,6 +20436,11 @@ msgstr "المزيد من الإجراءات"
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "More actions for {0}"
 msgstr "إجراءات أخرى لـ {0}"
+
+#. placeholder {0}: browser.name
+#: src/components/footer/BrowserChip.tsx
+msgid "More for {0}"
+msgstr ""
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -22902,8 +22901,8 @@ msgid "Not configured: git to {0} asks for a username or fails."
 msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "not connected"
-msgstr "غير متصل"
+#~ msgid "not connected"
+#~ msgstr "غير متصل"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager/connection-state-visual.ts
@@ -24924,6 +24923,10 @@ msgstr "يجب فتح هذه الخطة من جلستها لتشغيلها."
 msgid "Open this plan from its session to update it"
 msgstr "يجب فتح هذه الخطة من جلستها لتحديثها."
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "فتح هذا الوسم"
+
 #: src/components/agents/MailboxListsEditor.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open to all"
@@ -26523,21 +26526,20 @@ msgid "Profile"
 msgstr "الملف الشخصي"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile not found"
-msgstr "الملف الشخصي غير موجود"
+#~ msgid "Profile not found"
+#~ msgstr "الملف الشخصي غير موجود"
 
 #: src/components/account/user-info.tsx
 msgid "Profile Picture:"
 msgstr "صورة الملف الشخصي:"
 
-#. placeholder {0}: d.config.profile || 'default'
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {0}"
-msgstr "الملف الشخصي: {0}"
+#~ msgid "Profile: {0}"
+#~ msgstr "الملف الشخصي: {0}"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {found}"
-msgstr "الملف الشخصي: {found}"
+#~ msgid "Profile: {found}"
+#~ msgstr "الملف الشخصي: {found}"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Profile: {profileName}"
@@ -27667,7 +27669,6 @@ msgstr "موصى به من هذا المشروع"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "إعادة الاتصال"
@@ -28394,8 +28395,6 @@ msgid "Rename"
 msgstr "إعادة تسمية"
 
 #. placeholder {0}: c.displayName
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Rename {0}"
 msgstr "إعادة تسمية {0}"
@@ -29654,7 +29653,6 @@ msgstr "المُشغِّل"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
 #: src/components/footer/activity-words.ts
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 msgid "running"
 msgstr "قيد التشغيل"
@@ -33732,6 +33730,10 @@ msgstr "«عملية فرعية» يشغّل مسح الملفات في عملي
 msgid "Succeeded"
 msgstr "نجح"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Suggest a new tag"
+msgstr "اقتراح وسم جديد"
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Suggested fix"
 msgstr "الإصلاح المقترح"
@@ -34410,6 +34412,11 @@ msgstr "المهارة \"{attachSkillName}\" غير مثبّتة."
 #: src/components/terminal/interactive-terminal/side-windows/useAnalysisImprovements.ts
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "المهارة \"{skillName}\" غير مثبَّتة."
+
+#. placeholder {0}: unplaced.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "The {0} is connected. Which profile it is on is not known."
+msgstr ""
 
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
@@ -37570,10 +37577,9 @@ msgstr "استخدام"
 msgid "Use \"Send to Expert\" to create a task"
 msgstr "يمكن استخدام \"Send to Expert\" لإنشاء مهمة"
 
-#. placeholder {0}: fallback.title
 #: src/components/footer/BrowserChip.tsx
-msgid "Use {0}"
-msgstr "استخدام {0}"
+#~ msgid "Use {0}"
+#~ msgstr "استخدام {0}"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -37622,8 +37628,8 @@ msgid "Use here"
 msgstr "استخدام هنا"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use it"
-msgstr "استخدامه"
+#~ msgid "Use it"
+#~ msgstr "استخدامه"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."

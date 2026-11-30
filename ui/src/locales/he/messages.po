@@ -397,6 +397,11 @@ msgstr "{0, plural, one {קובץ מצורף אחד} other {# קבצים מצו�
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, one {קישור נכנס אחד} other {# קישורים נכנסים}}"
 
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {שיחה אחת} two {# שיחות} other {# שיחות}}"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 #~ msgid "{0, plural, one {# dependency is behind} other {# dependencies are behind}}"
 #~ msgstr ""
@@ -514,6 +519,11 @@ msgstr "{0, plural, one {# צוות} other {# צוותים}}"
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, one {טריגר אחד} other {# טריגרים}}"
+
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {סיווג שיחה אחת} two {סיווג # שיחות} other {סיווג # שיחות}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -657,11 +667,6 @@ msgstr "{0} מחובר"
 msgid "{0} connection failed"
 msgstr "החיבור ל{0} נכשל"
 
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {# conversation} other {# conversations}}"
-msgstr "{0, plural, one {שיחה אחת} two {# שיחות} other {# שיחות}}"
-
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -803,7 +808,7 @@ msgstr "{0} מנפיק את קריאות ה-LLM שלכם. אפשר לסגור א
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} מקושר. הסוכן שלכם יעלה לאוויר ברגע שהמכונה שלו תהיה מוכנה."
 
-#. placeholder {0}: asked.title
+#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
 msgid "{0} is not for this worker"
 msgstr "{0} לא מיועד לעובד הזה"
@@ -1898,6 +1903,10 @@ msgstr "{pending} שינויים לא פורסמו"
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} מתוך {total} לא נפתרו"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "{percent}% ביטחון"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "ל-{projectName} אין מנהל סודות"
@@ -2281,8 +2290,8 @@ msgid "+ Add"
 msgstr "+ הוסף"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "+ Add browser"
-msgstr "+ הוספת דפדפן"
+#~ msgid "+ Add browser"
+#~ msgstr "+ הוספת דפדפן"
 
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
@@ -3408,8 +3417,8 @@ msgid "Add Bookmark"
 msgstr "הוסיפו סימנייה"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Add browser"
-msgstr "הוספת דפדפן"
+#~ msgid "Add browser"
+#~ msgstr "הוספת דפדפן"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -4377,6 +4386,11 @@ msgstr "כבר שדרגתם? בדיקה חוזרת"
 #: src/components/automations/blocks/ThenBlock.tsx
 msgid "Also"
 msgstr "בנוסף"
+
+#. placeholder {0}: other.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "also {0}"
+msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -7002,7 +7016,6 @@ msgstr "בדיקה חוזרת של {0}"
 msgid "check again"
 msgstr "בדקו שוב"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -7313,11 +7326,6 @@ msgstr "classification.json"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Classify"
 msgstr "סיווג"
-
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
-msgstr "{0, plural, one {סיווג שיחה אחת} two {סיווג # שיחות} other {סיווג # שיחות}}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
@@ -8538,7 +8546,6 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "יש לחבר את חשבון ה-GitHub שלכם כדי לפתוח אותו. מי ששיתף את הארגז החול לא יכול לעשות זאת עבורכם."
 
 #: src/components/conversation/SessionCard.tsx
-#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "מחובר"
 
@@ -10799,8 +10806,8 @@ msgid "Created"
 msgstr "נוצר"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "created {created}"
-msgstr ""
+#~ msgid "created {created}"
+#~ msgstr ""
 
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
@@ -14053,8 +14060,8 @@ msgstr "יוצא"
 #~ msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "extension ✓"
-msgstr "תוסף ✓"
+#~ msgid "extension ✓"
+#~ msgstr "תוסף ✓"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Extension installed"
@@ -14085,6 +14092,7 @@ msgid "Extracting…"
 msgstr "מחלץ…"
 
 #: src/components/footer/activity-words.ts
+#: src/components/footer/BrowserChip.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
@@ -16313,8 +16321,6 @@ msgid "Hide"
 msgstr ""
 
 #. placeholder {0}: header.title
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/navigator-panel/NavigatorPanel.tsx
 msgid "Hide {0}"
 msgstr "הסתירו {0}"
@@ -17258,7 +17264,6 @@ msgstr "בתוך"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
@@ -18179,18 +18184,6 @@ msgid "label / pattern"
 msgstr "תווית / דפוס"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "Suggest a new tag"
-msgstr "הצעת תגית חדשה"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "Open this tag"
-msgstr "פתיחת התגית"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "{percent}% sure"
-msgstr "{percent}% ביטחון"
-
-#: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"
 msgstr "מגיעה אל התגית"
 
@@ -18810,6 +18803,7 @@ msgstr "האזנה ב-{0}"
 msgid "listening"
 msgstr "בהאזנה"
 
+#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20442,6 +20436,11 @@ msgstr "פעולות נוספות"
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "More actions for {0}"
 msgstr "פעולות נוספות עבור {0}"
+
+#. placeholder {0}: browser.name
+#: src/components/footer/BrowserChip.tsx
+msgid "More for {0}"
+msgstr ""
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -22902,8 +22901,8 @@ msgid "Not configured: git to {0} asks for a username or fails."
 msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "not connected"
-msgstr "לא מחובר"
+#~ msgid "not connected"
+#~ msgstr "לא מחובר"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager/connection-state-visual.ts
@@ -24924,6 +24923,10 @@ msgstr "פתחו את התוכנית מהסשן שלה כדי להריץ אות�
 msgid "Open this plan from its session to update it"
 msgstr "פתחו את התוכנית מהסשן שלה כדי לעדכן אותה"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "פתיחת התגית"
+
 #: src/components/agents/MailboxListsEditor.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open to all"
@@ -26523,21 +26526,20 @@ msgid "Profile"
 msgstr "פרופיל"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile not found"
-msgstr "הפרופיל לא נמצא"
+#~ msgid "Profile not found"
+#~ msgstr "הפרופיל לא נמצא"
 
 #: src/components/account/user-info.tsx
 msgid "Profile Picture:"
 msgstr "תמונת פרופיל:"
 
-#. placeholder {0}: d.config.profile || 'default'
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {0}"
-msgstr "פרופיל: {0}"
+#~ msgid "Profile: {0}"
+#~ msgstr "פרופיל: {0}"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {found}"
-msgstr "פרופיל: {found}"
+#~ msgid "Profile: {found}"
+#~ msgstr "פרופיל: {found}"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Profile: {profileName}"
@@ -27667,7 +27669,6 @@ msgstr "מומלץ על ידי הפרויקט הזה"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "התחברו מחדש"
@@ -28394,8 +28395,6 @@ msgid "Rename"
 msgstr "שינוי שם"
 
 #. placeholder {0}: c.displayName
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Rename {0}"
 msgstr "שנו שם {0}"
@@ -29654,7 +29653,6 @@ msgstr "מפעיל"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
 #: src/components/footer/activity-words.ts
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 msgid "running"
 msgstr "פועל"
@@ -33732,6 +33730,10 @@ msgstr "\"תת־תהליך\" מריץ את סריקת הקבצים בתהליך 
 msgid "Succeeded"
 msgstr "הצליח"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Suggest a new tag"
+msgstr "הצעת תגית חדשה"
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Suggested fix"
 msgstr "תיקון מוצע"
@@ -34410,6 +34412,11 @@ msgstr "המיומנות \"{attachSkillName}\" אינה מותקנת."
 #: src/components/terminal/interactive-terminal/side-windows/useAnalysisImprovements.ts
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "היכולת \"{skillName}\" אינה מותקנת."
+
+#. placeholder {0}: unplaced.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "The {0} is connected. Which profile it is on is not known."
+msgstr ""
 
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
@@ -37570,10 +37577,9 @@ msgstr "השתמשו"
 msgid "Use \"Send to Expert\" to create a task"
 msgstr "השתמשו ב\"שלח למומחה\" ליצירת משימה"
 
-#. placeholder {0}: fallback.title
 #: src/components/footer/BrowserChip.tsx
-msgid "Use {0}"
-msgstr "שימוש ב-{0}"
+#~ msgid "Use {0}"
+#~ msgstr "שימוש ב-{0}"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -37622,8 +37628,8 @@ msgid "Use here"
 msgstr "שימוש כאן"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use it"
-msgstr "שימוש בו"
+#~ msgid "Use it"
+#~ msgstr "שימוש בו"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."

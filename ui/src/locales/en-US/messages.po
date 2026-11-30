@@ -397,6 +397,11 @@ msgstr "{0, plural, one {# attachment} other {# attachments}}"
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, one {# backlink} other {# backlinks}}"
 
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {# conversation} other {# conversations}}"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 #~ msgid "{0, plural, one {# dependency is behind} other {# dependencies are behind}}"
 #~ msgstr "{0, plural, one {# dependency is behind} other {# dependencies are behind}}"
@@ -514,6 +519,11 @@ msgstr "{0, plural, one {# team} other {# teams}}"
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, one {# trigger} other {# triggers}}"
+
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -657,11 +667,6 @@ msgstr "{0} connected"
 msgid "{0} connection failed"
 msgstr "{0} connection failed"
 
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {# conversation} other {# conversations}}"
-msgstr "{0, plural, one {# conversation} other {# conversations}}"
-
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -803,7 +808,7 @@ msgstr "{0} is issuing your LLM calls. Close this window (⌘W) — you're done 
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} is linked. Your agent goes live as soon as its machine is ready."
 
-#. placeholder {0}: asked.title
+#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
 msgid "{0} is not for this worker"
 msgstr "{0} is not for this worker"
@@ -1898,6 +1903,10 @@ msgstr "{pending} changes not published"
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} of {total} unresolved"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "{percent}% sure"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "{projectName} has no secret manager"
@@ -2281,8 +2290,8 @@ msgid "+ Add"
 msgstr "+ Add"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "+ Add browser"
-msgstr "+ Add browser"
+#~ msgid "+ Add browser"
+#~ msgstr "+ Add browser"
 
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
@@ -3408,8 +3417,8 @@ msgid "Add Bookmark"
 msgstr "Add Bookmark"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Add browser"
-msgstr "Add browser"
+#~ msgid "Add browser"
+#~ msgstr "Add browser"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -4377,6 +4386,11 @@ msgstr "Already upgraded? Check again"
 #: src/components/automations/blocks/ThenBlock.tsx
 msgid "Also"
 msgstr "Also"
+
+#. placeholder {0}: other.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "also {0}"
+msgstr "also {0}"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -7002,7 +7016,6 @@ msgstr "Check {0} again"
 msgid "check again"
 msgstr "check again"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -7313,11 +7326,6 @@ msgstr "classification.json"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Classify"
 msgstr "Classify"
-
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
-msgstr "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
@@ -8538,7 +8546,6 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "Connect your GitHub account to open it. Whoever shared the sandbox can't do this for you."
 
 #: src/components/conversation/SessionCard.tsx
-#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "connected"
 
@@ -10799,8 +10806,8 @@ msgid "Created"
 msgstr "Created"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "created {created}"
-msgstr "created {created}"
+#~ msgid "created {created}"
+#~ msgstr "created {created}"
 
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
@@ -14053,8 +14060,8 @@ msgstr "Exported"
 #~ msgstr "extension"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "extension ✓"
-msgstr "extension ✓"
+#~ msgid "extension ✓"
+#~ msgstr "extension ✓"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Extension installed"
@@ -14085,6 +14092,7 @@ msgid "Extracting…"
 msgstr "Extracting…"
 
 #: src/components/footer/activity-words.ts
+#: src/components/footer/BrowserChip.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
@@ -16313,8 +16321,6 @@ msgid "Hide"
 msgstr "Hide"
 
 #. placeholder {0}: header.title
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/navigator-panel/NavigatorPanel.tsx
 msgid "Hide {0}"
 msgstr "Hide {0}"
@@ -17258,7 +17264,6 @@ msgstr "inside"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
@@ -18179,18 +18184,6 @@ msgid "label / pattern"
 msgstr "label / pattern"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "Suggest a new tag"
-msgstr "Suggest a new tag"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "Open this tag"
-msgstr "Open this tag"
-
-#: src/components/tags/StreamInboxTags.tsx
-msgid "{percent}% sure"
-msgstr "{percent}% sure"
-
-#: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"
 msgstr "Lands on"
 
@@ -18810,6 +18803,7 @@ msgstr "Listen on {0}"
 msgid "listening"
 msgstr "listening"
 
+#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20442,6 +20436,11 @@ msgstr "More actions"
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "More actions for {0}"
 msgstr "More actions for {0}"
+
+#. placeholder {0}: browser.name
+#: src/components/footer/BrowserChip.tsx
+msgid "More for {0}"
+msgstr "More for {0}"
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -22902,8 +22901,8 @@ msgid "Not configured: git to {0} asks for a username or fails."
 msgstr "Not configured: git to {0} asks for a username or fails."
 
 #: src/components/footer/BrowserChip.tsx
-msgid "not connected"
-msgstr "not connected"
+#~ msgid "not connected"
+#~ msgstr "not connected"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager/connection-state-visual.ts
@@ -24924,6 +24923,10 @@ msgstr "Open this plan from its session to run it"
 msgid "Open this plan from its session to update it"
 msgstr "Open this plan from its session to update it"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "Open this tag"
+
 #: src/components/agents/MailboxListsEditor.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open to all"
@@ -26523,21 +26526,20 @@ msgid "Profile"
 msgstr "Profile"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile not found"
-msgstr "Profile not found"
+#~ msgid "Profile not found"
+#~ msgstr "Profile not found"
 
 #: src/components/account/user-info.tsx
 msgid "Profile Picture:"
 msgstr "Profile Picture:"
 
-#. placeholder {0}: d.config.profile || 'default'
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {0}"
-msgstr "Profile: {0}"
+#~ msgid "Profile: {0}"
+#~ msgstr "Profile: {0}"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {found}"
-msgstr "Profile: {found}"
+#~ msgid "Profile: {found}"
+#~ msgstr "Profile: {found}"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Profile: {profileName}"
@@ -27667,7 +27669,6 @@ msgstr "Recommended by this project"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "Reconnect"
@@ -28394,8 +28395,6 @@ msgid "Rename"
 msgstr "Rename"
 
 #. placeholder {0}: c.displayName
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Rename {0}"
 msgstr "Rename {0}"
@@ -29654,7 +29653,6 @@ msgstr "Runner"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
 #: src/components/footer/activity-words.ts
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 msgid "running"
 msgstr "running"
@@ -33732,6 +33730,10 @@ msgstr "Subprocess runs the file walk in a separate process, so a large or slow 
 msgid "Succeeded"
 msgstr "Succeeded"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Suggest a new tag"
+msgstr "Suggest a new tag"
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Suggested fix"
 msgstr "Suggested fix"
@@ -34410,6 +34412,11 @@ msgstr "The \"{attachSkillName}\" skill is not installed."
 #: src/components/terminal/interactive-terminal/side-windows/useAnalysisImprovements.ts
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "The \"{skillName}\" skill is not installed."
+
+#. placeholder {0}: unplaced.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "The {0} is connected. Which profile it is on is not known."
+msgstr "The {0} is connected. Which profile it is on is not known."
 
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
@@ -37570,10 +37577,9 @@ msgstr "Use"
 msgid "Use \"Send to Expert\" to create a task"
 msgstr "Use \"Send to Expert\" to create a task"
 
-#. placeholder {0}: fallback.title
 #: src/components/footer/BrowserChip.tsx
-msgid "Use {0}"
-msgstr "Use {0}"
+#~ msgid "Use {0}"
+#~ msgstr "Use {0}"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -37622,8 +37628,8 @@ msgid "Use here"
 msgstr "Use here"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use it"
-msgstr "Use it"
+#~ msgid "Use it"
+#~ msgstr "Use it"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
