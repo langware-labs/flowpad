@@ -405,7 +405,7 @@ class VectorSearch:
 db_fields_sync = ["created_date", "created_by", "updated_by", "updated_date"]
 
 
-@functools.lru_cache(maxsize=1000)
+@functools.lru_cache(maxsize=256)
 def _api_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
     names: set[str] = set(getattr(cls, "model_computed_fields", ()))
     for field_name, field_info in cls.model_fields.items():
@@ -419,7 +419,7 @@ def _api_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
     return frozenset(names)
 
 
-@functools.lru_cache(maxsize=1000)
+@functools.lru_cache(maxsize=256)
 def _blob_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
     names: set[str] = set()
     for field_name, field_info in cls.model_fields.items():
@@ -433,7 +433,7 @@ def _blob_field_names(cls: type[DBBaseRecord]) -> frozenset[str]:
     return frozenset(names)
 
 
-@functools.lru_cache(maxsize=1000)
+@functools.lru_cache(maxsize=256)
 def _db_excluded_names(cls: type[DBBaseRecord]) -> frozenset[str]:
     names: set[str] = set()
     for field_name, field_info in cls.model_fields.items():
