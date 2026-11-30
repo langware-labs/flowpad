@@ -16,6 +16,7 @@ import { FavoriteStar } from '@src/components/favorites/FavoriteStar';
 import { CHIP_LAYOUT } from './EntityChip';
 import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
 import { MarkdownView } from '@src/components/markdown-view';
+import { highlightMentions } from './mentions';
 import { useLinks } from '@src/components/links/LinkMenu';
 import { withHardBreaks } from './message-markdown';
 import type { LinkHandlers } from '@src/components/links/link-events';
@@ -110,6 +111,11 @@ interface MessageBubbleProps {
   replyInThread?: boolean;
   /** Same sender as the message just above, moments later: no avatar or name; time and actions on hover. */
   continuation?: boolean;
+  /** The message tags the person reading it: a tinted edge, so it stands out in a long conversation. */
+  mentionsViewer?: boolean;
+  /** The names of the people the message tags: their `@Name` reads in bold where the body is drawn (never in the
+   *  text itself, which the favorite title and copy use). */
+  mentionedNames?: string[];
   /** The conversation's last message keeps Reply / Forward under it; an earlier one (`false`) shows them at the
    *  row's end on hover or when selected, and draws a line under itself. */
   latest?: boolean;
@@ -282,7 +288,19 @@ function HtmlMessageBody({ html }: { html: string }) {
  * div) stops the agent-quote and plain-text branches from drifting apart, which
  * is exactly how newlines got dropped from one branch before.
  */
-function MessageBody({ content, isBot, links }: { content: string; isBot: boolean; links: LinkHandlers | null }) {
+const NO_NAMES: string[] = [];
+
+function MessageBody({
+  content,
+  isBot,
+  links,
+  mentionedNames,
+}: {
+  content: string;
+  isBot: boolean;
+  links: LinkHandlers | null;
+  mentionedNames: string[];
+}) {
   const bodyClass = `whitespace-pre-wrap break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`;
   const claudeQuote = parseClaudeQuote(content);
   if (claudeQuote) {
@@ -304,7 +322,7 @@ function MessageBody({ content, isBot, links }: { content: string; isBot: boolea
   if (!links) return <div className={bodyClass}>{content}</div>;
   return (
     <div className={`break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`}>
-      <MarkdownView value={withHardBreaks(content)} compact dense links={links} />
+      <MarkdownView value={withHardBreaks(highlightMentions(content, mentionedNames))} compact dense links={links} />
     </div>
   );
 }
@@ -342,6 +360,8 @@ export function MessageBubble({
   onReply,
   replyInThread,
   continuation = false,
+  mentionsViewer = false,
+  mentionedNames = NO_NAMES,
   latest = true,
 }: MessageBubbleProps) {
   const { t } = useLingui();
@@ -432,7 +452,12 @@ export function MessageBubble({
           </button>
         )}
         {onForwardMessage && (
-          <button type="button" onClick={onForwardMessage} className={LABELED_ACTION_CLASS} data-testid="message-forward">
+          <button
+            type="button"
+            onClick={onForwardMessage}
+            className={LABELED_ACTION_CLASS}
+            data-testid="message-forward"
+          >
             <Forward className="size-3.5 rtl:-scale-x-100" />
             {t`Forward`}
           </button>
@@ -466,8 +491,11 @@ export function MessageBubble({
     <div
       className={`group relative flex gap-2 rounded p-1 transition-colors ${continuation ? '-mt-3 pt-0' : ''} ${
         onSelect ? 'cursor-pointer' : ''
-      } ${isSelected ? 'bg-muted/30 ring-1 ring-ring/40 max-md:animate-[target-tint_2.4s_ease-out]' : ''}`}
+      } ${isSelected ? 'bg-muted/30 ring-1 ring-ring/40 max-md:animate-[target-tint_2.4s_ease-out]' : ''} ${
+        mentionsViewer ? 'border-s-2 border-primary bg-primary/5' : ''
+      }`}
       onClick={handleBubbleClick}
+      data-mentions-viewer={mentionsViewer || undefined}
       data-testid={flowMessageId ? `message-bubble-${flowMessageId}` : undefined}
     >
       <SenderTag
@@ -558,7 +586,12 @@ export function MessageBubble({
         {quoted && <QuotedMessage sender={quoted.sender} text={quoted.text} onJump={quoted.onJump} />}
         {flowMessage?.mark && <MessageMarkChip mark={flowMessage.mark} />}
         {message.content && (
-          <MessageBody content={message.content} isBot={isBot} links={flowMessage ? links.handlers : null} />
+          <MessageBody
+            content={message.content}
+            isBot={isBot}
+            links={flowMessage ? links.handlers : null}
+            mentionedNames={mentionedNames}
+          />
         )}
         {links.menu}
         {showPromptRow && (

@@ -9,7 +9,6 @@ import { t } from '@lingui/core/macro';
 import { isViewer } from './conversation-category';
 import {
   Agent,
-  APIEntity,
   Artifact,
   createConversationForShare,
   dataContext,
@@ -71,6 +70,7 @@ import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFr
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
+import { namesOfMentioned } from './mentions';
 import { ItReplyLine } from './ItReplyLine';
 import { ItSendTable } from './ItSendTable';
 import type { ItSend } from './it-sends';
@@ -590,10 +590,15 @@ export function FlowMessageBubble({
   // An issue's message is its card (IssueReplyLine) instead of its text (ConversationView hides the hub's
   // "Resolved: …" follow-up, which the card already shows).
   const issueCard = fm.issue_reply ?? null;
+  // `@name` of the people this message tags reads in bold; a message that tags the reader is tinted too.
+  const mentionedNames = namesOfMentioned(fm.mentions, participants);
+  const mentionsViewer = !!viewerCloudUserId && !!fm.mentions?.includes(viewerCloudUserId);
   // A message that carries a value to be drawn by (`card.value.json`, on this machine) is that value's
   // card (MessageValueCard) instead of its text, which stays the fallback.
   const localFile = (match: (filename: string) => boolean) =>
-    dataContext.caps.localFiles ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null) : null;
+    dataContext.caps.localFiles
+      ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null)
+      : null;
   const cardPath = localFile((name) => name === CARD_FILE);
   // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
   // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
@@ -660,7 +665,9 @@ export function FlowMessageBubble({
   // review/install resolve their own target. Images never get a staged row.
   // What the review lists: everything the message carries except a help request's own carrier (plumbing).
   const reviewAttachments = (messageAttachments ?? []).filter((ma) => ma.name !== HELP_REQUEST_FILE);
-  const fileAttachments = reviewAttachments.filter((ma) => ma.asset_type === 'file' && !(cardPath && ma.name === CARD_FILE));
+  const fileAttachments = reviewAttachments.filter(
+    (ma) => ma.asset_type === 'file' && !(cardPath && ma.name === CARD_FILE),
+  );
   const stagedFileNames = new Set(fileAttachments.map((ma) => ma.name ?? ''));
   // The SENDER's own downloaded files have no staged MA row (staging happens on
   // receive/unpack). Render them ungated so the sender sees their file
@@ -909,12 +916,28 @@ export function FlowMessageBubble({
   // What an app message keeps out of its body, offered in ⋮ instead.
   const appMenuItems: MessageMenuExtra[] | undefined = appPath
     ? [
-        ...(canForward ? [{ key: 'forward', label: t`Forward`, icon: Forward, onSelect: () => setForwardOpen(true) }] : []),
+        ...(canForward
+          ? [{ key: 'forward', label: t`Forward`, icon: Forward, onSelect: () => setForwardOpen(true) }]
+          : []),
         ...(appValuePath
-          ? [{ key: 'value', label: t`Open the value`, icon: Braces, onSelect: () => navigation.openDock(dockPointerForLocalFile(appValuePath)) }]
+          ? [
+              {
+                key: 'value',
+                label: t`Open the value`,
+                icon: Braces,
+                onSelect: () => navigation.openDock(dockPointerForLocalFile(appValuePath)),
+              },
+            ]
           : []),
         ...(appRule
-          ? [{ key: 'automation', label: t`Open the automation`, icon: Zap, onSelect: () => navigation.openDock(DockPointer.forAutomations({ trigger: appRule.id })) }]
+          ? [
+              {
+                key: 'automation',
+                label: t`Open the automation`,
+                icon: Zap,
+                onSelect: () => navigation.openDock(DockPointer.forAutomations({ trigger: appRule.id })),
+              },
+            ]
           : []),
       ]
     : undefined;
@@ -1003,10 +1026,12 @@ export function FlowMessageBubble({
         onSelect={onSelect}
         quoted={quoted}
         reactions={reactions}
-        onReact={channelTraits?.reacts && fm?.origin ? handleReact : undefined}
+        onReact={channelTraits?.reacts && fm?.origin ? (emoji, remove) => void handleReact(emoji, remove) : undefined}
         onReply={onReply && fm && (channelTraits?.native ? !fm.is_draft : fm.origin) ? () => onReply(fm) : undefined}
         replyInThread={!channelTraits?.quotes}
         continuation={continuation}
+        mentionsViewer={mentionsViewer}
+        mentionedNames={mentionedNames}
         latest={latest}
       />
       {fm.invite && (

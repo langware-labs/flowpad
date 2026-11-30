@@ -364,6 +364,31 @@ class TestSend:
             await DataDriver.loaded("helpdesk").send(_row(), thread_key="", to=TICKET, text="x")
 
 
+class TestHowTheAgentAnswers:
+    """The desk's agent answers the customer; whether a person attends the ticket is asked of the driver."""
+
+    async def test_a_persons_own_desk_source_answers_the_customer_at_once(self, hub):
+        """No agent settings: the staffer's own source -- a reply they type goes out, goes out."""
+        await DataDriver.loaded("helpdesk").send(_row(), thread_key=TICKET, to=TICKET, text="try restarting it")
+        assert [c for c in hub.calls if c[0] == "post"] == [
+            ("post", "conversation", TICKET, "pickup"),
+            ("post", "conversation", TICKET, "add_message"),
+        ]
+
+    @pytest.mark.parametrize(
+        "picked_by, attended",
+        [
+            ([], False),
+            (["staff-1"], True),
+            ([ME], True),  # the desk's owner picked it up: a person, whose desk it is
+            ([ME, "staff-1"], True),
+        ],
+    )
+    async def test_a_person_who_picked_the_ticket_up_attends_it_the_desks_owner_too(self, hub, picked_by, attended):
+        hub.pool = [{**POOL[0], "picked_up_by": picked_by}]
+        assert await DataDriver.loaded("helpdesk").attended(_row(), TICKET) is attended
+
+
 class TestTheAppHub:
     @pytest.mark.parametrize(
         "error,signed_in,health,words",
@@ -496,7 +521,9 @@ class TestTwoDesksOneName:
 
         async def walk(_type):
             desk = {"enabled": True, "display_name": name}
-            return SimpleNamespace(rows=[{"id": first, "helpdesk": desk}, {"id": second, "helpdesk": desk}], complete=True)
+            return SimpleNamespace(
+                rows=[{"id": first, "helpdesk": desk}, {"id": second, "helpdesk": desk}], complete=True
+            )
 
         monkeypatch.setattr(HubProxy, "walk", walk)
         assert await HelpdeskSource.ensure_sources() == 2
@@ -504,3 +531,43 @@ class TestTwoDesksOneName:
             held = await DataSource.find_for_account("helpdesk", "desk_project_id", desk_id)
             assert held is not None, f"desk {desk_id} has no source: its staff would never get its tickets"
         assert await HelpdeskSource.ensure_sources() == 0
+
+    async def test_a_desk_agents_source_does_not_stand_in_for_the_staffers_own(self, monkeypatch):
+        import uuid  # noqa: PLC0415
+
+        from flow_sdk.builtin.data_driver import DataDriver as Driver  # noqa: PLC0415
+        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+
+        desk_id = str(uuid.uuid4())
+        driver = Driver.loaded("helpdesk")
+        agent_owned = driver.create_source(
+            driver.create_config(desk_project_id=desk_id),
+            name=f"agent {desk_id[:6]}",
+            owner=TypeId(f"agent-{uuid.uuid4()}"),
+        )
+        await agent_owned.save()
+
+        async def walk(_type):
+            return SimpleNamespace(
+                rows=[{"id": desk_id, "helpdesk": {"enabled": True, "display_name": "Acme"}}], complete=True
+            )
+
+        import flow_sdk.stream_inbox.projection as projection  # noqa: PLC0415
+
+        me = TypeId(f"user-{uuid.uuid4()}")
+
+        async def default_owner():
+            return me
+
+        monkeypatch.setattr(HubProxy, "walk", walk)
+        monkeypatch.setattr(projection, "default_owner", default_owner)  # the signed-in staffer, as in the app
+        assert await HelpdeskSource.ensure_sources() == 1, "the staffer gets their own source beside the agent's"
+        assert await HelpdeskSource.ensure_sources() == 0
+
+
+async def test_a_message_the_requester_did_not_write_is_the_teams():
+    staff = {**MSG, "id": str(uuid.uuid4()), "sender_id": ME, "updated_date": "2026-09-06T10:05:00+00:00"}
+    source = HelpdeskSource(SourceBinding(config={"desk_project_id": DESK}), hub=_Hub(pool=POOL, messages=[MSG, staff]))
+    async with source:
+        page = await source.fetch()
+    assert [HelpdeskSource.team_author(item.data) for item in page.items] == [False, True]

@@ -40,7 +40,7 @@ from flow_sdk.core.project_status import changes_status as _changes_status
 from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.flowpad_types.enums.auth_enums import ROLE_GRANTS, ROLE_ORDER
+from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
 from flow_sdk.fs_store.operations.all_projects import invalidate_projects_cache
 from flow_sdk.fs_store.origin.field import as_project_origin
 from flow_sdk.fs_store.origin.git_origin import GitOrigin, fresh_clone_slot
@@ -282,13 +282,20 @@ class HelpdeskConfig(BaseModel):
     welcome_message: Optional[str] = None
     mode: HelpdeskMode = HelpdeskMode.HUMAN
     portal_git_url: Optional[str] = None
+    #: The desk's two agents (agent ids): the support agent talks to the customer, the internal agent works with the
+    #: team. Named on the hub (its ``helpdesk_agents`` action).
+    support_agent: Optional[str] = None
+    internal_agent: Optional[str] = None
+    #: A ticket its desk marked solved closes by itself this many days later, unless somebody writes in it first.
+    #: ``0`` turns it off.
+    auto_close_days: int = Field(default=7, ge=0, le=365)
 
 
 # Roles a project invite may carry. The hub's ``can_assign`` is the authority
 # role-set grant policy remains authoritative; reject unknown roles up front.
 
 ProjectInviteRole = str
-PROJECT_INVITE_ROLES: tuple[str, ...] = tuple(role for role in ROLE_ORDER if role in ROLE_GRANTS["owner"])
+PROJECT_INVITE_ROLES: tuple[str, ...] = INVITE_ROLES
 PROJECT_DEFAULT_INVITE_ROLE: ProjectInviteRole = "reader"
 
 
@@ -396,7 +403,9 @@ def _invite_credentials(invitees: Optional[List["ShareInvitee"]]):
 
     for inv in invitees or []:
         if inv.roles is not None and any(role not in PROJECT_INVITE_ROLES for role in inv.roles):
-            raise ProjectInviteRoleError(f"Project invite role must be one of {PROJECT_INVITE_ROLES}, got {inv.roles!r}")
+            raise ProjectInviteRoleError(
+                f"Project invite role must be one of {PROJECT_INVITE_ROLES}, got {inv.roles!r}"
+            )
     creds = load_credentials()
     if not creds or not creds.api_key:
         raise RuntimeError("Cloud login required")
@@ -815,7 +824,9 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-        setting = read_browser(Path(self.fs_storage_mount_path)) if self.fs_storage_mount_path else browser_drivers.DEFAULT
+        setting = (
+            read_browser(Path(self.fs_storage_mount_path)) if self.fs_storage_mount_path else browser_drivers.DEFAULT
+        )
         process = None
         if process_id:
             from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
@@ -830,8 +841,14 @@ class Project(SetupSkippable, Entity):
         launch = (
             await browser_choice.resolve_for(process, setting)
             if process is not None
-            else browser_choice.decide(pick=pick, override=None, legacy_chrome=False, project_browser=setting,
-                                       worker=worker, has_switch=browser_choice.has_switch(worker_type))
+            else browser_choice.decide(
+                pick=pick,
+                override=None,
+                legacy_chrome=False,
+                project_browser=setting,
+                worker=worker,
+                has_switch=browser_choice.has_switch(worker_type),
+            )
         )
 
         def _probe() -> tuple[dict | None, dict, list[dict], list[dict]]:
@@ -852,7 +869,9 @@ class Project(SetupSkippable, Entity):
         # A hidden kind is never the one fallen back to; one chosen by name still stands.
         mine = [k for k in kinds if k["driver"] == launch.kind and browser_drivers.usable(k["state"])]
         shown = [k for k in mine if not k["hidden"]] or mine
-        effective_kind = next((k["kind"] for k in mine if k["kind"] == launch.chosen), shown[0]["kind"] if shown else "")
+        effective_kind = next(
+            (k["kind"] for k in mine if k["kind"] == launch.chosen), shown[0]["kind"] if shown else ""
+        )
         return ApiSuccessResponse(
             data={
                 "setting": setting,
@@ -1029,7 +1048,10 @@ class Project(SetupSkippable, Entity):
             # logged and left for a person to fix; it never fails the update of everything else.
             log.warning(
                 "project %s: %d pulled asset(s) could not be indexed: skipped=%s issues=%s",
-                self.id, len(result.skipped) + len(issues), result.skipped, issues,
+                self.id,
+                len(result.skipped) + len(issues),
+                result.skipped,
+                issues,
             )
         _LOAD_READY.difference_update(key for key in tuple(_LOAD_READY) if key[0] == self.id)
 
@@ -1191,8 +1213,12 @@ class Project(SetupSkippable, Entity):
             if stop:
                 stopped = await coordinator.stop(one)
                 still = [p for p in await webapp_setup.ports(str(one.id)) if p.get("port")]
-                row.update(ok=not still, detail=stopped.detail if not still else
-                           f"{one.name} is still served on port {still[0]['port']} by a program Flowpad did not start")
+                row.update(
+                    ok=not still,
+                    detail=stopped.detail
+                    if not still
+                    else f"{one.name} is still served on port {still[0]['port']} by a program Flowpad did not start",
+                )
                 if still:
                     results.append(row)
                     continue
@@ -1214,12 +1240,14 @@ class Project(SetupSkippable, Entity):
         found = await self._own_apps(app)
         if not found:
             return ApiFailResponse(message=f"This project has no web app named {app!r}", status_code=404)
-        return ApiSuccessResponse(data={"apps": [{"app": one.name, "asset": str(one.typeid), "lifecycle": one.lifecycle}
-                                                 for one in found]})
+        return ApiSuccessResponse(
+            data={"apps": [{"app": one.name, "asset": str(one.typeid), "lifecycle": one.lifecycle} for one in found]}
+        )
 
     @action.post(action_name="app-handling")
-    async def app_handling_action(self, app: str = "", fingerprint: str = "", handling: dict | None = None,
-                                  test: bool = False) -> "ApiResponse":
+    async def app_handling_action(
+        self, app: str = "", fingerprint: str = "", handling: dict | None = None, test: bool = False
+    ) -> "ApiResponse":
         """Add a learned handling to an app (``flow app handling add``), or only test it (``test``): it must match
         the failure ``fingerprint`` names (the app's open failure, or one in its failure log)."""
         from flow_sdk.core.webapp import handling as handlings  # noqa: PLC0415
@@ -1232,17 +1260,29 @@ class Project(SetupSkippable, Entity):
         one = found[0]
         proof = handlings.proof_of(one.asset_ref, fingerprint, record.read(str(one.id)))
         if proof is None:
-            return ApiFailResponse(message=f"No failure with fingerprint {fingerprint!r} for {one.name}", status_code=404)
+            return ApiFailResponse(
+                message=f"No failure with fingerprint {fingerprint!r} for {one.name}", status_code=404
+            )
         try:
             spec = WebappHandlingSpec.model_validate(handling or {})
             if test:
-                return ApiSuccessResponse(data={"matches": handlings.matches(
-                    spec if (spec.fingerprint or spec.pattern) else spec.model_copy(update={"fingerprint": proof.fingerprint}),
-                    proof), "failure": proof.model_dump(mode="json")})
+                return ApiSuccessResponse(
+                    data={
+                        "matches": handlings.matches(
+                            spec
+                            if (spec.fingerprint or spec.pattern)
+                            else spec.model_copy(update={"fingerprint": proof.fingerprint}),
+                            proof,
+                        ),
+                        "failure": proof.model_dump(mode="json"),
+                    }
+                )
             added = handlings.add(one.asset_ref, spec, proof=proof)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=422)
-        return ApiSuccessResponse(data={"added": added.model_dump(mode="json"), "file": str(handlings.file_of(one.asset_ref))})
+        return ApiSuccessResponse(
+            data={"added": added.model_dump(mode="json"), "file": str(handlings.file_of(one.asset_ref))}
+        )
 
     @action.get(action_name="setup-requirements")
     async def setup_requirements_action(self, include_ready: bool = False) -> "ApiResponse":  # noqa: ARG002
@@ -1587,6 +1627,28 @@ class Project(SetupSkippable, Entity):
         return env_local_path(project_scope(self).root, normalize_environment(environment))
 
     @classmethod
+    async def in_workspace_folder(cls, group: str, name: str, someone=None) -> "Project":
+        """The project in ``<agent workspace>/<group>/<name>``: made with its folder on first ask, found again by the
+        folder's path (its natural key) after."""
+        from flow_sdk.config import StorageProvider, agent_workspace_root  # noqa: PLC0415
+        from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
+        from flow_sdk.sources.files import safe_name  # noqa: PLC0415
+
+        folder = agent_workspace_root() / group / safe_name(name, fallback=group)
+        folder.mkdir(parents=True, exist_ok=True)
+        canonical = canonical_posix_path(str(folder))
+        project = await cls.find_by_cwd(canonical)
+        if project is None:
+            project = cls(
+                type="project",
+                name=await cls.free_name(name),
+                fs_storage_mount_path=canonical,
+                fs_storage_provider=StorageProvider.LOCAL.value,
+            )
+            await project.save(someone)
+        return project
+
+    @classmethod
     async def find_by_cwd(cls, cwd: str) -> "Project | None":
         """Find an existing Project whose ``fs_storage_mount_path`` matches the
         given canonical posix cwd. Returns the first match, or ``None``.
@@ -1652,7 +1714,8 @@ class Project(SetupSkippable, Entity):
             QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["fs_storage_mount_path", parents]))
         )
         owners = [
-            p for p in matches
+            p
+            for p in matches
             if p.fs_storage_mount_path and is_valid_project_cwd(p.fs_storage_mount_path, include_temp=True)
         ]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
@@ -2176,7 +2239,12 @@ class Project(SetupSkippable, Entity):
                 # The hub emails this invite, so its link lands on the project.
                 request = {
                     field: recipient_key,
-                    "invitation_targets": [{"typeid": project_ref, "roles": person.roles if person.roles is not None else [PROJECT_DEFAULT_INVITE_ROLE]}],
+                    "invitation_targets": [
+                        {
+                            "typeid": project_ref,
+                            "roles": person.roles if person.roles is not None else [PROJECT_DEFAULT_INVITE_ROLE],
+                        }
+                    ],
                     # Set on the invitation rather than left to the hub's
                     # fallback, so it holds whichever target the hub picks.
                     "callback_override": project_share_landing_path(self.id),
@@ -3038,8 +3106,7 @@ class Project(SetupSkippable, Entity):
         for owner in await self._enclosing_owners(mount):
             if _counts(owner):
                 raise NestedProjectError(
-                    f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); "
-                    "projects do not nest"
+                    f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); projects do not nest"
                 )
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
@@ -4186,7 +4253,9 @@ class Project(SetupSkippable, Entity):
                     fav.data = {**data, "entity_id": new_id}
                     await fav.save()
             for (type_name, old_id), new_id in new_ids.items():
-                for ma in await MessageAttachment.get_all({"asset_type": type_name, "installed_asset_id": old_id}) or []:
+                for ma in (
+                    await MessageAttachment.get_all({"asset_type": type_name, "installed_asset_id": old_id}) or []
+                ):
                     ma.installed_asset_id = new_id
                     await ma.save()
         except Exception:  # noqa: BLE001 — a reference that will not save must not undo a finished move

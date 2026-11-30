@@ -883,6 +883,18 @@ class Agent(Entity):
 
     # ── its project ───────────────────────────────────────────────────────
 
+    async def _resolve_scope_project(self):
+        """The project whose ``agentic-assets/agent/`` holds a new agent: the project a request names, else the
+        row's own -- code outside a project request (a block, another action) still creates it where a deploy
+        can publish it. A system project is the SDK's read-only tree: never written into."""
+        scoped = await super()._resolve_scope_project()
+        if scoped is not None or self.exist_in_db or not self.project_id:
+            return scoped
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+        project = await Project.get_by_id(str(self.project_id))
+        return None if project is None or project.system else project
+
     async def move_to_project(self, project_id: str) -> None:
         """Move this project-less agent into a project, its channels with it: a deploy publishes the agent's
         project, so an agent in the user scope has nowhere to go, and a channel left there would not reach

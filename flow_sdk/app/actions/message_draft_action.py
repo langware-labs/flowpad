@@ -104,7 +104,7 @@ async def handle_put_draft(conversation_id: str, body: dict, someone_typeid: str
             if a.attachment_type == AttachmentType.FILE:
                 if data in coming:
                     continue
-                if data[len(FILE_VFS_PREFIX):] not in kept:
+                if data[len(FILE_VFS_PREFIX) :] not in kept:
                     Path(storage.get_storage_path(data)).unlink(missing_ok=True)
                     continue
             attachments.append(a)
@@ -163,6 +163,8 @@ async def _send(fm: FlowMessage, body: dict, someone_typeid: str, *, pending_sen
             "call_prompt": prompt,
             "reply_to_id": _opt(body, "reply_to_id") or fm.reply_to_id,
             "thread_root_id": _opt(body, "thread_root_id") or fm.thread_root_id,
+            # Who the send tags (`@name`): chosen at Send, not kept on the draft.
+            "mentions": body.get("mentions") or [],
             # A held reply's attachments are its session's, already checked when it was written.
             "asset_references": fm.asset_typeids() if composed else [],
             "remote_worker_session_id": fm.remote_worker_session_id,

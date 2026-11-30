@@ -91,6 +91,7 @@ import {
   ConversationProbe,
   useAttachedChannels,
 } from './AttachedChannelsBar';
+import { onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import {
   BUILT_IN_CHANNELS,
@@ -869,8 +870,8 @@ export function StreamInboxView({
     builtInOffered,
     loading: channelsLoading,
   } = useAttachedChannels(channelsOwner);
-  // The bar draws a channel once it has delivered a conversation: an added channel with none yet is
-  // offered (disabled) in the empty list instead. A source a person must act on always shows (its warning).
+  // The bar draws a channel once it has delivered a conversation (`onChannelLine`): an added channel with none yet
+  // is offered (disabled) in the empty list instead. A source a person must act on always shows (its warning).
   const [withConversations, setWithConversations] = useState<ReadonlySet<string>>(() => new Set());
   const onProbe = useCallback((id: string, has: boolean) => {
     setWithConversations((prev) => {
@@ -882,8 +883,11 @@ export function StreamInboxView({
     });
   }, []);
   const barChannels = useMemo(
-    () => ownerChannels.filter((s) => needsPerson(s) || (!!s.id && withConversations.has(s.id))),
-    [ownerChannels, withConversations],
+    () =>
+      ownerChannels.filter(
+        (s) => needsPerson(s) || onChannelLine(specFor(s.provider), !!s.id && withConversations.has(s.id)),
+      ),
+    [ownerChannels, specFor, withConversations],
   );
   // Every added channel, for the add dialog and the empty list: disabled, saying whether it has delivered yet.
   const addedTips = useMemo(
@@ -1066,11 +1070,15 @@ export function StreamInboxView({
     let request = 0;
     const refresh = () => {
       const sequence = ++request;
-      void searchStreamInbox(search, agentId, tagFilters).then((ids) => {
-        if (stale || request !== sequence) return;
-        // The same hits keep the same list, so a refresh that changed nothing re-asks for no page.
-        setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
-      }).catch((e) => { if (!stale) console.error('[StreamInboxView] search failed', e); });
+      void searchStreamInbox(search, agentId, tagFilters)
+        .then((ids) => {
+          if (stale || request !== sequence) return;
+          // The same hits keep the same list, so a refresh that changed nothing re-asks for no page.
+          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+        })
+        .catch((e) => {
+          if (!stale) console.error('[StreamInboxView] search failed', e);
+        });
     };
     refresh();
     const unwatch = tagFilters.length ? watchMessageTags(refresh) : undefined;
@@ -1112,7 +1120,7 @@ export function StreamInboxView({
   const pickedSources = useMemo(
     () =>
       channelFilter.size
-        ? ownerChannels.filter((s) => s.id && channelFilter.has(channelKeyOf(s))).map((s) => s.id as string)
+        ? ownerChannels.filter((s) => s.id && channelFilter.has(channelKeyOf(s))).map((s) => s.id)
         : [],
     [ownerChannels, channelFilter],
   );
@@ -1630,17 +1638,17 @@ export function StreamInboxView({
         <>
           {ownerChannels.map((s) => s.id && <ConversationProbe key={s.id} sourceId={s.id} onResult={onProbe} />)}
           <AttachedChannelsBar
-          owner={channelsOwner}
-          rows={barChannels}
-          added={addedTips}
-          offers={channelOffers}
-          builtInOffered={builtInOffered}
-          specFor={specFor}
-          selected={channelFilter}
-          onSelectedChange={setChannelFilter}
-          className="shrink-0"
-          leading={leadingMarks}
-        />
+            owner={channelsOwner}
+            rows={barChannels}
+            added={addedTips}
+            offers={channelOffers}
+            builtInOffered={builtInOffered}
+            specFor={specFor}
+            selected={channelFilter}
+            onSelectedChange={setChannelFilter}
+            className="shrink-0"
+            leading={leadingMarks}
+          />
         </>
       ) : (
         leadingMarks
@@ -1979,14 +1987,14 @@ export function StreamInboxView({
                   : inStarredView
                     ? t`No starred conversations`
                     : inArchivedView
-                    ? t`No archived conversations`
-                    : inUnreadView
-                      ? channelFilter.size > 0
-                        ? t`No unread conversations in this channel`
-                        : t`No unread conversations`
-                      : channelFilter.size > 0
-                        ? t`No messages from this channel yet`
-                        : t`No conversations`}
+                      ? t`No archived conversations`
+                      : inUnreadView
+                        ? channelFilter.size > 0
+                          ? t`No unread conversations in this channel`
+                          : t`No unread conversations`
+                        : channelFilter.size > 0
+                          ? t`No messages from this channel yet`
+                          : t`No conversations`}
             </span>
             {/* An owner with no channel connected: the empty list is where connecting one is offered —
                 unless the caller knows better what is missing (an allowlist, not a channel). */}
@@ -2005,9 +2013,12 @@ export function StreamInboxView({
                 // here answers a question nobody asked.
                 channelsOwner &&
                 channelFilter.size === 0 && (
-                  <ConnectChannelPrompt owner={channelsOwner} offers={channelChoices}
+                  <ConnectChannelPrompt
+                    owner={channelsOwner}
+                    offers={channelChoices}
                     added={addedTips}
-                    title={t`Add a message channel`} />
+                    title={t`Add a message channel`}
+                  />
                 )
               ))}
             {!inArchivedView && !inStarredView && !searchActive && !columnFilterActive && (
@@ -2035,41 +2046,34 @@ export function StreamInboxView({
           sorted.map((conv) => {
             const notes = teamNotes(conv.id ? teamOf.get(conv.id) : undefined);
             return (
-            <ConversationListRow
-              key={conv.id ?? ''}
-              conv={conv}
-              isFocused={false}
-              revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
-              teamNotes={notes}
-              onArchive={rowArchive}
-              onUnarchive={rowUnarchive}
-              onToggleRead={rowToggleRead}
-              isFavorited={!!conv.id && starredSet.has(conv.id)}
-              onToggleFavorite={rowToggleFavorite}
-              selected={!!conv.id && selectedIds.has(conv.id)}
-              onToggleSelect={toggleSelect}
-              selectMode={selectedCount > 0}
-              onRequestDelete={handleRowDelete}
-              cloudUserId={cloudUserId}
-              onVisibilityChange={handleRowVisibility}
-              channelMatch={channelMatch}
-              columnFilter={isColumnFilterActive(rowFilter) ? rowFilter : undefined}
-              attributionFor={attributionFor}
-              refSetter={setRowRef}
-              agentId={agentId}
-              onOpenConversation={onOpenConversation}
-              automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
-            />
+              <ConversationListRow
+                key={conv.id ?? ''}
+                conv={conv}
+                isFocused={false}
+                revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
+                teamNotes={notes}
+                onArchive={rowArchive}
+                onUnarchive={rowUnarchive}
+                onToggleRead={rowToggleRead}
+                isFavorited={!!conv.id && starredSet.has(conv.id)}
+                onToggleFavorite={rowToggleFavorite}
+                selected={!!conv.id && selectedIds.has(conv.id)}
+                onToggleSelect={toggleSelect}
+                selectMode={selectedCount > 0}
+                onRequestDelete={handleRowDelete}
+                cloudUserId={cloudUserId}
+                onVisibilityChange={handleRowVisibility}
+                channelMatch={channelMatch}
+                columnFilter={isColumnFilterActive(rowFilter) ? rowFilter : undefined}
+                attributionFor={attributionFor}
+                refSetter={setRowRef}
+                agentId={agentId}
+                onOpenConversation={onOpenConversation}
+                automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
+              />
             );
           })}
-        {!initialLoading && scope && (
-          <StreamInboxPager
-            scope={scope}
-            view={viewMode}
-            rows={sorted}
-            among={among}
-          />
-        )}
+        {!initialLoading && scope && <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} />}
       </div>
 
       {!agentId && <NewConversationDialog open={showNewConversation} onClose={() => setShowNewConversation(false)} />}

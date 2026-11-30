@@ -27,10 +27,12 @@ stamp moved.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, Union
+from typing import Annotated, Any, ClassVar, Mapping, Union
 
 from pydantic import StringConstraints
 
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
+from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig
 from flow_sdk.sources.errors import Rejected
@@ -42,7 +44,9 @@ from flow_sdk.sources.hub_conversations import (
     change_token,
     newest_first,
     rows_of,
+    try_read_agent_login,
 )
+from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
@@ -52,13 +56,17 @@ CHANNEL = "helpdesk"
 class HelpdeskMessageData(HubMessageData):
     spec_kind: ClassVar[str] = "ingest.message.helpdesk"
 
+    #: Someone other than the ticket's requester wrote it: a person of the desk (or another of its agents).
+    from_team: bool = False
+
 
 #: A desk this login holds no role on: a source reading it would see no tickets and raise no error.
 NOT_ON_DESK = "you are not on this desk's team, so its tickets will not show"
 
 
 class HelpdeskConfig(SourceConfig):
-    """What a helpdesk source is configured with."""
+    """What a helpdesk source is configured with: its desk. Whether an owning agent's answer is SENT while a person
+    attends the ticket is the agent's ``reply_mode`` (this driver's default: ``auto``), not a setting of the source."""
 
     desk_project_id: Union[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)], ChoiceEntry]
 
@@ -73,12 +81,17 @@ class HelpdeskSource(HubConversationSource):
     data_cls = HelpdeskMessageData
     #: Strangers are the point: an empty allowlist admits every requester.
     open_inbound = True
-    #: A turn's text goes back to the customer only the first time (the acknowledgement); every later word
-    #: to them is an explicit reply that the team approved.
-    answers_once: ClassVar[bool] = True
     identity_config_key = "desk_project_id"
     #: Every thread here is a help-desk ticket.
     conversation_kind = "helpdesk"
+    #: A desk's agent answers while it is alone with the ticket; once a person picks it up it goes quiet.
+    default_reply_mode = AgentReplyMode.AUTO
+    tracks_attendance = True
+    single_place = True
+    #: The desk's support agent answers its tickets, the customer's side.
+    desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
+    _requesters: Mapping[str, str] = {}
 
     @property
     def desk(self) -> str:
@@ -143,7 +156,12 @@ class HelpdeskSource(HubConversationSource):
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
+        from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
+        if try_read_agent_login():
+            # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
+            # source of its own here would read the same desk twice.
+            return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)
         if not walk.complete or driver is None:
@@ -154,7 +172,9 @@ class HelpdeskSource(HubConversationSource):
             desk_id = str(project.get("id") or "").strip()
             if not desk.get("enabled") or not desk_id:
                 continue
-            held = await DataSource.find_for_account(cls.provider, cls.identity_config_key, desk_id)
+            # The staffer's own source: a desk agent's source on the same desk is the agent's, not theirs.
+            owner = await default_owner()
+            held = await DataSource.find_for_account(cls.provider, cls.identity_config_key, desk_id, owner=owner)
             if held is not None:
                 # This walk just succeeded with a login that holds a role on the desk, so a source parked by an
                 # earlier 401 (the hub restarted or the login lapsed) is no longer a configuration error.
@@ -164,11 +184,11 @@ class HelpdeskSource(HubConversationSource):
             name = str(desk.get("display_name") or project.get("name") or desk_id)
             config = driver.create_config(**{cls.identity_config_key: desk_id})
             try:
-                await driver.create_source(config, name=name).save()
+                await driver.create_source(config, name=name, owner=owner).save()
             except AssetPathCollisionError:
                 # Two desks may share a name (a source's folder is named by it): the second is told apart by
                 # its id, or its staff would never receive its tickets.
-                await driver.create_source(config, name=f"{name} ({desk_id[:8]})").save()
+                await driver.create_source(config, name=f"{name} ({desk_id[:8]})", owner=owner).save()
             made += 1
         return made
 
@@ -183,6 +203,9 @@ class HelpdeskSource(HubConversationSource):
         rows = rows_of(
             await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
         )
+        self._requesters = {
+            str(row.get("conversation_id") or "").strip(): str(row.get("initiated_by") or "") for row in rows
+        }
         pool = []
         for row in rows:
             ticket = str(row.get("conversation_id") or "").strip()
@@ -192,6 +215,33 @@ class HelpdeskSource(HubConversationSource):
                     PoolEntry(ticket, change_token(row.get("message_count"), updated_at, row.get("status")), updated_at)
                 )
         return newest_first(pool)
+
+    def _item_of(self, conversation: str, fm: dict) -> MessageItem:
+        item = super()._item_of(conversation, fm)
+        requester, sender = self._requesters.get(conversation), str(fm.get("sender_id") or "").strip()
+        # An unknown requester leaves the author the customer: the less trusted of the two.
+        if not requester or not sender or sender == requester:
+            return item
+        return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
+
+    @classmethod
+    def team_author(cls, data: Any) -> bool:
+        return bool(getattr(data, "from_team", False))
+
+    # ── is a person on it ────────────────────────────────────────────────────
+    async def attended(self, conversation: str) -> bool:
+        """Whether a person handles the ticket now: someone picked it up (a person writes in a ticket only once they
+        have). The hub's ``picked_up_by`` lists people only -- an agent, signed in as its own Identity, never appears
+        there and its own pickup is no person -- so every entry is one, the desk's owner included. A live read of the
+        desk's queue, so a pickup made while a turn ran is seen."""
+        ticket = str(conversation or "").strip()
+        if not ticket:
+            return False
+        self.require_ready()
+        rows = rows_of(
+            await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
+        )
+        return any(row.get("picked_up_by") for row in rows if str(row.get("conversation_id") or "").strip() == ticket)
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:

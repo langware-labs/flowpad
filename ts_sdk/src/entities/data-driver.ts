@@ -161,6 +161,8 @@ export interface IDataDriver extends IEntity {
   featured?: boolean;
   /** The cloud creates the account for the owning agent — no form to fill. */
   provisioned?: boolean;
+  /** The config key naming the hub help desk a source of this driver reads. Mirrors `DataDriverSpec.hub_desk`. */
+  hub_desk?: string | null;
   /**
    * How a person starts a call on a source of this driver: `webrtc` (this browser's mic and
    * speakers), `clip` (a recorded sound file), `dial` (a number the agent calls). Empty: no calls.
@@ -218,6 +220,7 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
   listed: boolean = true;
   featured: boolean = false;
   provisioned: boolean = false;
+  hub_desk: string | null = null;
   calls: CallStart | '' = '';
 
   /**

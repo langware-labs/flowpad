@@ -61,6 +61,8 @@ class AgentSpec(AssetDocumentSpec):
     #: Which of the assistant's skills to load, by folder name. Unset = all of them.
     assistant_skills: Optional[list[str]] = None
     chief_of_staff: Optional[bool] = None
+    #: Whether a turn's closing text goes back to the person. Unset: the channel's driver declares its own default
+    #: (a help desk says ``auto``), else ``always``.
     reply_mode: Optional[AgentReplyMode] = None
     cli_options: Optional[dict] = None
     enabled: Optional[bool] = None

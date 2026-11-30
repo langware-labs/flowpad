@@ -103,6 +103,17 @@ def _is_session_traffic(payload: dict) -> bool:
     return SESSION_START_MARKER_KEY not in (carrier_marker(atts) or {})
 
 
+async def _tags_me(payload: dict) -> bool:
+    """Whether an inbound message tags the person this computer belongs to: ``mentions`` carries hub user ids, and
+    this machine's person has more than one id (``User.self_ids``)."""
+    tagged = {m for m in payload.get("mentions") or [] if isinstance(m, str)}
+    if not tagged:
+        return False
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    return bool(tagged & await User.self_ids())
+
+
 def _attachment_only_body(payload: dict) -> str:
     """The notification line for a message with no text. ``Sent you: <type>`` is a fixed
     sentence the UI matches and rebuilds in the person's language (``localizedBody``)."""
@@ -792,6 +803,7 @@ class HubWsBridge:
                                 sender_name=payload.get("sender_name") or "",
                                 text=payload.get("text") or "",
                                 fallback=_attachment_only_body(payload),
+                                mentioned=await _tags_me(payload),
                             )
                         except Exception as _notify_err:
                             logger.warning(
@@ -939,6 +951,15 @@ class HubWsBridge:
             if issue is not None:
                 data = {**data, "issue_reply": issue}
                 fields = (*fields, "issue_reply", *(("text",) if isinstance(data.get("text"), str) else ()))
+            # A guest message is screened and a steer is delivered on the hub: their metadata moves with them.
+            from flow_sdk.builtin.flow_message import FlowMessageKind, hub_refs  # noqa: PLC0415
+            from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus  # noqa: PLC0415
+
+            for kind, ref in hub_refs(data).items():
+                data = {**data, kind.value: ref.model_dump(mode="json")}
+                # A guest message's text fills in on the UPDATE that flips it to passed; no other text moves.
+                take_text = kind is FlowMessageKind.GUEST_MESSAGE and isinstance(data.get("text"), str)
+                fields = (*fields, kind.value, *(("text",) if take_text else ()))
             for field in fields:
                 # The hub leaves a cleared field out of a full message: no ``handling_at`` on a message that is
                 # otherwise whole means "not working any more".
@@ -996,6 +1017,16 @@ class HubWsBridge:
                 # next poll (a staff member's own reply, the moment the hub said "sent").
                 await FlowMessage._hydrate([persisted])
                 await _publish_server_managed_field_update(existing, persisted, last_field)
+                # A guest message that just passed screening is news to whoever serves the team conversation (its text
+                # only exists here from now on): announce it the way an arriving message is, so a source waiting on
+                # arrivals lists it.
+                guest_ref = data.get("guest_message")
+                if isinstance(guest_ref, dict) and guest_ref.get("status") == GuestMessageStatus.PASSED:
+                    from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
+
+                    emit_conversation_message_tag(
+                        str(existing.id), str(getattr(existing, "conversation_id", "") or parent_conv_id or "")
+                    )
             # Body just landed on the hub — pull it now so asset chips become
             # clickable without a refresh. ``_maybe_eager_pull_bundle`` is a
             # no-op when the FM carries no asset TYPE_ID attachments.
