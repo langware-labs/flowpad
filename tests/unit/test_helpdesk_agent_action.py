@@ -21,6 +21,7 @@ from flow_sdk.builtin.desk_agents import (
     DEFAULT_INSTRUCTIONS,
     DeskAgentExists,
     desk_agents,
+    is_placed,
     make_desk_agent,
     place_desk_agent,
     set_up_desk_agent,
@@ -137,6 +138,13 @@ async def test_the_support_agent_may_only_pass_requests_on_and_end_its_ticket(de
     assert await _on_another_ticket(str(process.id), act.format(OTHER_DESK))
     assert not await _on_another_ticket(str(process.id), act.format(DESK))
     assert not await _on_another_ticket(str(process.id), f"/api/v1/graph/conversation/{OTHER_DESK}/messages")
+
+
+async def test_a_local_agent_that_is_not_running_is_started_again_not_refused(deployed):
+    made = await make_desk_agent(HelpdeskAgent(desk_project_id=DESK, side=HelpdeskAgentSide.TEAM), "Paused")
+
+    assert await (await Agent.get_by_id(made.agent_id)).deployments(), "it has its deployment here, not yet serving"
+    assert await is_placed(made) is False
 
 
 async def test_a_support_agent_placed_in_the_cloud_runs_there(deployed, monkeypatch):

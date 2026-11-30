@@ -90,6 +90,9 @@ class MessageSource(RecordSource):
     #: One deployment answers a source of this channel: a source that names no ``answer_place`` is answered by its
     #: agent's deployment only while that is the agent's single serving one (two answering one desk would each reply).
     single_place: ClassVar[bool] = False
+    #: The channel serves Flowpad's own conversations: it reads and answers them but never becomes their channel, so a
+    #: person there writes as themselves, on Flowpad's chat.
+    native_conversations: ClassVar[bool] = False
     #: Only a conversation's first turn has its text sent back by itself (a help desk's thank-you); on a later turn the
     #: agent writes to the person only by sending explicitly.
     answers_once: ClassVar[bool] = False

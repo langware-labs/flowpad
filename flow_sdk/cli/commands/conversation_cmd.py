@@ -808,7 +808,7 @@ def guest_message(
     port = _discover_port()
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    data = _post_json(_graph_url(port, f"conversation/{cid}/guest_message"), {"text": message}, timeout=60, hub=True)
+    data = _post_json(_graph_url(port, f"conversation/{cid}/guest_message"), {"text": message}, hub=True)
     # The hub answers the queue item: its id, the reference message in the team conversation, and its status.
     _ok({"ticket_id": cid, **{k: data.get(k) for k in ("id", "reference_id", "status")}})
 
@@ -823,7 +823,7 @@ def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
     port = _discover_port()
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, timeout=60, hub=True)
+    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, hub=True)
     _ok({"ticket_id": cid, "verdict": verdict.value})
 
 

@@ -199,7 +199,7 @@ async def place_desk_agent(made: HelpdeskAgent, someone) -> None:
 async def is_placed(made: HelpdeskAgent) -> bool:
     """*made* already runs: serving here, or placed on a machine elsewhere."""
     agent = await _agent(made)
-    return any(d.serving or not d.is_local() for d in await agent.deployments())
+    return any(d.serving or not d.is_local for d in await agent.deployments())
 
 
 async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> HelpdeskAgent:

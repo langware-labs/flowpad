@@ -354,7 +354,7 @@ async def project_source_item(
     # One hub message, several owners (a desk's two agents and its staff on one machine): the row is shared and
     # stays where it was placed; each other owner gets a thread of its own -- or only the first to place it would
     # ever be asked to answer.
-    shared = thread is not None and str(thread.owner or "") != str(owner or "")
+    shared = _anothers(thread, owner)
     if shared:
         thread = None
     if thread is None:
@@ -384,7 +384,9 @@ async def project_source_item(
     )
     # A born-`flowpad` conversation (a help desk ticket) takes the source's channel here;
     # a source channel is never overwritten (`Conversation.adopt_channel`).
-    changed = conversation.adopt_channel(channel, str(source.id), str(getattr(source, "provider", "") or ""))
+    changed = _claims_conversation(source) and conversation.adopt_channel(
+        channel, str(source.id), str(getattr(source, "provider", "") or "")
+    )
     if _adopt_kind(source, conversation):
         changed = True
     if await _follow_subject(source, thread, conversation, subject):
@@ -416,7 +418,7 @@ async def project_source_item(
     # inside the lock the row is always re-asked, because any proof taken
     # before the lock is stale by definition.
     if shared:
-        return existing_fm
+        return str(existing_fm.id), thread_id
     if existing_fm is None:
         async with _thread_lock():
             existing_fm = await _placed_message(item)
@@ -439,6 +441,10 @@ async def project_source_item(
                     announce=announce,
                     item_changed=False,
                 )
+        # Placed already: by the other lane just now, or long ago for a sweep that skipped the first look. Another
+        # owner's row stays where it is.
+        if _anothers(await _thread_of(existing_fm), owner):
+            return str(existing_fm.id), thread_id
     # Already placed: idempotent re-projection, no lock needed.
     return await _place_message(
         item,
@@ -457,6 +463,19 @@ async def project_source_item(
         announce=announce,
         item_changed=item_changed,
     )
+
+
+def _anothers(thread, owner) -> bool:
+    """Whether a placed row's *thread* belongs to an owner other than *owner*."""
+    return thread is not None and str(thread.owner or "") != str(owner or "")
+
+
+def _claims_conversation(source) -> bool:
+    """Whether the source's channel becomes its conversation's own (``MessageSource.native_conversations``)."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+    return not getattr(getattr(driver, "cls", None), "native_conversations", False)
 
 
 def _adopt_kind(source, conversation) -> bool:

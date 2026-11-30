@@ -81,6 +81,8 @@ class FlowConversationSource(MessageSource, CollectionSource):
     identity_config_key = "desk_project_id"
     supported_queries = (MessageQuery,)
     item_type = MessageItem
+    #: A team conversation is Flowpad's own: a teammate writes in it as themselves, never through this channel.
+    native_conversations = True
     #: Whoever is in a team conversation may call the agent: the hub already decided who that is.
     open_inbound = True
     #: A message the agent writes comes back through the hub mirror under its own id, never as a new call.
