@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   Agent,
+  dataContext,
   AgentReplyMode,
   Deployment,
   Project,
@@ -16,7 +17,6 @@ import {
   welcomeDesk,
   type WelcomeDeskState,
 } from '@sdk';
-import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
 import { StatePill } from '@src/components/items/ItemCard';
@@ -69,7 +69,7 @@ export function DeskWelcomeSettings({ deskId, row }: { deskId: string; row: stri
           />
         </div>
       )}
-      {!isHubOnly() && <DeskAgentRows deskId={deskId} row={row} />}
+      {dataContext.caps.localFiles && <DeskAgentRows deskId={deskId} row={row} />}
     </>
   );
 }

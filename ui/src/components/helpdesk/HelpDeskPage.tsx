@@ -25,6 +25,7 @@ import {
   type HelpDeskProject,
   type HelpDeskTicketRow,
   type Participant,
+  dataContext,
 } from '@sdk';
 import { isClosedConversation } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
@@ -41,7 +42,6 @@ import { helpDeskUrl } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { HelpDeskAgentDialog } from './HelpDeskAgentDialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
@@ -345,7 +345,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
             </span>
           </div>
           {/* The optional agents are set up from the desktop app: the team agent runs on it, the support agent in the cloud. */}
-          {!isHubOnly() &&
+          {dataContext.caps.localFiles &&
             Object.values(HelpDeskAgentSide).map((side) => {
               const agent = agents.find((a) => a.side === side);
               return (
