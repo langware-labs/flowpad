@@ -58,7 +58,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.name ?? null;
   const sourceLabel = useSourceLabel();
   // A deployment whose agent owns a help-desk channel names that desk.
-  const deskSources = useDeskSources(!isHubOnly());
+  const deskSources = useDeskSources(!hub);
 
   useDeployProgress(project, refetch);
 
