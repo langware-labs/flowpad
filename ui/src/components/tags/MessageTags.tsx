@@ -25,7 +25,7 @@ import { errorMessage } from '@src/lib/error-message';
 import { tagChipStyle } from './tag-chip';
 import { TagInput } from './TagInput';
 import { TagOffIcon } from './TagOffIcon';
-import { messageTagContext, messageTagReturn } from './message-tag-navigation';
+import { messageTagContext, messageTagEditor, messageTagReturn } from './message-tag-navigation';
 import { conversationMessagesRequest } from '@src/components/conversation/conversation-messages-query';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
 
@@ -360,9 +360,7 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
             <EntityChip
               entity={{ type: Tag.type, id: tag?.id, name: name.split('.').at(-1) }}
               style={tagChipStyle(tag?.color)}
-              onClick={() =>
-                navigation.openDock(DockPointer.forTagGraph(name, { carry: { ...context, origin_tag: name } }))
-              }
+              onClick={() => navigation.openDock(messageTagEditor(message, name, { node: name }))}
             />
           </span>
         </HoverCardTrigger>
@@ -653,11 +651,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
   const rows = useTagTreeRows();
   const automationCount = useAutomationCount(tags);
   const automations = useConversationAutomations(message.conversation_id, tab === 'automations');
-  /** The tag tree editor, opened on this message so its Try pane is about it. */
-  const manageTags = (extra: Record<string, string> = {}) =>
-    DockPointer.forTagGraph(null, {
-      carry: { ...messageTagContext(message), origin_tag: tags[0] ?? '', manage: 'stream_inbox', ...extra },
-    });
+  const manageTags = (extra: Record<string, string> = {}) => messageTagEditor(message, tags[0] ?? '', extra);
   // The add field suggests this tree's tags, not every tag in use anywhere.
   const names = useMemo(() => rows.map((row) => row.name), [rows]);
   return (

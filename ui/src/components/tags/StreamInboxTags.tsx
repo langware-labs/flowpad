@@ -264,7 +264,15 @@ export function StreamInboxTags() {
             </label>
           </>
         )}
-        <Button variant="outline" size="sm" onClick={() => navigation.openDock(DockPointer.forTagGraph())}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            navigation.openDock(
+              DockPointer.forTagGraph(selected, selected ? { carry: { ...options, origin_tag: selected } } : undefined),
+            )
+          }
+        >
           <Trans>Tag graph</Trans>
         </Button>
       </header>
