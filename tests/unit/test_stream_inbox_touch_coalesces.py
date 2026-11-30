@@ -67,8 +67,8 @@ async def test_on_item_burst_calls_touch_once_when_in_flight_drains(monkeypatch)
     not once per item while slower per-item projection lets fast recomputes finish between items."""
     from types import SimpleNamespace
 
-    from flow_sdk.builtin.source_item import SourceItem
     import flow_sdk.stream_inbox.projection as projection
+    from flow_sdk.builtin.source_item import SourceItem
 
     touches: list[int] = []
     projected: list[str] = []

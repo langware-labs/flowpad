@@ -1208,6 +1208,7 @@ _item_bursts = new_registry()
 
 async def _on_item(event) -> None:
     import asyncio  # noqa: PLC0415
+
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
     entity_id = str((event.data or {}).get("entity_id") or "")
