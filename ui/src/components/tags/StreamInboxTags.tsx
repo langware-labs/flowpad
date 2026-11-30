@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, Plus, Tag as TagIcon, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, TypeId } from '@sdk';
+import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, TypeId } from '@sdk';
 import type { MessageClassification, MessageClassificationSettings } from '@sdk/entities/flow-message';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
@@ -84,6 +84,9 @@ export function StreamInboxTags() {
       const values = { name: name.trim(), title: name.trim().split('.').at(-1), description, color };
       if (!row) await new Tag({ ...values, stream_inbox: true }).save();
       else if (row.name === values.name) await dataManager.save(row.typeId, [], { ...row.toJSON(), ...values });
+      // A name under this tag adds a sub tag, as + does: the tag itself, its messages and its automations stay.
+      else if (tagIsWithin(values.name, row.name ?? ''))
+        await new Tag({ name: values.name, title: values.title, stream_inbox: true }).save();
       else await row.renameMessageTag({ name: values.name, title: values.title, description, color });
       await refetch();
       return values.name;
