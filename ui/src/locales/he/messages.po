@@ -7900,6 +7900,10 @@ msgstr "סגרו"
 msgid "Closed — reopen to reply to {asker}"
 msgstr "סגורה — יש לפתוח מחדש כדי להשיב ל-{asker}"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Closed · onboarded"
+msgstr ""
+
 #: src/components/conversation/IssueReplyLine.tsx
 msgid "Closed after {took}"
 msgstr "נסגר אחרי {took}"

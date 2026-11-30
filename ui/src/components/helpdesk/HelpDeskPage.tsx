@@ -226,7 +226,9 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                 data-testid="help-desk-ticket-row"
               >
                 <span className="shrink-0 rounded border px-1.5 text-[11px] text-muted-foreground">
-                  {isClosedConversation(ticket.status) ? (
+                  {isClosedConversation(ticket.status) && ticket.onboarded ? (
+                    <Trans>Closed · onboarded</Trans>
+                  ) : isClosedConversation(ticket.status) ? (
                     <Trans>Closed</Trans>
                   ) : ticket.picked_up_by?.length ? (
                     <Trans>Picked up</Trans>

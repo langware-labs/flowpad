@@ -49,7 +49,6 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.stream_inbox.agent_scope import (
@@ -1734,37 +1733,6 @@ async def conversation_team_conversation() -> ApiResponse:
     except Exception as e:
         logger.error("[flow_message_action] team_conversation error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed to read the team conversation: {str(e)}")
-
-
-_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
-
-
-@action.post(action_name="ticket_verdict", types=["conversation"])
-async def conversation_ticket_verdict() -> ApiResponse:
-    """``POST conversation/<ticket id>/ticket_verdict {verdict}``: ``closed`` closes the ticket (the customer confirmed
-    it is solved); ``solved`` says the desk believes it is, and the hub closes it by itself after the desk's days
-    unless somebody writes in it. The hub decides who may."""
-    someone_typeid, conv_id = _hub_conversation_target()
-    if someone_typeid is None:
-        return ApiFailResponse(message="No authenticated user in request context")
-    info = get_current_request_info()
-    body = (await info.get_post_data() or {}) if info else {}
-    try:
-        hub_action = _TICKET_VERDICTS[TicketVerdict(str(body.get("verdict") or ""))]
-    except ValueError:
-        hub_action = None
-    if not conv_id or hub_action is None:
-        return ApiFailResponse(
-            message=f"ticket_verdict: a ticket and a verdict ({' | '.join(TicketVerdict)}) are required",
-            status_code=400,
-        )
-    try:
-        data = await HubProxy.call(
-            "POST", BuiltinEntityType.CONVERSATION, conv_id, hub_action, None, payload={}, strict=True
-        )
-    except HubError as e:
-        return e.fail_response("The hub refused the ticket verdict")
-    return ApiSuccessResponse(data=data)
 
 
 @action.post(action_name="ensure-sources", types=None)

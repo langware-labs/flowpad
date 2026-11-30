@@ -123,7 +123,10 @@ export async function staffedHelpDesks(): Promise<HelpDeskProject[]> {
 export type HelpDeskTicketRow = Pick<
   HelpdeskTicket,
   'conversation_id' | 'title' | 'preview' | 'status' | 'picked_up_by' | 'created_at'
->;
+> & {
+  /** On the welcome desk: the opener's welcome is done (this ticket closed). */
+  onboarded?: boolean;
+};
 
 /** A desk's tickets, for its staff: open and closed. */
 export async function helpDeskTickets(deskId: string): Promise<HelpDeskTicketRow[]> {

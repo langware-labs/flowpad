@@ -8,7 +8,6 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import {
   Agent,
   AgentReplyMode,
-  DataSource,
   Deployment,
   Project,
   QueryRequest,
@@ -24,14 +23,7 @@ import { StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState } from '@src/components/items/item-state';
 import { NewDeploymentDialog } from '@src/components/assets/editor/agent-profile/NewDeploymentDialog';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
-
-const HELP_DESK_DRIVER = 'helpdesk';
-
-/** The desk a help-desk source answers: its config names it by id, or as a picked choice `{id, name}`. */
-function deskOf(source: DataSource): string {
-  const desk = (source.config as { desk_project_id?: string | { id?: string } }).desk_project_id;
-  return typeof desk === 'string' ? desk : (desk?.id ?? '');
-}
+import { deskOf, useDeskSources } from './desk-sources';
 
 export function DeskWelcomeSettings({ deskId, row }: { deskId: string; row: string }) {
   const { t } = useLingui();
@@ -85,16 +77,7 @@ export function DeskWelcomeSettings({ deskId, row }: { deskId: string; row: stri
 /** The agent answering this desk on this machine: the one that owns a help-desk channel on it. */
 function DeskAgentRows({ deskId, row }: { deskId: string; row: string }) {
   const [deployOpen, setDeployOpen] = useState(false);
-  const sourcesRequest = useMemo(
-    () =>
-      new QueryRequest({
-        type: DataSource.type,
-        query: { match: { provider: HELP_DESK_DRIVER } },
-        name: 'DeskWelcomeSettings.sources',
-      }),
-    [],
-  );
-  const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesRequest);
+  const sources = useDeskSources();
   const owner = sources.find(
     (s) =>
       deskOf(s) === deskId &&
