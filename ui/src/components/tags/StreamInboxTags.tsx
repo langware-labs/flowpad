@@ -31,6 +31,8 @@ import { ClassifyDialog, useClassifyRun } from './ClassifyTable';
 import { messageLabel, TagChip } from './tag-chip';
 
 const SWATCHES = ['#3b82f6', '#8b5cf6', '#f97316', '#ef4444', '#22c55e', '#14b8a6', '#eab308', '#a1a1aa'];
+/** The ring around the chosen colour. */
+const ring = (c: string) => `0 0 0 2px hsl(var(--background)), 0 0 0 4px ${c}`;
 const recentMessagesQuery = new QueryRequest({
   type: FlowMessage.type,
   name: 'tags:try-messages',
@@ -328,18 +330,26 @@ export function StreamInboxTags() {
                     className="size-4 rounded-full"
                     style={{
                       background: swatch,
-                      boxShadow: swatch === color ? `0 0 0 2px hsl(var(--background)), 0 0 0 4px ${swatch}` : undefined,
+                      boxShadow: swatch === color ? ring(swatch) : undefined,
                     }}
                   />
                 ))}
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  data-testid="stream-inbox-tag-color"
+                <label
                   title={t`Custom colour`}
-                  className="h-6 w-8 rounded bg-background"
-                />
+                  className="relative size-4 rounded-full"
+                  style={{
+                    background: 'conic-gradient(#ef4444, #eab308, #22c55e, #14b8a6, #3b82f6, #a855f7, #ef4444)',
+                    boxShadow: SWATCHES.includes(color) ? undefined : ring(color),
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    data-testid="stream-inbox-tag-color"
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  />
+                </label>
               </div>
               <label className="block text-xs text-muted-foreground">
                 <Trans>When does a message belong here?</Trans>
