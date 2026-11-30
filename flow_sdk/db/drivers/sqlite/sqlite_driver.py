@@ -1821,7 +1821,9 @@ class SQLiteDBDriver(DBDriver):
         """Create a new entity.
 
         Uses session.flush() to surface IntegrityError early so the
-        type_uname → HTTPException(409) mapping stays local. The outer
+        type_uname → HTTPException(409) mapping stays local. A row proven new
+        (``PROVEN_NEW_ROW``) with no uname cannot violate that constraint, so its
+        flush is skipped and the INSERT goes out with the commit. The outer
         _session_ctx (or request middleware) drives the commit.
         """
         # Check unique constraints (app-level for fields not covered by DB constraints)
