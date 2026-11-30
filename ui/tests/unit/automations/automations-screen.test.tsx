@@ -111,6 +111,8 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({
   useBusMap: () => ({ data: { event_types: [], forwarded_patterns: [] } }),
   useAutomationSamples: () => ({ data: [], isFetching: false }),
   useRunOnce: () => mutation(state.mutate.runOnce),
+  useExistingCount: () => ({ data: 0 }),
+  useRunOnExisting: () => mutation(vi.fn()),
   useSetAutomationEnabled: () => mutation(state.mutate.setEnabled),
   useSetPackageEnabled: () => mutation(state.mutate.setPackage),
   useSaveAutomation: () => mutation(state.mutate.save),
@@ -544,6 +546,17 @@ describe('a rule on messages arriving', () => {
       enabled: true,
     });
     expect(fields.name).toBe('Asks for a refund or disputes a charge → Chief of Staff');
+  });
+
+  it('a new rule from a tag: no step, no condition until asked, no agent or try extras', () => {
+    dock.current = { options: { creating: 'message', tag: 'stream_inbox.newsletter' } };
+    render(<AutomationsView />);
+    expect(screen.queryByTestId('rule-step-0')).toBeNull();
+    for (const id of ['message-rule-catch-text', 'message-rule-fast-test', 'message-rule-try', 'message-rule-report-to'])
+      expect(screen.queryByTestId(id)).toBeNull();
+    fireEvent.click(screen.getByTestId('message-rule-add-condition'));
+    expect(screen.getByTestId('message-rule-catch-text')).toBeTruthy();
+    expect(screen.getByTestId('message-rule-try')).toBeTruthy();
   });
 
   it('the fast test asks the gate about the typed text, and the try list shows each verdict', async () => {

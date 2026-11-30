@@ -1505,6 +1505,20 @@ class Trigger(ProjectedFields, Entity):
             return ApiFailResponse(message=str(exc), status_code=422)
         return ApiSuccessResponse(data=started.model_dump(mode="json"))
 
+    @core_action.all(action_name="run-existing")
+    async def run_existing_action(self, request: Request) -> ApiResponse:
+        """
+        A message rule on the messages that already carry its tag ("Run on existing").
+
+        - GET  /api/v1/graph/trigger/{id}/run-existing -> ``{"count": n}``: the unread tagged messages it never ran on
+        - POST /api/v1/graph/trigger/{id}/run-existing -> ``{"queued": n}``: queued once on each of them
+        """
+        from flow_sdk.stream_inbox.message_tags import existing_targets, run_on_existing  # noqa: PLC0415
+
+        if request.method.upper() == "POST":
+            return ApiSuccessResponse(data={"queued": await run_on_existing(str(self.id))})
+        return ApiSuccessResponse(data={"count": len(await existing_targets(str(self.id)))})
+
     @core_action.all(action_name="trigger-content")
     async def trigger_content_action(self, request: Request) -> ApiResponse:
         """

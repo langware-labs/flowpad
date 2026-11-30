@@ -553,18 +553,28 @@ async def retag_as_classification(message_id: str, *, add, remove, rules=None, s
     return await _mutate(message_id, change, wake_worker=start_automations)
 
 
-async def run_automation(message_id: str, trigger_id: str):
+async def _queueable(message, state, rules) -> tuple | None:
+    """``(rule, tag)`` when the one rule in ``rules`` qualifies for ``message`` by a tag it carries and has
+    no entry on it yet (never ran); else ``None``. The single test "Run" and "Run on existing" share."""
+    rule = next(iter(await scoped_rules(message, rules)), None)
+    tag = matching_tag(rule, message.tags) if rule is not None else None
+    queue = state.queue if state is not None else []
+    if tag and all(entry.trigger_id != str(rule.id) for entry in queue):
+        return rule, tag
+    return None
+
+
+async def run_automation(message_id: str, trigger_id: str, *, rules=None):
     """A person runs one automation that never ran on this message: queued once, for the message's tag
-    that qualifies it. ``None`` when the rule is unknown, no tag qualifies it, or it already has an entry."""
-    rules = [r for r in await _rules() if str(r.id) == trigger_id]
+    that qualifies it. ``None`` when the rule is unknown, no tag qualifies it, or it already has an entry.
+    ``rules`` spares the read when one caller runs it on many messages."""
+    rules = [r for r in (await _rules() if rules is None else rules) if str(r.id) == trigger_id]
     found = False
 
     async def queue(m, s):
         nonlocal found
-        rule = next(iter(await scoped_rules(m, rules)), None)
-        tag = matching_tag(rule, m.tags) if rule is not None else None
-        if tag and all(entry.trigger_id != trigger_id for entry in s.queue):
-            s.queue.append(_queue_entry(rule, tag))
+        if (hit := await _queueable(m, s, rules)) is not None:
+            s.queue.append(_queue_entry(*hit))
             found = True
         return m.tags
 
@@ -573,6 +583,37 @@ async def run_automation(message_id: str, trigger_id: str):
         return None
     wake(message_id)
     return message
+
+
+async def existing_targets(trigger_id: str, rules=None) -> list[str]:
+    """The unread messages already carrying one of the rule's tags (or a tag under it) that it never ran on:
+    what "Run on existing" runs it on. Empty for an unknown or disabled rule."""
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+    rules = [r for r in (await _rules() if rules is None else rules) if str(r.id) == trigger_id]
+    if not rules:
+        return []
+    seen: set[str] = set()
+    found: list[str] = []
+    for root in rules[0].message_tags:
+        # LIKE on the root's quoted prefix narrows the scan; _queueable decides (a tag under the root counts).
+        for m in await FlowMessage.get_all(QueryFilter(match=ExpressionNode(
+                op=QueryOp.LIKE, operands=["tags", f'%"{root}%'])), hydrate=False):
+            if not m.is_read and str(m.id) not in seen and await _queueable(m, m.message_processing, rules):
+                seen.add(str(m.id))
+                found.append(str(m.id))
+    return found
+
+
+async def run_on_existing(trigger_id: str) -> int:
+    """Runs the rule once on every message :func:`existing_targets` names; how many it queued."""
+    rules = await _rules()
+    queued = 0
+    for message_id in await existing_targets(trigger_id, rules):
+        if await run_automation(message_id, trigger_id, rules=rules) is not None:
+            queued += 1
+    return queued
 
 
 async def run_again(message_id: str, entry_id: str):

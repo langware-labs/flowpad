@@ -1,5 +1,5 @@
-import { forwardRef, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Tag as TagIcon, X, Zap } from 'lucide-react';
+import { forwardRef, Fragment, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   dataManager,
@@ -490,15 +490,15 @@ function PickerTabs({
 export function AutomationRunList({
   entries,
   context,
-  newOn,
+  tags = [],
   onRun,
 }: {
   entries: AutomationRow[];
   /** Runs a `not_run` row once; absent → no Run button. */
   onRun?: (entry: AutomationRow) => Promise<void>;
   context: Record<string, string>;
-  /** The tag "New automation on …" names; absent → no such row. */
-  newOn?: string;
+  /** The message's tags: each is a group with its own "+", even with no automation yet. */
+  tags?: string[];
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -520,12 +520,27 @@ export function AutomationRunList({
     );
   return (
     <ul className="max-h-64 overflow-auto pt-1" data-testid="conversation-automations">
-      {entries.map((entry) => {
+      {[...new Set([...tags, ...entries.map((entry) => entry.tag)])].map((group) => (
+        <Fragment key={group}>
+          <li className="flex items-center gap-1 px-1 pt-1 text-[11px] text-muted-foreground" data-testid={`automation-tag-group-${group}`}>
+            <TagIcon className="size-3" style={{ color: colors.get(group) ?? undefined }} />
+            <span className="min-w-0 flex-1 truncate" title={group}>{group.split('.').at(-1)}</span>
+            <button
+              type="button"
+              data-testid={`automation-tag-add-${group}`}
+              title={t`New automation on ${group.split('.').at(-1)}`}
+              onClick={() => navigation.openDock(DockPointer.forAutomations({ creating: 'message', tag: group, ...context }))}
+              className="grid size-5 place-items-center rounded hover:bg-muted hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </li>
+      {entries.filter((entry) => entry.tag === group).map((entry) => {
         const ago = entry.queued_at ? formatTimeAgo(entry.queued_at) : '';
         return (
           <li
             key={entry.id}
-            className="flex items-center gap-2 rounded px-1 py-1.5 hover:bg-muted"
+            className="flex items-center gap-2 rounded py-1.5 pe-1 ps-5 hover:bg-muted"
             data-testid={`conversation-automation-${entry.id}`}
             data-status={entry.status}
           >
@@ -535,22 +550,8 @@ export function AutomationRunList({
               className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm"
             >
               <Zap className="size-3 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{entry.automation_name || t`Automation`}</span>
-                <span
-                  className="flex items-center gap-1 text-[11px] text-muted-foreground"
-                  data-testid="automation-trigger"
-                  title={t`Started by the ${entry.tag} tag`}
-                >
-                  <TagIcon className="size-3" style={{ color: colors.get(entry.tag) ?? undefined }} />
-                  <span>{entry.tag.split('.').at(-1)}</span>
-                  {ago && (
-                    <>
-                      <span>·</span>
-                      <span>{ago}</span>
-                    </>
-                  )}
-                </span>
+              <span className="min-w-0 flex-1 truncate" title={ago ? t`Started by the ${entry.tag} tag · ${ago}` : undefined}>
+                {entry.automation_name || t`Automation`}
               </span>
             </button>
             {entry.status === 'not_run' && onRun && (
@@ -573,19 +574,8 @@ export function AutomationRunList({
           </li>
         );
       })}
-      {newOn && (
-        <li>
-          <button
-            type="button"
-            data-testid="conversation-automation-new"
-            onClick={() => navigation.openDock(DockPointer.forAutomations({ creating: 'message', ...context }))}
-            className="mt-1 flex w-full items-center gap-2 rounded px-1 py-1 text-xs text-muted-foreground hover:bg-muted"
-          >
-            <span className="w-3 text-center">+</span>
-            <Trans>New automation on {newOn.split('.').at(-1)}</Trans>
-          </button>
-        </li>
-      )}
+        </Fragment>
+      ))}
     </ul>
   );
 }
@@ -707,7 +697,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
           entries={automations.rows}
           onRun={automations.run}
           context={messageTagContext(message)}
-          newOn={tags[0]}
+          tags={tags}
         />
       ) : (
         <TagTreeList

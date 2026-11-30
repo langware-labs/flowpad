@@ -12,7 +12,7 @@
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FlowMessage, TypeId, messageRuleFields, parseTarget, stepsOfThen, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
-import { AlertTriangle, ArrowLeft, Check, ExternalLink, Loader2, Play, Save, Trash2, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -25,6 +25,8 @@ import {
   useDecideOn,
   useDecideOnRecent,
   useDeleteAutomation,
+  useExistingCount,
+  useRunOnExisting,
   useRunOnce,
   useRunnableAgents,
   useSaveAutomation,
@@ -111,7 +113,8 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
         report_to: 'conversation',
         catch: recipe?.catch ?? '',
         sources: route.source ? [route.source] : [],
-        steps: [{ kind: 'run_agent', agent: '', prompt: recipe?.prompt ?? '' }],
+        // From a tag the job is usually one plain step (Mark as read): start empty, not with an example agent.
+        steps: route.tag ? [] : [{ kind: 'run_agent', agent: '', prompt: recipe?.prompt ?? '' }],
       };
     } else if (triggerQuery.data) base = draftOf(triggerQuery.data as ITrigger);
     if (base) setLoaded({ key: loadKey, base, draft: base });
@@ -124,6 +127,10 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   }, [triggerId]);
 
   const [sample, setSample] = useState('');
+  const [conditionOpen, setConditionOpen] = useState(false);
+  // The count the dialog was opened with: it stays while the run empties the live count.
+  const [confirmExisting, setConfirmExisting] = useState<number | null>(null);
+  const runExisting = useRunOnExisting();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const draft = loaded?.draft ?? null;
   const setDraft = (patch: Partial<Draft>) => setLoaded((l) => (l ? { ...l, draft: { ...l.draft, ...patch } } : l));
@@ -145,7 +152,15 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const dirty = !!loaded && JSON.stringify(loaded.draft) !== JSON.stringify(loaded.base);
   const missing = draft ? [!draft.catch.trim() && !draft.message_tags.length && 'catch', ...(preserveThen ? [] : missingInSteps(draft.steps))].filter(Boolean) : [];
   const byTags = !!draft?.message_tags.length;
+  // A tag rule needs no sentence: the condition, its fast test and the Try list wait behind "+ Condition".
+  const showCondition = !byTags || !!draft?.catch.trim() || conditionOpen;
+  const tagWords = (draft?.message_tags ?? []).map((tag) => tag.split('.').at(-1)).join(', ');
+  // A rule that only marks read says so; any other says how many it queued.
+  const onlyMarkRead = !!draft?.steps.length && draft.steps.every((step) => step.kind === 'mark_read');
+  const hasAgent = !!draft?.steps.some((s) => s.kind === 'run_agent');
   const readOnly = !!automation?.read_only;
+  // A saved tag rule acts on messages tagged from now on; "Run on existing" runs it on the ones already tagged.
+  const existing = useExistingCount(triggerId, byTags && !dirty && !!draft?.enabled && !readOnly && runExisting.data === undefined);
   // Check's findings on the `if`: no decider at all is the banner (nothing can be asked); anything else wrong
   // with the sentence is said under it.
   const failing = (check.data?.findings ?? []).filter((f) => !f.ok);
@@ -326,6 +341,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                   ))}
                 </span>
               </div>
+              {showCondition ? <>
               <div className="flex items-baseline gap-2 text-sm">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <Trans>and only if</Trans>
@@ -394,6 +410,13 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                     onClick={() => { if (currentDock) navigation.openDock(currentDock.withOption('preview', null)); }}><Trans>Back to automation</Trans></button>
                 </div>}
               </div>
+              </> : (
+                <button type="button" onClick={() => setConditionOpen(true)} disabled={readOnly} data-testid="message-rule-add-condition"
+                  className="inline-flex w-fit items-center gap-1 rounded px-1 text-xs text-muted-foreground hover:text-foreground">
+                  <Plus className="size-3.5" aria-hidden />
+                  <Trans>Condition</Trans>
+                </button>
+              )}
             </section>
 
             {/* Then */}
@@ -406,10 +429,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                 <Trans>Then</Trans>
               </span>
               <ThenStepsEditor steps={draft.steps} onChange={(steps) => setDraft({ steps })} disabled={readOnly} agents={agents.data ?? []} />
-              <p className="text-xs text-muted-foreground">
+              {hasAgent && <p className="text-xs text-muted-foreground">
                 <Trans>Steps run in order. An agent gets the message and can reply in the conversation. Only agents that can run on this computer are offered.</Trans>
-              </p>
+              </p>}
               </>}
+              {hasAgent && <>
               <label className="flex items-center gap-2 text-sm" data-testid="message-rule-report-to">
                 <Switch
                   checked={draft.report_to === 'conversation'}
@@ -423,6 +447,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
               <p className="text-xs text-muted-foreground">
                 <Trans>You can share it with everyone from there. Off: it is posted in this automation's own conversation.</Trans>
               </p>
+              </>}
             </section>
 
             <div className="flex items-center gap-3">
@@ -430,6 +455,19 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                 <Button onClick={() => void doSave(true)} disabled={save.isPending || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
                   <Save className="size-4" aria-hidden />
                   <Trans>Save</Trans>
+                </Button>
+              )}
+              {runExisting.data !== undefined ? (
+                <button type="button" data-testid="message-rule-run-existing-done"
+                  onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'runs', trigger: triggerId }))}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground">
+                  <Check className="size-4 text-green-500" aria-hidden />
+                  {onlyMarkRead ? <Trans>{runExisting.data} marked as read</Trans> : <Trans>{runExisting.data} queued</Trans>} · <span className="underline"><Trans>View run</Trans></span>
+                </button>
+              ) : !!existing.data && !readOnly && (
+                <Button variant="outline" className="gap-1.5" onClick={() => setConfirmExisting(existing.data ?? 0)} disabled={runExisting.isPending} data-testid="message-rule-run-existing">
+                  <Play className="size-4" aria-hidden />
+                  <Trans>Run on existing · {existing.data}</Trans>
                 </Button>
               )}
               <span className="flex-1" />
@@ -445,7 +483,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
           </div>
 
           {/* Try list */}
-          <aside className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
+          {showCondition && <aside className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
             <div className="flex items-center gap-3">
               <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || !!noDecisionApi} data-testid="message-rule-try-run">
                 {tries.isFetching ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
@@ -530,10 +568,26 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                 </Trans>
               </p>
             )}
-          </aside>
+          </aside>}
         </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmExisting !== null}
+        onOpenChange={(open) => { if (!open) setConfirmExisting(null); }}
+        title={t`Run on ${confirmExisting ?? 0} messages?`}
+        description={onlyMarkRead
+          ? t`Every message tagged ${tagWords}, or a tag under it, that is still unread is marked as read.`
+          : t`Every message tagged ${tagWords}, or a tag under it, that is still unread gets this rule once.`}
+        confirmLabel={t`Run`}
+        testId="message-rule-run-existing-dialog"
+        onConfirm={() => {
+          if (!triggerId) return;
+          runExisting.mutate(triggerId, {
+            onError: (e) => notify.error({ title: t`Could not run`, message: errorMessage(e, t`It did not work`), forceToast: true }),
+          });
+        }}
+      />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

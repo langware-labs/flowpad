@@ -79,20 +79,22 @@ describe('MessageTags compact cell', () => {
 describe('AutomationRunList', () => {
   afterEach(cleanup);
 
-  it('shows each automation with its tag and status; a ran one opens its run', () => {
+  it('groups automations under each tag with its own +; a ran one opens its run', () => {
     const entries = [
       { id: 'e1', trigger_id: 't1', automation_name: 'Newsletter digest', tag: 'stream_inbox.newsletter', status: 'succeeded', run_id: 'r1' },
       { id: 'e2', trigger_id: 't2', automation_name: 'Archive later', tag: 'stream_inbox.newsletter', status: 'queued' },
     ] as const;
-    render(<AutomationRunList entries={[...entries]} context={{ message: 'm1' }} newOn="stream_inbox.newsletter" />);
+    render(<AutomationRunList entries={[...entries]} context={{ message: 'm1' }} tags={['stream_inbox.newsletter', 'stream_inbox.receipts']} />);
+    const group = screen.getByTestId('automation-tag-group-stream_inbox.newsletter');
+    expect(group.textContent).toBe('newsletter');
+    expect(screen.getByTestId('automation-tag-group-stream_inbox.receipts')).toBeTruthy();   // a tag with none still has its +
     const done = screen.getByTestId('conversation-automation-e1');
-    expect(done.textContent).toContain('Newsletter digest');
-    expect(done.textContent).toContain('newsletter');
-    expect(done.textContent).toContain('Done');
+    expect(done.textContent).toBe('Newsletter digestDone');
     expect(screen.getByTestId('conversation-automation-e2').textContent).toContain('Scheduled');
-    expect(screen.getByTestId('conversation-automation-new').textContent).toBe('+New automation on newsletter');
     fireEvent.click(done.querySelector('button')!);
     expect(openDock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('automation-tag-add-stream_inbox.newsletter'));
+    expect(openDock).toHaveBeenCalledTimes(2);
   });
 
   it('an automation that never ran says so and runs on one click', () => {

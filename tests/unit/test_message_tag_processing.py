@@ -657,3 +657,17 @@ async def test_classification_runs_automations_only_when_asked_and_a_not_run_one
     assert ran.message_processing.queue[0].queued_at
     assert await processing.run_automation(other.id, str(on_first.id)) is None
     assert await processing.run_automation(other.id, str(on_second.id)) is None   # no tag qualifies it
+
+
+@pytest.mark.asyncio
+async def test_run_on_existing_queues_once_on_unread_messages_under_the_tag(explicit_drain):
+    root = f"qa.{mint_uuid()}"
+    on_root = await rule(root)
+    child = await FlowMessage(text="a", tags=[f"{root}.weekly"], is_read=False).save()
+    plain = await FlowMessage(text="b", tags=[root], is_read=False).save()
+    await FlowMessage(text="read", tags=[root], is_read=True).save()
+    await FlowMessage(text="other", tags=[f"{root}x"], is_read=False).save()
+    assert sorted(await processing.existing_targets(str(on_root.id))) == sorted([str(child.id), str(plain.id)])
+    assert await processing.run_on_existing(str(on_root.id)) == 2
+    assert await processing.existing_targets(str(on_root.id)) == []          # each ran once
+    assert await processing.run_on_existing(str(on_root.id)) == 0
