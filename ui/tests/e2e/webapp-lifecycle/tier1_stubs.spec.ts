@@ -202,6 +202,7 @@ test('S7 page-errors: an unknown error gets the fixer exactly once, however ofte
   const firstResp = await first;
   const firstUrl = firstResp.url();
   const firstBody = firstResp.request().postDataJSON();
+  expect(firstBody, 'the first page-report must carry a JSON body to re-send').toEqual(expect.any(Object));
   const agentOnce = async () => (await api.lifecycle(app.typeid))?.attempts?.find((a: any) => a.agent > 0)?.agent;
   await expect.poll(agentOnce, { timeout: WATCH }).toBe(1);
   const fp = (await api.lifecycle(app.typeid))?.failure?.fingerprint ?? '';
@@ -216,9 +217,7 @@ test('S7 page-errors: an unknown error gets the fixer exactly once, however ofte
   for (let i = 0; i < 2; i++) {
     await page.reload();
     await settledView.waitFor({ state: 'visible', timeout: WATCH });
-    if (firstBody && typeof firstBody === 'object') {
-      await api.json('POST', firstUrl, { ...firstBody, load_id: '' });
-    }
+    await api.json('POST', firstUrl, { ...firstBody, load_id: '' });
   }
   const rec = await api.lifecycle(app.typeid);
   record(info, { app: 'page-errors', scenario: 'S7', agentRuns: await api.agentAttempts(app.typeid),
