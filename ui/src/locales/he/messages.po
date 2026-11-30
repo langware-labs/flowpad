@@ -24225,7 +24225,7 @@ msgstr "פתיחה בדפדפן"
 
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "Open issues"
-msgstr ""
+msgstr "בעיות פתוחות"
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "Open issues that stop something from working"

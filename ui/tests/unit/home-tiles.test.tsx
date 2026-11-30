@@ -196,6 +196,37 @@ describe('home agents table', () => {
     expect(screen.getAllByTestId('project-agent-tile')).toHaveLength(2);
   });
 
+  it('selects a row from the keyboard, as an icon does: Tab to it, then Enter or Space', async () => {
+    const user = userEvent.setup();
+    const home = state(null);
+    render(<HomeTiles home={home} />);
+    await toTable(user);
+    const [pirate, desk] = screen.getAllByTestId('home-agents-row');
+
+    pirate.focus();
+    await user.keyboard('{Enter}');
+    expect(home.select).toHaveBeenLastCalledWith(own.key);
+    await user.tab();
+    expect(desk).toHaveFocus();
+    await user.keyboard(' ');
+    expect(home.select).toHaveBeenLastCalledWith(used.key);
+    expect(home.open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the search and the sort when switching to List and back', async () => {
+    const user = userEvent.setup();
+    render(<HomeTiles home={{ ...state(null), agents: many }} />);
+    await toTable(user);
+    await user.type(screen.getByTestId('home-agents-search'), 'agent 1');
+    await user.click(screen.getByTestId('home-agents-sort-agent'));
+
+    await user.click(within(screen.getByTestId('home-agents-view')).getByRole('radio', { name: 'List' }));
+    await toTable(user);
+    expect(screen.getByTestId('home-agents-search')).toHaveValue('agent 1');
+    expect(screen.getByTestId('home-agents-sort-agent').closest('th')).toHaveAttribute('aria-sort', 'descending');
+    expect(names()[0]).toBe('Agent 21');
+  });
+
   it('keeps the page when switching between List and Table', async () => {
     const user = userEvent.setup();
     render(<HomeTiles home={{ ...state(null), agents: many }} />);

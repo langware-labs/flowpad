@@ -24225,7 +24225,7 @@ msgstr "افتحوا في المتصفح"
 
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "Open issues"
-msgstr ""
+msgstr "مشكلات مفتوحة"
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "Open issues that stop something from working"

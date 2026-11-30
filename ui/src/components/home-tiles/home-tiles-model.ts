@@ -1,5 +1,10 @@
 import { isIssueActive, type Agent, type Deployment, type Issue } from '@sdk';
-import { deploymentsByAgent, deploymentsByProject, isUserAgent } from '@src/components/asset-counters/agent-counters';
+import {
+  agentSource,
+  deploymentsByAgent,
+  deploymentsByProject,
+  isUserAgent,
+} from '@src/components/asset-counters/agent-counters';
 import { roleOf } from '@src/components/items/role';
 import type { ProjectApp } from '@src/components/top-nav-bar/use-project-apps';
 
@@ -201,7 +206,11 @@ export function tileIsLocal(tile: HomeTile, ownIsLocal = true): boolean {
 }
 
 /** The Agents table's columns, each one a sort. */
-export type TileSortKey = 'agent' | 'deployments' | 'issues';
+export enum TileSortKey {
+  AGENT = 'agent',
+  DEPLOYMENTS = 'deployments',
+  ISSUES = 'issues',
+}
 
 export interface TileSort {
   key: TileSortKey;
@@ -209,11 +218,13 @@ export interface TileSort {
 }
 
 /** The table opens sorted by name, A first — the order the icons come in. */
-export const BY_NAME: TileSort = { key: 'agent', descending: false };
+export const BY_NAME: TileSort = { key: TileSortKey.AGENT, descending: false };
 
 /** A first click on a column: names A first, counts most first. A second click on it flips that. */
 export function nextSort(current: TileSort, key: TileSortKey): TileSort {
-  return current.key === key ? { key, descending: !current.descending } : { key, descending: key !== 'agent' };
+  return current.key === key
+    ? { key, descending: !current.descending }
+    : { key, descending: key !== TileSortKey.AGENT };
 }
 
 const byLabel = (a: HomeTile, b: HomeTile) => a.label.localeCompare(b.label);
@@ -221,23 +232,27 @@ const byLabel = (a: HomeTile, b: HomeTile) => a.label.localeCompare(b.label);
 /** `tiles` in the table's order; equal counts stay in name order. */
 export function sortTiles(tiles: HomeTile[], sort: TileSort): HomeTile[] {
   const sign = sort.descending ? -1 : 1;
-  const count = (tile: HomeTile) => (sort.key === 'deployments' ? deploymentCount(tile) : tile.issueCount);
+  const count = (tile: HomeTile) => (sort.key === TileSortKey.DEPLOYMENTS ? deploymentCount(tile) : tile.issueCount);
   return [...tiles].sort((a, b) =>
-    sort.key === 'agent' ? sign * byLabel(a, b) : sign * (count(a) - count(b)) || byLabel(a, b),
+    sort.key === TileSortKey.AGENT ? sign * byLabel(a, b) : sign * (count(a) - count(b)) || byLabel(a, b),
   );
 }
 
-/** What Quick search looks in, lower-cased: the names, the description and where it is deployed. */
+/**
+ * What Quick search looks in: what the hub agent list searches (`agentCounterGroup.searchText`) — the names,
+ * the description, the project folder it comes from and where it is deployed.
+ */
 export function tileSearchText(tile: HomeTile): string {
+  const { agent } = tile;
   return [
     tile.label,
-    tile.agent?.name,
-    tile.agent?.description,
-    ...tile.deployments.map((d) => d.target?.provider || d.name),
+    agent?.name,
+    agent?.description,
+    agent && agentSource(agent),
+    ...tile.deployments.map((d) => d.target?.provider),
   ]
     .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
+    .join(' ');
 }
 
 /** One page of a list: its rows, the 1-based position of the first, how many pages, and which one (clamped). */

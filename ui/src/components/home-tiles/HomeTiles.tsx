@@ -6,9 +6,8 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { ALL_AGENTS, ALL_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
-import { NoRows, QuickSearchInput } from '@src/components/asset-counters/AssetItems';
+import { NoRows, QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { useIssues } from '@src/components/asset-counters/issue-counters';
-import { matchesQuickSearch, quickSearchTerms } from '@src/components/asset-counters/quick-search';
 import { AxisToggle } from '@src/components/asset-counters/StatChips';
 import { colorForIdentityKey } from '@src/components/conversation/avatar-color';
 import { initialsFromLabel } from '@src/components/conversation/participant-display';
@@ -44,7 +43,7 @@ import {
   type HomeTile,
   type PageSlice,
   type TileSort,
-  type TileSortKey,
+  TileSortKey,
 } from './home-tiles-model';
 
 export const ICON_BUTTON = 'rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -387,17 +386,22 @@ function CountOrDash({ value, tone, testId }: { value: number; tone: 'primary' |
   return <TileCount value={value} tone={tone} testId={testId} />;
 }
 
-const SORT_KEYS: TileSortKey[] = ['agent', 'deployments', 'issues'];
+const SORT_KEYS: TileSortKey[] = [TileSortKey.AGENT, TileSortKey.DEPLOYMENTS, TileSortKey.ISSUES];
 
 /**
  * The Agents section as a table: Quick search, a sort on every column, the same pages as the icons.
- * A row is an icon: a click selects it into the side panel, a double click opens it.
+ * A row is an icon: a click (or Enter / Space) selects it into the side panel, a double click opens it.
+ * The search and the sort belong to the section, so switching to List and back keeps them.
  */
 function AgentTable({
   title,
   home,
   page,
   onPage,
+  query,
+  onQuery,
+  sort,
+  onSort,
   extra,
   headerExtra,
 }: {
@@ -405,32 +409,30 @@ function AgentTable({
   home: HomeTilesState;
   page: number;
   onPage: (page: number) => void;
+  query: string;
+  onQuery: (query: string) => void;
+  sort: TileSort;
+  onSort: (sort: TileSort) => void;
   extra: ReactNode;
   /** Sits beside the title, before the pager. */
   headerExtra?: ReactNode;
 }) {
   const { t } = useLingui();
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<TileSort>(BY_NAME);
-  const indexed = useMemo(() => home.agents.map((tile) => ({ tile, haystack: tileSearchText(tile) })), [home.agents]);
-  const rows = useMemo(() => {
-    const terms = quickSearchTerms(query);
-    const found = indexed.filter(({ haystack }) => matchesQuickSearch(haystack, terms)).map(({ tile }) => tile);
-    return sortTiles(found, sort);
-  }, [indexed, query, sort]);
+  const found = useQuickSearchBy(tileSearchText, home.agents, query);
+  const rows = useMemo(() => sortTiles(found, sort), [found, sort]);
   const slice = pageOf(rows, page, TILES_PAGE_SIZE);
   const headers: Record<TileSortKey, string> = {
-    agent: t`Agent`,
-    deployments: t`Deployments`,
-    issues: t`Open issues`,
+    [TileSortKey.AGENT]: t`Agent`,
+    [TileSortKey.DEPLOYMENTS]: t`Deployments`,
+    [TileSortKey.ISSUES]: t`Open issues`,
   };
   // A new search or sort starts over on the first page.
   const search = (next: string) => {
-    setQuery(next);
+    onQuery(next);
     onPage(0);
   };
   const sortBy = (key: TileSortKey) => {
-    setSort((current) => nextSort(current, key));
+    onSort(nextSort(sort, key));
     onPage(0);
   };
   return (
@@ -454,7 +456,7 @@ function AgentTable({
               return (
                 <TableHead
                   key={key}
-                  className={key === 'agent' ? 'w-[45%] max-w-0' : undefined}
+                  className={key === TileSortKey.AGENT ? 'w-[45%] max-w-0' : undefined}
                   aria-sort={active ? (sort.descending ? 'descending' : 'ascending') : 'none'}
                 >
                   <button
@@ -479,9 +481,17 @@ function AgentTable({
             <TableRow
               key={tile.key}
               data-state={home.selection?.tile.key === tile.key ? 'selected' : undefined}
-              className="cursor-pointer"
+              aria-selected={home.selection?.tile.key === tile.key}
+              tabIndex={0}
+              className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               onClick={() => home.select(tile.key)}
               onDoubleClick={() => home.open(tile)}
+              onKeyDown={(e) => {
+                // As on an icon: Enter or Space selects.
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                home.select(tile.key);
+              }}
               data-testid="home-agents-row"
               data-tile-key={tile.key}
             >
@@ -521,7 +531,16 @@ function AgentTable({
   );
 }
 
-type AgentsView = 'list' | 'table';
+enum AgentsView {
+  LIST = 'list',
+  TABLE = 'table',
+}
+
+/** The toggle hands back its option's key; anything else is the default, List. */
+const AGENTS_VIEW_BY_KEY: Partial<Record<string, AgentsView>> = {
+  [AgentsView.LIST]: AgentsView.LIST,
+  [AgentsView.TABLE]: AgentsView.TABLE,
+};
 
 /**
  * The Agents section: the icons (List, what it opens on every time) or the same agents as a table.
@@ -530,25 +549,38 @@ type AgentsView = 'list' | 'table';
 function AgentPages({ home }: { home: HomeTilesState }) {
   const { t } = useLingui();
   const { page, setPage } = useTilePage(home.agents, home);
-  const [view, setView] = useState<AgentsView>('list');
+  const [view, setView] = useState(AgentsView.LIST);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<TileSort>(BY_NAME);
   const title = labelForType(Agent.type);
   const views = (
     <AxisToggle
       ariaLabel={t`View`}
       options={[
-        { key: 'list', label: <Trans>List</Trans> },
-        { key: 'table', label: <Trans>Table</Trans> },
+        { key: AgentsView.LIST, label: <Trans>List</Trans> },
+        { key: AgentsView.TABLE, label: <Trans>Table</Trans> },
       ]}
       value={view}
-      onSelect={(key) => setView(key === 'table' ? 'table' : 'list')}
+      onSelect={(key) => setView(AGENTS_VIEW_BY_KEY[key] ?? AgentsView.LIST)}
       className="ms-auto"
       testId="home-agents-view"
     />
   );
   const scope = home.agentScope && <AgentScopeToggle scope={home.agentScope} />;
-  if (view === 'table')
+  if (view === AgentsView.TABLE)
     return (
-      <AgentTable title={title} home={home} page={page} onPage={setPage} extra={views} headerExtra={scope} />
+      <AgentTable
+        title={title}
+        home={home}
+        page={page}
+        onPage={setPage}
+        query={query}
+        onQuery={setQuery}
+        sort={sort}
+        onSort={setSort}
+        extra={views}
+        headerExtra={scope}
+      />
     );
   return (
     <TilePages

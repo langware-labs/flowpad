@@ -15,6 +15,7 @@ import {
   sortTiles,
   standsForItself,
   tileIsLocal,
+  TileSortKey,
   tileSearchText,
   TILES_PAGE_SIZE,
   type HomeTile,
@@ -187,19 +188,26 @@ describe('the agents table', () => {
   });
 
   it('sorts a count most first, keeping name order among equal counts, and flips on a second click', () => {
-    const byIssues = nextSort(BY_NAME, 'issues');
-    expect(byIssues).toEqual({ key: 'issues', descending: true });
+    const byIssues = nextSort(BY_NAME, TileSortKey.ISSUES);
+    expect(byIssues).toEqual({ key: TileSortKey.ISSUES, descending: true });
     expect(labels(sortTiles(rows, byIssues))).toEqual(['Alpha', 'gamma', 'beta', 'delta']);
-    expect(labels(sortTiles(rows, nextSort(byIssues, 'issues')))).toEqual(['beta', 'delta', 'Alpha', 'gamma']);
-    expect(labels(sortTiles(rows, nextSort(BY_NAME, 'deployments')))).toEqual(['gamma', 'beta', 'Alpha', 'delta']);
-    expect(nextSort(byIssues, 'agent')).toEqual(BY_NAME);
+    expect(labels(sortTiles(rows, nextSort(byIssues, TileSortKey.ISSUES)))).toEqual(['beta', 'delta', 'Alpha', 'gamma']);
+    expect(labels(sortTiles(rows, nextSort(BY_NAME, TileSortKey.DEPLOYMENTS)))).toEqual(['gamma', 'beta', 'Alpha', 'delta']);
+    expect(nextSort(byIssues, TileSortKey.AGENT)).toEqual(BY_NAME);
   });
 
-  it('searches the names, the description and where it is deployed, lower-cased', () => {
+  it('searches what the hub agent list searches: names, description, project folder, where it is deployed', () => {
     const described = row('Helper', 0, 0, {
-      agent: { name: 'helper-bot', description: 'Answers Billing questions' } as unknown as Agent,
-      deployments: [{ ...deployment('h1', 'Helper'), target: { provider: 'e2b' } } as unknown as Deployment],
+      agent: {
+        name: 'helper-bot',
+        description: 'Answers Billing questions',
+        bundleDirectory: '/work/billing/agentic-assets/agent/helper-bot',
+      } as unknown as Agent,
+      deployments: [
+        { ...deployment('h1', 'Helper'), target: { provider: 'e2b' } } as unknown as Deployment,
+        deployment('h2', 'Desk without a provider'),
+      ],
     });
-    expect(tileSearchText(described)).toBe('helper helper-bot answers billing questions e2b');
+    expect(tileSearchText(described)).toBe('Helper helper-bot Answers Billing questions billing e2b');
   });
 });
