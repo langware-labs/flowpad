@@ -72,6 +72,22 @@ The "no emoji decoration" rule still holds; this one earned mark is the only exc
   never as a code block in the text. The text just says what it does.
 - Questions with bounded answers are not wording either: they go in a form (`--form`, below).
 
+## Close the live session when the task is done
+
+A live session leaves the other person's machine open to you. As soon as the task it was opened
+for is completed (or given up), end it, then say so in your last message. Never leave one open
+"in case".
+
+`flow conversation live-session <conversation>` answers the session id (and opens a new request when
+none is open, so run it only to start one). End it with the session's `disconnect` action on the
+local app:
+
+```bash
+python -c "from flow_sdk.cli.commands import conversation_cmd as c; c._post_json(c._graph_url(c._discover_port(), 'remote_worker_session/<session id>/disconnect'), {}, not_found_hint='session not found')"
+```
+
+The conversation then shows "<you> ended the live session".
+
 ## Changes to someone else's document
 
 The receiver owns the doc and applies your changes → send a change doc (`--file`) and a prompt for
