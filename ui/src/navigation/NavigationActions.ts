@@ -23,6 +23,7 @@ import {
 } from '@sdk';
 import { NavigateFunction } from 'react-router';
 import { isValidIdentifier } from '@sdk/models/TypeId';
+import { stateKey } from '@sdk/page-state';
 import {
   UNSTATED_VIEW_MODE,
   sessionOpenViewMode,
@@ -36,6 +37,7 @@ import {
   JOURNEY_PARAM,
   JOURNEY_STEP_PARAM,
   NODE_PARAM,
+  STATE_KEY_PARAM,
   WORKSPACE_PARAM,
   WORKSPACE_ENTRY_PARAM,
 } from './DockPointer';
@@ -44,6 +46,7 @@ import { getHistoryPosition } from './history-position-store';
 import { beginTabSwitch, dockLabel, tabSwitch } from './tab-switch-state';
 import { FileOptions, TabOptions } from './types';
 import { preserveWindowLayout, stripDockPortion } from './url-builder';
+import { onServedPage } from './supported-pages';
 import { allScope, projectScope } from '@src/lib/scope-filter';
 import { contentAssetTargetForDock, isContentAssetDock, offersDocChat } from './content-asset-dock';
 import { isAdoptableChildDock, isWorkspaceAnchorDock } from './adoptable-child-dock';
@@ -100,6 +103,11 @@ export interface NavigationCommitOptions {
    * the Vibe workspace on screen as its child.
    */
   topLevel?: boolean;
+  /**
+   * The navigation was asked for by a link from OUTSIDE the app (a deep link): it does not get the app's
+   * page key, so a page it names still asks the user first.
+   */
+  fromOutside?: boolean;
   /** The `tab_switch` start line's `via=` when neither flag above names it. */
   via?: string;
 }
@@ -210,6 +218,15 @@ function hostOfWorkspaceAnchor(dock: DockPointer): string | null {
  *  as a toast that times out. It is about this click, so it never becomes a standing warning. */
 function notifyLinkError(error: unknown): void {
   notify.error({ title: t`Could not open link`, message: errorMessage(error, t`Unknown error`), transient: true });
+}
+
+/** `pointer` as a dock on a page this server serves (see `onServedPage`) — applied wherever a
+ *  pointer becomes a URL. Before bootstrap has said which pages those are, the page is left as
+ *  the caller built it. */
+function servedDock(pointer: IDockPointer | DockPointer): DockPointer {
+  const dock = pointer instanceof DockPointer ? pointer : new DockPointer(pointer);
+  const supported = dataContext.bootstrapInfo?.supported_pages;
+  return supported ? onServedPage(dock, supported) : dock;
 }
 
 /**
@@ -374,7 +391,7 @@ export class NavigationActions {
    * a param reordering counted as a different URL and re-pushed.
    */
   static commitDetached(pointer: IDockPointer): void {
-    let target = pointer instanceof DockPointer ? pointer : new DockPointer(pointer);
+    let target = servedDock(pointer);
     let here: DockPointer | null = null;
     try {
       here = DockPointer.fromUrl(NavigationActions.getCurrentBrowserUrl());
@@ -417,8 +434,9 @@ export class NavigationActions {
    * back what we are trying to drop. Composition happens on the pointer, so there is
    * no URL string to get stale.
    */
-  private commitPointer(dock: DockPointer): void {
+  private commitPointer(pointer: DockPointer): void {
     NavigationActions.clearCommittedPendingNavigation();
+    const dock = servedDock(pointer);
     const url = dock.toUrl(window.location.pathname);
     if (NavigationActions.getCurrentBrowserUrl() === url) return;
     // `via=commit`: a param edit, a journey close or the dock closing — not a click.
@@ -588,7 +606,7 @@ export class NavigationActions {
       return;
     }
 
-    const base = pointer instanceof DockPointer ? pointer : new DockPointer(pointer);
+    const base = servedDock(pointer);
     let dock =
       extraOptions && Object.keys(extraOptions).length > 0
         ? new DockPointer(base.viewType, base.pointer, { ...base.options, ...extraOptions }, base.layout, base.page)
@@ -608,6 +626,10 @@ export class NavigationActions {
         dock = dock.withOption(key, live);
       }
     }
+
+    // The app's page key rides every navigation made inside the app (see `STATE_KEY_PARAM`).
+    const pageKey = opts?.fromOutside ? null : stateKey();
+    if (pageKey && !dock.options?.[STATE_KEY_PARAM]) dock = dock.withOption(STATE_KEY_PARAM, pageKey);
 
     // The workspace host is sticky the same way, but ONLY onto surfaces that may
     // live inside a workspace — the same predicate that decides whether a tab may
@@ -703,8 +725,7 @@ export class NavigationActions {
    * Pure helper — used by share/copy-link flows and openInBrowserTab.
    */
   getDockUrl(pointer: IDockPointer | DockPointer): string {
-    const base = pointer instanceof DockPointer ? pointer : new DockPointer(pointer);
-    const fullUrl = base.toUrl(window.location.pathname);
+    const fullUrl = servedDock(pointer).toUrl(window.location.pathname);
     return `${window.location.origin}${fullUrl}`;
   }
 

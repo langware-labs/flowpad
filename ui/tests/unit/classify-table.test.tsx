@@ -1,18 +1,15 @@
 /**
- * The mass classification table: one dry run per message; Apply only where the new tag is not on the
- * message yet; ticked rows apply together; a failed call says why.
+ * The classify window while a run is at work. Nobody waits in it: it says the result comes as an Automations
+ * message, shows the run's one line, the conversations only behind Details, and closes when the proposal is in.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const MESSAGES: Record<string, { tags: string[]; text: string }> = {
-  a: { tags: ['stream_inbox.billing', 'stream_inbox.urgent'], text: 'charged twice' },
-  b: { tags: ['stream_inbox.refund'], text: 'money back' },
-  c: { tags: [], text: 'export broke' },
-};
-const { classifyById, applyClassification } = vi.hoisted(() => ({ classifyById: vi.fn(), applyClassification: vi.fn() }));
+const { classificationRun } = vi.hoisted(() => ({ classificationRun: vi.fn() }));
 vi.mock('@sdk', () => ({
-  FlowMessage: { type: 'flow_message', classifyById, applyClassification },
+  FlowMessage: { type: 'flow_message', classificationRun },
+  Conversation: { type: 'conversation' },
   TypeId: class {
     constructor(
       public type: string,
@@ -20,18 +17,27 @@ vi.mock('@sdk', () => ({
     ) {}
   },
 }));
-vi.mock('@sdk/models/MessageEnvelope', () => ({ profileLabel: () => '' }));
 vi.mock('@src/hooks/entity-hooks/useEntity', () => ({
-  useEntity: (typeId: { id: string }) => ({ data: { id: typeId.id, sender_name: typeId.id, ...MESSAGES[typeId.id] } }),
+  useEntity: (typeId: { id: string }) => ({ data: { id: typeId.id, title: `Conversation ${typeId.id}` } }),
 }));
-vi.mock('@src/components/tags/MessageTags', () => ({ useTagColors: () => new Map(), tagChipStyle: () => undefined }));
-vi.mock('@src/components/value-viewer/KindValue', () => ({
-  KindValue: ({ kind }: { kind: string }) => <div data-testid="classify-row-run">{kind}</div>,
+vi.mock('@src/notifications', () => ({ notify: { error: vi.fn() } }));
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }) }));
+vi.mock('@src/components/graph-view/icons/iconRegistry', () => ({ iconForType: () => () => null }));
+vi.mock('@src/components/conversation/channel-attribution', () => ({
+  SourceChip: ({ attribution }: { attribution: { kind: string } }) => <span data-testid="source-chip">{attribution.kind}</span>,
+  useChannelAttribution: () => ({ attributionFor: (origin: { kind: string }) => origin }),
 }));
 
 import { ClassifyDialog } from '@src/components/tags/ClassifyTable';
 
-const landed = (tag: string) => ({ exit_code: 0, detail: '', value: { tag, confidence: 0.81 }, run: { request: {} } });
+const onClose = vi.fn();
+const show = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ClassifyDialog callId="run-1" onClose={onClose} />
+    </QueryClientProvider>,
+  );
+const run = (more: object) => ({ call_id: 'run-1', block: 'stream-inbox-classifier', created_at: new Date().toISOString(), input: { conversations: ['ca', 'cb'] }, result: null, error: null, ...more });
 
 describe('ClassifyDialog', () => {
   afterEach(() => {
@@ -39,26 +45,29 @@ describe('ClassifyDialog', () => {
     vi.clearAllMocks();
   });
 
-  it('classifies each message, offers Apply only where the tag would change, and applies ticked rows', async () => {
-    classifyById.mockImplementation((id: string) =>
-      id === 'c' ? Promise.reject(new Error('The decision API did not answer')) : Promise.resolve(landed('stream_inbox.refund')),
-    );
-    applyClassification.mockResolvedValue(undefined);
-    render(<ClassifyDialog messageIds={['a', 'b', 'c']} onClose={() => undefined} />);
-    await waitFor(() => expect(screen.getByTestId('classify-summary').textContent).toBe('3 classified · 1 would change · 1 failed'));
-    expect(classifyById).toHaveBeenCalledTimes(3);
-    const row = (id: string) => screen.getByTestId(`classify-row-${id}`);
-    expect(row('a').querySelector('[data-testid=classify-row-apply]')).not.toBeNull();
-    expect(row('b').querySelector('[data-testid=classify-row-apply]')).toBeNull(); // already refund
-    expect(row('c').textContent).toContain('The decision API did not answer');
+  it('says the result comes as an Automations message; the conversations show only behind Details', async () => {
+    classificationRun.mockResolvedValue(run({ state: 'running' }));
+    show();
+    await waitFor(() => expect(screen.getByTestId('classify-run-line').textContent).toContain('Running · 2 conversations'));
+    expect(screen.getByTestId('classify-notice').textContent).toContain('Classification is in progress');
+    expect(screen.getByTestId('source-chip').textContent).toBe('automations');
+    expect(screen.queryByTestId('classify-table')).toBeNull();
+    fireEvent.click(screen.getByTestId('classify-details'));
+    expect(screen.getByTestId('classify-row-ca').textContent).toContain('Classifying');
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(row('a').querySelector('[data-testid=classify-row-why]')!);
-    expect(screen.getByTestId('classify-row-run').textContent).toBe('decision.run');
+  it('closes itself once the run handed its proposal in', async () => {
+    classificationRun.mockResolvedValue(run({ state: 'completed', result: { exit_code: 0, detail: '', value: { conversations: [] } } }));
+    show();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
 
-    fireEvent.click(row('a').querySelector('[role=checkbox]')!);
-    fireEvent.click(row('b').querySelector('[role=checkbox]')!);
-    fireEvent.click(screen.getByTestId('classify-selection-apply'));
-    await waitFor(() => expect(screen.getByTestId('classify-summary').textContent).toBe('1 applied · no automation started'));
-    expect(applyClassification.mock.calls).toEqual([['a', 'stream_inbox.refund']]);
+  it('says why when the run did not finish, and stays open', async () => {
+    classificationRun.mockResolvedValue(run({ state: 'failed', error: 'The agent stopped.' }));
+    show();
+    await waitFor(() => expect(screen.getByTestId('classify-error').textContent).toBe('The agent stopped.'));
+    expect(screen.getByTestId('classify-run-line').textContent).toContain('Stopped');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

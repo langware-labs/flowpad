@@ -119,6 +119,12 @@ class _Message:
     async def _source(self):
         return SimpleNamespace(id="s1", provider="desk", channel="desk")
 
+    async def react_seen(self):
+        return None
+
+    async def react_received(self):
+        return None
+
     async def reply_spec(self, **kw):
         return kw
 

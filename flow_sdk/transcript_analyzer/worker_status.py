@@ -61,6 +61,12 @@ class WorkerStatus(StrEnum):
     # to ``ready``.)
     PENDING_USER = "pending_user"
 
+    # The turn ended, but work it launched (a background command, a subagent) is
+    # still running and will wake the worker when it ends. Not from the transcript:
+    # the worker reports its own list (see ``AgenticProcess.fetch_worker_status``).
+    # In no helper set — the turn is over (not busy), the session is not done.
+    BACKGROUND_WORK = "background_work"
+
     # Active — transcript-derivable
     WORKING = "working"  # input received, Claude is producing a reply (pre-first-token lull through streaming)
     THINKING = "thinking"  # assistant streaming / generating text
@@ -176,6 +182,11 @@ def is_terminal(status: WorkerStatus) -> bool:
     return status in _TERMINAL_STATUSES
 
 
+def is_turn_over(status: "WorkerStatus | None") -> bool:
+    """True when the worker's TURN has ended: terminal, or ended with background work still running."""
+    return status is not None and (status in _TERMINAL_STATUSES or status is WorkerStatus.BACKGROUND_WORK)
+
+
 # ---------------------------------------------------------------------------
 # _tail_status — fast JSONL tail-read → WorkerStatus
 # ---------------------------------------------------------------------------
@@ -210,7 +221,8 @@ _IGNORED_TYPES: frozenset[str] = _ignored_types()
 # ``stop_hook_summary`` + ``turn_duration`` and only writes ``last-prompt`` much later
 # (at exit); read as the last meaningful entry they hid the ``end_turn`` before them
 # (often beyond the 4 KB window) and a finished PTY turn read UNKNOWN forever.
-_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset({"turn_duration", "stop_hook_summary"})
+# ``away_summary`` is the recap written after a finished turn while the user is away.
+_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset({"turn_duration", "stop_hook_summary", "away_summary"})
 
 
 # Tools whose ``tool_use`` block BLOCKS on a human response. While one is pending

@@ -38,6 +38,12 @@ import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
 const HUB_ONLY_KINDS = new Set(['sealed_value', 'sealed_ack', 'sealed_pending', 'sealed_request']);
+/** A message the feed draws as a line (or not at all), never as a bubble. */
+const isLineKind = (kind: unknown) =>
+  kind === FlowMessageKind.SESSION_EVENT ||
+  kind === FlowMessageKind.TICKET_EVENT ||
+  kind === FlowMessageKind.SEALED_NOTE ||
+  HUB_ONLY_KINDS.has(String(kind));
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
@@ -72,6 +78,7 @@ import { ConversationActions, ConversationEndedLine } from './ConversationAction
 import { useImplementPlan } from './useImplementPlan';
 import { useLocalUser } from './useLocalUser';
 import { useMarkIssuesSeen } from './useMarkIssuesSeen';
+import { PrivateMessageFrame } from './PrivateMessageFrame';
 import { useMarkLatestRead } from './useMarkLatestRead';
 import { useMembers } from '@src/hooks/use-members';
 import {
@@ -98,7 +105,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
-import { sessionRole, useConversationSessions } from '@src/hooks/useConversationSessions';
+import { sessionRole, useConversationSessions, useLiveSessionNote } from '@src/hooks/useConversationSessions';
 import { useMyEmail } from '@src/hooks/use-my-email';
 import { taskIt, useMessageTasks } from './task-it';
 import {
@@ -122,7 +129,7 @@ import { useRetryFailedPrompt } from './useRetryFailedPrompt';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
-import { buildConversationStatusPrompt, buildMessageStartPrompt } from './prompt-building';
+import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
 import { useConversationSession } from './useConversationSession';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
@@ -193,6 +200,9 @@ const isHelpRequestMessage = (fm?: FlowMessage | null): boolean =>
   !!fm && (fm.kind === FlowMessageKind.HELP_REQUEST || carriesFile(fm, HELP_REQUEST_FILE));
 const isDiagnosisMessage = (fm?: FlowMessage | null): boolean =>
   !!fm && !isHelpRequestMessage(fm) && (fm.kind === FlowMessageKind.DIAGNOSIS || carriesFile(fm, DIAGNOSIS_FILE));
+
+/** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
+const NO_DRAFTS: FlowMessage[] = [];
 
 export function ConversationView({
   conversationId,
@@ -270,26 +280,37 @@ export function ConversationView({
     [conversation?.message_ids, allowedMessageIds],
   );
 
-  // The replies held for review in this conversation: drafts of a live session, each drawn as its
-  // own editable bubble. The draft typed in the composer is NOT one of them — the composer holds it —
-  // so typing never touches this query. Match is built as an explicit $AND tree — the SDK's multi-key
-  // plain-object shorthand doesn't recursively wrap operands, which makes real-time validate() crash.
-  const draftsRequest = useMemo(() => {
-    const eqClauses: Array<{ op: string; operands: unknown[] }> = [
-      { op: '$EQ', operands: ['conversation_id', conversationId] },
-      { op: '$EQ', operands: ['delivery_status', 'draft'] },
-      { op: '$IS_NOT_NULL', operands: ['remote_worker_session_id'] },
-    ];
-    return new QueryRequest({
-      type: FlowMessage.type,
-      scope: [],
-      name: `drafts:${conversationId}`,
-      query: new QueryFilter({
-        match: { op: '$AND', operands: eqClauses } as Record<string, unknown>,
+  // The drafts this conversation shows in its feed: a live session's replies held for review (each its own
+  // editable bubble) and private messages (messages only this person sees — PrivateMessageFrame). The
+  // draft typed in the composer is NOT one of them — the composer holds it — so typing never touches this
+  // query. Match is an explicit operator tree — the SDK's multi-key plain-object shorthand doesn't
+  // recursively wrap operands, which makes real-time validate() crash.
+  const draftsRequest = useMemo(
+    () =>
+      new QueryRequest({
+        type: FlowMessage.type,
+        scope: [],
+        name: `drafts:${conversationId}`,
+        query: new QueryFilter({
+          match: {
+            op: '$AND',
+            operands: [
+              { op: '$EQ', operands: ['conversation_id', conversationId] },
+              { op: '$EQ', operands: ['delivery_status', 'draft'] },
+              {
+                op: '$OR',
+                operands: [
+                  { op: '$IS_NOT_NULL', operands: ['remote_worker_session_id'] },
+                  { op: '$EQ', operands: ['draft_options.private', true] },
+                ],
+              },
+            ],
+          } as Record<string, unknown>,
+        }),
       }),
-    });
-  }, [conversationId]);
-  const { data: draftMessages = [] } = useEntitiesQuery<FlowMessage>(draftsRequest, {
+    [conversationId],
+  );
+  const { data: draftMessages = NO_DRAFTS } = useEntitiesQuery<FlowMessage>(draftsRequest, {
     // Drafts are local rows: only a runtime that keeps a local store has any to show.
     enabled: !!conversationId && dataContext.caps.localFiles,
   });
@@ -458,7 +479,12 @@ export function ConversationView({
   // instant any session in the thread exists (live or in-flight).
   // A message's ⋮ menu starts a worker on THAT message — the header's launch
   // lifecycle, one instance for the whole feed, with a message-pinned prompt.
-  const buildStatusPrompt = useCallback(() => buildConversationStatusPrompt(conversationTypeId), [conversationTypeId]);
+  // A worker opened here is told when the user has a live session open on the other machine.
+  const liveSessionNote = useLiveSessionNote(conversationId, useAuth().cloudUser?.id);
+  const buildStatusPrompt = useCallback(
+    () => withLiveSessionNote(buildConversationStatusPrompt(conversationTypeId), liveSessionNote),
+    [conversationTypeId, liveSessionNote],
+  );
   const { launch: launchWorker } = useConversationSession({
     conversation: conversation ?? null,
     ensureMapped,
@@ -470,10 +496,14 @@ export function ConversationView({
     (messageId: string, worker: WorkerType) =>
       launchWorker(
         worker,
-        () => buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+        () =>
+          withLiveSessionNote(
+            buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+            liveSessionNote,
+          ),
         messageId,
       ),
-    [launchWorker, conversationTypeId],
+    [launchWorker, conversationTypeId, liveSessionNote],
   );
 
   const { runImplementPlan, openPlanSession } = useImplementPlan({
@@ -788,6 +818,22 @@ export function ConversationView({
     return keys;
   }, [groupedItems, messagesById]);
 
+  // The feed's last message bubble keeps its Reply / Forward row; earlier ones show theirs on hover.
+  const latestBubbleKey = useMemo(() => {
+    for (let i = groupedItems.length - 1; i >= 0; i--) {
+      const item = groupedItems[i];
+      const row =
+        item.kind === ConversationItemKind.THREAD_GROUP
+          ? item.head
+          : item.kind === ConversationItemKind.SESSION_ANCHOR
+            ? item.anchor
+            : item;
+      if (row.kind !== ConversationItemKind.POINTER) continue;
+      if (!isLineKind(messagesById.get(row.messageId)?.kind)) return row.key;
+    }
+    return null;
+  }, [groupedItems, messagesById]);
+
   // Each live session's messages, in feed order: its card offers Retry on a failed prompt
   // (nothing answered it since) and names the prompt the host is working on.
   const messagesBySession = useMemo(() => {
@@ -924,6 +970,7 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
+          conversationTitle={conversation?.title}
           diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
@@ -946,28 +993,38 @@ export function ConversationView({
           formAnswers={formAnswersFor(id)}
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
           continuation={continuation}
+          latest={item.key === latestBubbleKey}
         />
       );
     }
     const id = item.draft.id ?? '';
+    const draftBubble = {
+      messageId: id,
+      fm: item.draft,
+      timestamp:
+        item.draft.created_date instanceof Date
+          ? item.draft.created_date.toISOString()
+          : (item.draft.created_date ?? ''),
+      task,
+      participants,
+      rosterReady,
+      attachmentProjectId,
+    };
+    if (item.draft.is_private) {
+      return (
+        <PrivateMessageFrame key={item.key} fm={item.draft} channel={!!channel} onDone={() => void refetch()}>
+          <FlowMessageBubble {...draftBubble} />
+        </PrivateMessageFrame>
+      );
+    }
     return (
       <FlowMessageBubble
         key={item.key}
-        messageId={id}
-        fm={item.draft}
-        timestamp={
-          item.draft.created_date instanceof Date
-            ? item.draft.created_date.toISOString()
-            : (item.draft.created_date ?? '')
-        }
-        task={task}
-        participants={participants}
-        rosterReady={rosterReady}
+        {...draftBubble}
         isDraft
         onDraftSent={() => void refetch()}
         isSelected={!!id && (selectedMessageIds ?? []).includes(id)}
         onSelect={onSelectMessage && id ? () => onSelectMessage(id) : undefined}
-        attachmentProjectId={attachmentProjectId}
       />
     );
   };
@@ -1465,7 +1522,9 @@ export function ConversationView({
                     promptCount={item.promptCount}
                     replyCount={item.replyCount}
                     onOpen={() => openLiveSession(item.sessionId)}
-                    onApprove={role === 'host' && session ? () => approveSession(session) : undefined}
+                    onApprove={
+                      role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
+                    }
                     onDecline={role === 'host' && session ? () => session.decline() : undefined}
                     onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
                     lastPromptFailed={!!turns?.failed}

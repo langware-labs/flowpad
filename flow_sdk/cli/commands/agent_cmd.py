@@ -78,9 +78,8 @@ def deploy(
         typer.Option("--blocking/--no-blocking", help="Wait for the deploy to end, printing each step as it reports."),
     ] = True,
     identity: Annotated[
-        Optional[str],
-        typer.Option("--identity", help="Who the machine signs in as: agent (default), deployment, user or none."),
-    ] = None,
+        str, typer.Option("--identity", help="Who the machine signs in as: deployment (default), agent, user or none.")
+    ] = "deployment",
 ) -> None:
     """Deploy AGENT's project with AGENT as its main agent; refused (exit 1) until the placement has what it needs.
     Blocks until it ends unless --no-blocking."""

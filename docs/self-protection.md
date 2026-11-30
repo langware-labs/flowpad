@@ -1,5 +1,5 @@
 ---
-id: e10f3379-38e4-414b-8fda-c7010aeea92b
+id: 0cdd3257-a288-4ab0-ad2c-ff2126547126
 ---
 # Self-protection: a FlowPad activity never kills the FlowPad it runs inside
 

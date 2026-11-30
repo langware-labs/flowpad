@@ -30,9 +30,16 @@ import { TabTipBodyContext, TabTooltipName } from '@src/components/tabs/TabToolt
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
-import { notesByTarget, useNotesAndMarks, type NoteTarget } from '@src/hooks/use-entity-notes';
+import {
+  deleteNote,
+  notesByTarget,
+  setTabMark,
+  useNotesAndMarks,
+  type NoteTarget,
+} from '@src/hooks/use-entity-notes';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
-import { TabNoteButton, TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
+import { NoteColorPicker } from '@src/components/notes/NoteViews';
+import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { useCloseOnIframeFocus } from '@src/hooks/use-close-on-iframe-focus';
@@ -106,7 +113,7 @@ export interface TabStripItem {
    *  tab is bookmarkable; the chip then leads with its own star. */
   favorite?: FavoriteRef | null;
   /** The entity this tab's sticky notes sit on — present iff the tab can carry
-   *  notes; the chip then offers "Add a note" beside its star and a notes badge. */
+   *  notes; its hover card then offers the color and "Add a note", the chip a notes badge. */
   notes?: NoteTarget | null;
   /** Whether the chip can be closed (default true). A `closable: false` chip
    *  hides its X, is excluded from close-all/close-others/close-right, and shows
@@ -549,8 +556,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
           if (node) chipMountedAt.current[key] ??= performance.now();
           else delete chipMountedAt.current[key];
         }}
-        // A colored chip carries a border in its note's fold shade; the selected one is 3px all round.
-        style={tint ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, ...(isActive && { borderWidth: 3 }) } : sizing}
+        // Only the SELECTED colored chip is filled with its paper (3px border in the fold shade);
+        // an unselected one shows its color as a line along its bottom edge, so a fill always means selected.
+        style={tint && isActive ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 } : sizing}
         data-tab-color={tint?.token}
         // `border-t-2` on EVERY state, colored only when active: the accent has
         // to follow the `rounded-t-lg` curve, and a border does that natively.
@@ -609,15 +617,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
               <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
             </span>
           )}
-          {noteTarget && isActive && !iconOnly && (
-            // Beside the star, after the same hover delay; it floats over the
-            // title's first letters rather than reserving width on every chip.
-            <span
-              className={`invisible absolute start-full ms-1 flex items-center rounded bg-muted px-0.5 ${TAB_STAR_SWAP} group-hover:visible`}
-            >
-              <TabNoteButton onClick={() => setNotesView({ key, mode: 'compose' })} />
-            </span>
-          )}
         </span>
         {!iconOnly && item.badge}
         {isEditing ? (
@@ -659,7 +658,16 @@ export const TabStrip: React.FC<TabStripProps> = ({
           </span>
         )}
 
-        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, !!tint)}
+        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, !!tint && isActive)}
+        {tint && !isActive && (
+          // The unselected tab's color: a line along its whole bottom edge.
+          <span
+            aria-hidden
+            data-testid="tab-color-underline"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+            style={{ background: tint.fold }}
+          />
+        )}
         {item.guestNote && (
           <span
             aria-hidden
@@ -737,6 +745,21 @@ export const TabStrip: React.FC<TabStripProps> = ({
                     <span className="flex-1">
                       {chipNotes.length > 0 ? t`${chipNotes.length} notes` : t`No notes yet`}
                     </span>
+                    {/* The tab's colour, set here in one click — apart from the note button beside it. */}
+                    <span
+                      data-testid="tab-color-picker"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <NoteColorPicker
+                        value={mark ? noteColor(mark.data?.color).token : null}
+                        onChange={(c) => {
+                          if (c) void setTabMark(noteTarget, c, mark);
+                          else if (mark) void deleteNote(mark);
+                        }}
+                      />
+                    </span>
+                    <span aria-hidden className="h-3.5 w-px bg-border" />
                     <button
                       type="button"
                       className="flex items-center rounded px-1.5 py-0.5 text-foreground hover:bg-muted"
@@ -868,6 +891,15 @@ export const TabStrip: React.FC<TabStripProps> = ({
 
         {/* Opener toolbar — a fixed sibling (never overlaps or shrinks); the
             chips absorb all width pressure. */}
+        {/* Tabs | controls divider — thicker and stronger than the chip
+            separators so the openers don't read as one more tab. */}
+        {trailing && (
+          <div
+            aria-hidden
+            data-testid="tab-strip-controls-divider"
+            className="mx-1.5 h-5 w-0.5 shrink-0 self-center rounded-full bg-foreground/50"
+          />
+        )}
         {trailing && <div className="flex shrink-0 items-center self-stretch">{trailing}</div>}
 
         {/* Close All — the strip's LAST control, at a clear distance from the

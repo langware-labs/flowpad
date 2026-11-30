@@ -75,6 +75,7 @@ import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
+import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
 import {
   commentSlot,
   commentWidgetsKey,
@@ -89,6 +90,7 @@ import './plugins/fence-render/renderers/mermaid';
 import { sourceBullet, tightLists } from './plugins/list-spread';
 import './plugins/fence-render/renderers/interface';
 import './plugins/fence-render/renderers/breadcrumb';
+import './plugins/fence-render/renderers/lw';
 import {
   bidiPlugins,
   setDirCommand,
@@ -247,6 +249,8 @@ interface MilkdownEditorProps {
   changeMarks?: readonly ChangeMark[];
   /** The doc's comment threads, each drawn as a card after the passage it quotes. */
   commentLayer?: CommentLayer;
+  /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
+  docTags?: DocTags;
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -1123,6 +1127,7 @@ function MilkdownEditorInner({
   editorRef,
   changeMarks,
   commentLayer,
+  docTags,
 }: MilkdownEditorProps & {
   onActiveStateChange?: (s: ActiveState) => void;
   onSelectionRectChange?: (r: SelectionRect | null) => void;
@@ -1302,6 +1307,7 @@ function MilkdownEditorInner({
         .use(fenceRenderPlugins)
         // Queued "change this" requests: highlight + numbered pin, display only.
         .use(changeMarksPlugin)
+        .use(docTagsPlugin)
         // The doc's comment threads: highlight + a card slot after the block, display only.
         .use(commentWidgetsPlugin);
 
@@ -1337,6 +1343,22 @@ function MilkdownEditorInner({
       // view not mounted yet — the next render with the instance retries
     }
   }, [instanceLoading, getInstance, changeMarks]);
+
+  // The header's tag row, by value: a re-render with the same tags dispatches nothing.
+  const docTag = docTags?.tag;
+  const docDependsOn = (docTags?.dependsOn ?? []).join('\n');
+  useEffect(() => {
+    if (instanceLoading) return;
+    try {
+      getInstance().action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const tags: DocTags = { tag: docTag, dependsOn: docDependsOn ? docDependsOn.split('\n') : [] };
+        view.dispatch(view.state.tr.setMeta(docTagsKey, tags).setMeta('addToHistory', false));
+      });
+    } catch {
+      // view not mounted yet — the next render with the instance retries
+    }
+  }, [instanceLoading, getInstance, docTag, docDependsOn]);
 
   const commentMarks = commentLayer?.marks;
   useEffect(() => {
@@ -1533,8 +1555,9 @@ export function MilkdownEditor({
   toolbarPortalTarget,
   onCursorLineChange,
   initialLine,
-  scrollKey,
   direction,
+  docTags,
+  scrollKey,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
   const [activeState, setActiveState] = useState<ActiveState>(EMPTY_ACTIVE);
@@ -1853,6 +1876,7 @@ export function MilkdownEditor({
             direction={direction}
             changeMarks={changeMarks}
             commentLayer={commentLayer}
+            docTags={docTags}
           />
         </div>
       </div>

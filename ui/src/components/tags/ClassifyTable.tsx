@@ -1,196 +1,158 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ChartBar, Check, Loader2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, TypeId } from '@sdk';
-import type { MessageClassification } from '@sdk/entities/flow-message';
+import { useQuery } from '@tanstack/react-query';
+import { Conversation, FlowMessage, TypeId } from '@sdk';
+import type { ClassificationRun } from '@sdk/entities/flow-message';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
+import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { AUTOMATIONS_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
 import { Button } from '@src/components/ui/button';
-import { Checkbox } from '@src/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
-import { KindValue } from '@src/components/value-viewer/KindValue';
 import { errorMessage } from '@src/lib/error-message';
+import { notify } from '@src/notifications';
 import { cn } from '@src/lib/utils';
-import { useTagColors } from './MessageTags';
-import { TagOffIcon } from './TagOffIcon';
-import { messageLabel, TagChip } from './tag-chip';
 
-/** Dry runs in flight at once: enough to fill a table quickly, few enough not to flood the decision API. */
-const AT_ONCE = 4;
+/** How often a run still at work is read again. */
+const READ_EVERY_MS = 2000;
 
-type Row = { answer?: MessageClassification; error?: string; applied?: boolean };
-
-/** The tag a dry run landed on: a name, '' for "no tag fits", undefined while running or when it failed. */
-const landedOn = (row: Row | undefined) => (row?.answer?.exit_code === 0 ? (row.answer.value?.tag ?? '') : undefined);
-
-/** One dry-run classification per message, side by side with the tags it has now. Nothing is tagged until a
- *  person applies a row, and applying starts no automation. */
-export function ClassifyDialog({ messageIds, onClose }: { messageIds: string[]; onClose: () => void }) {
+/** A classification run lives in the URL (`classify=<call id>`): started here, reopened by a reload, closed
+ *  by dropping the option. The run itself is durable — closing the table does not stop it. */
+export function useClassifyRun() {
   const { t } = useLingui();
-  const [rows, setRows] = useState<Record<string, Row>>({});
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [opened, setOpened] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  /** The rows whose new tag the message does not carry yet — each row reads its message and reports it. */
-  const [changing, setChanging] = useState<Set<string>>(new Set());
-  const ids = useMemo(() => [...new Set(messageIds)], [messageIds]);
-  const colors = useTagColors();
-
-  useEffect(() => {
-    let live = true;
-    const queue = [...ids];
-    const worker = async () => {
-      for (let id = queue.shift(); id && live; id = queue.shift()) {
-        const row: Row = await FlowMessage.classifyById(id).then(
-          (answer) => ({ answer }),
-          (e: unknown) => ({ error: errorMessage(e, t`Could not classify`) }),
-        );
-        if (live) setRows((all) => ({ ...all, [id!]: row }));
-      }
-    };
-    for (let i = 0; i < AT_ONCE; i += 1) void worker();
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per opened table
-  }, [ids]);
-
-  const changes = (id: string) => changing.has(id);
-  const report = (id: string, on: boolean) =>
-    setChanging((all) => {
-      if (all.has(id) === on) return all;
-      const next = new Set(all);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  const apply = async (which: string[]) => {
-    setError(null);
-    await Promise.all(
-      which.filter(changes).map((id) =>
-        FlowMessage.applyClassification(id, landedOn(rows[id])!).then(
-          () => setRows((all) => ({ ...all, [id]: { ...all[id], applied: true } })),
-          (e: unknown) => setError(errorMessage(e, t`Could not apply`)),
-        ),
-      ),
-    );
-    setTicked(new Set());
+  const { navigation, currentDock } = useDockNavigation();
+  const set = (callId: string | null) => currentDock && navigation.openDock(currentDock.withOption('classify', callId));
+  return {
+    callId: currentDock?.options?.classify || null,
+    /** No conversations: the backend takes the newest ones that wait for a tag. */
+    start: (conversations?: string[]) => {
+      void FlowMessage.classifyConversations(conversations).then(
+        (run) => set(run.call_id),
+        (e: unknown) =>
+          notify.error({
+            title: t`Could not start the classification`,
+            message: errorMessage(e, t`It did not work`),
+            forceToast: true,
+          }),
+      );
+    },
+    close: () => set(null),
   };
+}
 
-  const done = ids.filter((id) => rows[id]).length;
-  const failed = ids.filter((id) => rows[id] && landedOn(rows[id]) === undefined).length;
-  const applied = ids.filter((id) => rows[id]?.applied).length;
-  const wouldChange = ids.filter(changes).length;
-  const allTicked = ids.length > 0 && ids.every((id) => ticked.has(id));
-  const tick = (id: string) =>
-    setTicked((all) => {
-      const next = new Set(all);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+/**
+ * A classification run in progress. Nobody waits here: the run posts its proposal as the classifier automation's
+ * message, where it is reviewed and applied (the review nano-app), so this window only says so and can be closed.
+ * The run's one line and, behind Details, the conversations being read are for someone who chooses to watch;
+ * the window closes itself when the message has been posted.
+ */
+export function ClassifyDialog({ callId, onClose }: { callId: string; onClose: () => void }) {
+  const { t } = useLingui();
+  const { attributionFor } = useChannelAttribution();
+  const { data: run, error: readError } = useQuery<ClassificationRun>({
+    queryKey: ['tags', 'classification-run', callId],
+    queryFn: () => FlowMessage.classificationRun(callId),
+    retry: false,
+    // Read again while it is at work; a run that cannot be read (a stale id in the URL) is not asked again.
+    refetchInterval: ({ state }) =>
+      state.status !== 'error' && (!state.data || state.data.state === 'running') ? READ_EVERY_MS : false,
+  });
+  const [details, setDetails] = useState(false);
+  // The Automations chip as a Stream Inbox row wears it: the channel's name, the automation type's own icon.
+  const channel = attributionFor({ kind: AUTOMATIONS_CHANNEL, namespace: '', key: '', url: null });
+  const automations = channel && { ...channel, icon: iconForType('trigger') };
+  const asked = (run?.input as { conversations?: string[] } | null | undefined)?.conversations ?? [];
+  const handedIn = run?.state === 'completed' && run.result?.exit_code === 0 && !!run.result.value;
+  // The proposal is in the automation's conversation now: there is nothing left to say here.
+  useEffect(() => {
+    if (handedIn) onClose();
+  }, [handedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const failure =
+    readError || (run && run.state !== 'running' && !handedIn)
+      ? errorMessage(readError, run?.error || run?.result?.detail || t`The classification did not finish.`)
+      : null;
+  const started = run?.created_at ? formatTimeAgo(run.created_at) : '';
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-w-5xl" data-testid="classify-dialog">
         <DialogHeader>
           <DialogTitle>
-            <Trans>Classify {ids.length} messages</Trans>
+            <Trans>Classify {asked.length} conversations</Trans>
           </DialogTitle>
-          <DialogDescription>
-            <Trans>A dry run: nothing is tagged until you apply, and no automation starts.</Trans>
+          <DialogDescription asChild>
+            <div className="text-sm text-muted-foreground" data-testid="classify-notice">
+              <Trans>
+                Classification is in progress. An{' '}
+                <SourceChip attribution={automations} className="mx-0.5" />{' '}
+                message will be sent once it is done. You can close this window.
+              </Trans>
+            </div>
           </DialogDescription>
         </DialogHeader>
-        {ticked.size > 0 && (
+        <div className="rounded-md border border-border">
           <div
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1"
-            data-testid="classify-selection-bar"
+            className={cn('flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground', details && 'border-b border-border')}
+            data-testid="classify-run-line"
           >
-            <span className="me-1 text-xs text-muted-foreground">
-              <Trans>{ticked.size} selected</Trans>
+            {!failure && <Loader2 className="size-3 animate-spin" />}
+            <span className="font-medium text-foreground">{run?.block ?? 'stream-inbox-classifier'}</span>
+            <span>
+              {failure ? <Trans>Stopped</Trans> : <Trans>Running</Trans>} · <Trans>{asked.length} conversations</Trans>
+              {started && (
+                <>
+                  {' · '}
+                  <Trans>started {started}</Trans>
+                </>
+              )}
             </span>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              className="h-7 text-xs"
-              disabled={![...ticked].some(changes)}
-              title={t`Make the new tags the messages' tags. No automation runs.`}
-              onClick={() => void apply([...ticked])}
-              data-testid="classify-selection-apply"
+              className={cn('ms-auto h-6', details && 'bg-accent')}
+              onClick={() => setDetails(!details)}
+              data-testid="classify-details"
             >
-              <Check className="me-1 h-3.5 w-3.5" />
-              <Trans>Apply</Trans>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ms-auto h-7 w-7"
-              title={t`Clear selection`}
-              onClick={() => setTicked(new Set())}
-            >
-              <X className="h-3.5 w-3.5" />
+              <Trans>Details</Trans>
             </Button>
           </div>
-        )}
-        <div className="max-h-[60vh] overflow-auto rounded-md border border-border">
-          <Table data-testid="classify-table">
-            <TableHeader>
-              <TableRow className="text-xs hover:bg-transparent">
-                <TableHead className="h-9 w-7 ps-3">
-                  <Checkbox
-                    checked={allTicked ? true : ticked.size > 0 ? 'indeterminate' : false}
-                    onCheckedChange={() => setTicked(allTicked ? new Set() : new Set(ids))}
-                    aria-label={t`Select all`}
-                    className="h-3.5 w-3.5 border-muted-foreground"
-                  />
-                </TableHead>
-                <TableHead className="h-9 px-3">
-                  <Trans>Conversation</Trans>
-                </TableHead>
-                <TableHead className="h-9 px-3">
-                  <Trans>Current tags</Trans>
-                </TableHead>
-                <TableHead className="h-9 px-3">
-                  <Trans>New tags</Trans>
-                </TableHead>
-                <TableHead className="h-9" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ids.map((id) => (
-                <ClassifyRow
-                  key={id}
-                  id={id}
-                  row={rows[id]}
-                  colors={colors}
-                  ticked={ticked.has(id)}
-                  opened={opened === id}
-                  onChanges={(on) => report(id, on)}
-                  onTick={() => tick(id)}
-                  onApply={() => void apply([id])}
-                  onWhy={() => setOpened(opened === id ? null : id)}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          {details && (
+            <div className="max-h-[60vh] overflow-auto">
+              <Table data-testid="classify-table">
+                <TableHeader>
+                  <TableRow className="text-xs hover:bg-transparent">
+                    <TableHead className="h-9 px-3">
+                      <Trans>Conversation</Trans>
+                    </TableHead>
+                    <TableHead className="h-9 px-3">
+                      <Trans>Current</Trans>
+                    </TableHead>
+                    <TableHead className="h-9 px-3">
+                      <Trans>Proposed</Trans>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {asked.map((id) => (
+                    <WaitingRow key={id} id={id} failed={!!failure} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
+        {failure && (
+          <p role="alert" className="text-xs text-destructive" data-testid="classify-error">
+            {failure}
           </p>
         )}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground" data-testid="classify-summary">
-            {done < ids.length ? (
-              <Trans>
-                {done} of {ids.length} classified
-              </Trans>
-            ) : applied ? (
-              <Trans>{applied} applied · no automation started</Trans>
-            ) : (
-              <Trans>
-                {done} classified · {wouldChange} would change · {failed} failed
-              </Trans>
-            )}
+            {!failure && <Trans>Agents are reading — closing keeps it running</Trans>}
           </span>
           <Button variant="outline" size="sm" onClick={onClose} data-testid="classify-close">
             <Trans>Close</Trans>
@@ -201,132 +163,23 @@ export function ClassifyDialog({ messageIds, onClose }: { messageIds: string[]; 
   );
 }
 
-function ClassifyRow({
-  id,
-  row,
-  colors,
-  ticked,
-  opened,
-  onChanges,
-  onTick,
-  onApply,
-  onWhy,
-}: {
-  id: string;
-  row: Row | undefined;
-  colors: Map<string, string | null | undefined>;
-  ticked: boolean;
-  opened: boolean;
-  onChanges: (changes: boolean) => void;
-  onTick: () => void;
-  onApply: () => void;
-  onWhy: () => void;
-}) {
-  const { t } = useLingui();
-  const message = useEntity<FlowMessage>(new TypeId(FlowMessage.type, id)).data;
-  const tags = message?.tags ?? [];
-  const [who, what] = messageLabel(message);
-  const landed = landedOn(row);
-  const changes = !!landed && !!message && !tags.includes(landed);
-  useEffect(() => onChanges(changes), [changes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const run = row?.answer?.run;
-  const none = <TagOffIcon className="size-3 text-muted-foreground" aria-label={t`No tags`} />;
+/** A conversation an agent is still reading. */
+function WaitingRow({ id, failed }: { id: string; failed: boolean }) {
+  const conversation = useEntity<Conversation>(new TypeId(Conversation.type, id)).data;
   return (
-    <Fragment>
-      <TableRow className={cn(ticked && 'bg-primary/10')} data-testid={`classify-row-${id}`}>
-        <TableCell className="w-7 ps-3">
-          <Checkbox
-            checked={ticked}
-            onCheckedChange={onTick}
-            aria-label={t`Select conversation`}
-            className="h-3.5 w-3.5 border-muted-foreground"
-          />
-        </TableCell>
-        <TableCell className="max-w-md px-3">
-          <div className="truncate">
-            <b>{who}</b>
-            <span className="text-muted-foreground"> — {what}</span>
-          </div>
-        </TableCell>
-        <TableCell className="px-3">
-          <div className="flex flex-wrap items-center gap-1" data-testid="classify-row-current">
-            {tags.length ? tags.map((tag) => <TagChip key={tag} name={tag} color={colors.get(tag)} />) : none}
-          </div>
-        </TableCell>
-        <TableCell className="px-3">
-          <div className="flex items-center gap-1.5 whitespace-nowrap" data-testid="classify-row-new">
-            {!row ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                <Trans>Classifying…</Trans>
-              </span>
-            ) : landed === undefined ? (
-              <span className="text-xs text-destructive">{row.error ?? row.answer?.detail}</span>
-            ) : (
-              <>
-                {landed ? (
-                  <TagChip name={landed} color={colors.get(landed)} />
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    {none}
-                    <Trans>no tag fits</Trans>
-                  </span>
-                )}
-                {row.applied ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
-                    <Check className="size-3" />
-                    <Trans>applied</Trans>
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-muted-foreground">
-                    {Math.round((row.answer?.value?.confidence ?? 0) * 100)}%
-                  </span>
-                )}
-                {changes && (
-                  <>
-                    <span className="text-[11px] font-medium text-primary">
-                      <Trans>changed</Trans>
-                    </span>
-                    <button
-                      type="button"
-                      title={t`Make this the message's tag. No automation runs.`}
-                      onClick={onApply}
-                      data-testid="classify-row-apply"
-                      className="ms-1 inline-flex h-6 items-center rounded-md border border-border px-2 text-[11px] font-medium hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <Trans>Apply</Trans>
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </TableCell>
-        <TableCell className="w-16 text-end">
-          {run && (
-            <button
-              type="button"
-              title={t`How it was decided`}
-              onClick={onWhy}
-              data-testid="classify-row-why"
-              className={cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] hover:bg-accent hover:text-accent-foreground',
-                opened ? 'bg-accent text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              <ChartBar className="size-3.5" />
-              <Trans>Why</Trans>
-            </button>
-          )}
-        </TableCell>
-      </TableRow>
-      {opened && run && (
-        <TableRow className="bg-muted/20 hover:bg-muted/20">
-          <TableCell colSpan={5} className="p-4">
-            <KindValue kind="decision.run" value={run} testId="classify-row-run" />
-          </TableCell>
-        </TableRow>
-      )}
-    </Fragment>
+    <TableRow data-testid={`classify-row-${id}`}>
+      <TableCell className="max-w-md px-3">
+        <div className="truncate font-semibold">{conversation?.title || '…'}</div>
+      </TableCell>
+      <TableCell className="px-3" />
+      <TableCell className="px-3">
+        {!failed && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="size-3 animate-spin" />
+            <Trans>Classifying…</Trans>
+          </span>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

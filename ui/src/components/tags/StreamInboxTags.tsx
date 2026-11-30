@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Plus, Tag as TagIcon, Tags, Zap } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, Tag as TagIcon, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, TypeId } from '@sdk';
@@ -27,7 +27,7 @@ import {
 } from './MessageTags';
 import { TagOffIcon } from './TagOffIcon';
 import { KindValue } from '@src/components/value-viewer/KindValue';
-import { ClassifyDialog } from './ClassifyTable';
+import { ClassifyDialog, useClassifyRun } from './ClassifyTable';
 import { messageLabel, TagChip } from './tag-chip';
 
 const SWATCHES = ['#3b82f6', '#8b5cf6', '#f97316', '#ef4444', '#22c55e', '#14b8a6', '#eab308', '#a1a1aa'];
@@ -126,11 +126,12 @@ export function StreamInboxTags() {
     onSuccess: (answer) =>
       setRuns((all) => [...all.filter((r) => r.message === messageId).slice(-1), { message: messageId!, answer }]),
   });
-  // `run=1` is a one-shot from a Classify button: it starts the run and leaves the URL, so a reload asks nothing.
+  // `run=1` is a one-shot from a Classify button: it starts the run and leaves the URL by replacing its history
+  // entry, so neither a reload nor Back runs it again.
   useEffect(() => {
-    if (options.run !== '1' || !message) return;
+    if (options.run !== '1' || !message || !currentDock) return;
     run.mutate();
-    open({ run: null });
+    navigation.replaceDock(currentDock.withOption('run', null));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per `run=1`, not per render
   }, [options.run, message?.id]);
   const mine = runs.filter((r) => r.message === messageId);
@@ -143,7 +144,7 @@ export function StreamInboxTags() {
   const [search, setSearch] = useState('');
   // Ticked in the picker: Classify opens the dry-run table for them.
   const [ticked, setTicked] = useState<string[]>([]);
-  const [classifying, setClassifying] = useState<string[] | null>(null);
+  const classifying = useClassifyRun();
 
   const updateSettings = async (patch: Partial<MessageClassificationSettings>) => {
     try {
@@ -475,7 +476,11 @@ export function StreamInboxTags() {
                     size="sm"
                     // One message runs right here in the Try pane; several get the dry-run table.
                     onClick={() => {
-                      if (ticked.length > 1) return setClassifying(ticked);
+                      if (ticked.length > 1) {
+                        const conversations = ticked.map((id) => recent.find((m) => m.id === id)?.conversation_id);
+                        setTicked([]);
+                        return classifying.start(conversations.filter((id): id is string => !!id));
+                      }
                       const conversation = recent.find((m) => m.id === ticked[0])?.conversation_id ?? null;
                       setTicked([]);
                       open({ message: ticked[0], conversation, pick: null, run: '1' });
@@ -522,8 +527,18 @@ export function StreamInboxTags() {
                   onClick={() => run.mutate()}
                   data-testid="stream-inbox-tag-try-run"
                 >
-                  ▶ {result ? <Trans>Rerun</Trans> : <Trans>Run</Trans>}
+                  {run.isPending ? <Loader2 className="animate-spin" /> : '▶'}{' '}
+                  {result ? <Trans>Rerun</Trans> : <Trans>Run</Trans>}
                 </Button>
+                {run.isPending && (
+                  <span
+                    role="status"
+                    className="text-xs text-muted-foreground"
+                    data-testid="stream-inbox-tag-try-running"
+                  >
+                    <Trans>Classifying…</Trans>
+                  </span>
+                )}
               </div>
               {run.isError && (
                 <p role="alert" className="mt-2 text-xs text-destructive">
@@ -615,7 +630,7 @@ export function StreamInboxTags() {
           </DialogContent>
         </Dialog>
       )}
-      {classifying && <ClassifyDialog messageIds={classifying} onClose={() => setClassifying(null)} />}
+      {classifying.callId && <ClassifyDialog callId={classifying.callId} onClose={classifying.close} />}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(isOpen) => {

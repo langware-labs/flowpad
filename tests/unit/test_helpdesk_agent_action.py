@@ -19,7 +19,7 @@ from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, Helpdes
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
-DESK = "4f9f1fd1-39b6-5465-9c20-cb4c59b08318"
+DESK = "9d3b6f0a-2c71-4e58-9a0d-6b1f4c7e2a15"
 #: A desk of its own per test below: the rows a test makes stay for the next.
 OTHER_DESK = "5a0a2e2f-49c7-4d6e-8f31-dc5d6c1a9e42"
 OWNER = "user-11111111-1111-4111-8111-111111111111"

@@ -7,6 +7,7 @@ import { ICloudOrigin, ICloudOriginLocal } from '../models/CloudOrigin';
 import { IMessageEnvelope } from '../models/MessageEnvelope';
 import { IMessageSender } from '../models/MessageSender';
 import type { ItReplyMeta, ItRequestMeta } from './agent';
+import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
@@ -155,6 +156,20 @@ export const DIAGNOSIS_FILE = 'diagnosis.value.json';
 /** The file every help request carries -- what marks it as one on every machine (the hub drops ``kind``).
  *  Mirrors flow_sdk.builtin.flow_message.HELP_REQUEST_FILE. Plumbing: never shown as an attachment. */
 export const HELP_REQUEST_FILE = 'help_request.value.json';
+/** The value a message is drawn by, when it carries one: shown in place by its kind's viewer.
+ *  Mirrors flow_sdk.builtin.flow_message.CARD_FILE. */
+export const CARD_FILE = 'card.value.json';
+
+/** The nano-app an app message carries: its block slot is drawn in place of the text.
+ *  Mirrors flow_sdk.builtin.flow_message.APP_FILE. */
+export const APP_FILE = 'app.html';
+
+/** What an app message says before its app is opened (`MessageAppSpec`): a status word and its header line. */
+export interface MessageApp {
+  /** `AutomationResultStatus`: done | expired | cancelled | needs_review | failed. */
+  status?: string | null;
+  header: string;
+}
 
 /** Single source of truth for the body filename on the hub blob store.
  *  Must match flow_sdk.builtin.flow_message.BODY_FILENAME exactly — the
@@ -271,6 +286,8 @@ export interface MessageDraftOptions {
    *  had a box: there the draft's text is the prompt. */
   call_prompt?: string | null;
   task?: boolean;
+  /** A private message: shown in the conversation to this machine's user only, until shared or dismissed. */
+  private?: boolean;
 }
 
 /** Named event types emitted by ``Conversation`` and ``FlowMessage``. Use
@@ -338,6 +355,46 @@ export interface MessageClassification {
   /** The decision as it happened (`decision.run`): what was asked, every tag's probability, the wire. */
   run?: DecisionRun | null;
 }
+
+/** One conversation of a proposed classification (`stream_inbox.classification.conversation`). */
+export interface ConversationTagging {
+  conversation_id: string;
+  message_id: string;
+  title: string;
+  before: string[];
+  proposed: string[];
+  action: 'keep' | 'apply' | 'change' | 'remove';
+  reason: string;
+  /** A new tag the conversation's agent asked for, and the main agent's answer. */
+  asked?: { tag: string; meaning: string; answer: 'approved' | 'use_existing'; use?: string | null } | null;
+  /** The decision model's own reading against the tree as the run would leave it; absent = not checked. */
+  validation?: { detected: string; ok: boolean } | null;
+}
+
+/** One change to the tag tree (`stream_inbox.classification.tree_change`); `tag` is the name AFTER it. */
+export interface TagTreeChange {
+  op: 'added' | 'updated' | 'moved' | 'removed';
+  tag: string;
+  /** moved: the old name · updated: the old meaning. */
+  was?: string | null;
+  meaning?: string | null;
+  color?: string | null;
+  merged_into?: string | null;
+  reason: string;
+  asked_by?: number;
+}
+
+/** What a classification run proposes (`stream_inbox.classification`). It writes nothing; a person applies. */
+export interface StreamInboxClassification {
+  root: string;
+  since?: string | null;
+  until?: string | null;
+  conversations: ConversationTagging[];
+  tree_changes: TagTreeChange[];
+}
+
+/** A classification run: the durable call of the `stream-inbox-classifier` block. */
+export type ClassificationRun = ComputeCall<StreamInboxClassification>;
 
 export interface IFlowMessage extends IEntity {
   message_processing?: MessageProcessing | null;
@@ -430,6 +487,8 @@ export interface IFlowMessage extends IEntity {
   guest_message?: GuestMessageMeta | null;
   /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
   steer?: SteerMeta | null;
+  /** An app message: its status and its app's header slot as text. Local only. */
+  app?: MessageApp | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
   metadata?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -575,6 +634,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   issue_reply?: IssueReplyMeta | null;
   guest_message?: GuestMessageMeta | null;
   steer?: SteerMeta | null;
+  /** An app message: its status and its app's header slot as text. Local only. */
+  app?: MessageApp | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
   envelope?: IMessageEnvelope | null;
   thread_id?: string | null;
@@ -604,12 +665,58 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     return (await dataManager.callAction<unknown, MessageClassification>(action))!;
   }
 
-  /** Make a dry run's answer the message's classification: `tag` replaces the tag the classifier gave
-   *  before; tags a person added stay. No automation starts. */
-  static async applyClassification(id: string, tag: string): Promise<void> {
-    const action = new ActionInfo('apply-classification', FlowMessage.type, id, 'POST');
-    action.bodyParameters = { tag };
+  /** Start a classification run on these conversations: one agent each. With none named, the backend takes
+   *  the newest ones that wait for a tag. Durable — it outlives this page. */
+  static async classifyConversations(conversations?: string[]): Promise<ClassificationRun> {
+    const action = new ActionInfo('classify-conversations', FlowMessage.type, null, 'POST');
+    action.bodyParameters = conversations ? { conversations } : {};
+    return (await dataManager.callAction<unknown, ClassificationRun>(action))!;
+  }
+
+  /** Read a classification run again; this never starts work. */
+  static async classificationRun(callId: string): Promise<ClassificationRun> {
+    const action = new ActionInfo('classify-conversations', FlowMessage.type, null, 'GET');
+    action.queryParameters = { call_id: callId };
+    return (await dataManager.callAction<unknown, ClassificationRun>(action))!;
+  }
+
+  /** Make a proposal real: `conversations` (ids; absent = every row) and the tag tree changes — every one
+   *  unless `tree` is false, or only those of the tags `tree` lists. A row brings the tree change its tag
+   *  needs. No automation starts. */
+  static async applyStreamInboxClassification(
+    value: StreamInboxClassification,
+    options: { conversations?: string[]; tree?: boolean | string[] } = {},
+  ): Promise<{ applied: string[]; failed: Record<string, string>; tree: Record<string, 'applied' | 'already'> }> {
+    const action = new ActionInfo('apply-stream-inbox-classification', FlowMessage.type, null, 'POST');
+    action.bodyParameters = { value, ...options };
+    return (await dataManager.callAction(action))!;
+  }
+
+  /** The state key an app message's nano-app is opened with: it names the message, so the app reads what it
+   *  was opened on through the key. Only the app shell may ask; the same message answers the same key. */
+  static async appKey(id: string): Promise<string> {
+    const action = new ActionInfo('app-key', FlowMessage.type, id, 'POST');
+    action.bodyParameters = {};
+    return (await dataManager.callAction<unknown, { key: string }>(action))!.key;
+  }
+
+  /** For a nano-app: what the message its state key names carries for it — `input` (a `{spec_kind, …}`
+   *  value) and `saved` (what the app kept). Both null when the key names no message. */
+  static async appData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
+    return (await dataManager.callAction(new ActionInfo('app-data', FlowMessage.type, null, 'GET')))!;
+  }
+
+  /** For a nano-app: keep `saved` (plain JSON) on the message its state key names. */
+  static async saveAppData(saved: unknown): Promise<void> {
+    const action = new ActionInfo('app-data', FlowMessage.type, null, 'POST');
+    action.bodyParameters = { saved };
     await dataManager.callAction(action);
+  }
+
+  /** The ground truth so far: each labelled message's confirmed tag ('' = no tag fits) and its dataset. */
+  static async classificationTruth(): Promise<{ dataset_id: string | null; tags: Record<string, string> }> {
+    const action = new ActionInfo('classification-truth', FlowMessage.type, null, 'GET');
+    return (await dataManager.callAction(action))!;
   }
 
   async setTags(tags: string[]): Promise<void> {
@@ -683,6 +790,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
     this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
+    this.app = entity.app ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
     this.reply_to_id = entity.reply_to_id ?? null;
@@ -710,6 +818,11 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   /** Written here and not sent yet — the first state of `delivery_status`. */
   get is_draft(): boolean {
     return this.delivery_status === 'draft';
+  }
+
+  /** A private message: a draft the conversation shows to this machine's user only. */
+  get is_private(): boolean {
+    return this.is_draft && !!this.draft_options?.private;
   }
 
   /** Send this draft: the same message, through the send every message takes. `replyToId` names
