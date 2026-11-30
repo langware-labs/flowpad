@@ -659,8 +659,8 @@ msgstr "فشل الاتصال بـ {0}"
 
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
-msgid "{0} conversations"
-msgstr "{0} محادثات"
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}}"
 
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
@@ -7312,8 +7312,8 @@ msgstr "تصنيف"
 
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
-msgid "Classify {0} conversations"
-msgstr "تصنيف {0} محادثات"
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {تصنيف محادثة واحدة} two {تصنيف محادثتين} few {تصنيف # محادثات} many {تصنيف # محادثة} other {تصنيف # محادثة}}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
@@ -18167,8 +18167,16 @@ msgid "label / pattern"
 msgstr "التسمية / النمط"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "lands here"
-msgstr "تصل إلى هنا"
+msgid "Suggest a new tag"
+msgstr "اقتراح وسم جديد"
+
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "فتح هذا الوسم"
+
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "متأكد بنسبة {percent}%"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"

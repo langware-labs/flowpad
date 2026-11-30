@@ -659,8 +659,8 @@ msgstr "החיבור ל{0} נכשל"
 
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
-msgid "{0} conversations"
-msgstr "{0} שיחות"
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {שיחה אחת} two {# שיחות} other {# שיחות}}"
 
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
@@ -7312,8 +7312,8 @@ msgstr "סיווג"
 
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
-msgid "Classify {0} conversations"
-msgstr "סיווג {0} שיחות"
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {סיווג שיחה אחת} two {סיווג # שיחות} other {סיווג # שיחות}}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
@@ -18167,8 +18167,16 @@ msgid "label / pattern"
 msgstr "תווית / דפוס"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "lands here"
-msgstr "מגיעה לכאן"
+msgid "Suggest a new tag"
+msgstr "הצעת תגית חדשה"
+
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "פתיחת התגית"
+
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "{percent}% ביטחון"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"

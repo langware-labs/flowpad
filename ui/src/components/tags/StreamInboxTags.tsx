@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Loader2, Plus, Tag as TagIcon, Tags, Zap } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, TypeId } from '@sdk';
@@ -21,6 +21,7 @@ import { cn } from '@src/lib/utils';
 import {
   classificationSettingsKey,
   streamInboxTagsQuery,
+  TagTreeList,
   treeRows,
   useClassificationSettings,
   useTagAutomations,
@@ -143,6 +144,14 @@ export function StreamInboxTags() {
   const result = mine.at(-1)?.answer;
   const landed = result?.exit_code === 0 ? result.value?.tag : undefined;
   const previous = mine.length > 1 ? mine[0].answer.value?.tag : undefined;
+  // The classifier answered "none of these" (an empty tag) — not an answer it could not give.
+  const noTagFits = result?.exit_code === 0 && result.value?.tag === '';
+  const percent = typeof result?.value?.confidence === 'number' ? Math.round(result.value.confidence * 100) : null;
+  const sure = percent !== null && (
+    <span className="text-xs text-muted-foreground" data-testid="stream-inbox-tag-try-sure">
+      <Trans>{percent}% sure</Trans>
+    </span>
+  );
   const stale = !!result && dirty;
   const picking = options.pick === '1' || !messageId;
   const { data: recent = [] } = useEntitiesQuery<FlowMessage>(recentMessagesQuery, { enabled: picking });
@@ -157,80 +166,6 @@ export function StreamInboxTags() {
     } catch (e) {
       setError(errorMessage(e, t`Could not save classification settings`));
     }
-  };
-
-  const node = (nodeName: string, depth: number) => {
-    const tag = byName.get(nodeName);
-    return (
-      <div key={nodeName}>
-        <div
-          role="button"
-          tabIndex={0}
-          data-testid={`stream-inbox-tag-row-${nodeName}`}
-          onClick={() => open({ node: nodeName })}
-          onKeyDown={(e) => e.key === 'Enter' && open({ node: nodeName })}
-          style={{
-            marginInlineStart: depth * 16,
-            ...(landed === nodeName ? { boxShadow: '0 0 0 2px hsl(var(--primary))' } : {}),
-          }}
-          className={cn(
-            'group flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-sm',
-            selected === nodeName ? 'bg-accent' : 'hover:bg-muted',
-          )}
-        >
-          <TagIcon className="size-3.5 shrink-0" style={{ color: tag?.color ?? undefined }} />
-          <span className={cn('truncate', !tag && 'italic text-muted-foreground')}>{nodeName.split('.').at(-1)}</span>
-          {landed === nodeName && (
-            <span className="text-[10px] text-primary" data-testid="stream-inbox-tag-lands">
-              <Trans>lands here</Trans>
-            </span>
-          )}
-          <button
-            type="button"
-            aria-label={t`Add a tag under ${nodeName}`}
-            data-testid={`stream-inbox-tag-add-${nodeName}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              open({ adding: nodeName });
-            }}
-            className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="size-3" />
-          </button>
-        </div>
-        {adding === nodeName && (
-          <form
-            className="flex flex-wrap items-center gap-1.5 py-1"
-            style={{ marginInlineStart: depth * 16 + 24 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (childName) addChild.mutate();
-            }}
-          >
-            <input
-              autoFocus
-              value={child}
-              onChange={(e) => setChild(e.target.value)}
-              data-testid="stream-inbox-tag-child-name"
-              placeholder={t`Name`}
-              className="w-28 rounded border border-input bg-background px-2 py-1 text-xs"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!childName || addChild.isPending}
-              data-testid="stream-inbox-tag-child-save"
-            >
-              <Trans>Add</Trans>
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => open({ adding: null })}>
-              <Trans>Cancel</Trans>
-            </Button>
-            {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
-          </form>
-        )}
-      </div>
-    );
   };
 
   const [sender, subject] = messageLabel(message);
@@ -288,8 +223,62 @@ export function StreamInboxTags() {
       )}
       <div className="grid min-h-0 flex-1 grid-cols-[16rem_1fr_20rem] gap-4 overflow-auto p-4">
         <div className="rounded-md border border-border p-2" data-testid="stream-inbox-tags-tree">
-          {node(root, 0)}
-          {rows.map((item) => node(item.name, item.depth + 1))}
+          <TagTreeList
+            rows={rows}
+            root={root}
+            className=""
+            selected={selected}
+            onSelect={(nodeName) => open({ node: nodeName })}
+            muted={(nodeName) => !byName.has(nodeName)}
+            rowTestId={(nodeName) => `stream-inbox-tag-row-${nodeName}`}
+            trailing={(nodeName) => (
+              <button
+                type="button"
+                aria-label={t`Add a tag under ${nodeName}`}
+                data-testid={`stream-inbox-tag-add-${nodeName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  open({ adding: nodeName });
+                }}
+                className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted"
+              >
+                <Plus className="size-3" />
+              </button>
+            )}
+            after={(nodeName) =>
+              adding === nodeName && (
+                <form
+                  className="flex flex-wrap items-center gap-1.5 py-1"
+                  style={{ marginInlineStart: 20 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (childName) addChild.mutate();
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={child}
+                    onChange={(e) => setChild(e.target.value)}
+                    data-testid="stream-inbox-tag-child-name"
+                    placeholder={t`Name`}
+                    className="w-28 rounded border border-input bg-background px-2 py-1 text-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!childName || addChild.isPending}
+                    data-testid="stream-inbox-tag-child-save"
+                  >
+                    <Trans>Add</Trans>
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => open({ adding: null })}>
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
+                </form>
+              )
+            }
+          />
         </div>
 
         <div className="rounded-md border border-border p-3">
@@ -577,10 +566,16 @@ export function StreamInboxTags() {
                         {stale ? <Trans>Lands on (stale — instructions changed)</Trans> : <Trans>Lands on</Trans>}
                       </div>
                       <div className="mt-1 flex items-center gap-2">
-                        <TagChip name={landed} color={byName.get(landed)?.color} />
-                        <span className="text-sm font-semibold" data-testid="stream-inbox-tag-try-landed">
-                          {landed}
-                        </span>
+                        {/* The answer where the run was started: its tag opens in the editor beside it. */}
+                        <button
+                          type="button"
+                          title={t`Open this tag`}
+                          data-testid="stream-inbox-tag-try-landed"
+                          onClick={() => open({ node: landed })}
+                        >
+                          <TagChip name={landed} color={byName.get(landed)?.color} />
+                        </button>
+                        {sure}
                       </div>
                       {previous && previous !== landed && (
                         <div
@@ -592,13 +587,30 @@ export function StreamInboxTags() {
                       )}
                     </>
                   ) : (
-                    <p
-                      className="text-xs text-muted-foreground"
-                      data-testid="stream-inbox-tag-try-unavailable"
-                      data-reason={result.unavailable ?? ''}
-                    >
-                      {result.detail}
-                    </p>
+                    <>
+                      <p
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                        data-testid="stream-inbox-tag-try-unavailable"
+                        data-reason={result.unavailable ?? ''}
+                      >
+                        {result.detail}
+                        {noTagFits && sure}
+                      </p>
+                      {/* No tag fits: the classifier skill reads the conversation and proposes one. Its answer is a
+                          message in the classifier's conversation, so nobody waits here. */}
+                      {noTagFits && message?.conversation_id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-2"
+                          data-testid="stream-inbox-tag-try-suggest"
+                          onClick={() => classifying.start([message.conversation_id!])}
+                        >
+                          <Tags className="size-3.5" />
+                          <Trans>Suggest a new tag</Trans>
+                        </Button>
+                      )}
+                    </>
                   )}
                   <div
                     className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"

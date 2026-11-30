@@ -353,6 +353,7 @@ export interface MessageClassificationSettings {
 export interface MessageClassification {
   exit_code: number;
   detail: string;
+  /** The answer: `tag` is '' when the classifier read the message and no tag fits. */
   value?: { tag: string; confidence: number } | null;
   /** The decision API's closed reason when it could not be asked (`no_endpoint`, …). */
   unavailable?: string | null;

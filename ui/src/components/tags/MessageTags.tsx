@@ -22,6 +22,7 @@ import { ColorPicker } from '@src/components/ui/color-picker';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { errorMessage } from '@src/lib/error-message';
+import { cn } from '@src/lib/utils';
 import { tagChipStyle } from './tag-chip';
 import { TagInput } from './TagInput';
 import { TagOffIcon } from './TagOffIcon';
@@ -179,41 +180,82 @@ export function useTagTreeRows(): TagTreeRow[] {
   );
 }
 
-/** The tag tree as a list of ticks — a message's tags, or the Stream Inbox's tag filter. */
+/**
+ * The tag tree as a list. One component for every place that draws it: with `onToggle` each row is a tick (a
+ * message's tags, the Stream Inbox's tag filter); with `onSelect` a row is picked by a click (the tag editor).
+ */
+/** A row is a tick (`onToggle`) or is picked by a click (`onSelect`) — one or the other, never a mix. */
+type TagTreeMode =
+  | {
+      isOn: (name: string) => boolean;
+      /** `on` is the tick's state before the click. */
+      onToggle: (name: string, on: boolean) => void;
+      optionTestId: string;
+    }
+  | { onSelect: (name: string) => void; selected: string | null; rowTestId: (name: string) => string };
+
 export function TagTreeList({
   rows,
-  isOn,
-  onToggle,
-  optionTestId,
   trailing,
+  root,
+  muted,
+  after,
+  className = 'max-h-64 overflow-auto',
   'data-testid': testId,
+  ...mode
 }: {
   rows: TagTreeRow[];
-  isOn: (name: string) => boolean;
-  /** `on` is the tick's state before the click. */
-  onToggle: (name: string, on: boolean) => void;
-  optionTestId: string;
   trailing?: (name: string) => ReactNode;
+  /** The tree's root, drawn as its first row: it is the tree, not a tag of it. */
+  root?: string;
+  /** A name no tag stands behind (the root, a level only its children define). */
+  muted?: (name: string) => boolean;
+  /** What sits under a row (the editor's add-a-tag form). */
+  after?: (name: string) => ReactNode;
+  className?: string;
   'data-testid'?: string;
-}) {
+} & TagTreeMode) {
   const colors = useTagColors();
+  const all = root ? [{ name: root, depth: 0 }, ...rows.map((row) => ({ ...row, depth: row.depth + 1 }))] : rows;
   return (
-    <ul className="max-h-64 overflow-auto" data-testid={testId}>
-      {rows.map(({ name, depth }) => {
-        const on = isOn(name);
+    <ul className={className} data-testid={testId}>
+      {all.map(({ name, depth }) => {
+        const body = (
+          <>
+            <TagIcon className="size-3 shrink-0" style={{ color: colors.get(name) ?? undefined }} />
+            <span className={cn('min-w-0 truncate', muted?.(name) && 'italic text-muted-foreground')}>
+              {name.split('.').at(-1)}
+            </span>
+            {trailing?.(name)}
+          </>
+        );
+        const row = 'flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm';
+        const on = 'onToggle' in mode && mode.isOn(name);
         return (
           <li key={name} style={{ paddingInlineStart: 4 + depth * 16 }}>
-            <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted">
-              <input
-                type="checkbox"
-                checked={on}
-                data-testid={`${optionTestId}-${name}`}
-                onChange={() => onToggle(name, on)}
-              />
-              <TagIcon className="size-3" style={{ color: colors.get(name) ?? undefined }} />
-              {name.split('.').at(-1)}
-              {trailing?.(name)}
-            </label>
+            {'onToggle' in mode ? (
+              <label className={cn(row, 'hover:bg-muted')}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  data-testid={`${mode.optionTestId}-${name}`}
+                  onChange={() => mode.onToggle(name, on)}
+                />
+                {body}
+              </label>
+            ) : (
+              <div
+                role="button"
+                tabIndex={0}
+                data-testid={mode.rowTestId(name)}
+                onClick={() => mode.onSelect(name)}
+                onKeyDown={(e) => e.key === 'Enter' && mode.onSelect(name)}
+                className={cn(row, mode.selected === name ? 'bg-accent' : 'hover:bg-muted')}
+              >
+                {body}
+              </div>
+            )}
+            {after?.(name)}
           </li>
         );
       })}
