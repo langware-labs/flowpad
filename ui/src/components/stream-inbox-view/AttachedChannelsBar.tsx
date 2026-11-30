@@ -63,6 +63,7 @@ import { CallControls } from '@src/components/voice/CallControls';
 import {
   ATTENTION,
   attentionReason,
+  isListening,
   markOf,
   needsPerson,
   attentionHeadline,
@@ -160,7 +161,7 @@ export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   }
   return [...groups.entries()]
     .map(([key, sources]) => {
-      const state = sources.some((s) => markOf(attentionReason(s)) === 'on') ? ('on' as const) : ('off' as const);
+      const state = sources.some(isListening) ? ('on' as const) : ('off' as const);
       return { key, provider: sources[0].provider, channel: sources[0].channel, sources, state };
     })
     .sort((a, b) => a.key.localeCompare(b.key));

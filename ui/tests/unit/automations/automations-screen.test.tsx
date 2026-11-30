@@ -27,6 +27,7 @@ vi.mock('@src/hooks/use-default-scope-filter', () => ({
   useDefaultScopeFilter: () => [{ mode: 'all' }, vi.fn(), 'p1'],
 }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: { id: 'p1' } }) }));
+vi.mock('@src/components/stream-inbox-view/AttachedChannelsBar', () => ({ useAttachedChannels: () => ({ rows: [] }) }));
 vi.mock('@src/notifications', () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 const gate = vi.hoisted(() => ({ fn: vi.fn(() => Promise.resolve({ ok: true as const })) }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => gate.fn }));
@@ -533,7 +534,7 @@ describe('a rule on messages arriving', () => {
     expect(screen.getByTestId('message-rule-page')).toBeTruthy();
     const sentence = screen.getByTestId('message-rule-catch-text') as HTMLTextAreaElement;
     expect(sentence.value).toBe('asks for a refund or disputes a charge');
-    expect(screen.getByTestId('message-rule-source-a1').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('message-rule-sources').getAttribute('data-sources')).toBe('a1');
     fireEvent.change(screen.getByTestId('message-rule-agent'), { target: { value: 'agent-a1' } });
     fireEvent.click(screen.getByTestId('automation-save'));
     const { fields } = state.mutate.save.mock.calls[0][0];

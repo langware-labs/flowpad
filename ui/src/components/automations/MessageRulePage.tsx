@@ -12,10 +12,12 @@
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FlowMessage, TypeId, messageRuleFields, parseTarget, stepsOfThen, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
-import { AlertTriangle, ArrowLeft, Check, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
+import { Checkbox } from '@src/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import {
@@ -34,6 +36,10 @@ import {
 } from '@src/hooks/automations/useAutomations';
 import { sourcesQuery } from '@src/components/data-sources/use-source-specs';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
+import { useContext } from '@src/hooks/useContext';
+import { useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
+import { channelsOwnerFor } from '@src/components/stream-inbox-view/channel-owner';
+import { isListening } from '@src/components/data-sources/source-attention';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -97,7 +103,10 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const check = useAutomationCheck();
   const agents = useRunnableAgents();
   const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
-  const channels = useMemo(() => sources.filter((s) => !!s.channel), [sources]);
+  // The channels offered are the ones listening in the user's Stream Inbox, plus any the rule already names.
+  const { localUser } = useContext();
+  const inboxOwner = useMemo(() => channelsOwnerFor(undefined, localUser?.id), [localUser?.id]);
+  const { rows: inboxChannels } = useAttachedChannels(inboxOwner);
 
   const loadKey = isNew ? `new:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}` : `id:${triggerId}`;
   const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft } | null>(null);
@@ -246,6 +255,21 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     return sure >= 50 ? { kind: 'unsure', text: t`Not sure, so no`, sure } : { kind: 'no', text: t`Would not`, sure };
   };
 
+  const inboxIds = new Set(inboxChannels.map((s) => s.id));
+  const channels = [
+    ...inboxChannels.filter((s) => isListening(s) || draft.sources.includes(s.id)),
+    ...sources.filter((s) => draft.sources.includes(s.id) && !inboxIds.has(s.id)),
+  ];
+  const channelName = (id: string) => {
+    const found = sources.find((s) => s.id === id);
+    return found?.name || found?.channel || id;
+  };
+  const channelOption = (id: string, checked: boolean, onChange: () => void, label: ReactNode) => (
+    <label key={id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted">
+      <Checkbox checked={checked} onCheckedChange={onChange} data-testid={`message-rule-source-${id}`} />
+      <span className="min-w-0 truncate">{label}</span>
+    </label>
+  );
   const toggleSource = (id: string) =>
     setDraft({ sources: draft.sources.includes(id) ? draft.sources.filter((s) => s !== id) : [...draft.sources, id] });
 
@@ -315,31 +339,30 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                 <span className="text-muted-foreground">
                   <Trans>on</Trans>
                 </span>
-                <span className="flex flex-wrap gap-1.5" role="group" aria-label={t`Channels`}>
-                  <button
-                    type="button"
-                    aria-pressed={draft.sources.length === 0}
-                    onClick={() => setDraft({ sources: [] })}
-                    disabled={readOnly}
-                    className={pillClass(draft.sources.length === 0)}
-                    data-testid="message-rule-source-any"
-                  >
-                    <Trans>Any channel</Trans>
-                  </button>
-                  {channels.map((s) => (
+                <Popover>
+                  <PopoverTrigger asChild>
                     <button
-                      key={s.id}
                       type="button"
-                      aria-pressed={draft.sources.includes(s.id)}
-                      onClick={() => toggleSource(s.id)}
                       disabled={readOnly}
-                      className={pillClass(draft.sources.includes(s.id))}
-                      data-testid={`message-rule-source-${s.id}`}
+                      className={cn(pillClass(draft.sources.length > 0), 'inline-flex items-center gap-1')}
+                      data-testid="message-rule-sources"
+                      data-sources={draft.sources.join(',')}
                     >
-                      {s.name || s.channel}
+                      {draft.sources.length === 0 ? (
+                        <Trans>Any channel</Trans>
+                      ) : draft.sources.length === 1 ? (
+                        channelName(draft.sources[0])
+                      ) : (
+                        <Trans>Selected channels · {draft.sources.length}</Trans>
+                      )}
+                      <ChevronDown className="size-3" />
                     </button>
-                  ))}
-                </span>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="max-h-72 w-64 overflow-auto p-1" role="group" aria-label={t`Channels`}>
+                    {channelOption('any', draft.sources.length === 0, () => setDraft({ sources: [] }), <Trans>Any channel</Trans>)}
+                    {channels.map((s) => channelOption(s.id, draft.sources.includes(s.id), () => toggleSource(s.id), channelName(s.id)))}
+                  </PopoverContent>
+                </Popover>
               </div>
               {showCondition ? <>
               <div className="flex items-baseline gap-2 text-sm">
