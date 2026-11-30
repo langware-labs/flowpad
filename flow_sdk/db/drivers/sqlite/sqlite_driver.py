@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from pydantic import TypeAdapter
 from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from flow_sdk._compat import UTC
@@ -1839,11 +1840,11 @@ class SQLiteDBDriver(DBDriver):
         session.add(schema)
         # A row proven absent with no uname cannot hit the unique type_uname constraint, so its
         # INSERT waits for the commit instead of costing a flush of its own.
-        is_new_entity = PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None
-        if not is_new_entity:
+        can_defer_flush = PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None
+        if not can_defer_flush:
             try:
                 await session.flush()
-            except Exception as e:
+            except IntegrityError as e:
                 if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
                     label = entity.get_type().capitalize()
                     raise HTTPException(
