@@ -4127,32 +4127,21 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         if local_rows is not None:
             candidates = local_rows
         else:
-            driver = Conversation._db
-            session_ctx = getattr(driver, "_session_ctx", None)
-            if session_ctx is not None and getattr(driver, "session_factory", None):
-                from sqlalchemy import text  # noqa: PLC0415
+            from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-                async with session_ctx(write=False) as session:
-                    rows = (
-                        await session.execute(
-                            text("SELECT id FROM entities WHERE type = :t"),
-                            {"t": Conversation.get_type()},
-                        )
-                    ).all()
-                missing_ids = [str(r[0]) for r in rows if r[0] and str(r[0]) not in seen_ids]
-                candidates = []
-                if missing_ids:
-                    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
-                    for start in range(0, len(missing_ids), 500):
-                        chunk_ids = missing_ids[start : start + 500]
-                        candidates.extend(
-                            await Conversation.get_all(
-                                QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", chunk_ids]))
-                            )
-                        )
-            else:
-                candidates = await Conversation.get_all({})
+            # The driver's row read builds no entity; only the missing ids are loaded as entities.
+            missing_ids = [
+                str(row["id"]) for row in await Conversation.get_all_rows()
+                if row.get("id") and str(row["id"]) not in seen_ids
+            ]
+            candidates = []
+            for start in range(0, len(missing_ids), 500):
+                chunk_ids = missing_ids[start : start + 500]
+                candidates.extend(
+                    await Conversation.get_all(
+                        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", chunk_ids]))
+                    )
+                )
         for c in candidates:
             # A row a data source feeds (a help-desk ticket staff returned) is the source's to keep:
             # out of the hub list means "not in it", not "gone".
