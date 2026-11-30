@@ -15,7 +15,7 @@ sites:
   - rel_path: "ui/tests/unit/milkdown-remembers-scroll.test.tsx"
     line: 14
     note: "FAILING? read this tag's rules before touching useRememberedScroll in MilkdownEditor.tsx"
-proven: '2026-11-30' · FLOWPAD-2374
+proven: 2026-11-30 · FLOWPAD-2374
 statements:
   - text: A document reopened in a tab comes back at the offset it was left at.
   - text: Offsets are kept per document; two documents never share one.

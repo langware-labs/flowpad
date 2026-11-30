@@ -15,7 +15,7 @@ sites:
   - rel_path: "ui/tests/unit/asset-install-actions-spinner.test.tsx"
     line: 22
     note: "FAILING? read this tag's rules before touching AssetInstallActions' busyAction or ScopeButton's spinner"
-proven: '2026-11-18' · FLOWPAD-2374
+proven: 2026-11-18 · FLOWPAD-2374
 statements:
   - text: Only the button whose action is in flight shows the spinner.
   - text: Every other install button is disabled while any action runs.

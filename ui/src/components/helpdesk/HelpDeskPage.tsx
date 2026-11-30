@@ -8,6 +8,8 @@
 import {
   TypeId,
   addMyHelpDesk,
+  canSetUpProjects,
+  dataContext,
   ensureHelpDeskSources,
   cloudManager,
   getMembers,
@@ -40,7 +42,6 @@ import { helpDeskUrl } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { HelpDeskAgentDialog } from './HelpDeskAgentDialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
@@ -340,8 +341,8 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               <Trans>days after it is marked solved, unless the customer writes again. 0 = never.</Trans>
             </span>
           </div>
-          {/* The optional agents are set up from the desktop app: the team agent runs on it, the support agent in the cloud. */}
-          {!isHubOnly() &&
+          {/* Setting an agent up writes its project on this backend's disk and asks a person: never on the hub or an agent box. */}
+          {canSetUpProjects(dataContext.caps) &&
             Object.values(HelpDeskAgentSide).map((side) => {
               const agent = agents.find((a) => a.side === side);
               return (
