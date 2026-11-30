@@ -1837,7 +1837,10 @@ class SQLiteDBDriver(DBDriver):
         # Convert to schema
         schema = self._entity_to_schema(entity)
         session.add(schema)
-        if not (PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None):
+        # A row proven absent with no uname cannot hit the unique type_uname constraint, so its
+        # INSERT waits for the commit instead of costing a flush of its own.
+        is_new_entity = PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None
+        if not is_new_entity:
             try:
                 await session.flush()
             except Exception as e:
