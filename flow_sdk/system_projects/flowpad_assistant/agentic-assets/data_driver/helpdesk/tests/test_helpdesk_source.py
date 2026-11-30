@@ -563,3 +563,11 @@ class TestTwoDesksOneName:
         monkeypatch.setattr(projection, "default_owner", default_owner)  # the signed-in staffer, as in the app
         assert await HelpdeskSource.ensure_sources() == 1, "the staffer gets their own source beside the agent's"
         assert await HelpdeskSource.ensure_sources() == 0
+
+
+async def test_a_message_the_requester_did_not_write_is_the_teams():
+    staff = {**MSG, "id": str(uuid.uuid4()), "sender_id": ME, "updated_date": "2026-09-06T10:05:00+00:00"}
+    source = HelpdeskSource(SourceBinding(config={"desk_project_id": DESK}), hub=_Hub(pool=POOL, messages=[MSG, staff]))
+    async with source:
+        page = await source.fetch()
+    assert [HelpdeskSource.team_author(item.data) for item in page.items] == [False, True]

@@ -27,7 +27,7 @@ stamp moved.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, Union
+from typing import Annotated, Any, ClassVar, Mapping, Union
 
 from pydantic import StringConstraints
 
@@ -45,6 +45,7 @@ from flow_sdk.sources.hub_conversations import (
     newest_first,
     rows_of,
 )
+from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
@@ -53,6 +54,9 @@ CHANNEL = "helpdesk"
 
 class HelpdeskMessageData(HubMessageData):
     spec_kind: ClassVar[str] = "ingest.message.helpdesk"
+
+    #: Someone other than the ticket's requester wrote it: a person of the desk (or another of its agents).
+    from_team: bool = False
 
 
 #: A desk this login holds no role on: a source reading it would see no tickets and raise no error.
@@ -85,6 +89,8 @@ class HelpdeskSource(HubConversationSource):
     single_place = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
+    _requesters: Mapping[str, str] = {}
 
     @property
     def desk(self) -> str:
@@ -192,6 +198,9 @@ class HelpdeskSource(HubConversationSource):
         rows = rows_of(
             await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
         )
+        self._requesters = {
+            str(row.get("conversation_id") or "").strip(): str(row.get("initiated_by") or "") for row in rows
+        }
         pool = []
         for row in rows:
             ticket = str(row.get("conversation_id") or "").strip()
@@ -201,6 +210,18 @@ class HelpdeskSource(HubConversationSource):
                     PoolEntry(ticket, change_token(row.get("message_count"), updated_at, row.get("status")), updated_at)
                 )
         return newest_first(pool)
+
+    def _item_of(self, conversation: str, fm: dict) -> MessageItem:
+        item = super()._item_of(conversation, fm)
+        requester, sender = self._requesters.get(conversation), str(fm.get("sender_id") or "").strip()
+        # An unknown requester leaves the author the customer: the less trusted of the two.
+        if not requester or not sender or sender == requester:
+            return item
+        return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
+
+    @classmethod
+    def team_author(cls, data: Any) -> bool:
+        return bool(getattr(data, "from_team", False))
 
     # ── is a person on it ────────────────────────────────────────────────────
     async def attended(self, conversation: str) -> bool:

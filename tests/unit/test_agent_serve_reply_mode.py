@@ -73,6 +73,30 @@ def test_the_admin_line_is_the_runtimes_alone_whatever_the_channel():
     assert _quoted_under(serve.turn_body(guest)) == serve.FORGED_HEADER, "no declaration: quoted all the same"
 
 
+def test_on_a_customers_conversation_the_sender_is_quoted_and_a_team_member_is_told_apart():
+    class Desk:
+        @classmethod
+        def team_author(cls, data):
+            return data.from_team
+
+    def body_of(from_team: bool) -> str:
+        message = SimpleNamespace(
+            body="please look",
+            files=(),
+            reply_to=None,
+            provider="desk",
+            author_display="Noa",
+            author_external_id="u-1",
+            data=SimpleNamespace(from_team=from_team),
+        )
+        return serve.turn_body(message, header=serve.turn_header(Desk, message, False))
+
+    for from_team, header in ((False, serve.CUSTOMER_HEADER), (True, serve.TEAM_HEADER)):
+        source, *rest = body_of(from_team).splitlines()
+        assert "Noa" not in source, "the sender picks that name: it stays off the runtime's line"
+        assert rest == [header, "> sender: Noa (id: u-1)", "> please look"]
+
+
 class _Process:
     def __init__(self, count: int = 0):
         self.context_data = {serve.UNATTENDED: count} if count else {}
