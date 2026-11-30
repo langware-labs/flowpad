@@ -4881,6 +4881,15 @@ msgstr "Appended to the current worker's prompt queue, tagged with this message.
 #~ msgid "applied"
 #~ msgstr "applied"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how}"
+msgstr "Applied {how}"
+
+#. placeholder {0}: formatTimeAgo(appliedAt)
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how} · {0}"
+msgstr "Applied {how} · {0}"
+
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Applied to each member's own default endpoint; a member's budget can only be narrower."
 msgstr "Applied to each member's own default endpoint; a member's budget can only be narrower."
@@ -6199,6 +6208,10 @@ msgstr "Business Settings › System users › Generate token — never expires,
 msgid "By"
 msgstr "By"
 
+#: src/components/tags/MessageTags.tsx
+msgid "by an automation"
+msgstr "by an automation"
+
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By caller"
 msgstr "By caller"
@@ -6222,6 +6235,10 @@ msgstr "By name"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "By scope"
 msgstr "By scope"
+
+#: src/components/tags/MessageTags.tsx
+msgid "by the classifier"
+msgstr "by the classifier"
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "by the tokens the answer reports"
@@ -9152,6 +9169,10 @@ msgstr "Could not change tags"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "Could not change the allocation"
 msgstr "Could not change the allocation"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Could not change the color"
+msgstr "Could not change the color"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not change the sandbox"
@@ -19453,6 +19474,10 @@ msgstr "managed"
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Managed by FlowPad sniffer"
 msgstr "Managed by FlowPad sniffer"
+
+#: src/components/tags/MessageTags.tsx
+msgid "manually"
+msgstr "manually"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Map each role on the parent to a role here. Matching is exact."

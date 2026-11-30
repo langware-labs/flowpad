@@ -258,6 +258,8 @@ export interface MessageTagAssignment {
   source: 'manual' | 'classification' | 'automation';
   trigger_id?: string;
   run_id?: string;
+  /** ISO time the tag was put on the message; absent on older assignments. */
+  applied_at?: string;
 }
 export interface MessageAutomationEntry {
   id: string;

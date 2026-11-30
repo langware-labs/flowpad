@@ -1,13 +1,24 @@
 import { forwardRef, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, QueryRequest, Tag, tagIsWithin, tagTree, type MessageAutomationEntry } from '@sdk';
-import { useQuery } from '@tanstack/react-query';
+import {
+  dataManager,
+  FlowMessage,
+  QueryRequest,
+  Tag,
+  tagIsWithin,
+  tagTree,
+  type MessageAutomationEntry,
+  type MessageTagAssignment,
+} from '@sdk';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
 import { EntityChip, iconForEntity } from '@src/components/conversation/EntityChip';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
+import { ColorPicker } from '@src/components/ui/color-picker';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { errorMessage } from '@src/lib/error-message';
@@ -343,12 +354,22 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
   const TriggerIcon = iconForEntity('trigger');
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5" data-message-tag={name}>
-      <EntityChip
-        entity={{ type: Tag.type, id: tag?.id, name: name.split('.').at(-1) }}
-        style={tagChipStyle(tag?.color)}
-        title={`${name} · ${assignment?.source ?? 'manual'}`}
-        onClick={() => navigation.openDock(DockPointer.forTagGraph(name, { carry: { ...context, origin_tag: name } }))}
-      />
+      <HoverCard openDelay={300}>
+        <HoverCardTrigger asChild>
+          <span>
+            <EntityChip
+              entity={{ type: Tag.type, id: tag?.id, name: name.split('.').at(-1) }}
+              style={tagChipStyle(tag?.color)}
+              onClick={() =>
+                navigation.openDock(DockPointer.forTagGraph(name, { carry: { ...context, origin_tag: name } }))
+              }
+            />
+          </span>
+        </HoverCardTrigger>
+        <HoverCardContent className="w-auto max-w-80 p-3" data-testid={`tag-card-${name}`}>
+          <TagCard name={name} tag={tag} assignment={assignment} />
+        </HoverCardContent>
+      </HoverCard>
       {assignment?.source === 'automation' && assignment.trigger_id && (
         <button
           type="button"
@@ -372,6 +393,54 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
         <X className="size-3" />
       </button>
     </span>
+  );
+}
+
+/** The hover card on an assigned tag: its full name, how and when it was applied, and its colour. */
+function TagCard({
+  name,
+  tag,
+  assignment,
+}: {
+  name: string;
+  tag: ReturnType<typeof useTagDefinitions>[number] | undefined;
+  assignment?: MessageTagAssignment;
+}) {
+  const { t } = useLingui();
+  const { refetch } = useEntitiesQuery<Tag>(streamInboxTagsQuery);
+  const recolor = useMutation({
+    mutationFn: ({ row, color }: { row: Tag; color: string | null }) =>
+      dataManager.save(row.typeId, [], { ...row.toJSON(), color }),
+    onSuccess: () => void refetch(),
+  });
+  const source = assignment?.source ?? 'manual';
+  const appliedAt = assignment?.applied_at;
+  const how =
+    source === 'automation' ? t`by an automation` : source === 'classification' ? t`by the classifier` : t`manually`;
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <div className="flex items-center gap-1.5 break-all font-mono text-sm">
+        <TagIcon className="size-3.5 shrink-0" style={{ color: tag?.color ?? undefined }} />
+        {name}
+      </div>
+      <div className="text-muted-foreground">
+        {appliedAt ? (
+          <Trans>
+            Applied {how} · {formatTimeAgo(appliedAt)}
+          </Trans>
+        ) : (
+          <Trans>Applied {how}</Trans>
+        )}
+      </div>
+      {tag instanceof Tag && !tag.system && (
+        <ColorPicker size="sm" value={tag.color} onChange={(color) => recolor.mutate({ row: tag, color })} />
+      )}
+      {recolor.error && (
+        <div className="rounded border border-destructive bg-destructive/10 px-2 py-1">
+          {errorMessage(recolor.error, t`Could not change the color`)}
+        </div>
+      )}
+    </div>
   );
 }
 

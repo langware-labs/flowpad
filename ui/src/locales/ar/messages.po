@@ -4881,6 +4881,15 @@ msgstr "تمت إضافته إلى قائمة انتظار أوامر العام
 #~ msgid "applied"
 #~ msgstr ""
 
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how}"
+msgstr ""
+
+#. placeholder {0}: formatTimeAgo(appliedAt)
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how} · {0}"
+msgstr ""
+
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Applied to each member's own default endpoint; a member's budget can only be narrower."
 msgstr "تُطبَّق على نقطة النهاية الافتراضية لكل عضو، ولا يمكن أن تكون ميزانية العضو إلا أضيق منها."
@@ -6199,6 +6208,10 @@ msgstr "Business Settings › System users › Generate token — بلا انت�
 msgid "By"
 msgstr "بواسطة"
 
+#: src/components/tags/MessageTags.tsx
+msgid "by an automation"
+msgstr ""
+
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By caller"
 msgstr "حسب المنادي"
@@ -6222,6 +6235,10 @@ msgstr "حسب الاسم"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "By scope"
 msgstr "حسب النطاق"
+
+#: src/components/tags/MessageTags.tsx
+msgid "by the classifier"
+msgstr ""
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "by the tokens the answer reports"
@@ -9152,6 +9169,10 @@ msgstr "تعذّر تغيير الوسوم"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "Could not change the allocation"
 msgstr "تعذّر تغيير التخصيص"
+
+#: src/components/tags/MessageTags.tsx
+msgid "Could not change the color"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not change the sandbox"
@@ -19453,6 +19474,10 @@ msgstr "مُدار"
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Managed by FlowPad sniffer"
 msgstr "يُدار بواسطة FlowPad sniffer"
+
+#: src/components/tags/MessageTags.tsx
+msgid "manually"
+msgstr ""
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Map each role on the parent to a role here. Matching is exact."

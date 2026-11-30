@@ -10,6 +10,7 @@ class TagAssignment(DataSpec):
     source: Literal["manual", "classification", "automation"] = "manual"
     trigger_id: str | None = None
     run_id: str | None = None
+    applied_at: str | None = None  # ISO time the tag was put on the message
 
 
 class MessageAutomationEntry(BaseModel):

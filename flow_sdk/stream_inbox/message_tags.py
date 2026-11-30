@@ -194,7 +194,7 @@ def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(),
     added = [t for t in desired if t not in before]
     state.assignments = {t: assignment for t, assignment in state.assignments.items() if t in desired}
     for tag in added:
-        state.assignments[tag] = source.model_copy()
+        state.assignments[tag] = source.model_copy(update={"applied_at": _now()})
     by_id = {str(rule.id): rule for rule in rules}
     for entry in state.queue:
         if entry.status == "queued":
