@@ -71,7 +71,11 @@ async def test_a_task_lives_its_life_through_the_cli(cast, project):
         ("replied", "agent"), ("done", "subagent"),
     ]
     assert shown["brief"] == "notes/ → summary.md" and shown["result"] == "3 themes"
-    assert not list(Path(project.fs_storage_mount_path).rglob("*.md")), "nothing written into the project"
+    # The chief's own agent folder is the project's by design (an agent made in a project lives there); the task's
+    # brief, notes and result are not files of the project.
+    root = Path(project.fs_storage_mount_path)
+    written = [p for p in root.rglob("*.md") if (root / "agentic-assets" / "agent") not in p.parents]
+    assert not written, "nothing written into the project"
 
 
 async def test_each_caller_may_do_only_its_part(cast):

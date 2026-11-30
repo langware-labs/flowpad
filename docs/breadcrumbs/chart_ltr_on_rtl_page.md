@@ -15,7 +15,7 @@ sites:
   - rel_path: "ui/tests/unit/sequence-chart-rtl.test.tsx"
     line: 26
     note: "FAILING? read this tag's rules before touching CHART_SVG_STYLE's direction in chartBase.tsx"
-proven: '2026-11-30' · FLOWPAD-2374
+proven: '2026-11-30'
 statements:
   - text: The chart svg's style has direction ltr, whatever the page's direction.
 ```
