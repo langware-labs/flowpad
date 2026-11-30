@@ -116,19 +116,13 @@ class DBEntity(DBBaseRecord):
         # Inspect __dict__ directly instead of walking every declared model field
         # with getattr(): almost all fields are None or immutable scalars.
         for field_name, value in self.__dict__.items():
-            t = type(value)
-            if t is list:
-                if field_name != "expand" and not field_name.startswith("_"):
-                    object.__setattr__(self, field_name, TrackedList(value, parent=self))
-            elif t is dict:
-                if field_name != "expand" and not field_name.startswith("_"):
-                    object.__setattr__(self, field_name, TrackedDict(value, parent=self))
-            elif isinstance(value, list) and not isinstance(value, TrackedList):
-                if field_name != "expand" and not field_name.startswith("_"):
-                    object.__setattr__(self, field_name, TrackedList(value, parent=self))
+            # Private and special fields are never wrapped.
+            if field_name == "expand" or field_name.startswith("_"):
+                continue
+            if isinstance(value, list) and not isinstance(value, TrackedList):
+                object.__setattr__(self, field_name, TrackedList(value, parent=self))
             elif isinstance(value, dict) and not isinstance(value, TrackedDict):
-                if field_name != "expand" and not field_name.startswith("_"):
-                    object.__setattr__(self, field_name, TrackedDict(value, parent=self))
+                object.__setattr__(self, field_name, TrackedDict(value, parent=self))
 
         return self
 
