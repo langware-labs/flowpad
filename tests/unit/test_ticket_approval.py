@@ -106,3 +106,26 @@ async def test_a_conversation_message_carries_its_conversations_title_as_subject
     state = await ms.ConversationMessageSubject().of("flow_message:m1")
 
     assert state.subject == "[ticket t1] Hub down" and state.text == "approve"
+
+
+async def test_a_desk_whose_agent_replies_always_needs_no_approval(monkeypatch):
+    """A welcome desk: its tickets come in through a source owned by an agent with ``reply_mode: always``."""
+    from flow_sdk.builtin.agent import Agent
+    from flow_sdk.builtin.data_source import DataSource
+
+    came_in = _said("customer", "🔑 k7f-29qa")
+    came_in.origin_local = SimpleNamespace(data_source_id="desk-source")
+    _world(monkeypatch, [came_in], private=False)
+
+    async def source(_id):
+        return SimpleNamespace(owner=SimpleNamespace(id="agent-1"))
+
+    async def agent(_id, mode="always"):
+        return SimpleNamespace(reply_mode=mode)
+
+    monkeypatch.setattr(DataSource, "get_by_id", source)
+    monkeypatch.setattr(Agent, "get_by_id", agent)
+    assert await approval.unapproved_reason(TICKET) == ""
+
+    monkeypatch.setattr(Agent, "get_by_id", lambda _id: agent(_id, None))
+    assert "has not been asked" in await approval.unapproved_reason(TICKET)

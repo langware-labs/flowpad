@@ -27,6 +27,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, LifeBuoy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
+import { DeskWelcomeSettings } from './DeskWelcomeSettings';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -263,6 +264,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
 
       {tab === 'settings' && (
         <section className="rounded-lg border border-border" data-testid="help-desk-settings">
+          <DeskWelcomeSettings deskId={deskId} row={row} />
           <div className={row}>
             <span className="w-32 shrink-0 text-muted-foreground">
               <Trans>Who can ask</Trans>

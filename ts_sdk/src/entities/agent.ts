@@ -26,6 +26,13 @@ import { Trigger } from './trigger';
 
 export { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
 
+/** Whether the text an agent's turn ends with goes back to the person: never, always, or only while no person attends. */
+export enum AgentReplyMode {
+  NEVER = 'never',
+  AUTO = 'auto',
+  ALWAYS = 'always',
+}
+
 /** One entry of `GET /agent/<id>/assistant_skill_catalog`. */
 export interface AssistantSkillChoice {
   /** The skill's folder name — what `assistant_skills` lists. */
@@ -320,6 +327,8 @@ export class Agent extends APIEntity<Agent> {
   assistant_skills?: string[] | null;
   /** Chief of Staff mode: answers fast and delegates long work to its subagents as tasks. */
   chief_of_staff: boolean;
+  /** Whether a turn's closing text goes back to the person; unset = the channel's default (a help desk: `auto`), else `always`. */
+  reply_mode?: AgentReplyMode | null;
   /** Vendor-specific launch keys the schema does not enumerate (e.g. Claude's
    *  `chrome: true`). Nested by nature — which is why this type must never be
    *  round-tripped through the markdown frontmatter editor. */
@@ -396,6 +405,7 @@ export class Agent extends APIEntity<Agent> {
     this.load_flowpad_assistant = entity.load_flowpad_assistant ?? false;
     this.assistant_skills = entity.assistant_skills ?? null;
     this.chief_of_staff = entity.chief_of_staff ?? false;
+    this.reply_mode = entity.reply_mode ?? null;
     this.cli_options = entity.cli_options || {};
 
     this.enabled = entity.enabled ?? true;

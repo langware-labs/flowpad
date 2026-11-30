@@ -4644,6 +4644,10 @@ msgstr "answered by {who}"
 msgid "Answered, off the queue"
 msgstr "Answered, off the queue"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Answers"
+msgstr "Answers"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Answers fast and hands longer work to its staff as tasks. Their progress arrives on the agent's Tasks channel; only the agent talks to people."
 msgstr "Answers fast and hands longer work to its staff as tasks. Their progress arrives on the agent's Tasks channel; only the agent talks to people."
@@ -11732,6 +11736,7 @@ msgid "Depends on"
 msgstr "Depends on"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "Deploy"
 msgstr "Deploy"
 
@@ -20867,6 +20872,14 @@ msgstr "New sandbox"
 msgid "New session"
 msgstr "New session"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups"
+msgstr "New sign-ups"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups open a welcome ticket here"
+msgstr "New sign-ups open a welcome ticket here"
+
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "New skill"
 msgstr "New skill"
@@ -22725,6 +22738,7 @@ msgstr "Not copied into package folder"
 msgid "Not deleted"
 msgstr "Not deleted"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
 msgid "Not deployed"
 msgstr "Not deployed"
@@ -23971,6 +23985,10 @@ msgstr "open a setup wizard"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Open a terminal on this machine"
 msgstr "Open a terminal on this machine"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Open a welcome ticket here"
+msgstr "Open a welcome ticket here"
 
 #: src/components/contact-picker/AddressBookButton.tsx
 msgid "Open address book"
@@ -33485,6 +33503,10 @@ msgstr "Summary"
 msgid "Support"
 msgstr "Support"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Support agent"
+msgstr "Support agent"
+
 #. placeholder {0}: result.shadowed_by?.display_name ?? t`the existing desk`
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Support requests from this project keep going to <0>{0}</0>. Remove that one first if you want this desk to answer."
@@ -34118,6 +34140,14 @@ msgstr "The \"{skillName}\" skill is not installed."
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "the {typeNoun}"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · a person approves its answers"
+msgstr "The agent · a person approves its answers"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · no approval"
+msgstr "The agent · no approval"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "The Agent bundle is not available."

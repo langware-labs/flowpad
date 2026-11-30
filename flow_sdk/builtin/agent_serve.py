@@ -1058,7 +1058,8 @@ async def answer_one(
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
     # Told before the turn whether its text goes back by itself, so the agent knows when to reply explicitly.
-    spoke = bool(getattr(driver_cls, "answers_once", False)) and await _answered_before(message, source, agent)
+    once = answers_once(driver_cls, agent)
+    spoke = once and await _answered_before(message, source, agent)
     outcome = await engine.run(
         Turn(
             session=session,
@@ -1084,10 +1085,14 @@ async def answer_one(
     if getattr(driver_cls, "replies_explicitly", False):
         await skip_message(message)
         return True
-    if getattr(driver_cls, "answers_once", False) and not sends_turn_text(
+    if once and not sends_turn_text(
         driver_cls, spoke=await _answered_before(message, source, agent)
     ):
         console.info("✗ %s  %s — already answered once; the turn's text is not sent", channel, who)
+        await skip_message(message)
+        return True
+    if conversation and await _ticket_closed(conversation):
+        console.info("✗ %s  %s — the ticket was closed in this turn; nothing more is sent", channel, who)
         await skip_message(message)
         return True
     # quote=None: the answer quotes the message only when the person wrote again meanwhile.
@@ -1267,6 +1272,31 @@ def _announce(deployment, kind: str, **data) -> None:
 
     if deployment is not None:
         announce(str(deployment.id), kind, **data)
+
+
+async def _ticket_closed(conversation_id: str) -> bool:
+    """Whether *conversation_id* is a help-desk ticket the hub holds closed: the turn closed it (its last act), so
+    its closing text is not sent after the close."""
+    from flow_sdk.builtin.conversation import Conversation, ConversationKind, ConversationStatus  # noqa: PLC0415
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
+
+    local = await Conversation.get_by_id(conversation_id)
+    if local is None or local.kind != ConversationKind.HELPDESK:
+        return False
+    hub = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conversation_id)
+    status = hub.get("status") if isinstance(hub, dict) else None
+    return (status or local.status) == ConversationStatus.CLOSED
+
+
+def answers_once(driver_cls, agent) -> bool:
+    """Whether only the agent's first turn in a conversation goes back by itself (a help desk's acknowledgement). An
+    agent whose ``reply_mode`` is ``always`` sends every turn's text: it answers the conversation on its own."""
+    from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode  # noqa: PLC0415
+
+    return (
+        bool(getattr(driver_cls, "answers_once", False)) and getattr(agent, "reply_mode", None) != AgentReplyMode.ALWAYS
+    )
 
 
 def sends_turn_text(driver_cls, *, spoke: bool) -> bool:

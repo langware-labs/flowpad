@@ -52,3 +52,40 @@ def test_an_explicit_source_never_sends_the_turn_text():
 def test_a_source_that_answers_once_sends_the_turn_text_only_before_the_agent_spoke():
     assert sends_turn_text(_Once, spoke=False) is True
     assert sends_turn_text(_Once, spoke=True) is False
+
+
+def test_an_agent_that_replies_always_answers_every_turn_on_a_desk():
+    """``reply_mode: always`` (a desk's own welcome agent): every turn's text goes back, not only the first."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agent_serve import answers_once
+
+    assert answers_once(_Once, SimpleNamespace(reply_mode=None)) is True
+    assert answers_once(_Once, SimpleNamespace(reply_mode="always")) is False
+    assert answers_once(_Plain, SimpleNamespace(reply_mode=None)) is False
+
+
+async def test_a_ticket_the_turn_closed_gets_no_closing_text(monkeypatch):
+    """The agent closed the ticket as its last act: its turn's text would land after the close, so it is not sent."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_serve
+    from flow_sdk.builtin.conversation import Conversation, ConversationKind
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    rows = {"t": SimpleNamespace(kind=ConversationKind.HELPDESK, status="open"), "d": SimpleNamespace(kind="direct")}
+
+    async def get_by_id(cid):
+        return rows.get(cid)
+
+    hub = {"status": "closed"}
+
+    async def try_call(*_a, **_k):
+        return hub
+
+    monkeypatch.setattr(Conversation, "get_by_id", get_by_id)
+    monkeypatch.setattr(HubProxy, "try_call", try_call)
+    assert await agent_serve._ticket_closed("t") is True
+    hub["status"] = "open"
+    assert await agent_serve._ticket_closed("t") is False
+    assert await agent_serve._ticket_closed("d") is False, "only a help-desk ticket"

@@ -4644,6 +4644,10 @@ msgstr "נענה על ידי {who}"
 msgid "Answered, off the queue"
 msgstr "נענתה, הוסרה מהתור"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Answers"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Answers fast and hands longer work to its staff as tasks. Their progress arrives on the agent's Tasks channel; only the agent talks to people."
 msgstr "עונה מהר ומעביר עבודה ארוכה לצוות כמשימות. ההתקדמות מגיעה לערוץ המשימות של הסוכן; רק הסוכן מדבר עם אנשים."
@@ -11732,6 +11736,7 @@ msgid "Depends on"
 msgstr "תלוי ב-"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "Deploy"
 msgstr "פרסו"
 
@@ -20867,6 +20872,14 @@ msgstr "ארגז חול חדש"
 msgid "New session"
 msgstr "סשן חדש"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups"
+msgstr ""
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups open a welcome ticket here"
+msgstr ""
+
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "New skill"
 msgstr "יכולת חדשה"
@@ -22725,6 +22738,7 @@ msgstr "לא הועתק לתיקיית החבילה"
 msgid "Not deleted"
 msgstr "לא נמחק"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
 msgid "Not deployed"
 msgstr "לא נפרס"
@@ -23971,6 +23985,10 @@ msgstr "פתיחת אשף הגדרה"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Open a terminal on this machine"
 msgstr "פתחו טרמינל במחשב הזה"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Open a welcome ticket here"
+msgstr ""
 
 #: src/components/contact-picker/AddressBookButton.tsx
 msgid "Open address book"
@@ -33485,6 +33503,10 @@ msgstr "סיכום"
 msgid "Support"
 msgstr "תמיכה"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Support agent"
+msgstr ""
+
 #. placeholder {0}: result.shadowed_by?.display_name ?? t`the existing desk`
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Support requests from this project keep going to <0>{0}</0>. Remove that one first if you want this desk to answer."
@@ -34118,6 +34140,14 @@ msgstr "היכולת \"{skillName}\" אינה מותקנת."
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "ה-{typeNoun}"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · a person approves its answers"
+msgstr ""
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · no approval"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "The Agent bundle is not available."

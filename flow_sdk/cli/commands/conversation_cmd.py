@@ -61,6 +61,7 @@ from flow_sdk.cli.commands._common import (
 from flow_sdk.cli.commands._common import (
     ok as _ok,
 )
+from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 
 conversation_app = typer.Typer(
     name="conversation",
@@ -892,3 +893,30 @@ def react_to_message(
     if body.get("status") != "SUCCESS":
         _fail(7, "REFUSED", str(body.get("message") or body))
     _ok({"message_id": mid, **(body.get("data") or {})})
+
+
+def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
+    cid = _conversation_id(ticket_id)
+    port = _discover_port()
+    if not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    _post_json(_graph_url(port, f"conversation/{cid}/ticket_verdict"), {"verdict": verdict.value}, timeout=60)
+    _ok({"ticket_id": cid, "verdict": verdict.value})
+
+
+@conversation_app.command("close", help="Close a help-desk ticket: the customer confirmed they got what they wanted.")
+def close_ticket(ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")]) -> None:
+    _ticket_verdict(ticket_id, TicketVerdict.CLOSED)
+
+
+@conversation_app.command(
+    "solved",
+    help=(
+        "Say a help-desk ticket looks solved when the customer has not confirmed it. The hub closes it by itself after "
+        "the desk's number of days, unless somebody writes in it first."
+    ),
+)
+def mark_ticket_solved(
+    ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
+) -> None:
+    _ticket_verdict(ticket_id, TicketVerdict.SOLVED)
