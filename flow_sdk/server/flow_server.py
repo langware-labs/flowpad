@@ -205,7 +205,7 @@ class FlowServer:
             # progress in them: each declares itself. No-ops outside a boot.
             from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
-            start_loop_stall_watchdog()  # silent until the `loop_stall` toplog tag is on
+            start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
             boot_progress.set_phase("db")
             await init_db()
 
