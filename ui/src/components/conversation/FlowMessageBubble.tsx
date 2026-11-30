@@ -67,6 +67,7 @@ import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
 import { AutomationMessageActions, useAutomationRule } from './AutomationMessageActions';
 import { MessageValueCard } from './MessageValueCard';
 import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
@@ -598,6 +599,9 @@ export function FlowMessageBubble({
   // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
   const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
   // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
+  // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
+  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
   const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const message: ConversationMessage = {
     role,
@@ -879,11 +883,14 @@ export function FlowMessageBubble({
       {diagnosisCard && <DiagnosisCard conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
       {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
+      {receivedAppPath && fm.conversation_id && (
+        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
+      )}
       {fm.kind === FlowMessageKind.AUTOMATION_RESULT && !appPath && (
         <AutomationMessageActions conversationId={fm.conversation_id ?? ''} entities={entities} />
       )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
-      {!appPath && attachmentFooter}
+      {!appPath && !receivedAppPath && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}

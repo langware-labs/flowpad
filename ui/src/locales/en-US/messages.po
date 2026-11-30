@@ -28274,6 +28274,10 @@ msgstr "Reply to sender…"
 msgid "Reply…"
 msgstr "Reply…"
 
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+msgid "Reply:"
+msgstr "Reply:"
+
 #. placeholder {0}: replyTo.sender
 #: src/components/conversation/MessageComposer.tsx
 msgid "Replying in the thread of {0}"
