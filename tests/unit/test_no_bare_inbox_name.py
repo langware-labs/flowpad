@@ -57,6 +57,7 @@ EXEMPT_FILES = {
     r"^flow_sdk/server/icons/|^examples/icon-gallery/|^docs/icons(_map\.html|\.md)$": "the lucide icon set and its catalogs",
     r"^flow_sdk/system_projects/flowpad_assistant/migrations/0\.2\.26/": "a shipped historical migration",
     r"^tests/unit/test_no_bare_inbox_name\.py$": "this guard",
+    r"^flow_sdk/system_projects/flowpad_assistant/releases/[^/]+/RELEASE_NOTES\.md$": "generated release notes: plain English for users, written per release",
     r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/|^flow_sdk/system_projects/flowpad_assistant/agentic-assets/agent/linkedin-reader/|^flow_sdk/system_projects/flowpad_assistant/\.claude/agents/linkedin_analyzer\.md$": "LinkedIn's own word: its messaging page is the inbox, and `inbox` the driver's mailbox key",
 }
 
