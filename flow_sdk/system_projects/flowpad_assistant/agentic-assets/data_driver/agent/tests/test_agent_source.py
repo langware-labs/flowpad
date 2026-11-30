@@ -176,6 +176,7 @@ def test_a_send_a_person_must_fix_is_reported_as_not_authenticated():
 def test_only_a_browser_connector_names_a_browser():
     source = asset_module("agent")
     assert source.browser_of({"connector": "linkedin", "browser": "extension"}) == "extension"
+    assert source.browser_of({"connector": "linkedin", "browser": "chrome.extension.name.Profile 1"}) == "chrome:Profile 1", "a source saved with the old kind id"
     assert source.browser_of({"connector": "gmail", "browser": "extension"}) == ""
 
 

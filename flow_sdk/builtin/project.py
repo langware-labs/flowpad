@@ -800,7 +800,7 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="set-browser")
     async def set_browser_action(self, browser: str = "agent") -> "ApiResponse":
         """`POST /project/<id>/set-browser {browser}` — the project default on THIS computer (a
-        browser kind or a driver's name; "" goes back to what the project recommends).
+        browser's id or a driver's name; "" goes back to what the project recommends).
         Saved on this instance, never in ``project_manifest.json``; a session reads it at its
         next launch."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
@@ -813,13 +813,13 @@ class Project(SetupSkippable, Entity):
 
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
-        """`GET /project/<id>/browser-status?process_id=` — the browser drivers, the one in use
-        (for a session: what it resolves to; else what a new session here would get) and which
-        rung decided it (``source``), what is available (agent window up, extension hint), and a
-        session's last browser call. Polled by the footer chip, so the file and CDP reads run
+        """`GET /project/<id>/browser-status?process_id=` — the browsers of this machine, the one in
+        use (for a session: what it resolves to; else what a new session here would get), which
+        rung decided it (``source``), and a session's last browser call. Polled by the footer chip, so the file and CDP reads run
         off the event loop."""
         import asyncio  # noqa: PLC0415
 
+        from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.assets.project_manifest import read_browser  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
@@ -851,7 +851,7 @@ class Project(SetupSkippable, Entity):
             )
         )
 
-        def _probe() -> tuple[dict | None, dict, list[dict], list[dict]]:
+        def _probe() -> tuple[dict | None, list]:
             last_use = None
             if process is not None:
                 from flow_sdk.builtin.agentic_process.transcript_cache import transcript_path  # noqa: PLC0415
@@ -861,31 +861,28 @@ class Project(SetupSkippable, Entity):
                 paths = [transcript_path(process), *process._record_dir().glob("*transcript*.jsonl")]
                 uses = [u for u in (browser_choice.last_browser_use(p, unnamed=launch.kind) for p in paths) if u]
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
-            view = browser_choice.machine_view(worker_type, in_use=launch.kind, chosen=launch.chosen, last_use=last_use)
-            return (last_use, *view)
+            return last_use, browsers.list_browsers(
+                worker_type, include_hidden=True, in_use=launch.kind, chosen=launch.chosen, last_use=last_use)
 
-        last_use, extension, drivers, kinds = await asyncio.to_thread(_probe)
-        # The one kind in use: the profile that was chosen, else the driver's first usable one.
-        # A hidden kind is never the one fallen back to; one chosen by name still stands.
-        mine = [k for k in kinds if k["driver"] == launch.kind and browser_drivers.usable(k["state"])]
-        shown = [k for k in mine if not k["hidden"]] or mine
-        effective_kind = next(
-            (k["kind"] for k in mine if k["kind"] == launch.chosen), shown[0]["kind"] if shown else ""
-        )
+        last_use, rows = await asyncio.to_thread(_probe)
+        # The one browser in use: the profile that was chosen, else the first the session's driver
+        # reaches. A hidden one is never fallen back to; one chosen by name still stands.
+        mine = [b for b in rows if any(t.driver == launch.kind and t.usable for t in b.transports)]
+        shown = [b for b in mine if not b.hidden] or mine
+        effective = next((b.id for b in mine if b.id == launch.chosen), shown[0].id if shown else "")
+        asked = browser_drivers.get(launch.requested)
         return ApiSuccessResponse(
             data={
                 "setting": setting,
                 "pick": pick,
                 "effective": launch.kind,
-                "effective_kind": effective_kind,
+                "effective_browser": effective,
                 "source": launch.source,
                 # What was asked for but this worker cannot use; "" when the choice stood.
-                "requested": launch.requested,
+                "requested": (asked.title or asked.name) if asked is not None else "",
                 "worker": worker,
-                "drivers": drivers,
                 # One per browser profile: what the menu lists and `flow browser list` prints.
-                "kinds": kinds,
-                "extension": extension,
+                "browsers": [b.model_dump(mode="json") for b in rows],
                 "last_use": last_use,
             }
         )
@@ -893,8 +890,8 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="select-browser")
     async def select_browser_action(self, process_id: str = "", browser: str = "") -> "ApiResponse":
         """`POST /project/<id>/select-browser {process_id, browser}` — the browser of ONE session: a
-        browser kind or a driver's name; "" gives the choice back to the project. The session
-        reads it at its next launch. Selecting a kind ends a failure reported on it."""
+        browser's id or a driver's name; "" gives the choice back to the project. The session
+        reads it at its next launch. Selecting a browser ends a failure reported on it."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
@@ -913,21 +910,21 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
 
     @action.post(action_name="browser-error")
-    async def browser_error_action(self, kind: str = "", message: str = "") -> "ApiResponse":
-        """`POST /project/<id>/browser-error {kind, message}` — a session's report that a browser
-        kind is failing, shown on its row on this computer; an empty message clears it."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+    async def browser_error_action(self, browser: str = "", message: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-error {browser, message}` — a session's report that a browser
+        is failing, shown on its row on this computer; an empty message clears it."""
+        from flow_sdk import browsers  # noqa: PLC0415
 
-        if not browser_drivers.driver_of(kind):
-            return ApiFailResponse(message=f"{kind!r} is not a browser kind", status_code=400)
-        await asyncio.to_thread(browser_drivers.report_error, kind, message)
-        return ApiSuccessResponse(data={"kind": kind, "error": message.strip()})
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.report_browser_error, browser, message)
+        return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, kind: str = "") -> "ApiResponse":
-        """`POST /project/<id>/browser-open {kind}` — bring that browser's window up on this
+    async def browser_open_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-open {browser}` — bring that browser's window up on this
         computer. Refused on a machine nobody is looking at."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
         from flow_sdk.core.browser_profiles import BrowserProfileError  # noqa: PLC0415
         from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
@@ -935,32 +932,39 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         try:
-            await asyncio.to_thread(browser_drivers.open_kind, kind)
+            await asyncio.to_thread(browsers.open_browser, browser)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        return ApiSuccessResponse(data={"kind": kind, "opened": True})
+        return ApiSuccessResponse(data={"browser": browser, "opened": True})
 
     @action.post(action_name="browser-name")
-    async def browser_name_action(self, kind: str = "", name: str = "") -> "ApiResponse":
-        """`POST /project/<id>/browser-name {kind, name}` — what a person calls a browser kind on
-        this computer; "" goes back to its profile's name. The kind itself never changes."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+    async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
+        this computer; "" goes back to its profile's name. Its id never changes."""
+        from flow_sdk import browsers  # noqa: PLC0415
 
-        if not browser_drivers.driver_of(kind):
-            return ApiFailResponse(message=f"{kind!r} is not a browser kind", status_code=400)
-        await asyncio.to_thread(browser_drivers.rename_kind, kind, name)
-        return ApiSuccessResponse(data={"kind": kind, "name": name.strip()})
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.rename_browser, browser, name)
+        return ApiSuccessResponse(data={"browser": browser, "name": name.strip()})
 
     @action.post(action_name="browser-hidden")
-    async def browser_hidden_action(self, kind: str = "", hidden: bool = True) -> "ApiResponse":
-        """`POST /project/<id>/browser-hidden {kind, hidden}` — take a browser kind off this
+    async def browser_hidden_action(self, browser: str = "", hidden: bool = True) -> "ApiResponse":
+        """`POST /project/<id>/browser-hidden {browser, hidden}` — take a browser off this
         computer's list, or put it back. Flowpad stops offering it; nothing is uninstalled."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk import browsers  # noqa: PLC0415
 
-        if not browser_drivers.driver_of(kind):
-            return ApiFailResponse(message=f"{kind!r} is not a browser kind", status_code=400)
-        await asyncio.to_thread(browser_drivers.hide_kind, kind, hidden)
-        return ApiSuccessResponse(data={"kind": kind, "hidden": hidden})
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.hide_browser, browser, hidden)
+        return ApiSuccessResponse(data={"browser": browser, "hidden": hidden})
+
+    @staticmethod
+    def _not_a_browser(browser: str) -> "ApiResponse | None":
+        """The refusal for a value that names no browser (a driver's name names several)."""
+        from flow_sdk.browsers import browser_id_of  # noqa: PLC0415
+
+        return None if browser_id_of(browser) else ApiFailResponse(message=f"{browser!r} is not a browser (`flow browser list`)", status_code=400)
 
     async def _reindex_manifest(self) -> None:
         """Re-index ``project_manifest.json`` after a field write. The row is the

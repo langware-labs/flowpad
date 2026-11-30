@@ -58,7 +58,7 @@ A message channel read in a signed-in page (LinkedIn, WhatsApp Web, Telegram Web
 (`agentic-assets/data_driver/agent/`, `CONNECTOR_PROFILES` row with `browser=True`). To a person it is
 a channel like any other: the driver offers it as a tile of its own in "Add a channel" (`offers` in its
 manifest), whose form asks for the browser alone. The source's
-config names its browser (`browser`: a browser kind, picked in the form from this machine's list, or
+config names its browser (`browser`: a browser's id, picked in the form from this machine's list, or
 a driver's name); the worker's launch asks for it as the session's own (`context_data["browser"]`),
 so the project default never replaces it.
 
@@ -76,33 +76,59 @@ so the project default never replaces it.
   links to (`#<id>`: the Bot API `chat_id`, the `telegram` driver's key), so groups (negative ids)
   are skipped unopened, and Telegram's own service chat (`777000`, login codes) is never opened.
 
-## Browser kinds
+## Browsers, transports and their states
 
-A **browser kind** is one browser a session can be given: a browser app, the way it is driven and
-one profile, named `<browser>.<driving>.name.<profile>` (`chrome.extension.name.Profile 2`). The
-profile part is the profile's folder id, never its displayed name. `browser_drivers.list_kinds`
-builds the list: a managed driver gives its own window; the driver that rides the worker's
-extension gives one entry per real browser profile on the machine, with the folder's created time
-and the last time the profile browsed. A profile list this process may not read (macOS privacy) is
-read off the folders, so its entries are named by folder id.
+A **browser** is one browser a session can be given: a browser app and one profile of it, named
+`<app>:<profile>` (`chrome:Profile 2`). The profile part is the profile's folder id, never its
+displayed name. How a browser is reached is not in its name: each browser has **transports**
+(`extension`, `cdp`), one per driver that reaches it, the best first. Two drivers that reach the
+same profile give one browser with two transports.
 
-The footer's browser menu and `flow browser list` show that same list (`kinds` of the project's
-`browser-status`); `flow browser show` prints the browser the calling session has.
+`browser_drivers.list_browsers` builds the list (`BrowserSpec`): a managed driver reaches its own
+window, on a profile of Flowpad's (`owner: flowpad`); the driver that rides the worker's extension
+reaches each real browser profile on the machine (`owner: user`), with the folder's created time and
+the last time the profile browsed. A profile list this process may not read (macOS privacy) is read
+off the folders, so those browsers are named by folder id.
+
+A transport (`BrowserTransportSpec`) keeps what is set up apart from what is live:
+
+| Field | Values | Decided by |
+|---|---|---|
+| `setup` | `ready`, `needs_setup` (`needs`: `app` or `extension`) | files on disk; nothing is started |
+| `connection` | `live`, `idle`, `failed` (`error`: what a session reported) | proof only: a window that answers, or a session's own call |
+| `scope` | `profile`, `browser` | `browser` when several profiles could be the connected one |
+| `supported` | true / false | whether the session's worker can use the driver |
+| `status` | `unsupported`, `needs_setup`, `failed`, `live`, `idle` | one word derived from the four above, for a menu |
+
+A session being set to use a browser never makes it `live`. The worker's extension says only that
+a browser is connected, not which profile, so with the extension in several profiles its connection
+has scope `browser`: the menu says it once above the rows, and no row turns green.
+
+The footer's browser menu and `flow browser list` show that same list (`browsers` of the project's
+`browser-status`); `flow browser show` prints the browser the calling session has. Python code reads
+it through `flow_sdk.browsers` (`list_browsers`, `get_browser`, `rename_browser`, `hide_browser`,
+`report_browser_error`, `open_browser`).
 
 | Command | What it does |
 |---|---|
-| `flow browser select <kind>` | this session's own browser; it applies at its next launch |
-| `flow browser default <kind>` | the project default on this computer |
-| `flow browser error <kind> <message>` | reports a failing kind: its row shows the message until the kind is selected again or the session's next call on it succeeds |
+| `flow browser select <browser>` | this session's own browser; it applies at its next launch |
+| `flow browser default <browser>` | the project default on this computer |
+| `flow browser error <browser> <message>` | reports a failing browser: its row shows the message until the browser is selected again or the session's next call on it succeeds |
 
 In the menu, picking a row inside a session selects for that session; elsewhere it sets the project
-default. A row's name can be edited in place: it is kept per machine (`preferences.browser.names`)
-and never changes the kind. A row can be hidden: the kind is kept per machine in
-`preferences.browser.hidden`, the menu shows it only under **All** (where it can be shown again), and
-`flow browser list` leaves it out. Nothing is uninstalled. The rules an agent follows are in the shipped `instructions/common.md`.
+default. Each row has one action (Open, or Install when it needs setup) and a "more" menu with
+Rename and Hide. A name is kept per machine (`preferences.browser.names`) and never changes the id.
+A hidden browser is kept per machine in `preferences.browser.hidden`, the menu shows it only under
+**All** (where it can be shown again), and `flow browser list` leaves it out. Nothing is
+uninstalled. The rules an agent follows are in the shipped `instructions/common.md`.
 
-Selecting an extension kind records the profile; nothing yet makes the worker's extension attach to
-that profile rather than another connected one.
+A choice saved before browsers had ids of their own (`chrome.extension.name.Profile 2`) names the
+same browser: `browser_id_of` reads it wherever one was stored (the saved names, errors and hidden
+marks, a project's pick, a session's own browser, a data source's `browser`), and what is written
+from then on is the new id.
+
+Selecting a browser records the profile; nothing yet makes the worker's extension attach to that
+profile rather than another connected one.
 
 ## Settings are this machine's
 
@@ -120,21 +146,21 @@ server and limited to the workers it declares.
 ```statements
 tag: browser_drivers.kind
 statements:
-  - text: Browser kind is <browser name>.<driving type>.name.<profile name>.
+  - text: A browser's id is <browser app>:<profile folder id>; how it is reached (its transports) is not part of the id.
     basis: stated
     about:
       - flow_sdk/schema/data_spec/browser_driver_spec.py
       - flow_sdk/core/browser_drivers.py
-  - text: The browser driver in Chrome has a name and a profile name; the kind is with the profile name; the name is initialized to the profile name, but the user may edit the name inline.
+  - text: A browser has a name and a profile; the id is with the profile's folder id; the name is initialized to the profile name, but the user may edit the name inline.
     basis: stated
     about:
       - ui/src/components/footer/BrowserChip.tsx
       - flow_sdk/core/browser_drivers.py
-  - text: Driving types are extension and cdp.
+  - text: Transport kinds are extension and cdp; each transport has its own setup state (ready, needs_setup) and connection state (live, idle, failed), and live only comes from proof.
     basis: stated
     about:
       - flow_sdk/schema/data_spec/browser_driver_spec.py
-  - text: The profile part of a kind is the profile's folder id (Default, Profile 2), not the name the browser displays; the displayed name, when readable, is what the editable name starts as.
+  - text: The profile part of an id is the profile's folder id (Default, Profile 2), not the name the browser displays; the displayed name, when readable, is what the editable name starts as.
     basis: stated
     about:
       - flow_sdk/schema/data_spec/browser_driver_spec.py
@@ -162,7 +188,7 @@ tag: browser_drivers.menu
 depends_on:
   - browser_drivers.kind
 statements:
-  - text: Clicking the browser icon in the footer shows the scanned driver list.
+  - text: Clicking the browser icon in the footer shows this machine's browsers, one row per profile.
     basis: stated
     about:
       - ui/src/components/footer/BrowserChip.tsx
@@ -195,7 +221,7 @@ statements:
     about:
       - flow_sdk/system_projects/flowpad_assistant/instructions/common.md
       - flow_sdk/cli/commands/browser_cmd.py
-  - text: The list error state is reported by flow browser error <kind> <error message>.
+  - text: The list error state is reported by flow browser error <browser> <error message>.
     basis: stated
     about:
       - flow_sdk/cli/commands/browser_cmd.py
@@ -205,7 +231,7 @@ statements:
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py
-  - text: An error on a row clears when that kind is selected again or its next call succeeds.
+  - text: An error on a row clears when that browser is selected again or its next call succeeds.
     basis: stated
     about:
       - flow_sdk/builtin/project.py

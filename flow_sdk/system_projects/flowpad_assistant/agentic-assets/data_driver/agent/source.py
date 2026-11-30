@@ -108,9 +108,9 @@ def browser_of(config: Mapping[str, Any]) -> str:
         return ""
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-    name = choice_id((config or {}).get("browser"))
+    name = browser_drivers.choice_of(choice_id((config or {}).get("browser")))
     if not browser_drivers.driver_of(name):
-        raise Rejected(f"config.browser is required: a browser kind (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
+        raise Rejected(f"config.browser is required: a browser (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
     return name
 
 
@@ -204,16 +204,15 @@ class AgentSource(MessageSource):
         Application state, so it is read from the application."""
         import asyncio  # noqa: PLC0415
 
-        from flow_sdk.builtin.agentic_process.browser_choice import machine_view  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
         from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
 
         if field != "browser":
             return []
-        _, _, kinds = await asyncio.to_thread(machine_view, await resolve_default_worker_type())
-        return [Choice(id=kind["kind"], name=kind["name"], detail=f"{kind['browser']} · {kind['driving']} · {kind['state'].replace('_', ' ')}")
-                for kind in kinds if browser_drivers.usable(kind["state"]) and not kind["hidden"]]
+        found = await asyncio.to_thread(browsers.list_browsers, await resolve_default_worker_type())
+        return [Choice(id=browser.id, name=browser.name, detail=f"{browser.app} · {browser.transports[0].status.value.replace('_', ' ')}")
+                for browser in found if browser.pickable]
 
     @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:

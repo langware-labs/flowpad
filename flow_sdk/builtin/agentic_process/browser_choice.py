@@ -11,9 +11,9 @@ Most specific first:
 ``default`` ``agent``
 ==========  ==================================================================================
 
-A choice holds a browser driver's name (``agentic-assets/browser_driver/<name>/``) or a browser
-kind (``<browser>.<driving>.name.<profile>`` — one profile of it); ``browser_drivers.driver_of``
-reads the driver off either. The manifest names the workers a driver supports: a choice the
+A choice holds a browser driver's name (``agentic-assets/browser_driver/<name>/``) or a browser's
+id (``<app>:<profile>`` — one profile of it); ``browser_drivers.driver_of`` reads the driver off
+either. A choice stored in the old kind form is read as the browser it named (``choice_of``). The manifest names the workers a driver supports: a choice the
 session's worker cannot use falls to the default driver, and the answer keeps what was asked
 (``requested``) so a menu can say why.
 """
@@ -28,13 +28,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.core import browser_drivers
-from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach
+from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach, BrowserSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
-#: The person's pick per project, on this computer only: ``{<project id>: <browser driver name>}``.
+#: The person's pick per project, on this computer only: ``{<project id>: <driver name or browser id>}``.
 PREF_BROWSER_PICK = "preferences.browser.pick"
 
 
@@ -44,7 +44,7 @@ class BrowserLaunch(DataSpec):
 
     #: A browser driver's name.
     kind: str = browser_drivers.DEFAULT
-    #: The choice as it was made — a browser kind when one profile was chosen, else the driver's name.
+    #: The choice as it was made — a browser's id when one profile was chosen, else the driver's name.
     chosen: str = ""
     #: Which rung decided: ``pick`` | ``session`` | ``project`` | ``default``.
     source: str = "default"
@@ -99,7 +99,7 @@ def decide(
         (project_browser if project_browser != browser_drivers.DEFAULT else None, "project"),
     )
     chosen, kind, source = next(
-        ((str(name), driver, rung) for name, rung in asked if (driver := browser_drivers.driver_of(name))),
+        ((browser_drivers.choice_of(name), driver, rung) for name, rung in asked if (driver := browser_drivers.driver_of(name))),
         (browser_drivers.DEFAULT, browser_drivers.DEFAULT, "default"),
     )
     if not browser_drivers.supports(kind, worker, has_switch=has_switch):
@@ -113,10 +113,10 @@ def resolve(**asked: Any) -> str:
 
 
 def browser_pick(project_id: Any) -> str:
-    """The project default on this computer: a browser driver's name or a browser kind, or ""."""
+    """The project default on this computer: a browser driver's name or a browser's id, or ""."""
     from flow_sdk.preferences import read_project_pick  # noqa: PLC0415
 
-    return read_project_pick(PREF_BROWSER_PICK, project_id)
+    return browser_drivers.choice_of(read_project_pick(PREF_BROWSER_PICK, project_id))
 
 
 def set_browser_pick(project_id: Any, name: str) -> None:
@@ -127,11 +127,11 @@ def set_browser_pick(project_id: Any, name: str) -> None:
 
 
 def known_browser(name: object) -> str:
-    """``name`` when it is "" or names a driver or one of its kinds. ``ValueError`` otherwise."""
+    """``name`` as a choice holds it, when it is "" or names a driver or a browser. ``ValueError`` otherwise."""
     value = str(name or "").strip()
     if value and not browser_drivers.driver_of(value):
-        raise ValueError(f"browser {value!r} is not a browser kind or one of {', '.join(browser_drivers.names())}")
-    return value
+        raise ValueError(f"browser {value!r} is not a browser (`flow browser list`) or one of {', '.join(browser_drivers.names())}")
+    return browser_drivers.choice_of(value)
 
 
 def keep_choice(process: "AgenticProcess", browser: str) -> bool:
@@ -199,41 +199,21 @@ async def resolve_for(process: "AgenticProcess", project_browser: Optional[str] 
 
 def machine_view(
     worker_type: object, *, in_use: str = "", chosen: str = "", last_use: Optional[dict] = None,
-) -> tuple[dict, list[dict], list[dict]]:
-    """What this machine offers a session of ``worker_type``: the worker's extension facts, every
-    driver with its state, and the browser kinds (one per profile). Reads files and probes ports;
-    starts nothing. ``in_use``: the driver the session has; ``chosen``: its choice as it was made
-    (a kind, when one profile was chosen); ``last_use``: its last browser call."""
-    worker, switch = worker_key(worker_type), has_switch(worker_type)
-    # Extension facts only for a worker that has one.
-    extension: dict = {"installed": False, "device": ""}
+) -> list[BrowserSpec]:
+    """The browsers this machine offers a session of ``worker_type``, one per profile. Reads files
+    and probes ports; starts nothing. ``in_use``: the driver the session has; ``chosen``: its
+    choice as it was made (a browser's id, when one profile was chosen); ``last_use``: its last
+    browser call."""
     scan = None
     if extension_id := worker_options(worker_type).EXTENSION_ID:
         from flow_sdk.core.browser_profiles import scan_extension  # noqa: PLC0415
 
         scan = scan_extension(extension_id)
-        extension = {
-            **extension_hint(),
-            "profiles": [{**p.profile.model_dump(), "browser": p.browser, "installed": p.installed} for p in scan.profiles],
-            "profiles_denied": scan.denied,
-        }
-    drivers = []
-    for spec in browser_drivers.list_drivers():
-        setup = browser_drivers.worker_setup(spec.name, worker)
-        drivers.append({
-            **spec.model_dump(mode="json"),
-            # One word a menu shows, read here so no client re-derives it.
-            "state": browser_drivers.state_of(
-                spec.name, worker, has_switch=switch, extension_installed=bool(extension.get("installed")),
-                in_use=spec.name == in_use, last_use=last_use),
-            "setup": setup.setup if setup is not None else "",
-            "config": browser_drivers.read_config(spec.name),
-        })
     # The session's last call on its own browser worked: a failure reported before it is over.
     worked = last_use is not None and last_use.get("family") == in_use and not last_use.get("failed")
     proven = (chosen or in_use, str(last_use.get("at") or "")) if worked and last_use else ("", "")
-    kinds = browser_drivers.list_kinds({driver["name"]: driver["state"] for driver in drivers}, scan, proven)
-    return extension, drivers, [kind.model_dump(mode="json") for kind in kinds]
+    return browser_drivers.list_browsers(
+        worker_key(worker_type), has_switch=has_switch(worker_type), scan=scan, last_use=last_use, proven=proven)
 
 
 def extension_hint() -> dict:
