@@ -388,6 +388,10 @@ class TestHowTheAgentAnswers:
         hub.pool = [{**POOL[0], "picked_up_by": picked_by}]
         assert await DataDriver.loaded("helpdesk").attended(_row(), TICKET) is attended
 
+    async def test_a_closed_ticket_counts_as_handled_so_nothing_follows_the_close(self, hub):
+        hub.pool = [{**POOL[0], "picked_up_by": [], "status": "closed"}]
+        assert await DataDriver.loaded("helpdesk").attended(_row(), TICKET) is True
+
 
 class TestTheAppHub:
     @pytest.mark.parametrize(

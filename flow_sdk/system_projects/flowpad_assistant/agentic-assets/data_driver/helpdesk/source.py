@@ -233,7 +233,10 @@ class HelpdeskSource(HubConversationSource):
         """Whether a person handles the ticket now: someone picked it up (a person writes in a ticket only once they
         have). The hub's ``picked_up_by`` lists people only -- an agent, signed in as its own Identity, never appears
         there and its own pickup is no person -- so every entry is one, the desk's owner included. A live read of the
-        desk's queue, so a pickup made while a turn ran is seen."""
+        desk's queue, so a pickup made while a turn ran is seen. A closed ticket counts as handled: a turn that closed
+        it (its last act) sends nothing after the close."""
+        from flow_sdk.builtin.conversation import ConversationStatus  # noqa: PLC0415
+
         ticket = str(conversation or "").strip()
         if not ticket:
             return False
@@ -241,7 +244,11 @@ class HelpdeskSource(HubConversationSource):
         rows = rows_of(
             await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
         )
-        return any(row.get("picked_up_by") for row in rows if str(row.get("conversation_id") or "").strip() == ticket)
+        return any(
+            row.get("picked_up_by") or row.get("status") == ConversationStatus.CLOSED
+            for row in rows
+            if str(row.get("conversation_id") or "").strip() == ticket
+        )
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:
