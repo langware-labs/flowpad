@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
+from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
 
 from pydantic import StringConstraints
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import AccessDenied, InvalidCursor, Rejected, SourceUnavailable, Unsupported
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.values.items import EmailMessageData, MessageData, MessageItem
@@ -72,6 +72,11 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True,
     ),
+    "telegram": ConnectorProfile(
+        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
+        agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
+        browser=True,
+    ),
 }
 
 #: What a worker's receipt reports when a person must act — the one table a fetch (parks the source)
@@ -103,7 +108,7 @@ def browser_of(config: Mapping[str, Any]) -> str:
         return ""
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-    name = str((config or {}).get("browser") or "").strip()
+    name = choice_id((config or {}).get("browser"))
     if not browser_drivers.driver_of(name):
         raise Rejected(f"config.browser is required: a browser kind (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
     return name
@@ -158,7 +163,7 @@ class AgentConfig(SourceConfig):
     #: connector's default; a connector without one requires it.
     mailbox: str = ""
     #: The browser driver a browser-read connector (linkedin) runs on; unused by the others.
-    browser: str = ""
+    browser: Union[str, ChoiceEntry] = ""
     agent: str = ""
     subagent: str = ""
     max_items: Optional[int] = None

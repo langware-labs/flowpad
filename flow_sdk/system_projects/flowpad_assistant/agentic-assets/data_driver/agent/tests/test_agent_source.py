@@ -144,7 +144,7 @@ async def test_a_reply_by_message_is_declared_unsupported():
 # ── a connector read through a browser ───────────────────────────────────────
 
 
-@pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats")])
+@pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats"), ("telegram", "chats")])
 async def test_a_browser_connector_names_its_browser_and_parks_without_one(worker, connector, mailbox):
     await DataDriver.loaded("agent").traverse(_row(connector=connector, browser="chrome_debug"), _view())
     assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == "chrome_debug"
@@ -161,6 +161,11 @@ async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker):
     assert worker.sends == []
 
 
+async def test_telegram_web_sends_into_the_chat_its_reader_keyed(worker):
+    await DataDriver.loaded("agent").send(_row(connector="telegram", browser="chrome_debug"), thread_key="123456789", to="", text="hi")
+    assert (worker.sends[0]["thread_key"], worker.sends[0]["channel"]) == ("123456789", "telegram")
+
+
 def test_a_send_a_person_must_fix_is_reported_as_not_authenticated():
     transport = asset_module("agent", "transport")
     with pytest.raises(transport.LaunchError) as caught:
@@ -172,6 +177,13 @@ def test_only_a_browser_connector_names_a_browser():
     source = asset_module("agent")
     assert source.browser_of({"connector": "linkedin", "browser": "extension"}) == "extension"
     assert source.browser_of({"connector": "gmail", "browser": "extension"}) == ""
+
+
+async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_kind(worker):
+    picked = {"id": "chrome_debug", "name": "Chrome debug"}
+    assert AgentSource.Config.validated({"connector": "telegram", "browser": picked})
+    await DataDriver.loaded("agent").traverse(_row(connector="telegram", browser=picked), _view())
+    assert asset_module("agent").browser_of(worker.fetches[0]["config"]) == "chrome_debug"
 
 
 def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
