@@ -13,6 +13,7 @@ import pytest
 from flow_sdk.builtin import desk_agents as desk_agents_module
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_run import create_agentic_process_from_agent
+from flow_sdk.builtin.agent_serve import read_rules
 from flow_sdk.builtin.agentic_process.assistant_view import skill_catalog
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 from flow_sdk.builtin.data_source import DataSource
@@ -28,6 +29,7 @@ from flow_sdk.builtin.desk_agents import (
 from flow_sdk.builtin.project import Project
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentPermissions, HelpdeskAgentSide
+from flow_sdk.server.middleware.acting_agent_middleware import _on_another_ticket
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -112,6 +114,29 @@ async def test_the_permissions_chosen_at_setup_are_what_the_agent_launches_with(
     skips = permissions is HelpdeskAgentPermissions.SKIP
     assert ("--dangerously-skip-permissions" in flags) is skips
     assert ("auto" in flags) is not skips
+
+
+async def test_the_support_agent_may_only_pass_requests_on_and_end_its_ticket(deployed):
+    made = await make_desk_agent(
+        HelpdeskAgent(desk_project_id=OTHER_DESK, side=HelpdeskAgentSide.CUSTOMER), "Held", OWNER
+    )
+
+    process = await create_agentic_process_from_agent(await Agent.get_by_id(made.agent_id), "hi")
+    flags = ClaudeAgentOptions.from_json(process.cli_config)._emit_flags()
+    assert flags[flags.index("--permission-mode") + 1] == "dontAsk" and "--dangerously-skip-permissions" not in flags
+    assert flags[flags.index("--allowedTools") + 1] == (
+        "Bash(flow conversation guest:*),Bash(flow conversation close:*),Bash(flow conversation solved:*)"
+    )
+    assert read_rules(["/data/files/a log.txt", "/data/x),Bash(*).txt", "C:/data/a.png"]) == [
+        "Read(//data/files/a log.txt)",
+        "Read(//c/data/a.png)",
+    ]
+    process.target_typeid_str = f"conversation-{DESK}"
+    await process.save()
+    act = "/api/v1/graph/conversation/{}/close"
+    assert await _on_another_ticket(str(process.id), act.format(OTHER_DESK))
+    assert not await _on_another_ticket(str(process.id), act.format(DESK))
+    assert not await _on_another_ticket(str(process.id), f"/api/v1/graph/conversation/{OTHER_DESK}/messages")
 
 
 async def test_a_support_agent_placed_in_the_cloud_runs_there(deployed, monkeypatch):

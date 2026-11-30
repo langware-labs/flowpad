@@ -34,6 +34,7 @@ import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
 
@@ -177,6 +178,11 @@ def held_of(records_by_key: dict) -> list[tuple[str, dict]]:
 # ── what a turn is asked with, and what it answers with ──────────────────────
 
 
+def answered_before(ap, key: str) -> bool:
+    """Whether this session already finished a turn other than *key*'s."""
+    return any(k != key and r.get("status") == DONE for k, r in turns_of(ap).items())
+
+
 def turn_key(message) -> str:
     """One message, one key. The natural key (source + origin) when the message has one, else its own id."""
     source = getattr(message, "data_source_id", "") or ""
@@ -215,6 +221,30 @@ class Turn:
     context: dict = field(default_factory=dict)
     #: Who wrote ``body`` (see :func:`turn_body`, which frames each so a customer's words cannot pass for an admin's).
     author: TurnAuthor = TurnAuthor.CUSTOMER
+    #: Files this message carried: a process held to an allow list is granted reading them.
+    reads: tuple[str, ...] = ()
+
+
+def read_rules(paths) -> list[str]:
+    """``Read(...)`` allow rules for *paths*. A name holding a character the rule list is parsed on (a sender names
+    their file) grants nothing: it could otherwise add a rule of its own."""
+    rules = []
+    for path in paths:
+        posix = Path(path).as_posix()
+        if len(posix) > 1 and posix[1] == ":":  # a Windows drive: ``C:/x`` is ``//c/x`` to the rule
+            posix = f"/{posix[0].lower()}{posix[2:]}"
+        if posix.startswith("/") and not set(posix) & set(",()*?[]{}\n\r"):
+            rules.append(f"Read(/{posix})")
+    return rules
+
+
+async def _grant_reads(ap, turn: "Turn") -> None:
+    config = getattr(ap, "cli_config", None) or {}
+    allowed = list(config.get("allowed_tools") or [])
+    fresh = [rule for rule in read_rules(turn.reads) if rule not in allowed]
+    if allowed and fresh:
+        ap.cli_config = {**config, "allowed_tools": allowed + fresh}
+        await ap.save()
 
 
 @dataclass(frozen=True)
@@ -395,6 +425,7 @@ class TurnEngine:
                     )
                     return
             start = len(transcript_entries(ap)) if stream else 0
+            await _grant_reads(ap, turn)
             await stamp_turn(ap, turn.key, started_record())
             _announce(self.deployment, "turn_started", process_id=str(getattr(ap, "id", "") or ""))
             console.info("▶ turn  %s", turn.name or turn.session)
@@ -1301,9 +1332,11 @@ async def answer_one(
         return False
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
+    # A channel that answers once: after the conversation's first turn, a turn relays and its text goes nowhere.
+    relay_only = getattr(driver_cls, "answers_once", False) and answered_before(ap, turn_key(message))
     # Told before the turn whether its text goes back by itself, so the agent knows when to reply explicitly.
     # The decision that counts is taken again after the turn (``may_speak``).
-    forwarded = not getattr(driver_cls, "replies_explicitly", False) and sends_turn_text(
+    forwarded = not (relay_only or getattr(driver_cls, "replies_explicitly", False)) and sends_turn_text(
         reply_mode_of(agent, driver_cls), attended=bool(attended)
     )
     began = time.time()
@@ -1319,10 +1352,15 @@ async def answer_one(
                 header=turn_header(driver_cls, message, attended),
             ),
             name=" · ".join(p for p in (agent.name, source.channel or source.provider, who) if p) or None,
+            reads=tuple(str(f.path) for f in files if getattr(f, "path", None)),
         ),
         process=process,
     )
     await after_turn(engine, session, outcome, attended, process)
+    if relay_only and outcome.ok:
+        await skip_message(message)
+        await message.react_received()
+        return True
     answer_files = outbox_files(outbox)
     if not outcome.ok or not (outcome.text or answer_files):
         console.info("✗ %s  %s — no reply: %s", channel, who, _line(outcome.detail))

@@ -316,6 +316,29 @@ def test_an_agent_that_answered_by_itself_during_the_turn_is_not_sent_again(rig,
     assert [r["body"] for r in second.replies] == ["We are on it."], "an earlier turn's send does not silence this one"
 
 
+def test_a_channel_that_answers_once_sends_the_first_turns_text_only(rig, monkeypatch):
+    """A help desk thanks the customer on their first message; later turns relay to the team, and their text (empty or
+    not) goes nowhere -- the message is still taken, never handed to the agent again."""
+
+    class Once(serve.driver_class(None)):
+        answers_once = True
+
+    class SaysNothing(_Engine):
+        async def run(self, turn, *, process=None):
+            return SimpleNamespace(ok=True, text="", ran=True, detail="")
+
+    monkeypatch.setattr(serve, "driver_class", lambda source: Once)
+    agent = SimpleNamespace(reply_mode=None, name="a")
+    first, second, third = _Message(), _Message(), _Message()
+    ap = _Process()
+    assert _answer(agent, ap, first)[1] and len(first.replies) == 1
+    ap.context_data = {**ap.context_data, serve.TURNS: {serve.turn_key(first): serve.done_record(None, "thanks")}}
+    second.external_id, third.external_id = "m2", "m3"
+    assert _answer(agent, ap, second)[1] and second.replies == [] and second.acked == 1
+    assert asyncio.run(serve.answer_one(SaysNothing(agent, ap), third, session="conversation-1", process=ap))
+    assert third.replies == [] and third.acked == 1
+
+
 def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch):
     from flow_sdk.app.actions import notification_action, share_action
     from flow_sdk.responses.response import ApiSuccessResponse

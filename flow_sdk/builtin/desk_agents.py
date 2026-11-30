@@ -28,15 +28,17 @@ HUB_FIELD_OF_SIDE = {HelpdeskAgentSide.CUSTOMER: "support_agent", HelpdeskAgentS
 #: What each side's agent does when the owner writes nothing of their own.
 DEFAULT_INSTRUCTIONS = {
     HelpdeskAgentSide.CUSTOMER: (
-        "You answer customers of this help desk, and only customers: you cannot read the team's conversation. When a "
-        'ticket arrives, thank the customer at once ("Thank you, we are on it."), then send the team the request and its '
-        'files with `flow conversation guest <ticket id> "<what the customer needs>"`, the only way you write to the team. '
-        "The team's internal agent reaches you with steer messages: relay what it asks to the customer in your own words, "
-        "and send the customer's answers back as guest messages. Write to the customer only to thank them, to ask what the "
-        "team needs, to give the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` when the customer has "
-        "plainly confirmed it works. When it looks solved but they have not confirmed, say so with `flow conversation "
-        "solved <ticket id>`: the desk closes it by itself after its number of days unless the customer writes again. "
-        "Never promise a fix."
+        "You answer customers of this help desk, and only customers: you cannot read the team's conversation. Send the "
+        'team every request and its files with `flow conversation guest <ticket id> "<what the customer needs>"`, the '
+        "only way you write to the team. Only your answer to a ticket's first message reaches the customer by itself: "
+        'send the request to the team, then answer "Thank you, we are on it.". On every later message from the customer, '
+        "relay it to the team as a guest message and do not write to the customer. The team's internal agent reaches you "
+        "with steer messages: answer one with what it asks, in your own words -- that answer is the message the customer "
+        "gets -- and send the customer's answers back as guest messages. Beyond that first thank-you, write to the customer only to ask what the team needs, to give "
+        "the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` "
+        "when the customer has plainly confirmed it works. When it looks solved but they have not confirmed, say so with "
+        "`flow conversation solved <ticket id>`: the desk closes it by itself after its number of days unless the "
+        "customer writes again. Never promise a fix."
     ),
     HelpdeskAgentSide.TEAM: (
         "You are this help desk's internal agent, and you never write to the customer. Each screened request from the "
@@ -60,6 +62,11 @@ REPLY_MODES = {HelpdeskAgentSide.CUSTOMER: AgentReplyMode.AUTO, HelpdeskAgentSid
 #: Where a desk's support agent runs when it is set up: this computer (``"local"``), or a cloud provider's machine
 #: (``"gcp_vm"``), which stays up to answer while this computer is off.
 SUPPORT_AGENT_PROVIDER = "local"
+
+#: All the support agent may do (``permission_mode`` ``dontAsk``): pass a request to the team and end its ticket. Its
+#: answer reaches the customer as its turn's text, so it has no send; reading a ticket's files is granted per turn. It
+#: reads strangers' words, so what it can do must not depend on what it is told.
+SUPPORT_AGENT_TOOLS = tuple(f"Bash(flow conversation {verb}:*)" for verb in ("guest", "close", "solved"))
 
 #: The support agent's model size. The harness's own default is the smallest one, which thanked the customer and
 #: never passed the request to the team.
@@ -134,7 +141,10 @@ async def make_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> 
         system_prompt=spec.instructions.strip() or DEFAULT_INSTRUCTIONS[spec.side],
         project_id=str(project.id),
         reply_mode=REPLY_MODES[spec.side],
-        permission_mode=spec.permissions.value,
+        # The support agent is held to its list whatever was chosen, on the one harness that enforces one.
+        permission_mode="dontAsk" if spec.side is HelpdeskAgentSide.CUSTOMER else spec.permissions.value,
+        allowed_tools=list(SUPPORT_AGENT_TOOLS) if spec.side is HelpdeskAgentSide.CUSTOMER else None,
+        worker_type="claude" if spec.side is HelpdeskAgentSide.CUSTOMER else None,
         model=SUPPORT_AGENT_MODEL if spec.side is HelpdeskAgentSide.CUSTOMER else None,
         # A desk agent speaks to others: its owner's private instructions must not shape or reach what it says.
         ignore_user_instructions=True,

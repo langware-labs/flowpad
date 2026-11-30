@@ -510,6 +510,7 @@ class ClaudeDriver:
             effort=parent_effort,
             permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             disallowed_tools=cli_cfg.get("disallowed_tools") or [],
+            allowed_tools=cli_cfg.get("allowed_tools") or [],
             ignore_user_instructions=bool(cli_cfg.get("ignore_user_instructions")),
             resume_session_id=(fork_source or process.session_id) if (is_resume or fork_source) else None,
             session_id=process.session_id if fork_source else (None if is_resume else process.session_id),

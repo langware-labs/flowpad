@@ -535,6 +535,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             add_dirs=list(context.add_dirs),
             plugin_dirs=list(context.plugin_dirs),
             disallowed_tools=context.disallowed_tools,
+            allowed_tools=context.allowed_tools,
             ignore_user_instructions=context.ignore_user_instructions,
             # Debug is ALWAYS on for the headless per-turn spawn, redirected to
             # a file we own. This is not a tuning knob: the CLI's own auth /

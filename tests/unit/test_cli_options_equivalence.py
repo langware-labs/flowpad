@@ -147,6 +147,7 @@ _SUPPLEMENTAL_CONSTRUCTOR_KWARGS: dict[str, dict] = {
         "plugin_dirs": ["/runtime-plugin"],
         "settings_json": {"language": "Hebrew"},
         "disallowed_tools": ["Bash(git checkout:*)"],
+        "allowed_tools": ["Read"],
         "ignore_user_instructions": True,
     },
     "codex": {"bypass_hook_trust": True, "fork_session_id": "src"},

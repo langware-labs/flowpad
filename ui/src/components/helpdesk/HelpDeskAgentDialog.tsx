@@ -169,17 +169,25 @@ export function HelpDeskAgentDialog({
                 <Trans>It writes to the team only, never to the customer. It runs on this computer.</Trans>
               )}
             </p>
-            <label className="flex items-center gap-2 text-sm">
-              <Switch checked={auto} onCheckedChange={setAuto} data-testid="help-desk-agent-auto-mode" />
-              <Trans>Auto mode</Trans>
-            </label>
-            <p className="text-xs text-muted-foreground">
-              {auto ? (
-                <Trans>Some risky actions are blocked. This does not fully protect the computer.</Trans>
-              ) : (
-                <Trans>Off: every action runs without asking (dangerously skip permissions).</Trans>
-              )}
-            </p>
+            {customer ? (
+              <p className="text-xs text-muted-foreground" data-testid="help-desk-agent-limits">
+                <Trans>It can only pass requests to the team, end its ticket and read the files sent with it.</Trans>
+              </p>
+            ) : (
+              <>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch checked={auto} onCheckedChange={setAuto} data-testid="help-desk-agent-auto-mode" />
+                  <Trans>Auto mode</Trans>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {auto ? (
+                    <Trans>Some risky actions are blocked. This does not fully protect the computer.</Trans>
+                  ) : (
+                    <Trans>Off: every action runs without asking (dangerously skip permissions).</Trans>
+                  )}
+                </p>
+              </>
+            )}
           </div>
         )}
       </SteppedDialogContent>

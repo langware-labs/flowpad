@@ -17669,6 +17669,10 @@ msgstr "It answers customers while nobody on the team has picked the ticket up. 
 msgid "it asks for a refund or disputes a charge"
 msgstr "it asks for a refund or disputes a charge"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
+msgstr "It can only pass requests to the team, end its ticket and read the files sent with it."
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "It can read your Slack channels."
 msgstr "It can read your Slack channels."

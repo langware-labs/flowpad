@@ -17669,6 +17669,10 @@ msgstr "يردّ على العملاء ما دام لم يستلم أحد من �
 msgid "it asks for a refund or disputes a charge"
 msgstr "تطلب استرداد المبلغ أو تعترض على رسوم"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
+msgstr "يمكنه فقط تمرير الطلبات إلى الفريق وإنهاء تذكرته وقراءة الملفات المرسلة معها."
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "It can read your Slack channels."
 msgstr "يمكنه قراءة قنوات Slack الخاصة بكم."

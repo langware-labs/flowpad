@@ -17669,6 +17669,10 @@ msgstr "הוא עונה ללקוחות כל עוד אף אחד מהצוות לא
 msgid "it asks for a refund or disputes a charge"
 msgstr "היא מבקשת החזר כספי או מערערת על חיוב"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
+msgstr "הוא יכול רק להעביר פניות לצוות, לסיים את הטיקט שלו ולקרוא את הקבצים שנשלחו בו."
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "It can read your Slack channels."
 msgstr "הוא יכול לקרוא את ערוצי ה-Slack שלכם."

@@ -4422,6 +4422,7 @@ class AgenticProcess(Entity):
             resume_session_id=fork_source or (self.session_id if resumable else None),
             fork_session=bool(fork_source),
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
+            allowed_tools=(self.cli_config or {}).get("allowed_tools") or [],
             ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
             **self._process_asset_context_kwargs(process_assets),
         )

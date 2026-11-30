@@ -191,9 +191,13 @@ class FlowConversationSource(MessageSource, CollectionSource):
     async def _identity(self) -> str:
         """The hub id this agent is known by, which a teammate's tag carries, or ``""``. On the agent's own box the
         machine signs in as that Identity. On a computer signed in as a person the principal is that person -- whose
-        own messages must still call it -- and the id is read from the agent's hub row."""
+        own messages must still call it -- so the id is the one the binding speaks as (``acting_as``; the hub refuses
+        an agent reading its own row), else read from the agent's hub row."""
         if self._identity_id is None:
-            self._identity_id = try_read_agent_login() or await self._owner_identity()
+            acting = self.binding.acting_as
+            self._identity_id = (
+                try_read_agent_login() or (acting.identity_id if acting else "") or await self._owner_identity()
+            )
         return self._identity_id
 
     def _hub(self) -> AppHub:

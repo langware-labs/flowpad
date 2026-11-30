@@ -53,6 +53,7 @@ class AgentSpec(AssetDocumentSpec):
     max_turns: Optional[int] = None
     tools: Optional[list[str]] = None
     disallowed_tools: Optional[list[str]] = None
+    allowed_tools: Optional[list[str]] = None
     skills: Optional[list[str]] = None
     mcp_servers: Optional[list[str]] = None
     subagents: Optional[list[str]] = None

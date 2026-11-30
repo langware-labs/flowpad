@@ -90,6 +90,9 @@ class MessageSource(RecordSource):
     #: One deployment answers a source of this channel: a source that names no ``answer_place`` is answered by its
     #: agent's deployment only while that is the agent's single serving one (two answering one desk would each reply).
     single_place: ClassVar[bool] = False
+    #: Only a conversation's first turn has its text sent back by itself (a help desk's thank-you); on a later turn the
+    #: agent writes to the person only by sending explicitly.
+    answers_once: ClassVar[bool] = False
     #: The side of a help desk an agent serving this channel works: the desk's page sets its agents up by side and
     #: finds the driver for each here. ``None``: not a desk agent's channel.
     desk_agent_side: ClassVar[Optional[HelpdeskAgentSide]] = None
@@ -98,8 +101,8 @@ class MessageSource(RecordSource):
     speaks_as_agent: ClassVar[bool] = False
 
     async def queued_steers(self) -> list[dict]:
-        """Admin messages (``{message_id, conversation_id, text}``) waiting for this channel's agent to run, on a
-        channel whose host cannot push them to this machine. None on any other channel."""
+        """Admin messages (``{message_id, conversation_id, text}``) the channel's host holds for this channel's agent
+        to run. None on a channel with no such queue."""
         return []
 
     async def report_steer(self, message_id: str, status: str) -> None:

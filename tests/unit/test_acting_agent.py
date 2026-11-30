@@ -116,7 +116,7 @@ async def test_a_command_from_the_agents_process_goes_out_under_its_name(monkeyp
 
 
 async def test_pulled_steers_run_on_this_source_and_a_busy_one_stays_queued(monkeypatch):
-    queued = [{"message_id": m, "conversation_id": "t1", "text": "ask"} for m in ("ran", "busy", "refused")]
+    queued = [{"message_id": m, "conversation_id": "t1", "text": "ask"} for m in ("ran", "busy", "failed")]
     reported, placed = [], []
 
     async def queued_steers(_source):
@@ -125,13 +125,11 @@ async def test_pulled_steers_run_on_this_source_and_a_busy_one_stays_queued(monk
     async def report_steer(_source, message_id, status):
         reported.append((message_id, status))
 
-    async def steer(run, *, place=None):
-        placed.append(place)
-        if run.message_id == "refused":
-            raise agent_steer.SteerRefused("no such ticket", 404)
+    async def steer(run, agent, deployment, source):
+        placed.append((deployment, source))
         return SteerOutcome(status=SteerStatus(run.message_id))
 
     monkeypatch.setattr(agent_steer, "steer", steer)
     driver = SimpleNamespace(queued_steers=queued_steers, report_steer=report_steer)
     await agent_steer.pull(SimpleNamespace(id=AGENT), "deployment", "source", driver)
-    assert reported == [("ran", "ran"), ("refused", "failed")] and set(placed) == {("deployment", "source")}
+    assert reported == [("ran", "ran"), ("failed", "failed")] and set(placed) == {("deployment", "source")}

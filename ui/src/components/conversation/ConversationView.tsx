@@ -48,7 +48,7 @@ import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-
 import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import type { ITask, TaskableMessage } from '@sdk/entities/task';
-import { isClosedConversation, isHelpdeskKind } from '@sdk/entities/conversation';
+import { isClosedConversation, isHelpdeskKind, type ConversationParticipant } from '@sdk/entities/conversation';
 import { conversationFacets, type TicketState } from './conversation-category';
 import { TicketStatusControl } from './TicketStatusControl';
 import {
@@ -191,6 +191,8 @@ export interface ConversationEmbed {
   /** Where this side's composer, and the lines that belong with it, are drawn. */
   composerSlot: HTMLElement | null;
   placeholder?: string;
+  /** Who this side's composer can tag, when it is more than the conversation's members. */
+  mentionable?: ConversationParticipant[];
 }
 
 /** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
@@ -1647,7 +1649,7 @@ export function ConversationView({
                 setNotSent(null);
                 setSendingText(text);
               }}
-              mentionable={participants}
+              mentionable={embed?.mentionable ?? participants}
               viewerId={cloudUserId}
               placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
               disabled={!!lockedText}

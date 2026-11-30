@@ -45,7 +45,8 @@ message it did not write itself. The driver picks the ticket up and answers the
 requester, masked to the desk's brand. Whether a turn's closing text is sent at all is
 the Agent's `reply_mode` (`never | auto | always`): `auto`, which a help desk declares as
 its default, sends it while nobody on the team has picked the ticket up and goes quiet
-once a person has.
+once a person has. A help desk also answers once (`answers_once`): only the ticket's first turn has its text sent
+(the thank-you); later turns relay to the team, and the agent writes to the customer only by sending explicitly.
 
 A desk can have two agents with a hard boundary between them. The **support agent** is
 the one above: it talks to the customer, and it is untrusted, so it writes to the team
@@ -63,8 +64,10 @@ project the way `flow agent deploy` does, and the machine signs in as the agent'
 agent speaks to the hub under its own Identity wherever it runs.** On a computer signed in as a person, its source
 (`speaks_as_agent`) and the `flow` commands its process runs name the agent on each request
 (`Flowpad-Acting-Agent`); the hub allows that to a person who administers the agent and treats the request as the
-agent's. So it alone posts guest messages, and its pickup is no person attending. A steer cannot be pushed to such a
-computer: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, runs it and reports the status.
+agent's. So it alone posts guest messages, and its pickup is no person attending. A steer is never pushed to a
+machine: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, runs it and reports the status. The
+support agent is held to an allow list (`permission_mode` `dontAsk`): `flow conversation guest|close|solved` on the
+ticket it works, and reading that ticket's files.
 
 Naming the agent is **not a boundary against that computer**: the agent's process runs there with the person's login
 and files within reach. The deployment that answers the desk is the one place answering it (`answer_place`).

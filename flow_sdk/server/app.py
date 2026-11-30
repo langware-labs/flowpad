@@ -1057,11 +1057,9 @@ server.add_router(journeys_router)
 server.add_router(network_errors_router)
 server.add_router(git_router)
 server.add_router(worldview_router)
-from flow_sdk.server.routes.agent_steer import router as agent_steer_router  # noqa: E402
 from flow_sdk.server.routes.it_session import router as it_session_router  # noqa: E402
 
 server.add_router(it_session_router)
-server.add_router(agent_steer_router)
 from flow_sdk.server.routes.remote_control import router as remote_control_router  # noqa: E402
 
 server.add_router(remote_control_router)
