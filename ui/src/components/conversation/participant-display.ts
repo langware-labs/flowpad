@@ -119,7 +119,7 @@ export function participantRoles(participant: ConversationParticipant | null | u
 export function participantRoleLabel(participant: ConversationParticipant | null | undefined): string {
   return participantRoles(participant).join(', ');
 }
-export const PARENT_ROLES: readonly string[] = ROLE_ORDER;
+export const PARENT_ROLES: readonly string[] = withoutGuest(ROLE_ORDER);
 export const CONFERRABLE_ROLES: readonly string[] = withoutGuest(ROLE_GRANTS.owner);
 export function participantIsOwner(participant: ConversationParticipant | null | undefined): boolean {
   return participantRoles(participant).includes('owner');

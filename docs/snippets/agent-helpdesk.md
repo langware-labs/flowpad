@@ -64,6 +64,13 @@ machine is the one place answering the desk (the driver's `single_place`), so a 
 pickup, the owner's included, is always a person's. The internal agent runs on the owner's
 computer. The snippet above makes the source; deploy the agent's project to put it to work.
 
+A ticket ends with a verdict from the desk's staff, its support agent included:
+`flow conversation close <ticket id>` closes it now (the customer confirmed it is solved), and
+`flow conversation solved <ticket id>` says the desk believes it is — the hub then closes it by itself
+after the desk's auto-close days (`helpdesk.auto_close_days`, default 7, 0 = never; set on the desk's
+page) unless somebody writes in it first. They call the hub's own `conversation/<id>/close` and
+`conversation/<id>/mark_solved`; the hub decides who may, and its answer updates the ticket kept here.
+
 `create_source(..., allowed_senders=[...])` restricts the desk to those hub user
 ids; leaving it empty keeps the desk open. Pausing the source (the switch on the
 stream inbox line, or `status="disabled"`) stops both polling and answering.

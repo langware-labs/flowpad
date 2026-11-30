@@ -555,13 +555,24 @@ def issue_of(payload: dict) -> "dict | None":
     return dict(issue) if isinstance(issue, dict) and issue.get("issue_typeid") else None
 
 
+def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef]":
+    """The hub-written references in a message's ``metadata`` (a guest message's, a steer's), by the kind each makes
+    the message -- whose name is also the field and the metadata key that carry it."""
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return {}
+    found = {}
+    for kind, spec in ((FlowMessageKind.GUEST_MESSAGE, GuestMessageRef), (FlowMessageKind.STEER, SteerRef)):
+        ref = spec.from_hub(metadata.get(kind.value))
+        if ref is not None:
+            found[kind] = ref
+    return found
+
+
 def derive_guest_message(fm: "FlowMessage", payload: dict) -> None:
     """Carry a guest message's reference (``metadata.guest_message``, hub-written) onto ``guest_message`` and make the
     message that kind. Idempotent; absent leaves it as is, so a refresh without metadata keeps the last status."""
-    metadata = payload.get("metadata")
-    ref = GuestMessageRef.from_hub(
-        metadata.get(FlowMessageKind.GUEST_MESSAGE.value) if isinstance(metadata, dict) else None
-    )
+    ref = hub_refs(payload).get(FlowMessageKind.GUEST_MESSAGE)
     if ref is not None:
         fm.guest_message = ref
         fm.kind = FlowMessageKind.GUEST_MESSAGE
@@ -569,8 +580,7 @@ def derive_guest_message(fm: "FlowMessage", payload: dict) -> None:
 
 def derive_steer(fm: "FlowMessage", payload: dict) -> None:
     """Carry a steer's ``metadata.steer`` (hub-written) onto ``steer`` and make the message that kind. Idempotent."""
-    metadata = payload.get("metadata")
-    steer = SteerRef.from_hub(metadata.get(FlowMessageKind.STEER.value) if isinstance(metadata, dict) else None)
+    steer = hub_refs(payload).get(FlowMessageKind.STEER)
     if steer is not None:
         fm.steer = steer
         fm.kind = FlowMessageKind.STEER

@@ -282,6 +282,13 @@ class HelpdeskConfig(BaseModel):
     welcome_message: Optional[str] = None
     mode: HelpdeskMode = HelpdeskMode.HUMAN
     portal_git_url: Optional[str] = None
+    #: The desk's two agents (agent ids): the support agent talks to the customer, the internal agent works with the
+    #: team. Named on the hub (its ``helpdesk_agents`` action).
+    support_agent: Optional[str] = None
+    internal_agent: Optional[str] = None
+    #: A ticket its desk marked solved closes by itself this many days later, unless somebody writes in it first.
+    #: ``0`` turns it off.
+    auto_close_days: int = Field(default=7, ge=0, le=365)
 
 
 # Roles a project invite may carry. The hub's ``can_assign`` is the authority
@@ -1618,6 +1625,28 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.schema.data_spec.credential_contract import normalize_environment  # noqa: PLC0415
 
         return env_local_path(project_scope(self).root, normalize_environment(environment))
+
+    @classmethod
+    async def in_workspace_folder(cls, group: str, name: str, someone=None) -> "Project":
+        """The project in ``<agent workspace>/<group>/<name>``: made with its folder on first ask, found again by the
+        folder's path (its natural key) after."""
+        from flow_sdk.config import StorageProvider, agent_workspace_root  # noqa: PLC0415
+        from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
+        from flow_sdk.sources.files import safe_name  # noqa: PLC0415
+
+        folder = agent_workspace_root() / group / safe_name(name, fallback=group)
+        folder.mkdir(parents=True, exist_ok=True)
+        canonical = canonical_posix_path(str(folder))
+        project = await cls.find_by_cwd(canonical)
+        if project is None:
+            project = cls(
+                type="project",
+                name=await cls.free_name(name),
+                fs_storage_mount_path=canonical,
+                fs_storage_provider=StorageProvider.LOCAL.value,
+            )
+            await project.save(someone)
+        return project
 
     @classmethod
     async def find_by_cwd(cls, cwd: str) -> "Project | None":

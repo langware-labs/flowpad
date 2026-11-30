@@ -235,12 +235,12 @@ def test_two_deployments_of_one_agent_do_not_both_answer_a_desk_that_names_no_pl
     async def serving():
         return [mine, rival]
 
-    monkeypatch.setattr(serve, "serving_deployments", serving)
+    monkeypatch.setattr(serve, "running_deployments", serving)
     monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(single_place=True))
     assert asyncio.run(serve.answers_here(desk, mine, agent)) is False
     assert asyncio.run(serve.answers_here(SimpleNamespace(id="s1", answer_place="d1"), mine, agent)) is True
     assert asyncio.run(serve.answers_here(SimpleNamespace(id="s1", answer_place="d1"), rival, agent)) is False
-    monkeypatch.setattr(serve, "serving_deployments", lambda: _just([mine]))
+    monkeypatch.setattr(serve, "running_deployments", lambda: _just([mine]))
     assert asyncio.run(serve.answers_here(desk, mine, agent)) is True
 
 
@@ -267,3 +267,28 @@ def test_an_agents_own_send_keeps_its_reply_mode_once_a_person_attends(rig, monk
     assert refused.status_code == 409 and refused.message == serve.REPLY_MODE_REFUSAL
     rig.attended = False
     assert asyncio.run(serve.may_speak(SimpleNamespace(reply_mode=None), target.source, "ticket-1")) is True
+
+
+def test_on_an_agents_box_a_write_that_names_no_process_is_still_the_agents(monkeypatch):
+    """A prompt-injected agent that leaves ``origin_process`` out (or curls its own backend) still speaks as itself
+    there: the box is signed in as the agent's Identity, so the reply mode applies to every write it makes."""
+    import flow_sdk.sources.hub_conversations as hub_conversations
+    from flow_sdk.builtin.agent import Agent
+
+    agent = SimpleNamespace(id="agent-support", reply_mode=None)
+
+    async def login():
+        return "agent-support"
+
+    async def by_id(agent_id):
+        return agent if agent_id == "agent-support" else None
+
+    monkeypatch.setattr(hub_conversations, "try_resolve_login_agent", login)
+    monkeypatch.setattr(Agent, "get_by_id", staticmethod(by_id))
+    assert asyncio.run(serve.deployed_agent_of("")) is agent
+
+    async def signed_in_as_a_person():
+        return None
+
+    monkeypatch.setattr(hub_conversations, "try_resolve_login_agent", signed_in_as_a_person)
+    assert asyncio.run(serve.deployed_agent_of("")) is None, "a person's own session speaks for the person"

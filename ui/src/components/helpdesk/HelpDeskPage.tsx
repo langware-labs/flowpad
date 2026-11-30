@@ -400,7 +400,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
           deskName={name}
           side={settingUp}
           onOpenChange={(open) => !open && setSettingUp(null)}
-          onLaunched={() => void load()}
+          onSettled={() => void load()}
         />
       )}
     </div>

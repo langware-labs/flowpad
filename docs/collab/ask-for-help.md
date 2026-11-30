@@ -238,6 +238,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   runs in the background (`_diagnose_then_deliver`) and is folded into that same message — its last line becomes
   `Diagnosis: <bottom line>` (`bottom_line`) and `diagnosis.value.json` rides on it as the details (held here unless
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
+  The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
+  delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.
@@ -247,7 +249,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** keeps its three steps; Send opens the conversation at once and the same diagnosis message follows.
+- **Ask for help** keeps its three steps; Send opens the conversation at once, and the request reaches the helper
+  once its diagnosis is folded in.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 

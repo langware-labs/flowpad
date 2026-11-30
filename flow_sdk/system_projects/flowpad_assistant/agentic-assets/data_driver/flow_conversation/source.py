@@ -33,17 +33,17 @@ from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
 from flow_sdk.sources.config import SourceConfig
-from flow_sdk.sources.errors import NotFound, OutcomeUnknown, Rejected, Unsupported
+from flow_sdk.sources.errors import NotFound, OutcomeUnknown, Unsupported
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.hub_conversations import AppHub, try_read_agent_login
 from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.query import DataQuery, MessageQuery
+from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG as ARRIVED_TAG
 from flow_sdk.utils.serialization import iso_to_utc
 
 CHANNEL = "flow_conversation"
-#: The tag an arriving Flowpad conversation message is announced under, once its row is stored here.
-ARRIVED_TAG = "stream_inbox.flowpad.message.projected"
 PASSED = GuestMessageStatus.PASSED.value
 TAGGED = "tagged"
 
@@ -91,6 +91,8 @@ class FlowConversationSource(MessageSource, CollectionSource):
     default_reply_mode: ClassVar[Optional[AgentReplyMode]] = AgentReplyMode.ALWAYS
     #: The desk's internal agent serves its team conversations; it never reads a ticket.
     desk_agent_side: ClassVar[Optional[HelpdeskAgentSide]] = HelpdeskAgentSide.TEAM
+    #: The hub id a teammate's tag names this agent by, once read (``_identity``).
+    _identity_id: Optional[str] = None
 
     @classmethod
     def wants(cls, tag: str, data: dict) -> bool:
@@ -122,12 +124,12 @@ class FlowConversationSource(MessageSource, CollectionSource):
     async def _scan(self, query: Optional[DataQuery]) -> Sequence[tuple[str, Any]]:
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
 
-        me = _me()
+        me = await self._identity()
         since = getattr(query, "since", None)
         entries: list[tuple[str, Any]] = []
         for conversation in await self._team_conversations():
             for fm in await FlowMessage.sent_in(str(conversation.id)):
-                call = self._call_of(fm, me)
+                call = await self._call_of(fm, me)
                 if call is None or not _in_window(fm, since):
                     continue
                 entries.append((f"{fm.id}:{call}", fm))
@@ -138,7 +140,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
         message_id, _, call = key.partition(":")
         fm = await FlowMessage.get_one({"id": message_id}) if message_id else None
-        if fm is None or self._call_of(fm, _me()) != call:
+        if fm is None or await self._call_of(fm, await self._identity()) != call:
             return None
         conversation = await self._conversation(str(fm.conversation_id or ""))
         return fm if conversation is not None else None
@@ -169,11 +171,11 @@ class FlowConversationSource(MessageSource, CollectionSource):
             raise ValueError(f"{origin!r} is outside this source's scope")
         return origin.key
 
-    def _call_of(self, fm: Any, me: str) -> Optional[str]:
+    async def _call_of(self, fm: Any, me: str) -> Optional[str]:
         """What makes ``fm`` call the agent -- ``"passed"`` or ``"tagged"`` -- or ``None`` for everything else."""
         from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
 
-        if me and str(fm.sender_id or "") == me:
+        if (me and str(fm.sender_id or "") == me) or await self._sent_it(fm):
             return None  # the agent's own words
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
@@ -183,6 +185,42 @@ class FlowConversationSource(MessageSource, CollectionSource):
         if kind in (FlowMessageKind.STEER.value, FlowMessageKind.TICKET_EVENT.value):
             return None
         return TAGGED if me and me in (fm.mentions or []) and str(fm.text or "").strip() else None
+
+    async def _identity(self) -> str:
+        """The hub id this agent is known by, which a teammate's tag carries, or ``""``. On the agent's own box the
+        machine signs in as that Identity. On the owner's computer the agent runs under the OWNER's login, so the
+        principal is the owner -- whose own messages must still call it -- and the id is read from the agent's hub row."""
+        if self._identity_id is None:
+            self._identity_id = try_read_agent_login() or await self._owner_identity()
+        return self._identity_id
+
+    async def _owner_identity(self) -> str:
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+        from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+        from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+        from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+        row = await DataSource.get_by_id(self.binding.source_id) if self.binding.source_id else None
+        owner = await owner_of(row) if row is not None else None
+        if owner is None or owner.type != EntityType.AGENT.value:
+            return ""
+        try:
+            agent = await AppHub().get(EntityType.AGENT.value, str(owner.id), "")
+        except SourceError:
+            return ""
+        raw = str((agent or {}).get("identity_typeid") or "") if isinstance(agent, dict) else ""
+        return str(TypeId(raw).id or "") if raw else ""
+
+    async def _sent_it(self, fm: Any) -> bool:
+        """``fm`` is a message this source posted: the send is recorded under ``<message id>:sent``. On the owner's
+        computer that is the only way to tell the agent's words from the owner's -- both are signed by the owner."""
+        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+        if not self.binding.source_id:
+            return False
+        sent = self.origin(f"{fm.id}:sent", str(fm.conversation_id or ""))
+        return await SourceItem.find_existing(self.binding.source_id, sent) is not None
 
     async def _team_conversations(self) -> list:
         from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415
@@ -249,29 +287,19 @@ class FlowConversationSource(MessageSource, CollectionSource):
         return await self._post(conversation, data.text or "", origin)
 
     async def _post(self, conversation_id: str, text: str, answered: Optional[CloudOrigin]) -> MessageItem:
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-
         if await self._conversation(conversation_id) is None:
             raise NotFound("not a team conversation of this desk", origin=self.thread(conversation_id))
-        try:
-            body = await HubProxy.call(
-                "POST",
-                "conversation",
-                conversation_id,
-                "add_message",
-                payload={"text": text, "conversation_id": conversation_id},
-                strict=True,
-            )
-        except HubError as exc:
-            raise Rejected(f"the hub refused the message ({getattr(exc, 'status_code', 0)}): {exc}") from exc
+        body = await AppHub().post(
+            "conversation", {"text": text, "conversation_id": conversation_id}, conversation_id, "add_message"
+        )
+        me = await self._identity()
         message_id = str((body or {}).get("id") or "")
         if not message_id:
             raise OutcomeUnknown("the hub accepted the message but returned no id for it")
         data = FlowConversationMessageData(
             text=text,
             conversation=self.thread(conversation_id),
-            sender=UserProfile(origin=CloudOrigin(kind=CHANNEL, namespace="hub-users", key=_me())),
+            sender=UserProfile(origin=CloudOrigin(kind=CHANNEL, namespace="hub-users", key=me)) if me else None,
             sent_at=datetime.now(timezone.utc),
             in_reply_to=answered,
             hub_conversation_id=conversation_id,
@@ -279,16 +307,6 @@ class FlowConversationSource(MessageSource, CollectionSource):
             quiet=True,
         )
         return MessageItem(origin=self.origin(f"{message_id}:sent", conversation_id), data=data)
-
-
-def _me() -> str:
-    """The hub user (or the agent's Identity, on its machine) this instance is signed in as, or ``""``."""
-    try:
-        from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
-
-        return str((get_principal() or {}).get("id") or "")
-    except Exception:  # noqa: BLE001
-        return ""
 
 
 def _in_window(fm: Any, since: Optional[datetime]) -> bool:

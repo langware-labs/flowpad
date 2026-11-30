@@ -61,7 +61,8 @@ function GuestFileChip({
       link.href = url;
       link.download = got.name || file.name;
       link.click();
-      URL.revokeObjectURL(url);
+      // Revoked on the next turn: revoking at once can cancel the download in Safari and Firefox.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (e: unknown) {
       notify.error({ title: t`Could not download the file`, message: errorMessage(e, ''), forceToast: true });
     } finally {
@@ -116,7 +117,7 @@ export function GuestMessageLine({
   senderName: string;
   text: string;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const [held, setHeld] = useState<HeldGuestMessage | null>(null);
   const [busy, setBusy] = useState<GuestMessageAction | null>(null);
   const fail = (title: string, e: unknown) => notify.error({ title, message: errorMessage(e, ''), forceToast: true });
@@ -147,7 +148,10 @@ export function GuestMessageLine({
 
   const status = guestMessage.status;
   const who = senderName || t`The support agent`;
-  const reasons = guestMessage.reasons?.length ? ` — ${guestMessage.reasons.join(', ')}` : '';
+  // The reasons as the reader's language lists them ("a, b and c"); the sentence around them is one translated string.
+  const reasons = guestMessage.reasons?.length
+    ? new Intl.ListFormat(i18n.locale, { type: 'conjunction' }).format(guestMessage.reasons)
+    : '';
   const lines = {
     [GuestMessageStatus.PENDING]: {
       icon: ShieldQuestion,
@@ -162,7 +166,7 @@ export function GuestMessageLine({
     [GuestMessageStatus.HELD]: {
       icon: ShieldAlert,
       tone: 'text-red-600',
-      label: t`${who}: message held by screening${reasons}`,
+      label: reasons ? t`${who}: message held by screening — ${reasons}` : t`${who}: message held by screening`,
     },
     [GuestMessageStatus.REJECTED]: { icon: ShieldX, tone: 'text-red-600', label: t`${who}: message rejected` },
   };

@@ -22,8 +22,8 @@ from tests.hub_tests.test_ask_for_help_never_fails import _eventually, _hub, des
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.hub, pytest.mark.timeout(60)]  # do not increase timeout without approval
 
-#: logs.value.json rides too when the instance has logs; a fresh test instance has none. The diagnosis is a message of
-#: its own, after the request.
+#: logs.value.json rides too when the instance has logs; a fresh test instance has none. The diagnosis rides on the
+#: request itself (ask_for_help_action._fold_diagnosis) -- one message, never two.
 CONTEXT = {"help_request.value.json", "screen.value.json"}
 DIAGNOSIS = "diagnosis.value.json"
 
@@ -88,6 +88,15 @@ async def _ready_on_hub(base: str, token: str, conv_id: str, n: int = 1) -> list
     return rows
 
 
+def _assert_carries_its_diagnosis(row: dict, text: str) -> None:
+    """The request's last line says what the diagnosis found -- never "on its way" once it reached the hub."""
+    from flow_sdk.app.actions import ask_for_help_action as afh
+
+    got = (row.get("text") or "").strip()
+    assert got.startswith(f"{text}\n\n{afh.DIAGNOSIS_LINE}"), got
+    assert not got.endswith(afh.diagnosis_line(diagnosing=True, attached=False)), "the hub got the unfinished request"
+
+
 async def test_a_person_gets_one_request_with_its_diagnosis_and_context(hub_session, task_storage, bob_token):  # noqa: F811
     from tests.hub_tests.conftest import _resolve_identities
 
@@ -104,17 +113,17 @@ async def test_a_person_gets_one_request_with_its_diagnosis_and_context(hub_sess
     response = await _call(afh.ask_for_help, body)
     assert response.data["shared"] and response.data["context_shared"], response.data
 
-    row, diagnosis = await _ready_on_hub(base, bob_token, body["conversation_id"], n=2)
-    # The request names the diagnosis it carries on its last line (ask_for_help_action.diagnosis_line).
-    assert (row.get("text") or "").strip() == f"{body['text']}\n\n{afh.diagnosis_line(diagnosing=True, attached=False)}"
-    assert CONTEXT <= _names(row), _names(row)
-    assert CONTEXT <= await _body_files(base, bob_token, row["id"])
-    assert DIAGNOSIS in await _body_files(base, bob_token, diagnosis["id"])
+    rows = await _ready_on_hub(base, bob_token, body["conversation_id"])
+    assert len(rows) == 1, [(r.get("text") or "")[:60] for r in rows]  # one message: the request with its diagnosis
+    row = rows[0]
+    _assert_carries_its_diagnosis(row, body["text"])
+    assert CONTEXT | {DIAGNOSIS} <= _names(row), _names(row)
+    assert CONTEXT | {DIAGNOSIS} <= await _body_files(base, bob_token, row["id"])
 
 
 async def test_asking_again_never_runs_a_second_diagnosis(hub_session, task_storage, bob_token, monkeypatch):  # noqa: F811
     """The first answer was lost, so the person presses Send again -- while the diagnosis runs, and after it is
-    done. The helper still gets the request and ONE diagnosis, and the diagnosis ran once."""
+    done. The helper still gets ONE request carrying its diagnosis, and the diagnosis ran once."""
     from flow_sdk.app.actions import ask_for_help_action as afh
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec
     from tests.hub_tests.conftest import _resolve_identities
@@ -146,9 +155,11 @@ async def test_asking_again_never_runs_a_second_diagnosis(hub_session, task_stor
     assert len(runs) == 1, "Send again after the diagnosis was done started a second diagnosis"
     assert not after.data["diagnosing"], "the diagnosis is done"
 
-    await _ready_on_hub(base, bob_token, body["conversation_id"], n=2)
+    await _ready_on_hub(base, bob_token, body["conversation_id"])
     rows = await _hub_messages(base, bob_token, body["conversation_id"])
-    assert len(rows) == 2, [(r.get("text") or "")[:60] for r in rows]  # the request and its one diagnosis
+    assert len(rows) == 1, [(r.get("text") or "")[:60] for r in rows]  # the request, carrying its one diagnosis
+    _assert_carries_its_diagnosis(rows[0], body["text"])
+    assert DIAGNOSIS in _names(rows[0]), _names(rows[0])
 
 
 async def test_a_desk_ticket_is_one_request_with_its_context(hub_session, task_storage, bob_token, desk):  # noqa: F811
@@ -164,13 +175,13 @@ async def test_a_desk_ticket_is_one_request_with_its_context(hub_session, task_s
     response = await _call(afh.ask_for_help, body)
     assert response.data["shared"], response.data
 
-    row, diagnosis = await _ready_on_hub(base, bob_token, body["conversation_id"], n=2)
-    # The request names the diagnosis it carries on its last line (ask_for_help_action.diagnosis_line).
-    assert (row.get("text") or "").strip() == f"{body['text']}\n\n{afh.diagnosis_line(diagnosing=True, attached=False)}"
+    rows = await _ready_on_hub(base, bob_token, body["conversation_id"])
+    assert len(rows) == 1, [(r.get("text") or "")[:60] for r in rows]  # one message: the request with its diagnosis
+    row = rows[0]
+    _assert_carries_its_diagnosis(row, body["text"])
     # A desk agent opens a ticket once they pick it up -- then its attachments are theirs to read.
     await _hub(base, bob_token, "POST", f"/graph/conversation/{body['conversation_id']}/pickup", json={})
-    assert CONTEXT <= await _body_files(base, bob_token, row["id"])
-    assert DIAGNOSIS in await _body_files(base, bob_token, diagnosis["id"])
+    assert CONTEXT | {DIAGNOSIS} <= await _body_files(base, bob_token, row["id"])
 
 
 async def test_review_first_reaches_the_hub_only_on_share(hub_session, task_storage, bob_token):  # noqa: F811

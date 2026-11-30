@@ -32,7 +32,9 @@ async def run(request: Request):
         return _fail(403, "the hub's hop only")
     try:
         body = await request.json()
-        steer_run = SteerRun.model_validate(body if isinstance(body, dict) else {})
+        body = body if isinstance(body, dict) else {}
+        # Projected field by field: a key the hub adds later is dropped, never a refused steer.
+        steer_run = SteerRun.model_validate({field: body.get(field) for field in SteerRun.model_fields})
     except (ValueError, ValidationError):
         return _fail(400, "agent_id, conversation_id, message_id and text are required")
     if not steer_run.text.strip():

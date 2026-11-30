@@ -166,6 +166,7 @@ def steer(
         graph_url(port, f"conversation/{ticket_id.removeprefix('conversation-')}/steer"),
         {"agent_id": str(row["id"]), "text": message},
         on_error=_refused,
+        hub=True,
     )
     ok({"agent_id": str(row["id"]), "ticket_id": ticket_id, **(data or {})})
 

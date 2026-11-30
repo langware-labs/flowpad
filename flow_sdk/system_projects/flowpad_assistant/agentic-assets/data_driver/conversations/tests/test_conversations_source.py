@@ -185,7 +185,10 @@ class TestTheSource:
     def test_it_is_registered_sends_and_admits_every_member(self):
         driver = DataDriver.loaded("conversations")
         assert driver.sends is True and driver.open_inbound is True
-        assert getattr(driver.cls, "answers_once", False) is False, "every turn's text is the reply"
+        from flow_sdk.builtin.agent_serve import reply_mode_of  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode  # noqa: PLC0415
+
+        assert reply_mode_of(None, driver.cls) is AgentReplyMode.ALWAYS, "every turn's text is the reply"
 
     def test_the_manifest_matches_the_source(self):
         folder = Path(__file__).resolve().parents[1]

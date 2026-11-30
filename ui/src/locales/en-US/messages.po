@@ -2182,8 +2182,12 @@ msgid "{who}: message being screened"
 msgstr "{who}: message being screened"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening{reasons}"
-msgstr "{who}: message held by screening{reasons}"
+msgid "{who}: message held by screening"
+msgstr "{who}: message held by screening"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message held by screening — {reasons}"
+msgstr "{who}: message held by screening — {reasons}"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "{who}: message passed screening"
@@ -2431,6 +2435,10 @@ msgstr "⚡ {latencyMs} ms"
 #: src/components/conversation/ConversationActions.tsx
 msgid "✓ {label} · {when}"
 msgstr "✓ {label} · {when}"
+
+#: src/components/conversation/TicketClosedBar.tsx
+msgid "✓ {who} closed this ticket"
+msgstr "✓ {who} closed this ticket"
 
 #: src/components/conversation/TicketClosedBar.tsx
 msgid "✓ {who} closed this ticket · {time}"
@@ -17377,8 +17385,16 @@ msgid "Instructions for their agent"
 msgstr "Instructions for their agent"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "Instructions, in your words. Leave empty for the default for this side."
-msgstr "Instructions, in your words. Leave empty for the default for this side."
+#~ msgid "Instructions, in your words. Leave empty for the default for this side."
+#~ msgstr "Instructions, in your words. Leave empty for the default for this side."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
+msgstr "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
+msgstr "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
 
 #: src/i18n/pref-labels.ts
 msgid "Interface language and text direction."
@@ -28392,6 +28408,10 @@ msgstr "Replace it"
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "Replace the stored key"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Replace with a file"
+msgstr "Replace with a file"
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx

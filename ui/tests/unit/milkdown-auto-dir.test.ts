@@ -4,7 +4,7 @@
  * bullet to LTR.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Editor, defaultValueCtx, rootCtx } from '@milkdown/core';
+import { Editor, defaultValueCtx, editorViewCtx, rootCtx } from '@milkdown/core';
 import { commonmark } from '@milkdown/preset-commonmark';
 import { bidiPlugins } from '@src/components/milkdown-editor/plugins/bidi';
 
@@ -43,5 +43,14 @@ describe('editor paragraph direction', () => {
   it('an explicit dir wins', async () => {
     const root = await mount('<p dir="ltr">\n\nשלום עולם\n\n</p>\n');
     expect(root.querySelector('p')?.getAttribute('dir')).toBe('ltr');
+  });
+
+  it('typing turns only the paragraph it changes', async () => {
+    const root = await mount('hello\n\nworld\n');
+    const view = editor!.ctx.get(editorViewCtx);
+    view.dispatch(view.state.tr.insertText(' שלום עולם יפה מאוד', 6)); // the end of "hello"
+    const [first, second] = root.querySelectorAll('p');
+    expect(first.getAttribute('dir')).toBe('rtl');
+    expect(second.getAttribute('dir')).toBe('ltr');
   });
 });

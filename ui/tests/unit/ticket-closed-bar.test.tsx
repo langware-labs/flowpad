@@ -28,4 +28,10 @@ describe('TicketClosedBar', () => {
     expect(screen.getByTestId('ticket-closed-bar').textContent).toContain('✓ You closed this ticket');
     expect(screen.getByTestId('ticket-closed-reopen').disabled).toBe(true);
   });
+
+  it('ends at the sentence when the closing time is not known', () => {
+    render(<TicketClosedBar closedBy="Acme Support" at={null} busy={false} onReopen={vi.fn()} onAskNew={vi.fn()} />);
+
+    expect(screen.getByTestId('ticket-closed-bar').textContent).toContain('✓ Acme Support closed this ticketReopen');
+  });
 });

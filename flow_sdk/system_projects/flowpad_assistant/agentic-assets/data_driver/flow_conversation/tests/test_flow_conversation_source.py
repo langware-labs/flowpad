@@ -28,7 +28,7 @@ SUPPORT_AGENT = "agent-identity-2"
 
 @pytest.fixture(autouse=True)
 def signed_in_as_the_internal_agent(monkeypatch):
-    monkeypatch.setattr(source_module, "_me", lambda: ME)
+    monkeypatch.setattr(source_module, "try_read_agent_login", lambda: ME)
 
 
 @pytest.fixture
@@ -37,8 +37,10 @@ def desk() -> str:
     return str(uuid.uuid4())
 
 
-def _source(desk: str) -> FlowConversationSource:
-    return FlowConversationSource(SourceBinding(account_key=desk, config={"desk_project_id": desk}))
+def _source(desk: str, source_id: str = "") -> FlowConversationSource:
+    return FlowConversationSource(
+        SourceBinding(source_id=source_id, account_key=desk, config={"desk_project_id": desk})
+    )
 
 
 async def _team(desk: str) -> str:
@@ -158,3 +160,29 @@ async def test_a_team_conversation_that_is_not_known_to_be_this_desks_does_not_c
     for conversation_id in (other, unknown):
         await _message(conversation_id, "@agent look", mentions=[ME])
     assert await _keys(_source(desk)) == []
+
+
+async def test_on_the_owners_computer_the_owners_tag_calls_the_agent_and_only_its_recorded_sends_are_its_own(
+    monkeypatch, desk
+):
+    """The internal agent runs under its owner's login there: the principal is the owner, so "is this me" is the
+    agent's hub Identity (read from its hub row) and the sends this source recorded -- never the owner's id."""
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+    owner = "user-owner"
+    monkeypatch.setattr(source_module, "try_read_agent_login", lambda: None)
+
+    async def identity(_self):
+        return ME
+
+    monkeypatch.setattr(FlowConversationSource, "_owner_identity", identity)
+    team = await _team(desk)
+    asked = await _message(team, "@agent which month?", sender=owner, mentions=[ME])
+    answer = await _message(team, "March, per the logs.", sender=owner, mentions=[ME])
+
+    async def recorded(_source_id, origin):
+        return object() if origin.key == f"{answer.id}:sent" else None
+
+    monkeypatch.setattr(SourceItem, "find_existing", classmethod(lambda cls, *a: recorded(*a)))
+
+    assert await _keys(_source(desk, source_id="ds-1")) == [f"{asked.id}:tagged"]

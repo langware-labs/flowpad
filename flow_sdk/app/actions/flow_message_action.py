@@ -49,7 +49,6 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.stream_inbox.agent_scope import (
@@ -1698,7 +1697,7 @@ async def _team_conversation_via_hub(method: str, action_name: str, refused: str
 
 @action.post(action_name="open_team_conversation", types=["conversation"])
 async def conversation_open_team_conversation() -> ApiResponse:
-    """``POST conversation/<ticket id>/open_team_conversation {title, text}`` — the hub's action, answered
+    """``POST conversation/<ticket id>/open_team_conversation {title, text, mentions}`` — the hub's action, answered
     here. The desk opens the private conversation where its staff consult each other about a ticket the
     caller works (a deployed agent may not create a conversation itself; the hub does it). The hub decides
     who is in it and answers one conversation per ticket; it lands here, with its messages, so the team's
@@ -1706,7 +1705,12 @@ async def conversation_open_team_conversation() -> ApiResponse:
     try:
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() or {}) if request_info else {}
-        payload = {"title": str(body.get("title") or ""), "text": str(body.get("text") or "")}
+        mentions = body.get("mentions")
+        payload = {
+            "title": str(body.get("title") or ""),
+            "text": str(body.get("text") or ""),
+            "mentions": mentions if isinstance(mentions, list) else [],
+        }
         team = await _team_conversation_via_hub(
             "POST", "open_team_conversation", "Could not open the team conversation", payload
         )
@@ -1729,72 +1733,6 @@ async def conversation_team_conversation() -> ApiResponse:
     except Exception as e:
         logger.error("[flow_message_action] team_conversation error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed to read the team conversation: {str(e)}")
-
-
-async def _guest_message_via_hub(method: str) -> ApiResponse:
-    """The hub's ``conversation/<ticket>/guest_message[/<id>/release|reject]``, answered here untouched. A guest message
-    waits in the hub's screening queue and the team conversation holds only a reference to it, so nothing lands on
-    this machine from the call: the answer is the queue item (or, for a held one, its text for the person deciding)."""
-    someone_typeid, conv_id = _hub_conversation_target()
-    if someone_typeid is None:
-        return ApiFailResponse(message="No authenticated user in request context")
-    if not conv_id:
-        return ApiFailResponse(message="guest_message: target conversation required", status_code=400)
-    info = get_current_request_info()
-    sub_path = ((info.sub_path if info else "") or "").strip("/") or None
-    payload = ((await info.get_post_data() or {}) if info else {}) if method == "POST" else None
-    try:
-        data = await HubProxy.call(
-            method, BuiltinEntityType.CONVERSATION, conv_id, "guest_message", sub_path, payload=payload, strict=True
-        )
-    except HubError as e:
-        return e.fail_response("The hub refused the guest message call")
-    return ApiSuccessResponse(data=data)
-
-
-@action.post(action_name="guest_message", types=["conversation"])
-async def conversation_guest_message() -> ApiResponse:
-    """``POST conversation/<ticket id>/guest_message {text}`` posts a guest message (the support agent's only write to the
-    team side); ``.../<id>/release|reject`` lets a person decide a held one. The hub decides who may."""
-    return await _guest_message_via_hub("POST")
-
-
-@action.get(action_name="guest_message", types=["conversation"])
-async def conversation_guest_message_read() -> ApiResponse:
-    """``GET conversation/<ticket id>/guest_message/<id>`` -- a held guest message's text, for the person deciding it."""
-    return await _guest_message_via_hub("GET")
-
-
-#: What a desk's staff (its support agent too) says about a ticket, by the hub action that says it.
-_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
-
-
-@action.post(action_name="ticket_verdict", types=["conversation"])
-async def conversation_ticket_verdict() -> ApiResponse:
-    """``POST conversation/<ticket id>/ticket_verdict {verdict}``: ``closed`` closes the ticket (the customer confirmed
-    it is solved); ``solved`` says the desk believes it is, and the hub closes it by itself after the desk's days
-    unless somebody writes in it. The hub decides who may."""
-    someone_typeid, conv_id = _hub_conversation_target()
-    if someone_typeid is None:
-        return ApiFailResponse(message="No authenticated user in request context")
-    info = get_current_request_info()
-    body = (await info.get_post_data() or {}) if info else {}
-    try:
-        hub_action = _TICKET_VERDICTS[TicketVerdict(str(body.get("verdict") or ""))]
-    except ValueError:
-        hub_action = None
-    if not conv_id or hub_action is None:
-        return ApiFailResponse(
-            message=f"ticket_verdict: a ticket and a verdict ({' | '.join(TicketVerdict)}) are required",
-            status_code=400,
-        )
-    try:
-        data = await HubProxy.call(
-            "POST", BuiltinEntityType.CONVERSATION, conv_id, hub_action, None, payload={}, strict=True
-        )
-    except HubError as e:
-        return e.fail_response("The hub refused the ticket verdict")
-    return ApiSuccessResponse(data=data)
 
 
 @action.post(action_name="ensure-sources", types=None)

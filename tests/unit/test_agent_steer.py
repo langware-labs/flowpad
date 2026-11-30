@@ -143,25 +143,11 @@ def test_zero_or_several_deployments_refuse_the_steer(monkeypatch):
     assert refused.value.status_code == 409
 
 
-def test_the_local_steer_action_relays_to_the_hub_and_runs_nothing_here(monkeypatch):
-    """A process on this machine cannot inject an admin turn: the local action is the hub's, which checks the caller
-    holds admin on the agent and records the steer message before anything is delivered."""
-    from flow_sdk.app.actions import agent_steer_action
-    from flow_sdk.cloud_client.hub_proxy import HubProxy
+def test_a_steer_is_only_the_hubs_never_answered_here():
+    """A process on this machine cannot inject an admin turn: there is no local ``steer`` action, so the request is the
+    hub's (``Hub-Reflect``), which checks the caller holds admin on the agent and records the steer message before
+    anything is delivered."""
+    import flow_sdk.app.actions  # noqa: F401 — registers every action
+    from flow_sdk.actions import action
 
-    calls = []
-
-    async def call(cls, method, entity_type, entity_id, action, **kw):
-        calls.append((method, str(entity_type), entity_id, action, kw["payload"]))
-        return {"message_id": "m1", "status": "sending"}
-
-    async def post_data():
-        return {"agent_id": "agent-a1", "text": "Ask Dana for the logs"}
-
-    info = SimpleNamespace(target_entity_typeid=SimpleNamespace(id="ticket-1"), get_post_data=post_data)
-    monkeypatch.setattr(HubProxy, "call", classmethod(call))
-    monkeypatch.setattr(agent_steer_action, "get_current_request_info", lambda: info)
-    monkeypatch.setattr(agent_steer, "steer", lambda run: pytest.fail("a local steer must not run a turn"))
-    response = asyncio.run(agent_steer_action.steer_ticket())
-    assert response.data == {"message_id": "m1", "status": "sending"}
-    assert calls == [("POST", "conversation", "ticket-1", "steer", {"agent_id": "a1", "text": "Ask Dana for the logs"})]
+    assert action.get_by_name("steer", "conversation") is None

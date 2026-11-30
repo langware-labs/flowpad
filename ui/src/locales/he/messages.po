@@ -2182,8 +2182,12 @@ msgid "{who}: message being screened"
 msgstr "{who}: ההודעה עוברת סינון"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening{reasons}"
-msgstr "{who}: ההודעה נעצרה בסינון{reasons}"
+msgid "{who}: message held by screening"
+msgstr "{who}: ההודעה נעצרה בסינון"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message held by screening — {reasons}"
+msgstr "{who}: ההודעה נעצרה בסינון — {reasons}"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "{who}: message passed screening"
@@ -2431,6 +2435,10 @@ msgstr "⚡ {latencyMs} ms"
 #: src/components/conversation/ConversationActions.tsx
 msgid "✓ {label} · {when}"
 msgstr "✓ {label} · {when}"
+
+#: src/components/conversation/TicketClosedBar.tsx
+msgid "✓ {who} closed this ticket"
+msgstr "✓ {who} סגר/ה את הפנייה"
 
 #: src/components/conversation/TicketClosedBar.tsx
 msgid "✓ {who} closed this ticket · {time}"
@@ -17377,8 +17385,16 @@ msgid "Instructions for their agent"
 msgstr "הוראות לסוכן שלהם"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "Instructions, in your words. Leave empty for the default for this side."
-msgstr "הוראות, במילים שלכם. השאירו ריק לברירת המחדל של הצד הזה."
+#~ msgid "Instructions, in your words. Leave empty for the default for this side."
+#~ msgstr "הוראות, במילים שלכם. השאירו ריק לברירת המחדל של הצד הזה."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
+msgstr "הוראות, במילים שלכם. השאירו ריק לברירת המחדל: הסוכן לעולם לא כותב ללקוח. הוא מחפש את שורש הבעיה בכל פנייה, מבקש מסוכן התמיכה כל מה שחסר מהלקוח, מדווח לצוות על הסיבה הסבירה, הראיות והתיקון המוצע, ומעביר את התשובה לסוכן התמיכה לשליחה."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
+msgstr "הוראות, במילים שלכם. השאירו ריק לברירת המחדל: הסוכן מודה ללקוח מיד, שולח לצוות את הפנייה ואת הקבצים שלה, מעביר הלאה את שאלות הצוות ואת התשובות, וסוגר את הפנייה כשהלקוח מאשר שזה עובד. אם רק נראה שהבעיה נפתרה, הוא מסמן אותה כפתורה. הוא לעולם לא מבטיח תיקון."
 
 #: src/i18n/pref-labels.ts
 msgid "Interface language and text direction."
@@ -28392,6 +28408,10 @@ msgstr "החלפה"
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "החלפת המפתח השמור"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Replace with a file"
+msgstr "החלפה בקובץ"
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx

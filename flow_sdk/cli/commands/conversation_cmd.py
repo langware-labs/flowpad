@@ -37,6 +37,7 @@ import typer
 from typing_extensions import Annotated
 
 from flow_sdk.builtin.remote_worker_session import ReplyPolicy
+from flow_sdk.cli.commands._common import HUB_REFLECT
 from flow_sdk.cli.commands._common import (
     bad_response_message as _bad_response_message,
 )
@@ -89,9 +90,11 @@ def _post_json(
     timeout: int = 30,
     not_found_hint: Optional[str] = None,
     files: Optional[list] = None,
+    hub: bool = False,
 ) -> dict:
     """POST JSON to a graph endpoint and return its ``data`` envelope. With ``files`` the
     same payload goes multipart instead, a list or dict field (a form attachment) as its JSON text.
+    ``hub`` asks the hub's action of that name, through this instance (``HUB_REFLECT``).
 
     Transport / parse / non-SUCCESS responses route through ``_fail`` (which
     exits). A 404 maps to ``EXIT_NOT_FOUND`` with ``not_found_hint`` when given.
@@ -101,6 +104,8 @@ def _post_json(
         request = {"data": data, "files": files, "timeout": max(timeout, 60)}
     else:
         request = {"json": payload or {}, "timeout": timeout}
+    if hub:
+        request["headers"] = HUB_REFLECT
     try:
         resp = _local_post(url, **request)
     except requests.exceptions.RequestException as e:
@@ -803,17 +808,22 @@ def guest_message(
     port = _discover_port()
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    data = _post_json(_graph_url(port, f"conversation/{cid}/guest_message"), {"text": message}, timeout=60)
+    data = _post_json(_graph_url(port, f"conversation/{cid}/guest_message"), {"text": message}, timeout=60, hub=True)
     # The hub answers the queue item: its id, the reference message in the team conversation, and its status.
     _ok({"ticket_id": cid, **{k: data.get(k) for k in ("id", "reference_id", "status")}})
 
 
+#: The hub action that says each verdict about a ticket.
+_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
+
+
 def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
+    """The hub's own ``close`` / ``mark_solved``: the answer is the ticket's row, folded into the copy kept here."""
     cid = _conversation_id(ticket_id)
     port = _discover_port()
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    _post_json(_graph_url(port, f"conversation/{cid}/ticket_verdict"), {"verdict": verdict.value}, timeout=60)
+    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, timeout=60, hub=True)
     _ok({"ticket_id": cid, "verdict": verdict.value})
 
 

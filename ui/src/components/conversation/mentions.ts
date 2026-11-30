@@ -80,18 +80,29 @@ export function mentionedIn(text: string, picks: MentionPick[]): string[] {
   return [...new Set(picks.filter((p) => written(text, p.name)).map((p) => p.id))];
 }
 
-/** The message text with each tagged person's `@Name` in bold, so it reads as a tag. `names` are the names of the
- *  people the message tags. */
+/** Code fences and inline code: a tag inside them is code, never bolded. */
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
+
+/** The markdown with each tagged person's `@Name` in bold, so it reads as a tag -- for drawing only, outside code.
+ *  `names` are the names of the people the message tags. */
 export function highlightMentions(text: string, names: string[]): string {
-  let out = text;
-  for (const name of [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(
-      new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}_])`, 'gu'),
-      (_m, lead: string) => `${lead}**@${name}**`,
-    );
-  }
-  return out;
+  const ordered = [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!ordered.length) return text;
+  return text
+    .split(CODE)
+    .map((part, i) => {
+      if (i % 2) return part; // a code span or fence
+      let out = part;
+      for (const name of ordered) {
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        out = out.replace(
+          new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}_])`, 'gu'),
+          (_m, lead: string) => `${lead}**@${name}**`,
+        );
+      }
+      return out;
+    })
+    .join('');
 }
 
 /** The names the participants list gives the people a message tags (those it knows). */

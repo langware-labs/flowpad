@@ -690,7 +690,9 @@ async def answers_here(source, deployment, agent=None) -> bool:
 
     ``answer_place`` names it; a source that names no place is answered by the deployment here
     whose main agent owns it (one per machine). A channel that answers from ONE place (a help desk) refuses
-    to be answered by two deployments of the same agent: with no place named and a rival serving, none answers.
+    to be answered by two deployments of the same agent: with no place named and a rival running, none answers. A
+    rival is one whose process runs (:func:`running_deployments`): a ``serving`` row left by an earlier deploy whose
+    process is gone must not silence the desk.
     """
     place = str(getattr(source, "answer_place", "") or "")
     if place:
@@ -698,7 +700,7 @@ async def answers_here(source, deployment, agent=None) -> bool:
     if getattr(driver_class(source), "single_place", False) and agent is not None:
         rivals = [
             d
-            for d in await serving_deployments()
+            for d in await running_deployments()
             if str(d.id) != str(deployment.id) and str(d.main_agent_id or "") == str(agent.typeid)
         ]
         if rivals:
@@ -1078,15 +1080,21 @@ async def may_speak_in(agent, conversation_id: str) -> bool:
 
 
 async def deployed_agent_of(process_id: str):
-    """The agent a deployment runs in agentic process *process_id* (an agent serving its channels), or ``None`` for any
-    other process -- a person's own session speaks for the person."""
+    """The agent that speaks in a write from agentic process *process_id*: the agent a deployment runs there. On a
+    machine signed in as an agent's Identity (its own box) every write is that agent's, so a caller that leaves the
+    process out -- or names another -- never steps outside its reply mode. ``None`` for a person's own session."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+    from flow_sdk.sources.hub_conversations import try_resolve_login_agent  # noqa: PLC0415
 
     process = await AgenticProcess.get_by_id(str(process_id or "")) if process_id else None
     deployment_id = str(getattr(process, "deployment_id", "") or "")
     deployment = await Deployment.get_by_id(deployment_id) if deployment_id else None
-    return await deployment.main_agent() if deployment is not None else None
+    if deployment is not None:
+        return await deployment.main_agent()
+    login = await try_resolve_login_agent()
+    return await Agent.get_by_id(login) if login else None
 
 
 def unattended_turns(ap) -> int:
@@ -1227,8 +1235,7 @@ async def answer_one(
     thread = str(getattr(message, "thread_key", "") or "")
     attended = await attendance_of(source, thread)
     ap = process or (await engine.find_process(session) if attended is not None and engine.deployment else None)
-    await note_attendance(ap, attended)
-    if at_cap(ap, attended):
+    if not await before_turn(engine, ap, attended):
         await _hold_failed(
             engine,
             message,
@@ -1239,7 +1246,6 @@ async def answer_one(
             process,
             tell=False,
         )
-        await flag_cap_once(engine, ap)
         return False
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
@@ -1263,16 +1269,13 @@ async def answer_one(
         ),
         process=process,
     )
-    if attended is not None and getattr(outcome, "ran", True):
-        await count_unattended(process or await engine.find_process(session), attended)
+    await after_turn(engine, session, outcome, attended, process)
     answer_files = outbox_files(outbox)
     if not outcome.ok or not (outcome.text or answer_files):
         console.info("✗ %s  %s — no reply: %s", channel, who, _line(outcome.detail))
         if not outcome.ok and engine.deployment is not None and not getattr(outcome, "timed_out", False):
             await _hold_failed(engine, message, source, session, turn_key(message), outcome, process)
         return False
-    if engine.deployment is not None:
-        await _outage_over(process or await engine.find_process(session))
     if getattr(driver_cls, "replies_explicitly", False):
         await skip_message(message)
         return True
@@ -1287,6 +1290,25 @@ async def answer_one(
     # The answer is out: the person sees their message was received (it replaces 👀 where one reaction is kept).
     await message.react_received()
     return True
+
+
+async def before_turn(engine: TurnEngine, ap, attended: Optional[bool]) -> bool:
+    """The gate every turn of a conversation passes (a message's, a steer's): a person attending starts the unattended
+    count over; alone, at the cap the turn does not run (``False``) and the cap is flagged once."""
+    await note_attendance(ap, attended)
+    if at_cap(ap, attended):
+        await flag_cap_once(engine, ap)
+        return False
+    return True
+
+
+async def after_turn(engine: TurnEngine, session: str, outcome, attended: Optional[bool], process=None) -> None:
+    """What every turn that ran settles: it counts against the unattended cap, and a successful one ends an outage
+    (the next failure here may tell the person again)."""
+    if attended is not None and getattr(outcome, "ran", True):
+        await count_unattended(process or await engine.find_process(session), attended)
+    if outcome.ok and engine.deployment is not None:
+        await _outage_over(process or await engine.find_process(session))
 
 
 async def _hold_failed(

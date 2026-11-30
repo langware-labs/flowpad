@@ -2,12 +2,13 @@
 
 ``steer(run)`` runs one steer on this machine. Its only caller is the box route (``server/routes/agent_steer.py``),
 which only the hub's hop reaches: the hub checks that the caller holds ``admin`` on the agent, writes the steer message
-into the ticket's team conversation and relays it here (``flow agent steer`` and the desktop's ``steer`` action go
-through the hub, so no local process can inject an admin turn). It finds the ONE deployment on this machine that
+into the ticket's team conversation and relays it here (``flow agent steer`` and the desktop ask the hub's ``steer``;
+there is no local one, so no local process can inject an admin turn). It finds the ONE deployment on this machine that
 answers the ticket's channel (zero or several: refused -- two deployments must not answer one desk), runs one
-``TurnAuthor.ADMIN`` turn in the ticket's session (the process is started when none exists), counts it against the
-unattended cap, and sends the turn's text to the ticket only when the agent's reply mode says so
-(:func:`flow_sdk.builtin.agent_serve.may_speak`). The outcome carries a status; the text is never returned.
+``TurnAuthor.ADMIN`` turn in the ticket's session (the process is started when none exists) through the same gate and
+settling as a message's turn (``agent_serve.before_turn`` / ``after_turn``), and sends the turn's text to the ticket
+only when the agent's reply mode says so (:func:`flow_sdk.builtin.agent_serve.may_speak`). The outcome carries a
+status; the text is never returned.
 """
 
 from __future__ import annotations
@@ -72,10 +73,7 @@ async def steer(run: SteerRun) -> SteerOutcome:
     session = str(TypeId(type=EntityType.CONVERSATION.value, id=run.conversation_id))
 
     attended = await serve.attendance_of(source, run.conversation_id)
-    ap = await engine.find_process(session)
-    await serve.note_attendance(ap, attended)
-    if serve.at_cap(ap, attended):
-        await serve.flag_cap_once(engine, ap)
+    if not await serve.before_turn(engine, await engine.find_process(session), attended):
         return SteerOutcome(status=SteerStatus.CAPPED, detail=serve.CAP_REACHED)
     outcome = await engine.run(
         serve.Turn(
@@ -88,11 +86,12 @@ async def steer(run: SteerRun) -> SteerOutcome:
     )
     if getattr(outcome, "busy", False):
         return SteerOutcome(status=SteerStatus.BUSY, detail="another turn holds the ticket's session")
+    # A failed steer is not held for a redelivery as a message is: its status goes back on the steer message.
+    await serve.after_turn(engine, session, outcome, attended)
     if not outcome.ok:
         return SteerOutcome(status=SteerStatus.FAILED, detail=_short(outcome.detail))
     if not getattr(outcome, "ran", True):
         return SteerOutcome(status=SteerStatus.RAN, detail="already run: answered from the turn record")
-    await serve.count_unattended(await engine.find_process(session), attended)
     # Decided after the turn, right before the send: a person may have picked the ticket up while it ran.
     if outcome.text and await serve.may_speak(agent, source, run.conversation_id):
         try:

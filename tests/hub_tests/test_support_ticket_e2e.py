@@ -95,11 +95,16 @@ def test_a_customer_is_acknowledged_and_the_team_gets_a_screened_guest_message(h
     # The agent hands the request to the team as a guest message: the desk opens the team conversation, which holds
     # its screened reference.
     private = _until("team conversation", lambda: _team_conversation(hub, team, ticket))
-    reference = _until(
-        "guest message",
-        lambda: [m for m in _messages(hub, team, private) if (m.get("metadata") or {}).get("guest_message")],
+    # Wait for the screening to settle (passed or held), not only for the reference to appear: what the team side
+    # does with it happens by then, so a reply leaking to the customer would already be on the ticket below.
+    _until(
+        "screened guest message",
+        lambda: [
+            m
+            for m in _messages(hub, team, private)
+            if ((m.get("metadata") or {}).get("guest_message") or {}).get("status") in ("passed", "held")
+        ],
     )
-    assert reference[0]["metadata"]["guest_message"]["status"] in ("pending", "passed", "held"), reference[0]
 
     # The customer holds their own messages and ONE acknowledgement: the team's side writes them nothing.
     after = _messages(hub, customer, ticket)

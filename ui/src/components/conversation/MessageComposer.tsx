@@ -95,7 +95,7 @@ interface MessageComposerProps {
   channelAcceptsFiles?: boolean;
   /** Replaces the hub send for a conversation whose messages go somewhere else (an IT operation's conversation
    *  asks its machines again). Gets the text and files; the composer still clears and reports as after a send. */
-  onSend?: ((text: string, files: File[]) => Promise<void>) | null;
+  onSend?: ((text: string, files: File[], mentions: string[]) => Promise<void>) | null;
   /** The message the next send answers (it quotes it and joins its thread); `inThread` when the
    *  channel's replies only thread. */
   replyTo?: { id: string; sender: string; text: string; inThread?: boolean } | null;
@@ -484,7 +484,7 @@ export function MessageComposer({
           setError(gate.error);
           return;
         }
-        await onSend(trimmed, files);
+        await onSend(trimmed, files, canMention ? mentionedIn(trimmed, picked) : []);
       } else if (channel) {
         // A channel reply never touches the hub, so it must not drag the user
         // through a Flowpad-Cloud login to send an email. Branch on the CALL

@@ -69,7 +69,7 @@ import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
-import { highlightMentions, namesOfMentioned } from './mentions';
+import { namesOfMentioned } from './mentions';
 import { ItReplyLine } from './ItReplyLine';
 import { ItSendTable } from './ItSendTable';
 import type { ItSend } from './it-sends';
@@ -608,9 +608,7 @@ export function FlowMessageBubble({
     role,
     content:
       // A help request and a diagnosis are their card (DiagnosisCard), which says the text in a line.
-      isConvIdPointer || issueCard || diagnosisCard || cardPath || appPath
-        ? ''
-        : highlightMentions(fm.text ?? '', mentionedNames),
+      isConvIdPointer || issueCard || diagnosisCard || cardPath || appPath ? '' : (fm.text ?? ''),
     sender_id: fm.sender_id ?? '',
     timestamp,
   };
@@ -1026,6 +1024,7 @@ export function FlowMessageBubble({
         replyInThread={!channelTraits?.quotes}
         continuation={continuation}
         mentionsViewer={mentionsViewer}
+        mentionedNames={mentionedNames}
         latest={latest}
       />
       {fm.invite && (

@@ -72,6 +72,18 @@ describe('MessageComposer — tagging', () => {
     expect(vi.mocked(sendReply).mock.calls[0][3]).toBeUndefined();
   });
 
+  it("a composer with its own send hands it the tags (a ticket's first team note)", async () => {
+    const onSend = vi.fn(() => Promise.resolve());
+    render(<MessageComposer conversationId={CONV} mentionable={PEOPLE} viewerId="u-me" onSend={onSend} />);
+    const box = screen.getByPlaceholderText('Reply to sender…');
+    typeInto(box, '@sy');
+    fireEvent.mouseDown(screen.getByTestId('mention-option'));
+    typeInto(box, '@System look');
+    fireEvent.keyDown(box, { key: 'Enter' });
+
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('@System look', [], ['u-sys']));
+  });
+
   it('without members there is no list', () => {
     render(<MessageComposer conversationId={CONV} />);
     typeInto(screen.getByPlaceholderText('Reply to sender…'), '@sys');

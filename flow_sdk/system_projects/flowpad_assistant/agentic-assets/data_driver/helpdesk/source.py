@@ -44,6 +44,7 @@ from flow_sdk.sources.hub_conversations import (
     change_token,
     newest_first,
     rows_of,
+    try_read_agent_login,
 )
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -157,6 +158,10 @@ class HelpdeskSource(HubConversationSource):
         from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
         from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
+        if try_read_agent_login():
+            # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
+            # source of its own here would read the same desk twice.
+            return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)
         if not walk.complete or driver is None:

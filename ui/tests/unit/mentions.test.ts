@@ -62,6 +62,12 @@ describe('writing and reading the tag', () => {
     expect(highlightMentions('@Dana Levi hi', ['Dana', 'Dana Levi'])).toBe('**@Dana Levi** hi');
   });
 
+  it('a tag inside code stays code', () => {
+    expect(highlightMentions('@Dana see `@Dana` and\n```\n@Dana\n```', ['Dana'])).toBe(
+      '**@Dana** see `@Dana` and\n```\n@Dana\n```',
+    );
+  });
+
   it('names come from the roster, for those it knows', () => {
     expect(namesOfMentioned(['u-sys', 'u-gone'], people)).toEqual(['System']);
   });

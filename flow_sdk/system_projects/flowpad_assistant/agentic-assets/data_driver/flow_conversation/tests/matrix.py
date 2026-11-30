@@ -16,7 +16,7 @@ ME = "agent-identity-matrix"
 @contextmanager
 def case(monkeypatch, tmp_path):
     source_module = asset_module("flow_conversation")
-    monkeypatch.setattr(source_module, "_me", lambda: ME)
+    monkeypatch.setattr(source_module, "try_read_agent_login", lambda: ME)
 
     async def call(method, entity_type, entity_id, action, sub_path=None, *, payload=None, **_kw):
         return {"id": mint_uuid(), "conversation_id": entity_id}

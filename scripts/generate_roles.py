@@ -24,7 +24,7 @@ def without_guest(roles: Iterable[str]) -> tuple[str, ...]:
 INVITE_ROLES = without_guest(role for role in ROLE_ORDER if role in ROLE_GRANTS["owner"])
 '''
 python = header + source.read_text() + "\n\nclass HubRole(StrEnum):\n"
-python += "".join(f"    {role.upper()} = {role!r}\n" for role in order)
+python += "".join(f"    {role.upper()} = {json.dumps(role)}\n" for role in order)
 python += WITHOUT_GUEST
 python += "\n\nVISITOR_AUTH_ROLE = AuthRole.READER\n"
 (root / "flow_sdk/flowpad_types/enums/auth_enums.py").write_text(python)

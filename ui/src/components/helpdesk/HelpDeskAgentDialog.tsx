@@ -5,10 +5,11 @@
  * and that it replies to untaken and tagged tickets) and runs it: the support agent in the cloud, on its own
  * deployment; the team agent on this computer.
  */
-import { createHelpDeskAgent, HelpDeskAgentSide, type HelpDeskAgent } from '@sdk';
+import { createHelpDeskAgent, HelpDeskAgentSide } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
+import { FileUp, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { readText } from '@src/components/credentials/FileValueInput';
 import { Button } from '@src/components/ui/button';
 import { Dialog } from '@src/components/ui/dialog';
 import { SteppedDialogContent } from '@src/components/ui/stepped-dialog';
@@ -27,13 +28,14 @@ export function HelpDeskAgentDialog({
   deskName,
   side,
   onOpenChange,
-  onLaunched,
+  onSettled,
 }: {
   deskId: string;
   deskName: string;
   side: HelpDeskAgentSide;
   onOpenChange: (open: boolean) => void;
-  onLaunched: (agent: HelpDeskAgent) => void;
+  /** After every Launch, also a failed one: a launch can fail after the agent was made, so the desk is read again. */
+  onSettled: () => void;
 }) {
   const { t } = useLingui();
   const [step, setStep] = useState<SetupStep>(SetupStep.WHAT);
@@ -55,10 +57,15 @@ export function HelpDeskAgentDialog({
         t`Answer when a teammate tags @agent.`,
       ];
 
+  // What an empty box means, in words; the instructions themselves are the backend's (`DEFAULT_INSTRUCTIONS`).
+  const byDefault = customer
+    ? t`Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix.`
+    : t`Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send.`;
+
   const launch = async () => {
     setLaunching(true);
     try {
-      const made = await createHelpDeskAgent(
+      await createHelpDeskAgent(
         {
           desk_project_id: deskId,
           side,
@@ -66,12 +73,12 @@ export function HelpDeskAgentDialog({
         },
         deskName,
       );
-      onLaunched(made);
       onOpenChange(false);
     } catch (e: unknown) {
       notify.error({ title: t`Could not launch the agent`, message: errorMessage(e, ''), forceToast: true });
     } finally {
       setLaunching(false);
+      onSettled();
     }
   };
 
@@ -119,9 +126,24 @@ export function HelpDeskAgentDialog({
               rows={8}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
-              placeholder={t`Instructions, in your words. Leave empty for the default for this side.`}
+              placeholder={byDefault}
               data-testid="help-desk-agent-instructions"
             />
+            <label className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded border px-3 py-1.5 text-xs focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
+              <FileUp className="size-3.5" />
+              <Trans>Replace with a file</Trans>
+              <input
+                type="file"
+                accept=".md,.txt,text/*"
+                className="sr-only"
+                data-testid="help-desk-agent-file"
+                onChange={(e) => {
+                  const chosen = e.target.files?.[0];
+                  e.target.value = ''; // The same file, edited, can be picked again.
+                  if (chosen) void readText(chosen).then(setInstructions);
+                }}
+              />
+            </label>
             <div className="flex flex-wrap items-center gap-2" data-testid="help-desk-agent-ideas">
               <span className="text-xs text-muted-foreground">
                 <Trans>Try:</Trans>

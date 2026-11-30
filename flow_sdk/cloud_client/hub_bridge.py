@@ -952,20 +952,14 @@ class HubWsBridge:
                 data = {**data, "issue_reply": issue}
                 fields = (*fields, "issue_reply", *(("text",) if isinstance(data.get("text"), str) else ()))
             # A guest message is screened and a steer is delivered on the hub: their metadata moves with them.
-            from flow_sdk.schema.data_spec.guest_message_spec import (  # noqa: PLC0415
-                GuestMessageRef,
-                GuestMessageStatus,
-                SteerRef,
-            )
+            from flow_sdk.builtin.flow_message import FlowMessageKind, hub_refs  # noqa: PLC0415
+            from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus  # noqa: PLC0415
 
-            for key, spec in (("guest_message", GuestMessageRef), ("steer", SteerRef)):
-                meta = data.get("metadata")
-                ref = spec.from_hub(meta.get(key) if isinstance(meta, dict) else None)
-                if ref is not None:
-                    data = {**data, key: ref.model_dump(mode="json")}
-                    # A guest message's text fills in on the UPDATE that flips it to passed; no other text moves.
-                    take_text = key == "guest_message" and isinstance(data.get("text"), str)
-                    fields = (*fields, key, *(("text",) if take_text else ()))
+            for kind, ref in hub_refs(data).items():
+                data = {**data, kind.value: ref.model_dump(mode="json")}
+                # A guest message's text fills in on the UPDATE that flips it to passed; no other text moves.
+                take_text = kind is FlowMessageKind.GUEST_MESSAGE and isinstance(data.get("text"), str)
+                fields = (*fields, kind.value, *(("text",) if take_text else ()))
             for field in fields:
                 # The hub leaves a cleared field out of a full message: no ``handling_at`` on a message that is
                 # otherwise whole means "not working any more".

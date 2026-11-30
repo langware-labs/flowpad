@@ -35,7 +35,9 @@ export function TicketClosedBar({
       className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
       data-testid="ticket-closed-bar"
     >
-      <span className="text-muted-foreground">{t`✓ ${who} closed this ticket · ${time}`}</span>
+      <span className="text-muted-foreground">
+        {time ? t`✓ ${who} closed this ticket · ${time}` : t`✓ ${who} closed this ticket`}
+      </span>
       <span className="flex-1" />
       <button type="button" className={button} onClick={onReopen} disabled={busy} data-testid="ticket-closed-reopen">
         {t`Reopen`}

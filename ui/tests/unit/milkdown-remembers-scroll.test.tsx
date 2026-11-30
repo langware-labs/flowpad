@@ -11,6 +11,13 @@ function scroller(height: number): HTMLDivElement {
   return el;
 }
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.markdown_tab_scroll.rules: FAILING? read this tag's rules before
+//       touching useRememberedScroll in MilkdownEditor.tsx
+// flowpad:endcapsule tag
 describe('useRememberedScroll', () => {
   it('puts back the offset the document was left at', () => {
     const first = scroller(2000);

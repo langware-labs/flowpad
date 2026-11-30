@@ -10,7 +10,7 @@ import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { normalizeEmail } from '../utils/utils';
 import { isHubOnly } from '../utils/hub-runtime';
-import type { HelpdeskTicket } from './conversation';
+import type { ConversationParticipant, HelpdeskTicket } from './conversation';
 import type { GuestFileMeta, GuestFileStatus, GuestMessageMeta } from './flow-message';
 
 /** What anyone who may ask a desk knows about it. */
@@ -180,10 +180,16 @@ export async function teamConversationOf(ticketId: string): Promise<string | nul
   return team?.id ?? null;
 }
 
+/** The desk's staff a note on a ticket's team side can tag -- before its team conversation exists too. */
+export async function teamCandidatesOf(ticketId: string): Promise<ConversationParticipant[]> {
+  const action = hubAction('team_candidates', 'conversation', ticketId, 'GET');
+  return listOf(await dataManager.callAction<undefined, ConversationParticipant[]>(action));
+}
+
 /** Open a ticket's team conversation with its first note (or join the one already there). Answers its id. */
-export async function openTeamConversation(ticketId: string, text: string): Promise<string> {
+export async function openTeamConversation(ticketId: string, text: string, mentions: string[] = []): Promise<string> {
   const action = new ActionInfo('open_team_conversation', 'conversation', ticketId, 'POST');
-  action.bodyParameters = { title: '', text };
+  action.bodyParameters = { title: '', text, mentions };
   const team = await dataManager.callAction<unknown, { id: string }>(action);
   return team.id;
 }
@@ -262,14 +268,16 @@ export async function postGuestMessage(conversationId: string, text: string): Pr
 /** Staff-side: a person lets a held guest message through; its text becomes readable. Never an agent. */
 export async function releaseGuestMessage(conversationId: string, guestMessageId: string): Promise<void> {
   const action = hubAction('guest_message', 'conversation', conversationId, 'POST');
-  action.subpath = [guestMessageId, 'release'];
+  action.subpath = [guestMessageId];
+  action.bodyParameters = { decision: 'release' };
   await dataManager.callAction(action);
 }
 
 /** Staff-side: a person rejects a held guest message; its text stays hidden for good. Never an agent. */
 export async function rejectGuestMessage(conversationId: string, guestMessageId: string): Promise<void> {
   const action = hubAction('guest_message', 'conversation', conversationId, 'POST');
-  action.subpath = [guestMessageId, 'reject'];
+  action.subpath = [guestMessageId];
+  action.bodyParameters = { decision: 'reject' };
   await dataManager.callAction(action);
 }
 

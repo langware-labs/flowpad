@@ -369,13 +369,12 @@ async def conversation_add_message() -> ApiResponse:
         return ApiFailResponse(
             message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
         )
-    if origin_process:
-        from flow_sdk.builtin.agent_serve import REPLY_MODE_REFUSAL, deployed_agent_of, may_speak_in  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import REPLY_MODE_REFUSAL, deployed_agent_of, may_speak_in  # noqa: PLC0415
 
-        # An agent a deployment runs speaks under its reply mode whichever way it writes into its channel's conversation.
-        agent = await deployed_agent_of(origin_process)
-        if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
-            return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    # An agent a deployment runs speaks under its reply mode whichever way it writes into its channel's conversation.
+    agent = await deployed_agent_of(origin_process)
+    if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
+        return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,

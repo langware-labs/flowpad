@@ -27,8 +27,8 @@ def signed_in_server(monkeypatch):
 def test_guest_posts_the_text_to_the_ticket_and_answers_its_status(monkeypatch):
     posted = {}
 
-    def post_json(url, payload, **_kw):
-        posted.update(url=url, payload=payload)
+    def post_json(url, payload, **kw):
+        posted.update(url=url, payload=payload, hub=kw.get("hub"))
         return {"id": "gm-1", "message_id": "m-1", "status": "pending", "extra": "dropped"}
 
     monkeypatch.setattr(conversation_cmd, "_post_json", post_json)
@@ -38,6 +38,7 @@ def test_guest_posts_the_text_to_the_ticket_and_answers_its_status(monkeypatch):
     assert result.exit_code == 0, result.output
     assert posted["url"].endswith(f"/conversation/{TICKET}/guest_message")
     assert posted["payload"] == {"text": "Her invoices page is empty."}
+    assert posted["hub"] is True, "the hub's action, asked through this instance -- there is no local twin"
     assert json.loads(result.output)["status"] == "pending"
 
 
