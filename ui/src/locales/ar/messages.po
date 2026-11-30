@@ -18858,6 +18858,10 @@ msgid "Live session with {guestName} on your machine · {status}"
 msgstr "جلسة مباشرة مع {guestName} على جهازكم · {status}"
 
 #: src/components/collaboration/LiveSessionView.tsx
+msgid "Live session with {guestName} on your machine · waiting for instructions"
+msgstr "جلسة مباشرة مع {guestName} على جهازكم · بانتظار التعليمات"
+
+#: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {otherName}"
 msgstr "جلسة مباشرة مع {otherName}"
 

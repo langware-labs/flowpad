@@ -18858,6 +18858,10 @@ msgid "Live session with {guestName} on your machine · {status}"
 msgstr "סשן זמן אמת עם {guestName} במחשב שלך · {status}"
 
 #: src/components/collaboration/LiveSessionView.tsx
+msgid "Live session with {guestName} on your machine · waiting for instructions"
+msgstr "סשן זמן אמת עם {guestName} במחשב שלך · ממתין להוראות"
+
+#: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {otherName}"
 msgstr "סשן זמן אמת עם {otherName}"
 
