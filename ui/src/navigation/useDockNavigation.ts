@@ -1,6 +1,6 @@
 import { Layout } from '@sdk';
 import { defineGlobal } from '@sdk/utils';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from './DockPointer';
@@ -99,11 +99,18 @@ export function useDockNavigation(): UseDockNavigationReturn {
   const currentDock = useCurrentDock();
 
   // Create navigation instance with currentDock so openDock() can deduplicate
-  const navigation = useMemo(() => {
-    const actions = new NavigationActions(navigate, currentDock);
-    defineGlobal('navigation', actions);
-    return actions;
-  }, [navigate, currentDock]);
+  const navigation = useMemo(
+    () => new NavigationActions(navigate, currentDock),
+    [navigate, currentDock],
+  );
+
+  // Publish window.navigation only after commit: React Router's useNavigate()
+  // activates its internal activeRef in a useLayoutEffect registered above, so
+  // calling defineGlobal() during render (inside useMemo) exposes a navigate()
+  // that silently no-ops whenever a component renders before commit or suspends.
+  useLayoutEffect(() => {
+    defineGlobal('navigation', navigation);
+  }, [navigation]);
 
   // "Is a dock open" — the ROOT is a location but not a dock, so it keeps
   // answering false here exactly as the old null did. Every consumer

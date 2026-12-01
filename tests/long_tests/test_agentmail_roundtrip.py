@@ -86,16 +86,21 @@ async def _until(predicate, *, budget_s: int, every_s: float = 3.0):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(240)  # approved: three live SES deliveries at ~30-60s each, measured 2026-09-01
-async def test_agentmail_roundtrip():
+async def test_agentmail_roundtrip(tmp_path):
     marker = f"am-e2e-{uuid.uuid4().hex[:8]}"
     created = _api("POST", "/inboxes", {"username": f"flowpad-rt-{marker[-8:]}"})
     watched = created.get("inbox_id") or created.get("address")
     assert watched, f"inbox create returned no address: {sorted(created)}"
     try:
+        # AgentMailConfig is value-free: the API key rides in a secret store
+        # (auth.secrets: api_key -> ingest_api.agentmail), never in config.
+        secret_file = tmp_path / "agentmail.env"
+        secret_file.write_text(f"api_key={KEY}\n", encoding="utf-8")
         source = DataSource(
             name=f"AgentMail roundtrip {uuid.uuid4().hex[:8]}",
             provider="agentmail",
-            config={"inbox": watched, "api_key": KEY},
+            config={"inbox": watched},
+            secret_store={"type": "env_file", "config": {"env_file_path": str(secret_file)}},
         )
         await source.save()
         assert source.channel == "agentmail", "channel must be stamped at create"
