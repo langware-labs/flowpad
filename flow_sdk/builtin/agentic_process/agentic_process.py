@@ -851,7 +851,7 @@ _last_shell_command: dict[str, tuple[str, float]] = {}
 class AgenticProcess(ProjectedFields, Entity):
     _api_visible = True
     #: The one saved status and its "reviewed" flag move only through ``apply_status`` / ``transition``.
-    projected_fields: ClassVar[frozenset[str]] = frozenset({"status", "dismissed"})
+    projected_fields: ClassVar[frozenset[str]] = frozenset({"status", "dismissed", "needs_you"})
     projection_writer: ClassVar[str] = "AgenticProcess.apply_status / transition (set_dismissed for the flag)"
     type: str = APIField(default="agentic_process")
     #: What the session is about is context too: the target can list its sessions.
@@ -871,6 +871,9 @@ class AgenticProcess(ProjectedFields, Entity):
     status: str = APIField(default=ss.READY)
     #: The person reviewed the current status: it no longer counts as "needs you". Cleared on every status change.
     dismissed: bool = APIField(default=False)
+    #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
+    #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
+    needs_you: bool = APIField(default=False)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -996,6 +999,14 @@ class AgenticProcess(ProjectedFields, Entity):
 
     # ── Status: one writer ────────────────────────────────────────────────────
 
+    def _needs_you(self, status: str, dismissed: bool) -> bool:
+        return not dismissed and ss.needs_you(status) and self.process_type not in _NOT_A_PERSONS_SESSION
+
+    def _project_status(self, status: str, dismissed: bool) -> None:
+        self._set_projection("status", status, PROJECTION_SENTINEL)
+        self._set_projection("dismissed", dismissed, PROJECTION_SENTINEL)
+        self._set_projection("needs_you", self._needs_you(status, dismissed), PROJECTION_SENTINEL)
+
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
 
@@ -1004,8 +1015,7 @@ class AgenticProcess(ProjectedFields, Entity):
         nxt = ss.next_status(self.status, event, pty_mode=bool(self.pty_mode), **facts)
         if nxt == self.status:
             return False
-        self._set_projection("status", nxt, PROJECTION_SENTINEL)
-        self._set_projection("dismissed", False, PROJECTION_SENTINEL)
+        self._project_status(nxt, False)
         return True
 
     async def transition(self, event: StatusEvent, *, notify: bool = True, **facts) -> bool:
@@ -1022,9 +1032,10 @@ class AgenticProcess(ProjectedFields, Entity):
                 return False
             _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
             if swapped:
-                await self._db.update_existing_data_field(self.id, self.type, "dismissed", False)
-                self._set_projection("status", nxt, PROJECTION_SENTINEL)
-                self._set_projection("dismissed", False, PROJECTION_SENTINEL)
+                self._project_status(nxt, False)
+                await self._db.update_existing_data_fields(
+                    self.id, self.type, {"dismissed": False, "needs_you": self.needs_you}
+                )
                 if notify:
                     await self.notify_updated()
                 return True
@@ -1033,8 +1044,7 @@ class AgenticProcess(ProjectedFields, Entity):
                 return self.apply_status(event, **facts)
             if stored.status == current:
                 return False
-            self._set_projection("status", stored.status, PROJECTION_SENTINEL)
-            self._set_projection("dismissed", stored.dismissed, PROJECTION_SENTINEL)
+            self._project_status(stored.status, stored.dismissed)
         return False
 
     async def follow_worker(self, worker_status: "WorkerStatus | None" = None, *, ended: bool = False) -> bool:
@@ -1069,10 +1079,20 @@ class AgenticProcess(ProjectedFields, Entity):
         """The person reviewed this status (or took that back). True when the flag changed."""
         if self.dismissed == dismissed:
             return False
-        await self._db.update_existing_data_field(self.id, self.type, "dismissed", dismissed)
-        self._set_projection("dismissed", dismissed, PROJECTION_SENTINEL)
+        self._project_status(self.status, dismissed)
+        await self._db.update_existing_data_fields(
+            self.id, self.type, {"dismissed": dismissed, "needs_you": self.needs_you}
+        )
         await self.notify_updated()
         return True
+
+    @action.post(action_name="dismiss")
+    async def http_dismiss(self) -> ApiSuccessResponse:
+        """The person reviewed this session: it leaves the "Needs you" menu. Its status is unchanged."""
+        if self.hub_route:
+            return await self._relay_json("dismiss", body={}, refresh=False)
+        await self.set_dismissed(True)
+        return ApiSuccessResponse(data={"status": self.status, "dismissed": self.dismissed})
 
     auto_rename: bool = APIField(
         default=True,
@@ -9489,6 +9509,13 @@ class AgenticProcess(ProjectedFields, Entity):
             asyncio.run_coroutine_threadsafe(_update_state(), main_loop)
 
         return _on_pty_exit
+
+
+#: Sessions no person chats with: their results arrive elsewhere (a run, a conversation message, a wizard).
+_NOT_A_PERSONS_SESSION = frozenset({
+    ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION,
+    *(k.value for k in (ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION)),
+})
 
 
 def _session_ended(status: str | None) -> bool:

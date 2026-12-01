@@ -1764,7 +1764,8 @@ class SQLiteDBDriver(DBDriver):
                 if field is None:
                     raise ValueError(f"Unknown {entity_type} data field: {field_name!r}")
                 validated = TypeAdapter(field.annotation).validate_python(value)
-                setattr(current, field_name, validated)
+                with getattr(current, "_projection_write", nullcontext)():  # the row is the writer here
+                    setattr(current, field_name, validated)
                 arguments.extend((f"$.{field_name}", func.json(json.dumps(value, cls=SafeJSONEncoder))))
             self.apply_update_fields(current)
             await session.execute(update(EntitySchema).where(

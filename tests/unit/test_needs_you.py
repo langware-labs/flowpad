@@ -1,0 +1,62 @@
+"""Dismiss and the "needs you" flag: one writer, the saved row decides, a new turn brings it back."""
+
+import uuid
+
+import pytest
+
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+from flow_sdk.flowpad_types.enums import ProcessKind
+
+
+async def _session(**kwargs) -> AgenticProcess:
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, **kwargs)
+    await proc.save(notify=False)
+    return await AgenticProcess.get_by_id(proc.id)
+
+
+@pytest.mark.asyncio
+async def test_a_finished_turn_needs_you_until_dismissed_and_the_next_turn_brings_it_back(initialize_test_db):
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is True
+
+    await proc.set_dismissed(True)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.dismissed, stored.needs_you) == (ss.READY_DONE, True, False)
+
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.dismissed, stored.needs_you) == (False, True)
+
+
+@pytest.mark.asyncio
+async def test_a_dismissed_error_leaves_the_menu_and_keeps_its_status(initialize_test_db):
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_FAILED, reason="limit")
+    await proc.set_dismissed(True)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == ("error.turn.limit", False)
+
+
+@pytest.mark.asyncio
+async def test_a_stale_copy_cannot_save_an_old_status_back(initialize_test_db):
+    proc = await _session()
+    stale = await AgenticProcess.get_by_id(proc.id)
+    await proc.transition(StatusEvent.TURN_STARTED)
+
+    stale.name = "renamed elsewhere"
+    await stale.save(notify=False)
+    assert (await AgenticProcess.get_by_id(proc.id)).status == ss.WORKING
+
+
+@pytest.mark.asyncio
+async def test_a_run_nobody_chats_with_never_needs_you(initialize_test_db):
+    proc = await _session(process_type=ProcessKind.EXECUTION)
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
