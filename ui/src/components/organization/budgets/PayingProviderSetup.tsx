@@ -272,7 +272,7 @@ function OrgKeyCreateForm({
         } else {
           notify.error({
             title: t`Flowpad's Google identity is not available to you`,
-            message: t`The organization was created without a credential. Ask an admin to grant it, or add your own key below.`,
+            message: t`The organization was created without a credential. Ask an admin to grant it, or use “Use a different provider” below to set it up with your own key.`,
             id: 'org-root',
           });
         }

@@ -35003,7 +35003,11 @@ msgid "The one you already took"
 msgstr "التشخيص الذي أجريته بالفعل"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "The organization was created without a credential. Ask an admin to grant it, or add your own key below."
+#~ msgid "The organization was created without a credential. Ask an admin to grant it, or add your own key below."
+#~ msgstr ""
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "The organization was created without a credential. Ask an admin to grant it, or use “Use a different provider” below to set it up with your own key."
 msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
