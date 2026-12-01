@@ -488,7 +488,8 @@ async def test_share_action_on_a_published_project_invites_without_publishing(hu
     assert dumped["status"] == "SUCCESS", dumped
     assert ("POST", "/graph/project") not in [(m, p) for m, p, _ in hub]
     assert _invited_keys(hub, proj) == [IVAN]
-    assert saved == []
+    # The one save an invite makes is the roster cache (the new member); publication state is not re-stamped.
+    assert proj.hub_published_at is None and all(p is proj for p in saved)
     assert [r["user_id"] for r in dumped["data"]["share_result"]["invited"]] == [IVAN]
 
 

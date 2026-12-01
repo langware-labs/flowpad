@@ -2296,6 +2296,13 @@ class Project(SetupSkippable, Entity):
             skipped_teams=skipped_teams,
             failed_teams=[o for o in team_outcomes if isinstance(o, ShareFailedTeamSpec)],
         )
+        if self._last_share_result.invited or self._last_share_result.granted_teams:
+            # The hub's roster just changed. This row's ``members`` is a cache of it: without this
+            # read the sender's own member list stays as it was before the invite.
+            from flow_sdk.server.routes._hub_reflect import mirror_hub_response_into_local  # noqa: PLC0415
+
+            if roster := await _hub_roster(str(self.id)):
+                await mirror_hub_response_into_local(self, "members", roster)
 
     async def _invite_conversation(self, client, title: str, text: str, **admit) -> str | None:
         """Deliver the invite message the way any shared entity is sent: a new
