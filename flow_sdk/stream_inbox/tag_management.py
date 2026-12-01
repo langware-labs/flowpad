@@ -5,7 +5,7 @@ message-management operations own the stronger Stream Inbox confirmation semanti
 """
 from __future__ import annotations
 
-from flow_sdk.tags.grammar import normalize_tag
+from flow_sdk.tags.grammar import normalize_tag, tag_is_within
 
 
 async def _affected(tag):
@@ -42,6 +42,8 @@ async def rename(tag, fields: dict) -> dict:
     name = normalize_tag(fields["name"])
     if name == tag.name:
         raise ValueError("Choose a different canonical tag name.")
+    if tag_is_within(name, tag.name):
+        raise ValueError("A tag cannot move under itself. To add a tag under it, add a sub tag.")
     async with get_db_driver().write_transaction():
         if await Tag.get_by_id(Tag.allocate_id({"name": name})) is not None:
             raise ValueError("That tag already exists; rename does not merge tags.")

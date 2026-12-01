@@ -75,6 +75,7 @@ async def test_approve_keeps_what_the_host_left_ticked(bootstrapped_client, user
     assert resp.json().get("status") == "SUCCESS", resp.text
     after = await RemoteWorkerSession.get_one({"id": rws.id})
     assert after.turn_kinds == approved and after.snapshot()["turn_kinds"] == approved  # the guest is told
+    assert after.host_version and after.snapshot()["host_version"] == after.host_version  # so is the host's version
 
 
 @pytest.mark.parametrize(
@@ -138,12 +139,16 @@ async def test_a_kind_the_host_did_not_approve_is_refused_and_nothing_runs(boots
 async def test_the_sender_refuses_a_kind_the_host_did_not_report(bootstrapped_client, user):
     """A host that predates turn kinds reports none, and would run a command as a prompt."""
     conv_id = await make_conversation(bootstrapped_client)
-    rws = await make_session(conv_id, S.IDLE.value)  # approved by an older host: no turn_kinds
+    # approved by an older host: no turn_kinds, no host_version
+    rws = await make_session(conv_id, S.IDLE.value)
+    rws.approved_at, rws.host_name = "2026-11-29T18:45:44+00:00", "Shani"
+    await rws.save()
     resp = await bootstrapped_client.post(
         f"/api/v1/graph/conversation/{conv_id}/add_message",
         json={"text": "check", "prompt_text": "flow llm list", "remote_worker_session_id": rws.id, "turn_kind": "command"},
     )
     assert resp.status_code == 409, resp.text
+    assert "Shani's Flowpad is too old" in resp.text and "update Flowpad" in resp.text
     assert not await FlowMessage.get_all({"conversation_id": conv_id})
 
 

@@ -921,8 +921,9 @@ class DataSource(SetupSkippable, Entity):
             "detail": "queued for the next heartbeat tick (≤60s)",
         }
 
-    def note_attention(self) -> Optional[int]:
+    def note_attention(self, cadence: Optional[int] = None) -> Optional[int]:
         """Someone is waiting on this source — arm its fast lane. The cadence armed, or None.
+        *cadence* is the waiter's own pace (an agent's ``poll_interval_seconds``): it wins over the driver's.
 
         THE demand signal, for every kind of waiter: a viewer (``request_poll``)
         and an agent serving the source both renew the same short lease, and the
@@ -935,7 +936,7 @@ class DataSource(SetupSkippable, Entity):
         if self.poll_refusal():
             return None
         driver = self._driver()
-        cadence = getattr(driver, "attention_poll_seconds", None) if driver else None
+        cadence = cadence or (getattr(driver, "attention_poll_seconds", None) if driver else None)
         if cadence:
             from flow_sdk.ingest.poller import note_attention  # noqa: PLC0415
 

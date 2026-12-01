@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -41,7 +42,7 @@ def backend(dummy, monkeypatch):
     monkeypatch.setenv("DUMMY_OAUTH_BASE_URL", dummy.base_url)
     # Fernet SOD key, as CI's e2e backend uses: keeps every secrets path off the OS keyring.
     monkeypatch.setenv("SOD_ENC_KEY", Fernet.generate_key().decode())
-    monkeypatch.setenv("BROWSER", f"{sys.executable} {FOLLOWER} %s")
+    monkeypatch.setenv("BROWSER", f"{shlex.quote(sys.executable)} {shlex.quote(str(FOLLOWER))} %s")
 
 
 @pytest.mark.parametrize("provider", KINDS)

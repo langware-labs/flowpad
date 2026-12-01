@@ -175,11 +175,11 @@ test('3. a mark narrows to ONE source; × restores', async ({ page }) => {
   await expect(slackMark).toHaveCount(1);
   const mailMark = bar.locator('[data-testid="attached-channel"][aria-label*="Team mail"]');
   await expect(mailMark).toHaveCount(1);
-  // Every mark is lit (shown) by default and a press dims one (filters its channel out; 657023b9c):
-  // narrowing to Slack is dimming the mail mark.
+  // Every mark is lit (shown) by default and a plain click shows only that channel (cc54f8acc):
+  // narrowing to Slack is clicking the Slack mark, which dims the mail mark.
   await expect(slackMark).toHaveAttribute('aria-pressed', 'true');
   await expect(mailMark).toHaveAttribute('aria-pressed', 'true');
-  await mailMark.click();
+  await slackMark.click();
   await expect(mailMark).toHaveAttribute('aria-pressed', 'false');
   await expect(slackMark).toHaveAttribute('aria-pressed', 'true');
   // The dimmed mark greys its glyph; the lit one keeps its colour.

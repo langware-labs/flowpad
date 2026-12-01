@@ -20,6 +20,7 @@ import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { useSourceLabel } from './DeploymentContext';
+import { useDeskSources } from '@src/components/helpdesk/desk-sources';
 import { ProjectDeploymentPage } from './ProjectDeploymentPage';
 import { PROJECT_DEPLOY_MAIN_AGENT_OPTION, PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
 
@@ -36,6 +37,17 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const options = currentDock?.options ?? {};
   const selectedId = options[PROJECT_DEPLOYMENT_OPTION] ?? null;
   const presetMainAgent = options[PROJECT_DEPLOY_MAIN_AGENT_OPTION] ?? null;
+  // Closing the cloud NewDeploymentDialog removes `deploy_main_agent` from the URL so it does not
+  // reopen, but the user may have dismissed it to toggle "Run on this computer" behind it — keep
+  // the preset main agent for this project so the local switch still deploys that agent as main.
+  const [presetForProject, setPresetForProject] = useState<{ projectId: string; agentId: string } | null>(() =>
+    presetMainAgent ? { projectId: String(project.id), agentId: presetMainAgent } : null,
+  );
+  useEffect(() => {
+    if (presetMainAgent) setPresetForProject({ projectId: String(project.id), agentId: presetMainAgent });
+  }, [project.id, presetMainAgent]);
+  const localMainAgent =
+    presetMainAgent ?? (presetForProject?.projectId === String(project.id) ? presetForProject.agentId : null);
   const [newOpen, setNewOpen] = useState(false);
   const dialogOpen = newOpen || !!presetMainAgent;
 
@@ -56,6 +68,8 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest);
   const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.name ?? null;
   const sourceLabel = useSourceLabel();
+  // A deployment whose agent owns a help-desk channel names that desk.
+  const deskSources = useDeskSources(!hub);
 
   useDeployProgress(project, refetch);
 
@@ -93,7 +107,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
         </Button>
       </div>
 
-      {!hub && <LocalSwitch project={project} local={local} presetMainAgent={presetMainAgent} />}
+      {!hub && <LocalSwitch project={project} local={local} presetMainAgent={localMainAgent} />}
 
       {isLoading ? null : deployments.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="project-deployments-empty">
@@ -119,6 +133,10 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
                   <span className="block truncate text-xs text-muted-foreground" data-testid={`project-deployment-context-${d.id}`}>
                     {[
                       agentName(d) ?? t`No agent`,
+                      deskSources
+                        .filter((s) => d.main_agent_id && s.owner === d.main_agent_id)
+                        .map((s) => `🛟 ${s.name}`)
+                        .join(', ') || null,
                       sourceLabel(d),
                       d.isLocal ? null : `${d.target.provider} · ${d.environment}`,
                       d.exposes.length ? d.exposes.map((e) => e.name).join(', ') : null,

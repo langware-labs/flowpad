@@ -110,3 +110,17 @@ async def test_a_parked_source_is_asked_by_nobody_however_long_it_isserved(worke
     assert str(source.id) not in dispatched, "the heartbeat skips a parked source"
     assert [s for s in syncs if s == str(source.id)] == [], "and so does every consumer"
     assert double.sent() == [] and worker.received_prompts == []
+
+
+async def test_an_agents_poll_interval_arms_its_channels_fast_lane(monkeypatch):
+    """``poll_interval_seconds`` on the agent is the pace its channels are re-read at while it serves them."""
+    import asyncio
+
+    from flow_sdk.builtin import agent_serve
+
+    armed: list = []
+    source = type("S", (), {"note_attention": lambda self, cadence=None: armed.append(cadence)})()
+    task = asyncio.get_running_loop().create_task(agent_serve._keep_attention([source], 10))
+    await asyncio.sleep(0)
+    task.cancel()
+    assert armed == [10]

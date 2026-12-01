@@ -7,13 +7,15 @@
     "gmail": "Gmail",
     "slack": "Slack",
     "linkedin": "Linkedin",
-    "whatsapp": "WhatsApp"
+    "whatsapp": "WhatsApp",
+    "telegram": "Telegram"
   },
   "channel_badge_icon_names": {
     "linkedin": "Globe",
-    "whatsapp": "Globe"
+    "whatsapp": "Globe",
+    "telegram": "Globe"
   },
-  "description": "Reads Gmail, Slack, LinkedIn or WhatsApp messages by having your Claude Code session fetch them — with the connectors you already authorised there, or through a browser.",
+  "description": "Reads Gmail, Slack, LinkedIn, WhatsApp or Telegram messages by having your Claude Code session fetch them — with the connectors you already authorised there, or through a browser.",
   "kind": "datasource.agent",
   "offers": [
     {
@@ -33,13 +35,22 @@
       "preset": {"connector": "whatsapp"},
       "fields": ["browser"],
       "featured": true
+    },
+    {
+      "key": "telegram",
+      "title": "Telegram Web",
+      "channel": "telegram",
+      "description": "Your own Telegram chats, read and answered in a browser profile that is signed in to Telegram Web. One-to-one chats only; a chat it reads becomes read on Telegram.",
+      "preset": {"connector": "telegram"},
+      "fields": ["browser"],
+      "featured": true
     }
   ],
   "config": {
     "connector": {
       "type": "text",
       "label": "Service",
-      "placeholder": "gmail | slack | linkedin | whatsapp",
+      "placeholder": "gmail | slack | linkedin | whatsapp | telegram",
       "account_key": true
     },
     "mailbox": {

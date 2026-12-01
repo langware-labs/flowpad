@@ -8,13 +8,17 @@ import { resolveWorkdir } from './apply-project-choice';
 import type { WorkerType } from './conversation-session-constants';
 import { SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';
 
-/** Undo of a message launch's stamp (`sendToSession` / `startSession`): the message leaves the session's
- *  context, and with it the session's chip leaves the message. */
-export function detachMessageFromSession(session: AgenticProcess, messageId: string): void {
-  session.unshareContextEntities(new TypeId(FlowMessage.type, messageId)).catch((err) => {
+/** Undo of a message launch's stamp (`startSession`): the message leaves the session's
+ *  context, and with it the session's chip leaves the message. Resolves to whether it did. */
+export async function detachMessageFromSession(session: AgenticProcess, messageId: string): Promise<boolean> {
+  try {
+    await session.unshareContextEntities(new TypeId(FlowMessage.type, messageId));
+    return true;
+  } catch (err) {
     console.error('[useConversationSession] detach message failed', err);
     notify.error({ title: t`Could not detach the message from the session` });
-  });
+    return false;
+  }
 }
 
 /**
@@ -33,6 +37,9 @@ export function detachMessageFromSession(session: AgenticProcess, messageId: str
  *    opens it. Only otherwise does it start a new session in the conversation's
  *    project — wrapped in `ensureMapped`, so an unmapped conversation opens the
  *    project picker first and the launch continues once a project is chosen.
+ *  - `launch(worker, prompt, messageId)` — a launch from a message — always starts
+ *    that message's OWN session: stamped with the message (its chip), keyed to the
+ *    conversation, and never marked as the conversation's session.
  *  - `open()` navigates to the live shell of the existing conversationProcess.
  */
 export function useConversationSession(opts: {
@@ -137,8 +144,9 @@ export function useConversationSession(opts: {
           ...(convTypeIdString ? { target: convTypeIdString } : {}),
         });
         // Save the worker into the conversation's context so it surfaces as the
-        // conversationProcess and is the target for per-message append.
-        if (proc.id) {
+        // conversationProcess. A message's own session is not the conversation's:
+        // its `target` already keys it to the conversation for the chip query.
+        if (proc.id && !messageId) {
           try {
             await conversation.shareContextEntities(new TypeId(AgenticProcess.type, proc.id), { data: SESSION_ROLE });
           } catch (linkErr) {
@@ -160,13 +168,11 @@ export function useConversationSession(opts: {
   processRef.current = conversationProcess;
 
   const sendToSession = useCallback(
-    (target: AgenticProcess, prompt: () => string = buildPrompt, messageId?: string) => {
-      // A message launch stamps the message on the session: its chip shows on the message.
-      const stamped = messageId ? target.shareContextEntities(new TypeId(FlowMessage.type, messageId)) : Promise.resolve();
+    (target: AgenticProcess, prompt: () => string = buildPrompt) => {
       void navigation.openShellProcess(target.id);
       // Idle: runs now (resolves when the turn ends). Busy: queued.
-      stamped
-        .then(() => target.promptOrEnqueue(prompt()))
+      target
+        .promptOrEnqueue(prompt())
         .catch((err) => {
           console.error('[useConversationSession] send to session failed', err);
           notify.error({ title: t`Failed to send to the session` });
@@ -177,10 +183,11 @@ export function useConversationSession(opts: {
 
   const launch = useCallback(
     (worker: WorkerType, prompt?: () => string, messageId?: string) => {
-      // Reuse the conversation's own session: same worker type, not failed.
+      // Reuse the conversation's own session: same worker type, not failed. A message
+      // launch never does — each message's session is started separately.
       const existing = processRef.current;
-      if (existing && existing.worker_type === worker && !isProcessFailed(existing.status)) {
-        sendToSession(existing, prompt, messageId);
+      if (!messageId && existing && existing.worker_type === worker && !isProcessFailed(existing.status)) {
+        sendToSession(existing, prompt);
         return;
       }
       const run = () => startSession(worker, prompt, messageId);

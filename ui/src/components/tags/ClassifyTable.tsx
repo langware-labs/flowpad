@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
-import { Conversation, FlowMessage, TypeId } from '@sdk';
+import { ComputeOp, Conversation, FlowMessage, TypeId } from '@sdk';
 import type { ClassificationRun } from '@sdk/entities/flow-message';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -62,6 +62,8 @@ export function ClassifyDialog({ callId, onClose }: { callId: string; onClose: (
       state.status !== 'error' && (!state.data || state.data.state === 'running') ? READ_EVERY_MS : false,
   });
   const [details, setDetails] = useState(false);
+  // The run names its block by id; a person reads its name.
+  const block = useEntity<ComputeOp>(run?.block ? new TypeId(run.block) : null).data;
   // The Automations chip as a Stream Inbox row wears it: the channel's name, the automation type's own icon.
   const channel = attributionFor({ kind: AUTOMATIONS_CHANNEL, namespace: '', key: '', url: null });
   const automations = channel && { ...channel, icon: iconForType('trigger') };
@@ -82,7 +84,7 @@ export function ClassifyDialog({ callId, onClose }: { callId: string; onClose: (
       <DialogContent className="max-w-5xl" data-testid="classify-dialog">
         <DialogHeader>
           <DialogTitle>
-            <Trans>Classify {asked.length} conversations</Trans>
+            <Plural value={asked.length} one="Classify # conversation" other="Classify # conversations" />
           </DialogTitle>
           <DialogDescription asChild>
             <div className="text-sm text-muted-foreground" data-testid="classify-notice">
@@ -100,9 +102,10 @@ export function ClassifyDialog({ callId, onClose }: { callId: string; onClose: (
             data-testid="classify-run-line"
           >
             {!failure && <Loader2 className="size-3 animate-spin" />}
-            <span className="font-medium text-foreground">{run?.block ?? 'stream-inbox-classifier'}</span>
+            <span className="font-medium text-foreground">{block?.name || 'stream-inbox-classifier'}</span>
             <span>
-              {failure ? <Trans>Stopped</Trans> : <Trans>Running</Trans>} · <Trans>{asked.length} conversations</Trans>
+              {failure ? <Trans>Stopped</Trans> : <Trans>Running</Trans>} ·{' '}
+              <Plural value={asked.length} one="# conversation" other="# conversations" />
               {started && (
                 <>
                   {' · '}

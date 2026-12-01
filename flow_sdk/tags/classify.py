@@ -30,13 +30,13 @@ NONE_MEANING = "Unrelated: no listed tag applies."
 
 
 async def options(root: str, *, include_flow_tags: bool = False) -> dict[str, str]:
-    """The root's subtree as decision options: full tag name -> what it means. A person's tags only;
-    ``include_flow_tags`` adds Flowpad's own message vocabulary."""
+    """The root's subtree as decision options: full tag name -> what it means ('' = nobody said yet).
+    A person's tags only; ``include_flow_tags`` adds Flowpad's own message vocabulary."""
     from flow_sdk.builtin.tag import Tag  # noqa: PLC0415 — the entity layer, behind the grammar
 
     root = normalize_tag(root)
     rows = await Tag.get_all({"deprecated": False})
-    picked = {row.name: (row.description or row.title or row.name) for row in rows
+    picked = {row.name: (row.description or "") for row in rows
               if (not row.system and tag_is_within(row.name, root))
               or (include_flow_tags and row.system and row.stream_inbox)}
     return dict(sorted(picked.items()))
@@ -49,10 +49,12 @@ async def classify(value: Any, root: str) -> DecisionVerdict:
 
 
 async def choose(value: Any, choices: dict[str, str]) -> DecisionVerdict:
-    """The decision itself, over explicit ``{tag: meaning}`` choices."""
+    """The decision itself, over explicit ``{tag: meaning}`` choices. A tag with no meaning is not a
+    choice: a new sub tag takes nothing from its parent until a person says when a message belongs there."""
     from flow_sdk.core.compute_op.decision import _plain  # noqa: PLC0415
     from flow_sdk.decision import DecisionError, decide  # noqa: PLC0415 — the hub client
 
+    choices = {tag: meaning for tag, meaning in choices.items() if (meaning or "").strip()}
     if not choices:
         return DecisionVerdict.not_applicable("No tags to classify into yet.")
     question = ChoiceQuestion(instructions=INSTRUCTIONS, options={NONE: NONE_MEANING, **choices})

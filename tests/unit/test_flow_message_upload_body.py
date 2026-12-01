@@ -70,7 +70,7 @@ async def test_upload_body_happy_path(tmp_path: Path) -> None:
     assert content_type == "application/zip"
 
     set_status_payload = mock_call.await_args_list[0].kwargs["payload"]
-    assert mock_call.await_args_list[0].kwargs["action"] == "set_body_status"
+    assert mock_call.await_args_list[0].args[2:4] == (fm.id, "set_body_status")  # called on the message itself
     assert set_status_payload == {
         "flow_message_id": fm.id,
         "body_status": BodyStatus.READY.value,
@@ -186,7 +186,7 @@ async def test_concurrent_upload_body_fires_single_fs_upload(tmp_path: Path) -> 
     assert to_file_calls == 1
     fs_upload_posts = [c for c in mock_upload.await_args_list if "files" in c.kwargs]
     set_status_posts = [
-        c for c in mock_call.await_args_list if c.kwargs.get("action") == "set_body_status"
+        c for c in mock_call.await_args_list if c.args[3:4] == ("set_body_status",)
     ]
     assert len(fs_upload_posts) == 1, "double fs/upload race not coalesced"
     assert len(set_status_posts) == 1

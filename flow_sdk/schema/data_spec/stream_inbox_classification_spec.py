@@ -93,8 +93,8 @@ class TagTreeChange(DataSpec):
             raise ValueError(f"an {self.op} tag says its meaning")
         if self.op in ("updated", "moved") and not self.was:
             raise ValueError(f"`was` holds the old {'meaning' if self.op == 'updated' else 'name'} of an {self.op} tag")
-        if self.op == "moved" and self.was == self.tag:
-            raise ValueError("a moved tag has a new name")
+        if self.op == "moved" and tag_is_within(self.tag, self.was):
+            raise ValueError("a moved tag has a new name, and not one under itself: that is an added tag")
         if self.merged_into and self.op != "removed":
             raise ValueError("only a removed tag is merged into another")
         return self

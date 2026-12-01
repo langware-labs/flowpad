@@ -26,11 +26,16 @@ from typing import Any, Mapping, Optional
 from flow_sdk.schema.data_spec.browser_driver_spec import (
     ANY_WORKER,
     BrowserAttach,
+    BrowserConnection,
     BrowserDriverSpec,
-    BrowserKindSpec,
     BrowserProbe,
+    BrowserScope,
+    BrowserSetup,
+    BrowserSpec,
+    BrowserTransportSpec,
     WorkerSetupSpec,
-    parse_kind,
+    browser_id_of,
+    parse_browser_id,
 )
 from flow_sdk.utils.templates import fill
 
@@ -41,13 +46,13 @@ SHIPPED_ROOT = Path(__file__).resolve().parents[1] / "system_projects" / "flowpa
 DEFAULT = "agent"
 #: A driver's saved config per machine: ``{<driver>: {<field>: <value>}}`` in the instance's preferences.
 PREF_CONFIG = "preferences.browser.config"
-#: What a person renamed a kind to, per machine: ``{<kind>: <name>}``.
+#: What a person renamed a browser to, per machine: ``{<browser id>: <name>}``.
 PREF_NAMES = "preferences.browser.names"
-#: What a session reported about a failing kind, per machine: ``{<kind>: {message, at}}``.
+#: What a session reported about a failing browser, per machine: ``{<browser id>: {message, at}}``.
 PREF_ERRORS = "preferences.browser.errors"
-#: The kinds a person hid from the list, per machine: ``{<kind>: true}``. Nothing is uninstalled.
+#: The browsers a person hid from the list, per machine: ``{<browser id>: true}``. Nothing is uninstalled.
 PREF_HIDDEN = "preferences.browser.hidden"
-_KIND_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN)
+_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN)
 #: A profile is a folder name of Flowpad's own — never a path, never a real user profile.
 _PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 
@@ -88,34 +93,40 @@ def get(name: str) -> BrowserDriverSpec | None:
 
 
 def driver_of(browser: object) -> str:
-    """The driver behind what a choice holds — a driver's name, or a kind
-    (``<browser>.<driving>.name.<profile>``); "" when it names neither."""
+    """The driver behind what a choice holds — a driver's name, or a browser's id
+    (``<app>:<profile>``); "" when it names neither."""
     value = str(browser or "")
     if value in _registry():
         return value
-    _, driving, profile = parse_kind(value)
+    _, profile = parse_browser_id(value)
     if not profile:
         return ""
-    # A managed driver's profile is qualified by its folder; the extension's is a real profile.
-    return next((spec.name for spec in list_drivers()
-                 if spec.probe.value == driving and (not spec.managed or profile.startswith(_managed_profile(spec.name, "x")[:-1]))), "")
+    # A profile of Flowpad's own is named after its driver; any other is a real profile.
+    own = next((spec.name for spec in list_drivers() if spec.managed and profile.startswith(f"{spec.name}-")), "")
+    return own or next((spec.name for spec in list_drivers() if not spec.managed), "")
 
 
-def open_kind(kind: str) -> None:
-    """Bring a browser kind's window up for the person: a managed driver's own window (started
-    when it is not running), or the real profile's. Raises ``AgentBrowserError`` /
-    ``BrowserProfileError``."""
+def choice_of(browser: object) -> str:
+    """A stored choice as it is written now: a driver's name as it is, a browser as its id (a value
+    written in the old ``<app>.<driving>.name.<profile>`` form reads as the same browser)."""
+    value = str(browser or "").strip()
+    return value if value in _registry() else browser_id_of(value) or value
+
+
+def open_browser(browser: str) -> None:
+    """Bring a browser's window up for the person: a profile of Flowpad's own (started when it is
+    not running), or the real profile's. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
     from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
 
-    browser, _, profile = parse_kind(kind)
-    spec = get(driver_of(kind))
-    if spec is None or not browser:
-        raise BrowserProfileError("UNKNOWN_KIND", f"{kind!r} is not a browser kind")
+    app, profile = parse_browser_id(browser)
+    spec = get(driver_of(browser))
+    if spec is None or not app:
+        raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
         agent_browser.ensure_running(driver=spec.name)
     else:
-        open_profile(browser, profile)
+        open_profile(app, profile)
 
 
 # ── workers ────────────────────────────────────────────────────────────────
@@ -254,122 +265,146 @@ def window_state(name: str) -> str:
     return "ready" if agent_browser.executable_for(name) else "not_installed"
 
 
-def state_of(
-    name: str, worker: str, *, has_switch: bool = False, extension_installed: bool = False,
-    in_use: bool = False, last_use: Optional[Mapping[str, Any]] = None, window: str = "",
-) -> str:
-    """One word for a menu, read without starting anything: ``unsupported`` (this worker cannot use
-    it), ``not_installed``, ``ready`` / ``running`` (a managed window), ``connected`` /
-    ``not_connected`` (a worker-owned browser — proven only by a session's own call).
-    ``window``: :func:`window_state` when the caller already read it (it is the same for every worker)."""
+def transport_of(
+    name: str, worker: str, *, has_switch: bool = False, installed: bool = True,
+    last_use: Optional[Mapping[str, Any]] = None, alone: bool = True, window: str = "",
+) -> BrowserTransportSpec:
+    """How the driver reaches ONE browser, for a session of ``worker``; read without starting anything.
+
+    ``installed``: what the driver needs is in that profile (an extension). ``last_use``: the
+    session's last browser call — the only thing that proves a worker-owned browser works.
+    ``alone``: no other profile could be the one connected. ``window``: :func:`window_state` when
+    the caller already read it (it is the same for every worker)."""
     spec = get(name)
-    if spec is None or not supports(name, worker, has_switch=has_switch):
-        return "unsupported"
+    if spec is None:
+        return BrowserTransportSpec(kind="", driver=name, supported=False)
+    made: dict[str, Any] = {"kind": spec.probe.value, "driver": name, "install_url": spec.install_url,
+                            "supported": supports(name, worker, has_switch=has_switch)}
     if spec.probe is BrowserProbe.EXTENSION:
+        if not installed:
+            return BrowserTransportSpec(**made, setup=BrowserSetup.NEEDS_SETUP, needs="extension")
         drove = bool(last_use) and last_use.get("family") == name  # type: ignore[union-attr]
-        failed = bool(last_use and last_use.get("failed"))
-        if drove and not failed:
-            return "connected"
-        if not extension_installed:
-            return "not_installed"
-        return "connected" if in_use and not failed else "not_connected"
-    return window or window_state(name)
+        if drove:
+            made["connection"] = BrowserConnection.FAILED if last_use.get("failed") else BrowserConnection.LIVE  # type: ignore[union-attr]
+        return BrowserTransportSpec(**made, scope=BrowserScope.PROFILE if alone else BrowserScope.BROWSER)
+    window = window or window_state(name)
+    if window == "not_installed":
+        return BrowserTransportSpec(**made, setup=BrowserSetup.NEEDS_SETUP, needs="app")
+    return BrowserTransportSpec(**made, connection=BrowserConnection.LIVE if window == "running" else BrowserConnection.IDLE)
 
 
-# ── kinds ──────────────────────────────────────────────────────────────────
+# ── browsers ───────────────────────────────────────────────────────────────
 
-
-def usable(state: str) -> bool:
-    """A state a session can be given: the worker can use the browser and it is installed."""
-    return state not in ("unsupported", "not_installed")
+#: The order a browser's transports are listed in: one that works first.
+_BEST = {BrowserConnection.LIVE: 0, BrowserConnection.IDLE: 1, BrowserConnection.FAILED: 2}
 
 
 def _managed_profile(driver: str, profile: str = "") -> str:
-    """The profile part of a managed driver's kind. Qualified by the driver: two managed drivers
-    on "default" are two folders. :func:`driver_of` reads the driver back off it."""
+    """The profile of a browser Flowpad owns. Named after the driver: two managed drivers on
+    "default" are two folders. :func:`driver_of` reads the driver back off it."""
     return f"{driver}-{profile or 'default'}"
 
 
-def _kind_prefs() -> tuple[dict, dict, dict]:
-    """What this machine keeps per kind — ``(names, errors, hidden)`` — in one file read."""
+def _browser_prefs() -> tuple[dict, dict, dict]:
+    """What this machine keeps per browser — ``(names, errors, hidden)`` — in one file read. A key
+    saved in the old kind form is read as the browser it named; what is saved in the new one wins."""
     from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
 
-    saved = read_instance_prefs({key: {} for key in _KIND_PREFS})
-    return tuple(dict(saved[key]) if isinstance(saved[key], dict) else {} for key in _KIND_PREFS)  # type: ignore[return-value]
+    saved = read_instance_prefs({key: {} for key in _BROWSER_PREFS})
+
+    def by_id(kept: object) -> dict:
+        out: dict = {}
+        for key, value in (kept.items() if isinstance(kept, dict) else ()):
+            now = browser_id_of(key) or key
+            if now == key or now not in out:
+                out[now] = value
+        return out
+
+    return tuple(by_id(saved[key]) for key in _BROWSER_PREFS)  # type: ignore[return-value]
 
 
-def _set_kind_pref(key: str, kind: str, value: Any) -> None:
-    """Set (or, with a falsy value, drop) what this machine keeps about one kind under ``key``."""
+def _set_browser_pref(key: str, browser: str, value: Any) -> None:
+    """Set (or, with a falsy value, drop) what this machine keeps about one browser under ``key``."""
     from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
 
-    saved = _kind_prefs()[_KIND_PREFS.index(key)]
+    saved = _browser_prefs()[_BROWSER_PREFS.index(key)]
+    browser = browser_id_of(browser) or browser
     if value:
-        saved[kind] = value
-    elif saved.pop(kind, None) is None:
+        saved[browser] = value
+    elif saved.pop(browser, None) is None:
         return
     write_instance_pref(key, saved)
 
 
-def rename_kind(kind: str, name: str) -> None:
-    """What a person calls the kind on this machine; "" goes back to its profile's name."""
-    _set_kind_pref(PREF_NAMES, kind, name.strip())
+def rename_browser(browser: str, name: str) -> None:
+    """What a person calls the browser on this machine; "" goes back to its profile's name."""
+    _set_browser_pref(PREF_NAMES, browser, name.strip())
 
 
-def hide_kind(kind: str, hidden: bool) -> None:
-    """Take the kind off this machine's list (or put it back). The browser itself is untouched."""
-    _set_kind_pref(PREF_HIDDEN, kind, hidden)
+def hide_browser(browser: str, hidden: bool) -> None:
+    """Take the browser off this machine's list (or put it back). The browser itself is untouched."""
+    _set_browser_pref(PREF_HIDDEN, browser, hidden)
 
 
-def report_error(kind: str, message: str) -> None:
-    """A session's report that the kind is failing; "" clears it."""
+def report_error(browser: str, message: str) -> None:
+    """A session's report that the browser is failing; "" clears it."""
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
 
-    _set_kind_pref(PREF_ERRORS, kind, {"message": message.strip(), "at": utc_now_iso()} if message.strip() else None)
+    _set_browser_pref(PREF_ERRORS, browser, {"message": message.strip(), "at": utc_now_iso()} if message.strip() else None)
 
 
-def list_kinds(states: Mapping[str, str], scan: Any = None, proven: tuple[str, str] = ("", "")) -> list[BrowserKindSpec]:
-    """Every browser a session could be given on this machine, one per profile: the list a person
-    sees in the footer menu and an agent reads with ``flow browser list``. A kind the person
-    hid stays in it, marked ``hidden``: the menu leaves it out unless asked for all, an agent never sees it.
+def list_browsers(
+    worker: str = "", *, has_switch: bool = False, scan: Any = None,
+    last_use: Optional[Mapping[str, Any]] = None, proven: tuple[str, str] = ("", ""),
+) -> list[BrowserSpec]:
+    """Every browser a session of ``worker`` could be given on this machine, one per profile: the
+    list a person sees in the footer menu and an agent reads with ``flow browser list``. A browser
+    the person hid stays in it, marked ``hidden``.
 
-    A driver that rides the worker's extension gives one entry per real browser profile
-    (``scan``: :func:`browser_profiles.scan_extension`); a managed driver gives its own window,
-    on the profile of Flowpad's it is configured with. ``states``: each driver's
-    :func:`state_of`, read once by the caller. ``proven``: ``(browser, at)`` of a session's last
-    successful call — a failure reported before it on that browser is over, and is not shown."""
+    A driver that rides the worker's extension reaches each real browser profile (``scan``:
+    :func:`browser_profiles.scan_extension`); a managed driver reaches its own window, on the
+    profile of Flowpad's it is configured with. Two drivers that reach the same profile give ONE
+    browser with two transports. ``proven``: ``(browser or driver, at)`` of a session's last
+    successful call — a failure reported before it is over, and is not shown."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415
     from flow_sdk.core.browser_profiles import folder_times  # noqa: PLC0415
 
-    names, errors, hidden = _kind_prefs()
+    names, errors, hidden = _browser_prefs()
     worked_on, worked_at = proven
+    rows: dict[str, BrowserSpec] = {}
 
-    def mine(kind: BrowserKindSpec) -> BrowserKindSpec:
-        """The kind as this machine keeps it: its own name for it, and a reported failure."""
-        failure = errors.get(kind.kind) or {}
-        over = worked_on in (kind.kind, kind.driver) and worked_at > str(failure.get("at") or "")
-        changes: dict[str, Any] = {"name": names[kind.kind]} if names.get(kind.kind) else {}
-        if hidden.get(kind.kind):
-            changes["hidden"] = True
-        if failure.get("message") and usable(kind.state) and not over:
-            changes |= {"state": "error", "error": str(failure["message"])}
-        return kind.model_copy(update=changes) if changes else kind
+    def add(row: BrowserSpec) -> None:
+        seen = rows.get(row.id)
+        rows[row.id] = row if seen is None else seen.model_copy(update={"transports": [*seen.transports, *row.transports]})
 
-    kinds: list[BrowserKindSpec] = []
     for spec in list_drivers():
-        state = states.get(spec.name, "")
-        common = {"driving": spec.probe, "driver": spec.name, "icon": spec.icon, "install_url": spec.install_url}
         if spec.probe is BrowserProbe.EXTENSION:
-            for found in scan.profiles if scan is not None else ():
-                profile = found.profile
-                kinds.append(BrowserKindSpec(
-                    browser=found.browser_id, profile=profile.id, name=profile.name,
-                    state=state if found.installed or state == "unsupported" else "not_installed",
-                    created=profile.created, last_used=profile.last_used, **common,
+            found = list(scan.profiles) if scan is not None else []
+            alone = sum(1 for one in found if one.installed) == 1
+            for one in found:
+                profile = one.profile
+                add(BrowserSpec(
+                    app=one.browser_id, profile=profile.id, name=profile.name, icon=spec.icon,
+                    created=profile.created, last_used=profile.last_used,
+                    transports=[transport_of(spec.name, worker, has_switch=has_switch, installed=one.installed, last_use=last_use, alone=alone)],
                 ))
             continue
         folder = agent_browser.profile_dir(spec.name)
-        kinds.append(BrowserKindSpec(
-            browser=agent_browser.app_for(spec.name), profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
-            name=spec.title or spec.name, state=state, **folder_times(folder, folder / "Default" / "History"), **common,
+        add(BrowserSpec(
+            app=agent_browser.app_for(spec.name), profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
+            owner="flowpad", name=spec.title or spec.name, icon=spec.icon, **folder_times(folder, folder / "Default" / "History"),
+            transports=[transport_of(spec.name, worker, has_switch=has_switch)],
         ))
-    return [mine(kind) for kind in kinds]
+
+    def mine(row: BrowserSpec) -> BrowserSpec:
+        """The browser as this machine keeps it: its own name for it, and a reported failure."""
+        failure = errors.get(row.id) or {}
+        over = worked_on in (row.id, *(t.driver for t in row.transports)) and worked_at > str(failure.get("at") or "")
+        transports = list(row.transports)
+        failing = next((i for i, t in enumerate(transports) if t.usable), None)
+        if failure.get("message") and failing is not None and not over:
+            transports[failing] = transports[failing].model_copy(update={"connection": BrowserConnection.FAILED, "error": str(failure["message"])})
+        transports.sort(key=lambda t: (not t.usable, _BEST[t.connection]))
+        return row.model_copy(update={"name": names.get(row.id) or row.name, "hidden": bool(hidden.get(row.id)), "transports": transports})
+
+    return [mine(row) for row in rows.values()]

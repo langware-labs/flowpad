@@ -23,13 +23,15 @@ vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
-import { channelOffers } from '@src/components/data-sources/use-source-specs';
+import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
 
 // A person's own StreamInbox also carries the Diagnosis and Automations marks; these cases are about channel marks.
 const channelMarks = () =>
-  screen.getAllByTestId('attached-channel').filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+  screen
+    .getAllByTestId('attached-channel')
+    .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
 
 function mount(rows: DataSource[], selected = new Set<string>()) {
   const onSelectedChange = vi.fn();
@@ -94,6 +96,12 @@ describe('AttachedChannelsBar', () => {
       expect.stringContaining('g'),
     ]);
     expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
+  });
+
+  it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
+    expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
+    expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
+    expect(onChannelLine({ hub_desk: 'desk_project_id' } as never, false)).toBe(true);
   });
 
   it('no chip when nothing needs a person', () => {
@@ -231,7 +239,12 @@ describe('channel offers', () => {
     });
     const offers = channelOffers([...specs, worker], [], false);
     expect(offers.map((o) => o.key)).toEqual(['Chat', 'worker:chat', 'mailbox']);
-    expect(offers[1]).toMatchObject({ label: 'Chat by worker', iconName: 'Linkedin', badgeName: 'Globe', spec: worker });
+    expect(offers[1]).toMatchObject({
+      label: 'Chat by worker',
+      iconName: 'Linkedin',
+      badgeName: 'Globe',
+      spec: worker,
+    });
   });
 
   it('offers a provisioned channel to an agent only', () => {

@@ -48,6 +48,12 @@ test.afterAll(async () => {
   await api.json('POST', `${api.graph}/project/${project.id}/app-stop`).catch(() => undefined);
 });
 
+test.beforeEach(async ({ page }) => {
+  // Suppress the first-run "Assistants & keys" modal so its backdrop does not
+  // intercept top-nav clicks (same pattern as all other Playwright E2E specs).
+  await page.addInitScript(() => localStorage.setItem('llm-setup-modal-seen', 'true'));
+});
+
 const stateOf = (app: App) => async () => (await api.lifecycle(app.typeid)) ?? null;
 
 /** Open `app` and watch it: time to the stub's ready marker, the record's states meanwhile. */
@@ -193,15 +199,25 @@ test('S7 page-errors: an unknown error gets the fixer exactly once, however ofte
   const reported = () => page.waitForResponse((r) => r.url().includes('/page-report'), { timeout: WATCH });
   const first = reported();
   await openApp(page, app.typeid);
-  await first;
+  const firstResp = await first;
+  const firstUrl = firstResp.url();
+  const firstBody = firstResp.request().postDataJSON();
+  expect(firstBody, 'the first page-report must carry a JSON body to re-send').toEqual(expect.any(Object));
   const agentOnce = async () => (await api.lifecycle(app.typeid))?.attempts?.find((a: any) => a.agent > 0)?.agent;
   await expect.poll(agentOnce, { timeout: WATCH }).toBe(1);
   const fp = (await api.lifecycle(app.typeid))?.failure?.fingerprint ?? '';
-  // The same failure again, twice, while the fixer works on it: never a second agent.
+  // Reload twice while the fixer works on it: WebappDisplay intentionally hides the iframe during `recovering`
+  // (rendering AppLifecyclePanel instead, so a reloaded tab does not emit a new /page-report while fixing), and
+  // re-reporting the same unknown error meanwhile must still never spawn a second fixer agent.
+  const settledView = page.locator(
+    '[data-testid="app-lifecycle-panel"][data-state="recovering"], ' +
+    '[data-testid="app-lifecycle-panel"][data-state="needs_person"], ' +
+    '[data-testid="webapp-display"]',
+  ).first();
   for (let i = 0; i < 2; i++) {
-    const again = reported();
     await page.reload();
-    await again;
+    await settledView.waitFor({ state: 'visible', timeout: WATCH });
+    await api.json('POST', firstUrl, { ...firstBody, load_id: '' });
   }
   const rec = await api.lifecycle(app.typeid);
   record(info, { app: 'page-errors', scenario: 'S7', agentRuns: await api.agentAttempts(app.typeid),

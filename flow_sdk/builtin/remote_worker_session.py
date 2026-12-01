@@ -266,6 +266,9 @@ class RemoteWorkerSession(Entity):
         default=None, description="TurnKinds the host approved (host-authoritative); None = prompts only."
     )
     approved_via: Optional[str] = APIField(default=None, description="ApprovedVia: manual.")
+    # The host's Flowpad version, stamped at Approve. None on an approved session = a host
+    # that predates it (and turn kinds): it approves prompts only, whatever was asked.
+    host_version: Optional[str] = APIField(default=None, description="The host's Flowpad version at Approve.")
 
     # Host-authoritative, synced projection so the guest can render live state.
     status: str = APIField(default=RemoteWorkerSessionStatus.IDLE)
@@ -323,14 +326,14 @@ class RemoteWorkerSession(Entity):
         "host_user_id", "guest_user_id", "host_name", "guest_name",
         "status", "last_activity_at", "started_at",
         "starting_message_id", "reply_policy", "approved_at", "approved_via",
-        "prompt_limit", "prompts_used", "requested_turn_kinds", "turn_kinds",
+        "prompt_limit", "prompts_used", "requested_turn_kinds", "turn_kinds", "host_version",
     })
     # Host-authoritative subset: adopted from a snapshot only on the guest,
     # and only when the snapshot's activity clock is fresher.
     _HOST_AUTHORITATIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({
         "status", "last_activity_at", "host_user_id", "host_name",
         "collaboration_room_id", "reply_policy", "approved_at", "approved_via",
-        "prompts_used", "turn_kinds",
+        "prompts_used", "turn_kinds", "host_version",
     })
     # Identity the host row may be MISSING when it materialized from a guest
     # carrier packed before the guest's roster resolved — filled once, never
@@ -590,6 +593,9 @@ class RemoteWorkerSession(Entity):
             return False
         self.approved_at = _now_iso()
         self.approved_via = str(via)
+        from flow_sdk._version import __version__  # noqa: PLC0415
+
+        self.host_version = __version__
         self.mark_activity(RemoteWorkerSessionStatus.IDLE)
         await self.save()
         await self._emit_event("approved", someone_typeid=someone_typeid)

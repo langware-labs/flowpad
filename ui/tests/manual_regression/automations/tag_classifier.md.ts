@@ -166,8 +166,8 @@ test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on
   await expect(page).toHaveURL(/node=stream_inbox\.support\.chargeback/);
 
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.refund');
-  await expect(page.getByTestId('stream-inbox-tag-row-stream_inbox.support.refund').getByTestId('stream-inbox-tag-lands')).toBeVisible();
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
+  await expect(page.getByTestId('stream-inbox-tag-lands'), 'the answer is in the Try pane, not on the tree').toHaveCount(0);
   await expect(page.getByTestId('stream-inbox-tag-try-current')).toContainText('billing');
   expect(await tagsOf('many'), 'Run is a dry run').not.toContain('stream_inbox.support.refund');
 });
@@ -175,7 +175,7 @@ test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on
 test('edit instructions marks the result stale; Rerun moves it and shows where it was', async ({ page }) => {
   await page.goto(`/dock/tag/graph?manage=stream_inbox&message=${arrived.many.id}&conversation=${arrived.many.conversation_id}`);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.refund');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-row-stream_inbox.support.billing').click();
   await page.getByTestId('stream-inbox-tag-swatch-#ef4444').click();
   await page.getByTestId('stream-inbox-tag-description').fill('Charged twice: they want the money back');
@@ -184,7 +184,7 @@ test('edit instructions marks the result stale; Rerun moves it and shows where i
   await page.getByTestId('stream-inbox-tag-save').click();
   await expect(page.getByTestId('stream-inbox-tag-unsaved')).toHaveCount(0);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.billing');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.billing')).toBeVisible();
   await expect(page.getByTestId('stream-inbox-tag-try-was')).toHaveText('was stream_inbox.support.refund');
   const saved = (await graph<Array<{ name: string; color: string }>>('get', 'tag')).find((tag) => tag.name === 'stream_inbox.support.billing');
   expect(saved?.color).toBe('#ef4444');
@@ -196,7 +196,7 @@ test('Another message → pick → Run; Apply tags the message', async ({ page }
   await page.getByTestId(`stream-inbox-tag-try-pick-${arrived.one.id}`).click();
   await expect(page.getByTestId('stream-inbox-tag-try-message')).toContainText(`one-${stamp}`);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.sales.intro');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.sales.intro')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-try-apply').click();
   await expect.poll(() => tagsOf('one')).toContain('stream_inbox.sales.intro');
 });
