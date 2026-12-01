@@ -10,7 +10,7 @@ import inspect
 import logging
 from contextvars import ContextVar
 from functools import partial
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable, TypeAlias
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER as CLASSIFIER
@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.flow_message import FlowMessage
 
 logger = logging.getLogger(__name__)
+#: What ``_update_and_classify_message`` runs under its write transaction: it edits the message's processing
+#: ``state`` in place and returns the message's tags (the list itself, or an awaitable of it).
+MessageChange: TypeAlias = Callable[["FlowMessage", MessageProcessing], "list[str] | Awaitable[list[str]]"]
 #: The claim a running rule holds: (message id, trigger id, run id, the tag that queued it).
 automation_assignment: ContextVar[tuple[str, str, str, str] | None] = ContextVar("message_tag_automation", default=None)
 _drains = new_registry()
@@ -219,7 +222,9 @@ async def _publish(message_id: str, *, wake_worker=False, tags_changed=False) ->
         stream_inbox.touch("message-tags")
 
 
-async def _update_and_classify_message(message_id: str, change: Callable, *, wake_worker=False):
+async def _update_and_classify_message(
+    message_id: str, change: MessageChange, *, wake_worker: bool = False,
+) -> FlowMessage | None:
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.db import get_db_driver
 
