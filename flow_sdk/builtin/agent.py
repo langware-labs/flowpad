@@ -212,6 +212,9 @@ class Agent(Entity):
     # ENFORCED on Claude: tool patterns the worker can never run (``--disallowedTools``), even
     # with permissions bypassed. Vendors without a deny list ignore it.
     disallowed_tools: Optional[list[str]] = APIField(default=None)
+    # ENFORCED on Claude: with ``permission_mode`` ``dontAsk``, the only tool patterns the worker may use
+    # (``--allowedTools``); everything else is refused without asking. A turn also grants reading its message's files.
+    allowed_tools: Optional[list[str]] = APIField(default=None)
     # DECLARATION, not the attachment. An agent's servers are ASSETS in its own
     # folder (``agentic-assets/mcp/<name>/``), reached via ``mcp_assets()`` —
     # that structural 1:1 is still what a launch reads, and it is what makes a
@@ -235,6 +238,12 @@ class Agent(Entity):
     )
     additional_dirs: list[str] = APIField(default_factory=list)
     load_flowpad_assistant: bool = APIField(default=False)
+    ignore_user_instructions: bool = APIField(
+        default=False,
+        description="Run without the machine owner's own instruction files (their user CLAUDE.md and rules): for an "
+        "agent that speaks to others, whose words must not carry its owner's private instructions. Honoured by "
+        "Claude; ignored by other vendors.",
+    )
     assistant_skills: Optional[list[str]] = APIField(
         default=None,
         description="Which of the Flowpad Assistant's skills a launch carries when "
@@ -1596,6 +1605,8 @@ class Agent(Entity):
             ("permission_mode", self.permission_mode),
             ("effort", self.effort),
             ("disallowed_tools", self.disallowed_tools),
+            ("allowed_tools", self.allowed_tools),
+            ("ignore_user_instructions", self.ignore_user_instructions or None),
         ):
             if value is not None:
                 cli_json[key] = value

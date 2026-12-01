@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, ClassVar, Mapping, NamedTuple, Optional, Protocol
 
 from flow_sdk.sources.base import positive_int
-from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.binding import ActingAgent, SourceBinding
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
@@ -126,6 +126,13 @@ class AppHub:
     #: What a refusal names: the thing the login was refused.
     what: ClassVar[str] = "conversation"
 
+    def __init__(self, acting_as: Optional[ActingAgent] = None) -> None:
+        #: The agent every request is made as, on a machine signed in as a person; ``None``: as the login.
+        self.acting_as = acting_as
+
+    def _agent_id(self) -> str:
+        return self.acting_as.agent_id if self.acting_as else ""
+
     async def get(
         self,
         entity_type: str,
@@ -135,27 +142,33 @@ class AppHub:
         params: Optional[Mapping[str, Any]] = None,
         sub_path: Optional[str] = None,
     ):
+        from flow_sdk.cloud_client.acting_agent import acting_as  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
-            return await HubProxy.call("GET", entity_type, entity_id, action, sub_path, params=params)
+            with acting_as(self._agent_id()):
+                return await HubProxy.call("GET", entity_type, entity_id, action, sub_path, params=params)
         except HubError as exc:
             raise hub_refusal(exc, signed_in=bool(self.me()), what=self.what) from exc
 
     async def post(
         self, entity_type: str, payload: dict, entity_id: str, action: str, *, sub_path: Optional[str] = None
     ):
+        from flow_sdk.cloud_client.acting_agent import acting_as  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
-            return await HubProxy.call("POST", entity_type, entity_id, action, sub_path, payload=payload)
+            with acting_as(self._agent_id()):
+                return await HubProxy.call("POST", entity_type, entity_id, action, sub_path, payload=payload)
         except HubError as exc:
             raise hub_refusal(exc, signed_in=bool(self.me()), what=self.what) from exc
 
     def me(self) -> str:
-        """Who is signed in to the hub (a person, or the agent's Identity on its box), or "" when signed out."""
+        """Who the hub sees asking (a person, or an agent's Identity), or "" when signed out."""
+        if self.acting_as:
+            return self.acting_as.identity_id
         try:
             from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
 
@@ -165,7 +178,7 @@ class AppHub:
 
     async def agent(self) -> str:
         """The Agent the Identity signed in on this machine acts as, or "" (``try_resolve_login_agent``)."""
-        return await try_resolve_login_agent() or ""
+        return self._agent_id() or await try_resolve_login_agent() or ""
 
 
 def hub_refusal(exc: Exception, *, signed_in: bool, what: str = "conversation") -> SourceError:

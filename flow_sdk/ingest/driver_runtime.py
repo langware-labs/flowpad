@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.capsules.atomic import atomic_write
+from flow_sdk.ingest.acting_agent import acting_agent_for
 from flow_sdk.ingest.envelope_lift import envelope_of
 from flow_sdk.sources.base import Family, Source
 from flow_sdk.sources.binding import Persona, SourceBinding
@@ -507,6 +508,8 @@ class DriverRuntime:
         derived = dict(self.cls.configure(row) or {})
         if derived:
             binding = binding.model_copy(update={"config": {**binding.config, **derived}})
+        if acting := await acting_agent_for(row, self.cls):
+            binding = binding.model_copy(update={"acting_as": acting})
         try:
             return self.cls.build(binding)
         except ValueError as exc:
@@ -979,6 +982,17 @@ class DriverRuntime:
                 await source.unreact(target, emoji)  # type: ignore[attr-defined]
             else:
                 await source.react(target, emoji)  # type: ignore[attr-defined]
+
+    async def queued_steers(self, row: Any) -> list[dict]:
+        """The steers waiting for the row's agent on a channel whose host cannot push them here (live read)."""
+        source = await self.open(row)
+        async with source:
+            return list(await source.queued_steers())  # type: ignore[attr-defined]
+
+    async def report_steer(self, row: Any, message_id: str, status: str) -> None:
+        source = await self.open(row)
+        async with source:
+            await source.report_steer(message_id, status)  # type: ignore[attr-defined]
 
     async def attended(self, row: Any, conversation: str) -> bool:
         """Whether a person is handling ``conversation`` (the thread key the channel gave it) now (live read)."""

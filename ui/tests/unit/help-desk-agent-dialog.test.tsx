@@ -11,15 +11,9 @@ import { HelpDeskAgentDialog } from '@src/components/helpdesk/HelpDeskAgentDialo
 
 const DESK = 'd0d0d0d0-0000-4000-8000-000000000001';
 
-function open(onSettled: () => void = () => {}) {
+function open(onSettled: () => void = () => {}, side = HelpDeskAgentSide.CUSTOMER) {
   render(
-    <HelpDeskAgentDialog
-      deskId={DESK}
-      deskName="ACME"
-      side={HelpDeskAgentSide.CUSTOMER}
-      onOpenChange={() => {}}
-      onSettled={onSettled}
-    />,
+    <HelpDeskAgentDialog deskId={DESK} deskName="ACME" side={side} onOpenChange={() => {}} onSettled={onSettled} />,
   );
   return screen.getByTestId<HTMLTextAreaElement>('help-desk-agent-instructions');
 }
@@ -61,6 +55,23 @@ describe('HelpDeskAgentDialog — instructions', () => {
     type(box, 'typed by hand');
     await pickFile(box, 'from the file');
     expect(await launchedWith()).toBe('from the file');
+  });
+
+  it('the support agent is held to its own limits: no auto mode switch', () => {
+    open();
+    fireEvent.click(screen.getByTestId('help-desk-agent-next'));
+    expect(screen.getByTestId('help-desk-agent-limits')).toBeTruthy();
+    expect(screen.queryByTestId('help-desk-agent-auto-mode')).toBeNull();
+  });
+
+  it('the auto mode switch decides the permissions the team agent is launched with', async () => {
+    vi.mocked(createHelpDeskAgent).mockClear();
+    open(undefined, HelpDeskAgentSide.TEAM);
+    fireEvent.click(screen.getByTestId('help-desk-agent-next'));
+    fireEvent.click(screen.getByTestId('help-desk-agent-auto-mode'));
+    fireEvent.click(screen.getByTestId('help-desk-agent-launch'));
+    await waitFor(() => expect(createHelpDeskAgent).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createHelpDeskAgent).mock.calls[0][0].permissions).toBe('auto');
   });
 });
 

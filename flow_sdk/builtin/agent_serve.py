@@ -29,10 +29,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
 
@@ -176,6 +178,11 @@ def held_of(records_by_key: dict) -> list[tuple[str, dict]]:
 # ── what a turn is asked with, and what it answers with ──────────────────────
 
 
+def answered_before(ap, key: str) -> bool:
+    """Whether this session already finished a turn other than *key*'s."""
+    return any(k != key and r.get("status") == DONE for k, r in turns_of(ap).items())
+
+
 def turn_key(message) -> str:
     """One message, one key. The natural key (source + origin) when the message has one, else its own id."""
     source = getattr(message, "data_source_id", "") or ""
@@ -214,6 +221,30 @@ class Turn:
     context: dict = field(default_factory=dict)
     #: Who wrote ``body`` (see :func:`turn_body`, which frames each so a customer's words cannot pass for an admin's).
     author: TurnAuthor = TurnAuthor.CUSTOMER
+    #: Files this message carried: a process held to an allow list is granted reading them.
+    reads: tuple[str, ...] = ()
+
+
+def read_rules(paths) -> list[str]:
+    """``Read(...)`` allow rules for *paths*. A name holding a character the rule list is parsed on (a sender names
+    their file) grants nothing: it could otherwise add a rule of its own."""
+    rules = []
+    for path in paths:
+        posix = Path(path).as_posix()
+        if len(posix) > 1 and posix[1] == ":":  # a Windows drive: ``C:/x`` is ``//c/x`` to the rule
+            posix = f"/{posix[0].lower()}{posix[2:]}"
+        if posix.startswith("/") and not set(posix) & set(",()*?[]{}\n\r"):
+            rules.append(f"Read(/{posix})")
+    return rules
+
+
+async def _grant_reads(ap, turn: "Turn") -> None:
+    config = getattr(ap, "cli_config", None) or {}
+    allowed = list(config.get("allowed_tools") or [])
+    fresh = [rule for rule in read_rules(turn.reads) if rule not in allowed]
+    if allowed and fresh:
+        ap.cli_config = {**config, "allowed_tools": allowed + fresh}
+        await ap.save()
 
 
 @dataclass(frozen=True)
@@ -394,6 +425,7 @@ class TurnEngine:
                     )
                     return
             start = len(transcript_entries(ap)) if stream else 0
+            await _grant_reads(ap, turn)
             await stamp_turn(ap, turn.key, started_record())
             _announce(self.deployment, "turn_started", process_id=str(getattr(ap, "id", "") or ""))
             console.info("▶ turn  %s", turn.name or turn.session)
@@ -976,13 +1008,17 @@ async def serve(agent, deployment, *, sources=None, poll_every: "float | None" =
     task = asyncio.current_task()
     if task is not None:
         _STOPS[task] = stop
-    waiting = asyncio.get_running_loop().create_task(_keep_attention(sources, agent.poll_interval_seconds))
+    waiting = [
+        asyncio.get_running_loop().create_task(coro)
+        for coro in (_keep_attention(sources, agent.poll_interval_seconds), _pull_steers(agent, deployment, sources))
+    ]
     try:
         with stoppable(stop):
             await (loop or _default_loop())(TurnEngine(agent, deployment), sources, bound, poll_every)
     finally:
-        waiting.cancel()
-        await asyncio.gather(waiting, return_exceptions=True)
+        for task in waiting:
+            task.cancel()
+        await asyncio.gather(*waiting, return_exceptions=True)
 
 
 def _default_loop():
@@ -990,6 +1026,30 @@ def _default_loop():
     from flow_sdk.builtin.deployment_loop import answer_every_message  # noqa: PLC0415
 
     return answer_every_message
+
+
+async def _pull_steers(agent, deployment, sources) -> None:
+    """Run the steers the hub holds for the agent, on the channels that queue any (their source overrides
+    ``queued_steers``), at the pace the channel is read while served."""
+    from flow_sdk.builtin.agent_steer import pull  # noqa: PLC0415
+    from flow_sdk.sources.families import MessageSource  # noqa: PLC0415
+
+    pulling = [
+        (s, d)
+        for s in sources
+        if (d := loaded_driver(s)) is not None
+        and getattr(d.cls, "queued_steers", MessageSource.queued_steers) is not MessageSource.queued_steers
+    ]
+    if not pulling:
+        return
+    pace = min(d.cls.attention_poll_seconds or ATTENTION_RENEW_SECONDS for _s, d in pulling)
+    while True:
+        for source, driver in pulling:
+            try:
+                await pull(agent, deployment, source, driver)
+            except Exception:  # noqa: BLE001 -- the queue keeps the steer; the next round tries again
+                logger.warning("agent %s: could not pull steers of %s", agent.id, source.id, exc_info=True)
+        await asyncio.sleep(pace)
 
 
 async def _keep_attention(sources, cadence: Optional[int] = None) -> None:
@@ -1078,6 +1138,29 @@ async def may_speak_in(agent, conversation_id: str) -> bool:
     source_id = str(getattr(conversation, "channel_source_id", "") or "")
     source = await DataSource.get_by_id(source_id) if source_id else None
     return source is None or await may_speak(agent, source, str(conversation_id))
+
+
+def _said_mark(conversation_id: str):
+    from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+    return data_dir_for("conversation", conversation_id) / "agent_said_at"
+
+
+def note_agent_said(conversation_id: str) -> None:
+    """The agent sent into *conversation_id* itself (``flow conversation send`` / ``reply``). A file: the send arrives
+    in the app's process, while the turn that must know about it may run in the deployment's own."""
+    mark = _said_mark(str(conversation_id))
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(str(time.time()))
+
+
+def agent_said_since(conversation_id: str, since: float) -> bool:
+    """Whether the agent sent into *conversation_id* itself at or after *since* — then its turn's closing text is not
+    sent too, or the person would be answered twice."""
+    try:
+        return float(_said_mark(str(conversation_id)).read_text()) >= since
+    except (OSError, ValueError):
+        return False
 
 
 async def deployed_agent_of(process_id: str):
@@ -1250,17 +1333,23 @@ async def answer_one(
         return False
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
+    # A channel that answers once: after the conversation's first turn, a turn relays and its text goes nowhere --
+    # unless the agent itself says ``always`` (a desk's welcome agent, which carries the conversation on).
+    relay_only = (
+        getattr(driver_cls, "answers_once", False)
+        and getattr(agent, "reply_mode", None) != AgentReplyMode.ALWAYS
+        and answered_before(ap, turn_key(message))
+    )
     # Told before the turn whether its text goes back by itself, so the agent knows when to reply explicitly.
     # The decision that counts is taken again after the turn (``may_speak``).
     header = turn_header(driver_cls, message, attended)
     # A team member's words are not the person's: the turn they start is no answer to the person, so its text is
     # never sent by itself, whatever the reply mode (the desk's own welcome must not be "answered" to the customer).
     from_team = header == TEAM_HEADER
-    forwarded = (
-        not from_team
-        and not getattr(driver_cls, "replies_explicitly", False)
-        and sends_turn_text(reply_mode_of(agent, driver_cls), attended=bool(attended))
+    forwarded = not (from_team or relay_only or getattr(driver_cls, "replies_explicitly", False)) and sends_turn_text(
+        reply_mode_of(agent, driver_cls), attended=bool(attended)
     )
+    began = time.time()
     outcome = await engine.run(
         Turn(
             session=session,
@@ -1273,10 +1362,15 @@ async def answer_one(
                 header=header,
             ),
             name=" · ".join(p for p in (agent.name, source.channel or source.provider, who) if p) or None,
+            reads=tuple(str(f.path) for f in files if getattr(f, "path", None)),
         ),
         process=process,
     )
     await after_turn(engine, session, outcome, attended, process)
+    if relay_only and outcome.ok:
+        await skip_message(message)
+        await message.react_received()
+        return True
     answer_files = outbox_files(outbox)
     if not outcome.ok or not (outcome.text or answer_files):
         console.info("✗ %s  %s — no reply: %s", channel, who, _line(outcome.detail))
@@ -1290,6 +1384,11 @@ async def answer_one(
     if from_team or not await may_speak(agent, source, thread):
         console.info("✗ %s  %s — the turn ran; its text is not sent (a team member wrote, or reply mode)", channel, who)
         await skip_message(message)
+        return True
+    if conversation and not answer_files and agent_said_since(conversation, began):
+        console.info("✗ %s  %s — the agent answered during the turn; its text is not sent again", channel, who)
+        await skip_message(message)
+        await message.react_received()
         return True
     # quote=None: the answer quotes the message only when the person wrote again meanwhile.
     await message.reply(await message.reply_spec(body=outcome.text or "", files=answer_files))
@@ -1561,12 +1660,17 @@ async def skip_message(message) -> bool:
     return False
 
 
+def loaded_driver(source):
+    """The loaded driver of *source*, or ``None``."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    return DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+
+
 def driver_class(source):
     """The source class of *source*'s driver -- where a channel declares what the serve loop asks (``None``: not
     loaded)."""
-    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-
-    driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+    driver = loaded_driver(source)
     return driver.cls if driver is not None else None
 
 

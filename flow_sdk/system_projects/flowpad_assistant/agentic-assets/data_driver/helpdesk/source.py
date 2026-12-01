@@ -88,8 +88,12 @@ class HelpdeskSource(HubConversationSource):
     default_reply_mode = AgentReplyMode.AUTO
     tracks_attendance = True
     single_place = True
+    #: The customer is thanked once; later messages are relayed to the team without an answer.
+    answers_once = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: The hub lets only the desk's support agent send a guest message, and an agent's pickup is no person attending.
+    speaks_as_agent = True
     #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
     _requesters: Mapping[str, str] = {}
 
@@ -110,7 +114,7 @@ class HelpdeskSource(HubConversationSource):
     def build(cls, binding: SourceBinding) -> "HelpdeskSource":
         from .transport import AppHub  # noqa: PLC0415
 
-        return cls(binding, hub=AppHub())
+        return cls(binding, hub=AppHub(binding.acting_as))
 
     @classmethod
     async def choices_for(cls, row: Any, field: str) -> list:
@@ -253,6 +257,19 @@ class HelpdeskSource(HubConversationSource):
             for row in rows
             if str(row.get("conversation_id") or "").strip() == ticket
         )
+
+    # ── steers, pulled from the hub ─────────────────────────────────────────
+    async def queued_steers(self) -> list[dict]:
+        """The steers the hub holds for the agent this source asks as: its own login on its machine, or the agent this
+        computer names (``binding.acting_as``). A source asking as a person has none."""
+        agent = await self.hub.agent()
+        return rows_of(await self.hub.get("agent", agent, "steers")) if agent else []
+
+    async def report_steer(self, message_id: str, status: str) -> None:
+        agent = await self.hub.agent()
+        if not agent:
+            raise Rejected("only an agent's own source reports its steers")
+        await self.hub.post("agent", {"status": status}, agent, "steers", sub_path=message_id)
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:

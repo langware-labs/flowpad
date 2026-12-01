@@ -45,6 +45,21 @@ describe('editor paragraph direction', () => {
     expect(root.querySelector('p')?.getAttribute('dir')).toBe('ltr');
   });
 
+  it('a direction set on a paragraph shows at once, and Auto hands it back to its words', async () => {
+    const root = await mount('שלום לכולם\n');
+    const view = editor!.ctx.get(editorViewCtx);
+    const set = (dir: string | null) => view.dispatch(view.state.tr.setNodeAttribute(0, 'dir', dir));
+    const shown = () => root.querySelector('p')?.getAttribute('dir');
+
+    set('ltr');
+    expect(shown()).toBe('ltr');
+    set('auto');
+    expect(shown()).toBe('rtl');
+    set('ltr');
+    set(null);
+    expect(shown()).toBe('rtl');
+  });
+
   it('typing turns only the paragraph it changes', async () => {
     const root = await mount('hello\n\nworld\n');
     const view = editor!.ctx.get(editorViewCtx);
