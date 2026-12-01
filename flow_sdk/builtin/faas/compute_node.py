@@ -2249,9 +2249,9 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         """Mutating git operations (e.g. ``push``). Delegates to GitRepo.dispatch().
 
         Routing (via sub_path):
-            POST /git-ops/push          body { workdir } → commit-all + pull --rebase + push
+            POST /git-ops/push          body { workdir } → commit-all + bring the remote in + push
             POST /git-ops/fetch         body { workdir } → git fetch, then status (fresh ``behind``)
-            POST /git-ops/pull          body { workdir } → pull --rebase --autostash
+            POST /git-ops/pull          body { workdir } → fetch, then rebase (or merge over an unpushed merge)
             POST /git-ops/init          body { workdir } → git init + Flowpad config (idempotent)
             POST /git-ops/restore-file  { workdir, file, hash } → checkout file at revision
             POST /git-ops/discard-file  { workdir, file, status } → undo a file's pending change
