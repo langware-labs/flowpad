@@ -23,7 +23,6 @@ export {
   isSessionError,
   isWorking,
   needsYou,
-  isTurnOver,
   isEnded,
   workerUp,
   hasWorker,

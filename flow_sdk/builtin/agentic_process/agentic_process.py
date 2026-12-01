@@ -84,7 +84,6 @@ from flow_sdk.builtin.agentic_process.switch_mode_spec import (
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
 from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
-from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.core.flow.streaming.response_handler import StreamingResponseHandler
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -854,11 +853,8 @@ _SHELL_COMMAND_LOCKS = new_registry()
 _last_shell_command: dict[str, tuple[str, float]] = {}
 
 
-class AgenticProcess(ProjectedFields, Entity):
+class AgenticProcess(Entity):
     _api_visible = True
-    #: The one saved status and its "reviewed" flag move only through ``apply_status`` / ``transition``.
-    projected_fields: ClassVar[frozenset[str]] = frozenset({"status", "dismissed", "needs_you"})
-    projection_writer: ClassVar[str] = "AgenticProcess.apply_status / transition (set_dismissed for the flag)"
     type: str = APIField(default="agentic_process")
     #: What the session is about is context too: the target can list its sessions.
     context_fields: ClassVar[dict[str, str]] = {"target_typeid_str": "target"}
@@ -987,8 +983,8 @@ class AgenticProcess(ProjectedFields, Entity):
     naming_state: SessionNameState | None = APIField(default=None)
 
     def preserved_fields_on_save(self, current_data: dict) -> tuple[str, ...]:
-        """``status`` / ``dismissed`` keep their stored value unless THIS instance moved them
-        (``ProjectedFields``): a save holding a copy read before a turn ended cannot write the
+        """``status`` / ``dismissed`` / ``needs_you`` keep their stored value unless THIS instance moved
+        them (``_project_status``): a save holding a copy read before a turn ended cannot write the
         old status back. Only the naming transaction may change an initialized naming state, and
         only the client's own ``update`` may change ``last_mode`` — a server save
         holds an instance loaded before the user switched modes (``switch-mode`` →
@@ -1000,7 +996,8 @@ class AgenticProcess(ProjectedFields, Entity):
         stamped = ("last_active_at",) if current_data.get("last_active_at") is not None else ()
         info = get_current_request_info()
         client_update = info is not None and info.action == "update"
-        projected = ProjectedFields.preserved_fields_on_save(self, current_data)
+        written = self.__dict__.pop("_status_written", False)
+        projected = () if written or not current_data else _STATUS_FIELDS
         return (*projected, *naming, *stamped) if client_update else (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
@@ -1009,9 +1006,10 @@ class AgenticProcess(ProjectedFields, Entity):
         return not dismissed and ss.needs_you(status) and self.process_type not in _NOT_A_PERSONS_SESSION
 
     def _project_status(self, status: str, dismissed: bool) -> None:
-        self._set_projection("status", status, PROJECTION_SENTINEL)
-        self._set_projection("dismissed", dismissed, PROJECTION_SENTINEL)
-        self._set_projection("needs_you", self._needs_you(status, dismissed), PROJECTION_SENTINEL)
+        """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
+        self.status, self.dismissed = status, dismissed
+        self.needs_you = self._needs_you(status, dismissed)
+        object.__setattr__(self, "_status_written", True)
 
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
@@ -1067,9 +1065,9 @@ class AgenticProcess(ProjectedFields, Entity):
         if not ended and is_turn_busy(self, raw):
             return await self.transition(StatusEvent.TURN_STARTED, notify=False)
         if raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
-            if self._turn_ran_unseen():
-                await self.transition(StatusEvent.TURN_STARTED, notify=False)
-            return await self.transition(StatusEvent.TURN_ENDED, notify=False, goal_met=self._goal_met())
+            return await self.transition(
+                StatusEvent.TURN_ENDED, notify=False, goal_met=self._goal_met(), fresh_turn=self._turn_ran_unseen()
+            )
         if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
             reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
@@ -1837,9 +1835,6 @@ class AgenticProcess(ProjectedFields, Entity):
                     # reassigns — so this is closing a footgun, not a bug. A
                     # deep copy is not an option: the payload carries immutable
                     # TypeId values that choke it (see ``adopt_worker_session``).
-                    if _field == "status":  # copying the stored row's own status, not deciding one
-                        self._set_projection("status", _value, PROJECTION_SENTINEL)
-                        continue
                     setattr(self, _field, dict(_value) if isinstance(_value, dict) else _value)
 
     async def start(
@@ -7437,12 +7432,11 @@ class AgenticProcess(ProjectedFields, Entity):
         """Adopt the hub's descriptor; True when something changed. Real fields
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
-        for name in ("status", "session_id", "last_active_at"):
+        if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
+            self._project_status(ss.from_remote(descriptor["status"]), self.dismissed)  # the worker's machine decided it
+            changed = True
+        for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
-                if name == "status":  # the worker's machine decided it; this row mirrors it
-                    self._set_projection("status", ss.from_remote(descriptor[name]), PROJECTION_SENTINEL)
-                    changed = True
-                    continue
                 setattr(self, name, descriptor[name])
                 changed = True
         projection = {k: descriptor.get(k) for k in self.REMOTE_PROJECTION_KEYS if k in descriptor}
@@ -9537,11 +9531,13 @@ class AgenticProcess(ProjectedFields, Entity):
         return _on_pty_exit
 
 
+#: The saved status and the two flags written with it (``_project_status``).
+_STATUS_FIELDS = ("status", "dismissed", "needs_you")
 #: Sessions no person chats with: their results arrive elsewhere (a run, a conversation message, a wizard).
-_NOT_A_PERSONS_SESSION = frozenset({
-    ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION,
-    *(k.value for k in (ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION)),
-})
+#: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
+_NOT_A_PERSONS_SESSION = frozenset(
+    {ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION}
+)
 
 
 def _session_ended(status: str | None) -> bool:

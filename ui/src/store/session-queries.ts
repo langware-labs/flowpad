@@ -34,14 +34,3 @@ export function useRunningSessions(): AgenticProcess[] {
 export function useNeedsYouSessions(): AgenticProcess[] {
   return useEntitiesQuery<AgenticProcess>(NEEDS_YOU).data ?? [];
 }
-
-/** Format a millisecond timestamp as a short "ago" string. */
-export function formatTimeAgo(ms: number, now: number = Date.now()): string {
-  const seconds = Math.max(0, Math.floor((now - ms) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}

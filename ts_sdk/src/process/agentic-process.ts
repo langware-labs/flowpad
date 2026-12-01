@@ -58,7 +58,7 @@ import {
   hasWorker,
   isEnded,
   isSessionError,
-  isTurnOver,
+  needsYou,
   isWorking,
   statusFamily,
 } from './session-status';
@@ -1929,7 +1929,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this._turnOutcome === 'complete' ||
       this._turnOutcome === 'error' ||
       isSessionError(this.status) ||
-      isTurnOver(this.status)
+      needsYou(this.status)
     );
   }
 
@@ -3911,7 +3911,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this._turnOutcome !== 'complete' &&
       this._turnOutcome !== 'error' &&
       (wasBusy || workerStatusChanged) &&
-      isTurnOver(this.status)
+      needsYou(this.status)
     ) {
       const error = this.completionError();
       if (error) this._handleError(error);

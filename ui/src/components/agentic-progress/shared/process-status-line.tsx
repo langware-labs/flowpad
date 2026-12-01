@@ -2,7 +2,7 @@ import {
   acceptsPrompt,
   getWorkerMode,
   isEnded,
-  isTurnOver,
+  needsYou,
   isWorking,
   type StatusBearingProcess,
   WorkerMode,
@@ -87,7 +87,7 @@ export function ProcessStatusLine({
 
   const mode = getWorkerMode(process);
   const styles = sizeStyles[size];
-  const turnOver = isTurnOver(process.status);
+  const turnOver = needsYou(process.status);
   const canResume = turnOver || (!!process.session_id && isEnded(process.status));
   const canOpenTerminal = mode === WorkerMode.Interactive ? acceptsPrompt(process) || turnOver : canResume;
 

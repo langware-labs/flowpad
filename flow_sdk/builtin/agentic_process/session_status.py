@@ -54,6 +54,8 @@ class StatusEvent(StrEnum):
     CRASHED = "crashed"
     EXIT_REQUESTED = "exit_requested"
     WORKER_EXITED = "worker_exited"
+    #: The backend restarted: every worker it ran is gone, and with it any turn in flight.
+    BACKEND_RESTARTED = "backend_restarted"
 
 
 def family(status: str | None) -> str:
@@ -125,6 +127,7 @@ def next_status(
     pty_mode: bool = False,
     worker_alive: bool = False,
     goal_met: bool = False,
+    fresh_turn: bool = False,
     reason: str = "",
     code: str = "",
 ) -> str:
@@ -146,6 +149,12 @@ def next_status(
         return READY if current == STARTING else current
     if event is StatusEvent.EXIT_REQUESTED:
         return CLOSING if current != CLOSED else current
+    if event is StatusEvent.BACKEND_RESTARTED:
+        # A turn in flight was cut short; an exit under way is done. A terminal's own status is otherwise
+        # kept for the watchdog that respawns it; a chat keeps no worker to lose.
+        if current == WORKING or (current == STARTING and not pty_mode):
+            return READY_INTERRUPTED
+        return CLOSED if current == CLOSING else current
     if event is StatusEvent.WORKER_EXITED:
         # A session-level error already says why the worker is gone.
         return current if is_session_error(current) else CLOSED
@@ -157,8 +166,10 @@ def next_status(
         return current if is_session_error(current) else WAITING_QUESTION
     if event is StatusEvent.PLAN_PRESENTED:
         return current if is_session_error(current) else WAITING_PLAN
-    if not in_turn and current != STARTING:
-        return current  # a late or repeated turn end never rewrites a resting status
+    # A late or repeated turn end never rewrites a resting status — unless the worker wrote this turn
+    # after it started (``fresh_turn``): a turn that started and ended between two looks.
+    if not in_turn and current != STARTING and not (fresh_turn and current == READY):
+        return current
     if event is StatusEvent.TURN_ENDED:
         return READY_GOAL if goal_met else READY_DONE
     if event is StatusEvent.TURN_INTERRUPTED:

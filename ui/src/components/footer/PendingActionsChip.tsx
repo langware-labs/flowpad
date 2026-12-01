@@ -14,7 +14,8 @@ import {
   openAgenticProcess,
   resolveAgenticProcessName,
 } from '@src/navigation/agentic-process-open';
-import { formatTimeAgo, useRunningSessions } from '@src/store/session-queries';
+import { useRunningSessions } from '@src/store/session-queries';
+import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { cn } from '@src/lib/utils';
 import { useActivities } from '@src/store/activity-store';
 import { useHostedApps } from '@src/store/hosted-apps-store';
@@ -44,7 +45,7 @@ function buildWorkerRow(p: AgenticProcess) {
     projectName: p.project_id ? projectNameFromCache(p.project_id) : null,
     statusLabel: look.label,
     statusIcon: look,
-    lastActive: formatTimeAgo(Date.parse(String(p.updated_date ?? '')) || Date.now()),
+    lastActive: formatTimeAgoShort(p.updated_date),
   };
 }
 

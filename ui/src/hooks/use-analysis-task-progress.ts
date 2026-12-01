@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AgenticProcess, hasWorker, isSessionError, isTurnOver, releaseWhenWatched, type Task } from '@sdk';
+import { AgenticProcess, hasWorker, isSessionError, needsYou, releaseWhenWatched, type Task } from '@sdk';
 import { useProcessState } from './use-process-state';
 import { useProcessProgressInfo } from './use-process-progress-info';
 import { hasStatusAnalysis, isActionTask, statusFamily, TaskType } from '@src/components/task-bar/task-utils';
@@ -73,7 +73,7 @@ export function useAnalysisTaskProgress(task: Task | null): AnalysisTaskProgress
   const taskIsRunning = statusFamily(taskStatus) === 'in_progress';
 
   const processRunning = hasWorker({ status: processState.status, pty_mode: false });
-  const processComplete = isTurnOver(processState.status) && !isSessionError(processState.status);
+  const processComplete = needsYou(processState.status) && !isSessionError(processState.status);
   const processError = isSessionError(processState.status);
 
   const isRunning = taskIsDone ? false : processId ? processRunning : taskIsRunning;

@@ -65,6 +65,8 @@ type NavItem = {
   viewType: ViewType;
   open: () => void;
   badge?: number;
+  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
+  needsYou?: AgenticProcess[];
 };
 
 /** One rail destination, desk or hub, ready to draw: the rail draws it as an icon, the phone menu as a row. */
@@ -76,6 +78,8 @@ export type RailEntry = {
   active: boolean;
   open: () => void;
   badge?: number;
+  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
+  needsYou?: AgenticProcess[];
   /** Desk slots are tagged; the hub rail is not. */
   tag?: string;
 };
@@ -103,6 +107,7 @@ function useRailItems(): RailEntry[] {
           ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
           : navigation.openTab(ViewType.SHELL),
       badge: needsYou.length,
+      needsYou,
     },
     stream_inbox: {
       title: t`Stream Inbox`,
@@ -168,6 +173,7 @@ function useRailItems(): RailEntry[] {
         active: currentView === navMeta[id].viewType,
         open: navMeta[id].open,
         badge: navMeta[id].badge,
+        needsYou: navMeta[id].needsYou,
         tag: railTag(id),
       }));
 }
@@ -197,7 +203,7 @@ export function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
-    if (item.id === 'chats') return <ChatsRailItem key={item.key} item={item} index={index} />;
+    if (item.id === 'chats' && item.needsYou) return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
@@ -258,8 +264,7 @@ export function CollapsedSidebar() {
  * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
  * Chats is already open — shows the "Needs you" menu beside the rail.
  */
-function ChatsRailItem({ item, index }: { item: RailEntry; index: number }) {
-  const sessions = useNeedsYouSessions();
+function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; needsYou: AgenticProcess[]; index: number }) {
   // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
   const inChats = item.active && !useIsVibe();
   const [open, setOpen] = useState(false);

@@ -91,11 +91,12 @@ async def _adopt_unstamped_session(
     if vendor is None:
         return []
     try:
-        candidates = [
-            row for row in await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(
-                op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)],
-            ))) if str(getattr(row.worker_type, "value", row.worker_type)) == str(vendor.worker_type)
-        ]
+        candidates = await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(
+            op=QueryOp.AND, operands=[
+                ExpressionNode(worker_type=vendor.worker_type),
+                ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
+            ],
+        )))
     except Exception:
         _log.exception("transcript_subscriber: adoption lookup failed for session %s", session_id)
         return []

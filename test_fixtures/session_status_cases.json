@@ -33,7 +33,14 @@
     {"from": "ready.done", "event": "worker_exited", "to": "closed", "label": "the person typed /exit in the terminal"},
     {"from": "error.crashed", "event": "worker_exited", "to": "error.crashed"},
     {"from": "error.turn.limit", "event": "turn_started", "to": "working", "label": "re-prompt after a failed turn"},
-    {"from": "error.folder_not_trusted", "event": "launch_cleared", "facts": {"pty_mode": true, "worker_alive": true}, "to": "ready", "label": "launch prompt answered in the live terminal"}
+    {"from": "error.folder_not_trusted", "event": "launch_cleared", "facts": {"pty_mode": true, "worker_alive": true}, "to": "ready", "label": "launch prompt answered in the live terminal"},
+    {"from": "ready", "event": "turn_ended", "facts": {"fresh_turn": true}, "to": "ready.done", "label": "a terminal turn that started and ended between two flushes"},
+    {"from": "ready.done", "event": "turn_ended", "facts": {"fresh_turn": true}, "to": "ready.done", "label": "fresh_turn never rewrites a result"},
+    {"from": "working", "event": "backend_restarted", "to": "ready.interrupted"},
+    {"from": "starting", "event": "backend_restarted", "facts": {"pty_mode": false}, "to": "ready.interrupted"},
+    {"from": "starting", "event": "backend_restarted", "facts": {"pty_mode": true}, "to": "starting", "label": "the watchdog respawns a terminal"},
+    {"from": "closing", "event": "backend_restarted", "to": "closed"},
+    {"from": "ready.done", "event": "backend_restarted", "to": "ready.done"}
   ],
   "lookups": [
     {"status": "starting", "working": false, "needs_you": false, "worker_up": false, "startable": false, "accepts_prompt_pty": false, "accepts_prompt_chat": false},

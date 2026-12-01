@@ -78,11 +78,6 @@ export function needsYou(s: StatusCarrier | string | null | undefined): boolean 
   return fam === 'waiting' || fam === 'error' || UNREVIEWED.has(statusOf(s));
 }
 
-/** The last turn is over: its result, a question, or a failure is on the status. */
-export function isTurnOver(s: StatusCarrier | string | null | undefined): boolean {
-  return needsYou(s);
-}
-
 /** No worker is left and none is coming: closed, or the session itself failed. */
 export function isEnded(s: StatusCarrier | string | null | undefined): boolean {
   return statusOf(s) === SessionStatus.CLOSED || isSessionError(s);

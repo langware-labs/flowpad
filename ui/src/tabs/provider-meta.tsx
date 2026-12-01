@@ -14,7 +14,6 @@ import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
-import { formatTimeAgo } from '@src/store/session-queries';
 import { useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
 import { TabTooltipName, useInTabTip } from '@src/components/tabs/TabTooltipName';
 import { AgentCardBody } from '@src/components/agents/AgentIntroCard';
@@ -138,7 +137,7 @@ const ProcessInfoTooltip: React.FC<{ process: AgenticProcess; statusReason?: str
         <span className="text-[11px] font-semibold capitalize text-foreground">{status}</span>
         {lastStatusChangedAt !== null && (
           <span className="text-[10px] text-muted-foreground" data-testid="tab-status-ago">
-            {formatTimeAgo(lastStatusChangedAt)}
+            {formatTimeAgoShort(lastStatusChangedAt)}
           </span>
         )}
       </div>

@@ -12,7 +12,7 @@ import {
   TaskKind,
   TypeId,
   isEnded,
-  isTurnOver,
+  needsYou,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
 import { useSessionDisplayName } from '@src/hooks/use-session-display-name';
@@ -1055,7 +1055,7 @@ function PrivateDerivationRow({
   const { t } = useLingui();
   const Icon = ICON_BY_TYPE.task ?? ExternalLink;
   const status = process.status;
-  const ready = isEnded(status) || isTurnOver(status);
+  const ready = isEnded(status) || needsYou(status);
   const name =
     linkedTask?.displayName ??
     linkedTask?.id ??

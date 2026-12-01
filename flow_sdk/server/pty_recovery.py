@@ -135,33 +135,23 @@ async def maybe_emit_recovered_on_watch(connection_id: str, entity_type: str, en
 
 
 async def reconcile_orphaned_workers() -> None:
-    """Stamp dead headless (``pty_mode=false``) RUNNING/STARTING workers to STOPPED.
+    """Write down what the restart cut, before serving: ``StatusEvent.BACKEND_RESTARTED``.
 
-    On restart the previous backend's child workers die (SIGHUP) and the new
-    process starts with an empty in-memory PTY registry. ``run_pty_recovery``
-    respawns the *PTY-transport*, *watched* workers (with ``--resume``); a
-    *headless* worker (``pty_mode=false``, ``worker_pid``/``worker_status`` already
-    gone) is not resumable in place, so its record would otherwise linger forever
-    as a phantom "Background" agent in the footer chip (whose count keys on
-    ``ProcessStatus ∈ {RUNNING, STARTING}``). The restart took the worker down —
-    a clean stop, not a worker crash — so we stamp ``STOPPED`` (which is
-    ``isProcessStartable``, letting the user relaunch).
-
-    The split keys on the *transport* (``pty_mode``), NOT tab visibility: a hidden
-    live PTY (``visible=false`` but ``pty_mode=true``) is still a resumable PTY
-    worker owned by ``run_pty_recovery``, so stamping it STOPPED here would kill a
-    recoverable session.
-
-    Pure DB writes — no subprocess spawn — so this is awaited at startup *before*
-    serving, leaving the first bootstrap clean. ``save()`` emits the data_op, so
-    already-connected clients also correct reactively. PTY-transport workers are
-    untouched here: they belong to ``run_pty_recovery`` (respawn) / ``_on_pty_exit``
-    (FAILED), and stamping them at startup would race the respawn.
+    The previous backend's workers died with it (SIGHUP). A turn in flight reads ``ready.interrupted``
+    and an exit under way ``closed``; a terminal otherwise keeps its status, because
+    ``run_pty_recovery`` respawns the watched ones (with ``--resume``). Pure DB writes, no spawn, so the
+    first bootstrap is already right; ``save()`` emits the data_op for connected clients.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.agentic_process.session_status import CLOSING, WORKING, StatusEvent, has_worker
+    from flow_sdk.builtin.agentic_process.session_status import CLOSING, STARTING, WORKING, StatusEvent
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
     try:
-        procs = await AgenticProcess.local_rows()  # a route row's worker lives elsewhere
+        # Only a status a restart can change (``StatusEvent.BACKEND_RESTARTED``); a route row's worker
+        # lives elsewhere.
+        procs = await AgenticProcess.local_rows(entities_filter=QueryFilter(
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", [WORKING, STARTING, CLOSING]])
+        ))
     except Exception:
         logger.exception("reconcile: failed to enumerate processes")
         return
@@ -171,21 +161,9 @@ async def reconcile_orphaned_workers() -> None:
         try:
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
-            if proc.pty_mode:
-                # The terminal itself is run_pty_recovery's to respawn (its status stays live for that);
-                # only what the restart cut is written down: a turn in flight, an exit under way.
-                if proc.status == WORKING:
-                    proc.apply_status(StatusEvent.TURN_INTERRUPTED)
-                elif proc.status == CLOSING:
-                    proc.apply_status(StatusEvent.WORKER_EXITED)
-                else:
-                    continue
-            elif has_worker(proc.status, pty_mode=False):
-                proc.apply_status(StatusEvent.TURN_INTERRUPTED)  # the restart cut its turn short
-            else:
-                continue
-            await proc.save()  # emits data_op → reactive correction in connected UIs
-            logger.info("reconcile: %s session %s is now %s", "terminal" if proc.pty_mode else "headless", proc.id, proc.status)
+            if proc.apply_status(StatusEvent.BACKEND_RESTARTED):
+                await proc.save()  # emits data_op → reactive correction in connected UIs
+                logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)
         except Exception:
             logger.exception("reconcile: failed on %s", getattr(proc, "id", "?"))
 

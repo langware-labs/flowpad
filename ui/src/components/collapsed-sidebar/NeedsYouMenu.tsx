@@ -5,7 +5,9 @@ import { sessionStatusConfig } from '@src/components/agentic-progress/shared/sta
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
-import { formatTimeAgo } from '@src/store/session-queries';
+import { Button } from '@src/components/ui/button';
+import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
+import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 
 /**
  * "Needs you": every session waiting for its person, from every project (the backend's `needs_you`
@@ -13,10 +15,8 @@ import { formatTimeAgo } from '@src/store/session-queries';
  * allows. Renders and calls actions only — what a session needs is decided by the backend.
  */
 
-const BTN =
-  'inline-flex h-6 items-center justify-center whitespace-nowrap rounded-md border border-input bg-background px-2 text-xs font-medium shadow-sm hover:bg-accent hover:text-accent-foreground';
-const PRIMARY =
-  'inline-flex h-6 items-center justify-center whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground shadow hover:bg-primary/90';
+/** The menu is dense: the shared small button, one row tall. */
+const COMPACT = 'h-6 px-2';
 const LINK = 'text-xs text-muted-foreground hover:text-foreground';
 
 /** Most urgent first: a question, then a session that is down, a failed turn, then finished results. */
@@ -29,9 +29,10 @@ function rank(status: string): number {
 }
 
 export function sortNeedsYou(sessions: AgenticProcess[]): AgenticProcess[] {
-  return [...sessions].sort(
-    (a, b) => rank(a.status) - rank(b.status) || Date.parse(String(a.updated_date)) - Date.parse(String(b.updated_date)),
-  );
+  return sessions
+    .map((p) => ({ p, rank: rank(p.status), at: Date.parse(String(p.updated_date)) || 0 }))
+    .sort((a, b) => a.rank - b.rank || a.at - b.at)
+    .map(({ p }) => p);
 }
 
 type Question = { question?: string; header?: string; options?: { label: string }[] };
@@ -66,43 +67,44 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const dismiss = () => void process.dismiss();
   const close = () => {
     void process.dismiss();
-    void tabManager.closeTarget(`${AgenticProcess.type}-${process.id}`);
+    void tabManager.closeTarget(process.typeId);
   };
 
   const actions: React.ReactNode[] = [];
   if (status === SessionStatus.WAITING_QUESTION && chat) {
     for (const option of question?.options ?? []) {
       actions.push(
-        <button key={option.label} type="button" className={BTN} onClick={() => send(option.label)}>
+        <Button key={option.label} variant="outline" size="sm" className={COMPACT} onClick={() => send(option.label)}>
           {option.label}
-        </button>,
+        </Button>,
       );
     }
   } else if (status === SessionStatus.WAITING_PLAN && chat) {
     actions.push(
-      <button key="approve" type="button" className={PRIMARY} onClick={() => send('Implement the approved plan.')}>
+      <Button key="approve" size="sm" className={COMPACT} onClick={() => send(APPROVE_PLAN_PROMPT)}>
         {t`Approve`}
-      </button>,
+      </Button>,
     );
   } else if (isTurnError(status) || status === SessionStatus.READY_INTERRUPTED) {
     actions.push(
-      <button key="continue" type="button" className={PRIMARY} onClick={() => send('Continue.')}>
+      <Button key="continue" size="sm" className={COMPACT} onClick={() => send('Continue.')}>
         {status === SessionStatus.READY_INTERRUPTED ? t`Continue` : t`Retry`}
-      </button>,
+      </Button>,
     );
   } else if (status === SessionStatus.ERROR_CRASHED) {
     actions.push(
-      <button key="restart" type="button" className={PRIMARY} onClick={() => void process.restart()}>
+      <Button key="restart" size="sm" className={COMPACT} onClick={() => void process.restart()}>
         {t`Restart`}
-      </button>,
+      </Button>,
     );
   } else if (isSessionError(status)) {
     actions.push(
-      <button key="fix" type="button" className={PRIMARY} onClick={open}>
+      <Button key="fix" size="sm" className={COMPACT} onClick={open}>
         {t`Fix`}
-      </button>,
+      </Button>,
     );
   }
+  const what = detail(process);
   const canReply = (statusFamily(status) === 'waiting' && chat) || statusFamily(status) === 'ready';
 
   return (
@@ -116,11 +118,9 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
             {project.getDisplayName?.() ?? project.name}
           </span>
         )}
-        <span className="shrink-0 text-[10px] text-muted-foreground">
-          {formatTimeAgo(Date.parse(String(process.updated_date ?? '')) || Date.now())}
-        </span>
+        <span className="shrink-0 text-[10px] text-muted-foreground">{formatTimeAgoShort(process.updated_date)}</span>
       </div>
-      {detail(process) && <div className="mt-1 truncate ps-[18px] text-muted-foreground">{detail(process)}</div>}
+      {what && <div className="mt-1 truncate text-muted-foreground" style={{ paddingInlineStart: 18 }}>{what}</div>}
       <div className="mt-1.5 flex items-center gap-2" style={{ paddingInlineStart: 18 }}>
         {actions}
         {canReply && (
