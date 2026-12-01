@@ -159,7 +159,7 @@ async def reconcile_orphaned_workers() -> None:
     (FAILED), and stamping them at startup would race the respawn.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.agentic_process.session_status import StatusEvent, has_worker
+    from flow_sdk.builtin.agentic_process.session_status import CLOSING, WORKING, StatusEvent, has_worker
     try:
         procs = await AgenticProcess.local_rows()  # a route row's worker lives elsewhere
     except Exception:
@@ -169,15 +169,23 @@ async def reconcile_orphaned_workers() -> None:
     running_elsewhere = await _deployments_running_their_own_process()
     for proc in procs:
         try:
-            if proc.pty_mode:
-                continue  # PTY transport → run_pty_recovery (respawn) / _on_pty_exit
-            if not has_worker(proc.status, pty_mode=False):
-                continue
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
-            proc.apply_status(StatusEvent.TURN_INTERRUPTED)  # the restart cut its turn short
+            if proc.pty_mode:
+                # The terminal itself is run_pty_recovery's to respawn (its status stays live for that);
+                # only what the restart cut is written down: a turn in flight, an exit under way.
+                if proc.status == WORKING:
+                    proc.apply_status(StatusEvent.TURN_INTERRUPTED)
+                elif proc.status == CLOSING:
+                    proc.apply_status(StatusEvent.WORKER_EXITED)
+                else:
+                    continue
+            elif has_worker(proc.status, pty_mode=False):
+                proc.apply_status(StatusEvent.TURN_INTERRUPTED)  # the restart cut its turn short
+            else:
+                continue
             await proc.save()  # emits data_op → reactive correction in connected UIs
-            logger.info("reconcile: stopped orphaned headless worker %s", proc.id)
+            logger.info("reconcile: %s session %s is now %s", "terminal" if proc.pty_mode else "headless", proc.id, proc.status)
         except Exception:
             logger.exception("reconcile: failed on %s", getattr(proc, "id", "?"))
 

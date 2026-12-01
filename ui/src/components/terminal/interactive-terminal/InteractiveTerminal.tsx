@@ -13,6 +13,8 @@ import {
   fsStore,
   hasWorker,
   isEnded,
+  SessionStatus,
+  statusFamily,
   PrefKey,
   Shell,
   shellQuote,
@@ -186,6 +188,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // back under the startup gate.
   const { data: subscribedProcess } = useEntity<AgenticProcess>(suppliedProcess?.typeId ?? null);
   const process = subscribedProcess ?? suppliedProcess;
+  // A result that lands while the person is looking at this session is seen: it never enters
+  // the "Needs you" menu. Only an outcome, never a question or an error — those still need an act.
+  const reviewable = statusFamily(process?.status) === 'ready' && process?.status !== SessionStatus.READY;
+  useEffect(() => {
+    if (active && reviewable && process?.needs_you && document.visibilityState === 'visible') void process.dismiss();
+  }, [active, reviewable, process, process?.needs_you]);
   const { navigation, currentDock } = useDockNavigation();
   const { resolvedTheme } = useTheme();
   // Skin layer: the view mode's SURFACE decides which pane shows (the session's

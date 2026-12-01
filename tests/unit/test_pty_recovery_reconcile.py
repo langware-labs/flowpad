@@ -53,6 +53,8 @@ def _proc(**kwargs) -> AgenticProcess:
         # (visible PTY, and the hidden-live PTY that pre-fix was wrongly killed)
         (ss.READY, True, True, ss.READY),
         (ss.READY, False, True, ss.READY),
+        # … except what the restart cut: a terminal turn in flight reads interrupted.
+        (ss.WORKING, True, True, ss.READY_INTERRUPTED),
         # Already-terminal headless row is idempotent.
         (ss.CLOSED, False, False, ss.CLOSED),
     ],
@@ -61,6 +63,7 @@ def _proc(**kwargs) -> AgenticProcess:
         "headless-starting->interrupted",
         "visible-pty-untouched",
         "hidden-live-pty-untouched",
+        "pty-turn-cut-by-restart",
         "already-terminal-idempotent",
     ],
 )

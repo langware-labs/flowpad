@@ -34,7 +34,10 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
 import { Bug, Mail, Plug, Zap } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
+import { useNeedsYouSessions } from '@src/store/session-queries';
+import { NeedsYouMenu } from './NeedsYouMenu';
 
 // Membership AND order both come from RAIL_ITEMS (rail-visibility.ts). This file
 // supplies each id's title/icon/target and renders the list in the order
@@ -81,6 +84,7 @@ export type RailEntry = {
 function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
   const { unread: unreadCount } = useStreamInboxManager();
+  const needsYou = useNeedsYouSessions();
   const isVibe = useIsVibe();
   const { t } = useLingui();
 
@@ -98,6 +102,7 @@ function useRailItems(): RailEntry[] {
         isVibe
           ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
           : navigation.openTab(ViewType.SHELL),
+      badge: needsYou.length,
     },
     stream_inbox: {
       title: t`Stream Inbox`,
@@ -192,6 +197,7 @@ export function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
+    if (item.id === 'chats') return <ChatsRailItem key={item.key} item={item} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
@@ -245,5 +251,59 @@ export function CollapsedSidebar() {
         </div>
       </Sidebar>
     </>
+  );
+}
+
+/**
+ * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
+ * Chats is already open — shows the "Needs you" menu beside the rail.
+ */
+function ChatsRailItem({ item, index }: { item: RailEntry; index: number }) {
+  const sessions = useNeedsYouSessions();
+  // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
+  const inChats = item.active && !useIsVibe();
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const Icon = item.icon;
+  const hold = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  };
+  const leave = () => {
+    hold();
+    closeTimer.current = setTimeout(() => setOpen(false), 250);
+  };
+  return (
+    <SidebarMenuItem>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <SidebarMenuButton
+            data-rail-item={item.id}
+            {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
+            isActive={item.active}
+            onMouseEnter={() => {
+              hold();
+              if (sessions.length > 0) setOpen(true);
+            }}
+            onMouseLeave={leave}
+            onClick={() => (inChats ? setOpen((v) => !v) : item.open())}
+            className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
+          >
+            <Icon className="h-5 w-5" />
+            <NavBadge count={item.badge ?? 0} testId="rail-chats-needs-you" />
+          </SidebarMenuButton>
+        </PopoverAnchor>
+        <PopoverContent
+          side="right"
+          align="start"
+          sideOffset={6}
+          className="w-auto p-0"
+          onMouseEnter={hold}
+          onMouseLeave={leave}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          <NeedsYouMenu sessions={sessions} onDone={() => setOpen(false)} />
+        </PopoverContent>
+      </Popover>
+    </SidebarMenuItem>
   );
 }

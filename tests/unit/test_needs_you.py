@@ -60,3 +60,16 @@ async def test_a_run_nobody_chats_with_never_needs_you(initialize_test_db):
     await proc.transition(StatusEvent.TURN_STARTED)
     await proc.transition(StatusEvent.TURN_ENDED)
     assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
+
+
+@pytest.mark.asyncio
+async def test_a_question_moves_the_status_the_moment_the_hook_reports_it(initialize_test_db):
+    """The prompt that asked still holds its turn lock; the question wins over that evidence."""
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc._note_pending_user_input(
+        {"tool_name": "ExitPlanMode", "tool_use_id": "toolu_1", "tool_input": {"plan": "make hello.txt"}}
+    )
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == (ss.WAITING_PLAN, True)
+    assert await stored.follow_worker() is False  # a later flush does not take it back to working

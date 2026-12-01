@@ -74,6 +74,11 @@ async def test_question_hook_reads_as_waiting_for_user_until_answered(tmp_path):
         }
         assert process.fetch_worker_status() is WorkerStatus.PENDING_USER
 
+        # Claude Code repeats the call's id on its own bookkeeping line: still not an answer.
+        with transcript.open("a") as fh:
+            fh.write(json.dumps({"type": "data-flow-records", "records": [{"tool_name": "AskUserQuestion", "tool_use_id": "toolu_q"}]}, separators=(",", ":")) + "\n")
+        assert process.pending_user_input() is not None
+
         _transcript(transcript, answered=True)  # answered in the terminal
         assert process.pending_user_input() is None
         assert process.fetch_worker_status() is WorkerStatus.WORKING

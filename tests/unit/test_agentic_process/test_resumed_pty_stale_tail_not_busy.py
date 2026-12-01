@@ -126,3 +126,29 @@ async def test_a_turn_the_resumed_worker_starts_is_still_busy(initialize_test_db
     # The transcript flush is the seam that moves a terminal turn onto the saved status.
     await ap.follow_worker()
     assert (await ap.get_status()).data["busy"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_turn_the_cli_ends_on_its_limit_reads_error_turn_limit(initialize_test_db) -> None:
+    """The CLI's own limit sentence ends the turn: the status names the reason, the worker stays usable."""
+    ap, path = await _resumed_pty_over_interrupted_turn()
+    later = datetime.now(timezone.utc) + timedelta(seconds=1)
+    _append(path, ap.session_id, later, {"type": "user", "message": {"role": "user", "content": "go on"}})
+    await ap.follow_worker()
+    assert ap.status == ss.WORKING
+    _append(
+        path,
+        ap.session_id,
+        later,
+        {
+            "type": "assistant",
+            "isApiErrorMessage": True,
+            "message": {"role": "assistant", "stop_reason": "stop_sequence",
+                        "content": [{"type": "text", "text": "You've hit your session limit · resets 7:50pm"}]},
+        },
+    )
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    await ap.follow_worker()
+    stored = await AgenticProcess.get_by_id(ap.id)
+    assert (stored.status, stored.needs_you) == ("error.turn.limit", True)

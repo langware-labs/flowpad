@@ -144,15 +144,21 @@ _PENDING_INPUT_CHUNK_BYTES = 256 * 1024
 
 
 def _transcript_has_after(path, needle: bytes, offset: int) -> bool:
-    """``needle`` occurs in the file at or after byte ``offset`` (read forward in chunks)."""
+    """A ``tool_result`` line carrying ``needle`` occurs at or after byte ``offset``.
+
+    Only an answer counts: Claude Code also repeats a call's ``tool_use_id`` on bookkeeping lines
+    (``data-flow-records``) written while the question is still open.
+    """
     try:
         with path.open("rb") as fh:
             fh.seek(max(0, offset))
             carry = b""
             while chunk := fh.read(_PENDING_INPUT_CHUNK_BYTES):
-                if needle in carry + chunk:
+                lines = (carry + chunk).split(b"\n")
+                carry = lines.pop()  # a partial last line waits for the next chunk
+                if any(needle in line and b'"tool_result"' in line for line in lines):
                     return True
-                carry = chunk[-len(needle) :]
+            return needle in carry and b'"tool_result"' in carry
     except OSError:
         pass
     return False
@@ -1054,13 +1060,15 @@ class AgenticProcess(ProjectedFields, Entity):
         runner saying its turn is over — a tail still reading mid-turn then means it was cut short.
         """
         raw = worker_status if worker_status is not None else self.fetch_worker_status()
+        # A question outranks every sign of a turn in flight: the prompt that asked it still holds
+        # its lock while the worker waits for the answer.
+        if raw is WorkerStatus.PENDING_USER:
+            return await self.transition(self._asked_event(), notify=False)
         if not ended and is_turn_busy(self, raw):
             return await self.transition(StatusEvent.TURN_STARTED, notify=False)
-        if raw is WorkerStatus.PENDING_USER:
-            asked = (self.pending_user_input() or {}).get("tool_name")
-            event = StatusEvent.PLAN_PRESENTED if asked == "ExitPlanMode" else StatusEvent.QUESTION_ASKED
-            return await self.transition(event, notify=False)
         if raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
+            if self._turn_ran_unseen():
+                await self.transition(StatusEvent.TURN_STARTED, notify=False)
             return await self.transition(StatusEvent.TURN_ENDED, notify=False, goal_met=self._goal_met())
         if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
             reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
@@ -1068,6 +1076,19 @@ class AgenticProcess(ProjectedFields, Entity):
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or (ended and raw is not None):
             return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False)
         return False
+
+    def _turn_ran_unseen(self) -> bool:
+        """A terminal turn started and ended between two flushes: the status still reads ``ready`` but
+        the live worker wrote a finished turn. A tail older than this worker is a previous worker's."""
+        from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker  # noqa: PLC0415
+
+        return bool(self.pty_mode) and self.status == ss.READY and not _tail_predates_worker(self) and bool(
+            (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        )
+
+    def _asked_event(self) -> StatusEvent:
+        asked = (self.pending_user_input() or {}).get("tool_name")
+        return StatusEvent.PLAN_PRESENTED if asked == "ExitPlanMode" else StatusEvent.QUESTION_ASKED
 
     def _turn_error_reason(self, worker_status: "WorkerStatus | None") -> str:
         """Why the last turn failed, as the driver names it (``error.turn.<reason>``); "" when it cannot say."""
@@ -5463,6 +5484,9 @@ class AgenticProcess(ProjectedFields, Entity):
                 # "toggle never re-enabled" wedge at running/complete). Best-effort
                 # so a client-disconnect cancellation can't mask the teardown.
                 try:
+                    # The lock is gone: how the turn ended is read now (a failed turn's tail was
+                    # masked by the lock while it was held), then broadcast.
+                    await self.follow_worker()
                     await self.notify_updated()
                 except Exception:
                     logger.debug("prompt-pty: post-turn notify_updated failed", exc_info=True)
@@ -6267,6 +6291,8 @@ class AgenticProcess(ProjectedFields, Entity):
             pending["offset"] = 0
         self.context_data = {**(self.context_data or {}), PENDING_USER_INPUT_KEY: pending}
         await self.save()
+        # The hook is the moment it asks: the status says so now, not at the next transcript flush.
+        await self.transition(self._asked_event())
 
     async def _note_background_tasks(self, raw: dict) -> None:
         """Record the background work a ``Stop`` hook says is still running.
