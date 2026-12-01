@@ -26,7 +26,7 @@ async function status() {
       effective_browser: string;
     };
   const post = (action: string, body: Record<string, unknown>) => api.post(`/api/v1/graph/project/${project}/${action}`, { data: body });
-  return { read, post };
+  return { read, post, api };
 }
 
 /** Forget a name this test gave one of the person's browsers. The app has no way to: a name is
@@ -65,26 +65,30 @@ test.describe('Footer browser menu', () => {
     await expect(row(page, effective_browser)).toHaveAttribute('data-selected', 'true');
   });
 
-  test('a browser of the person is set up by naming it', async ({ page }) => {
-    const { read, post } = await status();
+  test('a browser of the person is set up on its own setup page', async ({ page }) => {
+    const { read, post, api } = await status();
     const target = (await read()).browsers.find((b) => !b.hidden && b.transports[0].needs === 'name');
     test.skip(!target, 'this machine has no browser profile waiting to be set up');
-    // Only the naming is driven here: opening a real browser window is the backend's
-    // `browser-open`, answered without starting one.
-    await page.route('**/browser-open', (route) => route.fulfill({ json: { status: 'SUCCESS', data: { browser: target!.id, opened: true } } }));
+    // Set up asks the backend to open the setup page inside that profile; the window itself is
+    // not started here, so the request is answered by a stub and its body checked.
+    let asked: Record<string, unknown> | null = null;
+    await page.route('**/browser-open', (route) => {
+      asked = route.request().postDataJSON();
+      return route.fulfill({ json: { status: 'SUCCESS', data: { browser: target!.id, opened: true } } });
+    });
     try {
       await openMenu(page);
       await row(page, target!.id, '-setup').click();
-      await expect(page.locator('[data-testid="browser-setup"]')).toContainText(target!.profile);
-      await expect(page.locator('[data-testid="browser-setup-send"]')).toBeDisabled();
-      await page.locator('[data-testid="browser-setup-input"]').fill('QA set up');
-      await page.locator('[data-testid="browser-setup-send"]').click();
-      await expect(page.locator('[data-testid="browser-setup"]')).toHaveCount(0);
-      // The dialog closes at once; the name is saved a moment later.
-      const named = async () => (await read()).browsers.find((b) => b.id === target!.id)!;
-      await expect.poll(async () => (await named()).name).toBe('QA set up');
-      expect((await named()).transports[0].needs).not.toBe('name');
-      // A name is what maps the browser: it cannot be taken back to nothing.
+      await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true });
+      // The page the profile would show: it marks the browser with its id and names it.
+      const setup = await api.get(`/api/v1/browser-setup?browser=${encodeURIComponent(target!.id)}`);
+      expect(setup.headers()['set-cookie']).toContain('HttpOnly');
+      expect((await (await api.get('/api/v1/browser-setup/whoami')).json()).data.browser_id).toBe(target!.id);
+      expect((await api.post('/api/v1/browser-setup/name', { data: { browser: target!.id, name: '' } })).status()).toBe(400);
+      expect((await api.post('/api/v1/browser-setup/name', { data: { browser: target!.id, name: 'QA set up' } })).status()).toBe(200);
+      const named = (await read()).browsers.find((b) => b.id === target!.id)!;
+      expect(named.name).toBe('QA set up');
+      expect(named.transports[0].needs).not.toBe('name');
       expect((await post('browser-name', { browser: target!.id, name: '' })).status()).toBe(400);
     } finally {
       unmap(target!.id);

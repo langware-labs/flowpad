@@ -1276,9 +1276,9 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up on this computer. */
-  async openBrowser(browser: string): Promise<{ browser: string; opened: boolean }> {
-    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser });
+  /** Bring a browser's window up; with `setup`, on its setup page (names it, marks it with its id). */
+  async openBrowser(browser: string, setup = false): Promise<{ browser: string; opened: boolean }> {
+    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser, setup });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

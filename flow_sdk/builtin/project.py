@@ -933,9 +933,10 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "") -> "ApiResponse":
-        """`POST /project/<id>/browser-open {browser}` — bring that browser's window up on this
-        computer. Refused on a machine nobody is looking at."""
+    async def browser_open_action(self, browser: str = "", setup: bool = False) -> "ApiResponse":
+        """`POST /project/<id>/browser-open {browser, setup}` — bring that browser's window up on this
+        computer; with ``setup``, on its setup page (names it and marks it with its id). Refused on
+        a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
         from flow_sdk.core.browser_profiles import BrowserProfileError  # noqa: PLC0415
@@ -944,7 +945,8 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         try:
-            await asyncio.to_thread(browsers.open_browser, browser)
+            url = browsers.setup_url(browser) if setup else ""
+            await asyncio.to_thread(browsers.open_browser, browser, url)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})
@@ -954,9 +956,14 @@ class Project(SetupSkippable, Entity):
         """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
         this computer. Naming a browser of their own is what sets it up, so that name cannot be
         cleared; "" on one of Flowpad's goes back to its title. Its id never changes."""
+        return await self.name_browser(browser, name)
+
+    @classmethod
+    async def name_browser(cls, browser: str, name: str) -> "ApiResponse":
+        """The one rename: ``browser-name`` and the browser setup page both answer through it."""
         from flow_sdk import browsers  # noqa: PLC0415
 
-        if refused := self._not_a_browser(browser):
+        if refused := cls._not_a_browser(browser):
             return refused
         try:
             await asyncio.to_thread(browsers.rename_browser, browser, name)

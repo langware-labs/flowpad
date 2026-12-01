@@ -13,11 +13,10 @@ test 1: The menu shows one row per browser, each in a known state
 - [browser] validate each row has one button by what is missing: Set up (needs a name), Install (needs the extension), else Open
 - [browser] validate a row that needs setup cannot be clicked
 
-test 2: A browser of the person's own is set up by naming it
-- [browser] on a row that says "setup required", click Set up (the window it opens is answered by a stub)
-- [browser] validate data-testid="browser-setup" shows the profile's folder id, and Save is disabled with no name
-- [browser] type a name and click Save; validate the dialog closes
-- [api] validate the browser now has that name and no longer needs one
+test 2: A browser of the person's own is set up on its own setup page
+- [browser] on a row that says "setup required", click Set up; validate it asks browser-open with setup=true (the window it opens is answered by a stub)
+- [api] GET the setup page; validate it sets the HttpOnly browser cookie, and whoami then answers that browser's id
+- [api] POST browser-setup/name with an empty name; validate it is refused (400); with a name, validate the browser has it and no longer needs one
 - [api] POST browser-name with an empty name; validate it is refused (400)
 - [file] remove the name from the instance's preferences.json (the cleanup)
 

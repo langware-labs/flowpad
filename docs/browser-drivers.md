@@ -139,6 +139,18 @@ from then on is the new id.
 Selecting a browser records the profile; nothing yet makes the worker's extension attach to that
 profile rather than another connected one.
 
+## Setting up a browser of the person's own
+
+Flowpad finds the person's profiles on disk but cannot tell, at run time, which one the extension
+is driving. Set up opens the setup page (`GET /api/v1/browser-setup?browser=<id>`, entered through
+the local gate) inside that profile. The page names the browser (`POST /api/v1/browser-setup/name`,
+the same preference `browser-name` writes) and sets an HttpOnly cookie `flowpad-browser-<port>`
+holding the browser's id, kept 400 days. The port is in the name because cookies ignore the port.
+
+`GET /api/v1/browser-setup/whoami` reads it back: `{browser_id, name}`, or `browser_id: null` when
+the profile was never set up here or the cookie was cleared. `flow browser verify` prints this
+session's browser and that page's url; the agent opens it in its own tab and compares.
+
 ## Settings are this machine's
 
 A driver's config lives in the instance's `preferences.json` (`preferences.browser.config.<name>`),

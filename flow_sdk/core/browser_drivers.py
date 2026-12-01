@@ -113,11 +113,17 @@ def choice_of(browser: object) -> str:
     return value if value in _registry() else browser_id_of(value) or value
 
 
-def open_browser(browser: str) -> None:
+def open_browser(browser: str, url: str = "") -> None:
     """Bring a browser's window up for the person: a profile of Flowpad's own (started when it is
-    not running), or the real profile's. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
+    not running), or the real profile's — on ``url`` when given. Raises ``AgentBrowserError`` /
+    ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
-    from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
+    from flow_sdk.core.browser_profiles import (  # noqa: PLC0415
+        BrowserProfileError,
+        OpenInProfileRequest,
+        open_in_profile,
+        open_profile,
+    )
 
     app, profile = parse_browser_id(browser)
     spec = get(driver_of(browser))
@@ -125,8 +131,29 @@ def open_browser(browser: str) -> None:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
         agent_browser.show_window(driver=spec.name)
+    elif url:
+        open_in_profile(OpenInProfileRequest(browser=app, profile=profile, url=url))
     else:
         open_profile(app, profile)
+
+
+#: The browser setup page (``server/routes/browser_profiles.py``); ``/whoami`` under it reads its mark.
+SETUP_PATH = "/api/v1/browser-setup"
+
+
+def setup_url(browser: str) -> str:
+    """The setup page of ``browser`` on this instance, entered through the local gate so a browser
+    that never opened Flowpad reaches it."""
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    from flow_sdk.cli.auth.cloud_urls import _desktop_base_url, wrap_url_auth_gate  # noqa: PLC0415
+
+    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({'browser': browser})}")
+
+
+def name_of(browser: str) -> str:
+    """The name the person gave ``browser`` on this machine, "" when none — one preferences read."""
+    return str(_browser_prefs()[0].get(browser_id_of(browser), "") or "")
 
 
 # ── workers ────────────────────────────────────────────────────────────────
