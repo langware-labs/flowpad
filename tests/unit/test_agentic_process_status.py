@@ -286,6 +286,25 @@ def test_tail_status_a_refused_turn_ends_as_error(tmp_path: Path):
     assert _tail_status(f) == WorkerStatus.ERROR
 
 
+def test_tail_status_data_tracking_lines_after_a_finished_turn_read_complete(tmp_path: Path):
+    """Claude 2.1.33x closes a turn with data-tracking lines, with the ``end_turn`` already out of the first tail
+    window. Taken as the last entry they stopped the read there and the turn read UNKNOWN."""
+    sid = "40be0539-9fc3-487a-99aa-9799c0121758"
+    f = tmp_path / f"{sid}.jsonl"
+    _write_jsonl(
+        f,
+        [
+            *_answered_turn(),
+            *({"type": "cost-state", "sessionId": sid, "pad": "x" * 1200} for _ in range(4)),
+            {"type": "data-flow-records", "v": 1, "sessionId": sid, "records": []},
+            {"type": "derived-from", "v": 1, "sessionId": sid, "sessions": []},
+            {"type": "data-flow-incomplete", "v": 1, "sessionId": sid, "codes": [9, 18]},
+            {"type": "cost-state", "sessionId": sid},
+        ],
+    )
+    assert _tail_status(f) == WorkerStatus.COMPLETE
+
+
 def _task_notification(status: str, summary: str) -> dict:
     text = (
         "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n"
