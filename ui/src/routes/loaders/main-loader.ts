@@ -29,6 +29,7 @@ import { ProjectLoadError, loadProject } from './load-project';
 import { describeProcessStartError } from './load-process';
 import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
+import { assetDocumentById } from './load-asset';
 import { adoptScopeProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute } from './load-shell';
 import { runLoadRedirects } from './load-redirects';
@@ -267,7 +268,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // An unscoped Assets DOCUMENT URL states its owner project in the URL: Assets
       // is scope-keyed, so unscoped it folds into the global `assets|all` tab, which
       // the project-filtered strip hides ("no selected tab", 2026-11-01).
-      const ownedDocument = await assetDocumentAtOwner(dockForSetup);
+      // A document addressed by path takes its record's id address first, so both
+      // identity rewrites leave in ONE redirect (I2).
+      const documentById = await assetDocumentById(dockForSetup);
+      const ownedDocument = (await assetDocumentAtOwner(documentById ?? dockForSetup)) ?? documentById;
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (ownedDocument) throw redirect(ownedDocument.toUrl(requestUrl.pathname));
       if (DockPointer.isSessionView(dockForSetup.viewType)) {
