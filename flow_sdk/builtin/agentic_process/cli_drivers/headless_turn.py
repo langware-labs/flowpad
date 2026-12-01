@@ -125,10 +125,9 @@ async def run_headless_turn(
             logger.debug("%s: transcript pre-touch failed", log_prefix, exc_info=True)
 
         if save_running_status:
-            from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
+            from flow_sdk.builtin.agentic_process.session_status import StatusEvent  # noqa: PLC0415
 
-            if process.status != ProcessStatus.RUNNING.value:
-                process.status = ProcessStatus.RUNNING.value
+            if process.apply_status(StatusEvent.TURN_STARTED):
                 try:
                     await process.save()
                 except Exception:

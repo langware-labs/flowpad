@@ -80,7 +80,8 @@ async def _adopt_unstamped_session(
     through its driver; the one that owns this file adopts the id.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES
+    from flow_sdk.db.drivers.query import QueryOp
     from flow_sdk.flowpad_types.vendors import vendor_for_path
     from flow_sdk.instance_settings import get_instance_settings
 
@@ -90,9 +91,11 @@ async def _adopt_unstamped_session(
     if vendor is None:
         return []
     try:
-        candidates = await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(
-            worker_type=vendor.worker_type, status=ProcessStatus.RUNNING.value,
-        )))
+        candidates = [
+            row for row in await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(
+                op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)],
+            ))) if str(getattr(row.worker_type, "value", row.worker_type)) == str(vendor.worker_type)
+        ]
     except Exception:
         _log.exception("transcript_subscriber: adoption lookup failed for session %s", session_id)
         return []

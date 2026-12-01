@@ -854,7 +854,7 @@ class GraphWorkflowManager:
         self, run: _Run, node: GraphWorkflowNodeDef, fe: RunEvent, rt: _NodeRuntime, seq: int
     ) -> None:
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
         from flow_sdk.flowpad_types.enums.process_enums import ProcessKind
         from flow_sdk.graph_workflow_manager.function_runner import run_function_subprocess
 
@@ -891,7 +891,7 @@ class GraphWorkflowManager:
             pass
         self._stamp_row(exec_base, run, node.id, seq, fe, process_id=proc.id)
         try:
-            proc.status = (ProcessStatus.STOPPED if result.ok else ProcessStatus.FAILED).value
+            proc.apply_status(StatusEvent.WORKER_EXITED if result.ok else StatusEvent.CRASHED)
             proc.exit_code = result.returncode
             await proc.update()
         except Exception:
@@ -1065,11 +1065,9 @@ class GraphWorkflowManager:
     ) -> None:
         """One-shot agent execution: wait for the turn to complete (busy→idle),
         stop the process, auto-emit ``done {output, output_files}``, free the slot."""
+        from flow_sdk.builtin.agentic_process import session_status as ss
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
-        from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
 
-        terminal = {ProcessStatus.STOPPED.value, ProcessStatus.FAILED.value}
         seen_busy = False
         started = time.monotonic()
         output = ""
@@ -1086,13 +1084,13 @@ class GraphWorkflowManager:
                     failed = "process disappeared"
                     break
                 exec_base = execution_base(proc)
-                if proc.status == ProcessStatus.FAILED.value:
+                if ss.is_session_error(proc.status):
                     failed = proc.start_failure or "process failed"
                     break
-                if proc.status in terminal:
+                if proc.status == ss.CLOSED:
                     output = await self._agent_output(proc)
                     break
-                busy = is_turn_busy(proc)
+                busy = ss.is_working(proc.status)
                 if busy:
                     seen_busy = True
                 elif seen_busy:

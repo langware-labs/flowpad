@@ -524,10 +524,9 @@ class ClaudeDriver:
         await api_auth.stamp_api_model(context, process)
 
         # Lifecycle: flip to RUNNING before launching the worker.
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
-        if process.status != ProcessStatus.RUNNING.value:
-            process.status = ProcessStatus.RUNNING.value
+        if process.apply_status(StatusEvent.TURN_STARTED):
             try:
                 await process.save()
             except Exception:

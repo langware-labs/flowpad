@@ -32,6 +32,8 @@ CLOSING = "closing"
 CLOSED = "closed"
 
 _ERROR_TURN = "error.turn"
+#: Why a turn failed — a closed set, so the statuses can be listed in a query.
+TURN_ERROR_REASONS = ("signed_out", "limit", "refused", "timeout")
 #: Resting results a person has not looked at yet.
 _UNREVIEWED = frozenset({READY_DONE, READY_GOAL, READY_INTERRUPTED})
 
@@ -59,7 +61,14 @@ def family(status: str | None) -> str:
 
 
 def error_turn(reason: str = "") -> str:
-    return f"{_ERROR_TURN}.{reason}" if reason else _ERROR_TURN
+    return f"{_ERROR_TURN}.{reason}" if reason in TURN_ERROR_REASONS else _ERROR_TURN
+
+
+#: Every status in which a terminal (PTY) session's worker is alive — for queries.
+LIVE_STATUSES = (
+    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_INTERRUPTED,
+    _ERROR_TURN, *(f"{_ERROR_TURN}.{reason}" for reason in TURN_ERROR_REASONS),
+)
 
 
 def error_launch(code: str) -> str:
@@ -89,6 +98,13 @@ def needs_you(status: str | None) -> bool:
 def worker_up(status: str | None) -> bool:
     """A terminal (PTY) session's worker is alive. A chat session keeps none between turns."""
     return family(status) in ("working", "waiting", "ready") or is_turn_error(status)
+
+
+def has_worker(status: str | None, *, pty_mode: bool) -> bool:
+    """An OS worker exists or is coming up / going down. A chat session has one only during a turn."""
+    if status in (STARTING, CLOSING):
+        return True
+    return worker_up(status) if pty_mode else is_working(status)
 
 
 def is_startable(status: str | None) -> bool:

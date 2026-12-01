@@ -35,6 +35,7 @@ from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process import transcript_cache
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
@@ -72,26 +73,16 @@ from flow_sdk.builtin.agentic_process.process_assets import (
     ProcessAssets,
     SystemInstructionAssets,
 )
-from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
-from flow_sdk.builtin.agentic_process.status_predicates import (
-    is_process_startable,
-    is_ready_for_input,
-    is_ready_from_busy,
-    is_turn_busy,
-)
+from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
     parse_switch_mode_body,
 )
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
-from flow_sdk.builtin.process_lifecycle import (
-    ProcessStatus,
-    backend_restart_requested,
-    is_recoverable_worker_interruption,
-)
+from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
@@ -1046,7 +1037,7 @@ class AgenticProcess(ProjectedFields, Entity):
             self._set_projection("dismissed", stored.dismissed, PROJECTION_SENTINEL)
         return False
 
-    async def observe_turn(self, worker_status: "WorkerStatus | None" = None, *, ended: bool = False) -> bool:
+    async def follow_worker(self, worker_status: "WorkerStatus | None" = None, *, ended: bool = False) -> bool:
         """Worker status -> status: the ONE place what the worker shows moves the session's status.
 
         Called where a turn can change: its start, each transcript flush, its end. ``ended`` is the
@@ -2873,7 +2864,7 @@ class AgenticProcess(ProjectedFields, Entity):
         """
         object.__setattr__(self, "_turn_in_flight", False)
         try:
-            await self.observe_turn(ended=True)  # how the turn ended, onto the saved status
+            await self.follow_worker(ended=True)  # how the turn ended, onto the saved status
             await self.notify_updated()
         except Exception:
             logger.exception("%s: terminal notify_updated failed", log_prefix)
@@ -4566,7 +4557,7 @@ class AgenticProcess(ProjectedFields, Entity):
         #   pty_mode=False → print-mode worker; FlowData from its stream-json
         #                    stdout (the body below).
         # For print mode we don't use ``is_ready_for_input``: it requires
-        # ProcessStatus.RUNNING + an IDLE worker, which makes sense for PTY but
+        # a live session + an IDLE worker, which makes sense for PTY but
         # not here — print-mode processes have no persistent worker between
         # turns, so the only contention is the per-process lock above.
         if self.pty_mode:
@@ -8938,7 +8929,7 @@ class AgenticProcess(ProjectedFields, Entity):
             # while busy stays true so the mid-turn indicator advances. ``status``
             # is in the key too so a lifecycle flip (running→stopped) still fires.
             # The worker's state moves the saved status here, and only here for a terminal turn.
-            await self.observe_turn(current)
+            await self.follow_worker(current)
             current_busy = ss.is_working(self.status)
             worker_key = str(current) if current is not None else None
             key = _BroadcastKey(self.status, current_busy, worker_key)

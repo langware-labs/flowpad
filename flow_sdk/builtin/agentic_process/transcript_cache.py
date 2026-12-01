@@ -18,13 +18,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticProcessContextKey
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process.session_status import CLOSED, is_session_error
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus, is_terminal
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
-_TERMINAL = frozenset({ProcessStatus.STOPPED.value, ProcessStatus.FAILED.value})
+
+
+def _ended(status: str | None) -> bool:
+    """No worker is left to append to the transcript."""
+    return status == CLOSED or is_session_error(status)
+
+
 # Far above any real process count; a backstop against unbounded growth, not a policy.
 _MAX_ENTRIES = 4096
 
@@ -61,7 +67,7 @@ def transcript_path(process: "AgenticProcess") -> Path | None:
         return entry[1]
     path = process.driver.transcript_path(process)
     is_final = getattr(process.driver, "transcript_is_final", None)
-    if process.status in _TERMINAL or (path is not None and is_final is not None and is_final(process, path)):
+    if _ended(process.status) or (path is not None and is_final is not None and is_final(process, path)):
         _store(_entries, str(process.id), key, path)
     else:
         _entries.pop(str(process.id), None)
@@ -70,7 +76,7 @@ def transcript_path(process: "AgenticProcess") -> Path | None:
 
 def terminal_status(process: "AgenticProcess", discover: "Callable[[], object]") -> object:
     """A finished process's status from its transcript, discovered once per key; a live one, every time."""
-    if process.status not in _TERMINAL:
+    if not _ended(process.status):
         return discover()
     key = _key(process)
     entry = _terminal_status.get(str(process.id))

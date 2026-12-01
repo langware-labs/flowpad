@@ -159,9 +159,7 @@ async def reconcile_orphaned_workers() -> None:
     (FAILED), and stamping them at startup would race the respawn.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
-
-    live = (ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value)
+    from flow_sdk.builtin.agentic_process.session_status import StatusEvent, has_worker
     try:
         procs = await AgenticProcess.local_rows()  # a route row's worker lives elsewhere
     except Exception:
@@ -173,11 +171,11 @@ async def reconcile_orphaned_workers() -> None:
         try:
             if proc.pty_mode:
                 continue  # PTY transport → run_pty_recovery (respawn) / _on_pty_exit
-            if proc.status not in live:
+            if not has_worker(proc.status, pty_mode=False):
                 continue
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
-            proc.status = ProcessStatus.STOPPED.value
+            proc.apply_status(StatusEvent.TURN_INTERRUPTED)  # the restart cut its turn short
             await proc.save()  # emits data_op → reactive correction in connected UIs
             logger.info("reconcile: stopped orphaned headless worker %s", proc.id)
         except Exception:
@@ -224,7 +222,7 @@ async def run_pty_recovery() -> None:
     rows it can act on (live PTY-transport processes; watched running shells) and
     never enumerates a table."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
     # Only a watched process or shell can be recovered; a watch on anything else
@@ -234,7 +232,7 @@ async def run_pty_recovery() -> None:
         return
 
     # A process that is not RUNNING/STARTING has no worker to respawn.
-    live = [ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value]
+    live = [*LIVE_STATUSES, STARTING]
     try:
         # local_rows: a route row is never respawned here
         procs = await AgenticProcess.local_rows(

@@ -4364,7 +4364,7 @@ class Project(SetupSkippable, Entity):
         close path, one after the other; the tab strip is told once at the end. One that
         fails to close is logged and does not keep the rest open."""
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus, is_running  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.session_status import has_worker  # noqa: PLC0415
         from flow_sdk.builtin.shell import Shell, ShellStatus  # noqa: PLC0415
         from flow_sdk.builtin.tab import Tab, _resolve_tab_projects, broadcast_tabs_changed  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
@@ -4376,10 +4376,7 @@ class Project(SetupSkippable, Entity):
             return bool(folder and row.workdir and is_path_under(canonical_posix_path(row.workdir), folder))
 
         def live(proc) -> bool:
-            try:
-                return is_running(ProcessStatus(str(proc.status)))
-            except ValueError:
-                return False
+            return has_worker(str(proc.status), pty_mode=bool(proc.pty_mode))
 
         async def close_each(kind: str, rows) -> None:
             for row in rows:
