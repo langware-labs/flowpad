@@ -57,6 +57,8 @@ export interface UserWarning {
    * offers Review, which does the same as clicking it, instead of Diagnose & fix, and is not counted.
    */
   diagnosable?: false;
+  /** The warning's fix is an install: its Install button starts a background run with this prompt. */
+  installPrompt?: string;
 }
 
 /**
@@ -379,5 +381,7 @@ export function createSyncmdNotFoundWarning(status: { version: string; install_h
     } it: ${status.install_hint}`,
     targetView: ViewType.CAPABILITIES,
     diagnosable: false,
+    installPrompt: `Install or update syncmd on this machine with \`${status.install_hint}\`, then run \`syncmd --version\` and tell me the installed version.
+If the install fails, or syncmd is still not found or too old afterwards, find out why before answering: check that node and npm exist and their versions, the npm global prefix (npm prefix -g) and whether its bin folder is on PATH, write permission on that prefix (EACCES), the npm registry and network, and whether another syncmd earlier on PATH shadows the new one. Fix what you safely can without sudo; otherwise tell me the cause and the exact command I need to run.`,
   };
 }

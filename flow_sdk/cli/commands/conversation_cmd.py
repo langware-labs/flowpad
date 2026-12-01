@@ -37,6 +37,7 @@ import typer
 from typing_extensions import Annotated
 
 from flow_sdk.builtin.remote_worker_session import ReplyPolicy
+from flow_sdk.cli.commands._common import HUB_REFLECT
 from flow_sdk.cli.commands._common import (
     bad_response_message as _bad_response_message,
 )
@@ -61,6 +62,7 @@ from flow_sdk.cli.commands._common import (
 from flow_sdk.cli.commands._common import (
     ok as _ok,
 )
+from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 
 conversation_app = typer.Typer(
     name="conversation",
@@ -88,9 +90,11 @@ def _post_json(
     timeout: int = 30,
     not_found_hint: Optional[str] = None,
     files: Optional[list] = None,
+    hub: bool = False,
 ) -> dict:
     """POST JSON to a graph endpoint and return its ``data`` envelope. With ``files`` the
     same payload goes multipart instead, a list or dict field (a form attachment) as its JSON text.
+    ``hub`` asks the hub's action of that name, through this instance (``HUB_REFLECT``).
 
     Transport / parse / non-SUCCESS responses route through ``_fail`` (which
     exits). A 404 maps to ``EXIT_NOT_FOUND`` with ``not_found_hint`` when given.
@@ -100,6 +104,8 @@ def _post_json(
         request = {"data": data, "files": files, "timeout": max(timeout, 60)}
     else:
         request = {"json": payload or {}, "timeout": timeout}
+    if hub:
+        request["headers"] = HUB_REFLECT
     try:
         resp = _local_post(url, **request)
     except requests.exceptions.RequestException as e:
@@ -523,10 +529,14 @@ def send_message(
         typer.Option("--file", help="A file to attach and upload; repeat for several (e.g. a git bundle, a report)."),
     ] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
-    wait: Annotated[Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")] = None,
+    wait: Annotated[
+        Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
+    ] = None,
     private: Annotated[
         bool,
-        typer.Option("--private", help="Show it in the conversation to the user only; they share it with everyone or dismiss it."),
+        typer.Option(
+            "--private", help="Show it in the conversation to the user only; they share it with everyone or dismiss it."
+        ),
     ] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
@@ -546,18 +556,30 @@ def send_message(
     runs = {"prompt": prompt, "command": command, "control": script}
     given = [kind for kind, text in runs.items() if text and text.strip()]
     if len(given) > 1:
-        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "one turn runs one thing: give --prompt, --command or --script, not several")
+        _fail(
+            EXIT_INVALID_ARG,
+            "INVALID_ARG",
+            "one turn runs one thing: give --prompt, --command or --script, not several",
+        )
     if given:
         # The text to run travels as the turn's prompt text; the kind says what the host does with it.
         body["prompt_text"] = runs[given[0]]
         if given[0] != "prompt":
             if not session:
-                _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--{'script' if given[0] == 'control' else given[0]} needs --session")
+                _fail(
+                    EXIT_INVALID_ARG,
+                    "INVALID_ARG",
+                    f"--{'script' if given[0] == 'control' else given[0]} needs --session",
+                )
             body["turn_kind"] = given[0]
     if session:
         # With nothing to run the host's machine gets a chat line and runs nothing.
         if not given:
-            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--session needs --prompt, --command or --script: the text alone is not run")
+            _fail(
+                EXIT_INVALID_ARG,
+                "INVALID_ARG",
+                "--session needs --prompt, --command or --script: the text alone is not run",
+            )
         body["remote_worker_session_id"] = session.strip()
     if form:
         body["attachment"] = [_form_attachment(form)]
@@ -618,7 +640,7 @@ def start_live_session(
         },
         not_found_hint=f"Conversation not found: {cid}",
     )
-    session_fields = ("status", "host_user_id", "host_name", "reply_policy", "requested_turn_kinds", "turn_kinds")
+    session_fields = ("status", "host_user_id", "host_name", "reply_policy", "requested_turn_kinds", "turn_kinds", "host_version")
     _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in session_fields}})
 
 
@@ -666,7 +688,9 @@ def new_conversation(
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
-    wait: Annotated[Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")] = None,
+    wait: Annotated[
+        Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
+    ] = None,
 ) -> None:
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
@@ -735,6 +759,13 @@ def team_conversation(
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
     port = _discover_port()
+    if _is_deployed_agent_process(port):
+        _fail(
+            EXIT_INVALID_ARG,
+            "USE_GUEST_MESSAGE",
+            "A deployed agent writes to a ticket's team side only as a guest message, which the hub screens first: "
+            f'flow conversation guest {cid} "<text>"',
+        )
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
     data = _post_json(
@@ -743,6 +774,75 @@ def team_conversation(
         timeout=60,
     )
     _ok({"conversation_id": data.get("id"), "title": data.get("title"), "ticket_id": cid})
+
+
+def _is_deployed_agent_process(port: int) -> bool:
+    """Whether this command runs inside a process a DEPLOYMENT started (an agent serving a channel), as opposed to a
+    person's own session or a plain shell. A process the lookup cannot read counts as a person's: the hub's role
+    check is the enforcement, this only points the agent to the right command."""
+    pid = _current_process_id()
+    if not pid:
+        return False
+    try:
+        resp = _local_get(_graph_url(port, f"agentic_process/{pid}"), timeout=15)
+        data = resp.json().get("data") if resp.status_code == 200 else None
+    except (requests.exceptions.RequestException, ValueError):
+        return False
+    return bool(isinstance(data, dict) and data.get("deployment_id"))
+
+
+@conversation_app.command(
+    "guest",
+    help=(
+        "Post a guest message to a help-desk ticket's team side: the support agent's only way to write there. The hub "
+        "screens it before anyone on the team can read it, and answers its status (pending / passed / held)."
+    ),
+)
+def guest_message(
+    ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
+    message: Annotated[str, typer.Argument(help="The message text, for the team.")],
+) -> None:
+    cid = _conversation_id(ticket_id)
+    if not (message or "").strip():
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
+    port = _discover_port()
+    if not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    data = _post_json(_graph_url(port, f"conversation/{cid}/guest_message"), {"text": message}, timeout=60, hub=True)
+    # The hub answers the queue item: its id, the reference message in the team conversation, and its status.
+    _ok({"ticket_id": cid, **{k: data.get(k) for k in ("id", "reference_id", "status")}})
+
+
+#: The hub action that says each verdict about a ticket.
+_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
+
+
+def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
+    """The hub's own ``close`` / ``mark_solved``: the answer is the ticket's row, folded into the copy kept here."""
+    cid = _conversation_id(ticket_id)
+    port = _discover_port()
+    if not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, timeout=60, hub=True)
+    _ok({"ticket_id": cid, "verdict": verdict.value})
+
+
+@conversation_app.command("close", help="Close a help-desk ticket: the customer confirmed they got what they wanted.")
+def close_ticket(ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")]) -> None:
+    _ticket_verdict(ticket_id, TicketVerdict.CLOSED)
+
+
+@conversation_app.command(
+    "solved",
+    help=(
+        "Say a help-desk ticket looks solved when the customer has not confirmed it. The hub closes it by itself after "
+        "the desk's number of days, unless somebody writes in it first."
+    ),
+)
+def mark_ticket_solved(
+    ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
+) -> None:
+    _ticket_verdict(ticket_id, TicketVerdict.SOLVED)
 
 
 def _entity_typeid_or_none(target: str):

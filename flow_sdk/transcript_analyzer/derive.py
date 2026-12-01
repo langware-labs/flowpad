@@ -47,6 +47,7 @@ _FLOW_VERBS = frozenset(
         "browser",
         "compat",
         "dep",
+        "git",
         "connect",
         "connections",
         "contacts",

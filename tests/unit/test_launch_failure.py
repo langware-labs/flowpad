@@ -104,7 +104,9 @@ def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
     home.mkdir()
     # A trusted folder above a dependency does not cover it: Claude still asks for a git repository inside it.
-    (home / ".claude.json").write_text(json.dumps({"projects": {str(tmp_path.resolve()): {"hasTrustDialogAccepted": True}}}))
+    (home / ".claude.json").write_text(
+        json.dumps({"projects": {str(tmp_path.resolve()): {"hasTrustDialogAccepted": True}}})
+    )
     sessions = data / "records" / "agentic_process"
     project = data / "workspace" / "my-project"  # the person's own project, inside the instance folder
     mounted = [assistant, sessions / "p1" / "execution" / "assets", dep, other, project]

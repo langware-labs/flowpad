@@ -320,6 +320,9 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                 ) : (
                   <Trans>{guestName} wants to run prompts on your machine.</Trans>
                 )
+              ) : status === RemoteWorkerSessionStatus.IDLE ? (
+                // Connected and between turns: "idle" read as "nothing is happening".
+                <Trans>Live session with {guestName} on your machine · waiting for instructions</Trans>
               ) : (
                 <Trans>
                   Live session with {guestName} on your machine · {status}

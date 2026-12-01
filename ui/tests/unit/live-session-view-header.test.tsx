@@ -96,6 +96,8 @@ describe('LiveSessionView header', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId('live-session-standing-grant')).toBeNull();
+    // between turns the host reads what the session is doing, not the raw "idle"
+    expect(screen.getByText(/on your machine · waiting for instructions/)).toBeTruthy();
     expect(screen.queryByText(/auto-approve/i)).toBeNull();
     expect(screen.getByTestId('live-session-reply-policy')).toBeTruthy();
     expect(screen.queryByTestId('live-session-pause')).toBeNull();

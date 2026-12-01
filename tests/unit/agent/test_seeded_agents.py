@@ -17,7 +17,7 @@ EXPECTED = {
     "artifact-setup", "asset-cleanup", "capability-installer", "chrome-auth",
     "cloud-error-fixer", "diagnose", "email-summarizer", "emailer", "git-setup", "linkedin-poster", "linkedin-reader", "stream-inbox-classifier",
     "migration-runner", "prompt-runner", "provisioner", "setup-fixer", "slack-poster", "slack-summarizer", "task-analyze",
-    "vibe", "whatsapp-reader",
+    "telegram-poster", "telegram-reader", "vibe", "whatsapp-reader",
 }
 
 
@@ -44,6 +44,9 @@ COSTLIER_BY_DESIGN = {
     "linkedin-reader": "sonnet",
     # WhatsApp Web is read the same way: a signed-in page driven chat by chat.
     "whatsapp-reader": "sonnet",
+    # Telegram Web too, and its poster's send is as irreversible as the linkedin-poster's.
+    "telegram-poster": "sonnet",
+    "telegram-reader": "sonnet",
     # The main agent of a Stream Inbox classification reads nothing itself: one haiku
     # `conversation_tagger` per conversation does. What it decides is the tag
     # tree — approve a new tag or answer "use the existing one" across dozens of

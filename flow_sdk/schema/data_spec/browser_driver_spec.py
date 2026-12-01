@@ -12,7 +12,7 @@ what a person can configure (``config_fields`` / ``defaults``), and how its stat
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, computed_field
 
@@ -42,47 +42,134 @@ class BrowserProbe(StrEnum):
     EXTENSION = "extension"
 
 
-#: What parts a kind's fixed head from the profile, which is kept whole (a profile's folder id
-#: may hold a space or a dot).
-KIND_NAME = ".name."
+#: An OLD browser id (a "kind": ``<app>.<driving>.name.<profile>``), still read wherever one was stored.
+_OLD_KIND = ".name."
 
 
-def parse_kind(kind: object) -> tuple[str, str, str]:
-    """``<browser>.<driving>.name.<profile>`` → ``(browser, driving, profile)``; three empty
-    strings when ``kind`` is not one."""
-    head, sep, profile = str(kind or "").partition(KIND_NAME)
-    browser, dot, driving = head.rpartition(".")
-    return (browser, driving, profile) if sep and dot and browser and profile else ("", "", "")
+def parse_browser_id(value: object) -> tuple[str, str]:
+    """``<app>:<profile>`` → ``(app, profile)``; the old kind form
+    (``chrome.extension.name.Profile 1``) reads the same way. Two empty strings when ``value`` is
+    neither. The profile is kept whole: a folder id may hold a space or a dot."""
+    text = str(value or "")
+    head, old, profile = text.partition(_OLD_KIND)
+    if old:
+        app, dot, _ = head.rpartition(".")
+        return (app, profile) if dot and app and profile else ("", "")
+    app, sep, profile = text.partition(":")
+    return (app, profile) if sep and app and profile else ("", "")
 
 
-class BrowserKindSpec(DataSpec):
-    """One browser a session can be given: a browser app, the way it is driven, and one profile.
-    ``kind`` names it — ``<browser>.<driving>.name.<profile>`` (``chrome.extension.name.Profile 2``)."""
+def browser_id_of(value: object) -> str:
+    """The browser id a stored value names — ``<app>:<profile>``, whichever form it was written
+    in; "" when it names no browser (a driver's name, say)."""
+    app, profile = parse_browser_id(value)
+    return f"{app}:{profile}" if app else ""
+
+
+class BrowserSetup(StrEnum):
+    """Whether a transport can be used at all. Read from disk; never starts anything."""
+
+    READY = "ready"
+    #: Something is missing: :attr:`BrowserTransportSpec.needs` says what.
+    NEEDS_SETUP = "needs_setup"
+
+
+class BrowserConnection(StrEnum):
+    """Whether a transport works right now. ``live`` only ever comes from proof."""
+
+    #: A window that answers, or a session's own call that worked.
+    LIVE = "live"
+    IDLE = "idle"
+    #: A call that failed, or a failure a session reported (:attr:`BrowserTransportSpec.error`).
+    FAILED = "failed"
+
+
+class BrowserScope(StrEnum):
+    """Whose connection it is."""
+
+    #: This profile's own.
+    PROFILE = "profile"
+    #: The whole browser's: which of its profiles is connected is not known.
+    BROWSER = "browser"
+
+
+class BrowserStatus(StrEnum):
+    """One word for a transport on ITS browser, decided once here from the facts above — what a
+    menu and ``flow browser list`` write."""
+
+    UNSUPPORTED = "unsupported"
+    NEEDS_SETUP = "needs_setup"
+    FAILED = "failed"
+    LIVE = "live"
+    IDLE = "idle"
+
+
+class BrowserTransportSpec(DataSpec):
+    """One way a browser is reached. A browser can have several."""
+
+    #: How it is reached — the driver's ``probe`` (``extension``, ``cdp``). Open: a new way is a new word.
+    kind: str
+    #: The driver folder that provides it.
+    driver: str
+    setup: BrowserSetup = BrowserSetup.READY
+    #: What is missing when ``setup`` is ``needs_setup``: ``app`` (the browser) or ``extension``.
+    needs: str = ""
+    install_url: str = ""
+    connection: BrowserConnection = BrowserConnection.IDLE
+    scope: BrowserScope = BrowserScope.PROFILE
+    #: What failed, when ``connection`` is ``failed`` and a session said.
+    error: str = ""
+    #: The session's worker can use it.
+    supported: bool = True
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def status(self) -> BrowserStatus:
+        if not self.supported:
+            return BrowserStatus.UNSUPPORTED
+        if self.setup is BrowserSetup.NEEDS_SETUP:
+            return BrowserStatus.NEEDS_SETUP
+        # A connection that is the whole browser's proves nothing about THIS profile: its word
+        # stays at rest. A failure a session reported on this browser (``error``) is its own.
+        if self.scope is BrowserScope.BROWSER and not self.error:
+            return BrowserStatus.IDLE
+        return BrowserStatus(self.connection.value)
+
+    @property
+    def usable(self) -> bool:
+        return self.supported and self.setup is BrowserSetup.READY
+
+
+class BrowserSpec(DataSpec):
+    """One browser a session can be given: a browser app and one profile of it. ``id`` names it —
+    ``<app>:<profile>`` (``chrome:Profile 2``). How it is reached is in ``transports``, not in its name."""
 
     #: The browser app, by ``browser_profiles`` id (``chrome``, ``canary``).
-    browser: str
-    #: How it is driven — the driver's ``probe``: ``extension`` or ``cdp``.
-    driving: BrowserProbe
+    app: str
     #: The profile's folder id, never its displayed name: a displayed name can repeat and change.
     profile: str
+    #: ``user``: one of the person's own profiles. ``flowpad``: a profile of Flowpad's own.
+    owner: Literal["user", "flowpad"] = "user"
     #: What a person reads; starts as the profile's displayed name.
     name: str
-    #: The driver folder that drives it, and what a menu draws from it.
-    driver: str
     icon: str = ""
-    install_url: str = ""
-    #: One word for a menu (``browser_drivers.state_of``), or ``error`` with what a session reported.
-    state: str = ""
-    error: str = ""
     #: The person hid it from this machine's list; the browser itself is untouched.
     hidden: bool = False
     created: Optional[str] = None
     last_used: Optional[str] = None
+    #: The ways it is reached, the best first.
+    transports: list[BrowserTransportSpec] = Field(default_factory=list)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def kind(self) -> str:
-        return f"{self.browser}.{self.driving.value}{KIND_NAME}{self.profile}"
+    def id(self) -> str:
+        return f"{self.app}:{self.profile}"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def pickable(self) -> bool:
+        """A session can be given it: some transport is set up and its worker can use it."""
+        return any(t.usable for t in self.transports)
 
 
 class WorkerSetupSpec(DataSpec):

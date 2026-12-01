@@ -12,6 +12,63 @@ import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } fr
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
 
+/** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
+export enum GuestMessageStatus {
+  /** Waiting for the screening to answer; the text is not readable. */
+  PENDING = 'pending',
+  /** Screening passed, or a person released it: the message's text is readable. */
+  PASSED = 'passed',
+  /** Screening flagged it: the text stays hidden until a person releases or rejects it. */
+  HELD = 'held',
+  /** A person rejected it: the text stays hidden for good. */
+  REJECTED = 'rejected',
+}
+
+/** Where one file of a guest message stands in screening. Mirrors the backend's `GuestFileStatus`. */
+export enum GuestFileStatus {
+  PENDING = 'pending',
+  /** The filter read it and found nothing. */
+  PASSED = 'passed',
+  /** The filter read it and flagged it. */
+  FLAGGED = 'flagged',
+  /** Not sent to the filter (an image, or a type it cannot read): a person decides. */
+  HELD = 'held',
+}
+
+/** One file of a guest message as the reference shows it once the message passed (a hub-made copy). */
+export interface GuestFileMeta {
+  name: string;
+  media_type: string;
+  size: number;
+}
+
+/** A guest message's reference in a ticket's team conversation (`metadata.guest_message`). */
+export interface GuestMessageMeta {
+  id: string;
+  status: GuestMessageStatus;
+  reasons?: string[];
+  /** Who released or rejected it, once a person did. */
+  decided_by?: string;
+  /** Its files; named here only once the message passed (a name is attacker-written text). */
+  files?: GuestFileMeta[];
+}
+
+/** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
+export enum SteerStatus {
+  SENDING = 'sending',
+  RAN = 'ran',
+  FAILED = 'failed',
+  BUSY = 'busy',
+  CAPPED = 'capped',
+}
+
+/** A steer's delivery status in a ticket's team conversation (`metadata.steer`). */
+export interface SteerMeta {
+  agent: string;
+  ticket: string;
+  status: SteerStatus;
+}
+
 /** A Monitoring message's issue, as the hub stamps it (`metadata.issue`) and keeps it current. */
 export interface IssueReplyMeta {
   issue_typeid: string;
@@ -87,6 +144,10 @@ export enum FlowMessageKind {
   AUTOMATION_RESULT = 'automation_result',
   /** A help-desk ticket was closed or reopened: the hub's line in the ticket, how the other side learns of it. */
   TICKET_EVENT = 'ticket_event',
+  /** What the support agent writes to a ticket's team side: a reference the hub screens before its text is readable. */
+  GUEST_MESSAGE = 'guest_message',
+  /** The internal agent's message into the support agent's ticket process, with its delivery status. */
+  STEER = 'steer',
 }
 
 /** The file a diagnosis message carries once shared -- re-derives the kind when the hub drops it. */
@@ -258,6 +319,8 @@ export interface MessageTagAssignment {
   source: 'manual' | 'classification' | 'automation';
   trigger_id?: string;
   run_id?: string;
+  /** ISO time the tag was put on the message; absent on older assignments. */
+  applied_at?: string;
 }
 export interface MessageAutomationEntry {
   id: string;
@@ -267,6 +330,8 @@ export interface MessageAutomationEntry {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted';
   run_id?: string;
   error?: string;
+  /** ISO time the entry was queued; absent on older entries. */
+  queued_at?: string;
 }
 export interface MessageProcessing {
   classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
@@ -288,6 +353,7 @@ export interface MessageClassificationSettings {
 export interface MessageClassification {
   exit_code: number;
   detail: string;
+  /** The answer: `tag` is '' when the classifier read the message and no tag fits. */
   value?: { tag: string; confidence: number } | null;
   /** The decision API's closed reason when it could not be asked (`no_endpoint`, …). */
   unavailable?: string | null;
@@ -422,6 +488,10 @@ export interface IFlowMessage extends IEntity {
   it_request?: ItRequestMeta | null;
   /** An Issue in a project's Monitoring conversation: the hub's `metadata.issue` (kept locally as `issue_reply`). */
   issue_reply?: IssueReplyMeta | null;
+  /** A guest message's screening reference: the hub's `metadata.guest_message` (kept locally as `guest_message`). */
+  guest_message?: GuestMessageMeta | null;
+  /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
+  steer?: SteerMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
@@ -437,6 +507,8 @@ export interface IFlowMessage extends IEntity {
   /** Flowpad's own chat: the message whose thread this one is in (the native thread's wire fact;
    *  the backend resolves it to `thread_id`). Null on channel messages. */
   thread_root_id?: string | null;
+  /** The people tagged (`@name`): hub user ids. The hub keeps only members who may read the conversation. */
+  mentions?: string[] | null;
   /** Set on a REFERENCE row: the SourceItem whose body this message renders.
    *  The stored row's `text` is always empty; reads arrive hydrated. */
   source_item_id?: string | null;
@@ -475,6 +547,20 @@ export function itReplyOf(metadata: Record<string, unknown> | null | undefined):
   const it = metadata?.it;
   // Only a machine's reply names its node; the owner's IT message carries `metadata.it` too (its attachment names).
   return it && typeof it === 'object' && (it as ItReplyMeta).node_typeid ? (it as ItReplyMeta) : null;
+}
+
+/** The guest-message reference a team-conversation message's `metadata.guest_message` carries, else null. */
+export function guestMessageOf(metadata: Record<string, unknown> | null | undefined): GuestMessageMeta | null {
+  const ref = metadata?.guest_message as Partial<GuestMessageMeta> | undefined;
+  return ref && typeof ref === 'object' && typeof ref.id === 'string' && ref.id ? (ref as GuestMessageMeta) : null;
+}
+
+/** The steer a team-conversation message's `metadata.steer` carries (it names its `ticket`), else null. */
+export function steerOf(metadata: Record<string, unknown> | null | undefined): SteerMeta | null {
+  const steer = metadata?.steer as Partial<SteerMeta> | undefined;
+  return steer && typeof steer === 'object' && typeof steer.ticket === 'string' && steer.ticket
+    ? (steer as SteerMeta)
+    : null;
 }
 
 /** The Issue a Monitoring message's `metadata.issue` carries (it names `issue_typeid`), else null. */
@@ -551,6 +637,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   it_reply?: ItReplyMeta | null;
   it_request?: ItRequestMeta | null;
   issue_reply?: IssueReplyMeta | null;
+  guest_message?: GuestMessageMeta | null;
+  steer?: SteerMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -558,6 +646,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   thread_id?: string | null;
   reply_to_id?: string | null;
   thread_root_id?: string | null;
+  mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
   mark?: IMessageMark | null;
@@ -640,8 +729,18 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   }
 
   /** Classify this message now — whatever the classifier's switch says, and again after a failure. */
-  async classifyNow(): Promise<void> {
-    await this.tagAction('classify-now', {});
+  async classifyNow(runAutomations = false): Promise<void> {
+    await this.tagAction('classify-now', { run_automations: runAutomations });
+  }
+
+  /** Make `tag` this message's classification; its automations start only with `runAutomations`. */
+  async applyClassification(tag: string, runAutomations = false): Promise<void> {
+    await this.tagAction('apply-classification', { tag, run_automations: runAutomations });
+  }
+
+  /** Run one automation on this message's tags that never ran (`trigger` is its rule's id). Once. */
+  async runAutomation(trigger: string): Promise<void> {
+    await this.tagAction('run-automation', { trigger });
   }
 
   /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */
@@ -703,11 +802,15 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.it_request = entity.it_request ?? itRequestOf(entity.metadata);
     // The hub rewrites `metadata.issue` as the issue moves; a raw hub read's metadata is the newest copy.
     this.issue_reply = issueReplyOf(entity.metadata) ?? entity.issue_reply ?? null;
+    // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
+    this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
+    this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
     this.app = entity.app ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
     this.reply_to_id = entity.reply_to_id ?? null;
     this.thread_root_id = entity.thread_root_id ?? null;
+    this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
     this.mark = entity.mark ?? null;
@@ -741,12 +844,13 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
    *  what it answers now and `threadRootId` the native thread it is written in; `call` says whether its
    *  prompt goes with it as a prompt call (default: as it was drafted). */
   async sendDraft(
-    opts: { replyToId?: string | null; threadRootId?: string | null; call?: boolean } = {},
+    opts: { replyToId?: string | null; threadRootId?: string | null; call?: boolean; mentions?: string[] } = {},
   ): Promise<{ id: string; flow_message_id: string; conversation_id: string; message_count: number }> {
     const action = new ActionInfo('send-draft', 'flow_message', this.id ?? null, 'POST');
     action.bodyParameters = {
       ...(opts.replyToId ? { reply_to_id: opts.replyToId } : {}),
       ...(opts.threadRootId ? { thread_root_id: opts.threadRootId } : {}),
+      ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
       ...(opts.call === undefined ? {} : { call: opts.call }),
     };
     const res = await dataManager.callAction<

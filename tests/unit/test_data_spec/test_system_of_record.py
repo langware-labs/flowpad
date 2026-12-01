@@ -102,6 +102,7 @@ def served(tmp_path, monkeypatch):
     from flow_sdk.sources.base import Family
     from flow_sdk.sources.values.items import RecordData
 
+    monkeypatch.setattr(stores, "READ_FRESH_S", 0)   # these tests are about the pull itself: every read makes one
     root, ns = tmp_path / "proj", "unittestthru" + uuid.uuid4().hex[:8]
     f = lambda shape, **more: {"shape": shape, "description": "x", **more}  # noqa: E731
     _schema(root, ns, "crm.deal", {"name": f("string"), "crm_id": f("string")})
@@ -457,3 +458,28 @@ async def test_a_script_write_of_truth_fields_is_refused_in_bulk_too(served):
         assert {d["code"] for d in refused.value.details} == {"owned"}
     await served.tasks.put_many([{"key": "t-1", "input": {**row["input"], "notes": "ours"}}])
     assert _rows(served.tasks)["t-1"]["notes"] == "ours" and served.crm.calls == []
+
+
+# ── a read trusts a recent pull ──────────────────────────────────────────────
+
+
+async def test_reads_inside_the_window_share_one_pull(served, monkeypatch):
+    """A pull lists every record and mirrors every row, so a page's many reads share a recent one;
+    ``pull()`` ("refresh now") and a write still ask the system."""
+    from flow_sdk.datasets import stores
+
+    await _seed(served)
+    monkeypatch.setattr(stores, "READ_FRESH_S", 60)
+    served.crm.put("T-2", title="Write the plan", status="DONE")
+    before = served.crm.listed
+    for _ in range(3):
+        rows = (await _call(served, "rows", {})).json()["data"]["rows"]
+    assert served.crm.listed == before and {r["key"] for r in rows} == {"t-1"}       # the rows as last pulled
+
+    await served.tasks.pull()
+    assert served.crm.listed == before + 1 and set(_rows(served.tasks)) == {"t-1", "t-2"}
+
+    row = next(r for r in served.tasks.query()["rows"] if r["key"] == "t-1")
+    done = await _call(served, "put-row", {"key": "t-1", "row": {"input": {**row["input"], "status": "DONE"}}})
+    assert done.status_code == 200, done.text
+    assert served.crm.listed == before + 2

@@ -18,7 +18,9 @@ vi.mock('@sdk', () => ({
   },
 }));
 vi.mock('@src/hooks/entity-hooks/useEntity', () => ({
-  useEntity: (typeId: { id: string }) => ({ data: { id: typeId.id, title: `Conversation ${typeId.id}` } }),
+  useEntity: (typeId: { id: string } | null) => ({
+    data: typeId ? { id: typeId.id, title: `Conversation ${typeId.id}` } : undefined,
+  }),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn() } }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }) }));

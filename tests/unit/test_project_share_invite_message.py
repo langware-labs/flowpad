@@ -116,7 +116,7 @@ def hub(monkeypatch):
     real_call = HubProxy.call
 
     async def fake_hub_call(method, entity_type, *args, **kwargs):
-        if kwargs.get("action") == "set_body_status":  # the body flip; the rest reaches the faked send
+        if args[1:2] == ("set_body_status",):  # the body flip, on the message itself; the rest reaches the faked send
             calls.append(("HUB_POST", "set_body_status", kwargs.get("payload")))
             return {}
         return await real_call(method, entity_type, *args, **kwargs)

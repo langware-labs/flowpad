@@ -49,7 +49,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.agent_spec import AgentSpec
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
@@ -245,6 +245,18 @@ class Agent(Entity):
         description="Chief of Staff mode: answer fast, run quick jobs on native subagents, delegate long "
         "ones as tasks to its staff (subagents) and follow up. Everything the mode does hangs off this "
         "one flag — off, the agent is exactly as it was (flow_sdk/tasks/cos.py).",
+    )
+    poll_interval_seconds: Optional[int] = APIField(
+        default=None,
+        ge=1,
+        description="How often, in seconds, the channels this agent answers are re-read while one of its deployments "
+        "serves them (the fast lane a waiting agent arms). Unset: each channel's own pace.",
+    )
+    reply_mode: Optional[AgentReplyMode] = APIField(
+        default=None,
+        description="Whether the text a turn ends with goes back to the person: never, always, or auto (only while "
+        "no person attends the conversation). Unset: the channel's driver declares its default (a help desk says "
+        "auto), else always.",
     )
     cli_options: dict = APIField(
         default_factory=dict,
@@ -876,6 +888,18 @@ class Agent(Entity):
         return ApiSuccessResponse(data={"agent_id": self.id, "published": published, "already_on_hub": not published})
 
     # ── its project ───────────────────────────────────────────────────────
+
+    async def _resolve_scope_project(self):
+        """The project whose ``agentic-assets/agent/`` holds a new agent: the project a request names, else the
+        row's own -- code outside a project request (a block, another action) still creates it where a deploy
+        can publish it. A system project is the SDK's read-only tree: never written into."""
+        scoped = await super()._resolve_scope_project()
+        if scoped is not None or self.exist_in_db or not self.project_id:
+            return scoped
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+        project = await Project.get_by_id(str(self.project_id))
+        return None if project is None or project.system else project
 
     async def move_to_project(self, project_id: str) -> None:
         """Move this project-less agent into a project, its channels with it: a deploy publishes the agent's

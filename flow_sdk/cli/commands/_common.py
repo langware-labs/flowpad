@@ -243,6 +243,10 @@ def _graph_json(
     return body.get("data")
 
 
+#: Asks this instance to answer a graph request from the hub (``_hub_reflect.decide``): a hub action with no local twin.
+HUB_REFLECT = {"Hub-Reflect": "true"}
+
+
 def post_graph_json(
     url: str,
     payload: Optional[dict],
@@ -251,6 +255,7 @@ def post_graph_json(
     on_error: "Callable[[int, dict], NoReturn]",
     answer_may_lag: bool = False,
     params: Optional[dict] = None,
+    hub: bool = False,
 ) -> dict:
     """POST JSON to a graph endpoint and return the SUCCESS envelope's ``data``.
 
@@ -264,8 +269,16 @@ def post_graph_json(
     the POST/parse/envelope boilerplate.
     """
     return (
-        _graph_json("POST", url, json=payload or {}, params=params or {}, timeout=timeout, on_error=on_error,
-                    answer_may_lag=answer_may_lag)
+        _graph_json(
+            "POST",
+            url,
+            json=payload or {},
+            params=params or {},
+            timeout=timeout,
+            on_error=on_error,
+            answer_may_lag=answer_may_lag,
+            headers=HUB_REFLECT if hub else None,
+        )
         or {}
     )
 
@@ -287,7 +300,9 @@ def delete_graph_json(url: str, *, timeout: int = 15, on_error: "Callable[[int, 
     return _graph_json("DELETE", url, timeout=timeout, on_error=on_error) or {}
 
 
-def patch_graph_json(url: str, payload: dict, *, timeout: int = 15, on_error: "Callable[[int, dict], NoReturn]") -> dict:
+def patch_graph_json(
+    url: str, payload: dict, *, timeout: int = 15, on_error: "Callable[[int, dict], NoReturn]"
+) -> dict:
     """PATCH fields of a graph entity and return the SUCCESS envelope's ``data``."""
     return _graph_json("PATCH", url, json=payload, timeout=timeout, on_error=on_error) or {}
 
@@ -430,7 +445,7 @@ async def backend_frames(
     kinds: "frozenset[str] | set[str]",
     *,
     on_connected: "Callable[[], Awaitable[None]] | None" = None,
-    connection_id: "str | None" =  None,
+    connection_id: "str | None" = None,
 ) -> "AsyncIterator[dict]":
     """Yield each WebSocket frame the local backend broadcasts whose ``message_type`` is in
     *kinds*. Blocks until the socket closes.
@@ -466,7 +481,7 @@ async def backend_frames(
 
     from flow_sdk.instance_settings import cookie_gate
 
-    connection_id = connection_id or f'flow-cli-{uuid4().hex[:8]}'
+    connection_id = connection_id or f"flow-cli-{uuid4().hex[:8]}"
     # A fresh connection id per call: the backend keys its connection registry on it, and a
     # reused id would evict whatever else is listening under that name.
     url = f"ws://127.0.0.1:{port}/api/v1/connect/ws/{connection_id}"

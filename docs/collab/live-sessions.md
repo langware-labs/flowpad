@@ -71,7 +71,9 @@ collaborator's machine, and it is a session.
      the snapshot. Absent = a prompt. No hub change.
    - **Refused twice:** the host fails a turn whose kind is not approved, and the SENDER
      refuses to send one the host did not report. A host that predates the field reports
-     none, so it is never handed a command to run as a prompt.
+     none, so it is never handed a command to run as a prompt. Approve also stamps
+     `host_version`; an approved session without it is an old host, and the sender's refusal
+     says so: "<host>'s Flowpad is too old to run a command … ask them to update Flowpad".
    - **Answers:** a command answers `exit <n>` and its output (`run_shell`; killed with its
      process group after `COMMAND_TURN_SECONDS`); a script answers `returned` + its JSON
      value, or `threw` + the error (`notifications/tab_script.py`: `run_script` out,
@@ -102,6 +104,7 @@ contact's prompts ran on a host 2 s after arrival with no click).
 | `prompts_used` | host authoritative | answered turns; a failed turn does not count |
 | `requested_turn_kinds` | guest proposes via the start marker; host fill-only | the kinds the guest asked to run; None = prompts only |
 | `turn_kinds` | host, at Approve | the kinds this session may run; never taken from a guest's snapshot |
+| `host_version` | host, at Approve | the host's Flowpad version; None on an approved session = a host that predates turn kinds |
 | `host_process_id`, `project_id` | host, never shipped | host-local, excluded from `SNAPSHOT_FIELDS` |
 
 **Wire contract (hub-optional, unchanged):** session state rides the
