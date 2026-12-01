@@ -343,7 +343,7 @@ async def classify(message, definitions: list[dict[str, str]]):
     return await choose(await message_context(message), {d["name"]: d["description"] or d["name"] for d in definitions})
 
 
-async def _classify(message):
+async def _classify(message: FlowMessage) -> None:
     from sqlalchemy.exc import SQLAlchemyError
 
     from flow_sdk.external_apis.decision import DecisionError
@@ -358,7 +358,7 @@ async def _classify(message):
     if not definitions:
         # No LLM work to run: settle pending -> succeeded/skipped in a single
         # writer transaction instead of pending -> running -> succeeded/skipped.
-        def settle_classification_without_llm(message_: "FlowMessage", state: MessageProcessing) -> list[str]:
+        def settle_classification_without_llm(message_: FlowMessage, state: MessageProcessing) -> list[str]:
             if state.classification != "pending":
                 return message_.tags
             state.classification = "succeeded" if enabled else "skipped"
