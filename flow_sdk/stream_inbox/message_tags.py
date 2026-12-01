@@ -344,6 +344,9 @@ async def classify(message, definitions: list[dict[str, str]]):
 
 
 async def _classify(message):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from flow_sdk.external_apis.decision import DecisionError
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
     state = message.message_processing
@@ -388,7 +391,9 @@ async def _classify(message):
         if tag and tag not in {d["name"] for d in definitions}:
             raise ValueError("Classification returned a tag outside the configured ontology.")
         tags = [tag] if tag else []  # "none of these" leaves the message untagged
-    except Exception as exc:
+    # The classifier's failures: its own refusals above and a pydantic ValidationError (ValueError), a model that
+    # cannot run (RuntimeError), the hub client's DecisionError, and a database error while it reads the message.
+    except (ValueError, RuntimeError, DecisionError, SQLAlchemyError) as exc:
         error = str(exc)
     async def finish(m, s):
         from flow_sdk.builtin.tag import resolve_tag
