@@ -1,0 +1,152 @@
+"""Session status — the ONE saved status of an ``AgenticProcess``.
+
+A dot path whose first segment is the family; the rest picks the action:
+
+    starting · working · waiting.question · waiting.plan
+    ready · ready.done · ready.goal · ready.interrupted
+    error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
+    error.<launch code>   the session is down (fix, then restart) — ``LaunchErrorCode``
+    error.crashed
+    closing · closed
+
+It changes only when something happens (``StatusEvent``), through ``next_status``.
+Nobody derives it: every consumer reads the saved value, and "is a turn in flight"
+is ``is_working(status)``. The worker's own raw state (``WorkerStatus``) is a
+diagnostic and feeds nothing here. Truth table: ``test_fixtures/session_status_cases.json``.
+"""
+
+from __future__ import annotations
+
+from flow_sdk._compat import StrEnum
+
+STARTING = "starting"
+WORKING = "working"
+WAITING_QUESTION = "waiting.question"
+WAITING_PLAN = "waiting.plan"
+READY = "ready"
+READY_DONE = "ready.done"
+READY_GOAL = "ready.goal"
+READY_INTERRUPTED = "ready.interrupted"
+ERROR_CRASHED = "error.crashed"
+CLOSING = "closing"
+CLOSED = "closed"
+
+_ERROR_TURN = "error.turn"
+#: Resting results a person has not looked at yet.
+_UNREVIEWED = frozenset({READY_DONE, READY_GOAL, READY_INTERRUPTED})
+
+
+class StatusEvent(StrEnum):
+    """What happened to the session. The only inputs that move its status."""
+
+    START_REQUESTED = "start_requested"
+    WORKER_UP = "worker_up"
+    TURN_STARTED = "turn_started"
+    QUESTION_ASKED = "question_asked"
+    PLAN_PRESENTED = "plan_presented"
+    TURN_ENDED = "turn_ended"
+    TURN_INTERRUPTED = "turn_interrupted"
+    TURN_FAILED = "turn_failed"
+    LAUNCH_FAILED = "launch_failed"
+    LAUNCH_CLEARED = "launch_cleared"
+    CRASHED = "crashed"
+    EXIT_REQUESTED = "exit_requested"
+    WORKER_EXITED = "worker_exited"
+
+
+def family(status: str | None) -> str:
+    return (status or CLOSED).split(".", 1)[0]
+
+
+def error_turn(reason: str = "") -> str:
+    return f"{_ERROR_TURN}.{reason}" if reason else _ERROR_TURN
+
+
+def error_launch(code: str) -> str:
+    return f"error.{code}"
+
+
+def is_turn_error(status: str | None) -> bool:
+    """The last turn failed and the worker is still usable."""
+    return status == _ERROR_TURN or (status or "").startswith(_ERROR_TURN + ".")
+
+
+def is_session_error(status: str | None) -> bool:
+    """The session itself is down: a launch failure or a crash."""
+    return family(status) == "error" and not is_turn_error(status)
+
+
+def is_working(status: str | None) -> bool:
+    """A turn is in flight — the one meaning of "busy"."""
+    return status == WORKING
+
+
+def needs_you(status: str | None) -> bool:
+    """The session waits for its person (before the ``dismissed`` flag is applied)."""
+    return family(status) in ("waiting", "error") or status in _UNREVIEWED
+
+
+def worker_up(status: str | None) -> bool:
+    """A terminal (PTY) session's worker is alive. A chat session keeps none between turns."""
+    return family(status) in ("working", "waiting", "ready") or is_turn_error(status)
+
+
+def is_startable(status: str | None) -> bool:
+    return status == CLOSED or is_session_error(status)
+
+
+def accepts_prompt(status: str | None, *, pty_mode: bool, has_session: bool = False) -> bool:
+    """A new prompt can be sent now."""
+    if family(status) in ("ready", "waiting") or is_turn_error(status):
+        return True
+    return status == CLOSED and not pty_mode and has_session
+
+
+def next_status(
+    current: str | None,
+    event: StatusEvent,
+    *,
+    pty_mode: bool = False,
+    worker_alive: bool = False,
+    goal_met: bool = False,
+    reason: str = "",
+    code: str = "",
+) -> str:
+    """The status after *event*. Returns *current* when the event does not apply."""
+    current = current or CLOSED
+    fam = family(current)
+    in_turn = fam in ("working", "waiting")
+    if event is StatusEvent.LAUNCH_FAILED:
+        return error_launch(code or "unknown")
+    if event is StatusEvent.CRASHED:
+        return ERROR_CRASHED
+    if event is StatusEvent.LAUNCH_CLEARED:
+        # A terminal whose worker is still at its prompt (a launch prompt answered) needs no restart.
+        return (READY if worker_alive or not pty_mode else CLOSED) if is_session_error(current) else current
+    if event is StatusEvent.START_REQUESTED:
+        # A respawn under a live status (recovery, chat -> terminal) keeps what the session was doing.
+        return STARTING if current in (CLOSED, CLOSING, READY) or is_session_error(current) else current
+    if event is StatusEvent.WORKER_UP:
+        return READY if current == STARTING else current
+    if event is StatusEvent.EXIT_REQUESTED:
+        return CLOSING if current != CLOSED else current
+    if event is StatusEvent.WORKER_EXITED:
+        # A session-level error already says why the worker is gone.
+        return current if is_session_error(current) else CLOSED
+    if current in (CLOSING, CLOSED) and event is not StatusEvent.TURN_STARTED:
+        return current
+    if event is StatusEvent.TURN_STARTED:
+        return current if current == CLOSING else WORKING
+    if event is StatusEvent.QUESTION_ASKED:
+        return current if is_session_error(current) else WAITING_QUESTION
+    if event is StatusEvent.PLAN_PRESENTED:
+        return current if is_session_error(current) else WAITING_PLAN
+    if not in_turn and current != STARTING:
+        return current  # a late or repeated turn end never rewrites a resting status
+    if event is StatusEvent.TURN_ENDED:
+        return READY_GOAL if goal_met else READY_DONE
+    if event is StatusEvent.TURN_INTERRUPTED:
+        return READY_INTERRUPTED
+    if event is StatusEvent.TURN_FAILED:
+        return error_turn(reason)
+    return current
