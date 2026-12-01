@@ -100,6 +100,19 @@ conversation as a reply (`flow conversation send <conversation> "<text>" --reply
 even when the subject has moved away from the conversation's title. Start a new conversation only
 when the user explicitly asks for one.
 
+**Find that conversation first, before picking any other.** The candidates, in this order:
+
+1. The conversation this work started from: the one named in your launch prompt or in the user's
+   first message (a help request, a bug report, a question someone sent). A status, a fix or an
+   answer about it goes back THERE, as a reply to the person's message that raised it.
+2. A conversation the person opened about the same subject later in this session.
+3. Only then any other conversation with them.
+
+A conversation where you happened to send something else to the same person is not a candidate
+just because it is the most recent. Ask yourself "which message is this answering?", open that
+message's conversation (`flow conversation show <id>`) and take its id for `--reply-to` from the
+listing; never type a message id from memory.
+
 ## Questions → a form (Flowpad messages)
 
 When you ask the receiver anything with a bounded answer — pick, number, date, yes/no, a value you can
