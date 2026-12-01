@@ -358,23 +358,12 @@ async def _classify(message: FlowMessage) -> None:
     if state is None or state.classification != "pending":
         return
     forced = bool(state.classification_forced)
-    enabled = forced or await classifier_on()
-    definitions = await ontology() if enabled else []
-    if not definitions:
-        # No LLM work to run: settle pending -> succeeded/skipped in a single
-        # writer transaction instead of pending -> running -> succeeded/skipped.
-        def settle_classification_without_llm(message_: FlowMessage, state: MessageProcessing) -> list[str]:
-            if state.classification != "pending":
-                return message_.tags
-            state.classification = "succeeded" if enabled else "skipped"
-            state.classification_error = ""
-            state.classification_forced = False
-            return message_.tags
-
-        await _update_and_classify_message(str(message.id), settle_classification_without_llm)
-        return
-
-    claimed = False
+    enabled, definitions, error, tags, claimed = forced, [], "", [], False
+    try:
+        enabled = forced or await classifier_on()
+        definitions = await ontology() if enabled else []
+    except (ValueError, RuntimeError, DecisionError, SQLAlchemyError) as exc:
+        error = str(exc)
 
     def claim(m, s):
         nonlocal claimed, forced
@@ -383,29 +372,34 @@ async def _classify(message: FlowMessage) -> None:
             forced, s.classification_forced = s.classification_forced, False
         return m.tags
 
-    await _update_and_classify_message(str(message.id), claim)
-    if not claimed:
-        return
-    error = ""
-    tags = []
-    try:
-        answer = await classify(message, definitions)
-        if answer.exit_code is not ExitCode.OK or not answer.has_value:
-            raise ValueError(answer.detail or "Classification returned no successful value.")
-        tag = getattr(answer.value, "tag", None)
-        if tag and tag not in {d["name"] for d in definitions}:
-            raise ValueError("Classification returned a tag outside the configured ontology.")
-        tags = [tag] if tag else []  # "none of these" leaves the message untagged
-    # The classifier's failures: its own refusals above and a pydantic ValidationError (ValueError), a model that
-    # cannot run (RuntimeError), the hub client's DecisionError, and a database error while it reads the message.
-    except (ValueError, RuntimeError, DecisionError, SQLAlchemyError) as exc:
-        error = str(exc)
+    # With nothing to classify there is no claim: finish settles pending -> succeeded/skipped/failed in one write.
+    if definitions:
+        await _update_and_classify_message(str(message.id), claim)
+        if not claimed:
+            return
+        try:
+            answer = await classify(message, definitions)
+            if answer.exit_code is not ExitCode.OK or not answer.has_value:
+                raise ValueError(answer.detail or "Classification returned no successful value.")
+            tag = getattr(answer.value, "tag", None)
+            if tag and tag not in {d["name"] for d in definitions}:
+                raise ValueError("Classification returned a tag outside the configured ontology.")
+            tags = [tag] if tag else []  # "none of these" leaves the message untagged
+        except (ValueError, RuntimeError, DecisionError, SQLAlchemyError) as exc:
+            error = str(exc)
+
     async def finish(m, s):
+        # The write guard: settle only the state this run left -- running after a claim, pending otherwise.
+        if s.classification != ("running" if claimed else "pending"):
+            return m.tags
+        s.classification = "failed" if error else "succeeded" if enabled else "skipped"
+        s.classification_error = error
+        s.classification_forced = False
+        if not claimed:  # nothing was classified: no tags to apply, no rules to read
+            return m.tags
         from flow_sdk.builtin.tag import resolve_tag
 
         rules = await _rules()
-        s.classification = "failed" if error else "succeeded" if enabled else "skipped"
-        s.classification_error = error
         current_tags = []
         for name in tags if not error else ():
             if name in s.suppressed_tags:
