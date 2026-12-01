@@ -215,9 +215,6 @@ def main():
         "host": host,
         "port": port,
         "log_level": "info",
-        # Bound graceful shutdown so an open UI WebSocket cannot stall SIGTERM
-        # indefinitely and hold the singleton PID lock across restarts.
-        "timeout_graceful_shutdown": 3,
     }
     if sys.platform == "win32":
         # A client hanging up mid-accept must not close the listener (win_loop.py).

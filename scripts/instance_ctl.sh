@@ -479,9 +479,21 @@ cmd_kill() {
     return 0
   }
 
+  # The process holding the instance's singleton lock: the backend itself. Without
+  # setsid (macOS) backend_pid is the `uv` wrapper and leads no group, so a KILL
+  # to it orphans this child, which keeps the lock and makes the relaunch exit
+  # "already running". server.pid names the holder; it counts only while that
+  # pid has server.lock open, so a stale sidecar never aims a KILL at a reused pid.
+  local inst_dir; inst_dir="$(instance_dir "$name")"
+  local lock_pid; lock_pid=$(grep -xE '[0-9]+' "$inst_dir/server.pid" 2>/dev/null || true)
+  if [ -n "$lock_pid" ]; then
+    local holders; holders=$(lsof -t "$inst_dir/server.lock" 2>/dev/null || true)
+    grep -qx "$lock_pid" <<<"$holders" || lock_pid=""
+  fi
+
   local wait_pids=()
   local p
-  for p in "$be_pid" "$fe_pid"; do
+  for p in "$be_pid" "$fe_pid" "$lock_pid"; do
     [ -n "$p" ] || continue
     kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || true
     log "sent TERM to pid $p"
@@ -509,8 +521,9 @@ cmd_kill() {
 
   # Wait for every targeted process to actually exit (up to 4s after the initial
   # 1s sleep), then escalate any survivor to SIGKILL. Returning while an old
-  # backend is still shutting down leaves its singleton PID lock held, causing an
-  # immediate relaunch to exit with "Server already running".
+  # backend is still shutting down (an open UI WebSocket can stall uvicorn's
+  # graceful shutdown) leaves its singleton lock held, so an immediate relaunch
+  # exits with "Another server instance is already running".
   if [ "${#wait_pids[@]}" -gt 0 ]; then
     local tick alive_any
     for tick in $(seq 1 40); do

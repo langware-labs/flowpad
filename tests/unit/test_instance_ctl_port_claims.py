@@ -94,13 +94,38 @@ def test_killing_one_instance_spares_a_sibling_listening_on_a_port_it_also_recor
         sibling.wait(timeout=5)
 
 
+def _kill_instance(flow_home: Path, name: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["bash", str(SCRIPT), "kill", name, "--keep-env"],
+        env={**os.environ, "FLOW_HOME": str(flow_home)},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+
+# A backend as its singleton lock sees it: holds server.lock, names itself in server.pid, ignores TERM.
+LOCK_HOLDER = (
+    "import os, signal, sys, time\n"
+    "from pathlib import Path\n"
+    "from filelock import FileLock\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    "inst = Path(sys.argv[1])\n"
+    "lock = FileLock(str(inst / 'server.lock'), timeout=0)\n"
+    "lock.acquire()\n"
+    "(inst / 'server.pid').write_text(str(os.getpid()))\n"
+    "print('ready', flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
 @pytest.mark.long  # ~5s: cmd_kill gives TERM a grace window before escalating to KILL
 def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
     """Regression guard (qa-20261126-183641 / interactive_tabs_project_filtering_matrix test 33):
     Rule: `instance_ctl.sh kill` must wait for its recorded PIDs (and process groups) to exit —
     escalating to SIGKILL after the grace window — before returning. Returning while the old
     backend still holds its singleton lock makes an immediate relaunch exit with
-    `Server already running` and leaves the instance dead."""
+    `Another server instance is already running` and leaves the instance dead."""
     stubborn = subprocess.Popen(
         [
             sys.executable,
@@ -115,13 +140,7 @@ def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
     try:
         assert stubborn.stdout is not None and stubborn.stdout.readline().strip() == "ready"
         _register(tmp_path, "stubborn", backend_port=_free_port(), backend_pid=stubborn.pid)
-        out = subprocess.run(
-            ["bash", str(SCRIPT), "kill", "stubborn", "--keep-env"],
-            env={**os.environ, "FLOW_HOME": str(tmp_path)},
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        out = _kill_instance(tmp_path, "stubborn")
         assert out.returncode == 0, out.stderr
         # Must already be dead by the time `kill` returns (give waitpid a tiny slice to reap zombie).
         assert stubborn.wait(timeout=1) is not None
@@ -131,28 +150,39 @@ def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
             stubborn.wait(timeout=5)
 
 
-def test_server_run_configures_finite_graceful_shutdown_timeout(monkeypatch):
-    """Regression guard (qa-20261126-183641 / interactive_tabs_project_filtering_matrix test 33):
-    Rule: `flow_sdk.server.run.main` must pass a finite positive `timeout_graceful_shutdown`
-    to `uvicorn.run` so open WebSocket connections cannot stall SIGTERM shutdown indefinitely
-    and keep the singleton lock held across restarts."""
-    import flow_sdk.server.run as server_run
-
-    captured: dict = {}
-
-    def fake_uvicorn_run(target, **kwargs):
-        captured.update(kwargs)
-
-    monkeypatch.setattr(server_run, "_acquire_singleton_lock", lambda: True)
-    monkeypatch.setattr(server_run, "_release_singleton_lock", lambda: None)
-    monkeypatch.setattr(server_run, "_adopt_terminal_path", lambda _p: None)
-    monkeypatch.setattr(server_run.uvicorn, "run", fake_uvicorn_run)
-    monkeypatch.setenv("MINIHUB_RELOAD", "True")
-
-    server_run.main()
-
-    timeout = captured.get("timeout_graceful_shutdown")
-    assert isinstance(timeout, (int, float)) and 0 < timeout <= 10, (
-        f"Expected finite timeout_graceful_shutdown in (0, 10], got {timeout!r}"
+@pytest.mark.long  # ~5s: the holder ignores TERM, so kill waits out the grace window and escalates
+def test_kill_reaps_the_lock_holder_the_registry_does_not_record(tmp_path):
+    """Without setsid (macOS) the recorded backend_pid is the `uv` wrapper and leads no group, so
+    killing it orphans the python child that holds server.lock. `kill` must find that holder through
+    server.pid and reap it, or the relaunch exits `Another server instance is already running`."""
+    _register(tmp_path, "orphan", backend_port=_free_port(), backend_pid=999999)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", LOCK_HOLDER, str(tmp_path / "instances" / "orphan")],
+        stdout=subprocess.PIPE,
+        text=True,
     )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "ready"
+        out = _kill_instance(tmp_path, "orphan")
+        assert out.returncode == 0, out.stderr
+        assert holder.wait(timeout=1) is not None
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(timeout=5)
 
+
+@pytest.mark.long  # ~1.1s: cmd_kill waits 1s between TERM and its port fallback
+def test_kill_spares_a_live_process_a_stale_server_pid_names(tmp_path):
+    """server.pid outlives a backend that was KILLed, and the OS reuses its pid. Only a pid that has
+    server.lock open is the backend; any other process server.pid names is not ours to kill."""
+    _register(tmp_path, "stale", backend_port=_free_port(), backend_pid=999999)
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        (tmp_path / "instances" / "stale" / "server.pid").write_text(str(bystander.pid))
+        out = _kill_instance(tmp_path, "stale")
+        assert out.returncode == 0, out.stderr
+        assert bystander.poll() is None, "kill took down a process only a stale server.pid named"
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=5)
