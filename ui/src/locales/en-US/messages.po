@@ -4731,6 +4731,7 @@ msgid "any call"
 msgstr "any call"
 
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "Any channel"
 msgstr "Any channel"
 
@@ -30860,6 +30861,11 @@ msgstr "Selected"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Selected assets"
 msgstr "Selected assets"
+
+#. placeholder {0}: draft.sources.length
+#: src/components/automations/MessageRulePage.tsx
+msgid "Selected channels · {0}"
+msgstr "Selected channels · {0}"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Selection toolbar"

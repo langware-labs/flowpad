@@ -105,8 +105,8 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
   // The channels offered are the ones listening in the user's Stream Inbox, plus any the rule already names.
   const { localUser } = useContext();
-  const inboxOwner = useMemo(() => channelsOwnerFor(undefined, localUser?.id), [localUser?.id]);
-  const { rows: inboxChannels } = useAttachedChannels(inboxOwner);
+  const streamInboxOwner = useMemo(() => channelsOwnerFor(undefined, localUser?.id), [localUser?.id]);
+  const { rows: streamInboxChannels } = useAttachedChannels(streamInboxOwner);
 
   const loadKey = isNew ? `new:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}` : `id:${triggerId}`;
   const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft } | null>(null);
@@ -255,10 +255,10 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     return sure >= 50 ? { kind: 'unsure', text: t`Not sure, so no`, sure } : { kind: 'no', text: t`Would not`, sure };
   };
 
-  const inboxIds = new Set(inboxChannels.map((s) => s.id));
+  const streamInboxIds = new Set(streamInboxChannels.map((s) => s.id));
   const channels = [
-    ...inboxChannels.filter((s) => isListening(s) || draft.sources.includes(s.id)),
-    ...sources.filter((s) => draft.sources.includes(s.id) && !inboxIds.has(s.id)),
+    ...streamInboxChannels.filter((s) => isListening(s) || draft.sources.includes(s.id)),
+    ...sources.filter((s) => draft.sources.includes(s.id) && !streamInboxIds.has(s.id)),
   ];
   const channelName = (id: string) => {
     const found = sources.find((s) => s.id === id);

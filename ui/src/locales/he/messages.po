@@ -4731,6 +4731,7 @@ msgid "any call"
 msgstr "כל קריאה"
 
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "Any channel"
 msgstr "כל ערוץ"
 
@@ -30860,6 +30861,11 @@ msgstr "נבחר"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Selected assets"
 msgstr "נכסים נבחרים"
+
+#. placeholder {0}: draft.sources.length
+#: src/components/automations/MessageRulePage.tsx
+msgid "Selected channels · {0}"
+msgstr ""
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Selection toolbar"
