@@ -31,6 +31,7 @@ from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS, _P
 from flow_sdk.builtin.agentic_process.naming.runtime import refresh_process_name
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
@@ -103,7 +104,8 @@ async def test_flush_broadcasts_on_status_transition(initialize_test_db, monkeyp
     triggers notify_updated once. The broadcast key is the TRIPLE (status, busy,
     worker_status)."""
     ap = await _make_ap(WorkerStatus.COMPLETE, monkeypatch)
-    object.__setattr__(ap, "_last_broadcast_key", ("running", True, "thinking"))
+    await ap.transition(StatusEvent.TURN_STARTED, notify=False)  # the turn that is ending
+    object.__setattr__(ap, "_last_broadcast_key", ("working", True, "thinking"))
 
     notify_calls: list[None] = []
 
@@ -117,7 +119,7 @@ async def test_flush_broadcasts_on_status_transition(initialize_test_db, monkeyp
 
     assert notify_calls == [None]
     # COMPLETE is ¬busy while running.
-    assert ap._last_broadcast_key == ("running", False, "complete")
+    assert ap._last_broadcast_key == ("ready.done", False, "complete")
 
 
 @pytest.mark.long  # 1.03s
@@ -127,9 +129,10 @@ async def test_flush_broadcasts_on_wire_flip_same_worker(initialize_test_db, mon
     triple key catches it (e.g. the prompt lock releases before the tail moves).
     Here the worker reads COMPLETE both before and after, but busy flips."""
     ap = await _make_ap(WorkerStatus.COMPLETE, monkeypatch)
+    await ap.transition(StatusEvent.TURN_STARTED, notify=False)  # the turn that is ending
     # Prior broadcast: same worker (complete) but busy was true (a turn had been
     # in flight). Now no turn in flight → busy false → must broadcast.
-    object.__setattr__(ap, "_last_broadcast_key", ("running", True, "complete"))
+    object.__setattr__(ap, "_last_broadcast_key", ("working", True, "complete"))
 
     notify_calls: list[None] = []
 
@@ -142,7 +145,7 @@ async def test_flush_broadcasts_on_wire_flip_same_worker(initialize_test_db, mon
     await _flush_task(ap)
 
     assert notify_calls == [None]
-    assert ap._last_broadcast_key == ("running", False, "complete")
+    assert ap._last_broadcast_key == ("ready.done", False, "complete")
 
 
 @pytest.mark.long  # 1.02s
@@ -151,7 +154,7 @@ async def test_flush_skips_broadcast_when_status_unchanged(initialize_test_db, m
     """No transition in the (status, busy, worker) triple → no notify_updated."""
     ap = await _make_ap(WorkerStatus.THINKING, monkeypatch)
     # THINKING is busy. Same triple already broadcast.
-    object.__setattr__(ap, "_last_broadcast_key", ("running", True, "thinking"))
+    object.__setattr__(ap, "_last_broadcast_key", ("working", True, "thinking"))
 
     notify_calls: list[None] = []
 
@@ -195,7 +198,7 @@ async def test_a_rehydrated_flush_dedups_against_the_previous_one(
 
     second = await AgenticProcess.get_by_id(str(first.id))
     assert second is not None and second is not first
-    assert second._last_broadcast_key == ("running", True, "thinking"), (
+    assert second._last_broadcast_key == ("working", True, "thinking"), (
         "the key must survive the per-event rehydration"
     )
 
@@ -266,7 +269,7 @@ async def test_flush_short_circuits_when_not_running(initialize_test_db, monkeyp
 async def test_stale_pty_flush_cannot_overwrite_durable_cli_switch(initialize_test_db, monkeypatch) -> None:
     """A PTY callback armed before a CLI switch never republishes its stale row."""
     ap = await _make_ap(WorkerStatus.COMPLETE, monkeypatch)
-    object.__setattr__(ap, "_last_broadcast_key", ("running", True, "thinking"))
+    object.__setattr__(ap, "_last_broadcast_key", ("working", True, "thinking"))
 
     notify_snapshots: list[tuple[str, bool]] = []
 
@@ -298,7 +301,7 @@ async def test_flush_invokes_on_timeout_for_api_timeout(initialize_test_db, monk
     """API_TIMEOUT triggers _on_timeout — migrated responsibility from
     the deleted _poll_for_completion."""
     ap = await _make_ap(WorkerStatus.API_TIMEOUT, monkeypatch)
-    object.__setattr__(ap, "_last_broadcast_key", ("running", True, "working"))
+    object.__setattr__(ap, "_last_broadcast_key", ("working", True, "working"))
 
     timeout_calls: list[None] = []
     notify_calls: list[None] = []

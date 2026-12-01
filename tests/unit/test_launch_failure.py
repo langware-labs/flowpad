@@ -239,7 +239,7 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
     got._make_pty_exit_callback()(1)  # "No, exit"
     await coros[0]
     got = await AgenticProcess.get_by_id(proc.id)
-    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == ("failed", "bypass_warning", None)
+    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == ("error.bypass_warning", "bypass_warning", None)
 
 
 @pytest.mark.parametrize("kind, code", [("api_key", "key_rejected"), ("device", "signed_out")])

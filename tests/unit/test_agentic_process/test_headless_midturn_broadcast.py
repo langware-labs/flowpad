@@ -132,7 +132,7 @@ async def test_headless_midturn_transition_broadcasts(initialize_test_db, monkey
     await ap.on_transcript_change(path, [])
     await _flush_task(ap)
     assert notify_calls == [None]
-    assert ap._last_broadcast_key == ("running", True, "thinking")
+    assert ap._last_broadcast_key == ("working", True, "thinking")
 
     # Worker advances to a tool call — same busy, different worker.
     _write(
@@ -146,7 +146,7 @@ async def test_headless_midturn_transition_broadcasts(initialize_test_db, monkey
     await _flush_task(ap)
     # The triple key changed (…,thinking) → (…,tool_call), so it re-broadcasts.
     assert notify_calls == [None, None]
-    assert ap._last_broadcast_key == ("running", True, "tool_call")
+    assert ap._last_broadcast_key == ("working", True, "tool_call")
 
 
 @pytest.mark.long  # 2.03s
@@ -173,7 +173,7 @@ async def test_headless_turn_end_flips_wire_to_ready(initialize_test_db, monkeyp
 
     await ap.on_transcript_change(path, [])
     await _flush_task(ap)
-    assert ap._last_broadcast_key == ("running", True, "thinking")
+    assert ap._last_broadcast_key == ("working", True, "thinking")
 
     # Turn ends: end_turn on disk AND the driver clears _turn_in_flight.
     _write(
@@ -186,5 +186,5 @@ async def test_headless_turn_end_flips_wire_to_ready(initialize_test_db, monkeyp
     object.__setattr__(ap, "_turn_in_flight", False)
     await ap.on_transcript_change(path, [])
     await _flush_task(ap)
-    assert ap._last_broadcast_key == ("running", False, "complete")
+    assert ap._last_broadcast_key == ("ready.done", False, "complete")
     assert notify_calls == [None, None]
