@@ -47,18 +47,21 @@ import type { ProcessKind } from './process-types';
 import { hasProcessWatch, holdProcessWatch, releaseProcessWatch } from './watch-lease';
 import {
   ProcessIconKey,
-  ProcessStatus,
   WorkerMode,
   type SwitchModeBody,
   WorkerStatus,
-  isBusy,
-  isProcessEnded,
-  isProcessRunning,
-  isReadyForInput,
-  isWorkerRunning,
-  isWorkerTurnOver,
   type WorkerType,
 } from './agentic-types';
+import {
+  SessionStatus,
+  acceptsPrompt,
+  hasWorker,
+  isEnded,
+  isSessionError,
+  isTurnOver,
+  isWorking,
+  statusFamily,
+} from './session-status';
 import {
   clearProcessHookCallbacks,
   dispatchProcessHook,
@@ -330,8 +333,13 @@ export interface IAgenticProcess extends IEntity {
   // ``privateContextEntities`` is exposed by the APIEntity getter — no
   // field is declared here for it (local-only, never on the wire).
   favorite_index?: number | null;
-  readonly status?: ProcessStatus;
-  /** Turn-in-flight boolean (``is_turn_busy``) — orthogonal to ``status``. */
+  /** The one saved session status (``session-status.ts``). */
+  readonly status?: string;
+  /** The person reviewed the current status: it is off the "Needs you" menu. */
+  readonly dismissed?: boolean;
+  /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
+  readonly needs_you?: boolean;
+  /** ``status === working`` — kept on the wire for older readers. */
   readonly busy?: boolean;
   /**
    * A print-mode worker is alive and idle, kept running by background work the agent left behind
@@ -1000,7 +1008,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * {@link terminalDockPointer} explicitly.
    */
   get dockPointer(): DockPointerData {
-    const finished = this.status === ProcessStatus.STOPPED || this.status === ProcessStatus.FAILED;
+    const finished = isEnded(this.status);
     return finished ? this.transcriptDockPointer : this.terminalDockPointer;
   }
 
@@ -1091,7 +1099,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   last_mode: string | null = null;
 
   /** Backend-owned lifecycle status. */
-  private _status: ProcessStatus = ProcessStatus.NEW;
+  private _status: string = SessionStatus.READY;
 
   /** Backend-derived turn-in-flight boolean (``is_turn_busy``), orthogonal to status. */
   private _busy: boolean = false;
@@ -1107,15 +1115,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   private _workerStatus: WorkerStatus | undefined = undefined;
 
   /** Backend-owned lifecycle status. Read-only outside this class. */
-  get status(): ProcessStatus {
+  get status(): string {
     return this._status;
   }
 
-  private set status(value: ProcessStatus) {
+  private set status(value: string) {
     this._status = value;
   }
 
-  /** Turn-in-flight. Read-only outside this class. Read via ``isBusy(this)``. */
+  /** A turn is in flight (``status === working``). Read-only outside this class. */
   get busy(): boolean {
     return this._busy;
   }
@@ -1148,6 +1156,10 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   pending_user_input?: { tool_use_id: string; tool_name: string; input: Record<string, unknown> } | null;
   /** The worker's `/goal` was judged met (newest goal check in its transcript). */
   goal_met?: boolean;
+  /** The person reviewed the current status: it is off the "Needs you" menu. */
+  dismissed?: boolean;
+  /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
+  needs_you?: boolean;
 
   get workerStatus(): WorkerStatus | undefined {
     return this._workerStatus;
@@ -1542,7 +1554,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const validate = options.validate ?? false;
 
     const check = async (): Promise<void> => {
-      if (!isProcessRunning(this.status)) return;
+      if (!hasWorker(this)) return;
       const md = await this.getPlan();
       if (validate) {
         handler(md as unknown as T);
@@ -1769,7 +1781,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.context_data = entity.context_data;
     this.deployment_id = entity.deployment_id ?? null;
     this.favorite_index = entity.favorite_index;
-    this.status = (entity.status as ProcessStatus) ?? ProcessStatus.NEW;
+    this.status = entity.status ?? SessionStatus.READY;
     this.busy = entity.busy ?? false;
     this.workerStatus = entity.worker_status ?? undefined;
     this.session_id = entity.session_id;
@@ -1916,8 +1928,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return (
       this._turnOutcome === 'complete' ||
       this._turnOutcome === 'error' ||
-      this.status === ProcessStatus.FAILED ||
-      isWorkerTurnOver(this.workerStatus)
+      isSessionError(this.status) ||
+      isTurnOver(this.status)
     );
   }
 
@@ -1931,16 +1943,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** Resolve an already-settled failure even when no live error event was seen. */
   private completionError(): Error | null {
     if (this._error) return this._error;
-    if (this.status === ProcessStatus.FAILED) return new Error('Process failed');
-    switch (this.workerStatus) {
-      case WorkerStatus.ERROR:
-        return new Error('Process error');
-      case WorkerStatus.INTERRUPTED:
+    if (isSessionError(this.status)) return new Error('Process failed');
+    if (this.status === 'error.turn.timeout') return new Error('Process timed out');
+    if (statusFamily(this.status) === 'error') return new Error('Process error');
+    switch (this.status) {
+      case SessionStatus.READY_INTERRUPTED:
         return new Error('Process was terminated');
-      case WorkerStatus.INACTIVE:
-        return new Error('Process became inactive before completing');
-      case WorkerStatus.API_TIMEOUT:
-        return new Error('Process timed out');
       default:
         return null;
     }
@@ -2111,7 +2119,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
 
     // Don't echo a turn the process can't accept — it'll 409, and with nothing
     // persisted to match, the echo is stuck on screen forever (FLOWPAD-2045).
-    if (isBusy(this)) {
+    if (isWorking(this.status)) {
       return;
     }
 
@@ -2325,7 +2333,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * process (`pty_mode` off) has no tab and is driven by whoever holds it.
    */
   override isRetired(): boolean {
-    return this.pty_mode === true && this.visible === false && isProcessEnded(this.status);
+    return this.pty_mode === true && this.visible === false && isEnded(this.status);
   }
 
   /**
@@ -2393,14 +2401,14 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const { timeout = 60_000, interval = 300 } = options;
     // Transport-aware readiness:
     //  - live PTY: the wire status is READY (live and no turn in flight — the
-    //    same `isReadyForInput` gate the UI toggle uses, so it can't 409). READY
+    //    same `acceptsPrompt` gate the UI toggle uses, so it can't 409). READY
     //    also ignores the STALE pre-switch BUSY/terminal state right after
     //    switchMode — the resume hasn't booted yet.
     //  - headless: no persistent worker, so the gate is only that no turn holds
-    //    the slot (`isBusy`, the wire `busy`) — the same predicate the backend's
+    //    the slot (`isWorking`) — the same predicate the backend's
     //    switch-mode / restart 409 keys on, so a switch right after this resolves
     //    is not refused as "a turn is in flight".
-    const ready = () => (this.pty_mode ? isReadyForInput(this) : !isBusy(this));
+    const ready = () => (this.pty_mode ? acceptsPrompt(this) : !isWorking(this.status));
     const deadline = Date.now() + timeout;
     for (;;) {
       if (ready()) return;
@@ -2756,7 +2764,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   }
 
   /**
-   * `prompt()` when idle, `enqueue()` when a turn is running — `isBusy` (wire)
+   * `prompt()` when idle, `enqueue()` when a turn is running — `isWorking`
    * or `isPrompting` (just fired locally, not yet reflected back). The one
    * fork every "send" surface should use instead of racing `prompt()` into a
    * 409 (FLOWPAD-2045). `opts.permissionMode` is dropped on the queue path —
@@ -2767,7 +2775,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     abortController?: AbortController,
     opts?: { permissionMode?: PermissionMode },
   ): Promise<void> {
-    if (isBusy(this) || this.isPrompting) {
+    if (isWorking(this.status) || this.isPrompting) {
       await this.enqueue(text);
       return;
     }
@@ -2934,6 +2942,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Cancel the in-flight prompt turn. Server-side SIGTERMs the subprocess with
    * a 5 s grace then SIGKILL; a final ``<flow-end>`` arrives on the stream.
    */
+  /** The person reviewed this session: it leaves the "Needs you" menu; its status is unchanged. */
+  async dismiss(): Promise<void> {
+    await this.post('dismiss');
+  }
+
   async cancelPrompt(): Promise<void> {
     await this.post('cancel-prompt');
   }
@@ -3000,15 +3013,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   ): Promise<void> {
     const { sync = true, workerSessionId } = options;
 
-    if (this.status === ProcessStatus.STOPPING) {
+    if (this.status === SessionStatus.CLOSING) {
       throw new Error('Process is stopping');
     }
 
-    if (this.status === ProcessStatus.FAILED) {
+    if (isSessionError(this.status)) {
       throw new Error('Process failed to start');
     }
 
-    if (this.busy || isWorkerRunning(this.workerStatus)) {
+    if (isWorking(this.status)) {
       throw new Error('Process is already running');
     }
 
@@ -3200,7 +3213,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Use for "close tab" — shell is gone after this call.
    */
   async close(): Promise<void> {
-    if (this.status === ProcessStatus.STOPPING || this.status === ProcessStatus.STOPPED) return;
+    if (this.status === SessionStatus.CLOSING || this.status === SessionStatus.CLOSED) return;
 
     // (which respawns dead workers) does not relaunch this process.
 
@@ -3316,7 +3329,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   ): Promise<boolean> {
     if (!result) throw new Error('Process could not be opened (process may be terminated)');
     if (result.status) {
-      this.status = result.status as ProcessStatus;
+      this.status = result.status;
     }
     this.shell_id = result.shell_id;
     this.session_id = result.session_id;
@@ -3825,8 +3838,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     let statusEnteredFailed = false;
     if (data.status && data.status !== this.status) {
       const oldStatus = this.status;
-      this.status = data.status as ProcessStatus;
-      statusEnteredFailed = this.status === ProcessStatus.FAILED;
+      this.status = data.status as string;
+      statusEnteredFailed = isSessionError(this.status);
       this.emit('state_change', {
         field: 'status',
         oldValue: oldStatus,
@@ -3839,7 +3852,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     }
     // Guard on the value being a real boolean (not truthiness) so a
     // ``true → false`` turn-end flip still applies and emits — else the
-    // input/toggle gates (isBusy) never re-enable.
+    // input/toggle gates (isWorking) never re-enable.
     if (typeof data.busy === 'boolean' && data.busy !== this.busy) {
       const oldBusy = this.busy;
       this.busy = data.busy as boolean;
@@ -3898,7 +3911,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this._turnOutcome !== 'complete' &&
       this._turnOutcome !== 'error' &&
       (wasBusy || workerStatusChanged) &&
-      isWorkerTurnOver(this.workerStatus)
+      isTurnOver(this.status)
     ) {
       const error = this.completionError();
       if (error) this._handleError(error);

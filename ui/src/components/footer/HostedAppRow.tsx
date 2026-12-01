@@ -4,7 +4,7 @@ import { Project, WebApp, type HostedApp, type PageBrowser, type PagePresence } 
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { cn } from '@src/lib/utils';
 import { agenticProcessName } from '@src/navigation/agentic-process-open';
-import { formatTimeAgo } from '@src/store/pending-actions-store';
+import { formatTimeAgo } from '@src/store/session-queries';
 import { ExternalLink } from 'lucide-react';
 
 const PROCESS_PREFIX = 'agentic_process-';

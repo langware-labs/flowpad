@@ -6,12 +6,13 @@ import {
   Conversation,
   dataManager,
   FlowMessage,
-  ProcessStatus,
   Skill,
   Spec,
   Task,
   TaskKind,
   TypeId,
+  isEnded,
+  isTurnOver,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
 import { useSessionDisplayName } from '@src/hooks/use-session-display-name';
@@ -1054,7 +1055,7 @@ function PrivateDerivationRow({
   const { t } = useLingui();
   const Icon = ICON_BY_TYPE.task ?? ExternalLink;
   const status = process.status;
-  const ready = status === ProcessStatus.STOPPED || status === ProcessStatus.FAILED;
+  const ready = isEnded(status) || isTurnOver(status);
   const name =
     linkedTask?.displayName ??
     linkedTask?.id ??

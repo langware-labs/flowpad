@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AgenticProcess, Conversation, FlowMessage, ProcessKind, type Project, TypeId, isProcessFailed } from '@sdk';
+import { AgenticProcess, Conversation, FlowMessage, ProcessKind, type Project, TypeId, isSessionError } from '@sdk';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -180,7 +180,7 @@ export function useConversationSession(opts: {
       // Reuse the conversation's own session: same worker type, not failed. A message
       // launch never does — each message's session is started separately.
       const existing = processRef.current;
-      if (!messageId && existing && existing.worker_type === worker && !isProcessFailed(existing.status)) {
+      if (!messageId && existing && existing.worker_type === worker && !isSessionError(existing.status)) {
         sendToSession(existing, prompt);
         return;
       }

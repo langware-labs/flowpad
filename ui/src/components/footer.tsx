@@ -6,7 +6,6 @@ import { SecretManagerChip } from '@src/components/footer/SecretManagerChip';
 import { MdSyncChip } from '@src/components/footer/MdSyncChip';
 import { FooterChip } from '@src/components/footer/FooterChip';
 import { ActivityStatusPill } from '@src/components/footer/ActivityStatusPill';
-import { usePendingCompletionSound } from '@src/components/footer/usePendingCompletionSound';
 import { PoweredBy } from '@src/components/powered-by';
 import { IndexerStatusPill } from '@src/components/search-index/IndexerStatusPill';
 import { StatusBar } from '@src/components/status-bar';
@@ -46,7 +45,6 @@ export function Footer({ className = '' }: FooterProps) {
   const agentTypeId = useMemo(() => (agentId ? new TypeId(SubAgent.type, agentId) : null), [agentId]);
   const { data: agent } = useEntity<SubAgent>(agentTypeId);
   useColorPalette(agent?.site_config);
-  usePendingCompletionSound();
 
   return (
     <footer

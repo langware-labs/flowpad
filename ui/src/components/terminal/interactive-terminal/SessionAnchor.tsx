@@ -7,7 +7,7 @@
  */
 
 import { AgenticProcess, dataManager, tabManager } from '@sdk';
-import { hasWorkerStarted, isProcessRunning, WorkerStatus } from '@sdk/process/agentic-types.js';
+import { hasWorker, SessionStatus, statusFamily } from '@sdk';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { GitFork, X } from 'lucide-react';
@@ -59,9 +59,11 @@ export const SessionAnchor = memo(function SessionAnchor({
 
   const hasSession = !!process.session_id;
   const workerStatus = process.workerStatus;
-  const started = isProcessRunning(process.status);
+  const started = hasWorker(process);
   // At least one real assistant turn happened (gates Fork and Open transcript).
-  const hasTranscript = hasSession && hasWorkerStarted(workerStatus) && workerStatus !== WorkerStatus.IDLE;
+  // A turn has run: anything past a fresh `ready` / `starting` means the session has a transcript.
+  const hasTranscript =
+    hasSession && process.status !== SessionStatus.READY && statusFamily(process.status) !== 'starting';
 
   const [isForking, setIsForking] = useState(false);
   const handleFork = async () => {

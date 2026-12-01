@@ -11,8 +11,8 @@ import {
   dataContext,
   FlowDataSource,
   fsStore,
-  isProcessEnded,
-  isProcessRunning,
+  hasWorker,
+  isEnded,
   PrefKey,
   Shell,
   shellQuote,
@@ -285,7 +285,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   showSimpleChatRef.current = showSimpleChat;
   // Keep shellRef in sync so callbacks and hooks that capture shellRef still work.
   shellRef.current = shell;
-  const processIsActive = process?.status ? isProcessRunning(process.status) : false;
+  const processIsActive = process ? hasWorker(process) : false;
   // The process ended (stopped / failed): no PTY to follow until it runs again, so the view gives
   // back what a live session holds — its watch, its output subscription, the shell's chunk window.
   // A plain shell (no process) and a process that has not started are not "ended".
@@ -293,7 +293,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // watched after it ends, by design: "stopped" is a chat's resting state, and the watch is what
   // carries another window's status change and the watcher-only progress stream. A watch on an
   // ended process costs nothing — pushes are event-driven and nothing flows for it.
-  const processEnded = !!process?.status && isProcessEnded(process.status);
+  const processEnded = !!process?.status && isEnded(process.status);
 
   // Live failed-to-start latch → banner. The loader only classifies a latched
   // process on navigation; when the worker dies instantly while this tab is

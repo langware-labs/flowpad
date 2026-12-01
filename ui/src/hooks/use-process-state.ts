@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { AgenticProcess, ProcessStatus } from '@sdk';
+import { AgenticProcess, SessionStatus } from '@sdk';
 
 /**
  * Hook for subscribing to AgenticProcess status via WebSocket entity updates.
@@ -9,16 +9,16 @@ import { AgenticProcess, ProcessStatus } from '@sdk';
  * @returns Current lifecycle status, completion status, and error
  */
 export function useProcessState(process: AgenticProcess | null | undefined): {
-  status: ProcessStatus;
+  status: string;
   completed: boolean;
   error: Error | null;
 } {
   const snapshotRef = useRef<{
-    status: ProcessStatus;
+    status: string;
     completed: boolean;
     error: Error | null;
   }>({
-    status: ProcessStatus.NEW,
+    status: SessionStatus.READY,
     completed: false,
     error: null,
   });
@@ -26,12 +26,12 @@ export function useProcessState(process: AgenticProcess | null | undefined): {
   useEffect(() => {
     if (process) {
       snapshotRef.current = {
-        status: process.status ?? ProcessStatus.NEW,
+        status: process.status ?? SessionStatus.READY,
         completed: process.completed,
         error: process.error,
       };
     } else {
-      snapshotRef.current = { status: ProcessStatus.NEW, completed: false, error: null };
+      snapshotRef.current = { status: SessionStatus.READY, completed: false, error: null };
     }
   }, [process]);
 
@@ -53,7 +53,7 @@ export function useProcessState(process: AgenticProcess | null | undefined): {
   const getSnapshot = useCallback(() => {
     if (!process) return snapshotRef.current;
     const next = {
-      status: process.status ?? ProcessStatus.NEW,
+      status: process.status ?? SessionStatus.READY,
       completed: process.completed,
       error: process.error,
     };

@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AgenticProcess, dataContext, ProcessKind, ProcessStatus, TypeId, WorkerStatus } from '@sdk';
+import { AgenticProcess, dataContext, isSessionError, isWorking, ProcessKind, SessionStatus, statusFamily, TypeId } from '@sdk';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
@@ -58,8 +58,6 @@ interface FreshProcess {
   queue?: { entries?: unknown[] } | null;
 }
 
-const TERMINAL_WORKER = new Set<string>([WorkerStatus.COMPLETE, WorkerStatus.ERROR, WorkerStatus.INTERRUPTED]);
-
 export type SentTurnOutcome = 'running' | 'settle' | 'failed';
 
 /**
@@ -73,10 +71,10 @@ export function sentTurnOutcome(
   p: Pick<AgenticProcess, 'busy' | 'status' | 'worker_status' | 'queue'>,
   list: { fresh?: boolean; started?: boolean },
 ): SentTurnOutcome {
-  if (p.status === ProcessStatus.FAILED) return 'failed';
-  if (p.busy || (p.queue?.entries?.length ?? 0) > 0) return 'running';
+  if (isSessionError(p.status)) return 'failed';
+  if (isWorking(p.status) || (p.queue?.entries?.length ?? 0) > 0) return 'running';
   if (list.started) return 'settle';
-  if (list.fresh && TERMINAL_WORKER.has(p.worker_status ?? '')) return 'settle';
+  if (list.fresh && p.status !== SessionStatus.READY && statusFamily(p.status) !== 'starting') return 'settle';
   return 'running';
 }
 
@@ -87,9 +85,9 @@ export function sentTurnOutcome(
  * "working") — did not finish, and its changes go back to the list.
  */
 export function settleVerdict(p: FreshProcess): 'running' | 'done' | 'failed' {
-  if (p.status === ProcessStatus.FAILED) return 'failed';
-  if (p.busy || (p.queue?.entries?.length ?? 0) > 0) return 'running';
-  return p.worker_status === WorkerStatus.COMPLETE ? 'done' : 'failed';
+  if (isSessionError(p.status)) return 'failed';
+  if (isWorking(p.status) || (p.queue?.entries?.length ?? 0) > 0) return 'running';
+  return p.status === SessionStatus.READY_DONE || p.status === SessionStatus.READY_GOAL ? 'done' : 'failed';
 }
 
 async function settleRun(doc: string, processId: string, batch: number | undefined, onRunFinished?: () => void) {

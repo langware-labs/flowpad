@@ -9,12 +9,12 @@ import { CopyButton } from '@src/components/ui/copy-button';
  * it; keeping it here avoids a component file exporting non-components (which
  * breaks Vite Fast Refresh) and a circular controller↔row-item import.
  */
-import { AgenticProcess, getDisplayStatus, isProcessRunning, ProcessStatus, Tab, TypeId } from '@sdk';
+import { AgenticProcess, hasWorker, sessionStatusLabel, Tab, TypeId } from '@sdk';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
-import { formatTimeAgo, useLastStatusChange } from '@src/store/pending-actions-store';
+import { formatTimeAgo } from '@src/store/session-queries';
 import { useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
 import { TabTooltipName, useInTabTip } from '@src/components/tabs/TabTooltipName';
 import { AgentCardBody } from '@src/components/agents/AgentIntroCard';
@@ -118,10 +118,10 @@ const ProcessInfoTooltip: React.FC<{ process: AgenticProcess; statusReason?: str
 }) => {
   const { t } = useLingui();
   const workdir = process.workdir;
-  const isAlive = isProcessRunning(process.status ?? ProcessStatus.NEW);
-  const status = getDisplayStatus(process) ?? ProcessStatus.NEW;
+  const isAlive = hasWorker(process);
+  const status = sessionStatusLabel(process.status, process);
   const workerSessionId = process.session_id ?? null;
-  const lastStatusChangedAt = useLastStatusChange(process.id ?? null);
+  const lastStatusChangedAt = Date.parse(String(process.updated_date ?? '')) || null;
   const displayName = useMemo(
     () => resolveProcessDisplayName(process),
     [process.context_data, process.name, process.instruction_content],
@@ -188,7 +188,7 @@ export const ProcessTabCard: React.FC<{
           {statusReason && <p className="text-[11px] text-amber-500">{statusReason}</p>}
           <p className="text-[11px] text-muted-foreground">
             {process.worker_type && <span>{workerLabel(process.worker_type)} · </span>}
-            <span className="capitalize">{getDisplayStatus(process) ?? ProcessStatus.NEW}</span>
+            <span>{sessionStatusLabel(process.status, process)}</span>
             <span> · {formatTimeAgoShort(process.updated_date)}</span>
           </p>
           {process.workdir && <WorkdirLine workdir={process.workdir} />}
