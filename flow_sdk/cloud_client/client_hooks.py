@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from typing import Any
 
@@ -12,6 +13,8 @@ from flow_sdk.cloud_client.caller import current_caller
 from flow_sdk.cloud_client.constants import EXPIRY_LEEWAY_SECONDS
 from flow_sdk.cloud_client.error_reporter import hub_error_reporter
 from flow_sdk.diagnose.baseline import redact
+
+logger = logging.getLogger(__name__)
 
 
 class HubAuthExpiredError(httpx.RequestError):
@@ -126,6 +129,11 @@ async def resolve_hub_credential(request: httpx.Request | None = None) -> str | 
             await invalidate_hub_login("credentials_missing")
         return None
 
+    if request is not None and not creds.issued_by(str(request.url)):
+        # This process is pointed at a hub the sign-in did not come from (a stray FLOWPAD_HUB_URL).
+        # The key is not that hub's to see, and its "unauthenticated" would wipe a good sign-in.
+        logger.warning("hub call to %s goes out without the sign-in: it was issued by %s", request.url.host, creds.hub)
+        return None
     if creds.is_expired(EXPIRY_LEEWAY_SECONDS):
         await invalidate_hub_login("expired")
         raise HubAuthExpiredError("hub auth expired", request=request)
