@@ -80,12 +80,13 @@ test.describe('Footer browser menu', () => {
       await openMenu(page);
       await row(page, target!.id, '-setup').click();
       await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true });
-      // The page the profile would show: it marks the browser with its id and names it.
+      // The page the profile would show: a plain SDK page; serving it marks the browser with its id.
       const setup = await api.get(`/api/v1/browser-setup?browser=${encodeURIComponent(target!.id)}`);
+      expect(await setup.text()).toContain('/sdk/flowpad-sdk.js');
       expect(setup.headers()['set-cookie']).toContain('HttpOnly');
       expect((await (await api.get('/api/v1/browser-setup/whoami')).json()).data.browser_id).toBe(target!.id);
-      expect((await api.post('/api/v1/browser-setup/name', { data: { browser: target!.id, name: '' } })).status()).toBe(400);
-      expect((await api.post('/api/v1/browser-setup/name', { data: { browser: target!.id, name: 'QA set up' } })).status()).toBe(200);
+      // The page saves through the SDK's rename, the project's browser-name action.
+      expect((await post('browser-name', { browser: target!.id, name: 'QA set up' })).status()).toBe(200);
       const named = (await read()).browsers.find((b) => b.id === target!.id)!;
       expect(named.name).toBe('QA set up');
       expect(named.transports[0].needs).not.toBe('name');

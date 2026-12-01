@@ -142,10 +142,11 @@ profile rather than another connected one.
 ## Setting up a browser of the person's own
 
 Flowpad finds the person's profiles on disk but cannot tell, at run time, which one the extension
-is driving. Set up opens the setup page (`GET /api/v1/browser-setup?browser=<id>`, entered through
-the local gate) inside that profile. The page names the browser (`POST /api/v1/browser-setup/name`,
-the same preference `browser-name` writes) and sets an HttpOnly cookie `flowpad-browser-<port>`
-holding the browser's id, kept 400 days. The port is in the name because cookies ignore the port.
+is driving. Set up opens the setup page (`GET /api/v1/browser-setup?browser=<id>&project=<id>`,
+entered through the local gate) inside that profile. Serving it sets an HttpOnly cookie
+`flowpad-browser-<port>` holding the browser's id, kept 400 days (the port is in the name because
+cookies ignore the port). The page itself is a plain SDK page, `flow_sdk/server/pages/browser-setup.html`:
+its Save is the SDK's `project.renameBrowser`, the project's `browser-name` action.
 
 `GET /api/v1/browser-setup/whoami` reads it back: `{browser_id, name}`, or `browser_id: null` when
 the profile was never set up here or the cookie was cleared. `flow browser verify` prints this

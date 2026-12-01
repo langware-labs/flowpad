@@ -141,14 +141,15 @@ def open_browser(browser: str, url: str = "") -> None:
 SETUP_PATH = "/api/v1/browser-setup"
 
 
-def setup_url(browser: str) -> str:
+def setup_url(browser: str, project: str) -> str:
     """The setup page of ``browser`` on this instance, entered through the local gate so a browser
-    that never opened Flowpad reaches it."""
+    that never opened Flowpad reaches it. It names the browser through ``project`` (the SDK's
+    rename is a project action), prefilled with its current name."""
     from urllib.parse import urlencode  # noqa: PLC0415
 
     from flow_sdk.cli.auth.cloud_urls import _desktop_base_url, wrap_url_auth_gate  # noqa: PLC0415
 
-    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({'browser': browser})}")
+    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({'browser': browser, 'project': project, 'name': name_of(browser)})}")
 
 
 def name_of(browser: str) -> str:

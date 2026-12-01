@@ -945,7 +945,7 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         try:
-            url = browsers.setup_url(browser) if setup else ""
+            url = browsers.setup_url(browser, self.id) if setup else ""
             await asyncio.to_thread(browsers.open_browser, browser, url)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
@@ -956,14 +956,9 @@ class Project(SetupSkippable, Entity):
         """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
         this computer. Naming a browser of their own is what sets it up, so that name cannot be
         cleared; "" on one of Flowpad's goes back to its title. Its id never changes."""
-        return await self.name_browser(browser, name)
-
-    @classmethod
-    async def name_browser(cls, browser: str, name: str) -> "ApiResponse":
-        """The one rename: ``browser-name`` and the browser setup page both answer through it."""
         from flow_sdk import browsers  # noqa: PLC0415
 
-        if refused := cls._not_a_browser(browser):
+        if refused := self._not_a_browser(browser):
             return refused
         try:
             await asyncio.to_thread(browsers.rename_browser, browser, name)

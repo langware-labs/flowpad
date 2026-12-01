@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up this browser</title>
+  <link rel="stylesheet" href="/sdk/flowpad.css">
+  <style>
+    body { background: hsl(var(--background)); color: hsl(var(--foreground)); font: 15px system-ui; max-width: 28rem; margin: 4rem auto; padding: 0 1rem; }
+    .muted { color: hsl(var(--muted-foreground)); }
+    input, button { font: inherit; padding: .4rem .6rem; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: inherit; }
+  </style>
+</head>
+<body>
+  <h2>Set up this browser</h2>
+  <p class="muted" id="id"></p>
+  <form id="form"><input id="name" placeholder="Name this browser" autofocus required> <button>Save</button></form>
+  <p class="muted" id="said"></p>
+  <script type="module">
+    // Opened by Set up inside the browser being set up; the backend already marked it with its id.
+    import * as sdk from '/sdk/flowpad-sdk.js';
+    sdk.applyHostTheme();
+    await sdk.initSdk();
+    const q = new URLSearchParams(location.search);
+    const browser = q.get('browser');
+    document.getElementById('id').textContent = browser;
+    document.getElementById('name').value = q.get('name') || '';
+    document.getElementById('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const said = document.getElementById('said');
+      try {
+        const project = await sdk.Project.getById(q.get('project'));
+        await project.renameBrowser(browser, document.getElementById('name').value);
+        said.textContent = 'Saved. You can close this tab.';
+      } catch (err) {
+        said.textContent = err?.message || 'Not saved';
+      }
+    };
+  </script>
+</body>
+</html>

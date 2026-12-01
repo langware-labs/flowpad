@@ -10,8 +10,7 @@ FastAPI runs them in its threadpool.
 
 from __future__ import annotations
 
-import json
-from html import escape
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
@@ -29,7 +28,6 @@ from flow_sdk.core.browser_profiles import (
 from flow_sdk.instance_settings.runtime import get_assigned_runtime
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.browser_driver_spec import browser_id_of
-from flow_sdk.schema.data_spec.spec import DataSpec
 
 router = APIRouter()
 
@@ -91,20 +89,13 @@ def browser_profiles_command(req: BrowserCommandRequest):
 
 _COOKIE_PREFIX = "flowpad-browser-"
 _COOKIE_MAX_AGE = 400 * 24 * 3600  # the longest a browser keeps a cookie
+_SETUP_PAGE = Path(__file__).resolve().parent.parent / "pages" / "browser-setup.html"
 
 
 def _browser_cookie(request: Request) -> str:
     """Per port, like the cookie gate's: cookies ignore the port, so one name would let two local
     instances read each other's mark."""
     return f"{_COOKIE_PREFIX}{request.url.port or 0}"
-
-
-class BrowserNameRequest(DataSpec):
-    """``POST /api/v1/browser-setup/name`` — the setup page's save (the project's ``browser-name``
-    needs a project, which a page opened in a bare browser does not have)."""
-
-    browser: str
-    name: str
 
 
 @router.get(f"{SETUP_PATH}/whoami")
@@ -117,48 +108,20 @@ def browser_whoami(request: Request):
     return ApiSuccessResponse(data={"browser_id": browser, "name": name_of(browser) if browser else None})
 
 
-@router.post(f"{SETUP_PATH}/name")
-async def browser_setup_name(req: BrowserNameRequest):
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
-
-    answer = await Project.name_browser(req.browser, req.name)
-    if isinstance(answer, ApiFailResponse):  # an entity action's refusal; a plain route sets the status itself
-        return JSONResponse(content=answer.model_dump(mode="json"), status_code=answer.status_code)
-    return answer
-
-
-@router.get(SETUP_PATH, response_class=HTMLResponse)
+@router.get(SETUP_PATH)
 def browser_setup_page(request: Request, browser: str = Query("")):
-    """The page Set up opens inside the browser being set up: it names it, and its cookie marks
-    this profile with the browser's id so ``whoami`` can tell it apart later."""
+    """The page Set up opens inside the browser being set up (``server/pages/browser-setup.html``,
+    a plain SDK page that names it). Serving it marks this profile with the browser's id, so
+    ``whoami`` can tell it apart later."""
     from flow_sdk import browsers  # noqa: PLC0415
 
     wanted = browsers.browser_id_of(browser)
     row = browsers.get_browser(wanted) if wanted else None
     if row is None:
-        return HTMLResponse(_page("Unknown browser", f"<p>{escape(browser)!s} is not a browser on this computer.</p>"), status_code=404)
-    body = f"""<p class="muted">{escape(row.id)}</p>
-<form id="f"><input id="n" name="name" value="{escape(row.name or '')}" placeholder="Name this browser" autofocus required>
-<button>Save</button></form><p id="s" class="muted"></p>
-<script>
-document.getElementById('f').onsubmit = async (e) => {{
-  e.preventDefault();
-  const r = await fetch('{SETUP_PATH}/name', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{browser: {json.dumps(row.id)}, name: document.getElementById('n').value}})}});
-  const j = await r.json();
-  document.getElementById('s').textContent = r.ok ? 'Saved. You can close this tab.' : (j.message || 'Not saved');
-}};
-</script>"""
-    response = HTMLResponse(_page("Set up this browser", body), headers={"Cache-Control": "no-store"})
+        return _fail(404, "UNKNOWN_BROWSER", f"{browser!r} is not a browser on this computer")
+    from flow_sdk.builtin.faas.serve_static import inject_api_origin  # noqa: PLC0415
+
+    # The SDK reads its API origin from the page, like every page Flowpad serves.
+    response = HTMLResponse(inject_api_origin(_SETUP_PAGE.read_text()), headers={"Cache-Control": "no-store"})
     response.set_cookie(_browser_cookie(request), row.id, max_age=_COOKIE_MAX_AGE, path="/", httponly=True, samesite="lax")
     return response
-
-
-def _page(title: str, body: str) -> str:
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{escape(title)}</title><style>
-:root{{--bg:#fff;--fg:#111;--muted:#666;--line:#ccc}}
-@media (prefers-color-scheme: dark){{:root{{--bg:#111;--fg:#eee;--muted:#999;--line:#444}}}}
-body{{background:var(--bg);color:var(--fg);font:15px system-ui;max-width:28rem;margin:4rem auto;padding:0 1rem}}
-.muted{{color:var(--muted)}} input,button{{font:inherit;padding:.4rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}}
-</style></head><body><h2>{escape(title)}</h2>{body}</body></html>"""
