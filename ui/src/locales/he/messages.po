@@ -18628,8 +18628,8 @@ msgid "Live session not found"
 msgstr "סשן זמן האמת לא נמצא"
 
 #: src/components/collaboration/LiveSessionView.tsx
-msgid "Live session with {guestName} on your machine · {status}"
-msgstr "סשן זמן אמת עם {guestName} במחשב שלך · {status}"
+msgid "Live session with {guestName} on your machine · {statusLabel}"
+msgstr "סשן זמן אמת עם {guestName} במחשב שלך · {statusLabel}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {otherName}"
@@ -37788,6 +37788,10 @@ msgstr "ממתינים לפתיחת FlowPad…"
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Waiting for Flowpad's setup"
 msgstr "בהמתנה להגדרה של Flowpad"
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "waiting for input"
+msgstr "ממתין לקלט"
 
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"

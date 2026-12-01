@@ -18628,8 +18628,8 @@ msgid "Live session not found"
 msgstr "الجلسة المباشرة غير موجودة"
 
 #: src/components/collaboration/LiveSessionView.tsx
-msgid "Live session with {guestName} on your machine · {status}"
-msgstr "جلسة مباشرة مع {guestName} على جهازكم · {status}"
+msgid "Live session with {guestName} on your machine · {statusLabel}"
+msgstr "جلسة مباشرة مع {guestName} على جهازكم · {statusLabel}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {otherName}"
@@ -37788,6 +37788,10 @@ msgstr "في انتظار فتح FlowPad…"
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Waiting for Flowpad's setup"
 msgstr "بانتظار إعداد Flowpad"
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "waiting for input"
+msgstr "في انتظار الإدخال"
 
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"
