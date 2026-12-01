@@ -82,6 +82,9 @@ def _enroll_with_code(
         )
         grant = await poll_for_grant(start)
         user = await finalize_grant(grant)
+        from flow_sdk.cli.commands._common import tell_backend_of_sign_in  # noqa: PLC0415
+
+        tell_backend_of_sign_in()  # the running backend holds no hub connection for a sign-in made here
         typer.echo(
             f"Approved. Signed in as {user.get('email') or user.get('id')}; node {grant.node_name} ({grant.node_id})."
         )
