@@ -35,14 +35,23 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 @pytest.fixture(autouse=True)
 async def _reset_harness_auth_mode():
-    """Reset harness Capabilities to device auth after each test — ``_set_harness``
+    """Ensure built-in harness Capabilities are seeded before each test (an earlier
+    suite in the shared session DB may have cleared rows while ``_seeded_dbs`` stayed
+    cached) and reset them to device auth after each test — ``_set_harness``
     persists ``auth_mode="api"`` into the shared session DB, which otherwise makes
     later worker-spawning tests fail with "set to API-key auth but no key"."""
-    yield
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
         worker_capability_kind,
     )
     from flow_sdk.builtin.capability import Capability
+
+    for worker in ("claude", "codex", "copilot"):
+        if await Capability.get_by_kind(worker_capability_kind(worker)) is None:
+            Capability._seeded_dbs.discard(Capability._db)
+            await Capability.ensure_seeded()
+            break
+
+    yield
 
     for worker in ("claude", "codex", "copilot"):
         cap = await Capability.get_by_kind(worker_capability_kind(worker))

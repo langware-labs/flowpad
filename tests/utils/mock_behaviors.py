@@ -103,7 +103,7 @@ def chief_of_staff(*, owner: str = "subagent:general-worker", native: str = "gen
         prompt = turn.prompt
         if not turn.is_chief_of_staff:
             # What a model does when nobody told it it is a Chief of Staff: it just answers.
-            return f"Plain answer: {prompt[:60]}"
+            return f"Plain answer: {turn.message[:60]}"
         news = task_news(prompt)
         if news is not None:
             show = (await turn.flow("task", "show", news["id"]))["task"]

@@ -163,6 +163,7 @@ function applyLocaleAttributes(code: string): void {
 // but no messages loaded. Tracking loads explicitly avoids the "Messages for
 // locale … not loaded" warning (and re-importing an already-loaded catalog).
 const _loaded = new Set<string>();
+const _loading = new Map<string, Promise<void>>();
 
 // Each activation takes a ticket; only the latest one may activate. A first-time
 // catalog import is slow, so without this a switch started earlier (en-US, still
@@ -177,9 +178,19 @@ let _activationSeq = 0;
 async function loadAndActivate(code: string): Promise<boolean> {
   const seq = ++_activationSeq;
   if (!_loaded.has(code)) {
-    const { messages } = await import(`../locales/${code}/messages.po`);
-    i18n.load(code, messages);
-    _loaded.add(code);
+    let pending = _loading.get(code);
+    if (!pending) {
+      pending = import(`../locales/${code}/messages.po`)
+        .then(({ messages }) => {
+          i18n.load(code, messages);
+          _loaded.add(code);
+        })
+        .finally(() => {
+          _loading.delete(code);
+        });
+      _loading.set(code, pending);
+    }
+    await pending;
   }
   if (seq !== _activationSeq) return false;
   i18n.activate(code);
@@ -278,7 +289,8 @@ function setPersonalProjectLocale(projectId: string | null | undefined, code: st
 async function activateLocale(code: string): Promise<void> {
   instancePreferences.set(PrefKey.LOCALE, code); // mirrors to localStorage (boot key)
   pushRecent(code);
-  if (await loadAndActivate(code)) applyLocaleAttributes(code);
+  applyLocaleAttributes(code);
+  await loadAndActivate(code);
 }
 
 /**
@@ -429,11 +441,12 @@ export async function applySupportedLocales(
 }
 
 // React to prefMan-driven locale changes (a backend value reconciled in on load, or a
-// change from another surface): load + activate the catalog and set <html> attributes.
+// change from another surface): set <html> attributes immediately and load + activate the catalog.
 async function onPrefLocaleChanged(): Promise<void> {
   const code = getLocale();
+  applyLocaleAttributes(code);
   if (i18n.locale !== code) {
-    if (await loadAndActivate(code)) applyLocaleAttributes(code);
+    await loadAndActivate(code);
   }
 }
 /**

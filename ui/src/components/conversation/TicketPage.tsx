@@ -5,7 +5,9 @@
  * on the right can reach them. One view, on the hub page and the desktop. On a narrow screen the two sides
  * are two tabs of the same page.
  */
-import { Conversation, TypeId, openTeamConversation, teamConversationOf } from '@sdk';
+import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf } from '@sdk';
+import type { ConversationParticipant } from '@sdk/entities/conversation';
+import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GripVertical, Lock } from 'lucide-react';
 import {
@@ -59,6 +61,9 @@ export function TicketPage(props: TicketPageProps) {
 
   // The team conversation: undefined while asked, null when nobody has opened one.
   const [teamId, setTeamId] = useState<string | null | undefined>(undefined);
+  // Who the first note can tag: until the team conversation exists there is no roster to read.
+  const [candidates, setCandidates] = useState<ConversationParticipant[]>([]);
+  const viewerId = useAuth().cloudUser?.id ?? null;
   const [customer, setCustomer] = useState<EmbeddedFeed | null>(null);
   const [team, setTeam] = useState<EmbeddedFeed | null>(null);
   const lookUp = useCallback(() => {
@@ -66,6 +71,11 @@ export function TicketPage(props: TicketPageProps) {
     teamConversationOf(conversationId)
       .then((id) => current && setTeamId(id))
       .catch(() => current && setTeamId((held) => held ?? null));
+    teamCandidatesOf(conversationId)
+      .then((people) => current && setCandidates(people))
+      .catch(() => {
+        // No list: the note is written without tags.
+      });
     return () => {
       current = false;
     };
@@ -87,12 +97,12 @@ export function TicketPage(props: TicketPageProps) {
     if (seen === null || seen === ticketMoves) return;
     return lookUp();
   }, [lookUp, teamId, customer?.loaded, ticketMoves]);
+  // Coming back asks again even with the team side open: asking is what seats a teammate added meanwhile.
   useEffect(() => {
-    if (teamId) return;
     const onFocus = () => void lookUp();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [lookUp, teamId]);
+  }, [lookUp]);
 
   // A narrow screen shows one side at a time (a tab each); a wide one lays both out by time.
   const [tab, setTab] = useState<TicketSide>('customer');
@@ -178,13 +188,15 @@ export function TicketPage(props: TicketPageProps) {
       controlsSlot: null,
       composerSlot: noteSlot,
       placeholder: t`Note to team`,
+      // The desk's team agent is no member of the conversation, yet a note can tag it.
+      mentionable: candidates.length ? candidates : undefined,
     }),
-    [place, noteSlot, t],
+    [place, noteSlot, candidates, t],
   );
 
   const firstNote = useCallback(
-    async (text: string) => {
-      setTeamId(await openTeamConversation(conversationId, text));
+    async (text: string, _files: File[], mentions: string[]) => {
+      setTeamId(await openTeamConversation(conversationId, text, mentions));
     },
     [conversationId],
   );
@@ -208,7 +220,11 @@ export function TicketPage(props: TicketPageProps) {
           />
         )}
         {narrow && (
-          <div className="relative flex shrink-0 gap-1 border-b border-border px-4 py-1.5" role="tablist" data-testid="ticket-tabs">
+          <div
+            className="relative flex shrink-0 gap-1 border-b border-border px-4 py-1.5"
+            role="tablist"
+            data-testid="ticket-tabs"
+          >
             {(['customer', 'team'] as const).map((side) => (
               <button
                 key={side}
@@ -229,7 +245,11 @@ export function TicketPage(props: TicketPageProps) {
         )}
         <div className="relative shrink-0 border-b border-border text-sm" style={columns}>
           {shown('customer') && (
-            <div className="flex min-w-0 items-center gap-2 px-4 py-2" style={dim('customer')} data-testid="ticket-customer-header">
+            <div
+              className="flex min-w-0 items-center gap-2 px-4 py-2"
+              style={dim('customer')}
+              data-testid="ticket-customer-header"
+            >
               <span className="truncate font-semibold text-foreground">{asker}</span>
               <span className="flex-1" />
               <span className="shrink-0 text-xs text-muted-foreground">
@@ -238,7 +258,11 @@ export function TicketPage(props: TicketPageProps) {
             </div>
           )}
           {shown('team') && (
-            <div className="flex min-w-0 items-center gap-2 px-4 py-2" style={dim('team')} data-testid="ticket-team-header">
+            <div
+              className="flex min-w-0 items-center gap-2 px-4 py-2"
+              style={dim('team')}
+              data-testid="ticket-team-header"
+            >
               <Lock className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span className="font-semibold text-foreground">
                 <Trans>Team</Trans>
@@ -272,7 +296,13 @@ export function TicketPage(props: TicketPageProps) {
               >
                 <div ref={setNoteSlot} />
                 {teamId === null && (
-                  <MessageComposer conversationId={conversationId} placeholder={t`Note to team`} onSend={firstNote} />
+                  <MessageComposer
+                    conversationId={conversationId}
+                    placeholder={t`Note to team`}
+                    onSend={firstNote}
+                    mentionable={candidates}
+                    viewerId={viewerId}
+                  />
                 )}
               </div>
             </div>
@@ -290,11 +320,7 @@ export function TicketPage(props: TicketPageProps) {
               </button>
             </div>
           )}
-          <div
-            style={{ ...columns, rowGap: 12 }}
-            data-testid="ticket-timeline"
-            data-merged={timeline.ready}
-          >
+          <div style={{ ...columns, rowGap: 12 }} data-testid="ticket-timeline" data-merged={timeline.ready}>
             <ConversationView {...props} embed={customerEmbed} />
             {teamId && <ConversationView key={teamId} conversationId={teamId} embed={teamEmbed} />}
             {!narrow &&

@@ -1735,6 +1735,29 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         except HubEndpointBindError as exc:
             return ApiFailResponse(message=str(exc), status_code=exc.status_code)
 
+    @action.all(action_name="sentry-info", methods=["get", "post"])
+    async def _sentry_info_action(self) -> ApiResponse:
+        """GET the browser error-reporting config and its freshness; POST (no sub-path, no body) to
+        re-read it from the hub. There is deliberately NO write: a body is never read, so no HTTP
+        caller -- a browser, a worker on the box -- can point this box's error reports anywhere but
+        where its hub says (``instance_settings/sentry_info.py``). The hub POSTs on workspace-ready."""
+        from flow_sdk.instance_settings.sentry_info import (  # noqa: PLC0415
+            sentry_info_status,
+            sync_sentry_info_from_hub,
+        )
+        from flow_sdk.schema.data_spec.sentry_info_spec import SentryInfoSyncResult  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        method = (request_info.request.method if request_info and request_info.request else "GET").upper()
+        sub_path = (request_info.sub_path or "").strip("/") if request_info else ""
+        if method == "GET" and not sub_path:
+            return ApiSuccessResponse(data=sentry_info_status().model_dump(mode="json"))
+        if method == "POST" and not sub_path:
+            outcome = await sync_sentry_info_from_hub()
+            result = SentryInfoSyncResult(outcome=outcome, **sentry_info_status().model_dump())
+            return ApiSuccessResponse(data=result.model_dump(mode="json"))
+        return ApiFailResponse(message=f"Unknown sentry-info request {method} {sub_path!r}", status_code=404)
+
     # -- ops actions -------------------------------------------------------------
     # Actions that only forward to a mixin method are rows in _FORWARDED_ACTIONS at the end of this file.
 
@@ -1772,9 +1795,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         GET is a pure read of the stores that own each fact -- no probe, no network.
         POST ``status/refresh`` (optional body ``{"kinds": [...]}``) is the one verb that
-        re-discovers CLIs and re-probes their logins; it returns the refreshed record.
+        re-discovers CLIs and re-probes their logins; it returns the refreshed record. With
+        ``after_process`` it returns at once and refreshes when a turn of that run ends (an update).
         """
-        from flow_sdk.core.status import build_status, refresh_status  # noqa: PLC0415
+        from flow_sdk.core.status import build_status, refresh_status, refresh_status_after  # noqa: PLC0415
 
         request_info = get_current_request_info()
         method = (request_info.request.method if request_info and request_info.request else "GET").upper()
@@ -1784,7 +1808,11 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                 return ApiFailResponse(message=f"unknown status verb {sub_path!r}; POST status/refresh")
             body = await request_info.get_post_data() or {}
             kinds = body.get("kinds") if isinstance(body, dict) else None
-            await refresh_status(list(kinds) if kinds else None)
+            after_process = body.get("after_process") if isinstance(body, dict) else None
+            if after_process:
+                refresh_status_after(str(after_process), list(kinds) if kinds else None)
+            else:
+                await refresh_status(list(kinds) if kinds else None)
         status = await build_status()
         return ApiSuccessResponse(data=status.model_dump(mode="json"))
 
@@ -2040,6 +2068,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
             POST /git-ops/init          body { workdir } → git init + Flowpad config (idempotent)
             POST /git-ops/restore-file  { workdir, file, hash } → checkout file at revision
             POST /git-ops/discard-file  { workdir, file, status } → undo a file's pending change
+            POST /git-ops/discard-all   { workdir } → undo every pending change
             POST /git-ops/stage-file    { workdir, file } → stage just this file
             POST /git-ops/unstage-file  { workdir, file } → unstage just this file
         """

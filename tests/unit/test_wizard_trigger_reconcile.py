@@ -468,13 +468,18 @@ async def test_a_live_tab_gets_the_popup_and_waits_for_start_instead_of_racing_a
     is the OTHER parametrized case just above, which never mocks a connection
     and so takes this same function's other branch."""
     from flow_sdk.config import system_projects_root
+    from flow_sdk.core.compute import llm_source
     from flow_sdk.core.wizard import execute as wizard_execute
     from flow_sdk.core.wizard import start as wizard_start
+    from flow_sdk.instance_settings import runtime as instance_runtime
     from flow_sdk.schema.data_spec.returned_value_spec import CliResult, WizardResult
     from flow_sdk.server.builtin_triggers import _run_llm_setup_trigger
     from flow_sdk.server.routes import websocket as ws_routes
 
     called: list[str] = []
+
+    async def _unfunded() -> bool:
+        return False
 
     async def _resolve_source():
         called.append("llm source")
@@ -491,6 +496,8 @@ async def test_a_live_tab_gets_the_popup_and_waits_for_start_instead_of_racing_a
     async def _navigate(wizard):
         navigated.append(str(wizard.id))
 
+    monkeypatch.setattr(instance_runtime, "get_assigned_runtime", lambda: None)
+    monkeypatch.setattr(llm_source, "llm_source_funded", _unfunded)
     monkeypatch.setattr(ws_routes, "get_active_connection", lambda: ("conn-1", object()))
     monkeypatch.setattr(wizard_start, "_resolve_llm_source", _resolve_source)
     monkeypatch.setattr(wizard_start, "navigate_to_wizard", _navigate)
@@ -513,13 +520,18 @@ async def test_a_box_with_everything_installed_gets_no_popup(monkeypatch):
     """Every step already validates: the popup would only show a column of green ticks, so it is
     never opened. Nothing is installed or asked either."""
     from flow_sdk.config import system_projects_root
+    from flow_sdk.core.compute import llm_source
     from flow_sdk.core.wizard import execute as wizard_execute
     from flow_sdk.core.wizard import start as wizard_start
+    from flow_sdk.instance_settings import runtime as instance_runtime
     from flow_sdk.schema.data_spec.returned_value_spec import WizardResult
     from flow_sdk.server.builtin_triggers import _run_llm_setup_trigger
     from flow_sdk.server.routes import websocket as ws_routes
 
     runs: list[bool] = []
+
+    async def _unfunded() -> bool:
+        return False
 
     async def _wizard(spec, **kwargs):
         runs.append(bool(kwargs.get("check_only")))
@@ -530,6 +542,8 @@ async def test_a_box_with_everything_installed_gets_no_popup(monkeypatch):
     async def _navigate(wizard):
         navigated.append(str(wizard.id))
 
+    monkeypatch.setattr(instance_runtime, "get_assigned_runtime", lambda: None)
+    monkeypatch.setattr(llm_source, "llm_source_funded", _unfunded)
     monkeypatch.setattr(ws_routes, "get_active_connection", lambda: ("conn-1", object()))
     monkeypatch.setattr(wizard_start, "navigate_to_wizard", _navigate)
     monkeypatch.setattr(wizard_execute, "run_wizard", _wizard)

@@ -1,6 +1,6 @@
 /**
- * The activity bar: a one-liner in the footer for the newest job reported to the box, its
- * receipt once it ends, and the details modal it opens. Driven through the store's real
+ * The activity bar: a one-liner in the footer for the newest job reported to the box while
+ * it runs, and the details modal it opens. Driven through the store's real
  * ingestion point, the way WS snapshots arrive.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,11 +12,13 @@ vi.mock('@sdk/activity', async () => {
   const actual = await vi.importActual<typeof import('@sdk/activity')>('@sdk/activity');
   return { ...actual, listActivities: () => Promise.resolve([]) };
 });
+const openDock = vi.fn();
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock } }) }));
 
 import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
 import { ActivityStatusPill } from '@src/components/footer/ActivityStatusPill';
 import { ActivityDetailsModalRoot } from '@src/components/footer/ActivityDetailsModal';
-import { useActivityDetailsStore } from '@src/store/use-activity-details-store';
+import { showActivityDetails, useActivityDetailsStore } from '@src/store/use-activity-details-store';
 import { activitySpec, qaTree } from '../support/activity-spec';
 
 function renderBar() {
@@ -81,20 +83,30 @@ describe('activity bar', () => {
     expect(within(modal).getByText('1 failing · 2 passed')).toBeTruthy();
   });
 
-  it('keeps a clean receipt after the root ends, in the bar and the open modal, until dismissed', async () => {
+  it("links an automation's run to the automation and to its runs", async () => {
+    const trigger = 'trigger-0da18a36-9528-44f3-9e1a-2162670c5f68';
+    renderBar();
+    act(() => handleActivitySnapshot(activitySpec({ path: 'automation/x', subject_entity: trigger })));
+    act(() => showActivityDetails({ path: 'automation/x', subject_entity: trigger }));
+
+    fireEvent.click(await screen.findByTestId('activity-details-open-subject'));
+    expect(openDock.mock.lastCall?.[0].toUrl()).toContain('trigger=0da18a36-9528-44f3-9e1a-2162670c5f68');
+    expect(useActivityDetailsStore.getState().open).toBe(false);
+
+    act(() => showActivityDetails({ path: 'automation/x', subject_entity: trigger }));
+    fireEvent.click(await screen.findByTestId('activity-details-open-runs'));
+    expect(openDock.mock.lastCall?.[0].toUrl()).toContain('/automations/runs');
+  });
+
+  it('a root that ends clean leaves the bar; the open modal keeps its receipt', async () => {
     renderBar();
     act(() => handleActivitySnapshot(activitySpec({ label: 'Indexing', done: 3, total: 9 })));
     await userEvent.click(screen.getByTestId('activity-status-line'));
 
     act(() => handleActivitySnapshot(activitySpec({ label: 'Indexing', state: 'completed', message: 'all green', done: 9, total: 9, seq: 2 })));
 
-    expect(screen.getByTestId('activity-status-pill').dataset.state).toBe('completed');
-    expect(screen.getByTestId('activity-details-summary').textContent).toContain('Indexing');
-
-    act(() => useActivityDetailsStore.getState().setOpen(false));
-    // fireEvent, not userEvent: see the body pointer-events note in beforeEach.
-    fireEvent.click(screen.getByTestId('activity-status-dismiss'));
     expect(screen.queryByTestId('activity-status-pill')).toBeNull();
+    expect(screen.getByTestId('activity-details-summary').textContent).toContain('Indexing');
   });
 
   it('a root that ends with errors leaves the bar: its errors go to the warnings list', () => {

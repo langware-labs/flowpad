@@ -34,14 +34,17 @@ def mock_input(row: dict) -> dict:
     return row.get("input", row)
 
 
+def load_rows(path: str) -> list:
+    """The rows in a file: `DM ds-rows` output, a list of rows, or one row."""
+    doc = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    if isinstance(doc, dict) and "rows" in doc:
+        doc = doc["rows"]
+    return doc if isinstance(doc, list) else [doc] if doc else []
+
+
 def load_row(row_path: str) -> dict:
     """The mock row's value from a file: the value itself, a row with `input`, or `DM ds-rows` output."""
-    row = json.loads(pathlib.Path(row_path).read_text(encoding="utf-8"))
-    if isinstance(row, dict) and "rows" in row:
-        row = row["rows"]
-    if isinstance(row, list):
-        row = row[0] if row else {}
-    return mock_input(row)
+    return mock_input((load_rows(row_path) or [{}])[0])
 
 
 def tree_of(row: dict) -> dict:
@@ -121,6 +124,11 @@ def _walk(tree: dict, mock: dict, problems: list) -> list:
             problems.append(f"{sid}: names no persona -- the mock has several, so every screen says whose it is")
         if s.get("tag") == "new" and s.get("changes"):
             problems.append(f"{sid}: a new screen carries no `changes` -- everything on it is new")
+        if mock.get("guide"):   # read by someone who follows it, not by a reviewer
+            if not str(s.get("do") or "").strip():
+                problems.append(f"{sid}: a guide screen needs `do` -- the instruction its reader follows")
+            if s.get("changes") or s.get("decisions"):
+                problems.append(f"{sid}: a guide shows the product as it is -- no changes, no decisions")
         seen_actions, mains = set(), 0
         for a in s.get("actions") or []:
             aid, where = a.get("id"), f"{sid}.{a.get('id')}"
@@ -152,6 +160,9 @@ def _walk(tree: dict, mock: dict, problems: list) -> list:
                     kids.setdefault(sid, []).append(a)
         if mains > 1:
             problems.append(f"{sid}: {mains} main actions -- a screen continues one way; the others are branches")
+        for d in s.get("decisions") or []:
+            if not isinstance(d, dict) or not d.get("id") or not str(d.get("question") or "").strip():
+                problems.append(f"{sid}: decision {d!r} is not {{id, question}}")
         changes = s.get("changes") or []
         ids = [c.get("id") for c in changes]
         if len(set(ids)) != len(ids):

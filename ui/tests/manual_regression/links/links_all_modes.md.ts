@@ -327,14 +327,14 @@ function terminalSurface(mode: 'advanced' | 'dev'): Surface {
 }
 
 async function openAssistant(page: Page): Promise<void> {
+  const btn = page.getByTestId('flowpad-assistant-button');
   const chat = page.getByTestId('assistant-chat');
-  // The panel remembers it was open and comes back on its own after a load; clicking
-  // before it does would toggle it shut.
-  const reopened = await chat.waitFor({ state: 'visible', timeout: adjusted(3_000) }).then(
-    () => true,
-    () => false,
-  );
-  if (!reopened) await page.getByTestId('flowpad-assistant-button').click();
+  // FloatingChatProvider restores `open` synchronously from localStorage on mount; wait
+  // for the button to mount and check `aria-pressed` so we never toggle an auto-reopened
+  // panel shut when page reload takes longer than 3s.
+  await expect(btn).toBeVisible();
+  if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
+  await expect(chat).toBeVisible();
   await expect(chat.locator('[data-testid="execution-message"][data-role="assistant"]').last()).toContainText('k01');
 }
 

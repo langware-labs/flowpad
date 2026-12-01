@@ -22,7 +22,7 @@ from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.project import Project, ProjectInviteRoleError
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
-from flow_sdk.flowpad_types.enums.auth_enums import ROLE_GRANTS, ROLE_ORDER
+from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
@@ -52,7 +52,7 @@ def _local_mode_share_blocked() -> bool:
 
 # The roles a share invite may grant — one global list, served by ``share-roles``.
 
-SHARE_ROLES: tuple[str, ...] = tuple(role for role in ROLE_ORDER if role in ROLE_GRANTS["owner"])
+SHARE_ROLES: tuple[str, ...] = INVITE_ROLES
 
 
 @action.get(action_name="share-roles", types=None)
@@ -366,14 +366,29 @@ async def conversation_add_message() -> ApiResponse:
     on_reply = str(body.pop("on_reply", "") or "").strip()
     wait_seconds = body.pop("wait_seconds", None)
     if on_reply and not origin_process:
-        return ApiFailResponse(message="Only a session can wait for a reply (--on-reply runs inside one).",
-                               status_code=422)
+        return ApiFailResponse(
+            message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
+        )
+    from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
+        REPLY_MODE_REFUSAL,
+        deployed_agent_of,
+        may_speak_in,
+        note_agent_said,
+    )
+
+    # An agent a deployment runs speaks under its reply mode whichever way it writes into its channel's conversation.
+    agent = await deployed_agent_of(origin_process)
+    if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
+        return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,
         pending_send=pending_send,
         origin_process=origin_process,
     )
+    sent = isinstance(response, ApiSuccessResponse) and not (body.get("is_draft") or body.get("private"))
+    if agent is not None and sent:
+        note_agent_said(body["conversation_id"])
     if on_reply and isinstance(response, ApiSuccessResponse) and isinstance(response.data, dict):
         from datetime import timedelta  # noqa: PLC0415
 
@@ -382,7 +397,10 @@ async def conversation_add_message() -> ApiResponse:
         message_id = response.data.get("flow_message_id") or response.data.get("id")
         try:
             rule = await reply_callbacks.create(
-                origin_process, body["conversation_id"], str(message_id), on_reply,
+                origin_process,
+                body["conversation_id"],
+                str(message_id),
+                on_reply,
                 timedelta(seconds=float(wait_seconds)) if wait_seconds else None,
             )
         except ValueError as exc:
@@ -399,7 +417,7 @@ def add_message_gate(body: dict) -> "tuple[str | None, bool]":
     ``pending_send`` (queued, not delivered) and flushed once logged in."""
     from flow_sdk.cli.auth.hub_login import is_logged_in  # noqa: PLC0415
 
-    if bool(body.get("is_draft")):
+    if bool(body.get("is_draft")) or bool(body.get("private")):
         return None, False
     if _local_mode_share_blocked():
         return LOCAL_MODE_SHARE_MESSAGE, False
@@ -494,10 +512,6 @@ async def conversation_send_external() -> ApiResponse:
             return ApiFailResponse(message=str(exc), status_code=exc.status_code)
         if not scope.source_ids:
             return ApiFailResponse(message="Agent stream inbox has no message source", status_code=404)
-        from flow_sdk.app.ticket_approval import unapproved_reason  # noqa: PLC0415
-
-        if reason := await unapproved_reason(request_info.target_entity_typeid.id):
-            return ApiFailResponse(message=reason)
 
     # The source is the conversation's own — the one its messages arrived through — never the
     # agent's "first" source: an agent with a mailbox AND a channel answers each on its channel.

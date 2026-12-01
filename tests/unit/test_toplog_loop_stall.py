@@ -63,9 +63,12 @@ async def test_a_stall_logs_the_blocking_frame_and_its_length(fast_watchdog, cap
 
 
 @pytest.mark.asyncio
-async def test_nothing_is_logged_when_the_tag_is_off(fast_watchdog, caplog) -> None:
+async def test_a_stall_is_a_warning_in_the_server_log_when_the_tag_is_off(fast_watchdog, caplog) -> None:
+    """A stall nobody was tracing still names its code: the watchdog always watches."""
     toplog.disable()
-    with caplog.at_level("INFO", logger="toplog"):
+    with caplog.at_level("WARNING", logger=wd.__name__):
         await _stall_once()
 
-    assert _lines(caplog) == []
+    stalled = [r for r in caplog.records if r.name == wd.__name__ and "loop stalled" in r.getMessage()]
+    assert stalled and stalled[0].levelname == "WARNING"
+    assert "_blocking_call_on_the_loop" in stalled[0].getMessage()

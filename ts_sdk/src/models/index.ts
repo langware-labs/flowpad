@@ -5,6 +5,7 @@ export * from './ApiUrl';
 export * from './ActionInfo';
 export * from './project-manifest';
 export * from './CloudOrigin';
+export * from './BrowserSpec';
 export * from './ChannelSpec';
 export * from './MessageSender';
 export * from './BootstrapInfo';

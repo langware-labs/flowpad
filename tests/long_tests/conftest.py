@@ -216,6 +216,7 @@ _REAL_HOME_TEST_MODULES = frozenset(
         "test_context_folder_worker",
         "test_artifact_real_worker",
         "test_call_returns_live",
+        "test_helpdesk_agent_instructions_live",
         "test_parked_worker_messages",
         # Not a CLI test: reads the real ``~/.flow/instances/*`` rig (ports,
         # pids) of two running instances, which the sandbox HOME hides.

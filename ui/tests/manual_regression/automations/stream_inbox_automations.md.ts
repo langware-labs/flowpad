@@ -189,7 +189,7 @@ test('1. a message arrives; its quick ⚡ opens the two-box screen prefilled', a
   await bubble.locator('[data-testid^="message-automate-quick-"]').click();
   await expect(page).toHaveURL(/\/dock\/automations\?creating=message&source=/);
   await expect(page.getByTestId('message-rule-page')).toBeVisible();
-  await expect(page.getByTestId(`message-rule-source-${sourceId}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('message-rule-sources')).toHaveAttribute('data-sources', sourceId);
   await shot(page, 'stream-inbox-rule-new');
 });
 

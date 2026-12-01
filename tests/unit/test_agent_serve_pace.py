@@ -71,7 +71,7 @@ async def test_a_pull_channel_without_a_fast_lane_is_asked_only_when_it_is_due(w
             await server.stop()
             await agent.delete()
 
-    assert reply["text"].startswith("Mock reply") and worker.received_prompts == ["is anyone there?"]
+    assert reply["text"].startswith("Mock reply") and worker.received_messages == ["is anyone there?"]
     assert syncs.count(str(source.id)) == 1, "the heartbeat's one poll — and nothing else"
 
 
@@ -86,7 +86,7 @@ async def test_a_fast_lane_channel_is_polled_by_the_lane_while_an_agent_serves_i
             await server.stop()
             await agent.delete()
 
-    assert reply["text"].startswith("Mock reply") and worker.received_prompts == ["where is my order?"]
+    assert reply["text"].startswith("Mock reply") and worker.received_messages == ["where is my order?"]
     polls = [m for m, _ in double.bot.requests if m == "getUpdates"]
     assert 2 <= len(polls) <= 4, f"the lane's pace (the first pass, then one per 5s), not a 3s loop: {len(polls)}"
 
@@ -110,3 +110,17 @@ async def test_a_parked_source_is_asked_by_nobody_however_long_it_isserved(worke
     assert str(source.id) not in dispatched, "the heartbeat skips a parked source"
     assert [s for s in syncs if s == str(source.id)] == [], "and so does every consumer"
     assert double.sent() == [] and worker.received_prompts == []
+
+
+async def test_an_agents_poll_interval_arms_its_channels_fast_lane(monkeypatch):
+    """``poll_interval_seconds`` on the agent is the pace its channels are re-read at while it serves them."""
+    import asyncio
+
+    from flow_sdk.builtin import agent_serve
+
+    armed: list = []
+    source = type("S", (), {"note_attention": lambda self, cadence=None: armed.append(cadence)})()
+    task = asyncio.get_running_loop().create_task(agent_serve._keep_attention([source], 10))
+    await asyncio.sleep(0)
+    task.cancel()
+    assert armed == [10]

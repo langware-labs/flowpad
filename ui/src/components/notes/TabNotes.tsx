@@ -16,27 +16,6 @@ export type TabNotesView =
 /** The chip drags on pointer-down and selects on click; a notes press must do neither. */
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
-/** "Add a note" — beside the tab's bookmark star, shown with it after the hover delay. */
-export function TabNoteButton({ onClick }: { onClick: () => void }) {
-  const { t } = useLingui();
-  return (
-    <button
-      type="button"
-      title={t`Add a note`}
-      aria-label={t`Add a note`}
-      data-testid="tab-note-button"
-      onPointerDown={stop}
-      onClick={(e) => {
-        stop(e);
-        onClick();
-      }}
-      className="inline-flex shrink-0 items-center justify-center rounded opacity-80 hover:opacity-100"
-    >
-      <StickyNoteShape size={13} />
-    </button>
-  );
-}
-
 /** After the tab name: the newest note's colour and how many notes the entity has. */
 export function TabNotesBadge({ notes, onClick }: { notes: readonly Annotation[]; onClick: () => void }) {
   const { t } = useLingui();

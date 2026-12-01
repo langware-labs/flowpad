@@ -146,7 +146,8 @@ const TabbedTerminal: React.FC<TabbedTerminalProps> = ({
           {/* The slot: the pool appends the shown panel's container here. No React
               children, so React never reconciles against the adopted node. */}
           <div ref={hostRef} className="absolute inset-0" data-testid="terminal-slot" />
-          {tabs.length === 0 && (
+          {/* Landing only when the URL names no tab: a hidden-project worker has no in-scope tabs but must stay visible. */}
+          {tabs.length === 0 && !activeTab && (
             <div className="absolute inset-0 z-10 overflow-auto bg-background">
               <ProjectHome spawnProjectId={spawnProjectId} createOnly />
             </div>

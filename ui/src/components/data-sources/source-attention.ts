@@ -113,6 +113,8 @@ export const markOf = (reason: AttentionReason | null): ChannelMark => (reason ?
 
 /** Whether a person must act on this source before it delivers again. */
 export const needsPerson = (source: DataSource): boolean => markOf(attentionReason(source)) === 'parked';
+/** A source that is listening: on, with nothing for a person to do. */
+export const isListening = (source: DataSource): boolean => markOf(attentionReason(source)) === 'on';
 
 export const attentionHeadline = (reason: AttentionReason): string => {
   if (reason.need) {

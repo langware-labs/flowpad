@@ -33,12 +33,15 @@ if `slack` or `agent` is missing, the manifests did not index and nothing below 
 
 ## slack
 
-1. Add → **Slack**. The form asks for a name only (the guided wizard does the rest); editing a source asks for its channel id, and the account key is deliberately
-   EMPTY — the workspace belongs to the connection, not the form.
-2. Edit the source and enter one channel id (`C…`). A value that is not a channel id must be
-   refused by its `pattern`: pressing Save shows the problem ("not valid"), the dialog stays
-   open, and the channel is not stored.
-3. Save. The card must land in **setup**, not active — Slack has a `verify` step.
+1. Add → **Slack**. Slack is set up by Sign in with Slack on its credential, so there is no
+   guided wizard: the form shows the channel field directly, and has NO account-key field —
+   the workspace belongs to the connection, not the form. The channel is a picker; with no
+   Slack connection it falls back to a text box.
+2. Enter a name and a value that is not a channel id. It must be refused by its `pattern`:
+   pressing **Add source** shows the problem ("not valid"), the dialog stays open, and no
+   source is created.
+3. Enter one channel id (`C…`) instead and press **Add source**. The card must land in
+   **setup**, not active — Slack has a `verify` step.
 4. Press **Verify** with the bot NOT yet invited. Expect a refusal naming the channel, in
    words a person can act on ("invite the Flowpad bot to #eng").
 5. Invite the bot, press Verify again. The card moves to **active**.

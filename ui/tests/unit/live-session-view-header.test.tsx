@@ -96,6 +96,8 @@ describe('LiveSessionView header', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId('live-session-standing-grant')).toBeNull();
+    // between turns the host reads what the session is doing, not the raw "idle"
+    expect(screen.getByText(/on your machine · waiting for instructions/)).toBeTruthy();
     expect(screen.queryByText(/auto-approve/i)).toBeNull();
     expect(screen.getByTestId('live-session-reply-policy')).toBeTruthy();
     expect(screen.queryByTestId('live-session-pause')).toBeNull();
@@ -113,7 +115,7 @@ describe('LiveSessionView header', () => {
   it('a review draft reply renders the draft composer for the host, a sent reply renders as a line', () => {
     arrange(
       session({ reply_policy: 'review' }),
-      [promptMsg(START, 'go'), replyMsg('e0e0e0e0-0000-4000-8000-000000000008', 'draft answer', { is_draft: true })],
+      [promptMsg(START, 'go'), replyMsg('e0e0e0e0-0000-4000-8000-000000000008', 'draft answer', { delivery_status: 'draft' })],
       HOST,
     );
     render(

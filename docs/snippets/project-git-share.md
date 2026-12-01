@@ -77,8 +77,11 @@ checkout = HubRepoCheckout(
 await checkout.checkout()
 ```
 
-Plain git works too, with the hub login as a bearer header:
-`git -c http.extraHeader="Authorization: Bearer $FLOWPAD_KEY" clone <clone_url>`.
+Plain git works too, signed in with the Flowpad login: `flow git setup` installs, for the hub
+origin only, a credential helper in `~/.gitconfig` (an empty `helper =` that resets the OS manager,
+then Flowpad's own Python by absolute path, `flow_sdk/utils/flowpad_git.py`). On `get` it answers
+the live hub key over HTTP Basic and stores nothing; signed out = no answer. Sign-in installs it,
+`flow git status` / Settings → Git sign-in show it, `flow git clear` removes it.
 A reader's push is refused by the hub before it reaches GitHub.
 
 ## 4. Stop sharing

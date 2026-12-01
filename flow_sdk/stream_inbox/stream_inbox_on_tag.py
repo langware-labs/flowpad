@@ -66,12 +66,16 @@ def emit_conversation_message_tag(message_id: str, conversation_id: str) -> None
     emit_tag(envelope["tag"], envelope["target"], envelope["data"], ctx={"scope": envelope["scope"]})
 
 
+#: The tag a Flowpad conversation message from the hub is announced under, once its row is stored here.
+CONVERSATION_MESSAGE_TAG = "stream_inbox.flowpad.message.projected"
+
+
 def conversation_message_envelope(message_id: str, conversation_id: str) -> dict:
     """The conversation-message envelope's parts — shared by the real announcement and a test fire."""
     from flow_sdk.tags import target_of  # noqa: PLC0415
 
     return {
-        "tag": "stream_inbox.flowpad.message.projected",
+        "tag": CONVERSATION_MESSAGE_TAG,
         "target": target_of("flow_message", message_id),
         "data": {"entity_id": message_id, "conversation_id": conversation_id},
         "scope": [],

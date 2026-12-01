@@ -47,11 +47,13 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "icons": ("flow_sdk.cli.commands.icons_cmd", "icons_app", None),
     "app": ("flow_sdk.cli.commands.app_cmd", "app_app", None),
     "context": ("flow_sdk.cli.commands.context_cmd", "context_app", None),
+    "browser": ("flow_sdk.cli.commands.browser_cmd", "browser_app", None),
     "llm": ("flow_sdk.cli.commands.llm_cmd", "llm_app", None),
     "connections": ("flow_sdk.cli.commands.connections_cmd", "connections_app", None),
     "status": ("flow_sdk.cli.commands.status_cmd", "status_app", None),
     "credentials": ("flow_sdk.cli.commands.credentials_cmd", "credentials_app", None),
     "secrets": ("flow_sdk.cli.commands.secrets_cmd", "secrets_app", None),
+    "git": ("flow_sdk.cli.commands.git_cmd", "git_app", None),
     "agent": ("flow_sdk.cli.commands.agent_cmd", "agent_app", None),
     "dep": ("flow_sdk.cli.commands.dep_cmd", "dep_app", None),
     "project": ("flow_sdk.cli.commands.project_cmd", "project_app", None),
@@ -601,6 +603,9 @@ def auth_login(
             user_info = validate_api_key(api_key)
             set_api_key(api_key)
             set_user(user_info)
+            from flow_sdk.utils.flowpad_git import ensure_flowpad_git
+
+            ensure_flowpad_git()  # plain git to the hub signs in with this login
             typer.echo("✓ Successfully logged in to Flowpad")
             typer.echo("✓ API key stored securely in system keyring")
             typer.echo(f"✓ User ID: {user_info.get('id')}")

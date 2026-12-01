@@ -82,6 +82,17 @@ describe('message links behave like terminal links', () => {
     expect(mocks.openLink).toHaveBeenCalledWith('src/a.ts:3', FM);
   });
 
+  it('a long address never shows as text: a labelled line reads as its label, a bare one as its host', () => {
+    const tracked = `https://u1.ct.sendgrid.net/ls/click?upn=${'a'.repeat(80)}`;
+    const body = `The names should come through now.\nOpen: ${tracked}\n\nnotification.email.conversation.message\nsee ${tracked}`;
+    render(<MemoryRouter><MessageBubble message={message(body)} flowMessage={FM} senderName="Bob" /></MemoryRouter>);
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Open', 'u1.ct.sendgrid.net/…']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([tracked, tracked]);
+    expect(links[1].getAttribute('title')).toBe(tracked);
+    expect(document.body.textContent).not.toContain('notification.email');
+  });
+
   it('without a message to resolve against, the body stays plain text', () => {
     render(<MemoryRouter><MessageBubble message={message(BODY)} senderName="Bob" /></MemoryRouter>);
     expect(document.querySelectorAll('[data-link]')).toHaveLength(0);

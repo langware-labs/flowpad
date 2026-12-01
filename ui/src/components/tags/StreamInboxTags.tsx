@@ -1,42 +1,44 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Plus, Tag as TagIcon, Zap } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, TypeId } from '@sdk';
-import { profileLabel } from '@sdk/models/MessageEnvelope';
+import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, TypeId } from '@sdk';
 import type { MessageClassification, MessageClassificationSettings } from '@sdk/entities/flow-message';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Button } from '@src/components/ui/button';
+import { Checkbox } from '@src/components/ui/checkbox';
 import { Switch } from '@src/components/ui/switch';
 import { IfThenLine } from '@src/components/automations/IfThenLine';
 import { useAutomationWords } from '@src/components/automations/automation-words';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
+import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
+import { ConversationPanel } from '@src/components/conversation/ConversationPanel';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import {
   classificationSettingsKey,
   streamInboxTagsQuery,
-  tagChipStyle,
+  TagTreeList,
   treeRows,
   useClassificationSettings,
   useTagAutomations,
 } from './MessageTags';
 import { TagOffIcon } from './TagOffIcon';
+import { KindValue } from '@src/components/value-viewer/KindValue';
+import { ClassifyDialog, useClassifyRun } from './ClassifyTable';
+import { messageLabel, TagChip } from './tag-chip';
 
 const SWATCHES = ['#3b82f6', '#8b5cf6', '#f97316', '#ef4444', '#22c55e', '#14b8a6', '#eab308', '#a1a1aa'];
+/** The ring around the chosen colour. */
+const ring = (c: string) => `0 0 0 2px hsl(var(--background)), 0 0 0 4px ${c}`;
 const recentMessagesQuery = new QueryRequest({
   type: FlowMessage.type,
   name: 'tags:try-messages',
   query: new QueryFilter({ limit: 30, order_by: { created_date: 'desc' } }),
 });
-
-function messageLabel(message: FlowMessage | null | undefined): [string, string] {
-  const subject = message?.envelope?.subject || message?.text?.slice(0, 80) || '';
-  return [message?.sender_name || profileLabel(message?.envelope?.sender), subject];
-}
 
 /** The classification tree under the stream_inbox root: build it, say what each tag means, and try it on a message. */
 export function StreamInboxTags() {
@@ -83,6 +85,9 @@ export function StreamInboxTags() {
       const values = { name: name.trim(), title: name.trim().split('.').at(-1), description, color };
       if (!row) await new Tag({ ...values, stream_inbox: true }).save();
       else if (row.name === values.name) await dataManager.save(row.typeId, [], { ...row.toJSON(), ...values });
+      // A name under this tag adds a sub tag, as + does: the tag itself, its messages and its automations stay.
+      else if (tagIsWithin(values.name, row.name ?? ''))
+        await new Tag({ name: values.name, title: values.title, stream_inbox: true }).save();
       else await row.renameMessageTag({ name: values.name, title: values.title, description, color });
       await refetch();
       return values.name;
@@ -127,14 +132,33 @@ export function StreamInboxTags() {
     onSuccess: (answer) =>
       setRuns((all) => [...all.filter((r) => r.message === messageId).slice(-1), { message: messageId!, answer }]),
   });
+  // `run=1` is a one-shot from a Classify button: it starts the run and leaves the URL by replacing its history
+  // entry, so neither a reload nor Back runs it again.
+  useEffect(() => {
+    if (options.run !== '1' || !message || !currentDock) return;
+    run.mutate();
+    navigation.replaceDock(currentDock.withOption('run', null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per `run=1`, not per render
+  }, [options.run, message?.id]);
   const mine = runs.filter((r) => r.message === messageId);
   const result = mine.at(-1)?.answer;
   const landed = result?.exit_code === 0 ? result.value?.tag : undefined;
   const previous = mine.length > 1 ? mine[0].answer.value?.tag : undefined;
+  // The classifier answered "none of these" (an empty tag) — not an answer it could not give.
+  const noTagFits = result?.exit_code === 0 && result.value?.tag === '';
+  const percent = typeof result?.value?.confidence === 'number' ? Math.round(result.value.confidence * 100) : null;
+  const sure = percent !== null && (
+    <span className="text-xs text-muted-foreground" data-testid="stream-inbox-tag-try-sure">
+      <Trans>{percent}% sure</Trans>
+    </span>
+  );
   const stale = !!result && dirty;
   const picking = options.pick === '1' || !messageId;
   const { data: recent = [] } = useEntitiesQuery<FlowMessage>(recentMessagesQuery, { enabled: picking });
   const [search, setSearch] = useState('');
+  // Ticked in the picker: Classify opens the dry-run table for them.
+  const [ticked, setTicked] = useState<string[]>([]);
+  const classifying = useClassifyRun();
 
   const updateSettings = async (patch: Partial<MessageClassificationSettings>) => {
     try {
@@ -142,80 +166,6 @@ export function StreamInboxTags() {
     } catch (e) {
       setError(errorMessage(e, t`Could not save classification settings`));
     }
-  };
-
-  const node = (nodeName: string, depth: number) => {
-    const tag = byName.get(nodeName);
-    return (
-      <div key={nodeName}>
-        <div
-          role="button"
-          tabIndex={0}
-          data-testid={`stream-inbox-tag-row-${nodeName}`}
-          onClick={() => open({ node: nodeName })}
-          onKeyDown={(e) => e.key === 'Enter' && open({ node: nodeName })}
-          style={{
-            marginInlineStart: depth * 16,
-            ...(landed === nodeName ? { boxShadow: '0 0 0 2px hsl(var(--primary))' } : {}),
-          }}
-          className={cn(
-            'group flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-sm',
-            selected === nodeName ? 'bg-accent' : 'hover:bg-muted',
-          )}
-        >
-          <TagIcon className="size-3.5 shrink-0" style={{ color: tag?.color ?? undefined }} />
-          <span className={cn('truncate', !tag && 'italic text-muted-foreground')}>{nodeName.split('.').at(-1)}</span>
-          {landed === nodeName && (
-            <span className="text-[10px] text-primary" data-testid="stream-inbox-tag-lands">
-              <Trans>lands here</Trans>
-            </span>
-          )}
-          <button
-            type="button"
-            aria-label={t`Add a tag under ${nodeName}`}
-            data-testid={`stream-inbox-tag-add-${nodeName}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              open({ adding: nodeName });
-            }}
-            className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="size-3" />
-          </button>
-        </div>
-        {adding === nodeName && (
-          <form
-            className="flex flex-wrap items-center gap-1.5 py-1"
-            style={{ marginInlineStart: depth * 16 + 24 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (childName) addChild.mutate();
-            }}
-          >
-            <input
-              autoFocus
-              value={child}
-              onChange={(e) => setChild(e.target.value)}
-              data-testid="stream-inbox-tag-child-name"
-              placeholder={t`Name`}
-              className="w-28 rounded border border-input bg-background px-2 py-1 text-xs"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!childName || addChild.isPending}
-              data-testid="stream-inbox-tag-child-save"
-            >
-              <Trans>Add</Trans>
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => open({ adding: null })}>
-              <Trans>Cancel</Trans>
-            </Button>
-            {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
-          </form>
-        )}
-      </div>
-    );
   };
 
   const [sender, subject] = messageLabel(message);
@@ -254,7 +204,15 @@ export function StreamInboxTags() {
             </label>
           </>
         )}
-        <Button variant="outline" size="sm" onClick={() => navigation.openDock(DockPointer.forTagGraph())}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            navigation.openDock(
+              DockPointer.forTagGraph(selected, selected ? { carry: { ...options, origin_tag: selected } } : undefined),
+            )
+          }
+        >
           <Trans>Tag graph</Trans>
         </Button>
       </header>
@@ -265,8 +223,62 @@ export function StreamInboxTags() {
       )}
       <div className="grid min-h-0 flex-1 grid-cols-[16rem_1fr_20rem] gap-4 overflow-auto p-4">
         <div className="rounded-md border border-border p-2" data-testid="stream-inbox-tags-tree">
-          {node(root, 0)}
-          {rows.map((item) => node(item.name, item.depth + 1))}
+          <TagTreeList
+            rows={rows}
+            root={root}
+            className=""
+            selected={selected}
+            onSelect={(nodeName) => open({ node: nodeName })}
+            muted={(nodeName) => !byName.has(nodeName)}
+            rowTestId={(nodeName) => `stream-inbox-tag-row-${nodeName}`}
+            trailing={(nodeName) => (
+              <button
+                type="button"
+                aria-label={t`Add a tag under ${nodeName}`}
+                data-testid={`stream-inbox-tag-add-${nodeName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  open({ adding: nodeName });
+                }}
+                className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted"
+              >
+                <Plus className="size-3" />
+              </button>
+            )}
+            after={(nodeName) =>
+              adding === nodeName && (
+                <form
+                  className="flex flex-wrap items-center gap-1.5 py-1"
+                  style={{ marginInlineStart: 20 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (childName) addChild.mutate();
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={child}
+                    onChange={(e) => setChild(e.target.value)}
+                    data-testid="stream-inbox-tag-child-name"
+                    placeholder={t`Name`}
+                    className="w-28 rounded border border-input bg-background px-2 py-1 text-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!childName || addChild.isPending}
+                    data-testid="stream-inbox-tag-child-save"
+                  >
+                    <Trans>Add</Trans>
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => open({ adding: null })}>
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
+                </form>
+              )
+            }
+          />
         </div>
 
         <div className="rounded-md border border-border p-3">
@@ -310,18 +322,26 @@ export function StreamInboxTags() {
                     className="size-4 rounded-full"
                     style={{
                       background: swatch,
-                      boxShadow: swatch === color ? `0 0 0 2px hsl(var(--background)), 0 0 0 4px ${swatch}` : undefined,
+                      boxShadow: swatch === color ? ring(swatch) : undefined,
                     }}
                   />
                 ))}
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  data-testid="stream-inbox-tag-color"
+                <label
                   title={t`Custom colour`}
-                  className="h-6 w-8 rounded bg-background"
-                />
+                  className="relative size-4 rounded-full"
+                  style={{
+                    background: 'conic-gradient(#ef4444, #eab308, #22c55e, #14b8a6, #3b82f6, #a855f7, #ef4444)',
+                    boxShadow: SWATCHES.includes(color) ? undefined : ring(color),
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    data-testid="stream-inbox-tag-color"
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  />
+                </label>
               </div>
               <label className="block text-xs text-muted-foreground">
                 <Trans>When does a message belong here?</Trans>
@@ -435,12 +455,21 @@ export function StreamInboxTags() {
                   .map((m) => {
                     const [who, what] = messageLabel(m);
                     return (
-                      <li key={m.id}>
+                      <li key={m.id} className="flex items-center gap-2 px-1">
+                        <Checkbox
+                          checked={ticked.includes(m.id!)}
+                          onCheckedChange={() =>
+                            setTicked((all) => (all.includes(m.id!) ? all.filter((id) => id !== m.id) : [...all, m.id!]))
+                          }
+                          aria-label={t`Select conversation`}
+                          data-testid={`stream-inbox-tag-try-tick-${m.id}`}
+                          className="h-3.5 w-3.5 border-muted-foreground"
+                        />
                         <button
                           type="button"
                           data-testid={`stream-inbox-tag-try-pick-${m.id}`}
                           onClick={() => open({ message: m.id, conversation: m.conversation_id ?? null, pick: null })}
-                          className="w-full truncate rounded px-2 py-1.5 text-start text-xs hover:bg-muted"
+                          className="min-w-0 flex-1 truncate rounded px-2 py-1.5 text-start text-xs hover:bg-muted"
                         >
                           <b>{who}</b> — {what}
                         </button>
@@ -448,6 +477,31 @@ export function StreamInboxTags() {
                     );
                   })}
               </ul>
+              {ticked.length > 0 && (
+                <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+                  <span className="text-xs text-muted-foreground">
+                    <Trans>{ticked.length} selected</Trans>
+                  </span>
+                  <Button
+                    size="sm"
+                    // One message runs right here in the Try pane; several get the dry-run table.
+                    onClick={() => {
+                      if (ticked.length > 1) {
+                        const conversations = ticked.map((id) => recent.find((m) => m.id === id)?.conversation_id);
+                        setTicked([]);
+                        return classifying.start(conversations.filter((id): id is string => !!id));
+                      }
+                      const conversation = recent.find((m) => m.id === ticked[0])?.conversation_id ?? null;
+                      setTicked([]);
+                      open({ message: ticked[0], conversation, pick: null, run: '1' });
+                    }}
+                    data-testid="stream-inbox-tag-try-classify"
+                  >
+                    <Tags className="size-3.5" />
+                    <Trans>Classify</Trans>
+                  </Button>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -464,8 +518,17 @@ export function StreamInboxTags() {
                   <Trans>Select message</Trans>
                   <ChevronDown className="size-2.5" />
                 </button>
-                <b>{sender}</b>
-                <div className="truncate">{subject}</div>
+                {/* The message in full, as the Stream Inbox opens it — in a wide popup, so the editor stays put. */}
+                <button
+                  type="button"
+                  className="block w-full text-start hover:opacity-80"
+                  disabled={!message?.conversation_id}
+                  onClick={() => open({ reading: '1' })}
+                  data-testid="stream-inbox-tag-try-open-message"
+                >
+                  <b>{sender}</b>
+                  <div className="truncate">{subject}</div>
+                </button>
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <Button
@@ -474,8 +537,18 @@ export function StreamInboxTags() {
                   onClick={() => run.mutate()}
                   data-testid="stream-inbox-tag-try-run"
                 >
-                  ▶ {result ? <Trans>Rerun</Trans> : <Trans>Run</Trans>}
+                  {run.isPending ? <Loader2 className="animate-spin" /> : '▶'}{' '}
+                  {result ? <Trans>Rerun</Trans> : <Trans>Run</Trans>}
                 </Button>
+                {run.isPending && (
+                  <span
+                    role="status"
+                    className="text-xs text-muted-foreground"
+                    data-testid="stream-inbox-tag-try-running"
+                  >
+                    <Trans>Classifying…</Trans>
+                  </span>
+                )}
               </div>
               {run.isError && (
                 <p role="alert" className="mt-2 text-xs text-destructive">
@@ -493,10 +566,16 @@ export function StreamInboxTags() {
                         {stale ? <Trans>Lands on (stale — instructions changed)</Trans> : <Trans>Lands on</Trans>}
                       </div>
                       <div className="mt-1 flex items-center gap-2">
-                        <TagChip name={landed} color={byName.get(landed)?.color} />
-                        <span className="text-sm font-semibold" data-testid="stream-inbox-tag-try-landed">
-                          {landed}
-                        </span>
+                        {/* The answer where the run was started: its tag opens in the editor beside it. */}
+                        <button
+                          type="button"
+                          title={t`Open this tag`}
+                          data-testid="stream-inbox-tag-try-landed"
+                          onClick={() => open({ node: landed })}
+                        >
+                          <TagChip name={landed} color={byName.get(landed)?.color} />
+                        </button>
+                        {sure}
                       </div>
                       {previous && previous !== landed && (
                         <div
@@ -508,13 +587,30 @@ export function StreamInboxTags() {
                       )}
                     </>
                   ) : (
-                    <p
-                      className="text-xs text-muted-foreground"
-                      data-testid="stream-inbox-tag-try-unavailable"
-                      data-reason={result.unavailable ?? ''}
-                    >
-                      {result.detail}
-                    </p>
+                    <>
+                      <p
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                        data-testid="stream-inbox-tag-try-unavailable"
+                        data-reason={result.unavailable ?? ''}
+                      >
+                        {result.detail}
+                        {noTagFits && sure}
+                      </p>
+                      {/* No tag fits: the classifier skill reads the conversation and proposes one. Its answer is a
+                          message in the classifier's conversation, so nobody waits here. */}
+                      {noTagFits && message?.conversation_id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-2"
+                          data-testid="stream-inbox-tag-try-suggest"
+                          onClick={() => classifying.start([message.conversation_id!])}
+                        >
+                          <Tags className="size-3.5" />
+                          <Trans>Suggest a new tag</Trans>
+                        </Button>
+                      )}
+                    </>
                   )}
                   <div
                     className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
@@ -534,7 +630,9 @@ export function StreamInboxTags() {
                       className="mt-2"
                       data-testid="stream-inbox-tag-try-apply"
                       onClick={() =>
-                        void message!.addTag(landed).catch((e) => setError(errorMessage(e, t`Could not change tags`)))
+                        void message!
+                          .applyClassification(landed, options.automations === '1')
+                          .catch((e) => setError(errorMessage(e, t`Could not change tags`)))
                       }
                     >
                       <Trans>Apply to message</Trans>
@@ -545,7 +643,29 @@ export function StreamInboxTags() {
             </>
           )}
         </div>
+        {!picking && result?.run && (
+          // The whole decision as it happened — the message it read, the tags it chose from, the answer.
+          <div
+            className={cn('col-span-3 rounded-md border border-border p-3', stale && 'opacity-50')}
+            data-testid="stream-inbox-tag-try-data"
+          >
+            <KindValue kind="decision.run" value={result.run} testId="stream-inbox-tag-try-run-data" />
+          </div>
+        )}
       </div>
+      {options.reading === '1' && message?.conversation_id && (
+        <Dialog open onOpenChange={(isOpen) => !isOpen && open({ reading: null })}>
+          <DialogContent className="flex h-[85vh] max-w-6xl flex-col p-0" data-testid="stream-inbox-tag-try-reading">
+            <DialogTitle className="sr-only">{subject}</DialogTitle>
+            <ConversationPanel
+              conversationId={message.conversation_id}
+              selectedMessageId={message.id}
+              className="min-h-0 flex-1"
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+      {classifying.callId && <ClassifyDialog callId={classifying.callId} onClose={classifying.close} />}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(isOpen) => {
@@ -571,17 +691,5 @@ export function StreamInboxTags() {
         }}
       />
     </section>
-  );
-}
-
-function TagChip({ name, color }: { name: string; color?: string | null }) {
-  return (
-    <span
-      style={tagChipStyle(color)}
-      className="inline-flex items-center gap-1 rounded-full border border-border px-2 text-[11px] text-foreground"
-    >
-      <TagIcon className="size-3" />
-      {name.split('.').at(-1)}
-    </span>
   );
 }

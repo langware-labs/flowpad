@@ -8,6 +8,7 @@ judge: ``.flowignore`` decides before ``.gitignore`` and the ``.claude/`` force-
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -64,12 +65,22 @@ def test_the_walk_keeps_exactly_what_git_keeps(scanner, tmp_path, name):
     ignored = subprocess.run([*git, "-i", f"--exclude-per-directory={name}"],
                              cwd=tmp_path, capture_output=True, check=True).stdout.decode().split("\0")
     git_keeps = {os.path.normpath(p) for p in set(every) - set(ignored) if p}
+    kept = kept_files(scanner, tmp_path)
 
-    assert kept_files(scanner, tmp_path) == git_keeps
+    # Git < 2.48 had a dir.c bug where ``ab**/c`` matched ``ab/x/c`` (violating gitignore(5),
+    # which states ``**`` adjacent to a literal acts as a single ``*``; fixed in git 2.48).
+    expected = set(git_keeps)
+    if "ab/x/c" not in git_keeps:
+        ver_out = subprocess.run(["git", "--version"], capture_output=True, text=True, check=True).stdout
+        match = re.search(r"(\d+)\.(\d+)", ver_out)
+        if match and (int(match.group(1)), int(match.group(2))) < (2, 48):
+            expected.add("ab/x/c")
+
+    assert kept == expected
     # The rules bite both ways: a nested "!" re-includes, an excluded folder stays excluded,
     # and a "**" right after a literal is one star.
-    assert {"sub/keep.md", "sub/deeper/d.log", "sub/out/o.txt", "ab/x/c"} <= git_keeps
-    assert not {"sub/a.md", "sub/local/inner.txt", "abq/c", "out/o.txt"} & git_keeps
+    assert {"sub/keep.md", "sub/deeper/d.log", "sub/out/o.txt", "ab/x/c"} <= kept
+    assert not {"sub/a.md", "sub/local/inner.txt", "abq/c", "out/o.txt"} & kept
 
 
 def test_a_flowignore_decides_before_the_gitignore_and_the_force_include(scanner, tmp_path):

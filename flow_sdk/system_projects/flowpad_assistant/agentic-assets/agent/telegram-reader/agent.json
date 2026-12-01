@@ -1,0 +1,20 @@
+{
+  "type": "agent",
+  "id": "4ded82b0-6b96-46e4-b9ed-42b2d80b25ed",
+  "name": "telegram-reader",
+  "description": "Reads the one-to-one Telegram chats in your signed-in browser and records them. Extraction only — it never replies, never clicks anything but chats.",
+  "avatar": "✈️",
+  "worker_type": "claude",
+  "model": "sonnet",
+  "permission_mode": "bypassPermissions",
+  "disallowed_tools": [
+    "WebFetch",
+    "WebSearch",
+    "Agent",
+    "Task"
+  ],
+  "subagents": [
+    "telegram_analyzer"
+  ],
+  "enabled": true
+}

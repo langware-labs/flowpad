@@ -15,14 +15,13 @@ test.describe('explorer — no 404', () => {
     await dismissSetupModal(page);
     await page.goto('/dock/explorer');
     await page.waitForURL(/\/dock\/explorer/, { timeout: adjusted(15_000) });
-    await page.waitForTimeout(3_000);
 
-    // The explorer view rendered (the dock content area mounted, not a blank /
-    // error page). The explorer tree itself carries no testid, so assert the
-    // app shell + a non-trivial DOM rather than a specific tree node.
-    await expect(page.locator('#root, [data-dock], main').first()).toBeVisible({ timeout: adjusted(15_000) });
-    const bodyText = (await page.locator('body').innerText().catch(() => '')) ?? '';
-    expect(bodyText.length).toBeGreaterThan(0);
+    // Wait for the mounted app shell (not static #root, which exists before
+    // loadAgentApp / initSdk completes) and non-empty rendered content.
+    await expect(page.locator('[data-testid="top-nav-bar"], [data-dock], main').first()).toBeVisible({
+      timeout: adjusted(15_000),
+    });
+    await expect(page.locator('body')).toContainText(/\S/, { timeout: adjusted(15_000) });
 
     // The regression under test: no 404 console errors on explorer load.
     const notFound = consoleErrors.filter((e) => /\b404\b|not found/i.test(e));

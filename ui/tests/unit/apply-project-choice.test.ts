@@ -103,6 +103,20 @@ describe('applyProjectToConversation', () => {
     expect(updateSpy).not.toHaveBeenCalled();
   });
 
+  it('un-files the conversation when given no project', async () => {
+    const conv = makeConversation({ project_id: ID.project });
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(conv);
+    vi.spyOn(dataManager, 'updateEntityFromJson').mockResolvedValue(conv);
+    const putSpy = vi
+      .spyOn(apiClient, 'put')
+      .mockResolvedValue({ id: ID.conv, type: Conversation.type, project_id: null } as never);
+
+    const result = await applyProjectToConversation(ID.conv, null);
+
+    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(putSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ id: ID.conv, project_id: null }));
+  });
+
   it('treats an existing project_id as an idempotent no-op', async () => {
     const conv = makeConversation({ project_id: ID.previousProject });
     const project = makeProject({ id: ID.previousProject });

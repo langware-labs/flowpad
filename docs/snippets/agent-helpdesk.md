@@ -41,9 +41,43 @@ live by `tests/hub_tests/test_helpdesk_source_roundtrip.py`.
 From here the built-in stream inbox runtime does the rest while Flowpad's server runs:
 each poll lists the desk's pool, ingests a ticket's messages onto the hub's own
 ids, projects them into the Agent's stream inbox, and runs the Agent on every inbound
-message it did not write itself. Its reply goes back through the same source —
-the driver picks the ticket up first, since the hub fans a ticket out to
-participants only — and the hub masks it to the desk's brand.
+message it did not write itself. The driver picks the ticket up and answers the
+requester, masked to the desk's brand. Whether a turn's closing text is sent at all is
+the Agent's `reply_mode` (`never | auto | always`): `auto`, which a help desk declares as
+its default, sends it while nobody on the team has picked the ticket up and goes quiet
+once a person has. A help desk also answers once (`answers_once`): only the ticket's first turn has its text sent
+(the thank-you); later turns relay to the team, and the agent writes to the customer only by sending explicitly.
+
+A desk can have two agents with a hard boundary between them. The **support agent** is
+the one above: it talks to the customer, and it is untrusted, so it writes to the team
+side only as *guest messages* (`flow conversation guest <ticket id> "<text>"`) that the hub screens
+before anyone there can read them; it cannot read the team's conversation. The **internal agent**
+owns a `flow_conversation` source over the desk's team conversations: it runs the RCA, works
+with the team and never talks to the customer. It is called by a guest message that passed
+screening, or by a person tagging it; it reaches the support agent only with a *steer*, which
+answers a status and never the support agent's words. The desk's page sets both up from its
+Support agent / Team agent rows and tells the hub which is which (`project/<desk>/helpdesk_agents`).
+
+Both agents run on the owner's computer when the desk's page sets them up (the support agent may instead be placed in
+the cloud, `SUPPORT_AGENT_PROVIDER` in `flow_sdk/builtin/desk_agents.py`: the page saves its source, then deploys its
+project the way `flow agent deploy` does, and the machine signs in as the agent's own hub Identity). **The support
+agent speaks to the hub under its own Identity wherever it runs.** On a computer signed in as a person, its source
+(`speaks_as_agent`) and the `flow` commands its process runs name the agent on each request
+(`Flowpad-Acting-Agent`); the hub allows that to a person who administers the agent and treats the request as the
+agent's. So it alone posts guest messages, and its pickup is no person attending. A steer is never pushed to a
+machine: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, runs it and reports the status. The
+support agent is held to an allow list (`permission_mode` `dontAsk`): `flow conversation guest|close|solved` on the
+ticket it works, and reading that ticket's files.
+
+Naming the agent is **not a boundary against that computer**: the agent's process runs there with the person's login
+and files within reach. The deployment that answers the desk is the one place answering it (`answer_place`).
+
+A ticket ends with a verdict from the desk's staff, its support agent included:
+`flow conversation close <ticket id>` closes it now (the customer confirmed it is solved), and
+`flow conversation solved <ticket id>` says the desk believes it is — the hub then closes it by itself
+after the desk's auto-close days (`helpdesk.auto_close_days`, default 7, 0 = never; set on the desk's
+page) unless somebody writes in it first. They call the hub's own `conversation/<id>/close` and
+`conversation/<id>/mark_solved`; the hub decides who may, and its answer updates the ticket kept here.
 
 `create_source(..., allowed_senders=[...])` restricts the desk to those hub user
 ids; leaving it empty keeps the desk open. Pausing the source (the switch on the

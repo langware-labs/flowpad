@@ -159,8 +159,14 @@ async def test_stream_inbox_tag_management_actions_preserve_associations_and_del
     assert rule_response.status_code == 200, rule_response.text
     rule_id = rule_response.json()["data"]["id"]
     url = f"/api/v1/graph/tag/{tag_id}"
+    # Under itself is adding a sub tag, never a rename: refused, and nothing moved.
+    under = await client.post(f"{url}/rename-message-tag", json={"name": f"{name}.child"})
+    assert under.status_code == 400, under.text
+    assert not (await client.get(url)).json()["data"]["deprecated"]
+    assert (await FlowMessage.get_by_id(message.id)).tags == [name]
+
     renamed = await client.post(f"{url}/rename-message-tag", json={
-        "name": f"{name}.renamed", "title": "Renamed", "color": "#2563eb",
+        "name": f"{name}-renamed", "title": "Renamed", "color": "#2563eb",
     })
     assert renamed.status_code == 200, renamed.text
     successor = renamed.json()["data"]["tag"]

@@ -24,6 +24,13 @@ SECRET = "s3cret-gate"
 LOOPBACK = "http://127.0.0.1:9007/api/v1/graph/agentic_process/abc/show"
 
 
+@pytest.fixture(autouse=True)
+def _outside_a_session(monkeypatch):
+    """These pin the gate header alone. Run from inside a Flowpad session, the CLI also names that
+    session's process (``X-Flow-Process-Id``), which would make every exact-headers check here fail."""
+    monkeypatch.delenv("FLOWPAD_EXECUTION_SCOPE", raising=False)
+
+
 def _armed(secret=SECRET):
     """This instance's cookie-gate token (FLOWPAD-2233), without touching the token file."""
     return patch.object(cookie_gate, "_token", return_value=secret)

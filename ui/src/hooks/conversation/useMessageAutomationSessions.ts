@@ -16,7 +16,7 @@ import {
   isProcessLive,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
-import { SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
+import { SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
 
 const NONE: AgenticProcess[] = [];
 
@@ -61,10 +61,11 @@ export function latestSession(sessions: ReadonlyMap<string, AgenticProcess>): Ag
   return newestBy([...sessions.values()], latestKey).get('latest') ?? null;
 }
 
-/** The messages a session was started on — its `flow_message-` context chips (a conversation's
- *  session that was reused from several messages carries one per message). */
+/** The messages a session was started on — its `flow_message-` context chips, minus the messages it sent. */
 export function sessionMessageIds(process: AgenticProcess): string[] {
-  return (process.sharedContextEntities ?? []).filter((tid) => tid.type === FlowMessage.type).map((tid) => String(tid.id));
+  return (process.sharedContextEntities ?? [])
+    .filter((tid) => tid.type === FlowMessage.type && process.getContextEntryData(tid)?.role !== SENT_ROLE.role)
+    .map((tid) => String(tid.id));
 }
 
 /** The conversation a session is keyed to (`target_typeid_str`) — zero or one key. */
@@ -157,19 +158,25 @@ export function useLinkedSessions(
   return key ? processes : NONE;
 }
 
-/** The newest session per message: started by a rule (`automation`) and started by hand — from the message's
- *  ⋮ menu, or by a session that wrote it (`manual`). */
+/** The newest session per message: started by a rule (`automation`) and started by hand from the message's
+ *  ⋮ menu (`manual`). The conversation's own session (`SESSION_ROLE`) is its header worker, never a message's:
+ *  messages it was once reused from or wrote carry no chip for it. */
 export function useMessageSessions(conversationId: string | null | undefined): {
   automation: ReadonlyMap<string, AgenticProcess>;
   manual: ReadonlyMap<string, AgenticProcess>;
 } {
   const targeted = useConversationProcesses(conversationId);
-  const marked = useLinkedSessions(conversationId);
+  // Only the ids of the conversation's own sessions are needed — read from its context, no query.
+  const convTypeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
+  const { data: conversation } = useEntity<Conversation>(convTypeId);
+  const ownKey = (conversation?.contextOfType(AgenticProcess.type, 'shared') ?? [])
+    .filter((tid) => conversation?.getContextEntryData(tid)?.role === SESSION_ROLE.role)
+    .map((tid) => String(tid.id))
+    .join(',');
   const processes = useMemo(() => {
-    if (marked.length === 0) return targeted;
-    const ids = new Set(targeted.map((p) => p.id));
-    return [...targeted, ...marked.filter((p) => !ids.has(p.id))];
-  }, [targeted, marked]);
+    const own = new Set(ownKey.split(','));
+    return targeted.filter((p) => !own.has(p.id));
+  }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
   const manual = useNewestBy(processes, sessionMessageIds, byHand);
   return { automation, manual };

@@ -26,6 +26,7 @@ export class User extends APIEntity<User> implements IUser {
     this.organization_id = entity.organization_id;
     this.organization_roles = entity.organization_roles;
     this.onboarded = entity.onboarded;
+    this.occupation = entity.occupation;
   }
 
   /**

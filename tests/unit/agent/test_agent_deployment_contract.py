@@ -99,10 +99,10 @@ async def test_a_cloud_placement_with_no_node_is_never_local(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_runs_are_the_placements_processes_newest_first():
+async def test_runs_are_the_placements_processes_newest_first(tmp_path):
     """`runs()` is a query on `deployment_id`, bounded and ordered server-side —
     a long-lived placement must not hydrate everything it ever produced."""
-    a = await _agent(name="runs-agent")
+    a = await _project_agent(tmp_path, "runs-agent")
     here = await a.local_deployment()
     first = await here.create_process("first", pty_mode=False)
     await first.save()

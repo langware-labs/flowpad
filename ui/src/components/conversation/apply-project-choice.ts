@@ -98,13 +98,14 @@ async function saveConversationProjectLocally(conv: Conversation): Promise<Conve
 /**
  * Stamp a chosen Project onto a Conversation. Used for task-less conversations
  * (project-scoped or hub-direct chats) where there's no task to anchor the
- * mapping. Sets `conversation.project_id`. Idempotent. Returns
+ * mapping. Sets `conversation.project_id`; `null` un-files it, so its next
+ * launch asks for a project again. Idempotent. Returns
  * `wasReplacement=true` when the conversation previously pointed at a
  * different project.
  */
 export async function applyProjectToConversation(
   conversationId: string,
-  project: Project,
+  project: Project | null,
 ): Promise<ApplyProjectResult> {
   if (!conversationId) return { saved: false, wasReplacement: false };
   const conv = await dataManager
@@ -112,7 +113,7 @@ export async function applyProjectToConversation(
     .catch(() => null);
   if (!conv) return { saved: false, wasReplacement: false };
   const previous = conv.project_id ?? null;
-  const next = project.id ?? null;
+  const next = project?.id ?? null;
   if (previous === next) return { saved: false, wasReplacement: false };
   const wasReplacement = !!previous && !!next;
   conv.project_id = next;

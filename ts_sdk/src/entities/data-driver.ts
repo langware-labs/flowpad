@@ -66,6 +66,19 @@ export interface ConfigSchema {
 /** What a driver's items ARE — the base its source class extends (files, records, messages). */
 export type DataSourceFamily = 'object' | 'record' | 'message';
 
+/** One channel a multi-channel driver offers as a choice of its own (`DriverOfferSpec`): a tile that
+ *  opens the driver's form already set (`preset`) and asking only for `fields`. */
+export interface DriverOffer {
+  key: string;
+  title: string;
+  /** The channel it is: its glyph and badge are the driver's own for that channel. */
+  channel?: string;
+  description?: string;
+  preset?: Record<string, string>;
+  fields?: string[];
+  featured?: boolean;
+}
+
 /** One declared setup stage: its id, what the UI calls it, and the wizard that completes it. */
 export interface SetupStage {
   stage: string;
@@ -105,6 +118,8 @@ export interface IDataDriver extends IEntity {
   icon_name?: string;
   /** Per-CHANNEL glyphs for a multi-channel transport (agent: gmail→Mail, slack→Slack). */
   channel_icon_names?: Record<string, string>;
+  /** Per-channel corner badge on that glyph: how the channel is reached (a browser). */
+  channel_badge_icon_names?: Record<string, string>;
   setup_wiki?: string;
   /** The wizards a source of this driver is set up with, in order (test, then production…). */
   setup_wizards?: SetupStage[];
@@ -146,6 +161,8 @@ export interface IDataDriver extends IEntity {
   featured?: boolean;
   /** The cloud creates the account for the owning agent — no form to fill. */
   provisioned?: boolean;
+  /** The config key naming the hub help desk a source of this driver reads. Mirrors `DataDriverSpec.hub_desk`. */
+  hub_desk?: string | null;
   /**
    * How a person starts a call on a source of this driver: `webrtc` (this browser's mic and
    * speakers), `clip` (a recorded sound file), `dial` (a number the agent calls). Empty: no calls.
@@ -182,12 +199,15 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
    */
   icon_name: string = '';
   channel_icon_names: Record<string, string> = {};
+  channel_badge_icon_names: Record<string, string> = {};
   setup_wiki: string = '';
   setup_wizards: SetupStage[] = [];
   group: string = '';
   group_order: number = 0;
   group_icon_name: string = '';
   default_name: string = '';
+  /** Channels of this driver that are tiles of their own in the add picker. */
+  offers: DriverOffer[] = [];
   kind: string = '';
   runtime: string = 'source';
   load_error: string = '';
@@ -200,6 +220,7 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
   listed: boolean = true;
   featured: boolean = false;
   provisioned: boolean = false;
+  hub_desk: string | null = null;
   calls: CallStart | '' = '';
 
   /**

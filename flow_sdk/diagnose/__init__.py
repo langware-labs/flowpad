@@ -9,21 +9,23 @@ from flow_sdk.diagnose.runner import DiagnoseError, progress, resolve_diagnose, 
 from flow_sdk.schema.data_spec.diagnose_spec import (
     DiagnosePurpose,
     DiagnoseSpec,
+    DiagnosisBug,
     DiagnosisEnvironment,
     DiagnosisFinding,
     DiagnosisSpec,
     DiagnosisStatus,
     FlowContextSpec,
-    LogTail,
     SessionState,
     SessionTurn,
 )
+from flow_sdk.schema.data_spec.logs_spec import LogTail
 
 __all__ = [
     "DiagnoseError",
     "DiagnosePurpose",
     "DiagnoseSpec",
     "DiagnosisEnvironment",
+    "DiagnosisBug",
     "DiagnosisFinding",
     "DiagnosisSpec",
     "DiagnosisStatus",

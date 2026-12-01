@@ -56,9 +56,10 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   const [conv] = await messages();
   await page.goto(`/dock/conversation/${conv.id}`);
   await expect(page.getByTestId('automation-message-actions').last()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('usage.summary.value.json').last()).toBeVisible();
+  const usageChip = page.getByTestId('sender-value-chips').getByRole('button', { name: 'Usage Summary' }).last();
+  await expect(usageChip).toBeVisible();
 
-  await page.getByText('usage.summary.value.json').last().click();
+  await usageChip.click();
   await expect(page.getByTestId('usage-report-viewer')).toBeVisible({ timeout: 30_000 });
   await page.goBack();
 

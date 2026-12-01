@@ -10,7 +10,7 @@
  * fit.fit() is the authoritative size, and every attach asserts that.
  */
 
-import { HAS_RTL, RTL } from '@src/lib/link-matches';
+import { HAS_RTL, RTL } from '@src/lib/rtl';
 import type { WorkerCliVendor } from './process-cli-presentation';
 
 export const FONT_FAMILY = '"Cascadia Code", "Fira Code", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace';

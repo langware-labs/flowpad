@@ -22,4 +22,6 @@ export interface IUser extends IEntity {
   /** Whether the user finished onboarding. Backend `onboarded: bool` (default
    *  false) — see `flow_sdk/builtin/user.py`. */
   onboarded?: boolean;
+  /** What the person does, set by the welcome journey. Backend `occupation: str | None`. */
+  occupation?: string;
 }

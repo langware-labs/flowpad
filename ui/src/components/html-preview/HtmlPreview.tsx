@@ -1,6 +1,8 @@
 import { t } from '@lingui/core/macro';
+import { RefreshCw } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ActionInfo, dataManager, TypeId, type AnyEntity } from '@sdk';
+import { withStateKey } from '@sdk/page-state';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { GitShareFrame } from '@src/components/assets/editor/GitShareBar';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
@@ -68,9 +70,9 @@ import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
  * The frame is an app's MECHANISM, not an app's powers: it keeps the page's own short
  * sandbox and asks for no browser features (camera, microphone, clipboard, location).
  */
-const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
+export const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
 
-export function HtmlPreview({ path }: { path: string }) {
+export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: string }) {
   const { computeNode, flowId } = useAgentContext();
   const fs = useFS(computeNode?.typeId);
 
@@ -83,8 +85,9 @@ export function HtmlPreview({ path }: { path: string }) {
   // `__FLOWPAD_PROCESS_ID__`, so the page's SDK can reach that process
   // (`setDisplayContext`, `enqueue`). The id, not the loaded process: it is in
   // the URL from the first render, so the frame loads once, already bound.
-  const processQuery = flowId ? `?process=${encodeURIComponent(flowId)}` : '';
-  const src = computeNode?.typeId && fs ? `${fs.getServeUrl(path)}${processQuery}` : null;
+  const query = new URLSearchParams(flowId ? { process: flowId } : {}).toString();
+  // The key this page was opened with rides the same address: the server answers a page's calls only for it.
+  const src = computeNode?.typeId && fs ? withStateKey(`${fs.getServeUrl(path)}${query && `?${query}`}`, stateKey) : null;
   const frameRef = useRef<PersistentIframeHandle>(null);
   const htmlRef = localHtmlRef(path, computeNode?.typeId);
   const contentEpoch = useContext(ContentEpochContext);
@@ -132,13 +135,21 @@ export function HtmlPreview({ path }: { path: string }) {
     <GitShareFrame entity={sharedAs}>
       {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
       <div className="relative h-full w-full bg-white">
-        {htmlRef && (
-          <OpenInBrowserButton
-            fileRef={htmlRef}
-            testId="html-preview-open-browser"
-            className="absolute right-3 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
-          />
-        )}
+        <div className="absolute right-3 top-2 z-10 flex gap-1">
+          <button
+            type="button"
+            title={t`Refresh`}
+            aria-label={t`Refresh`}
+            data-testid="html-preview-refresh"
+            onClick={() => frameRef.current?.refresh()}
+            className={OVERLAY_BUTTON}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          {htmlRef && (
+            <OpenInBrowserButton fileRef={htmlRef} testId="html-preview-open-browser" className={OVERLAY_BUTTON} />
+          )}
+        </div>
         <PersistentIframe
           ref={frameRef}
           src={src}
@@ -151,5 +162,8 @@ export function HtmlPreview({ path }: { path: string }) {
     </GitShareFrame>
   );
 }
+
+const OVERLAY_BUTTON =
+  'flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground';
 
 export default HtmlPreview;

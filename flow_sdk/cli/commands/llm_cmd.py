@@ -838,25 +838,30 @@ def _serve_chooser_here() -> int:
     The UI is baked into the wheel (`build_ui.py` -> `server/static/assets/`), so the hosted app
     serves the chooser like any other screen.
 
-    Readiness comes from the app's OWN lifespan hook, not from a sleep. `wait_for_login_callback`
-    guesses with `time.sleep(1)`, which is both a race and a delay; `server.on_startup` fires
-    when the app is actually up. The hooks list is captured by reference in `_build_lifespan`,
-    so registering after `create()` still works.
+    Readiness comes from the app's OWN lifespan, not from a sleep. `wait_for_login_callback`
+    guesses with `time.sleep(1)`, which is both a race and a delay; the wrapped lifespan below
+    sets the event when the app's startup has finished.
     """
     import threading
+    from contextlib import asynccontextmanager
 
     import uvicorn
 
     from flow_sdk.instance_settings import get_instance_settings
-    from flow_sdk.server.app import app, server
+    from flow_sdk.server.app import app
 
     ready = threading.Event()
     failure: list[BaseException] = []
 
-    async def _mark_ready() -> None:
-        ready.set()
+    started = app.router.lifespan_context
 
-    server.on_startup(_mark_ready)
+    @asynccontextmanager
+    async def _ready_when_started(running):
+        async with started(running):
+            ready.set()
+            yield
+
+    app.router.lifespan_context = _ready_when_started
     port = get_instance_settings().port
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
 

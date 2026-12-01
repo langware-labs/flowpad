@@ -285,12 +285,14 @@ async def _catch_up_after_reconnect() -> None:
         logger.warning("hub WS reconnect membership catch-up failed (non-fatal): %s", e)
 
     try:
+        from flow_sdk.instance_settings.api_endpoint import invalidate_api_endpoint_listing
         from flow_sdk.instance_settings.llm_endpoint import (
             fetch_hub_llm_endpoints,
             invalidate_endpoint_listing,
         )
 
         invalidate_endpoint_listing()  # the memo predates the outage; do not answer from it
+        invalidate_api_endpoint_listing()  # same for API endpoints; re-read on next use, not now
         await fetch_hub_llm_endpoints()
     except Exception as e:  # noqa: BLE001
         logger.warning("hub WS reconnect LLM endpoint catch-up failed (non-fatal): %s", e)

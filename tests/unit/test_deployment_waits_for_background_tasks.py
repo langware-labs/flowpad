@@ -36,6 +36,7 @@ def turn_env(monkeypatch, tmp_path):
 
     async def fake_turn(_driver, _process, _worker, *, prompt, context, logger, **_kw):
         captured["env"] = dict(context.env_vars or {})
+        captured["context"] = context
 
     monkeypatch.setattr(AgenticProcess, "get_project", no_op)
     monkeypatch.setattr(AgenticProcess, "save", no_op)
@@ -63,6 +64,7 @@ def turn_env(monkeypatch, tmp_path):
         await process.driver.headless_prompt(process, "hello")
         return captured["env"]
 
+    run.captured = captured
     return run
 
 
@@ -95,3 +97,12 @@ async def test_a_deployment_that_set_its_own_ceiling_keeps_it(turn_env):
     )
 
     assert env[claude_driver.BACKGROUND_WAIT_ENV] == "900000"
+
+
+async def test_a_deployments_turn_keeps_its_agents_limits(turn_env):
+    """What an agent may not do, and which instructions it runs without, hold on the path its turns launch by."""
+    limits = {"disallowed_tools": ["Bash(rm -rf:*)"], "ignore_user_instructions": True}
+    await turn_env(deployment_id=str(mint_uuid()), cli_config=limits)
+
+    context = turn_env.captured["context"]
+    assert (context.disallowed_tools, context.ignore_user_instructions) == (["Bash(rm -rf:*)"], True)

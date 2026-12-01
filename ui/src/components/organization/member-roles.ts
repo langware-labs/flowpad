@@ -5,7 +5,7 @@
  * Plain functions, out of `member-list.tsx` so that file exports only components — a non-component
  * export there breaks React Fast Refresh.
  */
-import { canManageRoles, grantableRoleSet, type EntityMember } from '@sdk';
+import { canManageRoles, grantableRoleSet, withoutGuest, type EntityMember } from '@sdk';
 
 import { assignableRoles } from '@src/components/conversation/participant-display';
 
@@ -34,5 +34,5 @@ export function memberPrincipalId(member: EntityMember): string | undefined {
 export function assignableRolesForMember(me: EntityMember | null | undefined, member: EntityMember): string[] {
   if (!isGroupMember(member)) return assignableRoles(me as never, member as never);
   const heldRoles = me?.roles ?? [];
-  return canManageRoles(heldRoles, member.roles ?? []) ? grantableRoleSet(heldRoles) : [];
+  return canManageRoles(heldRoles, member.roles ?? []) ? withoutGuest(grantableRoleSet(heldRoles)) : [];
 }

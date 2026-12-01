@@ -19,6 +19,7 @@ export * from './entities/index';
 export * from './flow_processing/index';
 export * from './FlowSync/index';
 export * from './main';
+export { htmlPage, type HtmlPage } from './page-state';
 export * from './IEntity';
 export * from './IResource';
 export * from './models/index';
@@ -40,6 +41,7 @@ export * from './icons';
 // are.
 export * from './stores/project-cleanup-store';
 export * from './stores/project-readiness-store';
+export * from './stores/md-sync-store';
 export * from './utils';
 export * from './websocket';
 export * from './worldview';

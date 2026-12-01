@@ -66,9 +66,27 @@ The "no emoji decoration" rule still holds; this one earned mark is the only exc
 - Text the user dictated word for word goes out as written. You may format around it, never
   rewrite it.
 - Never invent a fact, deadline or option to fill a section. Missing → leave the section out.
-- A prompt the receiver should run is not wording: send it in its own field (`--prompt`),
+- Never attach a prompt (`--prompt`) or offer a live session (`--session`) unless the user
+  who asked for the message explicitly asked for one. Default is plain text only.
+- When they do ask for a prompt, it is not wording: send it in its own field (`--prompt`),
   never as a code block in the text. The text just says what it does.
 - Questions with bounded answers are not wording either: they go in a form (`--form`, below).
+
+## Close the live session when the task is done
+
+A live session leaves the other person's machine open to you. As soon as the task it was opened
+for is completed (or given up), end it, then say so in your last message. Never leave one open
+"in case".
+
+`flow conversation live-session <conversation>` answers the session id (and opens a new request when
+none is open, so run it only to start one). End it with the session's `disconnect` action on the
+local app:
+
+```bash
+python -c "from flow_sdk.cli.commands import conversation_cmd as c; c._post_json(c._graph_url(c._discover_port(), 'remote_worker_session/<session id>/disconnect'), {}, not_found_hint='session not found')"
+```
+
+The conversation then shows "<you> ended the live session".
 
 ## Changes to someone else's document
 
