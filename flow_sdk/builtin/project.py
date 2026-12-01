@@ -818,7 +818,7 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
 
         try:
-            browser_choice.set_browser_pick(self.id, browser)
+            await asyncio.to_thread(browser_choice.set_browser_pick, self.id, browser)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser_choice.browser_pick(self.id)})
@@ -912,7 +912,7 @@ class Project(SetupSkippable, Entity):
         if process is None:
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
-            chosen = browser_choice.known_browser(browser)
+            chosen = await asyncio.to_thread(browser_choice.known_browser, browser)  # it reads this machine's saved names
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         if browser_choice.keep_choice(process, chosen):
@@ -952,12 +952,16 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="browser-name")
     async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":
         """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
-        this computer; "" goes back to its profile's name. Its id never changes."""
+        this computer. Naming a browser of their own is what sets it up, so that name cannot be
+        cleared; "" on one of Flowpad's goes back to its title. Its id never changes."""
         from flow_sdk import browsers  # noqa: PLC0415
 
         if refused := self._not_a_browser(browser):
             return refused
-        await asyncio.to_thread(browsers.rename_browser, browser, name)
+        try:
+            await asyncio.to_thread(browsers.rename_browser, browser, name)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "name": name.strip()})
 
     @action.post(action_name="browser-hidden")

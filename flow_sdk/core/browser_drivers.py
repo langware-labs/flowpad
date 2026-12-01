@@ -337,8 +337,31 @@ def _set_browser_pref(key: str, browser: str, value: Any) -> None:
 
 
 def rename_browser(browser: str, name: str) -> None:
-    """What a person calls the browser on this machine; "" goes back to its profile's name."""
+    """What a person calls the browser on this machine. For a browser of their own the name is
+    also what sets it up (:func:`needs_name`), so it cannot be cleared (``ValueError``); "" on one
+    of Flowpad's goes back to its title."""
+    if not name.strip() and not owned_by_flowpad(browser):
+        raise ValueError("a browser needs a name")
     _set_browser_pref(PREF_NAMES, browser, name.strip())
+
+
+def owned_by_flowpad(browser: object) -> bool:
+    """The browser is a profile of Flowpad's own (a managed driver's window), not the person's."""
+    spec = get(driver_of(browser))
+    return spec is not None and spec.managed
+
+
+def needs_name(browser: object) -> bool:
+    """A browser of the person's own that they have not named yet. Flowpad cannot tell their
+    profiles apart (the browser's own list of names is not readable everywhere), so each is set
+    up by hand: the person opens it, sees which one it is, and names it. Until then it is not offered."""
+    value = browser_id_of(browser)
+    return bool(value) and _unnamed(value, _browser_prefs()[0])
+
+
+def _unnamed(browser: str, names: Mapping[str, Any]) -> bool:
+    """The one rule behind :func:`needs_name`, for a caller that already read the saved names."""
+    return not owned_by_flowpad(browser) and not names.get(browser)
 
 
 def hide_browser(browser: str, hidden: bool) -> None:
@@ -359,7 +382,8 @@ def list_browsers(
 ) -> list[BrowserSpec]:
     """Every browser a session of ``worker`` could be given on this machine, one per profile: the
     list a person sees in the footer menu and an agent reads with ``flow browser list``. A browser
-    the person hid stays in it, marked ``hidden``.
+    the person hid stays in it, marked ``hidden``. A browser of the person's own they have not
+    named needs setup (``needs: name``), whatever else is true of it.
 
     A driver that rides the worker's extension reaches each real browser profile (``scan``:
     :func:`browser_profiles.scan_extension`); a managed driver reaches its own window, on the
@@ -401,6 +425,9 @@ def list_browsers(
         failure = errors.get(row.id) or {}
         over = worked_on in (row.id, *(t.driver for t in row.transports)) and worked_at > str(failure.get("at") or "")
         transports = list(row.transports)
+        if _unnamed(row.id, names):
+            # Not named by the person yet: nothing else about it matters until they set it up.
+            transports = [t.model_copy(update={"setup": BrowserSetup.NEEDS_SETUP, "needs": "name", "install_url": ""}) for t in transports]
         failing = next((i for i, t in enumerate(transports) if t.usable), None)
         if failure.get("message") and failing is not None and not over:
             transports[failing] = transports[failing].model_copy(update={"connection": BrowserConnection.FAILED, "error": str(failure["message"])})

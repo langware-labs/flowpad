@@ -112,7 +112,8 @@ class BrowserTransportSpec(DataSpec):
     #: The driver folder that provides it.
     driver: str
     setup: BrowserSetup = BrowserSetup.READY
-    #: What is missing when ``setup`` is ``needs_setup``: ``app`` (the browser) or ``extension``.
+    #: What is missing when ``setup`` is ``needs_setup``: ``name`` (the person has not set this
+    #: browser up yet), ``app`` (the browser itself) or ``extension``.
     needs: str = ""
     install_url: str = ""
     connection: BrowserConnection = BrowserConnection.IDLE

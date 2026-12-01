@@ -1,6 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BrowserStatus, BrowserTransportStatus, IBrowser, IBrowserTransport, SessionBrowser } from '@sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { InputDialog } from '@src/components/ui/input-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useProjectLocation } from '@src/hooks/use-project-location';
@@ -155,6 +156,7 @@ function StateNote({ transport, status }: { transport: IBrowserTransport; status
     case 'failed':
       return transport.error ? <>{transport.error}</> : <Trans>failed</Trans>;
     case 'needs_setup':
+      if (transport.needs === 'name') return <Trans>setup required</Trans>;
       return transport.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
     default:
       return <Trans>not for this worker</Trans>;
@@ -163,6 +165,14 @@ function StateNote({ transport, status }: { transport: IBrowserTransport; status
 
 export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
 const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
+const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
+
+/** The row's one button, by what its browser still needs: the person's name for it, then what
+ *  its driver installs, then nothing. */
+function rowAction(first: IBrowserTransport | undefined): 'setup' | 'install' | 'open' {
+  if (first?.needs === 'name') return 'setup';
+  return first?.setup === 'needs_setup' && first.install_url ? 'install' : 'open';
+}
 
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */
@@ -173,7 +183,10 @@ function BrowserRow({
   onRename,
   onHide,
   onOpen,
+  onSetUp,
 }: {
+  /** Start setting the browser up: open it for the person, and ask what to call it. */
+  onSetUp: () => void;
   browser: IBrowser;
   selected: boolean;
   onSelect: () => void;
@@ -189,6 +202,7 @@ function BrowserRow({
   const [first, ...others] = browser.transports;
   const status = first?.status ?? 'unsupported';
   const used = formatDay(browser.last_used);
+  const action = rowAction(first);
   return (
     <Row
       testId={testId}
@@ -230,11 +244,17 @@ function BrowserRow({
           </button>
         ) : (
           <>
-            {first?.setup === 'needs_setup' && first.install_url ? (
+            {action === 'setup' && (
+              <button type="button" className={primaryBtn} data-testid={`${testId}-setup`} onClick={onSetUp}>
+                <Trans>Set up</Trans>
+              </button>
+            )}
+            {action === 'install' && (
               <a className={smallBtn} href={first.install_url} target="_blank" rel="noreferrer" data-testid={`${testId}-install`}>
                 <Trans>Install</Trans>
               </a>
-            ) : (
+            )}
+            {action === 'open' && (
               <button type="button" className={smallBtn} data-testid={`${testId}-open`} onClick={onOpen}>
                 <Trans>Open</Trans>
               </button>
@@ -245,10 +265,13 @@ function BrowserRow({
                   <MoreHorizontal className="h-3.5 w-3.5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem data-testid={`${testId}-rename`} onSelect={rename.startEditing}>
-                  <Trans>Rename</Trans>
-                </DropdownMenuItem>
+              {/* Closing must not hand focus back to the button: Rename puts it in the name field. */}
+              <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                {action !== 'setup' && (
+                  <DropdownMenuItem data-testid={`${testId}-rename`} onSelect={rename.startEditing}>
+                    <Trans>Rename</Trans>
+                  </DropdownMenuItem>
+                )}
                 {!selected && (
                   <DropdownMenuItem data-testid={`${testId}-hide`} onSelect={() => onHide(true)}>
                     <Trans>Hide</Trans>
@@ -272,6 +295,8 @@ export function BrowserChip() {
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
+  // The browser being set up: its window was opened, and its name is being asked.
+  const [settingUp, setSettingUp] = useState<IBrowser | null>(null);
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
@@ -359,6 +384,11 @@ export function BrowserChip() {
               }}
               onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
               onOpen={() => void project.openBrowser(b.id).then(refresh)}
+              onSetUp={() => {
+                void project.openBrowser(b.id);
+                setOpen(false);
+                setSettingUp(b);
+              }}
             />
           ))}
         {processId && status.source === 'session' && (
@@ -392,6 +422,21 @@ export function BrowserChip() {
           </button>
         )}
       </PopoverContent>
+      {/* Flowpad cannot tell the person's browser profiles apart, so it opened one and asks which
+          it is. The name they give is what maps it. */}
+      {settingUp && (
+        <InputDialog
+          open
+          onOpenChange={(shown) => !shown && setSettingUp(null)}
+          title={t`Set up this browser`}
+          description={t`A browser window just opened (${settingUp.app} · ${settingUp.profile}). Look at which one it is and give it a name you will recognise.`}
+          placeholder={t`For example: Work`}
+          confirmLabel={t`Save`}
+          cancelLabel={t`Cancel`}
+          onConfirm={(name) => void project.renameBrowser(settingUp.id, name).then(refresh)}
+          testId="browser-setup"
+        />
+      )}
     </Popover>
   );
 }

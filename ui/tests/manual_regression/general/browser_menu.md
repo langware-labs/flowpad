@@ -10,9 +10,18 @@ test 1: The menu shows one row per browser, each in a known state
 - [browser] validate there is one data-testid="browser-row-<id>" per browser that is not hidden
 - [browser] validate each row's data-setup is ready | needs_setup, data-connection is live | idle | failed, and data-status is one of unsupported | needs_setup | failed | live | idle
 - [browser] validate the row of `effective_browser` has data-selected
-- [browser] validate a row whose transport needs setup and has an install link shows Install, and no Open
+- [browser] validate each row has one button by what is missing: Set up (needs a name), Install (needs the extension), else Open
+- [browser] validate a row that needs setup cannot be clicked
 
-test 2: A browser is renamed, hidden and shown again
+test 2: A browser of the person's own is set up by naming it
+- [browser] on a row that says "setup required", click Set up (the window it opens is answered by a stub)
+- [browser] validate data-testid="browser-setup" shows the profile's folder id, and Save is disabled with no name
+- [browser] type a name and click Save; validate the dialog closes
+- [api] validate the browser now has that name and no longer needs one
+- [api] POST browser-name with an empty name; validate it is refused (400)
+- [file] remove the name from the instance's preferences.json (the cleanup)
+
+test 3: A browser is renamed, hidden and shown again
 - [browser] on a row, open "more" and choose Rename; type a new name and press Enter
 - [browser] validate the row shows the new name and its id did not change
 - [browser] on a row that is not the selected one, open "more" and choose Hide; validate the row is gone
@@ -20,7 +29,7 @@ test 2: A browser is renamed, hidden and shown again
 - [browser] click Show, then Active; validate the row is listed again
 - [api] clear the name (the cleanup)
 
-test 3: Picking a row makes it the project default on this computer
+test 4: Picking a row makes it the project default on this computer
 - [browser] click a row a session can be given that is not the selected one
 - [browser] validate that row now has data-selected and the header says "Your pick on this computer"
 - [browser] click "Use the project's choice"; validate the first row is selected again

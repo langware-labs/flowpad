@@ -297,17 +297,25 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
 
     scan = bp.scan_extension("ext-id")
     rows = lambda **k: {b.id: b for b in bd.list_browsers("claude", has_switch=True, scan=scan, **k)}  # noqa: E731
-    assert {i: (b.name, b.owner, [(t.kind, t.driver, t.status) for t in b.transports], b.pickable) for i, b in rows().items()} == {
-        "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("cdp", "agent", "idle")], True),
-        "chrome:chrome_debug-default": ("Chrome debug", "flowpad", [("cdp", "chrome_debug", "idle")], True),
-        "chrome:Default": ("Home", "user", [("extension", "extension", "needs_setup")], False),
-        "chrome:Profile 2": ("Work", "user", [("extension", "extension", "idle")], True),
-    }
+    shape = lambda: {i: (b.name, b.owner, [(t.driver, t.status, t.needs) for t in b.transports], b.pickable) for i, b in rows().items()}  # noqa: E731
+    assert shape() == {
+        "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("agent", "idle", "")], True),
+        "chrome:chrome_debug-default": ("Chrome debug", "flowpad", [("chrome_debug", "idle", "")], True),
+        "chrome:Default": ("Home", "user", [("extension", "needs_setup", "name")], False),
+        "chrome:Profile 2": ("Work", "user", [("extension", "needs_setup", "name")], False),
+    }, "a browser of the person's own is set up by hand: until they name it, it is not offered"
+    work = "chrome:Profile 2"
+    assert bd.needs_name(work) and not bd.needs_name("chrome:agent-default") and not bd.needs_name("extension")
+    with pytest.raises(ValueError, match="not set up"):
+        bc.known_browser(work)
 
     # What this machine keeps about a browser: the person's own name for it, a reported failure,
     # and that it is hidden. What was saved under the old kind id is the same browser's.
-    work = "chrome:Profile 2"
     saved[bd.PREF_NAMES] = {"chrome.extension.name.Profile 2": "LinkedIn"}
+    bd.rename_browser("chrome:Default", "Home PC")
+    assert (shape()[work][2:], shape()["chrome:Default"][2:]) == (([("extension", "idle", "")], True), ([("extension", "needs_setup", "extension")], False)), \
+        "named: what is left is what its driver needs"
+    assert bc.known_browser(work) == work
     saved[bd.PREF_HIDDEN] = {"chrome.extension.name.Default": True}
     bd.report_error(work, "signed out")
     bd.report_error("chrome:Default", "ignored: nothing to fail there")
