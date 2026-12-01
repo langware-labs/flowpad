@@ -26,12 +26,13 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
 from flow_sdk.builtin.agentic_process.naming.runtime import refresh_process_name
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus, _tail_status
+from tests.utils.session_status import set_status
 
 
 # do not increase timeout without approval
@@ -69,7 +70,7 @@ async def _make_headless_ap(monkeypatch, path: Path) -> AgenticProcess:
         session_id="00000000-0000-0000-0000-000000000042",
         worker_type=WorkerType.CLAUDE_CODE,
     )
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = False  # HEADLESS transport
     await ap.save(notify=False)
     # Settle initial naming migration before measuring status-only broadcasts.

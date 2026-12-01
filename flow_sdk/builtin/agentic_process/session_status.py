@@ -166,3 +166,13 @@ def next_status(
     if event is StatusEvent.TURN_FAILED:
         return error_turn(reason)
     return current
+
+
+#: A remote machine on an older version still sends the lifecycle words it used before.
+_OLD_LIFECYCLE = {"new": READY, "starting": STARTING, "running": READY, "stopping": CLOSING, "stopped": CLOSED,
+                  "failed": ERROR_CRASHED}
+
+
+def from_remote(status: str | None) -> str:
+    """A status a remote machine reported, in this vocabulary."""
+    return _OLD_LIFECYCLE.get(status or "", status or CLOSED)

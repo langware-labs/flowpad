@@ -24,9 +24,10 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -84,7 +85,7 @@ async def _resumed_pty_over_interrupted_turn() -> tuple[AgenticProcess, Path]:
     os.utime(path, (closed_at.timestamp(), closed_at.timestamp()))  # last written when the old worker died
 
     ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = True
     ap._record_worker_started_at(now.isoformat())  # the PTY open path's own record of the launch
     await ap.save(notify=False)
@@ -122,4 +123,6 @@ async def test_a_turn_the_resumed_worker_starts_is_still_busy(initialize_test_db
     st = path.stat()
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
 
+    # The transcript flush is the seam that moves a terminal turn onto the saved status.
+    await ap.follow_worker()
     assert (await ap.get_status()).data["busy"] is True

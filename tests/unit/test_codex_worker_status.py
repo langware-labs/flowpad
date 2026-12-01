@@ -15,12 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus, WorkerStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess, WorkerStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.driver import CodexDriver
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import codex_tail_status
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import reset_instance_settings
+from tests.utils.session_status import set_status
 
 
 @pytest.fixture()
@@ -201,7 +203,7 @@ def test_agentic_process_running_missing_transcript_is_none_and_ready(
     from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input
 
     proc = AgenticProcess(worker_type=WorkerType.CODEX, session_id="missing")
-    proc.status = ProcessStatus.RUNNING.value
+    set_status(proc, ss.READY)
 
     assert proc._discover_status_from_transcript() is None
     assert is_ready_for_input(proc) is True
@@ -212,6 +214,6 @@ def test_agentic_process_starting_missing_transcript_is_initializing(
 ):
     # STARTING with no transcript is the real lifecycle boot → INITIALIZING.
     proc = AgenticProcess(worker_type=WorkerType.CODEX, session_id="missing")
-    proc.status = ProcessStatus.STARTING.value
+    set_status(proc, ss.STARTING)
 
     assert proc._discover_status_from_transcript() == WorkerStatus.INITIALIZING

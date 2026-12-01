@@ -31,8 +31,8 @@ _SCENARIO_TIMEOUT_SECONDS = 15
 
 async def _run_real_agentic_scenario(root: Path) -> dict:
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.faas.compute_node import ComputeNode
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
     from flow_sdk.builtin.project import Project
     from flow_sdk.builtin.shell import Shell
     from flow_sdk.db.db_entity import DBEntity
@@ -79,7 +79,7 @@ async def _run_real_agentic_scenario(root: Path) -> dict:
             project_id=project.id,
             workdir=str(workdir),
             session_id=str(uuid4()),
-            status=ProcessStatus.STOPPED.value,
+            status=ss.CLOSED,
             visible=False,
             pty_mode=False,
             load_flowpad_assistant=False,

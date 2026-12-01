@@ -27,7 +27,7 @@ import pytest
 
 from flow_sdk.app.actions.watch_registry import add_watch, remove_watch
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.shell import Shell, ShellStatus
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.server.pty_recovery import (
@@ -47,18 +47,18 @@ def _proc(**kwargs) -> AgenticProcess:
     "status, visible, pty_mode, expected",
     [
         # Orphaned headless workers (pty_mode=False) are stamped STOPPED …
-        (ProcessStatus.RUNNING, False, False, ProcessStatus.STOPPED),
-        (ProcessStatus.STARTING, False, False, ProcessStatus.STOPPED),
+        (ss.WORKING, False, False, ss.READY_INTERRUPTED),
+        (ss.STARTING, False, False, ss.READY_INTERRUPTED),
         # … PTY-transport workers belong to run_pty_recovery — left untouched.
         # (visible PTY, and the hidden-live PTY that pre-fix was wrongly killed)
-        (ProcessStatus.RUNNING, True, True, ProcessStatus.RUNNING),
-        (ProcessStatus.RUNNING, False, True, ProcessStatus.RUNNING),
+        (ss.READY, True, True, ss.READY),
+        (ss.READY, False, True, ss.READY),
         # Already-terminal headless row is idempotent.
-        (ProcessStatus.STOPPED, False, False, ProcessStatus.STOPPED),
+        (ss.CLOSED, False, False, ss.CLOSED),
     ],
     ids=[
-        "headless-running->stopped",
-        "headless-starting->stopped",
+        "headless-working->interrupted",
+        "headless-starting->interrupted",
         "visible-pty-untouched",
         "hidden-live-pty-untouched",
         "already-terminal-idempotent",
@@ -70,14 +70,14 @@ async def test_reconcile_orphaned_workers_keys_on_pty_mode(status, visible, pty_
     ``run_pty_recovery``. The split MUST key on ``pty_mode``, not ``visible`` —
     the hidden-live-PTY case fails pre-fix (the sweep keyed on ``visible`` and
     killed a recoverable session)."""
-    proc = _proc(status=status.value, visible=visible, pty_mode=pty_mode)
+    proc = _proc(status=status, visible=visible, pty_mode=pty_mode)
     await proc.save()
 
     await reconcile_orphaned_workers()
 
     reloaded = await AgenticProcess.get_by_id(proc.id)
     assert reloaded is not None
-    assert reloaded.status == expected.value
+    assert reloaded.status == expected
 
 
 @pytest.mark.asyncio
@@ -96,7 +96,7 @@ async def test_run_pty_recovery_keys_on_pty_mode(pty_mode, should_respawn, monke
     is the single stubbed seam so the assertion is purely that recovery reaches
     the respawn owner for this row."""
     proc = _proc(
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         visible=False,
         pty_mode=pty_mode,
         shell_id=str(uuid.uuid4()),
@@ -132,7 +132,7 @@ async def test_run_pty_recovery_keys_on_pty_mode(pty_mode, should_respawn, monke
 
 @pytest.mark.asyncio
 async def test_delete_forgets_recovered():
-    proc = _proc(status=ProcessStatus.STOPPED.value, visible=False, pty_mode=True)
+    proc = _proc(status=ss.CLOSED, visible=False, pty_mode=True)
     await proc.save()
     mark_recovered(proc.id)
     assert was_recovered(proc.id)
@@ -145,7 +145,7 @@ async def test_delete_forgets_recovered():
 
 @pytest.mark.asyncio
 async def test_close_forgets_recovered():
-    proc = _proc(status=ProcessStatus.RUNNING.value, visible=True, pty_mode=True)
+    proc = _proc(status=ss.READY, visible=True, pty_mode=True)
     await proc.save()
     mark_recovered(proc.id)
 
@@ -209,7 +209,7 @@ async def test_tick_enumerates_nothing_when_only_ended_processes_are_watched(mon
     for _ in range(12):
         shell = _shell(ShellStatus.CLOSED)
         await shell.save()
-        proc = _proc(status=ProcessStatus.STOPPED.value, pty_mode=True, shell_id=shell.id)
+        proc = _proc(status=ss.CLOSED, pty_mode=True, shell_id=shell.id)
         await proc.save()
         ended.append(proc)
     seen = _count_hydrated_rows(monkeypatch)
@@ -231,7 +231,7 @@ async def test_watched_bare_shell_is_recovered_but_never_a_process_owned_one(mon
     bare, owned, unwatched = (_shell(ShellStatus.RUNNING) for _ in range(3))
     for shell in (bare, owned, unwatched):
         await shell.save()
-    await _proc(status=ProcessStatus.STOPPED.value, pty_mode=True, shell_id=owned.id).save()
+    await _proc(status=ss.CLOSED, pty_mode=True, shell_id=owned.id).save()
 
     respawned: list[str] = []
 
@@ -250,9 +250,9 @@ async def test_watched_starting_pty_process_is_recovered_among_ended_rows(monkey
     """The live-process query keeps both live states: a STARTING PTY worker with
     a dead PTY, watched through its shell key, is respawned, while the ended and
     the unwatched rows around it are left alone."""
-    starting = _proc(status=ProcessStatus.STARTING.value, pty_mode=True, shell_id=str(uuid.uuid4()))
-    unwatched = _proc(status=ProcessStatus.RUNNING.value, pty_mode=True, shell_id=str(uuid.uuid4()))
-    ended = _proc(status=ProcessStatus.STOPPED.value, pty_mode=True, shell_id=str(uuid.uuid4()))
+    starting = _proc(status=ss.STARTING, pty_mode=True, shell_id=str(uuid.uuid4()))
+    unwatched = _proc(status=ss.READY, pty_mode=True, shell_id=str(uuid.uuid4()))
+    ended = _proc(status=ss.CLOSED, pty_mode=True, shell_id=str(uuid.uuid4()))
     for proc in (starting, unwatched, ended):
         await proc.save()
 

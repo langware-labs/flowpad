@@ -1796,6 +1796,9 @@ class AgenticProcess(ProjectedFields, Entity):
                     # reassigns — so this is closing a footgun, not a bug. A
                     # deep copy is not an option: the payload carries immutable
                     # TypeId values that choke it (see ``adopt_worker_session``).
+                    if _field == "status":  # copying the stored row's own status, not deciding one
+                        self._set_projection("status", _value, PROJECTION_SENTINEL)
+                        continue
                     setattr(self, _field, dict(_value) if isinstance(_value, dict) else _value)
 
     async def start(
@@ -2280,8 +2283,9 @@ class AgenticProcess(ProjectedFields, Entity):
             from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
             cleanup(self)
-            # Headless: a finished turn leaves nothing to kill, and a chat keeps no worker between
-            # turns — its status already says how the last turn ended.
+            # Headless: a finished turn leaves nothing to kill, but an exit still closes the session.
+            self.apply_status(StatusEvent.EXIT_REQUESTED)
+            self.apply_status(StatusEvent.WORKER_EXITED)
             await self.save()
             # No PTY exit callback follows for a headless worker, so this arm
             # is its self-exit: release its per-process state here.
@@ -7161,7 +7165,7 @@ class AgenticProcess(ProjectedFields, Entity):
         return ApiSuccessResponse(
             data={
                 "restart_required": self.restart_required,
-                "running": ss.worker_up(self.status),
+                "running": bool(self.shell_id) and ss.worker_up(self.status),
                 "worker_type": current.get("generic", {}).get("worker_type"),
                 "loaded": loaded,
                 "current": current,
@@ -7389,6 +7393,10 @@ class AgenticProcess(ProjectedFields, Entity):
         changed = False
         for name in ("status", "session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
+                if name == "status":  # the worker's machine decided it; this row mirrors it
+                    self._set_projection("status", ss.from_remote(descriptor[name]), PROJECTION_SENTINEL)
+                    changed = True
+                    continue
                 setattr(self, name, descriptor[name])
                 changed = True
         projection = {k: descriptor.get(k) for k in self.REMOTE_PROJECTION_KEYS if k in descriptor}
@@ -7702,7 +7710,7 @@ class AgenticProcess(ProjectedFields, Entity):
     @property
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
-        return self.status in (ss.READY, ss.CLOSED) or ss.is_session_error(self.status)
+        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""
@@ -9211,7 +9219,7 @@ class AgenticProcess(ProjectedFields, Entity):
             # the normal whole-entity save path is an intentional upsert and
             # would otherwise resurrect the stale RUNNING snapshot.
             durable = await AgenticProcess.get_by_id(str(self.id))
-            if durable is None or durable.status != self.status:
+            if durable is None or _session_ended(durable.status):
                 return
             persisted, updated = await self._db.update_existing_data_field(
                 str(self.id),
@@ -9226,7 +9234,7 @@ class AgenticProcess(ProjectedFields, Entity):
             # Close/delete can still win immediately after the atomic patch.
             # Suppress stale progress events once lifecycle ownership changed.
             durable = await AgenticProcess.get_by_id(str(self.id))
-            if durable is None or durable.status != self.status:
+            if durable is None or _session_ended(durable.status):
                 return
             # Unified-bus dual-publish AFTER the persist (a law-5 subscriber
             # fetching on receipt reads the post-write row).
@@ -9481,6 +9489,11 @@ class AgenticProcess(ProjectedFields, Entity):
             asyncio.run_coroutine_threadsafe(_update_state(), main_loop)
 
         return _on_pty_exit
+
+
+def _session_ended(status: str | None) -> bool:
+    """Closed or down: progress about it would be stale. A turn moving the status is not an end."""
+    return status in (ss.CLOSING, ss.CLOSED) or ss.is_session_error(status)
 
 
 async def _latch_crash(proc: "AgenticProcess", detail: str) -> None:  # evidence: the end of its terminal output

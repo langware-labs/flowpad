@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -46,7 +46,7 @@ async def _remote_row(**overrides) -> AgenticProcess:
         id=str(uuid.uuid4()),
         hub_route=True,
         remote=True,
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         pty_mode=False,
         visible=True,
         target_typeid_str=TARGET,
@@ -66,7 +66,7 @@ async def test_boot_orphan_sweep_leaves_a_remote_row_running():
     row = await _remote_row()
     await reconcile_orphaned_workers()
     loaded = await AgenticProcess.get_by_id(row.id)
-    assert loaded.status == ProcessStatus.RUNNING.value
+    assert loaded.status == ss.READY
 
 
 @pytest.mark.asyncio

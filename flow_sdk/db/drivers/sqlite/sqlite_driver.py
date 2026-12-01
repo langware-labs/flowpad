@@ -1689,7 +1689,8 @@ class SQLiteDBDriver(DBDriver):
             if not result.rowcount:
                 return None, False
 
-            setattr(current, field_name, value)
+            with getattr(current, "_projection_write", nullcontext)():  # the row is the writer here
+                setattr(current, field_name, value)
             current._dirty = False
             return current, True
 

@@ -26,11 +26,12 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS, _PENDING_ENTRIES
 from flow_sdk.builtin.agentic_process.naming.runtime import refresh_process_name
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -56,7 +57,7 @@ async def _make_ap(status: WorkerStatus, monkeypatch) -> AgenticProcess:
         session_id="00000000-0000-0000-0000-000000000001",
         worker_type=WorkerType.CLAUDE_CODE,
     )
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     await ap.save(notify=False)
     # Settle initial naming migration before measuring status-only broadcasts.
     await refresh_process_name(ap)
@@ -254,7 +255,7 @@ async def test_flush_short_circuits_when_not_running(initialize_test_db, monkeyp
     monkeypatch.setattr(type(ap), "notify_updated", lambda self: _fake_notify(), raising=False)
 
     await ap.on_transcript_change(Path("/tmp/x.jsonl"), [])
-    ap.status = ProcessStatus.STOPPED.value
+    set_status(ap, ss.CLOSED)
     await _flush_task(ap)
 
     assert notify_calls == []
@@ -277,7 +278,7 @@ async def test_stale_pty_flush_cannot_overwrite_durable_cli_switch(initialize_te
     await ap.on_transcript_change(Path("/tmp/x.jsonl"), [])
     durable = await AgenticProcess.get_by_id(str(ap.id))
     assert durable is not None
-    durable.status = ProcessStatus.STOPPED.value
+    set_status(durable, ss.CLOSED)
     durable.pty_mode = False
     durable.visible = False
     await durable.save(notify=False)
@@ -287,7 +288,7 @@ async def test_stale_pty_flush_cannot_overwrite_durable_cli_switch(initialize_te
     assert notify_snapshots == []
     persisted = await AgenticProcess.get_by_id(str(ap.id))
     assert persisted is not None
-    assert persisted.status == ProcessStatus.STOPPED.value
+    assert persisted.status == ss.CLOSED
     assert persisted.pty_mode is False
 
 

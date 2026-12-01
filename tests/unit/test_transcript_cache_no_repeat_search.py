@@ -115,7 +115,7 @@ def _serialize_twice(processes, searches) -> tuple[int, int]:
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 @pytest.mark.parametrize("worker", ALL_WORKERS, ids=lambda w: w.value)
 def test_stopped_process_is_searched_at_most_once(worker, decoys, searches):
-    first, second = _serialize_twice([_with_transcript(worker, decoys, "stopped")], searches)
+    first, second = _serialize_twice([_with_transcript(worker, decoys, "closed")], searches)
     assert first >= 1, "the first serialization must actually resolve the transcript"
     assert second == 0, f"{worker.value}: re-serializing an unchanged stopped process searched {second} times"
 
@@ -123,7 +123,7 @@ def test_stopped_process_is_searched_at_most_once(worker, decoys, searches):
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 @pytest.mark.parametrize("worker", [WorkerType.CLAUDE_CODE, WorkerType.CODEX], ids=lambda w: w.value)
 def test_stopped_process_without_transcript_is_searched_at_most_once(worker, decoys, searches):
-    _, second = _serialize_twice([process(worker, "stopped", session_id=str(uuid.uuid4()))], searches)
+    _, second = _serialize_twice([process(worker, "closed", session_id=str(uuid.uuid4()))], searches)
     assert second == 0, f"{worker.value}: a known-missing transcript was searched for {second} more times"
 
 
@@ -132,17 +132,17 @@ def test_stopped_process_without_transcript_is_searched_at_most_once(worker, dec
 def test_running_process_with_final_transcript_is_searched_at_most_once(worker, decoys, searches):
     # Claude's session file and Codex's session-id rollout are the worker's own
     # final record: a live turn appends to them, it never moves them.
-    _, second = _serialize_twice([_with_transcript(worker, decoys, "running")], searches)
+    _, second = _serialize_twice([_with_transcript(worker, decoys, "ready")], searches)
     assert second == 0, f"{worker.value}: a live process with a final transcript searched {second} more times"
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_list_of_stopped_processes_is_searched_once(decoys, searches):
     processes = [
-        _with_transcript(worker, decoys, "stopped")
+        _with_transcript(worker, decoys, "closed")
         for _ in range(50)
         for worker in (WorkerType.CLAUDE_CODE, WorkerType.CODEX)
-    ] + [process(WorkerType.CLAUDE_CODE, "stopped", session_id=str(uuid.uuid4())) for _ in range(100)]
+    ] + [process(WorkerType.CLAUDE_CODE, "closed", session_id=str(uuid.uuid4())) for _ in range(100)]
     first, second = _serialize_twice(processes, searches)
     assert first >= len(processes)
     assert second == 0, f"re-serializing a 200-process list searched {second} times"
@@ -155,8 +155,8 @@ def test_stopped_process_reads_its_transcript_tail_once(decoys, monkeypatch):
     from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
 
     reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
-    stopped = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "stopped")
-    running = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "running")
+    stopped = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed")
+    running = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
     assert view(stopped) == view(stopped)
     assert len(reads) == 1
     reads.clear()

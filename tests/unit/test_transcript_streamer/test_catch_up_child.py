@@ -26,6 +26,7 @@ import pytest
 from flow_sdk.transcript_streamer import catch_up as catch_up_mod
 from flow_sdk.transcript_streamer.catch_up import catch_up_via_child, child_env
 from tests.unit.test_transcript_streamer.test_catch_up import _write_session, walk_registry  # noqa: F401
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -150,7 +151,7 @@ async def test_owned_and_adoptable_files_take_the_live_path(walk_registry) -> No
     ``registry.catch_up`` (dispatched, the claimed one retained); a session
     nobody owns only gets its cursor row and is never dispatched."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.flowpad_types.enums import WorkerType
 
     reg, settings = walk_registry
@@ -173,7 +174,7 @@ async def test_owned_and_adoptable_files_take_the_live_path(walk_registry) -> No
     reg.subscribe("probe", probe)
     owner = AgenticProcess(id=str(uuid.uuid4()), session_id=owned_sid, worker_type=WorkerType.CLAUDE_CODE)
     adopter = AgenticProcess(id=str(uuid.uuid4()), worker_type=WorkerType.CODEX)
-    adopter.status = ProcessStatus.RUNNING.value
+    set_status(adopter, ss.READY)
     await owner.save(notify=False)
     await adopter.save(notify=False)
     before = len(reg)

@@ -47,11 +47,12 @@ async def test_native_pty_bookkeeping_preserves_turn_status(tmp_path, monkeypatc
     reset_instance_settings()
     process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.COPILOT,
                              session_id="d9a04cec-8f3c-4bc7-8625-78b3eabb8ae2",
-                             status="running", pty_mode=True)
+                             status="ready", pty_mode=True)
     path = get_instance_settings().copilot_session_state_dir / process.session_id / "events.jsonl"
     path.parent.mkdir(parents=True)
     capture = Path(__file__).parent / "resources" / "transcripts" / "copilot_pty_status_1_0_83.jsonl"
     path.write_text("\n".join(capture.read_text().splitlines()[:prefix]) + "\n")
+    await process.follow_worker()  # the transcript flush moves a terminal turn onto the saved status
     response = await process.get_status()
     assert response.data["worker_status"] == status
     assert response.data["busy"] is busy
