@@ -58,3 +58,14 @@ def test_a_missing_file_sends_nothing(posts, tmp_path):
     result = _send("--file", str(tmp_path / "nope.bundle"))
     assert result.exit_code == cc.EXIT_INVALID_ARG
     assert posts == []
+
+
+def test_a_hub_git_repo_is_attached_without_asking_this_machine_for_it(posts, monkeypatch):
+    """A hub-hosted repository has no row on any desktop: probing the local backend for it answers
+    422 ("unknown entity type"), which used to stop the attach."""
+    monkeypatch.setattr(cc, "_local_get", lambda url, **kw: pytest.fail(f"probed this machine for a hub-only entity: {url}"))
+    repo = "git_repo-11111111-aaaa-4bbb-9ccc-000000000099"
+    result = CliRunner().invoke(cc.conversation_app, ["attach", CONV, repo, "its repo"])
+    assert result.exit_code == 0, result.output
+    [kw] = posts
+    assert kw["json"]["asset_references"] == [repo]

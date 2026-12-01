@@ -845,6 +845,11 @@ def mark_ticket_solved(
     _ticket_verdict(ticket_id, TicketVerdict.SOLVED)
 
 
+#: Entity types that live on the hub only: no desktop holds a row for them, so asking this
+#: machine whether one exists answers "unknown entity type" (422), never "found".
+_HUB_ONLY_ATTACHABLE = frozenset({"git_repo"})
+
+
 def _entity_typeid_or_none(target: str):
     """Return the parsed ``TypeId`` if ``target`` is a ``<type>-<uuid>`` entity
     reference (UUID id specifically), else ``None``.
@@ -903,17 +908,18 @@ def attach_message(
 
     tid = _entity_typeid_or_none(tgt)
     if tid is not None:
-        # Entity reference — validate it exists before referencing it.
-        probe_url = _graph_url(port, f"{tid.type}/{tid.id}")
-        try:
-            probe = _local_get(probe_url, timeout=15)
-        except requests.exceptions.RequestException as e:
-            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {probe_url}: {e}")
-            return
-        if probe.status_code == 404:
-            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Entity not found: {tgt}")
-        if probe.status_code != 200:
-            _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", f"Could not resolve entity {tgt}: HTTP {probe.status_code}")
+        if tid.type not in _HUB_ONLY_ATTACHABLE:
+            # Entity reference — validate it exists before referencing it.
+            probe_url = _graph_url(port, f"{tid.type}/{tid.id}")
+            try:
+                probe = _local_get(probe_url, timeout=15)
+            except requests.exceptions.RequestException as e:
+                _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {probe_url}: {e}")
+                return
+            if probe.status_code == 404:
+                _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Entity not found: {tgt}")
+            if probe.status_code != 200:
+                _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", f"Could not resolve entity {tgt}: HTTP {probe.status_code}")
         entity_body = {"text": message, "asset_references": [tgt], **_origin_session()}
         if session:
             entity_body["remote_worker_session_id"] = session.strip()

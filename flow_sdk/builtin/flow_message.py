@@ -294,6 +294,7 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
     # (``process_call_spec``): the value IS the header ``prompt_preview``, never a row.
     # ``message_form`` / ``form_answers`` likewise: a form on a message and its answers (``message_form_spec``).
     # ``prompt_run_summary`` likewise: what a prompt request's run did, on its reply (``prompt_run_summary_spec``).
+    # ``git_repo``: a hub-hosted repository lives on the hub only; a desktop reaches it by cloning.
     {
         "conversation",
         "flow_message",
@@ -306,6 +307,7 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
         "message_form",
         "form_answers",
         "prompt_run_summary",
+        "git_repo",
     }
 )
 
