@@ -29,3 +29,18 @@ def test_lookups(row):
 
 def test_a_closed_chat_that_never_ran_takes_no_prompt():
     assert ss.accepts_prompt(ss.CLOSED, pty_mode=False, has_session=False) is False
+
+
+@pytest.mark.parametrize(
+    "sentence, reason",
+    [
+        ("Not logged in · Please run /login", "signed_out"),
+        ("You've hit your session limit · resets 7:50pm", "limit"),
+        ("Something unexpected happened", ""),
+    ],
+)
+def test_claude_names_why_a_turn_failed(sentence, reason):
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import claude_turn_error_reason
+
+    assert claude_turn_error_reason(sentence) == reason
+    assert ss.error_turn(reason) == (f"error.turn.{reason}" if reason else "error.turn")
