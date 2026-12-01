@@ -324,8 +324,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             yield error_frame(str(e))
             raise
 
-        # A cancel that landed before spawn (e.g. while refreshing credentials
-        # or before the task started) must not launch an orphan CLI subprocess.
+        # A cancel that landed before spawn stops the process creation.
         if self._cancel_requested:
             yield abort_status_frame()
             yield final_end_frame()
