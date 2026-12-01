@@ -16780,6 +16780,7 @@ msgstr "Hub: {cloudUrl}"
 msgid "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 msgstr "المقطع {hunkNumber}: الأسطر {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "I have a key after all"
 msgstr ""
@@ -21889,6 +21890,7 @@ msgstr "لا يوجد مفتاح في ذلك الجذر"
 msgid "No key stored — this root cannot serve requests until one is saved."
 msgstr "لا يوجد مفتاح محفوظ — لا يمكن لهذا الجذر خدمة الطلبات حتى يُحفظ مفتاح."
 
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "No key? Use Flowpad's Google identity"
 msgstr ""

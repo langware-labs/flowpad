@@ -16780,6 +16780,7 @@ msgstr "Hub: {cloudUrl}"
 msgid "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 msgstr "מקטע {hunkNumber}: שורות {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "I have a key after all"
 msgstr "בכל זאת יש לי מפתח"
@@ -21889,6 +21890,7 @@ msgstr "אין מפתח בשורש הזה"
 msgid "No key stored — this root cannot serve requests until one is saved."
 msgstr "לא נשמר מפתח — השורש הזה לא יכול לשרת בקשות עד שיישמר אחד."
 
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "No key? Use Flowpad's Google identity"
 msgstr "אין מפתח? השתמש בזהות של Flowpad ב-Google"

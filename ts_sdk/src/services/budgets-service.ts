@@ -195,8 +195,22 @@ function budgetsRead(type: 'organization' | 'team', id: string) {
 export class BudgetsService {
   /** Every org and team the caller is on, with `can_read_budgets` answered by the hub's own policy. */
   async myScopes(): Promise<MyScope[]> {
-    const data = await dataManager.callAction<undefined, { scopes: MyScope[] }>(hubAction('scopes', 'token_plan', null, 'GET'));
+    const data = await dataManager.callAction<undefined, { scopes: MyScope[] }>(
+      hubAction('scopes', 'token_plan', null, 'GET'),
+    );
     return data.scopes;
+  }
+
+  /**
+   * The base URL a Vertex root must carry to sign in with Flowpad's own Google identity, or `null`. Only an allowed
+   * caller is given it (and only while the hub is configured for it), so `null` is "not offered to you". An older
+   * hub never sends it, which reads the same.
+   */
+  async hubIdentityBaseUrl(): Promise<string | null> {
+    const data = await dataManager.callAction<undefined, { hub_identity_base_url?: string | null }>(
+      hubAction('scopes', 'token_plan', null, 'GET'),
+    );
+    return data.hub_identity_base_url ?? null;
   }
 
   /** The organization's pool and one row per team in it. Admin on the org. */

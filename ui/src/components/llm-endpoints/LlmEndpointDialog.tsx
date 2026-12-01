@@ -26,8 +26,9 @@
  * where the provider is, the header its key is sent in, prices where the models are, and paths for
  * filters (`ApiEndpointFields`). It lives on the hub only.
  */
-import { LLM_MODEL_SIZES, type DeviceEndpointWire, type LLMEndpoint, type LLMEndpointKind } from '@sdk';
+import { LLM_MODEL_SIZES, budgetsService, type DeviceEndpointWire, type LLMEndpoint, type LLMEndpointKind } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@src/components/ui/button';
@@ -166,6 +167,19 @@ export function LlmEndpointDialog({
   // yet reports a credential. It needs none, and a key typed here would be ignored.
   const ownHop = tierChain.data?.hops.find((hop) => hop.id === editing?.id);
   const usesHubIdentity = explainsHubIdentity({ local, provider: draft.provider, editing, storedHint, hop: ownHop });
+  // A NEW hub Vertex root may start on Flowpad's own Google identity, with no key, when the hub offers its URL to this
+  // caller. Choosing it sends that URL as the root's base URL: that is how the hub knows the person meant it.
+  const [hubIdentity, setHubIdentity] = useState(false);
+  const identityUrl = useQuery<string | null>({
+    queryKey: ['hub-identity-base-url'],
+    queryFn: () => budgetsService.hubIdentityBaseUrl(),
+    enabled: open && !local && !isApi && !editing && draft.kind === 'root' && draft.provider === 'vertex',
+    staleTime: 60_000,
+    retry: false,
+  });
+  const offerHubIdentity =
+    !!identityUrl.data && !local && !isApi && !editing && draft.kind === 'root' && draft.provider === 'vertex';
+  const keyless = offerHubIdentity && hubIdentity;
 
   useEffect(() => {
     if (!open) return;
@@ -178,6 +192,7 @@ export function LlmEndpointDialog({
         .map(([from, to]) => ({ from, to })),
     );
     setStoredHint(editing?.credential_hint ?? '');
+    setHubIdentity(false);
     setShowAdvanced(!!editing && resolvedKind === 'chain');
     // `resolvedKind` is deliberately NOT a dependency here. When the dialog fetches its own chain
     // the answer lands a moment AFTER open, and re-running this would re-seed the draft and throw
@@ -218,7 +233,12 @@ export function LlmEndpointDialog({
         endpoint: saved,
         outcome,
         message,
-      } = await saveEndpoint(destination, { ...draft, ...deviceFields }, editing ?? null, family);
+      } = await saveEndpoint(
+        destination,
+        { ...draft, ...deviceFields, ...(keyless ? { base_url: identityUrl.data as string, key: '' } : {}) },
+        editing ?? null,
+        family,
+      );
       const name = draft.name.trim();
       // The wording is the dialog's; what happened is the adapter's.
       if (outcome === 'updated') notify.success({ title: t`Updated ${name}` });
@@ -399,8 +419,8 @@ export function LlmEndpointDialog({
                   id="llm-base-url"
                   type="url"
                   autoComplete="url"
-                  value={draft.base_url}
-                  disabled={isEdit && !local}
+                  value={keyless ? (identityUrl.data as string) : draft.base_url}
+                  disabled={(isEdit && !local) || keyless}
                   placeholder={spec?.defaultBaseUrl}
                   onChange={(e) => setDraft((d) => ({ ...d, base_url: e.target.value, baseUrlEdited: true }))}
                   data-testid="llm-base-url"
@@ -440,7 +460,22 @@ export function LlmEndpointDialog({
                   </div>
                 </div>
               )}
-              {usesHubIdentity ? (
+              {offerHubIdentity && (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  onClick={() => setHubIdentity((on) => !on)}
+                  disabled={busy || readOnly}
+                  data-testid="hub-identity-toggle"
+                >
+                  {hubIdentity ? (
+                    <Trans>I have a key after all</Trans>
+                  ) : (
+                    <Trans>No key? Use Flowpad's Google identity</Trans>
+                  )}
+                </button>
+              )}
+              {usesHubIdentity || keyless ? (
                 <p className="text-sm text-muted-foreground" data-testid="hub-identity-note">
                   <Trans>
                     This endpoint signs in to Google with the hub's own identity. No key is needed, and a key entered
