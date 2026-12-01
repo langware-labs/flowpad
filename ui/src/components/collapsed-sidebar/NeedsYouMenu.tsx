@@ -134,9 +134,19 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
       <div className="flex items-center gap-1.5">
-        <Icon className={cn('h-3 w-3 shrink-0', look.color, look.animate && 'animate-spin')} />
-        <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{process.displayName || process.name}</span>
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-start"
+          title={t`Go to this session`}
+          onClick={open}
+          data-testid="needs-you-open"
+        >
+          <Icon className={cn('h-3 w-3 shrink-0', look.color, look.animate && 'animate-spin')} />
+          <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
+          <span className="min-w-0 truncate font-medium text-primary hover:underline">
+            {process.displayName || process.name}
+          </span>
+        </button>
         {project && (
           <span
             className={cn('inline-flex shrink-0 items-center rounded-full border px-1.5 text-[10px] font-medium', projectTint(project.id))}
@@ -165,9 +175,6 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           />
         )}
         {!canReply && <span className="flex-1" />}
-        <button type="button" className={LINK} title={t`Go to this session`} onClick={open}>
-          {t`Open`}
-        </button>
         <button
           type="button"
           className={LINK}
