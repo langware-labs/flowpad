@@ -121,11 +121,7 @@ LOCK_HOLDER = (
 
 @pytest.mark.long  # ~5s: cmd_kill gives TERM a grace window before escalating to KILL
 def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
-    """Regression guard (qa-20261126-183641 / interactive_tabs_project_filtering_matrix test 33):
-    Rule: `instance_ctl.sh kill` must wait for its recorded PIDs (and process groups) to exit —
-    escalating to SIGKILL after the grace window — before returning. Returning while the old
-    backend still holds its singleton lock makes an immediate relaunch exit with
-    `Another server instance is already running` and leaves the instance dead."""
+    """`kill` returns only once its recorded PIDs are gone (KILL after the grace window), freeing the lock."""
     stubborn = subprocess.Popen(
         [
             sys.executable,
@@ -152,9 +148,7 @@ def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
 
 @pytest.mark.long  # ~5s: the holder ignores TERM, so kill waits out the grace window and escalates
 def test_kill_reaps_the_lock_holder_the_registry_does_not_record(tmp_path):
-    """Without setsid (macOS) the recorded backend_pid is the `uv` wrapper and leads no group, so
-    killing it orphans the python child that holds server.lock. `kill` must find that holder through
-    server.pid and reap it, or the relaunch exits `Another server instance is already running`."""
+    """On macOS backend_pid is only the `uv` wrapper: `kill` must reap the lock holder named in server.pid."""
     _register(tmp_path, "orphan", backend_port=_free_port(), backend_pid=999999)
     holder = subprocess.Popen(
         [sys.executable, "-c", LOCK_HOLDER, str(tmp_path / "instances" / "orphan")],
@@ -174,8 +168,7 @@ def test_kill_reaps_the_lock_holder_the_registry_does_not_record(tmp_path):
 
 @pytest.mark.long  # ~1.1s: cmd_kill waits 1s between TERM and its port fallback
 def test_kill_spares_a_live_process_a_stale_server_pid_names(tmp_path):
-    """server.pid outlives a backend that was KILLed, and the OS reuses its pid. Only a pid that has
-    server.lock open is the backend; any other process server.pid names is not ours to kill."""
+    """A stale server.pid can name a reused pid; without server.lock open it is not ours to kill."""
     _register(tmp_path, "stale", backend_port=_free_port(), backend_pid=999999)
     bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     try:
