@@ -408,37 +408,45 @@ test.describe('Git Status Panel', () => {
     const computeNodeId = nodeId!;
 
     // --- git repo case ---
-    const gitRes = await fetch(
-      `${API_URL}/api/v1/graph/compute_node/${computeNodeId}/git-ops/status?workdir=${encodeURIComponent(REPO_ROOT)}`,
-    );
-    expect(gitRes.status).toBe(200);
-    const gitJson = (await gitRes.json()) as {
-      status: string;
-      data?: {
-        branch?: string | null;
-        ahead?: number;
-        behind?: number;
-        files?: Array<{ status: string; path: string; insertions: number | null; deletions: number | null }>;
-        error?: string | null;
-    };
-  };
-    expect(gitJson.status).toBe('SUCCESS');
-    const gitData = gitJson.data!;
-    expect(gitData.error).toBeNull();
-    // null on a detached HEAD (the type says so, and use-git-change-count.ts reads it that way)
-    expect(gitData.branch === null || typeof gitData.branch === 'string').toBe(true);
-    expect(typeof gitData.ahead).toBe('number');
-    expect(typeof gitData.behind).toBe('number');
-    expect(Array.isArray(gitData.files)).toBe(true);
+    // Self-contained temp git repo (same as UI tests above): REPO_ROOT may be a
+    // non-git shadow workdir when tests run outside the git checkout.
+    const repo = createChangedGitRepo();
+    try {
+      const gitRes = await fetch(
+        `${API_URL}/api/v1/graph/compute_node/${computeNodeId}/git-ops/status?workdir=${encodeURIComponent(repo)}`,
+      );
+      expect(gitRes.status).toBe(200);
+      const gitJson = (await gitRes.json()) as {
+        status: string;
+        data?: {
+          branch?: string | null;
+          ahead?: number;
+          behind?: number;
+          files?: Array<{ status: string; path: string; insertions: number | null; deletions: number | null }>;
+          error?: string | null;
+        };
+      };
+      expect(gitJson.status).toBe('SUCCESS');
+      const gitData = gitJson.data!;
+      expect(gitData.error).toBeNull();
+      // null on a detached HEAD (the type says so, and use-git-change-count.ts reads it that way)
+      expect(gitData.branch === null || typeof gitData.branch === 'string').toBe(true);
+      expect(typeof gitData.ahead).toBe('number');
+      expect(typeof gitData.behind).toBe('number');
+      expect(Array.isArray(gitData.files)).toBe(true);
+      expect(gitData.files!.length).toBeGreaterThan(0);
 
-    for (const f of gitData.files ?? []) {
-      expect(typeof f.status).toBe('string');
-      expect(typeof f.path).toBe('string');
-      expect(f.status.length).toBeGreaterThan(0);
-      expect(f.path.length).toBeGreaterThan(0);
-      expect(f.insertions === null || typeof f.insertions === 'number').toBe(true);
-      expect(f.deletions === null || typeof f.deletions === 'number').toBe(true);
-  }
+      for (const f of gitData.files ?? []) {
+        expect(typeof f.status).toBe('string');
+        expect(typeof f.path).toBe('string');
+        expect(f.status.length).toBeGreaterThan(0);
+        expect(f.path.length).toBeGreaterThan(0);
+        expect(f.insertions === null || typeof f.insertions === 'number').toBe(true);
+        expect(f.deletions === null || typeof f.deletions === 'number').toBe(true);
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
 
     // --- non-git dir case ---
     const nonGitRes = await fetch(`${API_URL}/api/v1/graph/compute_node/${computeNodeId}/git-ops/status?workdir=/tmp`);

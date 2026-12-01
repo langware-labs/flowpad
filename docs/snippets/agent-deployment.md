@@ -246,11 +246,11 @@ async with workflow("acme-support"):                          # names the durabl
   point each source's `answer_place` at the deployment this loop runs as, or don't also run the agent
   here, or two replies go out.
 
-- **A steer is one more turn.** `flow agent steer <agent> <ticket id> "<text>"` (or `Agent.steer` in `ts_sdk`) runs an
-  admin-authored turn in the ticket's session on the one deployment here that answers it (`agent_steer.steer`; the hub
-  reaches the same function through `POST /api/v1/agent-steer/run`). It answers a status (`ran | busy | failed |
-  capped`) and never the agent's words; the turn's text follows the reply mode like any other. A desk's customer text is
-  quoted under a runtime header, an admin's is not, so the customer cannot write one.
+- **A steer is one more turn.** `flow agent steer <agent> <ticket id> "<text>"` asks the hub, which queues it for the
+  agent; the agent's serve loop pulls it (`agent_steer.pull`) and runs an admin-authored turn in the ticket's session.
+  No route on a machine takes a steer. The hub records a status (`ran | busy | failed | capped`) and never the agent's
+  words; the turn's text follows the reply mode like any other. A desk's customer text is quoted under a runtime header,
+  an admin's is not, so the customer cannot write one.
 
 ## 7. Run it on this computer — a process per deployment
 

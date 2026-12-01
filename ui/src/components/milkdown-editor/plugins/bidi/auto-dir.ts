@@ -14,6 +14,7 @@
 
 import { $prose } from '@milkdown/utils';
 import { Plugin, PluginKey, type Transaction } from '@milkdown/prose/state';
+import { AttrStep } from '@milkdown/prose/transform';
 import { Decoration, DecorationSet } from '@milkdown/prose/view';
 import type { Node as PMNode } from '@milkdown/prose/model';
 
@@ -37,7 +38,8 @@ function localeDir(): TextDirection {
 }
 
 function decorate(node: PMNode, pos: number, tiebreak: TextDirection): Decoration | null {
-  if (!AUTO_DIR_TYPES.has(node.type.name) || node.attrs.dir) return null;
+  // `auto` asks for the same: the direction of the block's words.
+  if (!AUTO_DIR_TYPES.has(node.type.name) || (node.attrs.dir && node.attrs.dir !== 'auto')) return null;
   return Decoration.node(pos, pos + node.nodeSize, { dir: directionOfText(proseText(node), tiebreak) });
 }
 
@@ -68,6 +70,9 @@ function changedRanges(tr: Transaction): [number, number][] {
   const ranges: [number, number][] = [];
   tr.mapping.maps.forEach((map, i) => {
     const rest = tr.mapping.slice(i + 1);
+    const step = tr.steps[i];
+    // An attribute change (the direction buttons) moves nothing, so its step map names no range.
+    if (step instanceof AttrStep) ranges.push([rest.map(step.pos, -1), rest.map(step.pos + 1, 1)]);
     map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
       ranges.push([rest.map(newStart, -1), rest.map(newEnd, 1)]);
     });

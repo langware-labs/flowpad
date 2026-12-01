@@ -344,7 +344,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               <Trans>days after it is marked solved, unless the customer writes again. 0 = never.</Trans>
             </span>
           </div>
-          {/* The optional agents are set up from the desktop app: the team agent runs on it, the support agent in the cloud. */}
+          {/* The optional agents are set up where this backend has a disk, which their projects are written on: never on the hub. */}
           {dataContext.caps.localFiles &&
             Object.values(HelpDeskAgentSide).map((side) => {
               const agent = agents.find((a) => a.side === side);

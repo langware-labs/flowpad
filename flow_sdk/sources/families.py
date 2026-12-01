@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Mapping, Optional
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.files import FileSupport
 
 
@@ -89,9 +90,27 @@ class MessageSource(RecordSource):
     #: One deployment answers a source of this channel: a source that names no ``answer_place`` is answered by its
     #: agent's deployment only while that is the agent's single serving one (two answering one desk would each reply).
     single_place: ClassVar[bool] = False
+    #: The channel serves Flowpad's own conversations: it reads and answers them but never becomes their channel, so a
+    #: person there writes as themselves, on Flowpad's chat.
+    native_conversations: ClassVar[bool] = False
+    #: Only a conversation's first turn has its text sent back by itself (a help desk's thank-you); on a later turn the
+    #: agent writes to the person only by sending explicitly.
+    answers_once: ClassVar[bool] = False
     #: The side of a help desk an agent serving this channel works: the desk's page sets its agents up by side and
     #: finds the driver for each here. ``None``: not a desk agent's channel.
     desk_agent_side: ClassVar[Optional[HelpdeskAgentSide]] = None
+    #: The channel's host tells an agent from a person by who is asking, so on a machine signed in as a person the
+    #: application binds the owning agent (``SourceBinding.acting_as``) and the source asks as it.
+    speaks_as_agent: ClassVar[bool] = False
+
+    async def queued_steers(self) -> list[dict]:
+        """Admin messages (``{message_id, conversation_id, text}``) the channel's host holds for this channel's agent
+        to run. None on a channel with no such queue."""
+        return []
+
+    async def report_steer(self, message_id: str, status: str) -> None:
+        """How a queued steer went; it leaves the queue."""
+        raise Unsupported(f"{type(self).__name__} queues no steers")
 
     async def attended(self, conversation: str) -> bool:
         """Whether a person (not the agent) is handling ``conversation`` (the thread key this channel gave it) now.

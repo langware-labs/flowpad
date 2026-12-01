@@ -13,7 +13,7 @@ import pytest
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
 from flow_sdk.ingest.driver_registry import asset_module
-from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.binding import ActingAgent, SourceBinding
 from flow_sdk.sources.values.items import MessageData
 
 source_module = asset_module("flow_conversation")
@@ -186,3 +186,20 @@ async def test_on_the_owners_computer_the_owners_tag_calls_the_agent_and_only_it
     monkeypatch.setattr(SourceItem, "find_existing", classmethod(lambda cls, *a: recorded(*a)))
 
     assert await _keys(_source(desk, source_id="ds-1")) == [f"{asked.id}:tagged"]
+
+
+async def test_an_agent_the_machine_speaks_as_knows_its_own_id_without_asking_the_hub(monkeypatch, desk):
+    """The hub refuses an agent reading its own row, so the id a tag carries is the one the binding names."""
+    monkeypatch.setattr(source_module, "try_read_agent_login", lambda: None)
+
+    async def refused(_self):
+        raise AssertionError("the hub must not be asked")
+
+    monkeypatch.setattr(FlowConversationSource, "_owner_identity", refused)
+    team = await _team(desk)
+    tagged = await _message(team, "@agent which month?", mentions=[ME])
+    binding = SourceBinding(
+        account_key=desk, config={"desk_project_id": desk}, acting_as=ActingAgent(agent_id="a1", identity_id=ME)
+    )
+
+    assert await _keys(FlowConversationSource(binding)) == [f"{tagged.id}:tagged"]

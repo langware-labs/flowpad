@@ -188,8 +188,10 @@ export function TicketPage(props: TicketPageProps) {
       controlsSlot: null,
       composerSlot: noteSlot,
       placeholder: t`Note to team`,
+      // The desk's team agent is no member of the conversation, yet a note can tag it.
+      mentionable: candidates.length ? candidates : undefined,
     }),
-    [place, noteSlot, t],
+    [place, noteSlot, candidates, t],
   );
 
   const firstNote = useCallback(

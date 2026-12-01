@@ -58,8 +58,11 @@ test('record, share, save to project', async ({ page }) => {
   await expect(stop).toBeVisible();
   await expect(stop).toHaveAttribute('data-recording', 'true');
   await expect(stop).toHaveAttribute('aria-label', 'Stop recording');
-  const order = await stop.evaluate((a, b) => a.compareDocumentPosition(b as Element), await more.elementHandle());
-  expect(order & Node.DOCUMENT_POSITION_FOLLOWING, 'the stop button sits before the menu').toBeTruthy();
+  const isBefore = await stop.evaluate(
+    (a, b) => Boolean(a.compareDocumentPosition(b as Element) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await more.elementHandle(),
+  );
+  expect(isBefore, 'the stop button sits before the menu').toBe(true);
   await page.waitForTimeout(2000);
   await expect(stop).toContainText(/00:0[1-9]/);
 

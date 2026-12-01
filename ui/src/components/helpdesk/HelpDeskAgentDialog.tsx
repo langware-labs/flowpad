@@ -2,10 +2,9 @@
  * Setting up one of a desk's optional agents, from its Support agent / Team agent row: what it does (with a few ideas
  * to start from), then whether its answers wait for the team, then Launch. The channel is the desk and the side comes
  * from the row -- the person never picks either. Launch makes the agent, gives it the desk (its source says the side
- * and that it replies to untaken and tagged tickets) and runs it: the support agent in the cloud, on its own
- * deployment; the team agent on this computer.
+ * and that it replies to untaken and tagged tickets) and runs it, each on its own deployment on this computer.
  */
-import { createHelpDeskAgent, HelpDeskAgentSide } from '@sdk';
+import { createHelpDeskAgent, HelpDeskAgentPermissions, HelpDeskAgentSide } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FileUp, Loader2 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,6 +12,7 @@ import { readText } from '@src/components/credentials/FileValueInput';
 import { Button } from '@src/components/ui/button';
 import { Dialog } from '@src/components/ui/dialog';
 import { SteppedDialogContent } from '@src/components/ui/stepped-dialog';
+import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -41,6 +41,7 @@ export function HelpDeskAgentDialog({
   const [step, setStep] = useState<SetupStep>(SetupStep.WHAT);
   const [instructions, setInstructions] = useState('');
   const [launching, setLaunching] = useState(false);
+  const [auto, setAuto] = useState(false);
   const customer = side === HelpDeskAgentSide.CUSTOMER;
   const title = customer ? t`Support agent (customer facing)` : t`Team agent (internal)`;
   const ideas = customer
@@ -70,6 +71,7 @@ export function HelpDeskAgentDialog({
           desk_project_id: deskId,
           side,
           instructions,
+          permissions: auto ? HelpDeskAgentPermissions.AUTO : HelpDeskAgentPermissions.SKIP,
         },
         deskName,
       );
@@ -160,13 +162,32 @@ export function HelpDeskAgentDialog({
             <p className="text-sm text-muted-foreground">
               {customer ? (
                 <Trans>
-                  It answers customers while nobody on the team has picked the ticket up. It runs in the cloud, not on
-                  this computer.
+                  It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so
+                  it answers only while this computer is on.
                 </Trans>
               ) : (
                 <Trans>It writes to the team only, never to the customer. It runs on this computer.</Trans>
               )}
             </p>
+            {customer ? (
+              <p className="text-xs text-muted-foreground" data-testid="help-desk-agent-limits">
+                <Trans>It can only pass requests to the team, end its ticket and read the files sent with it.</Trans>
+              </p>
+            ) : (
+              <>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch checked={auto} onCheckedChange={setAuto} data-testid="help-desk-agent-auto-mode" />
+                  <Trans>Auto mode</Trans>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {auto ? (
+                    <Trans>Some risky actions are blocked. This does not fully protect the computer.</Trans>
+                  ) : (
+                    <Trans>Off: every action runs without asking (dangerously skip permissions).</Trans>
+                  )}
+                </p>
+              </>
+            )}
           </div>
         )}
       </SteppedDialogContent>

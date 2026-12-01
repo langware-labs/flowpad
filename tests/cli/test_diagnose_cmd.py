@@ -81,6 +81,15 @@ class _TakesTurns:
     ``PromptResult`` the real method returns for an accepted turn. It never registers
     in ``_PROMPT_WORKERS``, so a test that wants a live worker puts one there itself."""
 
+    context_data: dict | None = None
+    worker_type: str | None = None
+
+    def __new__(cls, **_kw):
+        inst = super().__new__(cls)
+        inst.context_data = _kw.get("context_data")
+        inst.worker_type = _kw.get("worker_type")
+        return inst
+
     async def send_turn(self, _text):
         return PromptResult.satisfied("The turn was accepted.", executor=f"agentic_process-{self.id}")
 

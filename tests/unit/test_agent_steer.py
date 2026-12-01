@@ -1,6 +1,6 @@
 """Steering a ticket's agent: one admin turn, a status back and never the agent's words, the reply mode decides the send.
 
-``steer`` (the box route's, which only the hub's hop reaches) runs over fakes for the placement, the engine and the
+``steer`` (run for what the serve loop pulls) runs over fakes for the engine and the
 channel: no database, no worker. The local ``steer`` action and ``flow agent steer`` only relay to the hub.
 """
 
@@ -18,6 +18,10 @@ from flow_sdk.schema.runtime_limits import UNATTENDED_TURN_CAP
 
 RUN = SteerRun(agent_id="agent-a1", conversation_id="ticket-1", message_id="steer-1", text="Ask Dana for the logs")
 ANSWER = "Could you send me the logs from the failing screen?"
+
+
+#: The reply mode of the agent being steered.
+_MODE: dict = {}
 
 
 class _Process:
@@ -51,17 +55,11 @@ class _Engine:
 @pytest.fixture
 def rig(monkeypatch):
     from flow_sdk.builtin import data_driver
-    from flow_sdk.builtin.agent import Agent
 
-    state = SimpleNamespace(attended=False, sent=[], mode=None)
+    state = SimpleNamespace(attended=False, sent=[])
+    _MODE.clear()
     _Engine.ap, _Engine.turns = _Process(), []
     _Engine.result = SimpleNamespace(ok=True, text=ANSWER, ran=True, busy=False, detail="")
-
-    async def get_by_id(agent_id):
-        return SimpleNamespace(id=agent_id, typeid=f"agent-{agent_id}", name="support", reply_mode=state.mode)
-
-    async def placement(agent, conversation_id):
-        return SimpleNamespace(id="d1"), SimpleNamespace(id="s1", provider="desk")
 
     async def attendance(source, conversation):
         assert conversation == "ticket-1", "asked about the ticket by its id"
@@ -71,8 +69,6 @@ def rig(monkeypatch):
         async def send(self, row, **kw):
             state.sent.append(kw)
 
-    monkeypatch.setattr(Agent, "get_by_id", get_by_id)
-    monkeypatch.setattr(agent_steer, "placement", placement)
     monkeypatch.setattr(serve, "TurnEngine", _Engine)
     monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(default_reply_mode="auto"))
     monkeypatch.setattr(serve, "attendance_of", attendance)
@@ -81,7 +77,9 @@ def rig(monkeypatch):
 
 
 def _steer():
-    return asyncio.run(agent_steer.steer(RUN))
+    agent = SimpleNamespace(id="a1", typeid="agent-a1", name="support", reply_mode=_MODE.get("mode"))
+    source = SimpleNamespace(id="s1", provider="desk")
+    return asyncio.run(agent_steer.steer(RUN, agent, SimpleNamespace(id="d1"), source))
 
 
 def test_a_steer_runs_one_admin_turn_and_sends_its_text_while_the_agent_is_alone(rig):
@@ -94,6 +92,15 @@ def test_a_steer_runs_one_admin_turn_and_sends_its_text_while_the_agent_is_alone
     assert serve.unattended_turns(_Engine.ap) == 1
 
 
+def test_a_steer_whose_agent_sent_the_customer_itself_sends_nothing_more(rig, monkeypatch):
+    async def run(self, turn, *, process=None):
+        serve.note_agent_said(RUN.conversation_id)
+        return type(self).result
+
+    monkeypatch.setattr(_Engine, "run", run)
+    assert _steer().status is SteerStatus.RAN and rig.sent == []
+
+
 def test_once_a_person_attends_the_turn_runs_and_the_customer_gets_nothing(rig):
     rig.attended = True
     assert _steer().status is SteerStatus.RAN
@@ -101,7 +108,7 @@ def test_once_a_person_attends_the_turn_runs_and_the_customer_gets_nothing(rig):
 
 
 def test_the_reply_mode_decides_whatever_the_channel_default_is(rig):
-    rig.mode = "never"
+    _MODE["mode"] = "never"
     assert _steer().status is SteerStatus.RAN and rig.sent == []
 
 
@@ -123,31 +130,13 @@ def test_a_ticket_at_the_unattended_cap_is_not_run(rig):
     assert _steer().status is SteerStatus.CAPPED and _Engine.turns == []
 
 
-def test_zero_or_several_deployments_refuse_the_steer(monkeypatch):
-    from flow_sdk.builtin.agent import Agent
-
-    async def get_by_id(agent_id):
-        return SimpleNamespace(id=agent_id, typeid=f"agent-{agent_id}", name="support")
-
-    async def none_serving():
-        return []
-
-    async def sources(agent, deployment):
-        return []
-
-    monkeypatch.setattr(Agent, "get_by_id", get_by_id)
-    monkeypatch.setattr(serve, "serving_deployments", none_serving)
-    monkeypatch.setattr(serve, "answered_sources", sources)
-    with pytest.raises(agent_steer.SteerRefused) as refused:
-        asyncio.run(agent_steer.steer(RUN))
-    assert refused.value.status_code == 409
-
-
 def test_a_steer_is_only_the_hubs_never_answered_here():
-    """A process on this machine cannot inject an admin turn: there is no local ``steer`` action, so the request is the
-    hub's (``Hub-Reflect``), which checks the caller holds admin on the agent and records the steer message before
-    anything is delivered."""
+    """A process on this machine cannot inject an admin turn: there is no local ``steer`` action and no route that takes
+    one, so the request is the hub's (``Hub-Reflect``), which checks the caller and records the steer message before
+    the agent pulls it."""
     import flow_sdk.app.actions  # noqa: F401 — registers every action
     from flow_sdk.actions import action
+    from flow_sdk.server.app import server
 
     assert action.get_by_name("steer", "conversation") is None
+    assert not [r for r, _kw in server._routers for route in r.routes if "agent-steer" in getattr(route, "path", "")]

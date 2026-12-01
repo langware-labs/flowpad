@@ -4,13 +4,15 @@ A desk agent is an ordinary agent that owns a source on the desk: the support ag
 tickets, the internal agent one of the driver that serves the desk's team conversations. Each driver declares its side
 (``MessageSource.desk_agent_side``); nothing here names one. The agent's ``reply_mode`` says whether its words are sent
 while a person attends the ticket. Each one is the main agent of a project of its own -- a project has one local
-deployment with one main agent, so a desk's two agents could not both answer from one project. The support agent runs
-only in the cloud, under its own hub Identity; the internal agent on the owner's computer.
+deployment with one main agent, so a desk's two agents could not both answer from one project. Both run on the
+owner's computer unless the support agent is placed in the cloud (``SUPPORT_AGENT_PROVIDER``). Either way the
+support agent speaks to the hub under its own Identity: its machine signs in as it, or this computer names it on each
+request (``flow_sdk/ingest/acting_agent.py``).
 
 Setting one up asks the hub first and spends last: the hub is asked whether the caller may name the desk's agents
 before anything is made; the agent is made on this machine, published and named the desk's agent on the hub, and only
-then started (a cloud machine for the support agent). A step that fails leaves what came before it standing, and
-setting the same side up again picks up from there -- never a second agent for the side.
+then started. A step that fails leaves what came before it standing, and setting the same side up again picks up from
+there -- never a second agent for the side.
 """
 
 from __future__ import annotations
@@ -26,23 +28,28 @@ HUB_FIELD_OF_SIDE = {HelpdeskAgentSide.CUSTOMER: "support_agent", HelpdeskAgentS
 #: What each side's agent does when the owner writes nothing of their own.
 DEFAULT_INSTRUCTIONS = {
     HelpdeskAgentSide.CUSTOMER: (
-        "You answer customers of this help desk, and only customers: you cannot read the team's conversation. When a "
-        'ticket arrives, thank the customer at once ("Thank you, we are on it."), then send the team the request and its '
-        'files with `flow conversation guest <ticket id> "<what the customer needs>"`, the only way you write to the team. '
-        "The team's internal agent reaches you with steer messages: relay what it asks to the customer in your own words, "
-        "and send the customer's answers back as guest messages. Write to the customer only to thank them, to ask what the "
-        "team needs, to give the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` when the customer has "
-        "plainly confirmed it works. When it looks solved but they have not confirmed, say so with `flow conversation "
-        "solved <ticket id>`: the desk closes it by itself after its number of days unless the customer writes again. "
-        "Never promise a fix."
+        "You answer customers of this help desk, and only customers: you cannot read the team's conversation. Send the "
+        'team every request and its files with `flow conversation guest <ticket id> "<what the customer needs>"`, the '
+        "only way you write to the team. Only your answer to a ticket's first message reaches the customer by itself: "
+        'send the request to the team, then answer "Thank you, we are on it.". On every later message from the customer, '
+        "relay it to the team as a guest message and do not write to the customer. The team's internal agent reaches you "
+        "with steer messages: answer one with what it asks, in your own words -- that answer is the message the customer "
+        "gets -- and send the customer's answers back as guest messages. Beyond that first thank-you, write to the customer only to ask what the team needs, to give "
+        "the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` "
+        "when the customer has plainly confirmed it works. When it looks solved but they have not confirmed, say so with "
+        "`flow conversation solved <ticket id>`: the desk closes it by itself after its number of days unless the "
+        "customer writes again. Never promise a fix."
     ),
     HelpdeskAgentSide.TEAM: (
         "You are this help desk's internal agent, and you never write to the customer. Each screened request from the "
-        "support agent, or a teammate tagging you, is yours to work: run /rca. When the RCA needs more from the customer, "
-        'ask the support agent with `flow agent steer <support agent> <ticket id> "<what to ask>"` and run /rca again on '
-        "the answer, until it is clear. Then report it to the team in this conversation: the likely cause, the evidence, "
-        "the suggested fix. When a teammate asks for details, give them here. To send the customer the response, steer "
-        "the support agent with it."
+        "support agent, or a teammate tagging you, is yours to work: run /rca. When there is no code to investigate, or "
+        "the request is not technical, do not run /rca. Whenever something is missing, with or without /rca, ask the "
+        'customer through the support agent: `flow agent steer "<support agent>" <conversation id> "<what to ask>"`, '
+        "where <support agent> is the name of the sender of its guest message and <conversation id> is the flowpad "
+        "conversation named above the message you were given. Work its answer when it comes back, until the case is "
+        "clear. Then report it to the team in this conversation: the likely cause, the evidence, the suggested fix, or "
+        "what is known and still missing. When a teammate asks for details, give them here. To send the customer the "
+        "response, steer the support agent with it."
     ),
 }
 
@@ -52,12 +59,21 @@ NAMES = {HelpdeskAgentSide.CUSTOMER: "customer agent", HelpdeskAgentSide.TEAM: "
 #: and goes quiet once a person picks it up; the team's writes notes for the team, whoever attends.
 REPLY_MODES = {HelpdeskAgentSide.CUSTOMER: AgentReplyMode.AUTO, HelpdeskAgentSide.TEAM: AgentReplyMode.ALWAYS}
 
-#: Where a desk's support agent runs: a VM that stays up to answer, as the production support agent does.
-SUPPORT_AGENT_PROVIDER = "gcp_vm"
+#: Where a desk's support agent runs when it is set up: this computer (``"local"``), or a cloud provider's machine
+#: (``"gcp_vm"``), which stays up to answer while this computer is off.
+SUPPORT_AGENT_PROVIDER = "local"
+
+#: All the support agent may do (``permission_mode`` ``dontAsk``): pass a request to the team and end its ticket. Its
+#: answer reaches the customer as its turn's text, so it has no send; reading a ticket's files is granted per turn. It
+#: reads strangers' words, so what it can do must not depend on what it is told.
+SUPPORT_AGENT_TOOLS = tuple(f"Bash(flow conversation {verb}:*)" for verb in ("guest", "close", "solved"))
 
 #: The support agent's model size. The harness's own default is the smallest one, which thanked the customer and
 #: never passed the request to the team.
 SUPPORT_AGENT_MODEL = "md"
+
+
+SIGN_IN_FIRST = "sign in first: the support agent speaks to the help desk under its own identity"
 
 
 class DeskAgentExists(Exception):
@@ -115,7 +131,7 @@ async def make_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> 
     if driver is None:
         raise LookupError(f"no installed driver serves a desk's {spec.side.value} side")
     if spec.side is HelpdeskAgentSide.CUSTOMER and someone is None:
-        raise ValueError("the support agent is deployed to the cloud: sign in first")
+        raise ValueError(SIGN_IN_FIRST)
     name = f"{desk_name or 'Help desk'} {NAMES[spec.side]}"
     # Validated before anything is written: a refused config leaves no agent or project behind.
     config = driver.create_config(**{driver.cls.identity_config_key: spec.desk_project_id})
@@ -125,18 +141,30 @@ async def make_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> 
         system_prompt=spec.instructions.strip() or DEFAULT_INSTRUCTIONS[spec.side],
         project_id=str(project.id),
         reply_mode=REPLY_MODES[spec.side],
+        # The support agent is held to its list whatever was chosen, on the one harness that enforces one.
+        permission_mode="dontAsk" if spec.side is HelpdeskAgentSide.CUSTOMER else spec.permissions.value,
+        allowed_tools=list(SUPPORT_AGENT_TOOLS) if spec.side is HelpdeskAgentSide.CUSTOMER else None,
+        worker_type="claude" if spec.side is HelpdeskAgentSide.CUSTOMER else None,
         model=SUPPORT_AGENT_MODEL if spec.side is HelpdeskAgentSide.CUSTOMER else None,
+        # A desk agent speaks to others: its owner's private instructions must not shape or reach what it says.
+        ignore_user_instructions=True,
+        # The internal agent's default instructions run /rca, which the Flowpad Assistant ships.
+        load_flowpad_assistant=spec.side is HelpdeskAgentSide.TEAM,
+        assistant_skills=["rca"] if spec.side is HelpdeskAgentSide.TEAM else None,
     ).save()
-    if spec.side is HelpdeskAgentSide.CUSTOMER:
+    if _runs_here(spec.side):
+        # The desk is answered from this deployment alone: named before the agent serves, so no second deployment of
+        # the agent (another machine's copy of the project) answers it too.
+        deployment = await agent.deploy("local")
+        source = await driver.create_source(config, name=name, owner=agent, answer_place=str(deployment.id)).save()
+        if driver.cls.speaks_as_agent:
+            # Off until the desk names the agent: read before that, the hub would be asked as the person.
+            await source.set_enabled(False)
+    else:
         # The source is a file of the agent's project, which the deploy publishes and the machine clones, and the plan
         # names its desk (``Agent.hub_desks``) so the hub makes the agent's Identity the desk's staff. No
         # ``answer_place``: the machine is the one place answering (the driver's ``single_place``).
         await driver.create_source(config, name=name, owner=agent).save()
-    else:
-        # The desk is answered from this deployment alone: named before the agent serves, so no second deployment of
-        # the agent (another machine's copy of the project) answers it too.
-        deployment = await agent.deploy("local")
-        await driver.create_source(config, name=name, owner=agent, answer_place=str(deployment.id)).save()
     return spec.model_copy(update={"agent_id": str(agent.id), "agent_name": agent.name})
 
 
@@ -152,29 +180,33 @@ async def wire_desk_agent(made: HelpdeskAgent, someone) -> Any:
 
 
 async def place_desk_agent(made: HelpdeskAgent, someone) -> None:
-    """Start *made* where it runs: the support agent on a cloud machine of its own, which signs in as the agent's own
-    hub Identity (``Project.deploy``, the path of ``flow agent deploy``); the internal agent here."""
+    """Start *made* where it runs: here, or -- a support agent placed in the cloud -- on a machine of its own, which
+    signs in as the agent's own hub Identity (``Project.deploy``, the path of ``flow agent deploy``)."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
     agent = await _agent(made)
-    if made.side is HelpdeskAgentSide.CUSTOMER:
+    if _runs_here(made.side):
+        for source in await DataSource.find_owned(agent.typeid):
+            if not source.enabled:
+                await source.set_enabled(True)
+        await agent.run_locally()
+    else:
         project = await Project.get_by_id(str(agent.project_id))
         await project.deploy(someone, provider=SUPPORT_AGENT_PROVIDER, main_agent=agent)
-    else:
-        await agent.run_locally()
 
 
 async def is_placed(made: HelpdeskAgent) -> bool:
     """*made* already runs: serving here, or placed on a machine elsewhere."""
     agent = await _agent(made)
-    return any(d.serving or not d.is_local() for d in await agent.deployments())
+    return any(d.serving or not d.is_local for d in await agent.deployments())
 
 
 async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> HelpdeskAgent:
     """The desk's agent on ``spec.side``, asked for, made, named on the hub and started -- in that order. Raises
     ``DeskAgentExists`` when that side already runs, ``HubError`` when the hub refuses."""
     if spec.side is HelpdeskAgentSide.CUSTOMER and someone is None:
-        raise ValueError("the support agent is deployed to the cloud: sign in first")
+        raise ValueError(SIGN_IN_FIRST)
     await may_name_agents(spec.desk_project_id)
     made = next((a for a in await desk_agents(spec.desk_project_id) if a.side == spec.side), None)
     if made is not None and await is_placed(made):
@@ -183,6 +215,10 @@ async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -
     await wire_desk_agent(made, someone)
     await place_desk_agent(made, someone)
     return made
+
+
+def _runs_here(side: HelpdeskAgentSide) -> bool:
+    return side is HelpdeskAgentSide.TEAM or SUPPORT_AGENT_PROVIDER == "local"
 
 
 async def _agent(made: HelpdeskAgent):

@@ -1,6 +1,7 @@
 """``flow task …`` — every verb through the real CLI, as the process that calls it. Who you are is
 never an argument: a chief's worker acts as its agent, a task's run only as that task's owner, and
 the ledger refuses the rest (exit 7)."""
+
 from __future__ import annotations
 
 import uuid
@@ -34,15 +35,18 @@ async def cast(project, bootstrapped_client, monkeypatch, tmp_path):
     """The chief's worker, and ``run_for(task_id)`` — a run that owns one task."""
     driver = mock_driver_for("claude", tmp_path / "t", behavior=lambda turn: "ok")
     monkeypatch.setattr("flow_sdk.builtin.agentic_process.agentic_process.get_driver", lambda _t: driver)
-    agent = await Agent(name=f"Dana {uuid.uuid4().hex[:6]}", worker_type="claude", chief_of_staff=True,
-                        project_id=project.id).save()
+    agent = await Agent(
+        name=f"Dana {uuid.uuid4().hex[:6]}", worker_type="claude", chief_of_staff=True, project_id=project.id
+    ).save()
     chief = await (await agent.local_deployment()).create_process(
-        "", target_typeid_str=f"conversation-{uuid.uuid4()}", visible=False, pty_mode=False)
+        "", target_typeid_str=f"conversation-{uuid.uuid4()}", visible=False, pty_mode=False
+    )
     await chief.save()
 
     async def run_for(task_id: str):
-        return await AgenticProcess(name="run", project_id=project.id, visible=False, pty_mode=False,
-                                    context_data={"task_id": task_id}).save()
+        return await AgenticProcess(
+            name="run", project_id=project.id, visible=False, pty_mode=False, context_data={"task_id": task_id}
+        ).save()
 
     return {"agent": agent, "chief": chief, "run_for": run_for, "flow": flow_runner(bootstrapped_client, monkeypatch)}
 
@@ -56,7 +60,11 @@ async def test_a_task_lives_its_life_through_the_cli(cast, project):
     assert task["status"] == "submitted" and task["placement"] == "instance"
 
     run = await cast["run_for"](task["id"])
-    for argv in (["start", task["id"]], ["note", task["id"], "read 4 of 9"], ["ask", task["id"], "Fiscal or calendar?"]):
+    for argv in (
+        ["start", task["id"]],
+        ["note", task["id"], "read 4 of 9"],
+        ["ask", task["id"], "Fiscal or calendar?"],
+    ):
         result = await flow(run, ["task", *argv])
         assert result["exit_code"] == 0, (argv, result)
     listed = await flow(chief, ["task", "list"])
@@ -67,8 +75,12 @@ async def test_a_task_lives_its_life_through_the_cli(cast, project):
 
     shown = (await flow(chief, ["task", "show", task["id"]]))["task"]
     assert [(e["event"], e["author"].split(":")[0]) for e in shown["log"]] == [
-        ("created", "agent"), ("started", "subagent"), ("note", "subagent"), ("asked", "subagent"),
-        ("replied", "agent"), ("done", "subagent"),
+        ("created", "agent"),
+        ("started", "subagent"),
+        ("note", "subagent"),
+        ("asked", "subagent"),
+        ("replied", "agent"),
+        ("done", "subagent"),
     ]
     assert shown["brief"] == "notes/ → summary.md" and shown["result"] == "3 themes"
     # The chief's own agent folder is the project's by design (an agent made in a project lives there); the task's
@@ -103,6 +115,7 @@ async def test_keep_puts_a_task_in_the_project_on_the_persons_word(cast, project
     task_id = (await flow(chief, ["task", "create", "--title", "Launch note", "--brief", "b"]))["task"]["id"]
     kept = await flow(chief, ["task", "keep", task_id])
     assert kept["exit_code"] == 0 and kept["task"]["placement"] == "repo", kept
-    assert (Path(project.fs_storage_mount_path) / kept["task"]["asset_ref"]).exists() or \
-        Path(kept["task"]["asset_ref"]).exists()
+    assert (Path(project.fs_storage_mount_path) / kept["task"]["asset_ref"]).exists() or Path(
+        kept["task"]["asset_ref"]
+    ).exists()
     assert (await Task.get_by_id(task_id)).is_file_backed()

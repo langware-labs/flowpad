@@ -152,7 +152,13 @@ def test_a_channel_pinned_to_another_place_is_answered_only_there(doubles):
     (an e2b row, never run here): while the channel names it, the local process leaves it alone;
     pinned to the local deployment, the local process answers it."""
     owner = agent("pinned")
-    elsewhere = run(owner.deploy("e2b"))
+    elsewhere = Deployment(
+        name=f"{owner.name} (e2b)",
+        parent_type_id=str(owner.typeid),
+        main_agent_id=str(owner.typeid),
+        target={"provider": "e2b", "scope": "machine"},
+    )
+    run(elsewhere.save())
     source = _owned(doubles, owner, "whatsapp", answer_place=elsewhere.id)
     here = run(owner.run_locally(snippet=WRAPPER))
     assert here.id != elsewhere.id
@@ -192,6 +198,6 @@ def test_a_message_that_arrives_while_paused_is_answered_after_resume(doubles):
 
         assert run(run(Deployment.get_by_id(deployment.id)).resume()) is True
         (reply,) = until("the reply after resume", lambda: doubles.sent("whatsapp"), within=45)
-        assert reply["text"].startswith("Mock reply: are you there?")
+        assert reply["text"].startswith("Mock reply:") and "are you there?" in reply["text"], reply
     finally:
         end(deployment)

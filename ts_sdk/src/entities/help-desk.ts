@@ -225,10 +225,19 @@ export enum HelpDeskAgentSide {
 }
 
 /** One of a desk's optional agents, as the desk's page sets it up: the side it works. */
+/** How the agent's actions are permitted, chosen at setup. */
+export enum HelpDeskAgentPermissions {
+  /** Every action runs without asking (dangerously skip permissions). */
+  SKIP = 'bypassPermissions',
+  /** Claude's auto mode: some risky actions are blocked. */
+  AUTO = 'auto',
+}
+
 export interface HelpDeskAgent {
   desk_project_id: string;
   side: HelpDeskAgentSide;
   instructions?: string;
+  permissions?: HelpDeskAgentPermissions;
   agent_id?: string | null;
   agent_name?: string | null;
 }
@@ -241,8 +250,7 @@ export async function helpDeskAgents(deskId: string): Promise<HelpDeskAgent[]> {
   return (await dataManager.callAction<unknown, HelpDeskAgent[]>(action)) ?? [];
 }
 
-/** Make one of the desk's agents: the agent, its source on the desk, and its deployment -- the support agent's in
- *  the cloud, the team agent's on this computer. */
+/** Make one of the desk's agents: the agent, its source on the desk, and its deployment on this computer. */
 export async function createHelpDeskAgent(agent: HelpDeskAgent, deskName: string): Promise<HelpDeskAgent> {
   const action = new ActionInfo('helpdesk-agent', null, null, 'POST');
   action.bodyParameters = { ...agent, desk_name: deskName };

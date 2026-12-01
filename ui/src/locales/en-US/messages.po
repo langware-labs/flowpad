@@ -5597,6 +5597,10 @@ msgstr "auto"
 msgid "Auto index"
 msgstr "Auto index"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Auto mode"
+msgstr "Auto mode"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Auto prompt"
 msgstr "Auto prompt"
@@ -17704,12 +17708,16 @@ msgid "It answered without using any tool."
 msgstr "It answered without using any tool."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It answers customers while nobody on the team has picked the ticket up. It runs in the cloud, not on this computer."
-msgstr "It answers customers while nobody on the team has picked the ticket up. It runs in the cloud, not on this computer."
+msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+msgstr "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
 msgstr "it asks for a refund or disputes a charge"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
+msgstr "It can only pass requests to the team, end its ticket and read the files sent with it."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "It can read your Slack channels."
@@ -23649,6 +23657,10 @@ msgstr "Off — nobody can ask yet"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "Off · turn on to run it here, free, while this computer is awake"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Off: every action runs without asking (dangerously skip permissions)."
+msgstr "Off: every action runs without asking (dangerously skip permissions)."
 
 #. placeholder {0}: port.port
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
@@ -32834,6 +32846,10 @@ msgstr "Some machines were not upgraded"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Some of the selected cannot be removed from the project"
 msgstr "Some of the selected cannot be removed from the project"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Some risky actions are blocked. This does not fully protect the computer."
+msgstr "Some risky actions are blocked. This does not fully protect the computer."
 
 #: src/components/automations/TestPanel.tsx
 msgid "Some things need attention."

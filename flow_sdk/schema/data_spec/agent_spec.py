@@ -53,11 +53,14 @@ class AgentSpec(AssetDocumentSpec):
     max_turns: Optional[int] = None
     tools: Optional[list[str]] = None
     disallowed_tools: Optional[list[str]] = None
+    allowed_tools: Optional[list[str]] = None
     skills: Optional[list[str]] = None
     mcp_servers: Optional[list[str]] = None
     subagents: Optional[list[str]] = None
     additional_dirs: Optional[list[str]] = None
     load_flowpad_assistant: Optional[bool] = None
+    #: Run without the machine owner's own instruction files (their user ``CLAUDE.md`` and rules).
+    ignore_user_instructions: Optional[bool] = None
     #: Which of the assistant's skills to load, by folder name. Unset = all of them.
     assistant_skills: Optional[list[str]] = None
     chief_of_staff: Optional[bool] = None
