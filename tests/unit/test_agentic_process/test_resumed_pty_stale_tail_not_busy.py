@@ -84,7 +84,7 @@ async def _resumed_pty_over_interrupted_turn() -> tuple[AgenticProcess, Path]:
     _interrupted_turn(path, session_id, closed_at)
     os.utime(path, (closed_at.timestamp(), closed_at.timestamp()))  # last written when the old worker died
 
-    ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
+    ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE, visible=True)
     set_status(ap, ss.READY)
     ap.pty_mode = True
     ap._record_worker_started_at(now.isoformat())  # the PTY open path's own record of the launch

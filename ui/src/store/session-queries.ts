@@ -22,7 +22,7 @@ const NEEDS_YOU = new QueryRequest({
   type: AgenticProcess.type,
   scope: [],
   name: 'sessions:needs-you',
-  query: new QueryFilter({ match: { needs_you: true } }),
+  query: new QueryFilter({ match: { needs_you: true, visible: true } }),
 });
 
 /** Sessions with a turn in flight or a worker starting, in every project. */

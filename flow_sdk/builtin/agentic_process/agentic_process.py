@@ -1003,7 +1003,9 @@ class AgenticProcess(Entity):
     # ── Status: one writer ────────────────────────────────────────────────────
 
     def _needs_you(self, status: str, dismissed: bool) -> bool:
-        return not dismissed and ss.needs_you(status) and self.process_type not in _NOT_A_PERSONS_SESSION
+        # A background session (no tab, never shown) is nobody's to answer.
+        return (not dismissed and ss.needs_you(status) and bool(self.visible)
+                and self.process_type not in _NOT_A_PERSONS_SESSION)
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""

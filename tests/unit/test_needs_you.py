@@ -11,6 +11,7 @@ from flow_sdk.flowpad_types.enums import ProcessKind
 
 
 async def _session(**kwargs) -> AgenticProcess:
+    kwargs.setdefault("visible", True)
     proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, **kwargs)
     await proc.save(notify=False)
     return await AgenticProcess.get_by_id(proc.id)
@@ -55,8 +56,9 @@ async def test_a_stale_copy_cannot_save_an_old_status_back(initialize_test_db):
 
 
 @pytest.mark.asyncio
-async def test_a_run_nobody_chats_with_never_needs_you(initialize_test_db):
-    proc = await _session(process_type=ProcessKind.EXECUTION)
+@pytest.mark.parametrize("kwargs", [{"process_type": ProcessKind.EXECUTION}, {"visible": False}], ids=["run", "background"])
+async def test_a_run_nobody_chats_with_never_needs_you(initialize_test_db, kwargs):
+    proc = await _session(**kwargs)
     await proc.transition(StatusEvent.TURN_STARTED)
     await proc.transition(StatusEvent.TURN_ENDED)
     assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
