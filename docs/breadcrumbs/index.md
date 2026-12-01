@@ -8,7 +8,7 @@ parent_ref: markdown_index-6136dbba-27ed-59c3-a192-fe2894f3ec30
 vault_root: /Users/shlom/Documents/dev/flowpad-oss/docs
 generated_at: '2026-11-11T06:55:22.978113+00:00'
 latest_process_ref: ''
-file_count: 28
+file_count: 29
 subfolder_count: 0
 ---
 
@@ -44,6 +44,7 @@ Bootstrap default_project rules: browser memory outranks all, then hub one-shot 
 - [Sandbox preview urls: browser vs server](sandbox_browser_url.md) — Sandbox preview URL rules distinguishing server loopback from browser-reachable proxy addresses and identifying the sandbox without E2B_SANDBOX_ID.
 - [Served app HTML must be read as UTF-8](served_html_encoding.md) — Served app HTML must be read as UTF-8: without an encoding it decodes as cp1252 on Windows, giving mojibake and 500s.
 - [An absolute path with a spaced folder links as one reference](spaced_path_links.md) — Breadcrumb rule: inline-code absolute file paths containing spaced folders must render as one link via SPACED_ABSOLUTE_FILE in remark-link-refs wrapCode.
+- [Stream inbox _on_item coalesces unread touch across concurrent ingest bursts](stream_inbox_on_item_burst_touch.md) — Breadcrumb rule: an ingest burst recounts the Stream Inbox unread badge once when it drains, or at its 3 s TTL, instead of once per item.
 - [Surface change must reconcile the transcript](surface_transcript_reconcile.md) — Session surface changes require transport switching and transcript reconciliation in both directions, with startup guards and regression evidence.
 - [Terminal RTL/bidi rendering contract](terminal_bidi.md) — Terminal RTL/bidi rendering contract: one bidi paragraph per row, buffer order chosen per CLI rather than platform, stamped on container mount and vendor resolution.
 - [Worker interpreter resolution](worker_interpreter.md) — Workers are handed an absolute interpreter path as FLOWPAD_PYTHON, because uv run and bare python resolve from CWD or PATH and cannot import flow_sdk.

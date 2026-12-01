@@ -34,15 +34,22 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
+
+if TYPE_CHECKING:
+    import asyncio
+    import weakref
+
+    from flow_sdk.tags.envelope import FlowEvent
 
 logger = logging.getLogger(__name__)
 
@@ -1275,12 +1282,45 @@ def start_stream_inbox_projection() -> None:
     logger.info("[stream-inbox] projection armed (item + reconcile lanes)")
 
 
-async def _on_item(event) -> None:
+#: The longest a burst holds back the unread recount: past it the recount runs even with items still in flight,
+#: so a steady stream, or a count that never returns to 0, cannot leave the badge stale.
+_ITEM_BURST_TTL_S = 3.0
+
+
+@dataclass
+class _ItemBurst:
+    """One event loop's ``_on_item`` burst: how many items are mid-projection, and whether any was projected."""
+
+    in_flight: int = 0
+    dirty: bool = False
+    #: The TTL timer, armed by the burst's first projected item; it runs ``_flush_item_burst`` at the TTL.
+    ttl: asyncio.TimerHandle | None = None
+
+
+#: Per loop: the in-flight ``_on_item`` burst, so ``_touch()`` runs once when it drains, not once per item.
+_item_bursts: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _ItemBurst] = new_registry()
+
+
+def _flush_item_burst(burst: _ItemBurst) -> None:
+    """The burst's one unread recount: when it drains, or when its TTL fires first. Starts the next window."""
+    if burst.ttl is not None:
+        burst.ttl.cancel()
+        burst.ttl = None
+    if burst.dirty:
+        burst.dirty = False
+        _touch()
+
+
+async def _on_item(event: FlowEvent) -> None:
+    import asyncio  # noqa: PLC0415
+
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
     entity_id = str((event.data or {}).get("entity_id") or "")
     if not entity_id:
         return
+    burst = _item_bursts.setdefault(asyncio.get_running_loop(), _ItemBurst())
+    burst.in_flight += 1
     try:
         item = await SourceItem.get_one({"id": entity_id})
         if item is None:
@@ -1294,9 +1334,15 @@ async def _on_item(event) -> None:
         # `emit_item_tag` returns early on `unchanged`.
         first_placement = event.tag.rsplit(".", 1)[-1] == "created"
         await project_source_item(item, announce=first_placement, item_changed=not first_placement)
-        _touch()
+        burst.dirty = True
+        if burst.ttl is None:
+            burst.ttl = asyncio.get_running_loop().call_later(_ITEM_BURST_TTL_S, _flush_item_burst, burst)
     except Exception:  # noqa: BLE001 — never fail the ingest that triggered us
         logger.exception("[stream-inbox] projection failed for source_item %s", entity_id)
+    finally:
+        burst.in_flight -= 1
+        if burst.in_flight == 0:
+            _flush_item_burst(burst)
 
 
 #: Per loop: source id → "a sync completed while its sweep was running".

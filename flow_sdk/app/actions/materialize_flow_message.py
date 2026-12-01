@@ -260,6 +260,8 @@ async def materialize_flow_message(
         return None
     payload = dict(payload)  # don't mutate caller's dict
     payload.setdefault("conversation_id", conversation_id)
+    if conversation_id:
+        payload.setdefault("parent_type_id", f"{BuiltinEntityType.CONVERSATION.value}-{conversation_id}")
 
     # Single hub-origin signal: either the explicit param or a remote flag
     # carried in the payload (some callers, e.g. invitation preview, set it

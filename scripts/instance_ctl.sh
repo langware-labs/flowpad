@@ -469,11 +469,32 @@ cmd_kill() {
   # etc.); fall back to a plain PID kill where group-kill isn't available. With
   # MINIHUB_RELOAD=False the backend is a single process, so the port-based
   # fallback below covers any stray regardless.
+  _pid_alive() {
+    local pid="$1"
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -r "/proc/$pid/stat" ]; then
+      local st; st=$(sed -nE 's/.*\) ([A-Za-z]).*/\1/p' "/proc/$pid/stat" 2>/dev/null || true)
+      [ "$st" = "Z" ] && return 1
+    fi
+    return 0
+  }
+
+  # The lock holder: on macOS backend_pid is only the `uv` wrapper, so killing it misses this child.
+  # Trusted only while it has server.lock open, so a stale server.pid never KILLs a reused pid.
+  local inst_dir; inst_dir="$(instance_dir "$name")"
+  local lock_pid; lock_pid=$(grep -xE '[0-9]+' "$inst_dir/server.pid" 2>/dev/null || true)
+  if [ -n "$lock_pid" ]; then
+    local holders; holders=$(lsof -t "$inst_dir/server.lock" 2>/dev/null || true)
+    grep -qx "$lock_pid" <<<"$holders" || lock_pid=""
+  fi
+
+  local wait_pids=()
   local p
-  for p in "$be_pid" "$fe_pid"; do
+  for p in "$be_pid" "$fe_pid" "$lock_pid"; do
     [ -n "$p" ] || continue
     kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || true
     log "sent TERM to pid $p"
+    wait_pids+=("$p")
   done
   sleep 1
   # Port-based fallback (handles re-parented strays not under the recorded PIDs).
@@ -490,8 +511,42 @@ cmd_kill() {
       log "killing leftover PIDs on port $p: $pids"
       # shellcheck disable=SC2086
       kill -TERM $pids 2>/dev/null || true
+      local lp
+      for lp in $pids; do wait_pids+=("$lp"); done
     fi
   done
+
+  # Wait up to 4s for every targeted pid to exit, then KILL survivors: a live old
+  # backend keeps the singleton lock and the relaunch exits "already running".
+  if [ "${#wait_pids[@]}" -gt 0 ]; then
+    local tick alive_any
+    for tick in $(seq 1 40); do
+      alive_any=0
+      for p in "${wait_pids[@]}"; do
+        if _pid_alive "$p"; then alive_any=1; break; fi
+      done
+      [ "$alive_any" = 0 ] && break
+      sleep 0.1
+    done
+    local killed_any=0
+    for p in "${wait_pids[@]}"; do
+      if _pid_alive "$p"; then
+        warn "pid $p still alive after TERM — sending KILL"
+        kill -KILL -- "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null || true
+        killed_any=1
+      fi
+    done
+    if [ "$killed_any" = 1 ]; then
+      for tick in $(seq 1 20); do
+        alive_any=0
+        for p in "${wait_pids[@]}"; do
+          if _pid_alive "$p"; then alive_any=1; break; fi
+        done
+        [ "$alive_any" = 0 ] && break
+        sleep 0.1
+      done
+    fi
+  fi
 
   rm -f "$reg"
   # The backend deletes its own server.json on graceful shutdown, but the
