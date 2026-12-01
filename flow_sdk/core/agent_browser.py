@@ -97,6 +97,49 @@ def cdp_up(port: object) -> bool:
         return False
 
 
+def _window_process(port: int) -> Optional[tuple[str, str]]:
+    """``(executable, profile folder)`` of the browser serving the debugging ``port`` — whoever
+    started it (a pinned port is reused when a person started a browser on it). Read off the
+    process's own command line, the same way on every OS; None when none is found."""
+    import psutil  # noqa: PLC0415
+
+    flag = f"--remote-debugging-port={port}"
+    for proc in psutil.process_iter(["cmdline"]):
+        line = proc.info.get("cmdline") or []
+        # The browser itself, not one of its helpers (a renderer, the GPU process: ``--type=``),
+        # and as it was launched — macOS may run a code-signed copy from a temp folder.
+        if flag in line and not any(arg.startswith("--type=") for arg in line):
+            folder = next((arg.split("=", 1)[1] for arg in line if arg.startswith("--user-data-dir=")), "")
+            return (line[0], folder) if folder else None
+    return None
+
+
+def _bring_to_front(port: int) -> None:
+    """Put the window on ``port`` in front of the person, the same way on every OS: launch its
+    browser again on the same profile folder. The browser hands that launch to the window already
+    running on it, which opens a window and comes to the front — what a person gets
+    double-clicking the app. Raises ``AgentBrowserError``."""
+    from flow_sdk.core.browser_profiles import current_os, os_argv  # noqa: PLC0415
+    from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415
+
+    found = _window_process(port)
+    if found is None:
+        raise AgentBrowserError(f"WINDOW_NOT_SHOWN: no browser found serving port {port}")
+    exe, folder = found
+    os_name = current_os()
+    # macOS opens the app bundle, not the program inside it.
+    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
+    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}"], os_name))
+
+
+def show_window(instance: str | None = None, driver: str = browser_drivers.DEFAULT) -> AgentBrowserStatus:
+    """What a person's Open does: start the driver's window when it is not running, and in either
+    case put it in front of them. A session's own start (:func:`ensure_running`) never steals focus."""
+    current = ensure_running(instance, driver)
+    _bring_to_front(current.port)  # type: ignore[arg-type]
+    return current
+
+
 def status(instance: str | None = None, driver: str = browser_drivers.DEFAULT) -> AgentBrowserStatus:
     """What is running now. Never starts anything."""
     state = _read_state(instance, driver)

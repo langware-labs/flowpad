@@ -124,7 +124,7 @@ def open_browser(browser: str) -> None:
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.ensure_running(driver=spec.name)
+        agent_browser.show_window(driver=spec.name)
     else:
         open_profile(app, profile)
 
@@ -299,6 +299,15 @@ def transport_of(
 _BEST = {BrowserConnection.LIVE: 0, BrowserConnection.IDLE: 1, BrowserConnection.FAILED: 2}
 
 
+def app_icon(app: str) -> str:
+    """The icon of a browser APP (``chrome``, ``canary``, ``edge``…): what a row and the footer
+    chip draw. A browser is shown as the browser it is, never as the driver that reaches it."""
+    from flow_sdk.core.browser_profiles import app_def  # noqa: PLC0415
+
+    found = app_def(app)
+    return "chrome" if found is not None and found.kind == "chromium" else "globe"
+
+
 def _managed_profile(driver: str, profile: str = "") -> str:
     """The profile of a browser Flowpad owns. Named after the driver: two managed drivers on
     "default" are two folders. :func:`driver_of` reads the driver back off it."""
@@ -408,15 +417,15 @@ def list_browsers(
             for one in found:
                 profile = one.profile
                 add(BrowserSpec(
-                    app=one.browser_id, profile=profile.id, name=profile.name, icon=spec.icon,
+                    app=one.browser_id, profile=profile.id, name=profile.name, icon=app_icon(one.browser_id),
                     created=profile.created, last_used=profile.last_used,
                     transports=[transport_of(spec.name, worker, has_switch=has_switch, installed=one.installed, last_use=last_use, alone=alone)],
                 ))
             continue
-        folder = agent_browser.profile_dir(spec.name)
+        folder, app = agent_browser.profile_dir(spec.name), agent_browser.app_for(spec.name)
         add(BrowserSpec(
-            app=agent_browser.app_for(spec.name), profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
-            owner="flowpad", name=spec.title or spec.name, icon=spec.icon, **folder_times(folder, folder / "Default" / "History"),
+            app=app, profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
+            owner="flowpad", name=spec.title or spec.name, icon=app_icon(app), **folder_times(folder, folder / "Default" / "History"),
             transports=[transport_of(spec.name, worker, has_switch=has_switch)],
         ))
 

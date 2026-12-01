@@ -297,6 +297,7 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
 
     scan = bp.scan_extension("ext-id")
     rows = lambda **k: {b.id: b for b in bd.list_browsers("claude", has_switch=True, scan=scan, **k)}  # noqa: E731
+    assert {b.icon for b in rows().values()} == {"chrome"}, "a browser is drawn as the browser app it is, never as its driver"
     shape = lambda: {i: (b.name, b.owner, [(t.driver, t.status, t.needs) for t in b.transports], b.pickable) for i, b in rows().items()}  # noqa: E731
     assert shape() == {
         "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("agent", "idle", "")], True),

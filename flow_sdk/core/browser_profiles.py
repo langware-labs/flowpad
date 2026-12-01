@@ -450,6 +450,12 @@ def launch_argv(kind: BrowserKind, target: str, profile_id: str, url: str, os_na
         args = ["-P", profile_id, *(("-new-tab", url) if url else ())]
     else:
         args = [f"--profile-directory={profile_id}", *((url,) if url else ())]
+    return os_argv(target, args, os_name)
+
+
+def os_argv(target: str, args: list[str], os_name: OsName) -> list[str]:
+    """Start the browser at ``target`` with ``args``, as each OS does it. A browser already running
+    on the same profile folder takes the launch over: it opens a window and comes to the front."""
     if os_name == "mac":
         # -n: without it `open` hands the args to nothing when the app is
         # already running; with it the browser forwards them to its live window.

@@ -111,7 +111,7 @@ class BrowserDriver(Entity):
             return ApiFailResponse(message="change must be open or close", status_code=400)
         try:
             if change == "open":
-                await asyncio.to_thread(agent_browser.ensure_running, None, self.name or "")
+                await asyncio.to_thread(agent_browser.show_window, None, self.name or "")
             else:
                 await asyncio.to_thread(agent_browser.stop, None, self.name or "")
         except agent_browser.AgentBrowserError as exc:
