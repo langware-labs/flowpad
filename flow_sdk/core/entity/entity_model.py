@@ -137,15 +137,18 @@ def suppress_store():
 _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent", default=None)
 
 # Proven-new FTS entries buffered inside a ``mirror_batch`` transaction so one multi-row FTS
-# INSERT replaces per-row aiosqlite round trips while keeping ordering exact on any update/delete.
-_PENDING_PROVEN_NEW_FTS: "ContextVar[list | None]" = ContextVar("_pending_proven_new_fts", default=None)
+# INSERT replaces per-row aiosqlite round trips. Any other FTS write flushes the buffer first, so an
+# update keeps its order; a delete does not see the buffer (a row created and deleted in one batch would
+# keep its FTS entry), and no caller deletes a row in the batch that created it.
+_PENDING_PROVEN_NEW_FTS: "ContextVar[list[FtsEntry] | None]" = ContextVar("_pending_proven_new_fts", default=None)
 
 
 if TYPE_CHECKING:
     from flow_sdk.db.drivers.db_driver import DBDriver
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
 
 
-async def _flush_pending_fts(driver: "DBDriver", pending: list | None) -> None:
+async def _flush_pending_fts(driver: "DBDriver", pending: "list[FtsEntry] | None") -> None:
     """Write the buffered proven-new FTS entries in one multi-row insert and empty the buffer."""
     if pending:
         entries = list(pending)
@@ -2778,7 +2781,7 @@ class Entity(DBEntity):
                 rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted])))
                 found = {str(r.id): r for r in rows if r.id}
             token = _VERIFIED_ABSENT.set({i for i in wanted if i not in found})
-            pending_fts: list = []
+            pending_fts: list[FtsEntry] = []
             fts_token = _PENDING_PROVEN_NEW_FTS.set(pending_fts)
             try:
                 yield found

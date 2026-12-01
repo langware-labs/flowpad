@@ -162,6 +162,27 @@ async def test_classifier_failure_does_not_block_manual_trigger(explicit_drain, 
 
 
 @async_context
+async def test_a_failed_settings_read_ends_the_message_failed_not_pending(explicit_drain, monkeypatch):
+    """The classifier settings are read before any claim; a database error there settles the message as
+    failed, so process_message goes on to its automations instead of leaving it pending."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    async def enabled():
+        return True
+
+    async def unreadable():
+        raise SQLAlchemyError("database is locked")
+
+    monkeypatch.setattr(processing, "classifier_on", enabled)
+    monkeypatch.setattr(processing, "ontology", unreadable)
+    message = await FlowMessage(text="incoming", message_processing=MessageProcessing(classification="pending")).save()
+    await processing.process_message(message.id)
+    stored = await FlowMessage.get_by_id(message.id)
+    assert stored.message_processing.classification == "failed"
+    assert "database is locked" in stored.message_processing.classification_error
+
+
+@async_context
 async def test_two_messages_same_automation_serialize_without_busy_loss(explicit_drain):
     tag = f"qa.{mint_uuid()}"
     seen, entered, release = [], asyncio.Event(), asyncio.Event()

@@ -93,3 +93,37 @@ async def test_on_item_burst_calls_touch_once_when_in_flight_drains(monkeypatch)
     assert len(projected) == 10
     assert len(touches) == 1, f"expected 1 trailing _touch after burst, got {len(touches)}: {touches}"
 
+
+# tag: breadcrumb.test.stream_inbox_on_item_burst_touch.rules
+async def test_a_burst_longer_than_the_ttl_touches_before_it_drains(monkeypatch):
+    """A burst that outlasts the TTL recounts unread at the TTL, then again when it drains: a steady stream
+    never holds the badge back longer than the TTL."""
+    from types import SimpleNamespace
+
+    import flow_sdk.stream_inbox.projection as projection
+    from flow_sdk.builtin.source_item import SourceItem
+
+    touches: list[int] = []
+    projected: list[str] = []
+    lock = asyncio.Lock()
+
+    async def fake_get_one(query):
+        await asyncio.sleep(0)
+        return SimpleNamespace(id=query["id"])
+
+    async def fake_project(item, **kwargs):
+        async with lock:  # one at a time: 8 items x 30 ms is well past the 100 ms TTL
+            await asyncio.sleep(0.03)
+            projected.append(item.id)
+
+    monkeypatch.setattr(SourceItem, "get_one", classmethod(lambda cls, q: fake_get_one(q)))
+    monkeypatch.setattr(projection, "project_source_item", fake_project)
+    monkeypatch.setattr(projection, "_touch", lambda: touches.append(len(projected)))
+    monkeypatch.setattr(projection, "_ITEM_BURST_TTL_S", 0.1)
+
+    events = [SimpleNamespace(tag="ingest.agent.item.created", data={"entity_id": f"item-{i}"}) for i in range(8)]
+    await asyncio.gather(*(projection._on_item(ev) for ev in events))
+
+    assert len(projected) == 8
+    assert touches and touches[0] < 8, f"the TTL should recount before the burst drains: {touches}"
+    assert touches[-1] == 8, f"the drain should recount the whole burst: {touches}"
