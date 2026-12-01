@@ -427,6 +427,18 @@ def _invite_message_text(project_name: str, note: Optional[str]) -> str:
     return f"{text}\n\n{note}" if note else text
 
 
+def _with_hosted_origin(row: dict) -> dict:
+    """A hub project row, with its hosted repository as its origin when the hub stores none.
+
+    The hub keeps ``git_origin`` server-owned (a client's write to it is dropped), so a project
+    published to its hub-hosted repository arrives with ``hosted_repo`` alone. That repository is
+    where its files live — the hub's own ``launch_info`` reads it the same way. A stored origin wins."""
+    row = dict(row or {})
+    if row.get("hosted_repo") and not row.get("git_origin") and not row.get("origin"):
+        row["git_origin"] = {"kind": "hub_repo", "repo": row["hosted_repo"], "rel_path": "."}
+    return row
+
+
 async def _hub_roster(project_id: str) -> list[dict]:
     """A hub project's role roster in the client shape (``name``/``email``/``role``);
     empty when the hub can't be asked."""
@@ -1894,6 +1906,10 @@ class Project(SetupSkippable, Entity):
         await proj.save(notify=notify)
         return proj
 
+    @classmethod
+    def accepted_from_hub(cls, hub_row: dict, *, nulls_clear: bool = False) -> dict:
+        return super().accepted_from_hub(_with_hosted_origin(hub_row), nulls_clear=nulls_clear)
+
     def _hub_body(self) -> dict:
         """Hub POST body for a shared project.
 
@@ -3008,7 +3024,7 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.fs_store.serializer.hub import HubSerializer  # noqa: PLC0415
         from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec  # noqa: PLC0415
 
-        data = HubSerializer.unwire(cls, row)
+        data = HubSerializer.unwire(cls, _with_hosted_origin(row))
         origin = as_project_origin(data.get("origin"))
         if origin is None:
             return None
