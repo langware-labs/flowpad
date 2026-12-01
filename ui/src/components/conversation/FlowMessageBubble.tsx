@@ -66,6 +66,7 @@ import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
 import { AutomationMessageActions, useAutomationRule } from './AutomationMessageActions';
 import { MessageValueCard } from './MessageValueCard';
 import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
@@ -98,7 +99,6 @@ import { openArtifact } from '@src/components/artifacts/open-artifact';
 import { useOpenGitShare, type OpenShareOutcome } from './asset-review/use-open-git-share';
 import { ShareReplyCard } from './ShareReplyCard';
 import type { WorkerType } from './conversation-session-constants';
-import { detachMessageFromSession } from './useConversationSession';
 import { PromptCallCard } from './PromptCallCard';
 import { MessageFormCard } from './MessageFormCard';
 import { FormAnswersCard } from './FormAnswersCard';
@@ -270,6 +270,8 @@ interface FlowMessageBubbleProps {
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
   session?: AgenticProcess | null;
+  /** Remove that session's chip from this message (its X). */
+  onDetachSession?: (session: AgenticProcess, messageId: string) => void;
   /** Where this message, come in on a channel, is on its way to an answer (`message-lifecycle`). */
   lifecycle?: Lifecycle | null;
   /** The message this one quotes, resolved by the parent from the loaded list. */
@@ -345,6 +347,7 @@ export function FlowMessageBubble({
   onAutomate,
   automationSession = null,
   session = null,
+  onDetachSession,
   quoted = null,
   onReply,
 }: FlowMessageBubbleProps) {
@@ -603,6 +606,9 @@ export function FlowMessageBubble({
   // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
   const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
   // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
+  // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
+  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
   const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const message: ConversationMessage = {
     role,
@@ -886,11 +892,14 @@ export function FlowMessageBubble({
       {diagnosisCard && <DiagnosisCard conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
       {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
+      {receivedAppPath && fm.conversation_id && (
+        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
+      )}
       {fm.kind === FlowMessageKind.AUTOMATION_RESULT && !appPath && (
         <AutomationMessageActions conversationId={fm.conversation_id ?? ''} entities={entities} />
       )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
-      {!appPath && attachmentFooter}
+      {!appPath && !receivedAppPath && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}
@@ -989,7 +998,7 @@ export function FlowMessageBubble({
             ? {
                 name: resolveProcessDisplayName(session),
                 onOpen: () => void navigation.openShellProcess(session.id),
-                onDetach: () => detachMessageFromSession(session, messageId),
+                onDetach: onDetachSession ? () => onDetachSession(session, messageId) : undefined,
               }
             : null
         }

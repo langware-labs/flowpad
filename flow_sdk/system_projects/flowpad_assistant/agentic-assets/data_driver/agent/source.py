@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
+from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
 
 from pydantic import StringConstraints
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import AccessDenied, InvalidCursor, Rejected, SourceUnavailable, Unsupported
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.values.items import EmailMessageData, MessageData, MessageItem
@@ -72,6 +72,11 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True,
     ),
+    "telegram": ConnectorProfile(
+        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
+        agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
+        browser=True,
+    ),
 }
 
 #: What a worker's receipt reports when a person must act — the one table a fetch (parks the source)
@@ -103,9 +108,9 @@ def browser_of(config: Mapping[str, Any]) -> str:
         return ""
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-    name = str((config or {}).get("browser") or "").strip()
+    name = browser_drivers.choice_of(choice_id((config or {}).get("browser")))
     if not browser_drivers.driver_of(name):
-        raise Rejected(f"config.browser is required: a browser kind (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
+        raise Rejected(f"config.browser is required: a browser (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
     return name
 
 
@@ -158,7 +163,7 @@ class AgentConfig(SourceConfig):
     #: connector's default; a connector without one requires it.
     mailbox: str = ""
     #: The browser driver a browser-read connector (linkedin) runs on; unused by the others.
-    browser: str = ""
+    browser: Union[str, ChoiceEntry] = ""
     agent: str = ""
     subagent: str = ""
     max_items: Optional[int] = None
@@ -199,16 +204,15 @@ class AgentSource(MessageSource):
         Application state, so it is read from the application."""
         import asyncio  # noqa: PLC0415
 
-        from flow_sdk.builtin.agentic_process.browser_choice import machine_view  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
         from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
 
         if field != "browser":
             return []
-        _, _, kinds = await asyncio.to_thread(machine_view, await resolve_default_worker_type())
-        return [Choice(id=kind["kind"], name=kind["name"], detail=f"{kind['browser']} · {kind['driving']} · {kind['state'].replace('_', ' ')}")
-                for kind in kinds if browser_drivers.usable(kind["state"]) and not kind["hidden"]]
+        found = await asyncio.to_thread(browsers.list_browsers, await resolve_default_worker_type())
+        return [Choice(id=browser.id, name=browser.name, detail=f"{browser.app} · {browser.transports[0].status.value.replace('_', ' ')}")
+                for browser in found if browser.pickable]
 
     @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:

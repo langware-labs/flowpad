@@ -174,7 +174,7 @@ class MembershipService {
     });
   }
 
-  /** Grantable choices from the generated canonical hub role registry. */
+  /** Grantable choices from the generated canonical hub role registry (``guest`` is the hub's to grant). */
   async fetchShareRoles(): Promise<string[]> {
     return withoutGuest(ROLE_GRANTS.owner);
   }

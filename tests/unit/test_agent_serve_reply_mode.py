@@ -337,6 +337,10 @@ def test_a_channel_that_answers_once_sends_the_first_turns_text_only(rig, monkey
     assert _answer(agent, ap, second)[1] and second.replies == [] and second.acked == 1
     assert asyncio.run(serve.answer_one(SaysNothing(agent, ap), third, session="conversation-1", process=ap))
     assert third.replies == [] and third.acked == 1
+    later = _Message()
+    later.external_id = "m4"
+    assert _answer(SimpleNamespace(reply_mode="always", name="a"), ap, later)[1]
+    assert len(later.replies) == 1, "an agent that says always carries the conversation on"
 
 
 def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch):

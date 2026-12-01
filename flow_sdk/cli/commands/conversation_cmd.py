@@ -640,7 +640,15 @@ def start_live_session(
         },
         not_found_hint=f"Conversation not found: {cid}",
     )
-    session_fields = ("status", "host_user_id", "host_name", "reply_policy", "requested_turn_kinds", "turn_kinds")
+    session_fields = (
+        "status",
+        "host_user_id",
+        "host_name",
+        "reply_policy",
+        "requested_turn_kinds",
+        "turn_kinds",
+        "host_version",
+    )
     _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in session_fields}})
 
 

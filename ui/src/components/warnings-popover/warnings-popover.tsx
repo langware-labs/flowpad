@@ -210,8 +210,10 @@ async function installHarnessUpdate(warning: UserWarning, failedTitle: string): 
       background: true,
       target: harnessUpdateTarget(warning),
       title: warning.message,
-      launchPrompt: `${warning.message}. ${warning.description ?? ''}\nUpgrade it on this machine now, then run its --version and tell me the version that is installed.`,
+      launchPrompt: installPrompt(warning),
     });
+    // Only a worker's version comes from the node status; another warning re-reads its own condition.
+    if (!isHarnessUpdate(warning)) return;
     // The warning is drawn from the version the last check read: read it again when the run ends.
     await dataContext.computeNode?.refreshStatusAfter(run.id);
   } catch (e: unknown) {
@@ -228,6 +230,15 @@ const MUTED_BTN = 'rounded bg-muted px-2 py-1 text-xs font-medium text-muted-for
 
 /** A worker update: its one action is Install, and it has no page of its own to open. */
 const isHarnessUpdate = (warning: UserWarning) => warning.id.startsWith(WARNING_IDS.HARNESS_UPDATE);
+
+/** The prompt of the background run a warning's Install starts; undefined when it has none. */
+const installPrompt = (warning: UserWarning) =>
+  isHarnessUpdate(warning)
+    ? `${warning.message}. ${warning.description ?? ''}\nUpgrade it on this machine now, then run its --version and tell me the version that is installed.`
+    : warning.installPrompt && `${warning.message}. ${warning.description ?? ''}\n${warning.installPrompt}`;
+
+/** Has an Install button that starts a background run. */
+const hasInstallRun = (warning: UserWarning) => !!installPrompt(warning);
 
 /** Informational: nothing is broken, so a diagnosis has nothing to find — listed, not counted. */
 const isInformational = (warning: UserWarning) => warning.diagnosable === false;
@@ -354,7 +365,7 @@ function WarningItem({ warning, onClick, onAction, onDiagnose, onDismiss }: Warn
             conversationId={conversationId}
             onDiagnose={() => onDiagnose(detail, 'warning', warning.id)}
             onReview={isInformational(warning) ? onClick : undefined}
-            ownAction={isHarnessUpdate(warning)}
+            ownAction={hasInstallRun(warning)}
             onDismiss={onDismiss}
             testId="warnings-popover-warning-diagnose-fix"
           />
@@ -479,7 +490,7 @@ export function WarningsPopover() {
       [...derivedWarnings, ...(setupWarning ? [setupWarning] : [])]
         .filter((w) => dismissedKeys.get(w.id) !== dismissKey(w) && !settled(w.id))
         .map((w) =>
-          isHarnessUpdate(w)
+          hasInstallRun(w)
             ? {
                 ...w,
                 action: {

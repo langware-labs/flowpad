@@ -83,9 +83,10 @@ async def test_a_task_lives_its_life_through_the_cli(cast, project):
         ("done", "subagent"),
     ]
     assert shown["brief"] == "notes/ → summary.md" and shown["result"] == "3 themes"
+    # The chief's own agent folder is the project's by design (an agent made in a project lives there); the task's
+    # brief, notes and result are not files of the project.
     root = Path(project.fs_storage_mount_path)
-    # The project holds its agent's own folder; the task adds no file beside it.
-    written = [p for p in root.rglob("*.md") if not p.is_relative_to(root / "agentic-assets/agent")]
+    written = [p for p in root.rglob("*.md") if (root / "agentic-assets" / "agent") not in p.parents]
     assert not written, "nothing written into the project"
 
 

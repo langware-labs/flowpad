@@ -255,6 +255,12 @@ class Agent(Entity):
         "ones as tasks to its staff (subagents) and follow up. Everything the mode does hangs off this "
         "one flag — off, the agent is exactly as it was (flow_sdk/tasks/cos.py).",
     )
+    poll_interval_seconds: Optional[int] = APIField(
+        default=None,
+        ge=1,
+        description="How often, in seconds, the channels this agent answers are re-read while one of its deployments "
+        "serves them (the fast lane a waiting agent arms). Unset: each channel's own pace.",
+    )
     reply_mode: Optional[AgentReplyMode] = APIField(
         default=None,
         description="Whether the text a turn ends with goes back to the person: never, always, or auto (only while "

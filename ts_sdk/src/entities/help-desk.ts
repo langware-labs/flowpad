@@ -73,6 +73,25 @@ export async function inviteHelpDeskStaff(deskId: string, idOrEmail: string): Pr
   await dataManager.callAction(action);
 }
 
+/** Whether new sign-ups get their welcome ticket on a desk, and whether this login may say so (the hub's welcome
+ *  user, owning the desk). */
+export interface WelcomeDeskState {
+  welcome: boolean;
+  can_set: boolean;
+}
+
+/** The desk's "New sign-ups" state. Refused for anyone not on the desk. */
+export async function welcomeDesk(deskId: string): Promise<WelcomeDeskState> {
+  return await dataManager.callAction<undefined, WelcomeDeskState>(hubAction('welcome_desk', 'project', deskId, 'GET'));
+}
+
+/** Make the desk the one new sign-ups get their welcome ticket on, or stop. */
+export async function setWelcomeDesk(deskId: string, welcome: boolean): Promise<WelcomeDeskState> {
+  const action = hubAction('welcome_desk', 'project', deskId, 'POST');
+  action.bodyParameters = { welcome };
+  return await dataManager.callAction<{ welcome: boolean }, WelcomeDeskState>(action);
+}
+
 /** A desk's card: its name and picture. Refused when the desk is off. */
 export async function helpDeskCard(deskId: string): Promise<HelpDeskCard> {
   return await dataManager.callAction<undefined, HelpDeskCard>(hubAction('helpdesk_info', 'project', deskId, 'GET'));
@@ -104,7 +123,10 @@ export async function staffedHelpDesks(): Promise<HelpDeskProject[]> {
 export type HelpDeskTicketRow = Pick<
   HelpdeskTicket,
   'conversation_id' | 'title' | 'preview' | 'status' | 'picked_up_by' | 'created_at'
->;
+> & {
+  /** On the welcome desk: the opener's welcome is done (this ticket closed). */
+  onboarded?: boolean;
+};
 
 /** A desk's tickets, for its staff: open and closed. */
 export async function helpDeskTickets(deskId: string): Promise<HelpDeskTicketRow[]> {

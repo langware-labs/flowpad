@@ -1703,10 +1703,13 @@ class FlowMessage(Entity):
         # the action fans the UPDATE to conversation participants so receivers
         # learn the body is downloadable. A plain entity PUT only notifies the
         # sender + owners, leaving receivers stuck on UPLOADING.
+        # Called ON the message (``flow_message/<id>/set_body_status``): an agent answering as its own Identity is
+        # authorized by its role on that message; the hub refuses an Identity a write at the type's root.
         await HubProxy.call(
             "POST",
             BuiltinEntityType.FLOW_MESSAGE,
-            action="set_body_status",
+            self.id,
+            "set_body_status",
             payload={
                 "flow_message_id": self.id,
                 "body_status": BodyStatus.READY.value,

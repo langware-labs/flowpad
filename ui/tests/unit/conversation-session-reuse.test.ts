@@ -1,8 +1,9 @@
 /**
- * A conversation has ONE worker session. Launching from the header or from a
- * message sends the prompt to that session (and stamps the message on it)
- * instead of starting a new worker. A new one starts only when there is none,
- * the existing one failed, or a different worker type is asked for.
+ * A conversation has ONE worker session (its header worker). A header launch sends
+ * the prompt to it; a new one starts only when there is none, the existing one
+ * failed, or a different worker type is asked for. A launch from a message always
+ * starts that message's own session, stamped with the message and not the
+ * conversation's session.
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,18 +62,23 @@ describe('a conversation launch reuses its session', () => {
       .mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440009' } as never);
   });
 
-  it('sends a message launch to the existing session, stamps the message, opens it — no new worker', async () => {
+  it('a message launch starts the message\'s own session — never the conversation\'s', async () => {
     const proc = existingProcess();
     vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(proc as never);
-    const { result } = render(conversation(true));
+    const conv = conversation(true) as unknown as { shareContextEntities: ReturnType<typeof vi.fn> };
+    const { result } = render(conv);
     await waitFor(() => expect(result.current.conversationProcess).not.toBeNull());
 
     await act(async () => result.current.launch('claude_code', () => 'about this message', MSG_ID));
 
-    expect(launchSpy).not.toHaveBeenCalled();
-    expect(proc.shareContextEntities).toHaveBeenCalledWith(new TypeId(FlowMessage.type, MSG_ID));
-    expect(proc.promptOrEnqueue).toHaveBeenCalledWith('about this message');
-    expect(openShellProcess).toHaveBeenCalledWith(PROC_ID);
+    expect(proc.promptOrEnqueue).not.toHaveBeenCalled();
+    expect(launchSpy).toHaveBeenCalledTimes(1);
+    expect(launchSpy.mock.calls[0][0]).toMatchObject({
+      launchPrompt: 'about this message',
+      sharedContextEntities: ['conversation-550e8400-e29b-41d4-a716-446655440003', `flow_message-${MSG_ID}`],
+      target: 'conversation-550e8400-e29b-41d4-a716-446655440003',
+    });
+    expect(conv.shareContextEntities).not.toHaveBeenCalled();
   });
 
   it('starts a new worker when the conversation has none', async () => {
@@ -130,18 +136,27 @@ describe('a session that wrote into the conversation is its session', () => {
   });
 });
 
-describe('a reused session shows on every message it was started from', () => {
+describe('a session shows on the messages it was started from', () => {
   it('reads every message stamp, not just the first', () => {
     const a = new TypeId(FlowMessage.type, MSG_ID);
     const b = new TypeId(FlowMessage.type, '550e8400-e29b-41d4-a716-446655440004');
     const conv = new TypeId('conversation', '550e8400-e29b-41d4-a716-446655440003');
-    const proc = { sharedContextEntities: [conv, a, b] } as unknown as AgenticProcess;
+    const proc = { sharedContextEntities: [conv, a, b], getContextEntryData: () => undefined } as unknown as AgenticProcess;
     expect(sessionMessageIds(proc)).toEqual([String(a.id), String(b.id)]);
+  });
+
+  it('a message the session sent is no chip', () => {
+    const sent = new TypeId(FlowMessage.type, MSG_ID);
+    const proc = {
+      sharedContextEntities: [sent],
+      getContextEntryData: () => ({ role: 'sent' }),
+    } as unknown as AgenticProcess;
+    expect(sessionMessageIds(proc)).toEqual([]);
   });
 });
 
 describe('every launch keys the session to the conversation', () => {
-  it('a header launch sets target, so a later message reuse still shows its chip', async () => {
+  it('a header launch keys the session to the conversation', async () => {
     vi.clearAllMocks();
     const spy = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440009' } as never);
     const { result } = render(conversation(false));

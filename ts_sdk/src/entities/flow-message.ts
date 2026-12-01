@@ -319,6 +319,8 @@ export interface MessageTagAssignment {
   source: 'manual' | 'classification' | 'automation';
   trigger_id?: string;
   run_id?: string;
+  /** ISO time the tag was put on the message; absent on older assignments. */
+  applied_at?: string;
 }
 export interface MessageAutomationEntry {
   id: string;
@@ -328,6 +330,8 @@ export interface MessageAutomationEntry {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted';
   run_id?: string;
   error?: string;
+  /** ISO time the entry was queued; absent on older entries. */
+  queued_at?: string;
 }
 export interface MessageProcessing {
   classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
@@ -349,6 +353,7 @@ export interface MessageClassificationSettings {
 export interface MessageClassification {
   exit_code: number;
   detail: string;
+  /** The answer: `tag` is '' when the classifier read the message and no tag fits. */
   value?: { tag: string; confidence: number } | null;
   /** The decision API's closed reason when it could not be asked (`no_endpoint`, …). */
   unavailable?: string | null;
@@ -724,8 +729,18 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   }
 
   /** Classify this message now — whatever the classifier's switch says, and again after a failure. */
-  async classifyNow(): Promise<void> {
-    await this.tagAction('classify-now', {});
+  async classifyNow(runAutomations = false): Promise<void> {
+    await this.tagAction('classify-now', { run_automations: runAutomations });
+  }
+
+  /** Make `tag` this message's classification; its automations start only with `runAutomations`. */
+  async applyClassification(tag: string, runAutomations = false): Promise<void> {
+    await this.tagAction('apply-classification', { tag, run_automations: runAutomations });
+  }
+
+  /** Run one automation on this message's tags that never ran (`trigger` is its rule's id). Once. */
+  async runAutomation(trigger: string): Promise<void> {
+    await this.tagAction('run-automation', { trigger });
   }
 
   /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */

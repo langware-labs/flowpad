@@ -18,7 +18,7 @@ import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
 import { MarkdownView } from '@src/components/markdown-view';
 import { highlightMentions } from './mentions';
 import { useLinks } from '@src/components/links/LinkMenu';
-import { withHardBreaks } from './message-markdown';
+import { labelLinks, withHardBreaks } from './message-markdown';
 import type { LinkHandlers } from '@src/components/links/link-events';
 import { AttachmentActionsRow, PromptAttachmentPreview, useAttachmentActions } from './attachment-actions';
 import { useLocalUser } from './useLocalUser';
@@ -322,7 +322,12 @@ function MessageBody({
   if (!links) return <div className={bodyClass}>{content}</div>;
   return (
     <div className={`break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`}>
-      <MarkdownView value={withHardBreaks(highlightMentions(content, mentionedNames))} compact dense links={links} />
+      <MarkdownView
+        value={withHardBreaks(labelLinks(highlightMentions(content, mentionedNames)))}
+        compact
+        dense
+        links={links}
+      />
     </div>
   );
 }

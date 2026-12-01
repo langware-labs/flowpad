@@ -5031,6 +5031,13 @@ async def message_classify(self: FlowMessage) -> ApiResponse:
     return ApiSuccessResponse(data={**answer.model_dump(mode="json"), "run": run})
 
 
+async def _post_body() -> dict:
+    """The request's JSON body, or ``{}`` when there is none."""
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    return body if isinstance(body, dict) else {}
+
+
 def _tag_state(message) -> dict:
     processing = message.message_processing
     return {
@@ -5044,12 +5051,14 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
     """A person asks for this message to be classified now, whatever the classifier's switch says."""
     from flow_sdk.stream_inbox.message_tags import classify_now
 
-    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id))))
+    runs = (await _post_body()).get("run_automations") is True
+    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
 
 
 @action.post(action_name="apply-classification", types=["flow_message"])
 async def message_apply_classification(self: FlowMessage) -> ApiResponse:
-    """A person makes a dry run's answer this message's classification. No automation starts."""
+    """A person makes a dry run's answer this message's classification. Its automations start only
+    with ``run_automations: true``."""
     from flow_sdk.stream_inbox.message_tags import apply_classification
 
     info = get_current_request_info()
@@ -5057,7 +5066,7 @@ async def message_apply_classification(self: FlowMessage) -> ApiResponse:
     if not isinstance(body, dict) or not isinstance(body.get("tag"), str):
         return ApiFailResponse(message="Expected the tag to apply", status_code=400)
     try:
-        message = await apply_classification(str(self.id), body["tag"])
+        message = await apply_classification(str(self.id), body["tag"], run_automations=body.get("run_automations") is True)
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data=_tag_state(message))
@@ -5225,6 +5234,20 @@ async def stream_inbox_classification_truth() -> ApiResponse:
     from flow_sdk.stream_inbox.classification import truth
 
     return ApiSuccessResponse(data=await truth())
+
+
+@action.post(action_name="run-automation", types=["flow_message"])
+async def message_run_automation(self: FlowMessage) -> ApiResponse:
+    """A person runs one automation that never ran on this message (``trigger``: its rule's id)."""
+    from flow_sdk.stream_inbox.message_tags import run_automation
+
+    body = await _post_body()
+    if not isinstance(body.get("trigger"), str):
+        return ApiFailResponse(message="Expected the automation's id", status_code=400)
+    message = await run_automation(str(self.id), body["trigger"])
+    if message is None:
+        return ApiFailResponse(message="Only an automation on one of its tags that never ran can run.", status_code=409)
+    return ApiSuccessResponse(data=_tag_state(message))
 
 
 @action.post(action_name="rerun-automation", types=["flow_message"])

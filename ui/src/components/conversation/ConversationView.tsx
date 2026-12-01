@@ -13,6 +13,7 @@ import {
   isHubHeld,
   ticketMessagesFromHub,
   Agent,
+  AgenticProcess,
   Conversation,
   fetchConversations,
   FlowMessage,
@@ -130,7 +131,8 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { useConversationSession } from './useConversationSession';
+import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { applyProjectToConversation } from './apply-project-choice';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 interface ConversationViewProps {
@@ -487,7 +489,7 @@ export function ConversationView({
     () => withLiveSessionNote(buildConversationStatusPrompt(conversationTypeId), liveSessionNote),
     [conversationTypeId, liveSessionNote],
   );
-  const { launch: launchWorker } = useConversationSession({
+  const { launch: launchWorker, conversationProcess } = useConversationSession({
     conversation: conversation ?? null,
     ensureMapped,
     buildPrompt: buildStatusPrompt,
@@ -566,6 +568,21 @@ export function ConversationView({
   // The sessions automations started on this conversation's messages (one live query): the chip on each
   // message, and the lifecycle line's handling / didn't-finish states.
   const { automation: automationSessions, manual: manualSessions } = useMessageSessions(conversationId);
+  // X on a message's session chip. Removing the conversation's last session un-files it from its project: the
+  // next launch picks one again. A conversation from a remote project keeps it — its mapping would file it there again.
+  const detachSession = useCallback(
+    (session: AgenticProcess, messageId: string) => {
+      void detachMessageFromSession(session, messageId).then((detached) => {
+        if (!detached || !conversationId || conversation?.remote_project_id) return;
+        if (conversationProcess || automationSessions.size > 0) return;
+        if ([...manualSessions.keys()].some((id) => id !== messageId)) return;
+        applyProjectToConversation(conversationId, null).catch((err) => {
+          console.error('[ConversationView] clear project after last session failed', err);
+        });
+      });
+    },
+    [conversationId, conversation?.remote_project_id, conversationProcess, automationSessions, manualSessions],
+  );
   const lifecycles = useMemo(() => {
     // A channel nobody here answers still shows the way of a message an automation's agent took.
     if (!answered && automationSessions.size === 0) return null;
@@ -983,6 +1000,7 @@ export function ConversationView({
           onAutomate={conversation?.channel_source_id ? handleAutomate : undefined}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
+          onDetachSession={detachSession}
           quoted={quotedFor(fm)}
           onReply={channelSpec?.replies ? setReplyTo : undefined}
           messageTask={taskOfMessage(id) ?? threadTask}

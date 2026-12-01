@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { markdownToPlain } from '@src/components/conversation/message-markdown';
+import { labelLinks, markdownToPlain } from '@src/components/conversation/message-markdown';
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent, ReactNode, SetStateAction } from 'react';
 import {
   Archive,
@@ -566,7 +566,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   // iterations); ``?.replace`` would TypeError on those. Coerce first.
   const snippetMessage = isInvitationRow ? firstMessage : latestMessage;
   // A message with no text is named by what it carries.
-  const snippet = markdownToPlain(String(snippetMessage?.text || attachmentSummary(snippetMessage) || ''));
+  const snippet = markdownToPlain(labelLinks(String(snippetMessage?.text || attachmentSummary(snippetMessage) || '')));
   // Column filters match what the row shows, so they run on the rendered text.
   if (!isHidden && columnFilter) {
     isHidden = !matchesColumnFilter(columnFilter, {

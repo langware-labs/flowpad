@@ -1010,7 +1010,7 @@ async def serve(agent, deployment, *, sources=None, poll_every: "float | None" =
         _STOPS[task] = stop
     waiting = [
         asyncio.get_running_loop().create_task(coro)
-        for coro in (_keep_attention(sources), _pull_steers(agent, deployment, sources))
+        for coro in (_keep_attention(sources, agent.poll_interval_seconds), _pull_steers(agent, deployment, sources))
     ]
     try:
         with stoppable(stop):
@@ -1052,11 +1052,12 @@ async def _pull_steers(agent, deployment, sources) -> None:
         await asyncio.sleep(pace)
 
 
-async def _keep_attention(sources) -> None:
-    """Renew each source's attention lease for as long as the loop serves it."""
+async def _keep_attention(sources, cadence: Optional[int] = None) -> None:
+    """Renew each source's attention lease for as long as the loop serves it, at the agent's own pace (*cadence*,
+    its ``poll_interval_seconds``) when it sets one."""
     while True:
         for source in sources:
-            source.note_attention()
+            source.note_attention(cadence)
         await asyncio.sleep(ATTENTION_RENEW_SECONDS)
 
 
@@ -1332,11 +1333,20 @@ async def answer_one(
         return False
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
-    # A channel that answers once: after the conversation's first turn, a turn relays and its text goes nowhere.
-    relay_only = getattr(driver_cls, "answers_once", False) and answered_before(ap, turn_key(message))
+    # A channel that answers once: after the conversation's first turn, a turn relays and its text goes nowhere --
+    # unless the agent itself says ``always`` (a desk's welcome agent, which carries the conversation on).
+    relay_only = (
+        getattr(driver_cls, "answers_once", False)
+        and getattr(agent, "reply_mode", None) != AgentReplyMode.ALWAYS
+        and answered_before(ap, turn_key(message))
+    )
     # Told before the turn whether its text goes back by itself, so the agent knows when to reply explicitly.
     # The decision that counts is taken again after the turn (``may_speak``).
-    forwarded = not (relay_only or getattr(driver_cls, "replies_explicitly", False)) and sends_turn_text(
+    header = turn_header(driver_cls, message, attended)
+    # A team member's words are not the person's: the turn they start is no answer to the person, so its text is
+    # never sent by itself, whatever the reply mode (the desk's own welcome must not be "answered" to the customer).
+    from_team = header == TEAM_HEADER
+    forwarded = not (from_team or relay_only or getattr(driver_cls, "replies_explicitly", False)) and sends_turn_text(
         reply_mode_of(agent, driver_cls), attended=bool(attended)
     )
     began = time.time()
@@ -1349,7 +1359,7 @@ async def answer_one(
                 outbox=outbox if getattr(getattr(driver_cls, "files", None), "kinds", None) else None,
                 conversation_id=conversation,
                 forwarded=forwarded,
-                header=turn_header(driver_cls, message, attended),
+                header=header,
             ),
             name=" · ".join(p for p in (agent.name, source.channel or source.provider, who) if p) or None,
             reads=tuple(str(f.path) for f in files if getattr(f, "path", None)),
@@ -1371,8 +1381,8 @@ async def answer_one(
         await skip_message(message)
         return True
     # Decided AFTER the turn, right before the send: a person may have picked the conversation up while it ran.
-    if not await may_speak(agent, source, thread):
-        console.info("✗ %s  %s — the turn ran; its text is not sent (reply mode)", channel, who)
+    if from_team or not await may_speak(agent, source, thread):
+        console.info("✗ %s  %s — the turn ran; its text is not sent (a team member wrote, or reply mode)", channel, who)
         await skip_message(message)
         return True
     if conversation and not answer_files and agent_said_since(conversation, began):

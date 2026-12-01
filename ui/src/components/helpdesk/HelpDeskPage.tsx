@@ -8,8 +8,6 @@
 import {
   TypeId,
   addMyHelpDesk,
-  canSetUpProjects,
-  dataContext,
   ensureHelpDeskSources,
   cloudManager,
   getMembers,
@@ -27,6 +25,7 @@ import {
   type HelpDeskProject,
   type HelpDeskTicketRow,
   type Participant,
+  dataContext,
 } from '@sdk';
 import { isClosedConversation } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
@@ -34,6 +33,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, LifeBuoy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
+import { DeskWelcomeSettings } from './DeskWelcomeSettings';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -226,7 +226,9 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                 data-testid="help-desk-ticket-row"
               >
                 <span className="shrink-0 rounded border px-1.5 text-[11px] text-muted-foreground">
-                  {isClosedConversation(ticket.status) ? (
+                  {isClosedConversation(ticket.status) && ticket.onboarded ? (
+                    <Trans>Closed · onboarded</Trans>
+                  ) : isClosedConversation(ticket.status) ? (
                     <Trans>Closed</Trans>
                   ) : ticket.picked_up_by?.length ? (
                     <Trans>Picked up</Trans>
@@ -286,6 +288,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
 
       {tab === 'settings' && (
         <section className="rounded-lg border border-border" data-testid="help-desk-settings">
+          <DeskWelcomeSettings deskId={deskId} row={row} />
           <div className={row}>
             <span className="w-32 shrink-0 text-muted-foreground">
               <Trans>Who can ask</Trans>
@@ -341,8 +344,8 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               <Trans>days after it is marked solved, unless the customer writes again. 0 = never.</Trans>
             </span>
           </div>
-          {/* Setting an agent up writes its project on this backend's disk and asks a person: never on the hub or an agent box. */}
-          {canSetUpProjects(dataContext.caps) &&
+          {/* The optional agents are set up where this backend has a disk, which their projects are written on: never on the hub. */}
+          {dataContext.caps.localFiles &&
             Object.values(HelpDeskAgentSide).map((side) => {
               const agent = agents.find((a) => a.side === side);
               return (

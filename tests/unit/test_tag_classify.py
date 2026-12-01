@@ -62,6 +62,12 @@ async def test_options_are_the_root_subtree_only():
     assert await classifier.options(root) == {f"{root}.support": "help", f"{root}.support.billing": "charges"}
 
 
+async def test_a_tag_with_no_meaning_is_not_offered(decision_double):
+    decision_double["answers"] = {"tag": "stream_inbox.support.refund"}
+    run = (await classifier.choose(CONTEXT, {**CHOICES, "stream_inbox.support.refund.new": ""})).run
+    assert set(run.request.questions["tag"].options) == {classifier.NONE, *CHOICES}
+
+
 async def test_the_verdict_keeps_the_decision_as_it_happened(decision_double):
     decision_double["answers"] = {"tag": "stream_inbox.support.refund"}
     run = (await classifier.choose(CONTEXT, CHOICES)).run

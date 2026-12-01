@@ -766,6 +766,18 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                       </Trans>
                     </p>
                   </div>
+                  <div className="rounded-md border border-border px-3 py-2" data-testid="agent-poll-interval">
+                    <AgentSelectField
+                      label={t`Check its channels every (seconds)`}
+                      value={profile.poll_interval_seconds == null ? '' : String(profile.poll_interval_seconds)}
+                      placeholder={t`each channel's own pace`}
+                      onCommit={(v) => {
+                        const n = v == null ? undefined : Math.trunc(Number(v));
+                        if (n !== undefined && (Number.isNaN(n) || n < 1)) return;
+                        void save({ poll_interval_seconds: n });
+                      }}
+                    />
+                  </div>
                   <div className="space-y-3">
                     <p className="text-xs text-muted-foreground">
                       <Trans>Declared on the agent's card. Not yet applied to the worker.</Trans>
