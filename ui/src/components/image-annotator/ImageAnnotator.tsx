@@ -185,7 +185,7 @@ export function ImageAnnotator({
       if (tool === 'text') return; // text boxes are placed on click, not drag
       e.currentTarget.setPointerCapture(e.pointerId);
       const p = toCanvasPoint(e.clientX, e.clientY);
-      // Arrow keeps just [start, end]; pen accumulates the freehand trail.
+      // Arrow/rect keep just [start, end]; pen accumulates the freehand trail.
       drawingRef.current = { tool, color, width: penWidth(), points: [p, p] };
       redraw();
     },
@@ -208,8 +208,8 @@ export function ImageAnnotator({
       const s = drawingRef.current;
       if (!s) return;
       const point = toCanvasPoint(e.clientX, e.clientY);
-      if (s.tool === 'arrow')
-        s.points[1] = point; // move the end point
+      if (s.tool !== 'pen')
+        s.points[1] = point; // two-point shapes move the end point
       else s.points.push(point);
       redraw();
     },
@@ -219,8 +219,9 @@ export function ImageAnnotator({
   const onPointerUp = useCallback(() => {
     const s = drawingRef.current;
     drawingRef.current = null;
-    const isDegenerateArrow = s?.tool === 'arrow' && s.points[0].x === s.points[1].x && s.points[0].y === s.points[1].y;
-    if (s && s.points.length > 0 && !isDegenerateArrow) {
+    const isDegenerateShape =
+      s?.tool !== 'pen' && s?.points[0].x === s?.points[1].x && s?.points[0].y === s?.points[1].y;
+    if (s && s.points.length > 0 && !isDegenerateShape) {
       strokesRef.current.push(s);
       setStrokeCount(strokesRef.current.length);
     }

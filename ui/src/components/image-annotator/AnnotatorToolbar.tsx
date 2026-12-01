@@ -1,5 +1,5 @@
 /** The top toolbar: tool toggle, color swatches, undo/clear, cancel/save. */
-import { ArrowUpRight, Check, Eraser, Pen, Type, Undo2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Square, Eraser, Pen, Type, Undo2, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { cn } from '@src/lib/utils';
 import { COLORS, type Tool } from './types';
@@ -7,6 +7,7 @@ import { COLORS, type Tool } from './types';
 const TOOLS = [
   ['pen', Pen, 'Pen'],
   ['arrow', ArrowUpRight, 'Arrow'],
+  ['rect', Square, 'Rectangle'],
   ['text', Type, 'Text'],
 ] as const;
 

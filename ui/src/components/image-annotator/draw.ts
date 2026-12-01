@@ -5,6 +5,12 @@ function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke): void {
   if (s.points.length === 0) return;
   ctx.strokeStyle = s.color;
   ctx.lineWidth = s.width;
+  if (s.tool === 'rect') {
+    const a = s.points[0];
+    const b = s.points[s.points.length - 1];
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    return;
+  }
   if (s.tool === 'arrow') {
     const from = s.points[0];
     const to = s.points[s.points.length - 1];
