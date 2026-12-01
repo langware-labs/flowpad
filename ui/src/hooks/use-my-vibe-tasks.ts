@@ -51,26 +51,20 @@ export function vibeTaskRows(
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
 
+// Every project and none: a request does not follow the project on screen.
+const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
+
 /**
- * The Vibe "Ask for help" button's state: every help task I opened from Vibe in this project that is
- * still open, each with its conversation's unread count. Live: a new reply, a read, or the helper
- * closing the task repaints it.
+ * The "Ask for help" button's state: every open help task I opened or was asked, in any project or
+ * none, each with its conversation's unread count. Live: a new reply, a read, or the helper closing
+ * the task repaints it.
  */
-export function useMyVibeTasks(projectId: string | null): {
+export function useMyVibeTasks(): {
   rows: VibeTaskRow[];
   incoming: VibeTaskRow[];
   unread: number;
 } {
-  const taskRequest = useMemo(
-    () =>
-      new QueryRequest({
-        type: Task.type,
-        name: `vibeHelpTasks:${projectId ?? 'none'}`,
-        query: { kind: TaskKind.VIBE, project_id: projectId || '__none__' },
-      }),
-    [projectId],
-  );
-  const { data: tasks = [] } = useEntitiesQuery<Task>(taskRequest, { enabled: !!projectId });
+  const { data: tasks = [] } = useEntitiesQuery<Task>(VIBE_HELP_TASKS);
   const myEmail = useMyEmail();
 
   const open = useMemo(() => openHelpTasks(tasks, myEmail), [tasks, myEmail]);

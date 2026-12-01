@@ -21,8 +21,8 @@ import { useUiActionRequest } from '@src/navigation/ui-actions';
  * assigns it (so the work lands on the other person's board), and sends them a
  * message carrying the issue plus the task chips and the session transcript.
  *
- * It is also the CURRENT TASK button: while help tasks I opened in this
- * project are still open, a click lists them — each opens the conversation it was
+ * It is also the CURRENT TASK button: while help tasks I opened or was asked, in
+ * any project, are still open, a click lists them — each opens the conversation it was
  * asked in — with "New request" beside them, and the icon counts the messages
  * waiting across them. Open desk tickets are listed with them: they have no task, so they come
  * from `helpRequests()`, read again when the list or the dialog opens or closes.
@@ -40,7 +40,7 @@ export function AskForHelpButton({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, unread } = useMyVibeTasks(projectId);
+  const { rows, incoming, unread } = useMyVibeTasks();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const requests = useHelpRequests(`${listOpen}:${dialogOpen}`);

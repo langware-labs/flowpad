@@ -2,9 +2,9 @@
  * The Vibe "Ask for help" button and its dialog.
  *
  * - A typed-but-never-Entered email must still count as the picked person.
- * - The button is the CURRENT TASK button: my open Vibe help tasks in this project (not closed,
- *   not shared with me, not another project's) are listed, each opening the conversation it was
- *   asked in; the icon counts the messages waiting across them; with none open it asks anew.
+ * - The button is the CURRENT TASK button: my open Vibe help tasks, opened by me or asked of me, in
+ *   any project, are listed, each opening the conversation it was asked in; the icon counts the
+ *   messages waiting across them; with none open it asks anew.
  * - Asking the same person again in the same project offers the open conversation.
  * - Asking is a 3-card wizard (what is wrong → diagnosis & context → who gets it), then ONE
  *   `ask-for-help` call (recipients, files multipart): the backend writes the conversation and its one
@@ -15,13 +15,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ tasks: [] as unknown[], conversations: [] as unknown[], openDock: vi.fn() }));
-// The queries are the seam (the project filter is theirs, server-side); the selection is real.
+// The queries are the seam; the selection is real.
 vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
   const real = await orig<typeof import('@src/hooks/use-my-vibe-tasks')>();
   return {
     ...real,
-    useMyVibeTasks: (projectId: string | null) => {
-      const tasks = h.tasks.filter((t) => (t as { project_id?: string }).project_id === projectId) as never;
+    useMyVibeTasks: () => {
+      const tasks = h.tasks as never; // every project: the hook has no project filter
       const conversations = h.conversations as never;
       // What I asked (rows) and what others asked of me (incoming), as the hook answers.
       const outgoing = real.vibeTaskRows(real.openHelpTasks(tasks, 'me@x.com'), conversations);
@@ -160,10 +160,11 @@ describe('AskForHelpButton — the current task button', () => {
     render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
 
     const icon = screen.getByTestId('vibe-assign-task');
-    expect(icon).toHaveAttribute('data-open-tasks', '1');
+    // Mine in this project and mine in another one: a request does not follow the project on screen.
+    expect(icon).toHaveAttribute('data-open-tasks', '2');
     // The badge counts open requests both ways: mine, and the one asked of me.
     expect(icon).toHaveAttribute('data-incoming-tasks', '1');
-    expect(icon).toHaveTextContent('2');
+    expect(icon).toHaveTextContent('3');
     act(() => {
       fireEvent.click(icon);
     });
@@ -176,7 +177,7 @@ describe('AskForHelpButton — the current task button', () => {
     expect(list).toHaveTextContent('Asked of you');
     expect(list).toHaveTextContent('shared with me');
     expect(list).not.toHaveTextContent('asked by someone else');
-    expect(list).not.toHaveTextContent('other project');
+    expect(list).toHaveTextContent('other project');
     expect(screen.getByTestId(`vibe-help-task-unread-${mine.id}`)).toHaveTextContent('3');
 
     fireEvent.click(screen.getByTestId(`vibe-help-task-${mine.id}`));
@@ -235,8 +236,8 @@ describe('AskForHelpButton — the current task button', () => {
 });
 
 describe('AskForHelpDialog — asking again', () => {
-  const renderWith = (email: string, onOpenExisting = vi.fn()) => {
-    const row = { task: helpTask(), conversationId: 'conv-1', unread: 0 };
+  const renderWith = (email: string, task: Record<string, unknown> = {}, onOpenExisting = vi.fn()) => {
+    const row = { task: helpTask(task), conversationId: 'conv-1', unread: 0 };
     render(
       <AskForHelpDialog
         open
@@ -259,6 +260,12 @@ describe('AskForHelpDialog — asking again', () => {
     fireEvent.click(screen.getByTestId('vibe-assign-open-existing'));
 
     expect(onOpenExisting).toHaveBeenCalledWith(row);
+  });
+
+  it('offers nothing for a request to the same person in another project', () => {
+    renderWith('bob@x.com', { project_id: P2 });
+
+    expect(screen.queryByTestId('vibe-assign-already-asked')).not.toBeInTheDocument();
   });
 
   it('offers nothing for someone not yet asked', () => {
