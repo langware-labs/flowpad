@@ -34,15 +34,20 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
+
+if TYPE_CHECKING:
+    import asyncio
+    import weakref
 
 logger = logging.getLogger(__name__)
 
@@ -1199,11 +1204,15 @@ def start_stream_inbox_projection() -> None:
     logger.info("[stream-inbox] projection armed (item + reconcile lanes)")
 
 
-#: Per loop: in-flight ``_on_item`` burst state so a page of ingested items
-#: triggers ``_touch()`` once when the burst drains instead of once per item
-#: (per-item projection holds ``_thread_lock`` longer than a small ``recompute_unread``,
-#: so the coalescer in ``stream_inbox.touch`` otherwise runs one full scan per item).
-_item_bursts = new_registry()
+@dataclass
+class _ItemBurst:
+    """One event loop's ``_on_item`` burst: how many items are mid-projection, and whether any was projected."""
+    in_flight: int = 0
+    dirty: bool = False
+
+
+#: Per loop: the in-flight ``_on_item`` burst, so ``_touch()`` runs once when it drains, not once per item.
+_item_bursts: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _ItemBurst] = new_registry()
 
 
 async def _on_item(event) -> None:
@@ -1214,8 +1223,8 @@ async def _on_item(event) -> None:
     entity_id = str((event.data or {}).get("entity_id") or "")
     if not entity_id:
         return
-    burst = _item_bursts.setdefault(asyncio.get_running_loop(), {"in_flight": 0, "dirty": False})
-    burst["in_flight"] += 1
+    burst = _item_bursts.setdefault(asyncio.get_running_loop(), _ItemBurst())
+    burst.in_flight += 1
     try:
         item = await SourceItem.get_one({"id": entity_id})
         if item is None:
@@ -1229,13 +1238,13 @@ async def _on_item(event) -> None:
         # `emit_item_tag` returns early on `unchanged`.
         first_placement = event.tag.rsplit(".", 1)[-1] == "created"
         await project_source_item(item, announce=first_placement, item_changed=not first_placement)
-        burst["dirty"] = True
+        burst.dirty = True
     except Exception:  # noqa: BLE001 — never fail the ingest that triggered us
         logger.exception("[stream-inbox] projection failed for source_item %s", entity_id)
     finally:
-        burst["in_flight"] -= 1
-        if burst["in_flight"] == 0 and burst["dirty"]:
-            burst["dirty"] = False
+        burst.in_flight -= 1
+        if burst.in_flight == 0 and burst.dirty:
+            burst.dirty = False
             _touch()
 
 
