@@ -264,6 +264,22 @@ def load_credentials(user_id: str | None = None) -> UserHubCredentials | None:
     )
 
 
+def record_issuing_hub(url: str, credential: str) -> None:
+    """Stamp the stored sign-in with the hub that just accepted it, when it carries none.
+
+    A sign-in stored before the hub was recorded is sent wherever the instance points. The hub
+    at ``url`` accepted ``credential``: if that is the stored sign-in, this is its hub. Only the
+    one entry is written; nothing else about the sign-in changes."""
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    creds = load_credentials()
+    if creds is None or creds.hub or creds.api_key != credential:
+        return
+    parts = urlsplit(url)
+    uid = creds.user.get("id") if creds.user else None
+    _sod().write(_scoped_key(SOD_HUB, str(uid)) if uid else SOD_HUB, f"{parts.scheme}://{parts.netloc}")
+
+
 def clear_credentials(user_id: str | None = None) -> None:
     """Delete one user's credential sod entries. Idempotent. Safe to call when
     secrets aren't enabled (no-op rather than raise).

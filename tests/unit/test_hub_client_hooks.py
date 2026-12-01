@@ -396,3 +396,29 @@ async def test_a_sign_in_is_not_sent_to_another_hub_and_that_hubs_refusal_keeps_
     async with FlowpadClient(ApiConfig(api_base_url="https://hub.test/api/v1"), transport=httpx.MockTransport(handler)) as own:
         await own.get_user()
     assert seen[-1].headers["Authorization"] == "Bearer token-1"
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_stored_without_its_hub_learns_it_from_the_hub_that_accepts_it(memory_keyring, monkeypatch):
+    """A sign-in stored before the hub was recorded stayed sendable anywhere. The first hub that
+    accepts it is the one that issued it: from then on it goes nowhere else."""
+    from flow_sdk.cloud_client import client_hooks as hooks
+
+    monkeypatch.setattr(hooks, "_issuing_hub_checked", False)
+    seen = []
+
+    async def handler(request: httpx.Request):
+        seen.append(request)
+        return httpx.Response(200, json={"data": {"id": "u1"}}, request=request)
+
+    old = UserHubCredentials(api_key="token-1", refresh_token="r-1", expires_at=time.time() + 3600, user={"id": "u1"})
+    save_credentials(old)
+    set_user({"id": "u1"})
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://hub.test/api/v1"), transport=httpx.MockTransport(handler)) as own:
+        await own.get_user()
+    assert load_credentials() == old.model_copy(update={"hub": "https://hub.test"})
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://other.test/api/v1"), transport=httpx.MockTransport(handler)) as other:
+        await other.get_user()
+    assert "Authorization" not in seen[-1].headers

@@ -16,6 +16,9 @@ from flow_sdk.diagnose.baseline import redact
 
 logger = logging.getLogger(__name__)
 
+#: Whether this process already looked at the stored sign-in's issuing hub (once is enough).
+_issuing_hub_checked = False
+
 
 class HubAuthExpiredError(httpx.RequestError):
     """Raised when a request is aborted before network due to local expiry."""
@@ -140,6 +143,21 @@ async def resolve_hub_credential(request: httpx.Request | None = None) -> str | 
     return creds.api_key
 
 
+def _record_issuing_hub_once(request: httpx.Request) -> None:
+    """The first accepted hub answer of this process tells a sign-in stored without its hub
+    whose it is (``record_issuing_hub``). One look per process: never on the hot path again."""
+    global _issuing_hub_checked  # noqa: PLW0603
+    if _issuing_hub_checked:
+        return
+    _issuing_hub_checked = True
+    try:
+        from flow_sdk.cli.auth.credentials import record_issuing_hub  # lazy: cli imports cloud_client
+
+        record_issuing_hub(str(request.url), request.headers.get("Authorization", "").removeprefix("Bearer "))
+    except Exception:  # noqa: BLE001 — a stamp that cannot be written leaves the sign-in as it was
+        logger.warning("could not record the sign-in's hub", exc_info=True)
+
+
 async def _on_request(request: httpx.Request) -> None:
     attach_machine_id(request.headers)
     if _is_anonymous(request) or "Authorization" in request.headers or _is_public_auth_path(request.url.path):
@@ -163,6 +181,8 @@ async def _on_response(response: httpx.Response) -> None:
             # check, not a WS-handshake reject — drop login state.
             await invalidate_hub_login("rejected", detail=_auth_signal_detail(response))
             return
+        if not anonymous and not passthrough:
+            _record_issuing_hub_once(response.request)
         if hub_error_reporter.has_failing:  # skip the redaction on the common, nothing-failed path
             await hub_error_reporter.recovered(
                 method=response.request.method, path=redact(request_path(response.request.url))
