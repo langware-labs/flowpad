@@ -1239,6 +1239,17 @@ class Deployment(Entity):
         self._launch_agent = agent
         return self
 
+    async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
+        """A hub placement's ``project_id`` names the project's clone ON ITS MACHINE; here the row belongs to the
+        project it is a placement of (its parent), which is what a project's Deployments page lists it by. Without
+        this a cloud deployment left that page the moment it got a machine."""
+        parent = str(self.parent_type_id or "")
+        owning = parent.removeprefix("project-") if parent.startswith("project-") else ""
+        if owning and self.project_id != owning:
+            self.project_id = owning
+            return True
+        return False
+
     async def main_agent(self) -> Optional["Agent"]:
         """The agent this deployment launches: an attached one (``with_agent``), else ``main_agent_id``."""
         from flow_sdk.builtin.agent import Agent  # noqa: PLC0415

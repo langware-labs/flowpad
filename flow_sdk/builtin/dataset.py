@@ -33,8 +33,10 @@ lives in ``flow_sdk/schema/data_spec/layout.py``; the derived counts in
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 import contextlib
@@ -76,6 +78,25 @@ MANIFEST = "dataset.json"
 logger = logging.getLogger(__name__)
 # One write at a time per dataset while it goes out to the system that owns it (``Dataset._writing``).
 _WRITING = new_registry()
+
+# Row work is files: reading every row of a dataset, checking and writing them, waiting for the row
+# lock another process holds. On the server's event loop that froze every request for as long as it
+# took, so the async API runs it here -- ONE thread, so row work stays one-at-a-time exactly as it was
+# on the loop, and only the loop is freed.
+_ROWS_LANE = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dataset-rows")
+#: Set inside the lane: the loop the work was asked from (``_tell`` answers on it).
+_LANE_LOOP: contextvars.ContextVar[Optional[asyncio.AbstractEventLoop]] = contextvars.ContextVar("dataset_rows_lane_loop", default=None)
+
+
+async def _in_rows_lane(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """``fn(*args, **kwargs)`` on the rows lane, with the caller's context (the open rows session,
+    the request) -- awaited, so the loop serves everyone else meanwhile."""
+    loop, context = asyncio.get_running_loop(), contextvars.copy_context()
+
+    def run() -> Any:
+        _LANE_LOOP.set(loop)
+        return fn(*args, **kwargs)
+    return await loop.run_in_executor(_ROWS_LANE, context.run, run)
 
 
 def _pairs(rows: Any) -> list[tuple[Optional[str], dict]]:
@@ -382,11 +403,11 @@ class Dataset(ProjectedFields, Entity):
         if (not store.remote and store.kind != RECORDS) or inside(self._rows_root()):
             yield
             return
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            pass
-        else:
+        served = _LANE_LOOP.get() is not None   # the rows lane: the server's row work, off its loop
+        if not served:
+            with contextlib.suppress(RuntimeError):
+                served = asyncio.get_running_loop() is not None
+        if served:
             if write and store.remote:
                 raise RuntimeError(f"rows in {store.label()} are written through a row action or the async API "
                                    f"(put, put_many, sync), not a sync call inside the server")
@@ -426,7 +447,7 @@ class Dataset(ProjectedFields, Entity):
 
         # The index rows carry the same per-row facts `row_facts` gives the
         # indexer, so all five counters agree with a reindex.
-        self._write_derived(**derive_counts(self._index()))
+        self._write_derived(**derive_counts(await _in_rows_lane(self._index)))
         await self.save()
         return self
 
@@ -436,7 +457,7 @@ class Dataset(ProjectedFields, Entity):
         """The rows as the disk holds them — id, the source item behind each,
         and whether it carries gold. What an editor needs to show promoted /
         labelled state without the DB-excluded ``rows`` field."""
-        return ApiSuccessResponse(data={"rows": self._index()})
+        return ApiSuccessResponse(data={"rows": await _in_rows_lane(self._index)})
 
     @_on_rows(write=True)
     async def promote(self, item_ids: list[str]) -> list[str]:
@@ -472,10 +493,12 @@ class Dataset(ProjectedFields, Entity):
                 ),
                 contents,
             ))
-        with self._lock():   # a row write like any other: one at a time, and said
-            ids = layout.append_many(self._rows_root(), batch, dataset_id=self.id)
-        self._tell("put", ids)   # a numbered row is named by its id
-        return ids
+        def write() -> list[str]:
+            with self._lock():   # a row write like any other: one at a time, and said
+                ids = layout.append_many(self._rows_root(), batch, dataset_id=self.id)
+            self._tell("put", ids)   # a numbered row is named by its id
+            return ids
+        return await _in_rows_lane(write)
 
     @_on_rows(write=True)
     async def annotate(self, row_id: str, ground_truth: Any, *, by: str = "") -> None:
@@ -497,12 +520,14 @@ class Dataset(ProjectedFields, Entity):
         # A NAMED shape has a document name of its own; an inline one (``{"sentiment": "string"}``)
         # would get a hash-named file, so it keeps the shape-agnostic ``label.json``.
         named = bool(getattr(shape, "spec_kind", ""))
-        with self._lock():   # a row write like any other: one at a time, and said
-            written = dataset_layout_for(self.data_layout).annotate(
-                self._rows_root(), row_id, payload, dataset_id=self.id, by=by,
-                main=_main_document(shape) if named else ANNOTATION_FILE,
-            )
-        self._tell("put", [self._key_of(written, row_id)])
+        def write() -> None:
+            with self._lock():   # a row write like any other: one at a time, and said
+                written = dataset_layout_for(self.data_layout).annotate(
+                    self._rows_root(), row_id, payload, dataset_id=self.id, by=by,
+                    main=_main_document(shape) if named else ANNOTATION_FILE,
+                )
+            self._tell("put", [self._key_of(written, row_id)])
+        await _in_rows_lane(write)
 
     def set_data(self, row_id: str, data: dict) -> None:
         """Replace one row's free ``data`` (a suite tag, a note) -- its inputs and golds untouched."""
@@ -604,22 +629,34 @@ class Dataset(ProjectedFields, Entity):
         return [d for slot in SLOTS
                 for d in raw_dangling_details(raw.get(slot), self._owner(), stores=stores, cache=cache, path=f"{slot}.")]
 
-    @_reads_rows
-    def read_lenient(self) -> tuple[list, list[tuple[str, Any]]]:
-        """``(rows that fit their shape, [(key, input as stored)] for those that do not)`` -- read as
-        they are, no link or rule checks (``rows_and_problems`` adds those). What a scan over every row
-        of a project reads (``links.link_index``)."""
+    def _read_all(self) -> dict[str, tuple[Path, Any, Optional[ValidationError]]]:
+        """Every row folder read ONCE as the declared shape: ``{key: (folder, the row or None, why it
+        does not fit or None)}``, in the rows' order. What ``read_lenient`` and ``rows_and_problems`` are made of, so a caller
+        that needs several of them (a sync: what to prune, who holds a unique value, the row each
+        write replaces) reads the disk once and hands the pass on (``_read=``)."""
         from flow_sdk.schema.data_spec.layout import FolderLayout, _row_dirs, _ReadShape  # noqa: PLC0415
 
         row_type = self._typed_rows_or_raise()
-        layout, shape, rows, broken = FolderLayout(), _ReadShape.of(row_type), [], []
+        layout, shape, read = FolderLayout(), _ReadShape.of(row_type), {}
         for ex_dir in _row_dirs(self._rows_root()):
             try:
-                row = layout.read_typed(ex_dir, row_type, dataset_id=self.id, shape=shape)
-            except ValidationError:
+                read[ex_dir.name] = (ex_dir, layout.read_typed(ex_dir, row_type, dataset_id=self.id, shape=shape), None)
+            except ValidationError as exc:
+                read[ex_dir.name] = (ex_dir, None, exc)
+        return read
+
+    @_reads_rows
+    def read_lenient(self, _read: Optional[dict] = None) -> tuple[list, list[tuple[str, Any]]]:
+        """``(rows that fit their shape, [(key, input as stored)] for those that do not)`` -- read as
+        they are, no link or rule checks (``rows_and_problems`` adds those). What a scan over every row
+        of a project reads (``links.link_index``)."""
+        from flow_sdk.schema.data_spec.layout import _ReadShape  # noqa: PLC0415
+
+        shape, rows, broken = _ReadShape.of(self._typed_rows_or_raise()), [], []
+        for ex_dir, row, misfit in (self._read_all() if _read is None else _read).values():
+            if misfit is not None:
                 broken.append((ex_dir.name, _raw_input(shape, ex_dir)))
-                continue
-            if row is not None:
+            elif row is not None:
                 rows.append(row)
         return rows, broken
 
@@ -669,7 +706,7 @@ class Dataset(ProjectedFields, Entity):
                     todo.append(row_ref)
         return out
 
-    def _unique_index(self, skip: Any = ()) -> Any:
+    def _unique_index(self, skip: Any = (), _read: Optional[dict] = None) -> Any:
         """Who holds which value of this dataset's ``unique`` rules (``rules.UniqueIndex``), from the
         rows as they are -- a row that no longer fits counts by its stored input -- or None when the
         row kind declares none (then no row is read). ``skip``: keys left out (rows about to go)."""
@@ -678,7 +715,7 @@ class Dataset(ProjectedFields, Entity):
         rules = unique_rules(self.row_type.input_type())
         if not rules:
             return None
-        index, (rows, broken) = UniqueIndex(rules), self.read_lenient()
+        index, (rows, broken) = UniqueIndex(rules), self.read_lenient(_read=_read)
         held = [(row.key, row.input) for row in rows] + [(key, raw) for key, raw in broken if isinstance(raw, dict)]
         for key, value in sorted(held, key=lambda pair: pair[0]):
             if key not in skip:
@@ -689,7 +726,7 @@ class Dataset(ProjectedFields, Entity):
         """The ``unique`` rules the row ``key`` (as ``row``) breaks against the other rows -- and
         against the rows already checked in this call (``seen``), which it then joins."""
         if "unique" not in seen:
-            seen["unique"] = self._unique_index(seen.get("unique_skip", ()))
+            seen["unique"] = self._unique_index(seen.get("unique_skip", ()), seen.get("read"))
         if seen["unique"] is None:
             return []
         return [{**d, "path": f"input.{d['path']}"} for d in seen["unique"].take(key, row.input)]
@@ -860,10 +897,12 @@ class Dataset(ProjectedFields, Entity):
         """After a row write: on the bus when this process is the server, else through it."""
         from flow_sdk.tags import ws_forward  # noqa: PLC0415
 
-        if ws_forward.forwarding_started():
-            self.emit_rows_changed(op, keys)
-        else:
+        if not ws_forward.forwarding_started():
             self.announce(op, keys)
+        elif (loop := _LANE_LOOP.get()) is not None:   # the bus is the loop's: said there, not from the lane
+            loop.call_soon_threadsafe(self.emit_rows_changed, op, keys, context=contextvars.copy_context())
+        else:
+            self.emit_rows_changed(op, keys)
 
     _SLOT_NAMES = ("input", "context", "ground_truth", "output")
 
@@ -890,10 +929,14 @@ class Dataset(ProjectedFields, Entity):
             merged["kind"] = metadata.pop("kind", None) or RowKind.TRAIN.value
             if "shape" not in seen:
                 seen["shape"] = _ReadShape.of(row_type)
-            try:
-                old = layout.read_typed(old_dir, row_type, dataset_id=self.id, shape=seen["shape"])
-            except ValidationError:
-                old = None   # a row that no longer fits is being repaired: keep only its metadata
+            if old_dir.name in seen.get("read", {}):   # the caller's one pass over the rows already read it
+                _, old, misfit = seen["read"][old_dir.name]
+            else:
+                try:
+                    old, misfit = layout.read_typed(old_dir, row_type, dataset_id=self.id, shape=seen["shape"]), None
+                except ValidationError as exc:
+                    old, misfit = None, exc
+            if misfit is not None:   # a row that no longer fits is being repaired: keep only its metadata
                 stored = _raw_input(seen["shape"], old_dir)
             if old is not None:
                 for slot in self._SLOT_NAMES:
@@ -969,9 +1012,10 @@ class Dataset(ProjectedFields, Entity):
         async with self._writing():
             through = await self._outside_first(pairs, by, expected, served) if pairs else None
             if through is None:
-                return here(), [key for key, _ in pairs], []
+                return await _in_rows_lane(here), [key for key, _ in pairs], []
             sent, as_, warnings = through
-            return self._put_many_here([{**row, "key": key} for key, row in sent], None, as_), [key for key, _ in sent], warnings
+            written = await _in_rows_lane(self._put_many_here, [{**row, "key": key} for key, row in sent], None, as_)
+            return written, [key for key, _ in sent], warnings
 
     async def _put_through(self, key: str, row: dict, *, expected: Optional[str] = None, by: Optional[str] = None,
                            served: bool = False) -> tuple[str, str, list[dict]]:
@@ -1086,45 +1130,56 @@ class Dataset(ProjectedFields, Entity):
         while the rest is written and pruned; it goes on the sweep after the reference does. A row
         refused as ``owned`` (a field this writer may not set) still refuses the whole sync: that is
         the caller's mistake, not the outside system's value."""
+        return await _in_rows_lane(self._sync_here, rows, prune, match, by, lenient)
+
+    def _sync_here(self, rows: list[dict], prune: bool, match: Any, by: Optional[str], lenient: bool) -> dict:
+        with self._lock():
+            out = self._sync_locked(rows, prune, match, by, lenient, self._read_all())
+        self._tell_sync(out)
+        return out
+
+    def _tell_sync(self, out: dict) -> None:
+        self._tell("sync", out["created"] + out["updated"] + out["deleted"] + [m["key"] for m in out.get("misfit", [])])   # nothing moved: nothing said
+
+    def _sync_locked(self, rows: list[dict], prune: bool, match: Any, by: Optional[str], lenient: bool, read: dict) -> dict:
+        """``sync`` under the row lock, from ONE pass over the rows as they are (``_read_all``)."""
         from flow_sdk.datasets.query import expression, matches  # noqa: PLC0415
         from flow_sdk.schema.data_spec.layout import FolderLayout, _ReadShape  # noqa: PLC0415
 
         keyed, layout, folder, node = self._keyed(rows), FolderLayout(), self._rows_root(), expression(match)
-        with self._lock():
-            gone = []
-            if prune:
-                listed = {key for key, _ in keyed}
-                kept, problems = self.rows_and_problems()
-                here = [(r.key, self._row_out(r)) for r in kept] + [(p["key"], {"key": p["key"], "id": p["id"], "input": p["input"]}) for p in problems]
-                gone = [key for key, shown in here if key not in listed and matches(node, shown)]
-            # a mirror keeps a row that is gone outside while something here still references it
-            used = self._still_used(gone) if lenient and gone else {}
-            gone = [key for key in gone if key not in used]
-            # the rows about to go no longer hold their unique values: a new row may take one over
-            seen = {"by": by, "unique_skip": set(gone)}
-            ready, misfit = self._prepare_many(keyed, {}, seen, lenient=lenient)
-            out: dict[str, Any] = {"created": [], "updated": [], "unchanged": [], "deleted": []}
-            write = []
-            for key, row, old in ready:
-                same = old is not None and all(
-                    getattr(row, slot) == getattr(old, slot) for slot in self._SLOT_NAMES) and row.kind == old.kind
-                out["unchanged" if same else "created" if layout.row_dir(folder, key, dataset_id=self.id) is None else "updated"].append(key)
-                if not same:
-                    write.append((key, row))
-            if not lenient:   # a lenient sync has already set aside every row still referenced (`used`)
-                self._check_delete(gone, {})
-            for key, row in write:
-                layout.put_row(folder, key, row, dataset_id=self.id)
-            if misfit:
-                main = (seen.get("shape") or _ReadShape.of(self._typed_rows_or_raise())).mains["input"]
-                for m in misfit:
-                    layout.put_problem_row(folder, m["key"], m["row"].get("input") or {}, dataset_id=self.id, main_document=main)
-                out["misfit"] = [{"key": m["key"], "details": m["details"]} for m in misfit]
-            if used:
-                out["referenced"] = [{"key": key, "details": [{"path": "", "code": "referenced", "message": why}]}
-                                     for key, why in used.items()]
-            out["deleted"] = [layout.delete_row(folder, key, dataset_id=self.id) for key in gone]
-        self._tell("sync", out["created"] + out["updated"] + out["deleted"] + [m["key"] for m in misfit])   # nothing moved: nothing said
+        gone = []
+        if prune:
+            listed = {key for key, _ in keyed}
+            kept, problems = self.rows_and_problems(_read=read)
+            here = [(r.key, self._row_out(r)) for r in kept] + [(p["key"], {"key": p["key"], "id": p["id"], "input": p["input"]}) for p in problems]
+            gone = [key for key, shown in here if key not in listed and matches(node, shown)]
+        # a mirror keeps a row that is gone outside while something here still references it
+        used = self._still_used(gone) if lenient and gone else {}
+        gone = [key for key in gone if key not in used]
+        # the rows about to go no longer hold their unique values: a new row may take one over
+        seen = {"by": by, "unique_skip": set(gone), "read": read}
+        ready, misfit = self._prepare_many(keyed, {}, seen, lenient=lenient)
+        out: dict[str, Any] = {"created": [], "updated": [], "unchanged": [], "deleted": []}
+        write = []
+        for key, row, old in ready:
+            same = old is not None and all(
+                getattr(row, slot) == getattr(old, slot) for slot in self._SLOT_NAMES) and row.kind == old.kind
+            out["unchanged" if same else "created" if layout.row_dir(folder, key, dataset_id=self.id) is None else "updated"].append(key)
+            if not same:
+                write.append((key, row))
+        if not lenient:   # a lenient sync has already set aside every row still referenced (`used`)
+            self._check_delete(gone, {})
+        for key, row in write:
+            layout.put_row(folder, key, row, dataset_id=self.id)
+        if misfit:
+            main = (seen.get("shape") or _ReadShape.of(self._typed_rows_or_raise())).mains["input"]
+            for m in misfit:
+                layout.put_problem_row(folder, m["key"], m["row"].get("input") or {}, dataset_id=self.id, main_document=main)
+            out["misfit"] = [{"key": m["key"], "details": m["details"]} for m in misfit]
+        if used:
+            out["referenced"] = [{"key": key, "details": [{"path": "", "code": "referenced", "message": why}]}
+                                 for key, why in used.items()]
+        out["deleted"] = [layout.delete_row(folder, key, dataset_id=self.id) for key in gone]
         return out
 
     def delete_row(self, key_or_id: str, *, expected: Optional[str] = None) -> str:
@@ -1159,6 +1214,17 @@ class Dataset(ProjectedFields, Entity):
         of its ``truth`` fields). ``match`` narrows what ``prune`` may remove, as in ``sync``.
         ``prune="own"`` (a system of record's pull): a row whose record is gone stays when it holds fields
         of its own -- named in the answer's ``gone`` -- and goes when it held only the system's."""
+        return await _in_rows_lane(self._mirror_here, items, map, by, prune, match)
+
+    def _mirror_here(self, items: Any, map: dict, by: Optional[str], prune: Any, match: Any) -> dict:   # noqa: A002
+        """``mirror`` on the rows lane: the rows are read once, under the row lock, for the map, the
+        sync and the ids."""
+        with self._lock():
+            done, tell = self._mirror_locked(items, map, by, prune, match, self._read_all())
+        self._tell_sync(tell)
+        return done
+
+    def _mirror_locked(self, items: Any, map: dict, by: Optional[str], prune: Any, match: Any, read: dict) -> tuple[dict, dict]:   # noqa: A002
         import re  # noqa: PLC0415
 
         from flow_sdk.datasets.query import Many, field_of  # noqa: PLC0415
@@ -1215,7 +1281,7 @@ class Dataset(ProjectedFields, Entity):
 
         # The mirror owns the fields its map names and no others: what the app keeps on a mirrored
         # row (its notes, its tags) stays, whatever the source did to the rest.
-        kept, problems = self.rows_and_problems()
+        kept, problems = self.rows_and_problems(_read=read)
         held = {row.key: row.input.model_dump(mode="json", exclude_none=True) for row in kept}
         held.update({p["key"]: p["input"] for p in problems if isinstance(p.get("input"), dict)})
         # A field the kind REQUIRES that neither the map nor the row supplies -- the app's own list or
@@ -1250,34 +1316,33 @@ class Dataset(ProjectedFields, Entity):
                     if key_field_ and fields.get(key_field_) not in (None, ""):
                         gone.append(key)
             prune = True
-        done = await self.sync(rows, prune=prune, match=match, by=by, lenient=True)
+        synced = self._sync_locked(rows, prune, match, by, True, read)
         from flow_sdk.datasets.stores import RECORDS  # noqa: PLC0415
 
         if key_field_ and self.asset_ref and self._rows_store().kind == RECORDS:
             self._adopt_record_ids(key_field_)
-        done = {**done, "unlinked": unlinked} if unlinked else done
-        return {**done, "gone": sorted(gone)} if gone else done
+        done = {**synced, "unlinked": unlinked} if unlinked else synced
+        return ({**done, "gone": sorted(gone)} if gone else done), synced
 
     def _adopt_record_ids(self, key_field_: str) -> int:
         """Rows that live in a record system take the record's own id when it is an entity id (a uuid):
         the same row has the same id in every working copy, on every machine, so a link to it
         (``<kind>.id.<uuid>``) from a dataset elsewhere holds. Adopted, never invented. Returns how many
-        rows took theirs."""
+        rows took theirs. Called under the row lock."""
         from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
         from flow_sdk.schema.data_spec.layout import FolderLayout, _load_row_meta, _row_dirs  # noqa: PLC0415
 
         adopted = 0
-        with self._lock():
-            for ex_dir in _row_dirs(self._rows_root()):
-                metadata, data = _load_row_meta(ex_dir)
-                try:
-                    held = json.loads((ex_dir / "input" / self._main_input()).read_text(encoding="utf-8")).get(key_field_)
-                except (OSError, ValueError, AttributeError):
-                    continue
-                own = str(held).lower() if isinstance(held, str) else ""
-                if is_valid_entity_id(own) and metadata.get("id") != own:
-                    FolderLayout().write_row_meta(ex_dir, {**metadata, "id": own}, data)
-                    adopted += 1
+        for ex_dir in _row_dirs(self._rows_root()):
+            metadata, data = _load_row_meta(ex_dir)
+            try:
+                held = json.loads((ex_dir / "input" / self._main_input()).read_text(encoding="utf-8")).get(key_field_)
+            except (OSError, ValueError, AttributeError):
+                continue
+            own = str(held).lower() if isinstance(held, str) else ""
+            if is_valid_entity_id(own) and metadata.get("id") != own:
+                FolderLayout().write_row_meta(ex_dir, {**metadata, "id": own}, data)
+                adopted += 1
         return adopted
 
     def _main_input(self) -> str:
@@ -1407,7 +1472,7 @@ class Dataset(ProjectedFields, Entity):
         return self.rows_and_problems()[1]
 
     @_reads_rows
-    def rows_and_problems(self) -> tuple[list, list[dict]]:
+    def rows_and_problems(self, _read: Optional[dict] = None) -> tuple[list, list[dict]]:
         """``(rows that fit, problems)`` -- one row that does not fit never hides the others. A
         problem is ``{id, ref, key, version, error, errors, details, input}`` (``row_id`` = ``id``:
         DEPRECATED, the old name -- use ``id`` / ``ref``; ``details`` = ``errors`` as ``{path, code,
@@ -1416,16 +1481,14 @@ class Dataset(ProjectedFields, Entity):
         row's input as stored, unchecked (None when unreadable) -- so a caller can still find the
         row by a natural key in it and repair it."""
         from flow_sdk.datasets.links import detail_lines, shape_details  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.layout import FolderLayout, _row_dirs, _ReadShape, row_id, row_version  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.layout import _ReadShape, row_id, row_version  # noqa: PLC0415
 
         row_type = self._typed_rows_or_raise()
-        layout, rows, problems, shape, cache = FolderLayout(), [], [], _ReadShape.of(row_type), {}
+        rows, problems, shape, cache = [], [], _ReadShape.of(row_type), {}
         stores = self._stores() if self.row_kind else ()
-        for ex_dir in _row_dirs(self._rows_root()):
-            try:
-                row = layout.read_typed(ex_dir, row_type, dataset_id=self.id, shape=shape)
-            except ValidationError as exc:
-                details, failed = shape_details(exc), True
+        for ex_dir, row, misfit in (self._read_all() if _read is None else _read).values():
+            if misfit is not None:
+                details, failed = shape_details(misfit), True
             else:
                 if row is None:
                     continue
@@ -1711,18 +1774,22 @@ class Dataset(ProjectedFields, Entity):
         ordered and paged (``Dataset.query``); ``total`` counts the matches before paging."""
         try:
             asked = self._query_params()
-            found = self.query(asked["match"], order_by=asked["order_by"], limit=asked["limit"], offset=asked["offset"],
-                               q=asked["q"], expand=asked["expand"], records=await self._records_asked(asked))
+            records = await self._records_asked(asked)
+
+            def read() -> dict:
+                found = self.query(asked["match"], order_by=asked["order_by"], limit=asked["limit"], offset=asked["offset"],
+                                   q=asked["q"], expand=asked["expand"], records=records)
+                found["version"] = self.rows_version()
+                return found
+            return ApiSuccessResponse(data=await _in_rows_lane(read))
         except ValueError as exc:   # the dataset declares no typed rows, or the filter does not read
             return ApiFailResponse(message=str(exc), status_code=400)
-        found["version"] = self.rows_version()
-        return ApiSuccessResponse(data=found)
 
     @action.get(action_name="rows-version")
     async def rows_version_action(self):
         """``{"version"}`` -- ``rows_version``, off the loop: every reconnecting listener asks. Rows at a
         remote store answer as last pulled -- a poll never costs a whole listing of the store."""
-        return ApiSuccessResponse(data={"version": await asyncio.to_thread(self.rows_version)})
+        return ApiSuccessResponse(data={"version": await _in_rows_lane(self.rows_version)})
 
     async def _records_asked(self, asked: dict) -> dict:
         """The RECORDS the question's paths lead to (a row's ``ingest.source_item`` link, followed or
@@ -1747,13 +1814,15 @@ class Dataset(ProjectedFields, Entity):
                 return None
             return (linked(ref) or {}).get("row")
 
-        for row in self.rows_and_problems()[0]:
-            shown = self._row_out(row)
-            for path in paths:
-                held = field_of(shown, path, follow)          # walking is what finds the links
-                for ref in (held if isinstance(held, list) else [held]):
-                    if isinstance(ref, str) and parse_ref(ref) is not None:
-                        follow(ref)                               # ... a link the path ENDS on, too (expand)
+        def walk() -> None:
+            for row in self.rows_and_problems()[0]:
+                shown = self._row_out(row)
+                for path in paths:
+                    held = field_of(shown, path, follow)          # walking is what finds the links
+                    for ref in (held if isinstance(held, list) else [held]):
+                        if isinstance(ref, str) and parse_ref(ref) is not None:
+                            follow(ref)                               # ... a link the path ENDS on, too (expand)
+        await _in_rows_lane(walk)
         records = {}
         for ref, typeid in wanted.items():
             record = await Entity.get_by_typeid(typeid)
@@ -1768,9 +1837,10 @@ class Dataset(ProjectedFields, Entity):
         value of ``?group_by=`` (field paths, comma-separated): ``[{by, count}]``."""
         try:
             asked = self._query_params()
-            return ApiSuccessResponse(data=self.count(asked["match"], group_by=asked["group_by"], metrics=asked["metrics"],
-                                                      order_by=asked["order_by"], week_start=asked["week_start"], q=asked["q"],
-                                                      records=await self._records_asked(asked)))
+            records = await self._records_asked(asked)
+            return ApiSuccessResponse(data=await _in_rows_lane(
+                self.count, asked["match"], group_by=asked["group_by"], metrics=asked["metrics"],
+                order_by=asked["order_by"], week_start=asked["week_start"], q=asked["q"], records=records))
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
 
@@ -1784,7 +1854,7 @@ class Dataset(ProjectedFields, Entity):
         if isinstance(keys, str):
             keys = [k.strip() for k in keys.split(",") if k.strip()]
         try:
-            users = self.used_by(keys or None)
+            users = await _in_rows_lane(self.used_by, keys or None)
         except LookupError as exc:
             return ApiFailResponse(message=str(exc), status_code=404)
         except ValueError as exc:
@@ -1796,7 +1866,7 @@ class Dataset(ProjectedFields, Entity):
     async def score_action(self):
         """Recorded outputs scored against the gold → ``{rows, scored, correct, accuracy, wrong}``."""
         try:
-            return ApiSuccessResponse(data=self.score())
+            return ApiSuccessResponse(data=await _in_rows_lane(self.score))
         except (ValueError, ValidationError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
 
@@ -1863,7 +1933,7 @@ class Dataset(ProjectedFields, Entity):
         try:
             async with self._writing():
                 gone = await delete_through(self, [body["key"]], {body["key"]: body["expected"]} if body.get("expected") else None)
-                key = gone[0] if gone is not None else self.delete_row(body["key"], expected=body.get("expected"))
+                key = gone[0] if gone is not None else await _in_rows_lane(self.delete_row, body["key"], expected=body.get("expected"))
         except LookupError as exc:
             return ApiFailResponse(message=str(exc), status_code=404)
         except ConflictError as exc:
@@ -1919,7 +1989,7 @@ class Dataset(ProjectedFields, Entity):
         async def remove() -> list[str]:
             async with self._writing():
                 gone = await delete_through(self, body["keys"], body.get("expected"))
-                return gone if gone is not None else self.delete_rows(body["keys"], expected=body.get("expected"))
+                return gone if gone is not None else await _in_rows_lane(self.delete_rows, body["keys"], expected=body.get("expected"))
         keys = await self._bulk(remove)
         if isinstance(keys, ApiFailResponse):
             return keys
@@ -2002,7 +2072,7 @@ class Dataset(ProjectedFields, Entity):
         if isinstance(body, ApiFailResponse):
             return body
         try:
-            eid = self.rename_row(body["key"], body["new_key"], expected=body.get("expected"))
+            eid = await _in_rows_lane(self.rename_row, body["key"], body["new_key"], expected=body.get("expected"))
         except ConflictError as exc:
             return _refused(exc, 409)
         except LookupError as exc:
@@ -2019,7 +2089,7 @@ class Dataset(ProjectedFields, Entity):
         if isinstance(body, ApiFailResponse):
             return body
         try:
-            return ApiSuccessResponse(data=self.check_row(body["row"], by=body.get("by")))
+            return ApiSuccessResponse(data=await _in_rows_lane(self.check_row, body["row"], by=body.get("by")))
         except ValueError as exc:   # the dataset itself cannot take typed rows
             return ApiFailResponse(message=str(exc), status_code=400)
 
@@ -2032,7 +2102,7 @@ class Dataset(ProjectedFields, Entity):
         if not row_id:
             return ApiFailResponse(message="row id required: row/<row_id>", status_code=400)
         try:
-            found = self.row(row_id)
+            found = await _in_rows_lane(self.row, row_id)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         except ValidationError as exc:
@@ -2130,7 +2200,7 @@ class Dataset(ProjectedFields, Entity):
     async def validate_action(self):
         """Every row checked against the declared shape → ``{"checked", "problems": [...]}``."""
         try:
-            problems = self.validate_rows()
+            problems = await _in_rows_lane(self.validate_rows)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         fresh = await self.refresh_counts()

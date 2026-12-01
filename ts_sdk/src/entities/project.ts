@@ -22,6 +22,7 @@ import {
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  type IBrowser,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
@@ -32,7 +33,7 @@ import { ViewType } from '../utils/ui/view-types';
 import type { CredentialRequirement, CredentialVarKind } from './credential';
 import { SubAgent } from './subagent';
 import { Artifact, IArtifact } from './artifact';
-import type { DeploymentSourceKind, IDeployment } from './deployment';
+import type { DeploymentIdentity, DeploymentSourceKind, IDeployment } from './deployment';
 import type {
   AgentPlannedDeployment,
   AgentReadiness,
@@ -518,21 +519,26 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-export type SessionBrowser = 'agent' | 'extension';
+/** What a browser choice holds: a browser's id (`<app>:<profile>`) or a browser driver's name. */
+export type SessionBrowser = string;
 
 export interface BrowserStatus {
+  /** What the project recommends. */
   setting: SessionBrowser;
+  /** The person's own pick for this project on this computer; "" when none. */
+  pick: SessionBrowser;
+  /** The driver in use: for a session what it resolves to, else what a new session here gets. */
   effective: SessionBrowser;
-  supports_extension: boolean;
-  agent: { up: boolean; pid: number | null; port: number | null; browser: string };
-  extension: {
-    installed: boolean;
-    device: string;
-    /** Browser profiles on this machine and whether the worker's extension is in each. */
-    profiles?: { id: string; browser: string; name: string; email: string | null; installed: boolean }[];
-    /** A browser's profile list exists but could not be read (macOS privacy). */
-    profiles_denied?: boolean;
-  };
+  /** The one browser in use: the profile that was chosen, else the first its driver reaches; "" when none. */
+  effective_browser: string;
+  /** Which rung decided `effective`. */
+  source: 'pick' | 'session' | 'project' | 'default';
+  /** The browser that was asked for but this worker cannot use, by its title; "" when the choice stood. */
+  requested: string;
+  /** This session's worker, by vendor key. */
+  worker: string;
+  /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
+  browsers: IBrowser[];
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -590,6 +596,8 @@ export class Project extends APIEntity<Project> {
    *  or from the uname: the portal is recognised by where it LIVES, and
    *  `system` means the narrower "SDK-shipped". See `isHiddenProject`. */
   hidden: boolean = false;
+  /** Mirror of the backend stored `Project.scratch`: a tool's own working folder, left out of the project list. */
+  scratch: boolean = false;
   /** The folder's own name when it is not the project's name (a rename changes the
    *  name, never the folder), else null. Mirror of the backend computed
    *  `Project.folder_name_mismatch`, compared the way project names are; read-only. */
@@ -612,6 +620,7 @@ export class Project extends APIEntity<Project> {
     this.context_dir_infos = (entity.context_dir_infos as ProjectContextDirInfo[] | undefined) ?? [];
     this.customization = (entity.customization as ProjectCustomization | undefined) ?? {};
     this.hidden = (entity.hidden as boolean | undefined) ?? false;
+    this.scratch = (entity.scratch as boolean | undefined) ?? false;
     this.folderNameMismatch = (entity.folder_name_mismatch as string | null | undefined) ?? null;
   }
 
@@ -1256,10 +1265,30 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The browser this project's agent sessions use — `agent` (Flowpad's own Chrome window)
-   *  or `extension` (the user's Chrome through Claude in Chrome). Written into the manifest. */
+  /** The project's default browser on this computer — a browser's id or a driver's name, or ""
+   *  to go back to what the project recommends. Saved on this instance, never in the project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
+  }
+
+  /** One session's own browser (a browser's id or a driver's name); it applies at the session's next launch. */
+  async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
+    return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
+  }
+
+  /** Bring a browser's window up on this computer. */
+  async openBrowser(browser: string): Promise<{ browser: string; opened: boolean }> {
+    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser });
+  }
+
+  /** What a person calls a browser on this computer; "" goes back to its profile's name. */
+  async renameBrowser(browser: string, name: string): Promise<{ browser: string; name: string }> {
+    return this.post<{ browser: string; name: string }>('browser-name', { browser, name });
+  }
+
+  /** Take a browser off this computer's list, or put it back. Nothing is uninstalled. */
+  async hideBrowser(browser: string, hidden: boolean): Promise<{ browser: string; hidden: boolean }> {
+    return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
   }
 
   /** The project's browser, what is available, and — for a session — what it resolves to
@@ -1855,6 +1884,8 @@ export interface ProjectDeployArgs {
   sourceRef?: string | null;
   /** The agent TypeId (`agent-<uuid>`) that answers on the box; `null` = none; omitted = the recommendation. */
   mainAgentId?: string | null;
+  /** Who the box signs in as; omitted = the hub's default (the main agent's shared Identity). */
+  identity?: DeploymentIdentity;
   tokenAllocation?: AgentTokenAllocation | null;
   deploymentId?: string;
   values?: Record<string, Record<string, string>>;
@@ -1890,6 +1921,7 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.sourceRef ? { source_ref: args.sourceRef } : {}),
     // Absent = the project's recommendation; '' = no agent (the backend's spelling of none).
     ...(args.mainAgentId !== undefined ? { main_agent_id: args.mainAgentId ?? '' } : {}),
+    ...(args.identity ? { identity: args.identity } : {}),
     ...(args.tokenAllocation !== undefined ? { token_allocation: args.tokenAllocation } : {}),
     ...(args.deploymentId ? { deployment_id: args.deploymentId } : {}),
     ...(args.values && Object.keys(args.values).length ? { values: args.values } : {}),

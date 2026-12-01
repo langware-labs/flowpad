@@ -18,3 +18,10 @@ export function messageTagReturn(options: Record<string, string> | undefined, pa
   return DockPointer.forConversation(options.conversation, { messageId: options.message })
     .withOption('message_tags', `${options.message}:${panel}`);
 }
+
+/** The Stream Inbox tag editor, opened from a message so its Try pane is about it. */
+export function messageTagEditor(message: FlowMessage, originTag: string, extra: Record<string, string> = {}): DockPointer {
+  return DockPointer.forTagGraph(null, {
+    carry: { ...messageTagContext(message), origin_tag: originTag, manage: 'stream_inbox', ...extra },
+  });
+}

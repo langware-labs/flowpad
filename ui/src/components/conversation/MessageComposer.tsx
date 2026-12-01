@@ -1,5 +1,5 @@
 import { isHubOnly } from '@src/navigation/hub-runtime';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Boxes,
   File as FileIcon,
@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { TypeId, type AssetDescriptor, type FlowMessage } from '@sdk';
+import { dataContext, TypeId, type AssetDescriptor, type FlowMessage } from '@sdk';
 import type { TaskableMessage } from '@sdk/entities/task';
 import { sendReply, sendToChannel } from '@sdk/entities/notifications';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
@@ -39,12 +39,14 @@ import { buildSessionStartExtras, type SessionHost } from './session-start';
 import { useLocalUser } from './useLocalUser';
 import { TaskItIcon, taskItHint } from './task-it';
 import { useScrollToLatest } from './LatestScroll';
-import { discardDraftFlowMessage } from './flow-message-drafts';
+import { SAVE_DEBOUNCE_MS, useComposerDraft } from './useComposerDraft';
 import { readDraft, writeDraft } from '@src/components/entity-execution-panel/composer-drafts';
 import { imageFilesFromClipboardData, isImageFile } from '@src/utils/clipboard-image';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { isMobile, submitOnEnter } from '@src/hooks/use-mobile';
+import type { ConversationParticipant } from '@sdk/entities/conversation';
+import { insertMention, mentionOptions, mentionQueryAt, mentionedIn, type MentionPick } from './mentions';
 
 interface MessageComposerProps {
   /** Conversation to append to. Falls back to the draft's `conversation_id`. */
@@ -64,6 +66,9 @@ interface MessageComposerProps {
    *  session id (the backend appends the snapshot-carrier attachment). Set by
    *  LiveSessionView; the plain conversation composer leaves it unset. */
   liveSessionId?: string;
+  /** Inside a session view: the kinds of turn its host approved. With more than prompts, the
+   *  input offers a switch and sends the text as the chosen kind. */
+  turnKinds?: readonly string[];
   /** The participant whose machine a prompt runs on. When set (with
    *  `onStartLiveSession`), the composer offers the live-session icon. Null = plain chat box. */
   sessionHost?: SessionHost | null;
@@ -78,10 +83,9 @@ interface MessageComposerProps {
   /** Fires after a successful send (fresh reply OR draft promoted to a reply). */
   onSent?: () => void;
   /**
-   * Draft mode. When set, this composer edits an existing local-only draft
-   * `FlowMessage` (e.g. a headless agent-drafted reply): it auto-saves edits,
-   * renders as a "Draft" bubble with a Discard action, and on Send discards
-   * the draft then ships through the same `sendReply` path as a fresh reply.
+   * Draft mode. When set, this composer edits a reply held for review (a live
+   * session's draft `FlowMessage`): it auto-saves edits, renders as a "Draft"
+   * bubble with a Discard action, and Send sends that same message.
    * When omitted, it's the regular bottom-of-conversation reply box.
    */
   draft?: FlowMessage | null;
@@ -91,12 +95,21 @@ interface MessageComposerProps {
   channelAcceptsFiles?: boolean;
   /** Replaces the hub send for a conversation whose messages go somewhere else (an IT operation's conversation
    *  asks its machines again). Gets the text and files; the composer still clears and reports as after a send. */
-  onSend?: ((text: string, files: File[]) => Promise<void>) | null;
+  onSend?: ((text: string, files: File[], mentions: string[]) => Promise<void>) | null;
   /** The message the next send answers (it quotes it and joins its thread); `inThread` when the
    *  channel's replies only thread. */
   replyTo?: { id: string; sender: string; text: string; inThread?: boolean } | null;
   /** Dismiss the reply banner (and fires after a send that answered it). */
   onClearReply?: () => void;
+  /**
+   * Keep what is written here as the conversation's draft, so it is there when the conversation is
+   * opened again: null = the conversation's own composer, a thread id = that thread's. Omitted = this
+   * composer keeps no draft. Give the composer a `key` per conversation and thread — a draft belongs to
+   * one composer for its whole life.
+   */
+  draftThread?: string | null;
+  /** The stored draft answers this message: show it as the reply again. */
+  onRestoreReply?: (messageId: string) => void;
   /** The thread this composer writes into (a `?thread=` view). A send with no explicit `replyTo`
    *  lands in it: `rootId` joins a native thread without quoting; `answerId` answers a channel
    *  thread's newest message, which is how an email/Slack reply finds its thread. */
@@ -104,9 +117,11 @@ interface MessageComposerProps {
   /** "Task it" on send: when set, the composer offers a toggle; a send with it on hands the sent
    *  message here (the same call the bubble's Task it makes). Plain conversation sends only. */
   onTaskIt?: (sent: TaskableMessage) => void;
+  /** The conversation's members: typing `@` offers them, and a send carries who was tagged. Unset (a channel
+   *  conversation, a live session) = no tags. `viewerId` is the person typing -- never offered. */
+  mentionable?: ConversationParticipant[] | null;
+  viewerId?: string | null;
 }
-
-const SAVE_DEBOUNCE_MS = 400;
 
 /** Ceiling for the auto-growing composer (~10 lines of text). Past this the
  *  textarea scrolls instead of eating the conversation above it. */
@@ -115,6 +130,14 @@ const MAX_COMPOSER_HEIGHT_PX = 240;
 /** The flat icon buttons of the attach row (file, asset, emoji, live session). */
 const ICON_BUTTON_CLASS =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground md:h-7 md:w-7 transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40';
+
+/** Grow a textarea to what is typed in it — wrapped lines count — up to MAX_COMPOSER_HEIGHT_PX. */
+function fitToContent(textarea: HTMLTextAreaElement | null) {
+  if (!textarea) return;
+  // Reset first, so scrollHeight reports the content and not the current, larger box.
+  textarea.style.height = 'auto';
+  textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_COMPOSER_HEIGHT_PX)}px`;
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -191,6 +214,7 @@ export function MessageComposer({
   agentId,
   onChannelSent,
   liveSessionId,
+  turnKinds,
   sessionHost,
   onStartLiveSession,
   variant = 'chat',
@@ -202,8 +226,12 @@ export function MessageComposer({
   onSend = null,
   replyTo = null,
   onClearReply,
+  draftThread,
+  onRestoreReply,
   threadTarget = null,
   onTaskIt,
+  mentionable = null,
+  viewerId = null,
 }: MessageComposerProps) {
   const { t } = useLingui();
   const ensureCloudLogin = useCloudLoginGate();
@@ -223,14 +251,43 @@ export function MessageComposer({
   const [assetRefs, setAssetRefs] = useState<AssetDescriptor[]>([]);
   // "Task it" on send: the next send also becomes a task. One send's worth — resets after it.
   const [taskItOn, setTaskItOn] = useState(false);
-  // Prompt call on send: the text goes as a one-shot prompt the receiver approves and runs once.
+  // Prompt call on send: a second box takes a one-shot prompt the receiver approves and runs once.
   const [promptCallOn, setPromptCallOn] = useState(false);
+  const [promptText, setPromptText] = useState('');
+  const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const [sending, setSending] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // `@name`: the people picked from the list (what the send carries, while their `@Name` stays in the text), the
+  // tag being typed, and the highlighted row. Only the plain conversation box tags -- not a draft, a channel or a session.
+  const canMention = !!mentionable?.length && !isDraftMode && !channel && !liveSessionId;
+  const [picked, setPicked] = useState<MentionPick[]>([]);
+  const [mentionAt, setMentionAt] = useState<{ start: number; query: string } | null>(null);
+  const [mentionRow, setMentionRow] = useState(0);
+  const mentionRows = useMemo(
+    () => (canMention && mentionAt ? mentionOptions(mentionable, viewerId, mentionAt.query) : []),
+    [canMention, mentionAt, mentionable, viewerId],
+  );
+  const watchMention = (value: string, caret: number | null) => {
+    if (!canMention) return;
+    setMentionAt(mentionQueryAt(value, caret ?? value.length));
+    setMentionRow(0);
+  };
+  const pickMention = (person: MentionPick) => {
+    const textarea = textareaRef.current;
+    if (!mentionAt || !textarea) return;
+    const next = insertMention(text, mentionAt.start, textarea.selectionStart ?? text.length, person.name);
+    setText(next.text);
+    setPicked((prev) => (prev.some((p) => p.id === person.id) ? prev : [...prev, person]));
+    setMentionAt(null);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.selectionStart = textarea.selectionEnd = next.caret;
+    });
+  };
 
   // The session-start control lives on the plain conversation composer only:
   // inside a session view every send is already a turn of that session.
@@ -243,7 +300,14 @@ export function MessageComposer({
         ? t`Live sessions are not available here`
         : null;
   const canStartSession = !liveSessionId && sessionUnavailableReason === null;
+  const promptBoxOpen = promptCallOn && canStartSession;
+  // The prompt this send carries; an open box left empty sends a plain message.
+  const callPrompt = promptBoxOpen ? promptText.trim() : '';
   const terminal = variant === 'terminal';
+  // What the next turn runs as. A kind the host no longer allows falls back to a prompt.
+  const [pickedKind, setPickedKind] = useState('prompt');
+  const offeredKinds = liveSessionId && turnKinds && turnKinds.length > 1 ? turnKinds : null;
+  const turnKind = offeredKinds?.includes(pickedKind) ? pickedKind : 'prompt';
   useEffect(() => {
     if (autoFocus) textareaRef.current?.focus();
   }, [autoFocus]);
@@ -254,16 +318,13 @@ export function MessageComposer({
   const attachmentsDisabled = isDisabled || (!!channel && !channelAcceptsFiles);
   const assetsDisabled = isDisabled || !!channel;
 
-  // Auto-grow the composer to fit what's been typed so far — wrapped lines
-  // count, not just explicit newlines — up to MAX_COMPOSER_HEIGHT_PX, after
-  // which it scrolls. Height must be reset to 'auto' first so scrollHeight
-  // reports the content height rather than the current (larger) box.
+  // Each box grows with what is typed in it, then scrolls.
   useLayoutEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_COMPOSER_HEIGHT_PX)}px`;
+    fitToContent(textareaRef.current);
   }, [text, isDraftMode]);
+  useLayoutEffect(() => {
+    fitToContent(promptRef.current);
+  }, [promptText, promptBoxOpen]);
 
   // Draft auto-save: persist edits into the FlowMessage so a reload doesn't
   // lose them. No-op outside draft mode.
@@ -285,6 +346,34 @@ export function MessageComposer({
   useEffect(() => {
     writeDraft(draftScope, text);
   }, [draftScope, text]);
+
+  // The conversation's draft: what is held here, stored as it changes and handed back on mount.
+  // Only where messages are rows of a local store — the hub page holds it in memory, as before.
+  const keepsDraft =
+    draftThread !== undefined && !isDraftMode && !!effectiveConversationId && dataContext.caps.localFiles;
+  const threadRootId = threadTarget?.rootId ?? null;
+  const draftKey = keepsDraft ? { conversationId: effectiveConversationId, threadId: draftThread, threadRootId } : null;
+  const stored = useComposerDraft(
+    draftKey,
+    {
+      text,
+      files,
+      assetRefs,
+      replyToId: replyTo?.id ?? null,
+      taskIt: taskItOn,
+      promptCall: promptCallOn,
+      promptText,
+    },
+    (saved) => {
+      setText(saved.text);
+      setFiles(saved.files);
+      setAssetRefs(saved.assetRefs);
+      setTaskItOn(saved.taskIt);
+      setPromptCallOn(saved.promptCall);
+      setPromptText(saved.promptText);
+      if (saved.replyToId) onRestoreReply?.(saved.replyToId);
+    },
+  );
 
   // A send asked for in the same update as the text/files it sends: `send` reads
   // both from its render, so it must run in the render that already has them.
@@ -356,24 +445,23 @@ export function MessageComposer({
   const send = async () => {
     if (isBusy) return;
     const trimmed = text.trim();
-    if (!trimmed && files.length === 0 && assetRefs.length === 0) {
+    if (!trimmed && !callPrompt && files.length === 0 && assetRefs.length === 0) {
       return;
     }
     // Inside a session view every send is a prompt: it rides as a PROMPT
     // attachment (the host's gate keys on it; the backend synthesizes the body).
     const isPromptSend = !!trimmed && !!liveSessionId;
-    // A prompt call: the text rides as the call, not as the message body.
-    const isCallSend = !!trimmed && promptCallOn && canStartSession;
-    const messageBody = isPromptSend || isCallSend ? '' : trimmed;
+    const messageBody = isPromptSend ? '' : trimmed;
     const outgoingFiles = isPromptSend ? undefined : files.length > 0 ? files : undefined;
     const extras: NonNullable<Parameters<typeof sendReply>[3]> = isPromptSend
       ? buildSessionStartExtras({
           text: trimmed,
           files,
           sessionId: liveSessionId ?? null,
+          turnKind,
         })
       : {};
-    if (isCallSend) extras.callPrompt = trimmed;
+    if (callPrompt) extras.callPrompt = callPrompt;
     // Assets (skill/agent/markdown/spec) ride as assetReferences.
     if (assetSelection.selectedTypeIds.length > 0) {
       extras.assetReferences = assetSelection.selectedTypeIds;
@@ -396,7 +484,7 @@ export function MessageComposer({
           setError(gate.error);
           return;
         }
-        await onSend(trimmed, files);
+        await onSend(trimmed, files, canMention ? mentionedIn(trimmed, picked) : []);
       } else if (channel) {
         // A channel reply never touches the hub, so it must not drag the user
         // through a Flowpad-Cloud login to send an email. Branch on the CALL
@@ -417,31 +505,38 @@ export function MessageComposer({
           if (isDraftMode) notify.error({ title: gate.error });
           return;
         }
-        if (draft?.remote_worker_session_id) {
-          // A session reply held for review: promote the ROW (backend
-          // `send-draft`), so its prompt_completion attachment and session id
-          // travel with it and it lands in the guest's session view. Discard +
-          // resend would strip both and drop the text into the thread.
+        if (draft) {
+          // A reply held for review: send the ROW (backend `send-draft`), so its
+          // prompt_completion attachment and session id travel with it and it lands
+          // in the guest's session view.
           if (draft.text !== text) {
             draft.text = text;
             await draft.save();
           }
           await draft.sendDraft();
         } else {
-          // Draft promotion: discard the local-only draft, then send through the
-          // SAME reply pipeline as a fresh send. Single code path beats forking
-          // the upload/push plumbing for drafts.
-          if (draft) await discardDraftFlowMessage(draft);
-          if (!isPromptSend) {
-            if (answering) extras.replyToId = answering;
-            else if (threadTarget?.rootId) extras.threadRootId = threadTarget.rootId;
+          let sent: { id?: string | null };
+          // The people tagged with `@name`: those picked from the list whose tag is still in the text.
+          const tagged = canMention && !isPromptSend ? mentionedIn(trimmed, picked) : [];
+          if (draftKey) {
+            // The stored draft IS the message: store what is held now, then send that same row.
+            const row = await stored.flush();
+            if (!row) throw new Error(t`Could not save the message. Try again.`);
+            sent = await row.sendDraft({ replyToId: answering, threadRootId, call: !!callPrompt, mentions: tagged });
+            stored.sent();
+          } else {
+            if (!isPromptSend) {
+              if (answering) extras.replyToId = answering;
+              else if (threadRootId) extras.threadRootId = threadRootId;
+              if (tagged.length > 0) extras.mentions = tagged;
+            }
+            sent = await sendReply(
+              { conversationId: effectiveConversationId },
+              messageBody,
+              outgoingFiles,
+              Object.keys(extras).length > 0 ? extras : undefined,
+            );
           }
-          const sent = await sendReply(
-            { conversationId: effectiveConversationId },
-            messageBody,
-            outgoingFiles,
-            Object.keys(extras).length > 0 ? extras : undefined,
-          );
           if (replyTo) onClearReply?.();
           if (taskItOn && sent.id) {
             onTaskIt?.({
@@ -458,7 +553,9 @@ export function MessageComposer({
         setFiles([]);
         setAssetRefs([]);
         setTaskItOn(false);
-        setPromptCallOn(false);
+        closePrompt();
+        setPicked([]);
+        setMentionAt(null);
       }
       // Your own send always brings you to the latest, even if you had scrolled up.
       scrollToLatest?.();
@@ -484,6 +581,10 @@ export function MessageComposer({
   }, [sending, isDraftMode]);
 
   const handleSend = () => void send();
+  const closePrompt = () => {
+    setPromptCallOn(false);
+    setPromptText('');
+  };
 
   useEffect(() => {
     if (!sendQueued) return;
@@ -498,7 +599,7 @@ export function MessageComposer({
     if (!window.confirm(t`Discard this draft?`)) return;
     setDiscarding(true);
     try {
-      await discardDraftFlowMessage(draft);
+      await draft.delete();
       onAfterDiscard?.();
     } catch (err: unknown) {
       console.error('[MessageComposer] discard failed', err);
@@ -524,6 +625,23 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionRows.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionRow((row) => (row + (e.key === 'ArrowDown' ? 1 : mentionRows.length - 1)) % mentionRows.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        pickMention(mentionRows[Math.min(mentionRow, mentionRows.length - 1)]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMentionAt(null);
+        return;
+      }
+    }
     if (submitOnEnter(e) && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       handleSend();
@@ -561,7 +679,7 @@ export function MessageComposer({
     await addFiles(pastedImages, { initialCaption: e.clipboardData.getData('text/plain'), caret: { start, end } });
   };
 
-  const canSend = (!!text.trim() || files.length > 0 || assetRefs.length > 0) && !isDisabled;
+  const canSend = (!!text.trim() || !!callPrompt || files.length > 0 || assetRefs.length > 0) && !isDisabled;
 
   // ── Shared building blocks (identical in both modes) ────────────────────
 
@@ -681,14 +799,18 @@ export function MessageComposer({
     <span title={sessionUnavailableReason ? t`Prompt request: ${sessionUnavailableReason}` : undefined}>
       <button
         type="button"
-        onClick={() => setPromptCallOn((on) => !on)}
+        onClick={() => {
+          if (promptCallOn) return closePrompt();
+          setPromptCallOn(true);
+          requestAnimationFrame(() => promptRef.current?.focus());
+        }}
         disabled={isDisabled || !canStartSession}
         aria-pressed={promptCallOn}
         title={
           sessionUnavailableReason
             ? undefined
             : promptCallOn
-              ? t`This message is a prompt — ${hostName} approves it, it runs once on their machine, you get its status`
+              ? t`Remove prompt`
               : t`Attach a prompt — runs once on ${hostName}'s machine after they approve it`
         }
         data-testid="composer-prompt-call"
@@ -852,59 +974,165 @@ export function MessageComposer({
           </button>
         </div>
       )}
+      {mentionRows.length > 0 && (
+        <ul
+          role="listbox"
+          aria-label={t`Tag someone`}
+          data-testid="mention-list"
+          className="max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-md"
+        >
+          {mentionRows.map((person, i) => (
+            <li
+              key={person.id}
+              role="option"
+              aria-selected={i === mentionRow}
+              data-testid="mention-option"
+              // The textarea keeps focus: a click here must not blur it before the pick lands.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pickMention(person);
+              }}
+              onMouseEnter={() => setMentionRow(i)}
+              className={cn(
+                'cursor-pointer rounded px-2 py-1',
+                i === mentionRow ? 'bg-accent text-accent-foreground' : '',
+              )}
+            >
+              @{person.name}
+            </li>
+          ))}
+        </ul>
+      )}
       <div
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         data-variant={variant}
         className={cn(
-          'mb-[var(--sab)] flex items-end gap-2 rounded-md border px-2 py-1.5 transition-colors',
+          'mb-[var(--sab)] flex flex-col gap-1.5 rounded-md border px-2 py-1.5 transition-colors',
           terminal
             ? 'border-emerald-500/40 bg-background font-mono text-foreground focus-within:border-emerald-500/70 dark:bg-zinc-950 dark:focus-within:border-emerald-400/70'
             : 'border-border bg-background focus-within:border-primary/50',
           dragging && 'border-primary bg-primary/5',
         )}
       >
-        <div className="flex shrink-0 items-center gap-1.5 self-end pb-0.5">
-          {attachButtons}
-          {/* A phone keeps the box wide: attach and send; the desktop's run toggles stay off it. */}
-          <span className="contents max-md:hidden">
-            {sessionToggle}
-            {promptCallToggle}
-          </span>
-        </div>
-        {terminal && (
-          <span className="select-none self-center text-sm text-emerald-600 dark:text-emerald-400" aria-hidden>
-            ❯
-          </span>
-        )}
-        <textarea
-          ref={textareaRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          onFocus={liftAboveKeyboard}
-          onBlur={dropLift}
-          onPaste={(e) => void handlePaste(e)}
-          placeholder={
-            dragging
-              ? t`Drop files here`
-              : promptCallOn
-                ? t`Prompt to run on ${hostName}'s machine…`
-                : (placeholder ?? t`Reply to sender…`)
-          }
-          rows={1}
-          disabled={isDisabled}
-          data-testid={terminal ? 'live-session-input' : undefined}
-          className={cn(
-            'min-h-[1.5rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1 text-base outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
-            terminal
-              ? 'font-mono text-foreground placeholder:text-muted-foreground'
-              : 'text-foreground placeholder:text-muted-foreground',
+        <div className="flex items-end gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 self-end pb-0.5">
+            {attachButtons}
+            {/* A phone keeps the box wide: attach and send; the desktop's run toggles stay off it. */}
+            <span className="contents max-md:hidden">
+              {sessionToggle}
+              {promptCallToggle}
+            </span>
+          </div>
+          {terminal && (
+            <span className="select-none self-center text-sm text-emerald-600 dark:text-emerald-400" aria-hidden>
+              {turnKind === 'command' ? '$' : turnKind === 'control' ? 'ƒ' : '❯'}
+            </span>
           )}
-        />
-        <span className="contents max-md:hidden">{taskItToggle}</span>
-        {sendButton}
+          {terminal && offeredKinds && (
+            <span
+              className="inline-flex shrink-0 items-center self-center overflow-hidden rounded border border-border font-sans text-[10px] font-medium tracking-wide"
+              role="radiogroup"
+              data-testid="composer-turn-kind"
+            >
+              {offeredKinds.map((kind, i) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === turnKind}
+                  onClick={() => setPickedKind(kind)}
+                  data-testid={`composer-turn-kind-${kind}`}
+                  className={cn(
+                    'px-1.5 py-px uppercase', // a button resets text-transform, so it is set here
+                    i > 0 && 'border-s border-border',
+                    kind === turnKind
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {kind === 'command' ? (
+                    <Trans>Command</Trans>
+                  ) : kind === 'control' ? (
+                    <Trans>Script</Trans>
+                  ) : (
+                    <Trans>Prompt</Trans>
+                  )}
+                </button>
+              ))}
+            </span>
+          )}
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              watchMention(e.target.value, e.target.selectionStart);
+            }}
+            onKeyDown={handleKeyDown}
+            onKeyUp={(e) => {
+              if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key))
+                watchMention(e.currentTarget.value, e.currentTarget.selectionStart);
+            }}
+            onClick={(e) => watchMention(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onFocus={liftAboveKeyboard}
+            onBlur={dropLift}
+            onPaste={(e) => void handlePaste(e)}
+            placeholder={
+              dragging
+                ? t`Drop files here`
+                : promptBoxOpen
+                  ? t`Message to ${hostName}…`
+                  : (placeholder ?? t`Reply to sender…`)
+            }
+            rows={1}
+            disabled={isDisabled}
+            data-testid={terminal ? 'live-session-input' : undefined}
+            className={cn(
+              'min-h-[1.5rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1 text-base outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+              terminal
+                ? 'font-mono text-foreground placeholder:text-muted-foreground'
+                : 'text-foreground placeholder:text-muted-foreground',
+            )}
+          />
+          <span className="contents max-md:hidden">{taskItToggle}</span>
+          {!promptBoxOpen && sendButton}
+        </div>
+        {promptBoxOpen && (
+          <div className="flex items-end gap-2">
+            <div
+              className="flex min-w-0 flex-1 items-start gap-2 rounded-md border border-violet-500/40 bg-violet-500/10 px-2 py-1 font-mono"
+              data-testid="composer-prompt-box"
+            >
+              <span className="select-none py-1 text-sm text-violet-700 dark:text-violet-300" aria-hidden>
+                ❯
+              </span>
+              <textarea
+                ref={promptRef}
+                value={promptText}
+                onChange={(e) => setPromptText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={t`Prompt to run on ${hostName}'s machine…`}
+                rows={1}
+                disabled={isDisabled}
+                data-testid="composer-prompt-input"
+                className="min-h-[1.5rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1 font-mono text-base text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-xs"
+              />
+              <button
+                type="button"
+                onClick={closePrompt}
+                disabled={isDisabled}
+                title={t`Remove prompt`}
+                aria-label={t`Remove prompt`}
+                className="py-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {sendButton}
+          </div>
+        )}
       </div>
 
       {chipLists}

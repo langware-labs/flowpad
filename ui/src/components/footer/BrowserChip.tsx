@@ -1,43 +1,28 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { BrowserStatus, SessionBrowser } from '@sdk';
+import type { BrowserStatus, BrowserTransportStatus, IBrowser, IBrowserTransport, SessionBrowser } from '@sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
+import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useProjectLocation } from '@src/hooks/use-project-location';
-import { ProfileLabel } from '@src/components/links/BrowserProfileItems';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
-import { AppWindow, Check, Chrome } from 'lucide-react';
+import { lucideByName } from '@src/lib/lucide-by-name';
+import { formatDay } from '@src/utils/format-time-ago';
+import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
+import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
+import { Check, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
-/** Claude in Chrome on the Chrome Web Store. */
-const EXTENSION_URL = 'https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn';
 const POLL_MS = 5000;
 /** A browser call this recent counts as "in use". */
 const LIVE_MS = 15000;
-
-type ExtensionState = 'not_installed' | 'not_connected' | 'connected';
-
-/** What the chip knows about the extension. Connected is only proven by a session's own
- *  browser call; the install flag is Claude Code's cached hint. */
-export function extensionState(s: BrowserStatus): ExtensionState {
-  const ok = !s.last_use?.failed;
-  if (ok && s.last_use?.family === 'extension') return 'connected';
-  if (!s.extension.installed) return 'not_installed';
-  return ok && s.effective === 'extension' ? 'connected' : 'not_connected';
-}
-
-/** The profile the extension lives in, by its real name; null when none is known. */
-export function extensionProfile(s: BrowserStatus): string | null {
-  const hit = s.extension.profiles?.find((p) => p.installed);
-  return hit ? hit.name : null;
-}
 
 export type ChipState = 'idle' | 'live' | 'dropped';
 
 export function chipState(s: BrowserStatus, now: number): ChipState {
   const use = s.last_use;
-  if (!use || use.family !== (s.effective === 'extension' ? 'extension' : 'agent')) return 'idle';
+  if (!use || use.family !== s.effective) return 'idle';
   if (use.failed) return 'dropped';
   const at = use.at ? Date.parse(use.at) : NaN;
   return Number.isFinite(at) && now - at < LIVE_MS ? 'live' : 'idle';
@@ -75,7 +60,7 @@ function useBrowserStatus() {
   return { project, processId, status, refresh };
 }
 
-function Row({
+export function Row({
   icon,
   name,
   note,
@@ -84,14 +69,21 @@ function Row({
   disabled,
   action,
   onSelect,
+  editing,
   testId,
-  profile,
+  below,
+  data,
 }: {
-  profile?: React.ReactNode;
+  /** `data-*` attributes on the row, for what a test or a style reads off it. */
+  data?: Record<`data-${string}`, string>;
+  /** A second line under the name, for what does not fit beside it. */
+  below?: React.ReactNode;
+  /** Shown in place of the row's button while its name is being edited. */
+  editing?: React.ReactNode;
   icon: React.ReactNode;
   name: React.ReactNode;
   note: React.ReactNode;
-  tone: 'ok' | 'warn' | 'muted';
+  tone: Tone;
   selected?: boolean;
   disabled?: boolean;
   action?: React.ReactNode;
@@ -102,270 +94,304 @@ function Row({
     <div
       data-testid={testId}
       data-selected={selected || undefined}
-      className={cn('flex items-center gap-2 border-t px-3 py-1.5 text-xs', selected && 'bg-accent')}
+      {...data}
+      className={cn(
+        'flex items-center gap-2 border-t px-3 py-1.5 text-xs',
+        selected && 'bg-accent',
+        // A failing browser: a tinted row with a red edge; its words stay readable.
+        tone === 'error' && 'border-s-2 border-s-red-500 bg-red-500/10',
+      )}
     >
+      {editing}
       <button
         type="button"
         disabled={disabled}
         onClick={onSelect}
-        className={cn('flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap text-start', disabled && 'opacity-55')}
+        className={cn('flex min-w-0 flex-1 flex-col text-start', disabled && 'opacity-55', editing && 'hidden')}
       >
-        {icon}
-        <span className="font-semibold">{name}</span>
-        <span
-          className={cn(
-            'truncate text-[11px]',
-            tone === 'ok' && 'text-green-600 dark:text-green-400',
-            tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-            tone === 'muted' && 'text-muted-foreground',
-          )}
-        >
-          · {note}
+        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+          <span className="shrink-0">{icon}</span>
+          <span className="font-semibold">{name}</span>
+          <span
+            className={cn(
+              'truncate text-[11px]',
+              tone === 'ok' && 'text-green-600 dark:text-green-400',
+              tone === 'warn' && 'text-amber-600 dark:text-amber-400',
+              tone === 'muted' && 'text-muted-foreground',
+            )}
+          >
+            · {note}
+          </span>
         </span>
+        {below && (
+          <span className="truncate ps-5 text-[11px] text-muted-foreground" data-testid={`${testId}-below`}>
+            {below}
+          </span>
+        )}
       </button>
-      {profile && (
-        <span className="shrink-0 text-[11px] text-muted-foreground" data-testid={`${testId}-profile`}>
-          {profile}
-        </span>
-      )}
       {action}
       {selected && <Check className="h-3.5 w-3.5 text-primary" />}
     </div>
   );
 }
 
-const EXT_ROW: Record<ExtensionState, { note: React.ReactNode; tone: 'ok' | 'warn' | 'muted' }> = {
-  connected: { note: <Trans>connected</Trans>, tone: 'ok' },
-  not_connected: { note: <Trans>not connected</Trans>, tone: 'warn' },
-  not_installed: { note: <Trans>not installed</Trans>, tone: 'muted' },
+type Tone = 'ok' | 'warn' | 'muted' | 'error' | 'plain';
+
+const TONE: Record<BrowserTransportStatus, Tone> = {
+  live: 'ok',
+  idle: 'plain',
+  needs_setup: 'muted',
+  failed: 'error',
+  unsupported: 'muted',
 };
 
-const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
-const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
+/** A transport's state as a row words it. The state is decided once, on the backend. */
+function StateNote({ transport, status }: { transport: IBrowserTransport; status: BrowserTransportStatus }) {
+  switch (status) {
+    case 'live':
+      return <Trans>live</Trans>;
+    case 'idle':
+      return <Trans>ready</Trans>;
+    case 'failed':
+      return transport.error ? <>{transport.error}</> : <Trans>failed</Trans>;
+    case 'needs_setup':
+      return transport.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
+    default:
+      return <Trans>not for this worker</Trans>;
+  }
+}
 
-/** Add browser: pick a kind → connect checks → done. v1 kinds: the extension (your Chrome)
- *  and the agent browser (always there); the rest are shown, not offered yet. */
-function AddBrowserDialog({
-  open,
-  onOpenChange,
-  status,
-  onRefresh,
-  onUse,
+export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
+const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
+
+/** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
+ *  to edit; the id it names never changes. */
+function BrowserRow({
+  browser,
+  selected,
+  onSelect,
+  onRename,
+  onHide,
+  onOpen,
 }: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  status: BrowserStatus;
-  onRefresh: () => Promise<void>;
-  onUse: (b: SessionBrowser) => void;
+  browser: IBrowser;
+  selected: boolean;
+  onSelect: () => void;
+  onRename: (name: string) => Promise<void>;
+  /** Take it off the list (true) or put it back; the browser itself is untouched. */
+  onHide: (hidden: boolean) => void;
+  onOpen: () => void;
 }) {
-  const [step, setStep] = useState<'kind' | 'connect' | 'done'>('kind');
-  useEffect(() => {
-    if (open) setStep('kind');
-  }, [open]);
-  const ext = extensionState(status);
-  const check = (label: React.ReactNode, ok: boolean, waiting: React.ReactNode) => (
-    <div className="flex items-center gap-2 py-1 text-xs">
-      <span className={ok ? 'text-green-500' : 'text-amber-500'}>●</span>
-      {label}
-      <span className={cn('ms-auto text-[11px]', ok ? 'text-green-500' : 'text-amber-500')}>{ok ? '✓' : waiting}</span>
-    </div>
-  );
-  const kind = (icon: React.ReactNode, name: React.ReactNode, note: React.ReactNode, onClick?: () => void, testId?: string) => (
-    <button
-      type="button"
-      data-testid={testId}
-      disabled={!onClick}
-      onClick={onClick}
-      className="mt-1.5 flex w-full items-center gap-2 whitespace-nowrap rounded-md border px-2.5 py-2 text-xs hover:bg-accent disabled:opacity-50"
-    >
-      {icon}
-      <span className="font-semibold">{name}</span>
-      <span className="text-[11px] text-muted-foreground">· {note}</span>
-    </button>
-  );
+  const { t } = useLingui();
+  const rename = useInlineRename(browser.name, onRename);
+  const Glyph = lucideByName(browser.icon);
+  const testId = `browser-row-${browser.id}`;
+  const [first, ...others] = browser.transports;
+  const status = first?.status ?? 'unsupported';
+  const used = formatDay(browser.last_used);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[380px] p-4" data-testid="add-browser-dialog">
-        <DialogTitle className="text-sm">
-          <Trans>Add browser</Trans>
-        </DialogTitle>
-        {step === 'kind' && (
-          <div>
-            {kind(<Chrome className="h-3.5 w-3.5" />, <Trans>Your Chrome</Trans>, <Trans>extension</Trans>, () => setStep('connect'), 'add-browser-extension')}
-            {kind(<AppWindow className="h-3.5 w-3.5" />, <Trans>Agent browser</Trans>, <Trans>always ready</Trans>, () => setStep('done'), 'add-browser-agent')}
-            {kind(<Chrome className="h-3.5 w-3.5" />, <Trans>Edge / Brave / Arc</Trans>, <Trans>soon</Trans>)}
-          </div>
-        )}
-        {step === 'connect' && (
-          <div data-testid="add-browser-checks">
-            <div className="mb-1 text-[11px] text-muted-foreground">
-              <Trans>Chrome profiles on this computer</Trans>
-            </div>
-            {(status.extension.profiles ?? []).map((p) => (
-              <div key={`${p.browser}/${p.name}`} className="flex items-center gap-2 py-1 text-xs" data-testid="add-browser-profile">
-                <Chrome className="h-3.5 w-3.5" />
-                <ProfileLabel profile={p} />
-                <span className={cn('ms-auto text-[11px]', p.installed ? 'text-green-500' : 'text-muted-foreground')}>
-                  {p.installed ? <Trans>extension ✓</Trans> : <Trans>no extension</Trans>}
-                </span>
-              </div>
+    <Row
+      testId={testId}
+      data={{ 'data-status': status, 'data-setup': first?.setup ?? '', 'data-connection': first?.connection ?? '' }}
+      icon={<Glyph className="h-3.5 w-3.5" />}
+      name={browser.name}
+      note={browser.hidden ? <Trans>hidden</Trans> : first ? <StateNote transport={first} status={status} /> : null}
+      tone={browser.hidden ? 'muted' : TONE[status]}
+      below={
+        (used || others.length > 0) && (
+          <span className="flex gap-1.5 whitespace-nowrap">
+            {used && <Trans>used {used}</Trans>}
+            {/* Reached more than one way: the other ways, by name. */}
+            {others.map((other) => (
+              <span key={other.kind} data-testid={`${testId}-also-${other.kind}`}>
+                <Trans>also {other.kind}</Trans>
+              </span>
             ))}
-            {status.extension.profiles_denied && (
-              <div className="py-1 text-xs text-muted-foreground" data-testid="add-browser-profile-denied">
-                <Trans>Profile not found</Trans>
-              </div>
-            )}
-            {check(<Trans>Extension installed</Trans>, ext !== 'not_installed', <Trans>missing</Trans>)}
-            {check(<Trans>Connected</Trans>, ext === 'connected', <Trans>on first browser step</Trans>)}
-            <div className="mt-2 flex gap-1.5">
-              <a className={smallBtn} href={EXTENSION_URL} target="_blank" rel="noreferrer">
-                <Trans>Open Chrome Web Store</Trans>
+          </span>
+        )
+      }
+      selected={selected}
+      disabled={!browser.pickable || browser.hidden}
+      onSelect={onSelect}
+      editing={
+        rename.editing && (
+          <InlineRenameInput
+            rename={rename}
+            ariaLabel={t`Browser name`}
+            testId={`${testId}-name-input`}
+            className="min-w-0 flex-1 rounded border bg-background px-1.5 py-0.5 font-semibold"
+          />
+        )
+      }
+      action={
+        browser.hidden ? (
+          <button type="button" className={smallBtn} data-testid={`${testId}-show`} onClick={() => onHide(false)}>
+            <Trans>Show</Trans>
+          </button>
+        ) : (
+          <>
+            {first?.setup === 'needs_setup' && first.install_url ? (
+              <a className={smallBtn} href={first.install_url} target="_blank" rel="noreferrer" data-testid={`${testId}-install`}>
+                <Trans>Install</Trans>
               </a>
-              <button type="button" className={smallBtn} onClick={() => void onRefresh()}>
-                <Trans>Check again</Trans>
+            ) : (
+              <button type="button" className={smallBtn} data-testid={`${testId}-open`} onClick={onOpen}>
+                <Trans>Open</Trans>
               </button>
-            </div>
-            <div className="mt-3 flex justify-end gap-1.5">
-              <button type="button" className={smallBtn} onClick={() => setStep('kind')}>
-                <Trans>Back</Trans>
-              </button>
-              <button
-                type="button"
-                className={primaryBtn}
-                disabled={ext === 'not_installed'}
-                onClick={() => {
-                  onUse('extension');
-                  setStep('done');
-                }}
-                data-testid="add-browser-use-extension"
-              >
-                <Trans>Use it</Trans>
-              </button>
-            </div>
-          </div>
-        )}
-        {step === 'done' && (
-          <div className="flex items-center justify-between text-xs" data-testid="add-browser-done">
-            <Trans>Added</Trans>
-            <button type="button" className={primaryBtn} onClick={() => onOpenChange(false)}>
-              <Trans>Done</Trans>
-            </button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label={t`More for ${browser.name}`} data-testid={`${testId}-more`} className={iconBtn}>
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem data-testid={`${testId}-rename`} onSelect={rename.startEditing}>
+                  <Trans>Rename</Trans>
+                </DropdownMenuItem>
+                {!selected && (
+                  <DropdownMenuItem data-testid={`${testId}-hide`} onSelect={() => onHide(true)}>
+                    <Trans>Hide</Trans>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )
+      }
+    />
   );
 }
 
-/** Footer chip: the browser this session (or, outside a session, the project) uses,
- *  whether it is available, and a picker. The setting lives in the project manifest;
- *  a session picks it up at its next launch. */
+/** Footer chip: the browser this session (or, outside a session, a new session of the project)
+ *  uses, why it is that one, and a picker of this computer's browsers. Picking is the person's own
+ *  choice for this project on this computer; a session picks it up at its next launch. */
 export function BrowserChip() {
   const { t } = useLingui();
-  const { project, status, refresh } = useBrowserStatus();
+  const { project, processId, status, refresh } = useBrowserStatus();
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  // "All" also lists the browsers the person hid, so one can be shown again.
+  const [list, setList] = useState<'active' | 'all'>('active');
   if (!project || !status) return null;
 
-  const ext = extensionState(status);
-  const profileName = extensionProfile(status);
   const state = chipState(status, Date.now());
-  const usingExtension = status.effective === 'extension';
-  const choose = async (browser: SessionBrowser) => {
-    await project.setBrowser(browser);
+  const browsers = status.browsers ?? [];
+  const inUse = browsers.find((b) => b.id === status.effective_browser);
+  // A session's own browser, or the project's default ("" gives the choice back one level up).
+  const pick = async (browser: SessionBrowser, session: boolean) => {
+    await (session && processId ? project.selectBrowser(processId, browser) : project.setBrowser(browser));
     await refresh();
   };
-  const label = usingExtension ? t`Your Chrome` : t`Agent browser`;
-  const Icon = usingExtension ? Chrome : AppWindow;
+  const label = inUse?.name ?? status.effective;
+  const Icon = lucideByName(inUse?.icon);
+  const why = status.requested
+    ? t`${status.requested} is not for this worker`
+    : status.source === 'pick'
+      ? t`Your pick on this computer`
+      : status.source === 'session'
+        ? t`Set for this session`
+        : status.source === 'project'
+          ? t`Recommended by this project`
+          : t`Default`;
+  // A connection known for the whole browser only: said once, never on a profile's row.
+  const unplaced = browsers.flatMap((b) => b.transports).find((x) => x.scope === 'browser' && x.connection === 'live');
 
   return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="footer-browser-chip"
-            data-state={state}
-            data-browser={status.effective}
-            title={status.last_use?.url ? `${label} · ${status.last_use.url}` : label}
-            className={cn(
-              'relative flex shrink-0 items-center gap-1 rounded-sm border border-transparent px-1.5 text-[10px] hover:bg-accent',
-              state === 'dropped' && 'border-red-900 text-red-400',
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="footer-browser-chip"
+          data-state={state}
+          data-browser={status.effective}
+          aria-label={label}
+          title={status.last_use?.url ? `${label} · ${status.last_use.url}` : label}
+          className={cn(
+            'relative flex shrink-0 items-center gap-1 rounded-sm border border-transparent px-1.5 text-[10px] hover:bg-accent',
+            state === 'dropped' && 'border-red-900 text-red-400',
+          )}
+        >
+          <span className="relative inline-flex">
+            <Icon className="h-3 w-3" />
+            {state !== 'idle' && (
+              <span
+                className={cn('absolute -end-1 -top-0.5 h-1.5 w-1.5 rounded-full', state === 'live' ? 'bg-green-500' : 'bg-red-500')}
+              />
             )}
-          >
-            <span className="relative inline-flex">
-              <Icon className="h-3 w-3" />
-              {state !== 'idle' && (
-                <span
-                  className={cn(
-                    'absolute -end-1 -top-0.5 h-1.5 w-1.5 rounded-full',
-                    state === 'live' ? 'bg-green-500' : 'bg-red-500',
-                  )}
-                />
-              )}
-            </span>
-            <span>{label}</span>
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 p-0" data-testid="browser-picker">
-          <div className="px-3 py-2 text-xs font-semibold">
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[26rem] max-w-[95vw] p-0" data-testid="browser-picker">
+        <div className="flex items-center gap-2 px-3 py-2 text-xs">
+          <span className="font-semibold">
             <Trans>Browser</Trans>
-          </div>
-          <Row
-            testId="browser-row-agent"
-            icon={<AppWindow className="h-3.5 w-3.5" />}
-            name={<Trans>Agent browser</Trans>}
-            note={status.agent.up ? <Trans>running</Trans> : <Trans>ready</Trans>}
-            tone="ok"
-            profile={<Trans>Profile: not available</Trans>}
-            selected={!usingExtension}
-            onSelect={() => void choose('agent')}
+          </span>
+          <SegmentedControl
+            options={[
+              ['active', t`Active`],
+              ['all', t`All`],
+            ]}
+            value={list}
+            onChange={setList}
+            testId="browser-list"
           />
-          {status.supports_extension && (
-            <Row
-              testId="browser-row-extension"
-              icon={<Chrome className="h-3.5 w-3.5" />}
-              name={<Trans>Your Chrome</Trans>}
-              note={EXT_ROW[ext].note}
-              tone={EXT_ROW[ext].tone}
-              profile={profileName ? <Trans>Profile: {profileName}</Trans> : <Trans>Profile not found</Trans>}
-              selected={usingExtension}
-              disabled={ext === 'not_installed'}
-              onSelect={() => void choose('extension')}
-              action={
-                ext === 'not_installed' ? (
-                  <a className={smallBtn} href={EXTENSION_URL} target="_blank" rel="noreferrer">
-                    <Trans>Install</Trans>
-                  </a>
-                ) : ext === 'not_connected' ? (
-                  <button type="button" className={primaryBtn} onClick={() => void refresh()}>
-                    <Trans>Reconnect</Trans>
-                  </button>
-                ) : null
-              }
+          <span className="flex-1" />
+          <span className="text-[11px] text-muted-foreground" data-testid="browser-source" data-source={status.source}>
+            {why}
+          </span>
+        </div>
+        {unplaced && (
+          <div className="border-t px-3 py-1.5 text-[11px] text-green-600 dark:text-green-400" data-testid="browser-unplaced">
+            <Trans>The {unplaced.kind} is connected. Which profile it is on is not known.</Trans>
+          </div>
+        )}
+        {browsers
+          .filter((b) => list === 'all' || !b.hidden)
+          .map((b) => (
+            <BrowserRow
+              key={b.id}
+              browser={b}
+              selected={b.id === status.effective_browser}
+              onSelect={() => void pick(b.id, true)}
+              onRename={async (name) => {
+                await project.renameBrowser(b.id, name);
+                await refresh();
+              }}
+              onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
+              onOpen={() => void project.openBrowser(b.id).then(refresh)}
             />
-          )}
-          {state === 'dropped' && usingExtension && (
-            <div className="flex gap-1.5 border-t px-3 py-1.5" data-testid="browser-dropped">
-              <button type="button" className={smallBtn} onClick={() => void choose('agent')}>
-                <Trans>Use Agent browser</Trans>
-              </button>
-            </div>
-          )}
+          ))}
+        {processId && status.source === 'session' && (
           <button
             type="button"
-            data-testid="browser-add"
-            onClick={() => {
-              setOpen(false);
-              setAdding(true);
-            }}
-            className="flex w-full border-t px-3 py-1.5 text-xs text-primary hover:bg-accent"
+            data-testid="browser-unselect"
+            onClick={() => void pick('', true)}
+            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
           >
-            <Trans>+ Add browser</Trans>
+            <Trans>Use the project default in this session</Trans>
           </button>
-        </PopoverContent>
-      </Popover>
-      <AddBrowserDialog open={adding} onOpenChange={setAdding} status={status} onRefresh={refresh} onUse={(b) => void choose(b)} />
-    </>
+        )}
+        {processId && status.effective_browser && status.pick !== status.effective_browser && (
+          <button
+            type="button"
+            data-testid="browser-make-default"
+            onClick={() => void pick(status.effective_browser, false)}
+            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
+          >
+            <Trans>Make this the project default</Trans>
+          </button>
+        )}
+        {status.pick && (
+          <button
+            type="button"
+            data-testid="browser-unpick"
+            onClick={() => void pick('', false)}
+            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
+          >
+            <Trans>Use the project's choice</Trans>
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

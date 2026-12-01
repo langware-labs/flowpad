@@ -16,20 +16,22 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openTab: vi.fn() } }),
 }));
 vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
-  DataSourceDialog: ({ initial }: { initial?: { name?: string } }) => (
-    <div data-testid="add-dialog" data-initial={initial?.name ?? ''} />
+  DataSourceDialog: ({ initial }: { initial?: { spec?: { name?: string } } }) => (
+    <div data-testid="add-dialog" data-initial={initial?.spec?.name ?? ''} />
   ),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
-import { channelOffers } from '@src/components/data-sources/use-source-specs';
+import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
 
 // A person's own StreamInbox also carries the Diagnosis and Automations marks; these cases are about channel marks.
 const channelMarks = () =>
-  screen.getAllByTestId('attached-channel').filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+  screen
+    .getAllByTestId('attached-channel')
+    .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
 
 function mount(rows: DataSource[], selected = new Set<string>()) {
   const onSelectedChange = vi.fn();
@@ -94,6 +96,12 @@ describe('AttachedChannelsBar', () => {
       expect.stringContaining('g'),
     ]);
     expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
+  });
+
+  it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
+    expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
+    expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
+    expect(onChannelLine({ hub_desk: 'desk_project_id' } as never, false)).toBe(true);
   });
 
   it('no chip when nothing needs a person', () => {
@@ -217,6 +225,26 @@ describe('channel offers', () => {
       ['Chat', 'Chat', 'Slack', 'flow_chat'],
       ['mailbox', 'Mailbox', 'Mail', 'mailbox'],
     ]);
+  });
+
+  it('offers a channel a driver declares as its own choice, though the driver itself is not featured', () => {
+    const worker = driver('worker', {
+      title: 'Worker',
+      channel_icon_names: { chat: 'Linkedin' },
+      channel_badge_icon_names: { chat: 'Globe' },
+      offers: [
+        { key: 'chat', title: 'Chat by worker', channel: 'chat', preset: { service: 'chat' }, featured: true },
+        { key: 'quiet', title: 'Not featured', preset: { service: 'quiet' } },
+      ],
+    });
+    const offers = channelOffers([...specs, worker], [], false);
+    expect(offers.map((o) => o.key)).toEqual(['Chat', 'worker:chat', 'mailbox']);
+    expect(offers[1]).toMatchObject({
+      label: 'Chat by worker',
+      iconName: 'Linkedin',
+      badgeName: 'Globe',
+      spec: worker,
+    });
   });
 
   it('offers a provisioned channel to an agent only', () => {

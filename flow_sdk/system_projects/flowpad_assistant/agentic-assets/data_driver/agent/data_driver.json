@@ -5,23 +5,65 @@
   "icon_name": "AgentTransport",
   "channel_icon_names": {
     "gmail": "Gmail",
-    "slack": "Slack"
+    "slack": "Slack",
+    "linkedin": "Linkedin",
+    "whatsapp": "WhatsApp",
+    "telegram": "Telegram"
   },
-  "description": "Reads Gmail or Slack by having your Claude Code session fetch it with the connectors you already authorised there.",
+  "channel_badge_icon_names": {
+    "linkedin": "Globe",
+    "whatsapp": "Globe",
+    "telegram": "Globe"
+  },
+  "description": "Reads Gmail, Slack, LinkedIn, WhatsApp or Telegram messages by having your Claude Code session fetch them — with the connectors you already authorised there, or through a browser.",
   "kind": "datasource.agent",
+  "offers": [
+    {
+      "key": "linkedin",
+      "title": "LinkedIn",
+      "channel": "linkedin",
+      "description": "Your LinkedIn messages, read and answered in a browser profile that is signed in to LinkedIn.",
+      "preset": {"connector": "linkedin"},
+      "fields": ["browser"],
+      "featured": true
+    },
+    {
+      "key": "whatsapp",
+      "title": "WhatsApp Web",
+      "channel": "whatsapp",
+      "description": "Your own WhatsApp chats, read in a browser profile that is signed in to WhatsApp Web. Read only, one-to-one chats; a chat it reads becomes read on WhatsApp.",
+      "preset": {"connector": "whatsapp"},
+      "fields": ["browser"],
+      "featured": true
+    },
+    {
+      "key": "telegram",
+      "title": "Telegram Web",
+      "channel": "telegram",
+      "description": "Your own Telegram chats, read and answered in a browser profile that is signed in to Telegram Web. One-to-one chats only; a chat it reads becomes read on Telegram.",
+      "preset": {"connector": "telegram"},
+      "fields": ["browser"],
+      "featured": true
+    }
+  ],
   "config": {
     "connector": {
       "type": "text",
       "label": "Service",
-      "placeholder": "gmail | slack",
-      "account_key": true,
-      "hint": "gmail or slack."
+      "placeholder": "gmail | slack | linkedin | whatsapp | telegram",
+      "account_key": true
     },
     "mailbox": {
       "type": "text",
       "label": "Label or channel",
       "placeholder": "INBOX",
-      "hint": "Gmail: a label (defaults to INBOX). Slack: a channel ID (C…), required."
+      "hint": "Gmail: a label (defaults to INBOX). Slack: a channel ID (C…), required. A service read through a browser: leave empty."
+    },
+    "browser": {
+      "type": "text",
+      "label": "Browser",
+      "choices": true,
+      "hint": "For a service read through a browser: the browser profile the worker uses. That profile must be signed in to the service."
     },
     "harness": {
       "type": "text",

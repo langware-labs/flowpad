@@ -63,6 +63,7 @@ import { CallControls } from '@src/components/voice/CallControls';
 import {
   ATTENTION,
   attentionReason,
+  isListening,
   markOf,
   needsPerson,
   attentionHeadline,
@@ -79,6 +80,7 @@ import {
   ownerOf,
 } from './channel-owner';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
+import { MARK, MARK_BADGE, MARK_SELECTED, MARK_TOOL } from './marks';
 
 const EMPTY: DataSource[] = [];
 const NO_OFFERS: ChannelOffer[] = [];
@@ -159,7 +161,7 @@ export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   }
   return [...groups.entries()]
     .map(([key, sources]) => {
-      const state = sources.some((s) => markOf(attentionReason(s)) === 'on') ? ('on' as const) : ('off' as const);
+      const state = sources.some(isListening) ? ('on' as const) : ('off' as const);
       return { key, provider: sources[0].provider, channel: sources[0].channel, sources, state };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -208,7 +210,7 @@ export function AttachedChannelsBar({
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   // The add dialog, and the channel it opens on when an offer was pressed.
-  const [adding, setAdding] = useState<{ initial?: DataDriver } | null>(null);
+  const [adding, setAdding] = useState<{ initial?: ChannelOffer } | null>(null);
   const { deleting, setDeleting, remove, confirm } = useSourceDelete();
   const filtering = selected.size > 0;
   // A source a person must act on is counted in the chip; the marks are the rest.
@@ -331,7 +333,7 @@ export function AttachedChannelsBar({
           key={offer.key}
           offer={offer}
           unavailable={!!offer.spec.provisioned && !builtInOffered}
-          onConnect={() => setAdding({ initial: offer.spec })}
+          onConnect={() => setAdding({ initial: offer })}
         />
       ))}
       <CallControls rows={rows} specFor={specFor} />
@@ -401,14 +403,7 @@ export function AttachedChannelsBar({
 }
 
 const CONTROL = 'size-7 shrink-0 rounded-full text-muted-foreground';
-// The round mark a channel is drawn as, attached or still to connect. The glyph is its
-// first child — an svg, or the <img>/<span> a brand mark renders as.
-const MARK =
-  'relative grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors hover:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-// The channel a filter picked: a 2px primary ring with a soft halo, so it reads at a glance.
-const MARK_SELECTED = 'border-2 border-primary ring-[3px] ring-primary/25';
 const MARK_GREYED = '[&>:first-child]:opacity-45 [&>:first-child]:grayscale';
-const MARK_BADGE = 'absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-background';
 const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
 
 /** Every source a person must act on, as ONE chip with their count; opening it lists them with the
@@ -431,7 +426,11 @@ function ChannelWarningsChip({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="relative me-2 grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] border-yellow-500/60 bg-background text-yellow-600 transition-colors hover:border-yellow-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-yellow-400"
+          className={cn(
+            MARK,
+            MARK_TOOL,
+            'border-yellow-500/60 bg-background text-yellow-600 hover:border-yellow-500 dark:text-yellow-400',
+          )}
           aria-label={t`${count} channels need attention`}
           title={t`${count} channels need attention`}
           data-testid="channel-warnings-chip"
@@ -478,7 +477,8 @@ function AddChannelDialog({
   onClose,
 }: {
   owner: TypeId;
-  initial?: DataDriver;
+  /** The channel whose mark was pressed: the dialog opens on it. */
+  initial?: ChannelOffer;
   added?: ReadonlyMap<string, string>;
   onClose: () => void;
 }) {
@@ -487,13 +487,13 @@ function AddChannelDialog({
     () => new Set(messageChannelChoices(specs, owner.type === Agent.type).map((c) => c.key)),
     [specs, owner],
   );
-  const only = useCallback((spec: DataDriver) => offered.has(choiceKey(spec)), [offered]);
+  const onlyChoice = useCallback((choice: ChannelOffer) => offered.has(choice.key), [offered]);
   return (
     <DataSourceDialog
       open
       onOpenChange={(next) => !next && onClose()}
       owner={owner}
-      only={only}
+      onlyChoice={onlyChoice}
       added={added}
       initial={initial}
       variant="channel"
@@ -671,7 +671,11 @@ function ChannelOfferMark({
           data-channel={offer.key}
           data-unavailable={unavailable || undefined}
         >
-          <Glyph className="size-[17px]" />
+          <IconWithBadge
+            Base={Glyph}
+            Badge={offer.badgeName ? lucideByName(offer.badgeName) : null}
+            className="size-[17px]"
+          />
           {!unavailable && (
             <span className={cn(MARK_BADGE, 'grid size-3.5 place-items-center bg-muted-foreground text-background')}>
               <Plus className="size-2.5" strokeWidth={3} />
@@ -713,7 +717,7 @@ export function ConnectChannelPrompt({
   added?: ReadonlyMap<string, string>;
 }) {
   const { t } = useLingui();
-  const [initial, setInitial] = useState<DataDriver | null>(null);
+  const [initial, setInitial] = useState<ChannelOffer | null>(null);
   if (offers.length === 0) return null;
   return (
     <div className="flex flex-col items-center gap-2" data-testid="connect-channel-prompt">
@@ -730,11 +734,15 @@ export function ConnectChannelPrompt({
                 variant="outline"
                 size="sm"
                 disabled={addedTip !== undefined}
-                onClick={() => setInitial(offer.spec)}
+                onClick={() => setInitial(offer)}
                 data-testid="connect-channel"
                 data-channel={offer.key}
               >
-                <Glyph className="me-1.5 size-3.5" />
+                <IconWithBadge
+                  Base={Glyph}
+                  Badge={offer.badgeName ? lucideByName(offer.badgeName) : null}
+                  className="me-1.5 size-3.5"
+                />
                 {t`Connect ${label}`}
               </Button>
             </span>

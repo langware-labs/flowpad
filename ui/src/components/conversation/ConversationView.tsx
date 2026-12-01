@@ -4,14 +4,17 @@ import { useMessageSessions } from '@src/hooks/conversation/useMessageAutomation
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
+import { GuestMessageLine } from './GuestMessageLine';
+import { SteerLine } from './SteerLine';
+import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
 import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
 import {
   isHubHeld,
   ticketMessagesFromHub,
   Agent,
+  AgenticProcess,
   Conversation,
-  DataSource,
   fetchConversations,
   FlowMessage,
   MessageThread,
@@ -36,11 +39,17 @@ import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
 const HUB_ONLY_KINDS = new Set(['sealed_value', 'sealed_ack', 'sealed_pending', 'sealed_request']);
+/** A message the feed draws as a line (or not at all), never as a bubble. */
+const isLineKind = (kind: unknown) =>
+  kind === FlowMessageKind.SESSION_EVENT ||
+  kind === FlowMessageKind.TICKET_EVENT ||
+  kind === FlowMessageKind.SEALED_NOTE ||
+  HUB_ONLY_KINDS.has(String(kind));
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import type { ITask, TaskableMessage } from '@sdk/entities/task';
-import { isClosedConversation, isHelpdeskKind } from '@sdk/entities/conversation';
+import { isClosedConversation, isHelpdeskKind, type ConversationParticipant } from '@sdk/entities/conversation';
 import { conversationFacets, type TicketState } from './conversation-category';
 import { TicketStatusControl } from './TicketStatusControl';
 import {
@@ -54,9 +63,14 @@ import { ThreadHeader } from './ThreadHeader';
 import { ThreadStack } from './ThreadStack';
 import { useAttentionPolling } from '@src/components/data-sources/useAttentionPolling';
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
-import { FlowMessageKind, markFlowMessagesReceived, DIAGNOSIS_FILE, attachmentDataString } from '@sdk/entities/flow-message';
+import {
+  FlowMessageKind,
+  markFlowMessagesReceived,
+  DIAGNOSIS_FILE,
+  HELP_REQUEST_FILE,
+} from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
-import { messageSummary } from './ChannelMessageExtras';
+import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
@@ -65,6 +79,7 @@ import { ConversationActions, ConversationEndedLine } from './ConversationAction
 import { useImplementPlan } from './useImplementPlan';
 import { useLocalUser } from './useLocalUser';
 import { useMarkIssuesSeen } from './useMarkIssuesSeen';
+import { PrivateMessageFrame } from './PrivateMessageFrame';
 import { useMarkLatestRead } from './useMarkLatestRead';
 import { useMembers } from '@src/hooks/use-members';
 import {
@@ -91,7 +106,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
-import { sessionRole, useConversationSessions } from '@src/hooks/useConversationSessions';
+import { sessionRole, useConversationSessions, useLiveSessionNote } from '@src/hooks/useConversationSessions';
 import { useMyEmail } from '@src/hooks/use-my-email';
 import { taskIt, useMessageTasks } from './task-it';
 import {
@@ -115,8 +130,9 @@ import { useRetryFailedPrompt } from './useRetryFailedPrompt';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
-import { buildConversationStatusPrompt, buildMessageStartPrompt } from './prompt-building';
-import { useConversationSession } from './useConversationSession';
+import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
+import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { applyProjectToConversation } from './apply-project-choice';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 interface ConversationViewProps {
@@ -177,7 +193,20 @@ export interface ConversationEmbed {
   /** Where this side's composer, and the lines that belong with it, are drawn. */
   composerSlot: HTMLElement | null;
   placeholder?: string;
+  /** Who this side's composer can tag, when it is more than the conversation's members. */
+  mentionable?: ConversationParticipant[];
 }
+
+/** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
+const carriesFile = (fm: FlowMessage, name: string) =>
+  (fm.attachment ?? []).some((f) => attachmentFileName(f) === name);
+const isHelpRequestMessage = (fm?: FlowMessage | null): boolean =>
+  !!fm && (fm.kind === FlowMessageKind.HELP_REQUEST || carriesFile(fm, HELP_REQUEST_FILE));
+const isDiagnosisMessage = (fm?: FlowMessage | null): boolean =>
+  !!fm && !isHelpRequestMessage(fm) && (fm.kind === FlowMessageKind.DIAGNOSIS || carriesFile(fm, DIAGNOSIS_FILE));
+
+/** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
+const NO_DRAFTS: FlowMessage[] = [];
 
 export function ConversationView({
   conversationId,
@@ -255,28 +284,37 @@ export function ConversationView({
     [conversation?.message_ids, allowedMessageIds],
   );
 
-  // Local-only drafts attached to this conversation. Filtered to the local
-  // user so a counterparty's stray draft never renders here. Match is built
-  // as an explicit $AND/$EQ tree — the SDK's multi-key plain-object shorthand
-  // doesn't recursively wrap operands, which makes real-time validate() crash.
-  const draftsRequest = useMemo(() => {
-    const eqClauses: Array<{ op: string; operands: unknown[] }> = [
-      { op: '$EQ', operands: ['conversation_id', conversationId] },
-      { op: '$EQ', operands: ['is_draft', true] },
-    ];
-    if (localUser?.id) {
-      eqClauses.push({ op: '$EQ', operands: ['sender_id', localUser.id] });
-    }
-    return new QueryRequest({
-      type: FlowMessage.type,
-      scope: [],
-      name: `drafts:${conversationId}`,
-      query: new QueryFilter({
-        match: { op: '$AND', operands: eqClauses } as Record<string, unknown>,
+  // The drafts this conversation shows in its feed: a live session's replies held for review (each its own
+  // editable bubble) and private messages (messages only this person sees — PrivateMessageFrame). The
+  // draft typed in the composer is NOT one of them — the composer holds it — so typing never touches this
+  // query. Match is an explicit operator tree — the SDK's multi-key plain-object shorthand doesn't
+  // recursively wrap operands, which makes real-time validate() crash.
+  const draftsRequest = useMemo(
+    () =>
+      new QueryRequest({
+        type: FlowMessage.type,
+        scope: [],
+        name: `drafts:${conversationId}`,
+        query: new QueryFilter({
+          match: {
+            op: '$AND',
+            operands: [
+              { op: '$EQ', operands: ['conversation_id', conversationId] },
+              { op: '$EQ', operands: ['delivery_status', 'draft'] },
+              {
+                op: '$OR',
+                operands: [
+                  { op: '$IS_NOT_NULL', operands: ['remote_worker_session_id'] },
+                  { op: '$EQ', operands: ['draft_options.private', true] },
+                ],
+              },
+            ],
+          } as Record<string, unknown>,
+        }),
       }),
-    });
-  }, [conversationId, localUser?.id]);
-  const { data: draftMessages = [] } = useEntitiesQuery<FlowMessage>(draftsRequest, {
+    [conversationId],
+  );
+  const { data: draftMessages = NO_DRAFTS } = useEntitiesQuery<FlowMessage>(draftsRequest, {
     // Drafts are local rows: only a runtime that keeps a local store has any to show.
     enabled: !!conversationId && dataContext.caps.localFiles,
   });
@@ -316,7 +354,9 @@ export function ConversationView({
     if (!staffRead) return;
     let current = true;
     void ticketMessagesFromHub(conversationId)
-      .then((rows) => current && rows && setStaffRows({ conversationId, rows: rows.map((row) => new FlowMessage(row)) }))
+      .then(
+        (rows) => current && rows && setStaffRows({ conversationId, rows: rows.map((row) => new FlowMessage(row)) }),
+      )
       .catch(() => undefined);
     return () => {
       current = false;
@@ -443,8 +483,13 @@ export function ConversationView({
   // instant any session in the thread exists (live or in-flight).
   // A message's ⋮ menu starts a worker on THAT message — the header's launch
   // lifecycle, one instance for the whole feed, with a message-pinned prompt.
-  const buildStatusPrompt = useCallback(() => buildConversationStatusPrompt(conversationTypeId), [conversationTypeId]);
-  const { launch: launchWorker } = useConversationSession({
+  // A worker opened here is told when the user has a live session open on the other machine.
+  const liveSessionNote = useLiveSessionNote(conversationId, useAuth().cloudUser?.id);
+  const buildStatusPrompt = useCallback(
+    () => withLiveSessionNote(buildConversationStatusPrompt(conversationTypeId), liveSessionNote),
+    [conversationTypeId, liveSessionNote],
+  );
+  const { launch: launchWorker, conversationProcess } = useConversationSession({
     conversation: conversation ?? null,
     ensureMapped,
     buildPrompt: buildStatusPrompt,
@@ -455,10 +500,14 @@ export function ConversationView({
     (messageId: string, worker: WorkerType) =>
       launchWorker(
         worker,
-        () => buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+        () =>
+          withLiveSessionNote(
+            buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+            liveSessionNote,
+          ),
         messageId,
       ),
-    [launchWorker, conversationTypeId],
+    [launchWorker, conversationTypeId, liveSessionNote],
   );
 
   const { runImplementPlan, openPlanSession } = useImplementPlan({
@@ -501,7 +550,7 @@ export function ConversationView({
   // The message the composer answers — local composer state, not navigation (nothing is shown
   // differently; the next send quotes it).
   const [replyTo, setReplyTo] = useState<FlowMessage | null>(null);
-  useEffect(() => setReplyTo(null), [conversationId]);
+  useEffect(() => setReplyTo(null), [conversationId, threadId]);
   // What the channel lets a person do to one message — read off its spec. Reply is the `replies`
   // trait (Flowpad's own chat included); a native message is answered by its hub id, a channel's
   // by its origin.
@@ -519,6 +568,21 @@ export function ConversationView({
   // The sessions automations started on this conversation's messages (one live query): the chip on each
   // message, and the lifecycle line's handling / didn't-finish states.
   const { automation: automationSessions, manual: manualSessions } = useMessageSessions(conversationId);
+  // X on a message's session chip. Removing the conversation's last session un-files it from its project: the
+  // next launch picks one again. A conversation from a remote project keeps it — its mapping would file it there again.
+  const detachSession = useCallback(
+    (session: AgenticProcess, messageId: string) => {
+      void detachMessageFromSession(session, messageId).then((detached) => {
+        if (!detached || !conversationId || conversation?.remote_project_id) return;
+        if (conversationProcess || automationSessions.size > 0) return;
+        if ([...manualSessions.keys()].some((id) => id !== messageId)) return;
+        applyProjectToConversation(conversationId, null).catch((err) => {
+          console.error('[ConversationView] clear project after last session failed', err);
+        });
+      });
+    },
+    [conversationId, conversation?.remote_project_id, conversationProcess, automationSessions, manualSessions],
+  );
   const lifecycles = useMemo(() => {
     // A channel nobody here answers still shows the way of a message an automation's agent took.
     if (!answered && automationSessions.size === 0) return null;
@@ -708,6 +772,13 @@ export function ConversationView({
     if (!call) return null;
     return { call, answer: calls.answerByCall.get(call.call_id) ?? null, running: runningCalls.has(call.call_id) };
   };
+  /** The message that carries the diagnosis card: the first help request, else the first diagnosis. */
+  const diagnosisCardId = useMemo(() => {
+    const feed = orderedItems.flatMap((it) =>
+      it.kind === ConversationItemKind.POINTER ? [messagesById.get(it.messageId)] : [],
+    );
+    return (feed.find(isHelpRequestMessage) ?? feed.find(isDiagnosisMessage))?.id ?? null;
+  }, [orderedItems, messagesById]);
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
@@ -716,6 +787,8 @@ export function ConversationView({
           it.kind === ConversationItemKind.POINTER &&
           (calls.answerMessageIds.has(it.messageId) ||
             itSends.replyMessageIds.has(it.messageId) ||
+            // A diagnosis shows on the conversation's one card (DiagnosisCard), not as a message of its own.
+            (it.messageId !== diagnosisCardId && isDiagnosisMessage(getFm(it.messageId))) ||
             // The hub's "Resolved: …" line repeats what the issue's card already shows (it is updated in place).
             !!getFm(it.messageId)?.issue_reply?.follow_up)
         ),
@@ -729,7 +802,17 @@ export function ConversationView({
       ...groupThreadItems(threaded, getFm, threadCounts),
       ...anchorSessionItems(plain, getFm, sessionAnchors),
     ].sort((a, b) => a.sortAt - b.sortAt);
-  }, [orderedItems, messagesById, threadId, threadCounts, flatThreadIds, sessionAnchors, calls, itSends]);
+  }, [
+    orderedItems,
+    messagesById,
+    threadId,
+    threadCounts,
+    flatThreadIds,
+    sessionAnchors,
+    calls,
+    itSends,
+    diagnosisCardId,
+  ]);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
   const continuations = useMemo(() => {
@@ -752,6 +835,22 @@ export function ConversationView({
       prev = cur;
     }
     return keys;
+  }, [groupedItems, messagesById]);
+
+  // The feed's last message bubble keeps its Reply / Forward row; earlier ones show theirs on hover.
+  const latestBubbleKey = useMemo(() => {
+    for (let i = groupedItems.length - 1; i >= 0; i--) {
+      const item = groupedItems[i];
+      const row =
+        item.kind === ConversationItemKind.THREAD_GROUP
+          ? item.head
+          : item.kind === ConversationItemKind.SESSION_ANCHOR
+            ? item.anchor
+            : item;
+      if (row.kind !== ConversationItemKind.POINTER) continue;
+      if (!isLineKind(messagesById.get(row.messageId)?.kind)) return row.key;
+    }
+    return null;
   }, [groupedItems, messagesById]);
 
   // Each live session's messages, in feed order: its card offers Retry on a failed prompt
@@ -806,19 +905,13 @@ export function ConversationView({
   // anchor) renders as a slim centered system line.
   /** ``threadTask``: the task a collapsed thread is about — shown on the message the stack shows (its newest),
    *  so a task's thread offers its chips without expanding it. */
-  const diagnosisHeadline = useMemo(() => {
-    for (const fm of messagesById.values()) {
-      // The kind, or the file every diagnosis carries (a row a channel delivered may have lost its kind).
-      const isDiagnosis =
-        fm.kind === FlowMessageKind.DIAGNOSIS || (fm.attachment ?? []).some((file) => attachmentDataString(file).split('/').pop() === DIAGNOSIS_FILE);
-      if (isDiagnosis) return (fm.text ?? '').trim().split('\n')[0] || null;
-    }
-    return null;
-  }, [messagesById]);
   const lastTicketEventId = useMemo(() => {
     for (let i = orderedItems.length - 1; i >= 0; i--) {
       const it = orderedItems[i];
-      if (it.kind === ConversationItemKind.POINTER && messagesById.get(it.messageId)?.kind === FlowMessageKind.TICKET_EVENT)
+      if (
+        it.kind === ConversationItemKind.POINTER &&
+        messagesById.get(it.messageId)?.kind === FlowMessageKind.TICKET_EVENT
+      )
         return it.messageId;
     }
     return null;
@@ -836,33 +929,33 @@ export function ConversationView({
       // A ticket's close or reopen: a line, not a bubble. The person who asked can reopen from the line
       // that says it is closed (they have no ticket controls of their own).
       if (fm?.kind === FlowMessageKind.TICKET_EVENT) {
-        const reopenable = isClosed && isConversationOwner && id === lastTicketEventId;
+        // The person who asked is told by the bar that takes the composer's place (``TicketClosedBar``), not by a line.
+        if (isClosed && isConversationOwner && id === lastTicketEventId) return null;
         return (
-          <div key={item.key} data-testid="ticket-event-line" className="py-0.5 text-center text-[11px] italic text-muted-foreground/80">
+          <div
+            key={item.key}
+            data-testid="ticket-event-line"
+            className="py-0.5 text-center text-[11px] italic text-muted-foreground/80"
+          >
             {fm.text}
-            {reopenable && (
-              <>
-                <button
-                  type="button"
-                  className="ms-2 not-italic text-primary underline"
-                  onClick={() => void handleSettle()}
-                  disabled={settling}
-                  data-testid="ticket-event-reopen"
-                >
-                  <Trans>Reopen</Trans>
-                </button>
-                <button
-                  type="button"
-                  className="ms-2 not-italic text-primary underline"
-                  onClick={() => requestUiAction('ask-for-help-dialog')}
-                  data-testid="ticket-event-ask-new"
-                >
-                  <Trans>Ask something new</Trans>
-                </button>
-              </>
-            )}
           </div>
         );
+      }
+      // What the support agent wrote to the team side (a screened reference) and the internal agent's steer into the
+      // agent's ticket: slim lines with a status, not bubbles.
+      if (fm?.kind === FlowMessageKind.GUEST_MESSAGE && fm.guest_message) {
+        return (
+          <GuestMessageLine
+            key={item.key}
+            guestMessage={fm.guest_message}
+            conversationId={conversationId}
+            senderName={fm.sender_name ?? ''}
+            text={fm.text ?? ''}
+          />
+        );
+      }
+      if (fm?.kind === FlowMessageKind.STEER && fm.steer) {
+        return <SteerLine key={item.key} steer={fm.steer} senderName={fm.sender_name ?? ''} text={fm.text ?? ''} />;
       }
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
       // that arrived without its kind is removed on the next sync — never shown meanwhile.
@@ -896,8 +989,8 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
-          // Only a request still saying "Diagnosis: on its way" uses it (the bubble matches that line).
-          diagnosisHeadline={diagnosisHeadline}
+          conversationTitle={conversation?.title}
+          diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
@@ -907,6 +1000,7 @@ export function ConversationView({
           onAutomate={conversation?.channel_source_id ? handleAutomate : undefined}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
+          onDetachSession={detachSession}
           quoted={quotedFor(fm)}
           onReply={channelSpec?.replies ? setReplyTo : undefined}
           messageTask={taskOfMessage(id) ?? threadTask}
@@ -919,28 +1013,38 @@ export function ConversationView({
           formAnswers={formAnswersFor(id)}
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
           continuation={continuation}
+          latest={item.key === latestBubbleKey}
         />
       );
     }
     const id = item.draft.id ?? '';
+    const draftBubble = {
+      messageId: id,
+      fm: item.draft,
+      timestamp:
+        item.draft.created_date instanceof Date
+          ? item.draft.created_date.toISOString()
+          : (item.draft.created_date ?? ''),
+      task,
+      participants,
+      rosterReady,
+      attachmentProjectId,
+    };
+    if (item.draft.is_private) {
+      return (
+        <PrivateMessageFrame key={item.key} fm={item.draft} channel={!!channel} onDone={() => void refetch()}>
+          <FlowMessageBubble {...draftBubble} />
+        </PrivateMessageFrame>
+      );
+    }
     return (
       <FlowMessageBubble
         key={item.key}
-        messageId={id}
-        fm={item.draft}
-        timestamp={
-          item.draft.created_date instanceof Date
-            ? item.draft.created_date.toISOString()
-            : (item.draft.created_date ?? '')
-        }
-        task={task}
-        participants={participants}
-        rosterReady={rosterReady}
+        {...draftBubble}
         isDraft
         onDraftSent={() => void refetch()}
         isSelected={!!id && (selectedMessageIds ?? []).includes(id)}
         onSelect={onSelectMessage && id ? () => onSelectMessage(id) : undefined}
-        attachmentProjectId={attachmentProjectId}
       />
     );
   };
@@ -1209,6 +1313,16 @@ export function ConversationView({
       setSettling(false);
     }
   }, [conversationId, isClosed, handleRefresh]);
+  // The asker of a closed ticket: who closed it (the desk by its name, else the asker) and when.
+  const closedEvent = lastTicketEventId ? messagesById.get(lastTicketEventId) : undefined;
+  const closedNotice =
+    isClosed && isConversationOwner && closedEvent
+      ? {
+          closedBy:
+            closedEvent.sender_id === conversation?.initiated_by ? null : closedEvent.sender_name || t`The help desk`,
+          at: closedEvent.sent_at ?? closedEvent.created_date,
+        }
+      : null;
 
   // The status button: the hub calls that reach the chosen state, one after the other, then one refresh.
   const ticket =
@@ -1289,7 +1403,12 @@ export function ConversationView({
     );
 
   const statusControl = ticket ? (
-    <TicketStatusControl ticket={ticket} mine={isParticipant} busy={settling} onChoose={(target) => void handleStatus(target)} />
+    <TicketStatusControl
+      ticket={ticket}
+      mine={isParticipant}
+      busy={settling}
+      onChoose={(target) => void handleStatus(target)}
+    />
   ) : null;
   const controls = (
     <>
@@ -1423,7 +1542,9 @@ export function ConversationView({
                     promptCount={item.promptCount}
                     replyCount={item.replyCount}
                     onOpen={() => openLiveSession(item.sessionId)}
-                    onApprove={role === 'host' && session ? () => approveSession(session) : undefined}
+                    onApprove={
+                      role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
+                    }
                     onDecline={role === 'host' && session ? () => session.decline() : undefined}
                     onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
                     lastPromptFailed={!!turns?.failed}
@@ -1473,7 +1594,6 @@ export function ConversationView({
 
   const footer = (
     <>
-
       {/* A channel's conversation is answered by the owning agent's run, not by this pane —
           so show that run working, and a caller mid-sentence, while it happens. */}
       {channel && (
@@ -1522,31 +1642,50 @@ export function ConversationView({
       {feedLoaded && (
         // On a phone the composer stays pinned to the bottom of the screen while the feed scrolls.
         <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:bg-background max-md:pb-2">
-          <MessageComposer
-            conversationId={conversationId}
-            onSent={() => void refetch()}
-            // A source-backed conversation replies into its channel, not the hub.
-            channel={channel}
-            onChannelSent={(text) => {
-              setNotSent(null);
-              setSendingText(text);
-            }}
-            placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
-            disabled={!!lockedText}
-            onSend={sendItAgain}
-            agentId={agentId ?? undefined}
-            sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-            onStartLiveSession={() => void startLiveSession()}
-            channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-            replyTo={
-              replyTo
-                ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                : null
-            }
-            onClearReply={() => setReplyTo(null)}
-            threadTarget={threadTarget}
-            onTaskIt={handleTaskIt}
-          />
+          {closedNotice ? (
+            <TicketClosedBar
+              closedBy={closedNotice.closedBy}
+              at={closedNotice.at}
+              busy={settling}
+              onReopen={() => void handleSettle()}
+              onAskNew={() => requestUiAction('ask-for-help-dialog')}
+            />
+          ) : (
+            <MessageComposer
+              // One composer per conversation and thread: each holds its own draft.
+              key={threadId ?? ''}
+              draftThread={threadId ?? null}
+              onRestoreReply={(id) => {
+                const answered = messagesById.get(id);
+                if (answered) setReplyTo(answered);
+              }}
+              conversationId={conversationId}
+              onSent={() => void refetch()}
+              // A source-backed conversation replies into its channel, not the hub.
+              channel={channel}
+              onChannelSent={(text) => {
+                setNotSent(null);
+                setSendingText(text);
+              }}
+              mentionable={embed?.mentionable ?? participants}
+              viewerId={cloudUserId}
+              placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
+              disabled={!!lockedText}
+              onSend={sendItAgain}
+              agentId={agentId ?? undefined}
+              sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+              onStartLiveSession={() => void startLiveSession()}
+              channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+              replyTo={
+                replyTo
+                  ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+                  : null
+              }
+              onClearReply={() => setReplyTo(null)}
+              threadTarget={threadTarget}
+              onTaskIt={handleTaskIt}
+            />
+          )}
         </div>
       )}
     </>

@@ -328,8 +328,16 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "it_request",
                 # `issue_reply`: a Monitoring message's issue, re-derived from the hub's metadata on every arrival.
                 "issue_reply",
+                # `guest_message` / `steer`: a ticket team conversation's screening reference and steer status,
+                # re-derived from the hub's metadata on every arrival.
+                "guest_message",
+                "steer",
+                # `app`: an app message's status and header line, written by this machine when it posts one.
+                "app",
                 # `message_processing`: this machine's classification, tag provenance and automation queue.
                 "message_processing",
+                # `draft_options`: an unsent draft's composer thread and send choices.
+                "draft_options",
             ],
             # Per-device stream inbox state: travels outward, but a hub refresh must not reset it.
             [
@@ -338,7 +346,6 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "body_status",
                 "fetched_at",
                 "is_archived",
-                "is_draft",
                 "is_read",
                 "prompt_auto_handled",
                 "received_at",
@@ -353,14 +360,20 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # `mark` is a nested MessageMarkSpec, None on a message that did nothing.
             # `invite` is a nested MessageInvite, None on every message but an invite.
             # `message_processing` is a nested MessageProcessing, None until the message is enrolled.
+            # `guest_message` / `steer` are a nested GuestMessageRef / SteerRef, None but on those two kinds.
+            # `draft_options` is a nested MessageDraftOptions, None on every message but a draft.
+            # `app` is a nested MessageAppSpec, None on every message but an app message.
             [
+                "app",
                 "attachment",
                 "body_status",
                 "delivery_failure",
+                "draft_options",
                 "env_vars",
                 "expand",
                 "fs_storage_provider",
                 "envelope",
+                "guest_message",
                 "invite",
                 "kind",
                 "last_active_at",
@@ -373,6 +386,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "reactions",
                 "sender",
                 "shared_context_entities",
+                "steer",
             ],
         ),
         (
@@ -538,7 +552,7 @@ def test_flow_message_stale_ignore_is_derived_not_listed():
 
     assert not hasattr(FlowMessage, "_STALE_IGNORE_FIELDS")
     blocked = FlowMessage.fields_not_accepted_from_hub()
-    assert {"is_read", "body_status", "is_draft", "prompt_auto_handled"} <= blocked
+    assert {"is_read", "body_status", "draft_options", "prompt_auto_handled"} <= blocked
 
 
 def test_folder_no_longer_needs_an_override_to_hide_its_local_path():

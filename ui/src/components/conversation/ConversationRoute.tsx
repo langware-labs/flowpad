@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
-import { Agent, Conversation, Project, type Task, TypeId, isStaffTicket } from '@sdk';
+import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
 import { useAuth, useProject } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 import { LoginRequiredOverlay } from '@src/components/login-required-overlay';
+import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { ProjectSelectorModal, projectListToSelectorItems } from '@src/components/project-selector';
 import {
   canonicalPath,
@@ -25,6 +26,7 @@ import { ConversationPanel, EditableConversationTitle } from './ConversationPane
 import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
+import { TicketHeaderChips } from './TicketHeaderChips';
 import { ConversationMembersLine } from './ConversationMembersLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
@@ -138,6 +140,8 @@ export function ConversationRoute() {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const { cloudUser } = useAuth();
+  // Signed in as a person OR an agent Identity: `cloudUser` alone is empty on an agent's box.
+  const signedIn = useCloudAuthed();
   const hub = isHubOnly();
   const isMobile = useIsMobile();
 
@@ -266,7 +270,10 @@ export function ConversationRoute() {
       {conversation?.isChannel ? (
         <ChannelParticipants conversation={conversation} noChip={staffTicket} />
       ) : (
-        cloudUser && convTypeId && <MembersAvatarStack typeId={convTypeId} showInviteButton />
+        // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
+        cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
+          <MembersAvatarStack typeId={convTypeId} showInviteButton />
+        )
       )}
     </>
   );
@@ -296,6 +303,8 @@ export function ConversationRoute() {
           fallback={t`Conversation`}
           className="min-w-0 flex-1 truncate text-sm font-semibold"
         />
+        {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
+        {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>
@@ -330,10 +339,10 @@ export function ConversationRoute() {
     </div>
   );
 
-  // Logged out → don't get stuck on "Loading conversation…" (the hub fetch
+  // Signed out → don't get stuck on "Loading conversation…" (the hub fetch
   // 401s and never resolves). Show the standard chrome with a Login CTA
   // overlay instead, regardless of whether the conversation is cached locally.
-  if (!cloudUser) {
+  if (!signedIn) {
     return (
       <div className="relative flex h-full flex-col">
         <LoginRequiredOverlay

@@ -311,10 +311,15 @@ async def _fire_schedule_job(trigger_id: str) -> None:
         _FIRING.discard(trigger_id)
 
 
+def callback_ids(process: Any) -> list[str]:
+    """Ids of the rules linked to ``process`` — the callbacks it set that still run."""
+    return [tid.id for tid in getattr(process, "shared_context_entities", None) or []
+            if tid.type == BuiltinEntityType.TRIGGER.value]
+
+
 async def pending_callbacks(process: Any) -> list["Trigger"]:
     """The callbacks ``process`` set that have not fired yet — found through its context links."""
-    ids = [tid.id for tid in getattr(process, "private_context_entities_", None) or []
-           if tid.type == BuiltinEntityType.TRIGGER.value]
+    ids = callback_ids(process)
     if not ids:
         return []
     from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
@@ -487,6 +492,10 @@ class Trigger(ProjectedFields, Entity):
     #: What it does, as a WIZARD (`trigger.then`): a ref, inline steps, or the run_agent / run_script sugar.
     #: Runs instead of `actions` when set.
     then: Optional[dict[str, Any]] = APIField(None, description="What runs on a fire, as a wizard: {ref} | {steps, ops} | {run_agent} | {run_script}.")
+    #: Where a real run's answer is posted: ``conversation`` -- the conversation of the message that fired it,
+    #: as a private message -- or ``automations`` -- the rule's own conversation on the Automations channel.
+    #: Unset: the message's conversation when the run has one, else nothing is posted for it.
+    report_to: Optional[str] = APIField(None, description="Where a run's answer is posted: conversation | automations.")
     #: A session waiting for the reply to one message (``flow conversation send --on-reply``): the
     #: message, ``flow_message-<id>``. Row-only, like every callback (builtin/reply_callbacks.py).
     awaits_reply: Optional[str] = APIField(None, description="The message (flow_message-<id>) whose reply fires this rule (TAG only).")
@@ -738,18 +747,26 @@ class Trigger(ProjectedFields, Entity):
         """Every delete leaves nothing behind: no link on the session it calls back, no live subscription."""
         from flow_sdk.builtin.trigger_arming import disarm_trigger  # noqa: PLC0415
 
-        await self.link_process(on=False)
+        await self.leave_process()
         if self.id:
             await disarm_trigger(str(self.id))
         return await super().delete()
 
-    async def link_process(self, *, on: bool = True) -> None:
-        """Link this rule and the session it calls back into each other's context (or undo it)."""
-        from flow_sdk.core.entity.cross_link import cross_link_entities, uncross_link_entities  # noqa: PLC0415
+    async def link_process(self) -> None:
+        """Put this rule and the session it calls back in each other's shared context. The rule's side
+        is what its page shows as "Created through"."""
+        from flow_sdk.core.entity.cross_link import cross_link_entities  # noqa: PLC0415
 
         process = await self.target_process()
-        if process is not None:
-            await (cross_link_entities if on else uncross_link_entities)(self, process)
+        if process is not None and await cross_link_entities(self, process, shared=True):
+            await process.notify_updated()
+
+    async def leave_process(self) -> None:
+        """An ended rule leaves its session's context — the session's chip shows only rules that still
+        run — and keeps the session in its own: where it came from stays true."""
+        process = await self.target_process()
+        if process is not None and process.remove_shared_context_entities(self.typeid):
+            await process.save()
             await process.notify_updated()
 
     # ── Hook trigger logic ────────────────────────────────────────────────────
@@ -1487,6 +1504,20 @@ class Trigger(ProjectedFields, Entity):
         except RunOnceRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=422)
         return ApiSuccessResponse(data=started.model_dump(mode="json"))
+
+    @core_action.all(action_name="run-existing")
+    async def run_existing_action(self, request: Request) -> ApiResponse:
+        """
+        A message rule on the messages that already carry its tag ("Run on existing").
+
+        - GET  /api/v1/graph/trigger/{id}/run-existing -> ``{"count": n}``: the unread tagged messages it never ran on
+        - POST /api/v1/graph/trigger/{id}/run-existing -> ``{"queued": n}``: queued once on each of them
+        """
+        from flow_sdk.stream_inbox.message_tags import existing_targets, run_on_existing  # noqa: PLC0415
+
+        if request.method.upper() == "POST":
+            return ApiSuccessResponse(data={"queued": await run_on_existing(str(self.id))})
+        return ApiSuccessResponse(data={"count": len(await existing_targets(str(self.id)))})
 
     @core_action.all(action_name="trigger-content")
     async def trigger_content_action(self, request: Request) -> ApiResponse:

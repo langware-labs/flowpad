@@ -9,7 +9,6 @@ import { t } from '@lingui/core/macro';
 import { isViewer } from './conversation-category';
 import {
   Agent,
-  APIEntity,
   Artifact,
   createConversationForShare,
   dataContext,
@@ -43,12 +42,13 @@ import {
   AttachmentType,
   BodyStatus,
   FlowMessageKind,
-  DIAGNOSIS_FILE,
+  APP_FILE,
+  CARD_FILE,
   HELP_REQUEST_FILE,
   forwardMessage,
   isAttachmentMissing,
 } from '@sdk/entities/flow-message';
-import { Download, File, Loader2, Play, X } from 'lucide-react';
+import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-react';
 import { useValueKind, valueKindMeta } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { attachmentFileName } from './ChannelMessageExtras';
@@ -63,10 +63,14 @@ import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { chipStateFor } from './useMessageAttachments';
 import { useLocalProject } from './asset-review/ProjectInstallAction';
 import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
-import { AutomationMessageActions } from './AutomationMessageActions';
-import { DiagnosisMessageActions } from './DiagnosisMessageActions';
-import { HelpRequestLine } from './HelpRequestLine';
+import { AutomationMessageActions, useAutomationRule } from './AutomationMessageActions';
+import { MessageValueCard } from './MessageValueCard';
+import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
+import type { MessageMenuExtra } from './MessageActionsMenu';
+import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
+import { namesOfMentioned } from './mentions';
 import { ItReplyLine } from './ItReplyLine';
 import { ItSendTable } from './ItSendTable';
 import type { ItSend } from './it-sends';
@@ -243,9 +247,10 @@ interface FlowMessageBubbleProps {
    *  responder's `sender_id` is intentionally absent from the guest's roster,
    *  so we suppress the unresolved-sender alert and its telemetry. */
   isHelpdesk?: boolean;
-  /** The diagnosis this help request was waiting for, once it arrived: its bottom line replaces the request's
-   *  "Diagnosis: on its way". */
-  diagnosisHeadline?: string | null;
+  /** The parent conversation's title — names a new conversation this message is forwarded into. */
+  conversationTitle?: string | null;
+  /** This message carries the conversation's diagnosis card (DiagnosisCard) in place of its text. */
+  diagnosisCard?: boolean;
   /** The viewer's hub user id. A hub-mirrored row names its sender by hub
    *  id while a locally written row names the local user, so "this is me"
    *  has to accept both — otherwise my own replies wear two names. */
@@ -265,6 +270,8 @@ interface FlowMessageBubbleProps {
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
   session?: AgenticProcess | null;
+  /** Remove that session's chip from this message (its X). */
+  onDetachSession?: (session: AgenticProcess, messageId: string) => void;
   /** Where this message, come in on a channel, is on its way to an answer (`message-lifecycle`). */
   lifecycle?: Lifecycle | null;
   /** The message this one quotes, resolved by the parent from the loaded list. */
@@ -292,6 +299,8 @@ interface FlowMessageBubbleProps {
   callPeerName?: string | null;
   /** Same sender as the bubble above, moments later — drawn without avatar and name. */
   continuation?: boolean;
+  /** The feed's last message: its Reply / Forward stay under it (an earlier one shows them on hover). */
+  latest?: boolean;
 }
 
 export function FlowMessageBubble({
@@ -316,8 +325,9 @@ export function FlowMessageBubble({
   participants,
   rosterReady = false,
   isHelpdesk = false,
+  conversationTitle,
+  diagnosisCard = false,
   viewerCloudUserId = null,
-  diagnosisHeadline = null,
   attachmentProjectId,
   messageAttachments,
   messageTask = null,
@@ -330,12 +340,14 @@ export function FlowMessageBubble({
   formAnswers = null,
   callPeerName = null,
   continuation = false,
+  latest = true,
   showEmailHeaders = false,
   channelTraits = null,
   lifecycle = null,
   onAutomate,
   automationSession = null,
   session = null,
+  onDetachSession,
   quoted = null,
   onReply,
 }: FlowMessageBubbleProps) {
@@ -384,6 +396,8 @@ export function FlowMessageBubble({
     [agentSenderId],
   );
   const { data: agentSender } = useEntity<Agent>(agentSenderTypeId);
+  // An app message names the rule that posted it through its conversation (read only for such a message).
+  const { rule: appRule } = useAutomationRule(fm?.app ? fm.conversation_id : null);
   const { localUser, updateName } = useLocalUser();
   const { t } = useLingui();
   // `created_by` on receiver-materialized rows is whoever ran the local sync
@@ -434,8 +448,8 @@ export function FlowMessageBubble({
   const forwardSource = useMemo(() => {
     if (!forwardOpen || !fm) return null;
     const firstLine = (fm.text ?? '').trim().split('\n')[0]?.slice(0, 60);
-    return messageForwardShareSource({ label: firstLine || 'Message' });
-  }, [forwardOpen, fm]);
+    return messageForwardShareSource({ label: firstLine || 'Message', conversationTitle });
+  }, [forwardOpen, fm, conversationTitle]);
   const commitForward = useCallback(
     async (target: SendTarget) => {
       const convId =
@@ -578,14 +592,29 @@ export function FlowMessageBubble({
   // An issue's message is its card (IssueReplyLine) instead of its text (ConversationView hides the hub's
   // "Resolved: …" follow-up, which the card already shows).
   const issueCard = fm.issue_reply ?? null;
+  // `@name` of the people this message tags reads in bold; a message that tags the reader is tinted too.
+  const mentionedNames = namesOfMentioned(fm.mentions, participants);
+  const mentionsViewer = !!viewerCloudUserId && !!fm.mentions?.includes(viewerCloudUserId);
+  // A message that carries a value to be drawn by (`card.value.json`, on this machine) is that value's
+  // card (MessageValueCard) instead of its text, which stays the fallback.
+  const localFile = (match: (filename: string) => boolean) =>
+    dataContext.caps.localFiles
+      ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null)
+      : null;
+  const cardPath = localFile((name) => name === CARD_FILE);
+  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
+  // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
+  const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
+  // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
+  // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
+  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
+  const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const message: ConversationMessage = {
     role,
     content:
-      isConvIdPointer || issueCard
-        ? ''
-        : diagnosisHeadline
-          ? (fm.text ?? '').replace(/Diagnosis: on its way\s*$/, `Diagnosis: ${diagnosisHeadline}`)
-          : (fm.text ?? ''),
+      // A help request and a diagnosis are their card (DiagnosisCard), which says the text in a line.
+      isConvIdPointer || issueCard || diagnosisCard || cardPath || appPath ? '' : (fm.text ?? ''),
     sender_id: fm.sender_id ?? '',
     timestamp,
   };
@@ -638,7 +667,9 @@ export function FlowMessageBubble({
   // review/install resolve their own target. Images never get a staged row.
   // What the review lists: everything the message carries except a help request's own carrier (plumbing).
   const reviewAttachments = (messageAttachments ?? []).filter((ma) => ma.name !== HELP_REQUEST_FILE);
-  const fileAttachments = reviewAttachments.filter((ma) => ma.asset_type === 'file');
+  const fileAttachments = reviewAttachments.filter(
+    (ma) => ma.asset_type === 'file' && !(cardPath && ma.name === CARD_FILE),
+  );
   const stagedFileNames = new Set(fileAttachments.map((ma) => ma.name ?? ''));
   // The SENDER's own downloaded files have no staged MA row (staging happens on
   // receive/unpack). Render them ungated so the sender sees their file
@@ -648,22 +679,14 @@ export function FlowMessageBubble({
       i.state === AttachmentChipState.Downloaded &&
       !localImageItems.includes(i) &&
       !stagedFileNames.has(i.filename) &&
-      i.filename !== HELP_REQUEST_FILE,
+      i.filename !== HELP_REQUEST_FILE &&
+      i.filename !== CARD_FILE,
   );
   // A value of a kind (`*.value.json`) is the same chip on both ends: the sender's own is not a file card.
   const isLocalValue = (i: (typeof attachmentItems)[number]) =>
     !!i.localPath && editorForPath(i.localPath) === AssetEditor.VALUE;
   const senderLocalValueItems = senderLocalItems.filter(isLocalValue);
   const senderLocalFileItems = senderLocalItems.filter((i) => !isLocalValue(i));
-  // Ask for help: the message names itself, and -- while its context waits on this computer -- says so. The
-  // carrier counts too: a desk ticket's echo from the hub can come back without ``kind`` on a path that does
-  // not re-derive it.
-  const isHelpRequest =
-    fm.kind === FlowMessageKind.HELP_REQUEST || attachmentItems.some((i) => i.filename === HELP_REQUEST_FILE);
-  // Its diagnosis, posted when the background run ends: the text is the bottom line, the details fold away.
-  const isDiagnosis =
-    !isHelpRequest &&
-    (fm.kind === FlowMessageKind.DIAGNOSIS || attachmentItems.some((i) => i.filename === DIAGNOSIS_FILE));
   // The "Download N" button must not re-count what's already surfaced without a
   // download: images shown inline above, and prompt entities (previewed in the
   // prompt row, materialized on Approve & Execute).
@@ -866,12 +889,17 @@ export function FlowMessageBubble({
       )}
       {issueCard && <IssueReplyLine reply={issueCard} />}
       {itSend && itSend.rows.length > 0 && <ItSendTable send={itSend} conversationId={fm.conversation_id ?? ''} />}
-      {isHelpRequest && <HelpRequestLine conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
-      {isDiagnosis && <DiagnosisMessageActions conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
-      {fm.kind === FlowMessageKind.AUTOMATION_RESULT && (
+      {diagnosisCard && <DiagnosisCard conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
+      {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
+      {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
+      {receivedAppPath && fm.conversation_id && (
+        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
+      )}
+      {fm.kind === FlowMessageKind.AUTOMATION_RESULT && !appPath && (
         <AutomationMessageActions conversationId={fm.conversation_id ?? ''} entities={entities} />
       )}
-      {attachmentFooter}
+      {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
+      {!appPath && !receivedAppPath && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}
@@ -887,6 +915,34 @@ export function FlowMessageBubble({
   );
 
   const canForward = !mobile && !fm.is_draft && fm.kind !== FlowMessageKind.INVITATION && !!fm.conversation_id;
+  // What an app message keeps out of its body, offered in ⋮ instead.
+  const appMenuItems: MessageMenuExtra[] | undefined = appPath
+    ? [
+        ...(canForward
+          ? [{ key: 'forward', label: t`Forward`, icon: Forward, onSelect: () => setForwardOpen(true) }]
+          : []),
+        ...(appValuePath
+          ? [
+              {
+                key: 'value',
+                label: t`Open the value`,
+                icon: Braces,
+                onSelect: () => navigation.openDock(dockPointerForLocalFile(appValuePath)),
+              },
+            ]
+          : []),
+        ...(appRule
+          ? [
+              {
+                key: 'automation',
+                label: t`Open the automation`,
+                icon: Zap,
+                onSelect: () => navigation.openDock(DockPointer.forAutomations({ trigger: appRule.id })),
+              },
+            ]
+          : []),
+      ]
+    : undefined;
 
   return (
     <>
@@ -935,10 +991,15 @@ export function FlowMessageBubble({
         onDeleteMessage={onDeleteMessage && canDelete ? () => onDeleteMessage(messageId) : undefined}
         deleteLocalCopyOnly={!!fm.origin && !deleteForEveryone}
         onForwardMessage={canForward ? () => setForwardOpen(true) : undefined}
+        extraItems={appMenuItems}
         onLaunchWorker={onLaunchWorker && !fm.is_draft ? (worker) => onLaunchWorker(messageId, worker) : undefined}
         messageSession={
           session
-            ? { name: resolveProcessDisplayName(session), onOpen: () => void navigation.openShellProcess(session.id) }
+            ? {
+                name: resolveProcessDisplayName(session),
+                onOpen: () => void navigation.openShellProcess(session.id),
+                onDetach: onDetachSession ? () => onDetachSession(session, messageId) : undefined,
+              }
             : null
         }
         taskIt={
@@ -967,10 +1028,13 @@ export function FlowMessageBubble({
         onSelect={onSelect}
         quoted={quoted}
         reactions={reactions}
-        onReact={channelTraits?.reacts && fm?.origin ? handleReact : undefined}
+        onReact={channelTraits?.reacts && fm?.origin ? (emoji, remove) => void handleReact(emoji, remove) : undefined}
         onReply={onReply && fm && (channelTraits?.native ? !fm.is_draft : fm.origin) ? () => onReply(fm) : undefined}
         replyInThread={!channelTraits?.quotes}
         continuation={continuation}
+        mentionsViewer={mentionsViewer}
+        mentionedNames={mentionedNames}
+        latest={latest}
       />
       {fm.invite && (
         <div className="ms-10" data-testid="message-invite">

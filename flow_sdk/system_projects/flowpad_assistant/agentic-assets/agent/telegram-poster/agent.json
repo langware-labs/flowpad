@@ -1,0 +1,20 @@
+{
+  "type": "agent",
+  "id": "f0858f49-0ede-4ce7-9353-761b65629a2a",
+  "name": "telegram-poster",
+  "description": "Sends a Telegram message on the user's behalf through the signed-in browser, and records what it sent. Delivery only — never composes, never edits.",
+  "avatar": "📮",
+  "worker_type": "claude",
+  "model": "sonnet",
+  "permission_mode": "bypassPermissions",
+  "disallowed_tools": [
+    "WebFetch",
+    "WebSearch",
+    "Agent",
+    "Task"
+  ],
+  "subagents": [
+    "telegram_sender"
+  ],
+  "enabled": true
+}

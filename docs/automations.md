@@ -161,9 +161,9 @@ ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_pro
 (`ActionType.PROMPT_PROCESS`: `target_type_id` is the session, `prompt` what it is asked). Row-only — a
 session id is one machine's, so no `trigger.json` can say it.
 
-- **Linked both ways.** `Trigger.link_process` cross-links the rule and the session with the generic
-  `cross_link_entities`; the session's toolbar shows the rule as a chip, and `pending_callbacks(process)`
-  reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
+- **Linked both ways, in shared context.** `Trigger.link_process` puts the rule and the session in each
+  other's shared context; the session's toolbar shows the rule as a chip, the rule's page shows the session
+  as "Created through", and `pending_callbacks(process)` reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
   (`ThenPart` kind `run_process`): the name is the session's chip, "prompt" opens the text. At most `MAX_PENDING_CALLBACKS` wait per session.
 - **The fire** (`PromptProcessActionHandler` → `AgenticProcess.deliver_when_idle`): the session's closed
   tab comes back (unselected), the prompt goes on its prompt queue — injected at the next idle edge —
@@ -174,8 +174,8 @@ session id is one machine's, so no `trigger.json` can say it.
   10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
-  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, unlinked from the session's chip,
-  `trigger.ended` emitted, a reply wait's "cancelled" message posted. `enabled` stays the person's switch.
+  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, taken off the session's chip (the rule keeps its session — `Trigger.leave_process`),
+  `trigger.ended` emitted, a reply wait's end message posted. `enabled` stays the person's switch.
   `status` (active · off · done · expired · cancelled), `max_runs`, `runs_left`, `until` ride on every
   `AutomationSummary`; `POST trigger/<id>/cancel` (`flow process unschedule`) ends one now.
 - **Or when a message is answered.** `flow conversation send|new … --on-reply "<prompt>" [--wait 2h]` makes the
@@ -184,9 +184,45 @@ session id is one machine's, so no `trigger.json` can say it.
   `fire_once`, `expires_at` (default 3 days). The first later message written by a person — not a session, not
   an agent; quoted or not — fires it, and the session reads the callback line plus the reply. Arming checks the
   conversation once, so a reply that landed while nothing listened still fires. Unanswered at `expires_at`: a
-  "Prompt handling cancelled" message in the rule's Automations conversation, and it never fires.
+  message in the rule's Automations conversation says so, and it never fires.
+- **What an automation posts is a card.** Every message an automation writes into its own conversation
+  carries an `automation.result` (`AutomationResult`) as its `card.value.json`: `status` (done · expired ·
+  cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The
+  conversation draws that file in place with the kind's viewer (`MessageValueCard` → the
+  `automation-result-viewer` asset) — any message carrying a `card.value.json` is drawn by its kind the same
+  way, and its text is the fallback where the file is not on the machine. `post_automation_result`
+  (`app/automation_message.py`) is the one poster: a reply wait's end (answered, expired, cancelled), the
+  Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
+- **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see
+  `docs/glossary.md`) and the value it opens on. The conversation draws the app's `block` slot in the bubble
+  (`NanoAppFrame`), so the work is reviewed and done there (the app is handed the message's state
+  key and reads its value, and what the person rejected, through it — so the same file opens in a browser too); the Stream Inbox row shows the message's
+  `app.status` and `app.header` (the app's header slot, rendered once as text). Forward, the value and the
+  rule that posted it are in the message's ⋮ menu. The message classifier's proposal is the first one
+  (`classification-review.html`, posted by `classification.submit`): a long run never holds a window open —
+  the window that started it only says the message is coming.
+- **A message rule answers in the message's conversation.** When a real run ends well, `report_run`
+  (called once, in `tag_triggers._run_tag_fire`) posts the last step's answer — an agent's reply, a
+  script's output, its value as `card.value.json` — where the rule reports (`report_to`): `conversation`,
+  the conversation of the message that fired it, as a **private message** the person shares or dismisses
+  (the default whenever the run has a conversation), or `automations`, the rule's own conversation. A test
+  run posts nothing.
 - **Gone with the session.** Deleting a session deletes its waiting callbacks (`drop_callbacks`); a
   fired one stays, as every spent one-shot does.
+
+## A monitor on a session's goal
+
+`flow process monitor [-p <session>] --name <n> [--goal "<g>"] [--stop-condition "<s>"] --cron '<mask>'` writes, under
+one key `<session id>_monitor_<name>`, a `Monitor` (`agentic-assets/monitor/<key>/monitor.json`, `MonitorSpec`: the
+goal) and its cron trigger beside it (`agentic-assets/trigger/<key>/`, `recommended: false`, switched on). Each tick runs
+`flow process monitor-nudge <key>`: skipped while the session is `busy`; otherwise it forks the session and asks the fork
+in its own process (SDK, a second SQLite writer — accepted) for a `MonitorVerdict` (`goal_met` | `stop_condition_reached`
+| `continue_to_work`, retried 3× with pydantic's error). `continue_to_work` prompts the session through its `prompt`
+action (stream drained: a terminal turn is cancelled when its listener hangs up); met or reached removes both, quietly.
+A session that cannot fork is prompted to judge for itself. `flow process unmonitor <key>` removes both.
+The fork is deleted (`AgenticProcess.delete`: row and transcript) as soon as it has answered or failed to, so a check
+adds nothing to the session list. Each nudge's result is appended to `nudge_log` in `monitor.json` (the newest 100:
+a verdict, `skipped_busy`, `self_check`, or the failure's error code); it goes with the monitor when that is removed.
 
 ## Rules that are easy to break
 

@@ -112,6 +112,9 @@ export interface APIEndpointOffer {
   enabled: boolean;
   /** The vendor host it fronts (`api.typesafe.ai`). */
   host: string;
+  /** `{kind: vendor host}` an allocation reaches through its chain, when the hub's listing says so;
+   *  empty on a root and on a hub that does not list it yet. */
+  serves: Record<string, string>;
 }
 
 /** Why a decision could not be taken — one closed word to branch on. */

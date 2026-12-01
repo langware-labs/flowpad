@@ -32,7 +32,119 @@ from flow_sdk.flowpad_types.vendors import VENDORS
     ],
 )
 def test_resolve(override, legacy, project, ext, want):
-    assert bc.resolve(override=override, legacy_chrome=legacy, project_browser=project, supports_extension=ext) == want
+    assert bc.resolve(override=override, legacy_chrome=legacy, project_browser=project, worker="claude", has_switch=ext) == want
+
+
+def test_the_sessions_own_browser_wins_and_says_so():
+    """session > project default (pick) > project > default; the harness cap still applies, and the answer names its rung."""
+    ask = dict(override=None, legacy_chrome=False, project_browser="agent", worker="claude", has_switch=True)
+    picked = bc.decide(**ask, pick="extension")
+    assert (picked.kind, picked.source, picked.extension) == ("extension", "pick", True)
+    own = bc.decide(**{**ask, "override": "chrome_debug"}, pick="extension")
+    assert (own.kind, own.source) == ("chrome_debug", "session"), "what a channel or `flow browser select` set wins over the default"
+    assert bc.decide(**ask, pick="bogus").source == "default", "a pick that names no browser is no pick"
+    assert bc.decide(**{**ask, "project_browser": "extension"}).source == "project"
+    capped = bc.decide(**{**ask, "worker": "codex", "has_switch": False}, pick="extension")
+    assert (capped.kind, capped.source, capped.requested) == ("agent", "default", "extension"), "and it says what was asked"
+    debug = bc.decide(**{**ask, "worker": "codex", "has_switch": False}, pick="chrome_debug")
+    assert (debug.kind, debug.extension, debug.mcp_spec().name) == ("chrome_debug", False, "chrome_debug")
+
+
+def test_a_choice_may_name_one_profile():
+    """A browser is a choice too: the driver is read off its id, and the launch keeps the profile.
+    A choice stored in the old kind form names the same browser."""
+    from flow_sdk.core import browser_drivers as bd
+
+    assert [bd.driver_of(value) for value in (
+        "extension", "chrome:Profile 2", "canary:chrome_debug-default", "chrome:agent-default",
+        "chrome.extension.name.Profile 2", "chrome.cdp.name.agent-default", "chrome.extension", "",
+    )] == ["extension", "extension", "chrome_debug", "agent", "extension", "agent", "", ""]
+    for stored in ("chrome:Profile 2", "chrome.extension.name.Profile 2"):
+        launch = bc.decide(override=stored, legacy_chrome=False, project_browser="agent", worker="claude", has_switch=True)
+        assert (launch.kind, launch.chosen, launch.source) == ("extension", "chrome:Profile 2", "session")
+    assert bc.known_browser("chrome.cdp.name.agent-default") == "chrome:agent-default"
+    with pytest.raises(ValueError):
+        bc.known_browser("chrome:")
+
+
+def test_a_session_keeps_its_first_decision():
+    """The first launch's browser becomes the session's own, so a later project default does not move it."""
+    process = AgenticProcess(context_data={"other": 1})
+    assert bc.keep_choice(process, "chrome:Default") and not bc.keep_choice(process, "chrome:Default")
+    assert process.context_data == {"other": 1, "browser": "chrome:Default"}
+    later = bc.decide(override=process.context_data["browser"], pick="agent", legacy_chrome=False, project_browser="agent",
+                      worker="claude", has_switch=True)
+    assert (later.kind, later.source) == ("extension", "session")
+    assert bc.keep_choice(process, "") and process.context_data == {"other": 1}
+
+
+def test_a_transport_is_live_only_when_proven(monkeypatch):
+    """How a driver reaches a browser, per worker — setup read from disk, a connection only from proof."""
+    from flow_sdk.core import agent_browser, browser_drivers as bd
+
+    monkeypatch.setattr(agent_browser, "status", lambda instance=None, driver="agent": agent_browser.AgentBrowserStatus(up=driver == "agent"))
+    monkeypatch.setattr(agent_browser, "executable_for", lambda driver="agent": None if driver == "chrome_debug" else "/bin/chrome")
+    assert [bd.transport_of(name, "codex").status for name in ("agent", "chrome_debug", "extension")] == ["live", "needs_setup", "unsupported"]
+    assert bd.transport_of("chrome_debug", "codex").needs == "app"
+    ext = lambda **k: bd.transport_of("extension", "claude", has_switch=True, **k)  # noqa: E731
+    assert (ext(installed=False).status, ext(installed=False).needs) == ("needs_setup", "extension")
+    assert ext().status == "idle", "installed, and the session set to use it, proves nothing"
+    assert ext(last_use={"family": "agent", "failed": False}).status == "idle"
+    assert ext(last_use={"family": "extension", "failed": False}).status == "live", "a session's own call proves it"
+    assert ext(last_use={"family": "extension", "failed": True}).status == "failed"
+    worked = {"family": "extension", "failed": False}
+    assert (ext(alone=False, last_use=worked).connection, ext(alone=False, last_use=worked).status) == ("live", "idle"), \
+        "with several profiles, which one is connected is not known: no row says live"
+
+
+def test_a_browser_is_a_folder(tmp_path, monkeypatch):
+    """A driver nothing in the code names: its folder alone makes it listed, pickable, attached with
+    its own server (config filled in) and limited to the workers it declares."""
+    from flow_sdk.core import browser_drivers as bd
+
+    root = tmp_path / "browser_driver"
+    for name in ("agent", "lynx"):
+        (root / name).mkdir(parents=True)
+    (root / "agent" / "browser_driver.json").write_text((bd.SHIPPED_ROOT / "agent" / "browser_driver.json").read_text())
+    (root / "lynx" / "browser_driver.json").write_text(json.dumps({
+        "name": "lynx", "title": "Lynx", "workers": {"codex": {"setup": "install lynx"}},
+        "mcp": {"name": "lynx", "command": "lynx-mcp", "args": ["--port", "{port}", "--as", "{driver}"]},
+        "config_fields": [{"name": "port"}], "defaults": {"port": "7000"}, "tool_prefixes": ["mcp__lynx__"],
+    }))
+    (root / "lynx" / "instructions.md").write_text("# Your browser\n\nLynx.")
+    monkeypatch.setattr(bd, "SHIPPED_ROOT", root)
+    bd._registry.cache_clear()
+    prefs: dict = {}
+    monkeypatch.setattr("flow_sdk.preferences.read_instance_pref", lambda key, default: prefs.get(key, default))
+    monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", lambda key, value: prefs.__setitem__(key, value) or True)
+    try:
+        assert bd.names() == ("agent", "lynx")
+        ask = dict(override=None, legacy_chrome=False, project_browser="agent", pick="lynx")
+        on_codex = bc.decide(**ask, worker="codex")
+        assert (on_codex.kind, on_codex.instructions(), bc._family("mcp__lynx__open")) == ("lynx", "# Your browser\n\nLynx.", "lynx")
+        assert on_codex.mcp_spec().args == ["--port", "7000", "--as", "lynx"]
+        bd.write_config("lynx", {"port": "7100"})
+        assert bc.decide(**ask, worker="codex").mcp_spec().args[1] == "7100", "a saved setting fills the server's arguments"
+        with pytest.raises(bd.BrowserConfigError):
+            bd.write_config("lynx", {"port": "80"})
+        on_claude = bc.decide(**ask, worker="claude")
+        assert (on_claude.kind, on_claude.requested) == ("agent", "lynx"), "a worker it does not name gets the default"
+        assert bd.transport_of("lynx", "claude").status == "unsupported"
+    finally:
+        bd._registry.cache_clear()
+
+
+def test_a_pick_is_saved_on_this_instance_only(tmp_path, monkeypatch):
+    prefs: dict = {}
+    monkeypatch.setattr("flow_sdk.preferences.read_instance_pref", lambda key, default: prefs.get(key, default))
+    monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", lambda key, value: prefs.__setitem__(key, value) or True)
+    bc.set_browser_pick("p1", "extension")
+    assert (bc.browser_pick("p1"), bc.browser_pick("p2")) == ("extension", "")
+    assert read_browser(tmp_path) == "agent" and not manifest_path(tmp_path).exists()
+    bc.set_browser_pick("p1", "")
+    assert bc.browser_pick("p1") == ""
+    with pytest.raises(ValueError):
+        bc.set_browser_pick("p1", "safari")
 
 
 def test_manifest_default_is_silent(tmp_path):
@@ -123,7 +235,7 @@ def test_each_worker_renders_the_launch_as_cli_switches(vendor, kind, no_global_
     driver = get_driver(vendor.key)
     opts = driver.cli_options(process)
     opts.session_id = "00000000-0000-4000-8000-000000000000"  # deepagents' runner needs one
-    launch = bc.resolve(override=kind, legacy_chrome=False, project_browser="agent", supports_extension=opts.EXTENSION_FLAG is not None)
+    launch = bc.resolve(override=kind, legacy_chrome=False, project_browser="agent", worker=vendor.key, has_switch=opts.EXTENSION_FLAG is not None)
     runtime = driver.prepare_process_mcp([mcp_spec()] if launch == "agent" else [])
     if launch == "agent":
         runtime = runtime.model_copy(update={"strict": False})
@@ -155,7 +267,82 @@ def test_scan_extension_finds_the_profile_it_is_installed_in(tmp_path, monkeypat
     assert {(p.profile.name, p.installed) for p in scan.profiles} == {("Shlomo", False), ("Work", True)}
     assert not scan.denied
     (root / "Local State").write_text("{}")  # unreadable shape ⇒ unknown, not absent
-    assert bp.scan_extension("ext-id").denied
+    (root / "Profile 1/History").write_text("")
+    blind = bp.scan_extension("ext-id")
+    assert blind.denied
+    by_folder = {p.profile.id: p for p in blind.profiles}
+    assert {k: (p.profile.name, p.installed) for k, p in by_folder.items()} == {
+        "Default": ("Default", False), "Profile 1": ("Profile 1", True)}, "an unreadable list is read off the folders"
+    assert by_folder["Profile 1"].profile.last_used and not by_folder["Default"].profile.last_used
+
+
+def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
+    """The list the footer menu and `flow browser list` share: a managed driver's own window, and
+    one browser per real profile, reached by the driver that rides the worker's extension."""
+    from flow_sdk.core import agent_browser, browser_drivers as bd, browser_profiles as bp
+
+    root = tmp_path / "Google/Chrome"
+    (root / "Profile 2/Extensions/ext-id").mkdir(parents=True)
+    (root / "Default").mkdir(parents=True)
+    (root / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Home"}, "Profile 2": {"name": "Work"}}}}))
+    monkeypatch.setattr(bp, "_profile_roots", lambda b, os_name: [root] if b.id == "chrome" else [])
+    monkeypatch.setattr(bp, "app_binary", lambda app, os_name=None: "/bin/chrome" if app == "chrome" else None)
+    monkeypatch.setattr(agent_browser, "profile_dir", lambda driver="agent", instance=None: tmp_path / driver)
+    monkeypatch.setattr(bd, "read_config", lambda name: {"app": "", "profile": "default"})
+
+    monkeypatch.setattr(bd, "window_state", lambda name: "ready")
+    saved: dict = {}
+    monkeypatch.setattr("flow_sdk.preferences.read_instance_prefs", lambda keys: {key: saved.get(key, default) for key, default in keys.items()})
+    monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", lambda key, value: saved.__setitem__(key, value))
+
+    scan = bp.scan_extension("ext-id")
+    rows = lambda **k: {b.id: b for b in bd.list_browsers("claude", has_switch=True, scan=scan, **k)}  # noqa: E731
+    assert {i: (b.name, b.owner, [(t.kind, t.driver, t.status) for t in b.transports], b.pickable) for i, b in rows().items()} == {
+        "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("cdp", "agent", "idle")], True),
+        "chrome:chrome_debug-default": ("Chrome debug", "flowpad", [("cdp", "chrome_debug", "idle")], True),
+        "chrome:Default": ("Home", "user", [("extension", "extension", "needs_setup")], False),
+        "chrome:Profile 2": ("Work", "user", [("extension", "extension", "idle")], True),
+    }
+
+    # What this machine keeps about a browser: the person's own name for it, a reported failure,
+    # and that it is hidden. What was saved under the old kind id is the same browser's.
+    work = "chrome:Profile 2"
+    saved[bd.PREF_NAMES] = {"chrome.extension.name.Profile 2": "LinkedIn"}
+    saved[bd.PREF_HIDDEN] = {"chrome.extension.name.Default": True}
+    bd.report_error(work, "signed out")
+    bd.report_error("chrome:Default", "ignored: nothing to fail there")
+    seen = lambda **k: (lambda t: (t.status, t.error))(rows(**k)[work].transports[0])  # noqa: E731
+    assert (rows()[work].name, seen()) == ("LinkedIn", ("failed", "signed out")), "renaming never changes the id"
+    assert (rows()["chrome:Default"].hidden, rows()["chrome:Default"].transports[0].status) == (True, "needs_setup")
+    assert seen(proven=(work, "2999-01-01T00:00:00Z")) == ("idle", ""), "a later call that worked ends it"
+    assert seen(proven=(work, "2000-01-01T00:00:00Z"))[0] == "failed", "an earlier one does not"
+    bd.report_error(work, "")
+    assert seen()[0] == "idle"
+
+    bd.hide_browser("chrome.extension.name.Default", False)
+    assert not rows()["chrome:Default"].hidden and saved[bd.PREF_HIDDEN] == {}, "a write leaves the new id only"
+    bd.hide_browser(work, True)
+    monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda worker_type, **k: list(rows().values()))
+    from flow_sdk import browsers
+
+    assert work not in {b.id for b in browsers.list_browsers()} and browsers.get_browser(work).hidden, "hidden: off the list, still known"
+
+
+def test_last_browser_use_opencode_and_deepagents(tmp_path):
+    """OpenCode names a tool ``<server>_<tool>``; Deep Agents names it bare, so the session's own driver is credited."""
+    oc = tmp_path / "opencode_transcript.jsonl"
+    oc.write_text(json.dumps({"type": "tool_use", "timestamp": 1795208705729, "part": {
+        "type": "tool", "tool": "chrome_debug_browser_navigate", "state": {"status": "completed", "input": {"url": "https://a.example"}}}}) + "\n")
+    use = bc.last_browser_use(oc)
+    assert (use["family"], use["url"], use["failed"], use["at"][:4]) == ("chrome_debug", "https://a.example", False, "2026")
+    da = tmp_path / "deepagents_transcript.jsonl"
+    da.write_text("".join(json.dumps(r) + "\n" for r in (
+        {"type": "tool_call", "timestamp": "2026-11-20T21:05:13+00:00", "tool_call_id": "t1", "name": "browser_navigate", "input": {"url": "https://b.example"}},
+        {"type": "tool_result", "tool_call_id": "t1", "name": "browser_navigate", "is_error": True},
+    )))
+    assert bc.last_browser_use(da) is None, "a bare name belongs to no driver by itself"
+    use = bc.last_browser_use(da, unnamed="agent")
+    assert (use["family"], use["url"], use["failed"]) == ("agent", "https://b.example", True)
 
 
 def test_last_browser_use_copilot(tmp_path):
@@ -204,7 +391,7 @@ _CALL = {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "browser_n
 
 
 def test_agent_browser_list_opens_no_window(monkeypatch, tmp_path):
-    def ensure():
+    def ensure(**_):
         raise AssertionError("no window before the first call")
 
     replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}], ensure)
@@ -213,14 +400,14 @@ def test_agent_browser_list_opens_no_window(monkeypatch, tmp_path):
 
 def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
     calls = []
-    ensure = lambda: calls.append(1) or ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    ensure = lambda **_: calls.append(1) or ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     _, spawned = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}], ensure)
     assert calls == [1] and len(spawned) == 1
     assert [m.get("id") for m in spawned[0].sent] == ["proxy-init", None, 3, 4]
 
 
 def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
-    def ensure():
+    def ensure(**_):
         raise ab.AgentBrowserError("NO_BROWSER: neither Chrome nor Edge is installed")
 
     replies, _ = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {"jsonrpc": "2.0", "id": 5, "method": "ping"}], ensure)

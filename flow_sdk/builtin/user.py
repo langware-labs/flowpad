@@ -139,6 +139,8 @@ class User(Entity):
     user_id: str | None = APIField(None)
     last_login: datetime | None = APIField(None)
     onboarded: bool = APIField(default=False)
+    #: What the person does ("Founder / Executive", or their own words), set by the welcome journey.
+    occupation: str | None = APIField(None)
     #: This machine's own person (the one desktop user), as opposed to a contact.
     desktop: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     #: ``name`` was typed by the person, so bootstrap must not replace it from ``git config user.name``.

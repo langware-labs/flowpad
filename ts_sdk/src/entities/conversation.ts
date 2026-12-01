@@ -1,10 +1,12 @@
 import { APIEntity, dataManager, registerEntity, type EntityMember } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { TypeId } from '../models/TypeId';
 import { ChannelTransport, type IChannelSpec } from '../models/ChannelSpec';
 import { DockPointerData } from '../models/DockPointer';
 import { ConnectionManager, DataOp } from '../websocket';
 import { Callable } from '../types';
+import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import { ConversationEvents, FlowMessage, type IFlowMessage, type IMessageMark, type ListedFile } from './flow-message';
 
@@ -89,6 +91,33 @@ export interface ConversationParticipant {
    *  keys (`status`, `invitation_id`, …) pass through untouched. Without it
    *  Conversation fails its own `APIEntity<Conversation>` constraint. */
   [key: string]: unknown;
+}
+
+/** The roles an agent gets in a conversation: it reads what is written and may act on it. */
+export const AGENT_MEMBER_ROLES = ['reader', 'runner'];
+
+/**
+ * An agent as a participant: ONE entry keyed `agent-<id>`. It has no email and no user id -- the hub adds it
+ * as a `principal`; the agent decides which of its deployments answers the conversation.
+ */
+export function agentParticipant(agentId: string, name: string): ConversationParticipant {
+  return {
+    kind: 'agent',
+    typeid: `agent-${agentId}`,
+    name,
+    user_id: null,
+    email: null,
+    roles: [...AGENT_MEMBER_ROLES],
+  };
+}
+
+export function isAgentParticipant(p: ConversationParticipant): boolean {
+  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('agent-');
+}
+
+/** The agent an agent participant stands for, or null for a person. */
+export function agentTypeIdOf(p: ConversationParticipant): TypeId | null {
+  return isAgentParticipant(p) ? new TypeId('agent', (p.typeid as string).slice('agent-'.length)) : null;
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationKind`` exactly.
@@ -363,6 +392,18 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     const info = new ActionInfo('act', Conversation.type, this.id, 'POST');
     info.bodyParameters = { action, text };
     return dataManager.callAction<unknown, { ok: boolean; item_id?: string | null }>(info);
+  }
+
+  /** When the newest message was sent — the time a list row shows and sorts by. The hub's row names
+   *  it (`latest_message_at`); this computer's row keeps it as `updated_date`. Never the hub's
+   *  `updated_date`, which any write to the conversation moves (a read receipt, a member change). */
+  get recency(): string | Date | null {
+    return this.latest_message_at ?? this.updated_date ?? null;
+  }
+
+  /** The stored field behind `recency` — what a list orders and pages by on the backend it reads. */
+  static get recencyField(): 'latest_message_at' | 'updated_date' {
+    return isHubOnly() ? 'latest_message_at' : 'updated_date';
   }
 
   /** The newest message: the log's latest pointer, or — for a row that keeps no log (the hub's) — the

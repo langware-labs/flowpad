@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { markdownToPlain } from '@src/components/conversation/message-markdown';
+import { labelLinks, markdownToPlain } from '@src/components/conversation/message-markdown';
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent, ReactNode, SetStateAction } from 'react';
 import {
   Archive,
@@ -9,9 +9,9 @@ import {
   MailOpen,
   MailPlus,
   RefreshCw,
-  Search,
   SquarePen,
   Star,
+  Tags,
   Trash2,
   X,
   Zap,
@@ -66,10 +66,18 @@ import {
 import { useDebounced } from '@src/hooks/useDebounced';
 import { LoginRequiredOverlay } from '@src/components/login-required-overlay';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
-import { updateMessage, bulkUpdateMessages, searchStreamInbox, watchMessageTags } from './stream-inbox-api';
-import { TagFilterBar } from '@src/components/assets/TagFilterBar';
+import {
+  updateMessage,
+  bulkUpdateMessages,
+  searchStreamInbox,
+  watchMessageTags,
+  type StreamInboxSearch,
+} from './stream-inbox-api';
+import { TagFilterButton } from './TagFilterButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { MessageTags } from '@src/components/tags/MessageTags';
+import { AppStatusChip } from '@src/components/nano-app/AppStatusChip';
+import { ClassifyDialog, useClassifyRun } from '@src/components/tags/ClassifyTable';
 import {
   type ChannelAttribution,
   SourceChip,
@@ -83,6 +91,7 @@ import {
   ConversationProbe,
   useAttachedChannels,
 } from './AttachedChannelsBar';
+import { onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import {
   BUILT_IN_CHANNELS,
@@ -90,13 +99,13 @@ import {
   channelKeyOf,
   channelsOwnerFor,
   type ConversationScope,
-  conversationsByIdsRequest,
   conversationsPageRequest,
   STREAM_INBOX_PAGE_SIZE,
   type StreamInboxViewMode,
 } from './channel-owner';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { StreamInboxPager } from './StreamInboxPager';
+import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
@@ -187,13 +196,23 @@ function readStoredChannels(key: string | null): string[] {
 }
 
 // ── Column filters ──────────────────────────────────────────────────────────
-// One filter per row column, typed into the header line above that column:
-// From narrows on the sender names, Subject on the subject + preview text,
-// Date on the conversation's last activity. URL-owned (`?from=&subject=&date=`), like the search.
-const NO_COLUMN_FILTER: StreamInboxColumns = { from: '', subject: '', date: 'any' };
+// The header line above the rows: From, Subject, Message and Date. URL-owned (`?from=&subject=&q=&date=`).
+// On the desktop the three texts SEARCH the whole stream inbox (`stream-inbox-search`); the date narrows
+// the rows listed. The hub page has no search: From and Subject narrow the page it shows (sender names,
+// subject + preview) and there is no Message box.
+const NO_COLUMN_FILTER: StreamInboxColumns = { from: '', subject: '', q: '', date: 'any' };
+
+/** `ids` with `id` in or out; the same set when nothing changes, so a row's report costs no render. */
+function withId(ids: Set<string>, id: string, on: boolean): Set<string> {
+  if (ids.has(id) === on) return ids;
+  const next = new Set(ids);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+}
 
 function sameColumns(a: StreamInboxColumns, b: StreamInboxColumns): boolean {
-  return a.from === b.from && a.subject === b.subject && a.date === b.date;
+  return a.from === b.from && a.subject === b.subject && a.q === b.q && a.date === b.date;
 }
 
 /** A box whose value the dock URL owns: it types into a local draft and commits after a pause, so
@@ -216,7 +235,7 @@ function useUrlDraft<T>(
 }
 
 function isColumnFilterActive(f: StreamInboxColumns): boolean {
-  return f.from.trim() !== '' || f.subject.trim() !== '' || f.date !== 'any';
+  return f.from.trim() !== '' || f.subject.trim() !== '' || f.q.trim() !== '' || f.date !== 'any';
 }
 
 function windowStart(date: StreamInboxDateWindow): number | null {
@@ -547,16 +566,17 @@ export const ConversationListRow = memo(function ConversationListRow({
   // iterations); ``?.replace`` would TypeError on those. Coerce first.
   const snippetMessage = isInvitationRow ? firstMessage : latestMessage;
   // A message with no text is named by what it carries.
-  const snippet = markdownToPlain(String(snippetMessage?.text || attachmentSummary(snippetMessage) || ''));
+  const snippet = markdownToPlain(labelLinks(String(snippetMessage?.text || attachmentSummary(snippetMessage) || '')));
   // Column filters match what the row shows, so they run on the rendered text.
   if (!isHidden && columnFilter) {
     isHidden = !matchesColumnFilter(columnFilter, {
       senders: senderLabel,
       subjectLine: `${subject} ${snippet}`,
-      updated: conv.updated_date,
+      updated: conv.recency,
     });
   }
 
+  const appHeader = latestMessage?.app?.header;
   const convId = conv.id ?? '';
   // useLayoutEffect (not useEffect) so the parent's `visibleIds` state is
   // updated before the browser paints — otherwise a row that ends up visible
@@ -572,8 +592,8 @@ export const ConversationListRow = memo(function ConversationListRow({
 
   const count = pointers.length || conv.message_count || 0;
   const fileCount = conv.attachment_count ?? 0;
-  const time = formatGmailTime(conv.updated_date);
-  const ago = formatTimeAgo(conv.updated_date);
+  const time = formatGmailTime(conv.recency);
+  const ago = formatTimeAgo(conv.recency);
   const isUnread = facets.isUnread;
 
   const handleClick = () => {
@@ -715,11 +735,17 @@ export const ConversationListRow = memo(function ConversationListRow({
         <span dir="auto" className={isUnread ? 'font-semibold text-foreground' : 'text-foreground/80'}>
           {subject}
         </span>
-        {snippet && (
+        {/* An app message says its status and its app's header slot (text) in place of the snippet. */}
+        {(appHeader ?? snippet) && (
           <>
             <span className="mx-1 text-muted-foreground">—</span>
-            <span dir="auto" className="text-muted-foreground">
-              {snippet}
+            <AppStatusChip status={latestMessage?.app?.status} className="me-1.5" />
+            <span
+              dir="auto"
+              className="text-muted-foreground"
+              data-testid={appHeader != null ? 'stream-inbox-row-app-header' : undefined}
+            >
+              {appHeader ?? snippet}
             </span>
           </>
         )}
@@ -844,8 +870,8 @@ export function StreamInboxView({
     builtInOffered,
     loading: channelsLoading,
   } = useAttachedChannels(channelsOwner);
-  // The bar draws a channel once it has delivered a conversation: an added channel with none yet is
-  // offered (disabled) in the empty list instead. A source a person must act on always shows (its warning).
+  // The bar draws a channel once it has delivered a conversation (`onChannelLine`): an added channel with none yet
+  // is offered (disabled) in the empty list instead. A source a person must act on always shows (its warning).
   const [withConversations, setWithConversations] = useState<ReadonlySet<string>>(() => new Set());
   const onProbe = useCallback((id: string, has: boolean) => {
     setWithConversations((prev) => {
@@ -857,8 +883,11 @@ export function StreamInboxView({
     });
   }, []);
   const barChannels = useMemo(
-    () => ownerChannels.filter((s) => needsPerson(s) || (!!s.id && withConversations.has(s.id))),
-    [ownerChannels, withConversations],
+    () =>
+      ownerChannels.filter(
+        (s) => needsPerson(s) || onChannelLine(specFor(s.provider), !!s.id && withConversations.has(s.id)),
+      ),
+    [ownerChannels, specFor, withConversations],
   );
   // Every added channel, for the add dialog and the empty list: disabled, saying whether it has delivered yet.
   const addedTips = useMemo(
@@ -928,12 +957,18 @@ export function StreamInboxView({
   // The list filters on the URL's value; the boxes hold the draft.
   const urlColumns = currentDock?.streamInboxColumns ?? NO_COLUMN_FILTER;
   const columnFilter = useMemo<StreamInboxColumns>(
-    () => ({ from: urlColumns.from, subject: urlColumns.subject, date: urlColumns.date }),
-    [urlColumns.from, urlColumns.subject, urlColumns.date],
+    () => ({ from: urlColumns.from, subject: urlColumns.subject, q: urlColumns.q, date: urlColumns.date }),
+    [urlColumns.from, urlColumns.subject, urlColumns.q, urlColumns.date],
   );
   const [columnInput, setColumnInput] = useUrlDraft(
     columnFilter,
-    (next) => currentDock && navigation.openDock(currentDock.withStreamInboxColumns(next)),
+    (next) => {
+      if (!currentDock) return;
+      const dock = currentDock.withStreamInboxColumns(next);
+      // On the desktop the texts search: a new text is a new list, from its first page.
+      const searched = desktopStreamInbox && !sameColumns({ ...next, date: columnFilter.date }, columnFilter);
+      navigation.openDock(searched ? dock.withPageBefore(null) : dock);
+    },
     sameColumns,
   );
   const [fromWidth, setFromWidth] = useState(readFromWidth);
@@ -1010,35 +1045,40 @@ export function StreamInboxView({
   // Constrained to currently-visible rows when actions run, so a stale id left
   // over from a view switch can never act on a hidden conversation.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // The ticked conversations' classification run, open in its table (`classify=<call id>` in the URL).
+  const classifying = useClassifyRun();
   const [selDeleteOpen, setSelDeleteOpen] = useState(false);
 
-  // Text search over message bodies — server-side, via the `stream-inbox-search`
-  // action rather than a `$LIKE` entity query: under the reference model a
-  // channel message's body lives on its SourceItem (the FlowMessage row stores
-  // `text: ""`), so the backend searches BOTH residences and hands back
-  // conversation ids. The URL commit debounces typing; the previous result is held
-  // while the next request is in flight so the list doesn't blank.
-  // URL-owned (`?q=`).
-  const searchQuery = currentDock?.streamInboxSearch ?? '';
-  const [searchInput, setSearchInput] = useUrlDraft(
-    searchQuery,
-    (next) => currentDock && navigation.openDock(currentDock.withStreamInboxFilters({ search: next })),
+  // The whole-StreamInbox search — server-side (`stream-inbox-search`), which hands back conversation ids:
+  // From, Subject and Message, each '' when not asked, and the ticked tags. The texts are the URL's,
+  // debounced on their way there; the previous result is held while the next request is in flight so
+  // the list doesn't blank. The hub page has no search: its texts narrow the rows instead (`rowFilter`).
+  const search = useMemo<StreamInboxSearch>(
+    () =>
+      desktopStreamInbox
+        ? { from: columnFilter.from.trim(), subject: columnFilter.subject.trim(), q: columnFilter.q.trim() }
+        : { from: '', subject: '', q: '' },
+    [desktopStreamInbox, columnFilter.from, columnFilter.subject, columnFilter.q],
   );
-  const needle = searchQuery.trim();
   const tagFilterKey = currentDock?.options?.tags ?? '';
   const tagFilters = useMemo(() => tagFilterKey.split(',').filter(Boolean), [tagFilterKey]);
-  const searchActive = needle !== '' || tagFilters.length > 0;
-  const [matchIds, setMatchIds] = useState<Set<string>>(new Set());
+  const searchActive = Object.values(search).some(Boolean) || tagFilters.length > 0;
+  const [hitIds, setHitIds] = useState<string[]>([]);
   useEffect(() => {
     if (!searchActive) return;
-    // `needle` is the URL's, already debounced on its way there.
     let stale = false;
     let request = 0;
     const refresh = () => {
       const sequence = ++request;
-      void searchStreamInbox(needle, agentId, tagFilters).then((ids) => {
-        if (!stale && request === sequence) setMatchIds(ids);
-      }).catch((e) => { if (!stale) console.error('[StreamInboxView] search failed', e); });
+      void searchStreamInbox(search, agentId, tagFilters)
+        .then((ids) => {
+          if (stale || request !== sequence) return;
+          // The same hits keep the same list, so a refresh that changed nothing re-asks for no page.
+          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+        })
+        .catch((e) => {
+          if (!stale) console.error('[StreamInboxView] search failed', e);
+        });
     };
     refresh();
     const unwatch = tagFilters.length ? watchMessageTags(refresh) : undefined;
@@ -1046,13 +1086,18 @@ export function StreamInboxView({
       stale = true;
       unwatch?.();
     };
-  }, [agentId, needle, searchActive, tagFilters]);
+  }, [agentId, search, searchActive, tagFilters]);
+  // What a row still checks itself: the date everywhere, From and Subject where they are not searched.
+  const rowFilter = useMemo<StreamInboxColumns>(
+    () => (desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter),
+    [desktopStreamInbox, columnFilter],
+  );
 
   // Scoped by the backend: the query names the owner, so an agent's stream inbox and the
   // user's never load each other's rows. Owned-by strings, not TypeId instances, key the memo:
   // `channelsOwner` is rebuilt whenever its inputs change identity, and a fresh request re-subscribes.
   // One PAGE, not the whole stream inbox: the view's latest N (`before` null = now, live) or the N older
-  // than the dock URL's `before`. A body search lists its hits instead.
+  // than the dock URL's `before`. A search lists a page of its hits instead.
   const pageBefore = currentDock?.pageBefore ?? null;
   // Starred conversations: the favorites, read ONCE for the list — each row is handed its answer, and
   // the Starred view pages through exactly these ids.
@@ -1075,7 +1120,7 @@ export function StreamInboxView({
   const pickedSources = useMemo(
     () =>
       channelFilter.size
-        ? ownerChannels.filter((s) => s.id && channelFilter.has(channelKeyOf(s))).map((s) => s.id as string)
+        ? ownerChannels.filter((s) => s.id && channelFilter.has(channelKeyOf(s))).map((s) => s.id)
         : [],
     [ownerChannels, channelFilter],
   );
@@ -1089,12 +1134,15 @@ export function StreamInboxView({
     return { owner: channelsOwner, sourceIds: pickedSources, channels: pickedChannels };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the owner's and the picks' string forms
   }, [ownerKey, sourceId, pickedKey]);
+  // The ids the list pages through instead of the view's rows: a search's hits — every view, archived
+  // included — or the starred ones.
+  const among = searchActive ? hitIds : viewMode === 'starred' ? starredIds : undefined;
   const request = useMemo(() => {
     if (!scope) return null;
-    if (searchActive) return conversationsByIdsRequest(scope, [...matchIds]);
-    if (viewMode === 'starred' && !starredIds.length) return null;
-    return conversationsPageRequest(scope, viewMode, pageBefore, starredIds);
-  }, [scope, searchActive, matchIds, viewMode, pageBefore, starredIds]);
+    // Nothing starred: nothing to ask for. A search with no hit still asks, and lists none.
+    if (!searchActive && viewMode === 'starred' && !starredIds.length) return null;
+    return conversationsPageRequest(scope, viewMode, pageBefore, among);
+  }, [scope, searchActive, viewMode, pageBefore, among, starredIds]);
   const idleRequest = useMemo(() => new QueryRequest({ type: Conversation.type, name: 'stream-inbox:idle' }), []);
   const {
     data: conversations = [],
@@ -1164,22 +1212,17 @@ export function StreamInboxView({
     return [...ids];
   }, [batchedMessages]);
 
-  const handleRowVisibility = useCallback((convId: string, visible: boolean) => {
-    setVisibleIds((prev) => {
-      const has = prev.has(convId);
-      if (visible === has) return prev;
-      const next = new Set(prev);
-      if (visible) next.add(convId);
-      else next.delete(convId);
-      return next;
-    });
-  }, []);
+  const handleRowVisibility = useCallback(
+    (convId: string, visible: boolean) => setVisibleIds((prev) => withId(prev, convId, visible)),
+    [],
+  );
 
   const visibleCount = visibleIds.size;
 
   // Unread: backend-owned (StreamInboxManager.unread) — the rail badge's number, so the two always
   // agree. It counts the user's own stream inbox, so an agent's or a source's view does not use it.
-  const { unread: streamInboxUnread } = useStreamInboxManager();
+  // `unclassified` is the backend's too: every conversation of the StreamInbox waiting for a tag, loaded or not.
+  const { unread: streamInboxUnread, unclassified } = useStreamInboxManager();
   const ownStreamInbox = !agentId && !sourceId;
 
   // Refresh = read every channel of this stream inbox NOW (the same `pullNow` a source's own ↻ runs), then the list.
@@ -1541,10 +1584,10 @@ export function StreamInboxView({
   const renderViewPill = (mode: StreamInboxViewMode, label: string, Icon: typeof InboxIcon) => {
     const active = viewMode === mode;
     // Unread in the user's own Stream Inbox: the backend total, on the pill whether or not it is active —
-    // but that total spans every channel, so it is not shown while the list is narrowed to some of them.
+    // but that total spans every channel and tag, so it is not shown while the list is narrowed to some of them.
     // Otherwise the rows on this page — a full page holds more than it shows, so it reads "N+".
     let badge: string | null = null;
-    if (mode === 'unread' && ownStreamInbox && channelFilter.size === 0)
+    if (mode === 'unread' && ownStreamInbox && channelFilter.size === 0 && tagFilters.length === 0)
       badge = streamInboxUnread > 0 ? String(streamInboxUnread) : null;
     else if (active && visibleCount > 0)
       badge = visibleCount >= STREAM_INBOX_PAGE_SIZE ? `${STREAM_INBOX_PAGE_SIZE}+` : String(visibleCount);
@@ -1574,14 +1617,20 @@ export function StreamInboxView({
 
   // List mode
   // The list's main verbs get a row of their own; the channel buttons sit at its far end. Where that
-  // row is not drawn (an agent's StreamInbox, an embedded list, a selection in progress) they fall back to the filter row.
-  const hasTopRow = !agentId && !embedded && selectedCount === 0;
-  const invitesChip = !agentId && !embedded && (
+  // row is not drawn (an agent's StreamInbox, an embedded list) they fall back to the filter row.
+  const hasTopRow = !agentId && !embedded;
+  const invitesChip = hasTopRow && (
     <InvitesChannelChip
       active={inInvitesView}
       pending={membershipPendingCount}
       onClick={() => setView(inInvitesView ? 'all' : 'invites')}
     />
+  );
+  const leadingMarks = (
+    <>
+      <TagFilterButton tags={tagFilters} matches={hitIds.length} />
+      {invitesChip}
+    </>
   );
   const channelButtons = (
     <>
@@ -1589,20 +1638,20 @@ export function StreamInboxView({
         <>
           {ownerChannels.map((s) => s.id && <ConversationProbe key={s.id} sourceId={s.id} onResult={onProbe} />)}
           <AttachedChannelsBar
-          owner={channelsOwner}
-          rows={barChannels}
-          added={addedTips}
-          offers={channelOffers}
-          builtInOffered={builtInOffered}
-          specFor={specFor}
-          selected={channelFilter}
-          onSelectedChange={setChannelFilter}
-          className="shrink-0"
-          leading={invitesChip}
-        />
+            owner={channelsOwner}
+            rows={barChannels}
+            added={addedTips}
+            offers={channelOffers}
+            builtInOffered={builtInOffered}
+            specFor={specFor}
+            selected={channelFilter}
+            onSelectedChange={setChannelFilter}
+            className="shrink-0"
+            leading={leadingMarks}
+          />
         </>
       ) : (
-        invitesChip
+        leadingMarks
       )}
     </>
   );
@@ -1614,104 +1663,60 @@ export function StreamInboxView({
           description={t`Sign in to your Flowpad Cloud account to view your stream inbox and conversations.`}
         />
       )}
-      {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
-      {hasTopRow && (
-        <div
-          className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
-          data-testid="stream-inbox-primary-actions"
-        >
-          <Button
-            onClick={() => setShowNewConversation(true)}
-            data-testid="stream-inbox-new-conversation-button"
-            title={t`Start a new conversation`}
-          >
-            <SquarePen />
-            <Trans>New conversation</Trans>
-          </Button>
-          {desktopStreamInbox && <ProjectUploadMessageButton variant="outline" size="default" />}
-          {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
-          <Button variant="outline" onClick={() => setShowContacts(true)} data-testid="stream-inbox-contacts-button">
-            <BookUser />
-            <Trans>Contacts</Trans>
-          </Button>
-          <div className="ms-auto flex min-w-0 items-center gap-2">{channelButtons}</div>
-        </div>
-      )}
-      <div className="flex shrink-0 items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
-        {/* Selection mode takes over the whole toolbar: the view pills, search and
-            New buttons act on the list, not on the ticked rows, so they step aside
-            until the selection is closed (X). */}
-        {selectedCount > 0 ? (
-          <div className="flex flex-1 items-center gap-1" data-testid="stream-inbox-selection-bar">
-            <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
-              <Trans>{selectedCount} selected</Trans>
-            </span>
-            {desktopStreamInbox && (
-              <>
+      {/* The header keeps its size in selection mode: the selection bar covers it, so the list doesn't jump. */}
+      <div className="relative shrink-0">
+        {/* inert while selecting: the covered controls must not take focus or typing. */}
+        <div {...(selectedCount > 0 ? { inert: '' } : {})}>
+          {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
+          {hasTopRow && (
+            <div
+              className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
+              data-testid="stream-inbox-primary-actions"
+            >
+              <Button
+                onClick={() => setShowNewConversation(true)}
+                data-testid="stream-inbox-new-conversation-button"
+                title={t`Start a new conversation`}
+              >
+                <SquarePen />
+                <Trans>New conversation</Trans>
+              </Button>
+              <OpenTasksButton />
+              {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
+              <Button
+                variant="outline"
+                onClick={() => setShowContacts(true)}
+                data-testid="stream-inbox-contacts-button"
+              >
+                <BookUser />
+                <Trans>Contacts</Trans>
+              </Button>
+              {desktopStreamInbox && <ProjectUploadMessageButton variant="outline" size="default" />}
+              {/* Classify the newest conversations that wait for a tag (the backend picks them); drawn only while one waits. */}
+              {desktopStreamInbox && unclassified > 0 && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => void handleBulkMarkRead(true)}
-                  data-testid="stream-inbox-selection-mark-read"
+                  onClick={() => classifying.start()}
+                  data-testid="stream-inbox-classify-button"
                 >
-                  <MailOpen className="me-1 h-3.5 w-3.5" />
-                  <Trans>Read</Trans>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => void handleBulkMarkRead(false)}
-                  data-testid="stream-inbox-selection-mark-unread"
-                >
-                  <Mail className="me-1 h-3.5 w-3.5" />
-                  <Trans>Unread</Trans>
-                </Button>
-                {!inArchivedView && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => void handleBulkArchive()}
-                    data-testid="stream-inbox-selection-archive"
+                  <Tags className="me-1 h-3.5 w-3.5" />
+                  <Trans>Classify</Trans>
+                  <span
+                    className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground"
+                    data-testid="stream-inbox-classify-count"
                   >
-                    <Archive className="me-1 h-3.5 w-3.5" />
-                    <Trans>Archive</Trans>
-                  </Button>
-                )}
-              </>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => void handleBulkDelete()}
-              data-testid="stream-inbox-selection-delete"
-            >
-              <Trash2 className="me-1 h-3.5 w-3.5" />
-              <Trans>Delete</Trans>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ms-auto h-7 w-7"
-              onClick={clearSelection}
-              title={t`Clear selection`}
-              data-testid="stream-inbox-selection-clear"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        ) : (
-          <>
+                    {unclassified}
+                  </span>
+                </Button>
+              )}
+              <div className="ms-auto flex min-w-0 items-center gap-2">{channelButtons}</div>
+            </div>
+          )}
+          <div className="flex items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
             {/* LEFT — view selector. flex-1 here + on RIGHT keeps the CENTER truly centered. */}
             <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
-              {tagFilters.length > 0 && <div data-testid="stream-inbox-tag-filter" className="me-2 max-w-64">
-                <TagFilterBar tags={tagFilters} onTagsChange={(tags) => {
-                  if (currentDock) navigation.openDock(currentDock.withPageBefore(null).withOption('tags', tags.length ? tags.join(',') : null));
-                }} />
-              </div>}
               <div
                 className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
                 role="tablist"
@@ -1727,36 +1732,6 @@ export function StreamInboxView({
                   </>
                 )}
               </div>
-              {/* Text search — filters the list below to conversations whose
-                  messages contain the query, spanning archived rows. */}
-              {desktopStreamInbox && (
-                <div className="relative ms-2 flex items-center max-md:ms-0 max-md:w-full">
-                  <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder={t`Search messages`}
-                    className="h-7 w-44 rounded-md border border-border/60 bg-background pe-6 ps-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring max-md:h-9 max-md:w-full"
-                    data-testid="stream-inbox-search-input"
-                    aria-label={t`Search messages`}
-                  />
-                  {searchActive && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchInput('');
-                        if (currentDock) navigation.openDock(currentDock.withStreamInboxFilters({ search: '' }));
-                      }}
-                      className="absolute right-1.5 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                      aria-label={t`Clear search`}
-                      data-testid="stream-inbox-search-clear"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
             {/* RIGHT — actions for the current view */}
             <div className="flex flex-1 items-center justify-end gap-1" data-testid="stream-inbox-action-bar">
@@ -1814,7 +1789,86 @@ export function StreamInboxView({
                 </Button>
               </>
             </div>
-          </>
+          </div>
+        </div>
+        {selectedCount > 0 && (
+          <div
+            className="absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3"
+            data-testid="stream-inbox-selection-bar"
+          >
+            <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
+              <Trans>{selectedCount} selected</Trans>
+            </span>
+            {desktopStreamInbox && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => void handleBulkMarkRead(true)}
+                  data-testid="stream-inbox-selection-mark-read"
+                >
+                  <MailOpen className="me-1 h-3.5 w-3.5" />
+                  <Trans>Read</Trans>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => void handleBulkMarkRead(false)}
+                  data-testid="stream-inbox-selection-mark-unread"
+                >
+                  <Mail className="me-1 h-3.5 w-3.5" />
+                  <Trans>Unread</Trans>
+                </Button>
+                {!inArchivedView && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => void handleBulkArchive()}
+                    data-testid="stream-inbox-selection-archive"
+                  >
+                    <Archive className="me-1 h-3.5 w-3.5" />
+                    <Trans>Archive</Trans>
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    classifying.start(selectedConvs.map((conv) => conv.id).filter((id): id is string => !!id));
+                    clearSelection(); // as the other bulk actions: the run has the rows, a click opens a row again
+                  }}
+                  data-testid="stream-inbox-selection-classify"
+                >
+                  <Tags className="me-1 h-3.5 w-3.5" />
+                  <Trans>Classify</Trans>
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => void handleBulkDelete()}
+              data-testid="stream-inbox-selection-delete"
+            >
+              <Trash2 className="me-1 h-3.5 w-3.5" />
+              <Trans>Delete</Trans>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ms-auto h-7 w-7"
+              onClick={clearSelection}
+              title={t`Clear selection`}
+              data-testid="stream-inbox-selection-clear"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         )}
       </div>
 
@@ -1823,15 +1877,15 @@ export function StreamInboxView({
         className="flex-1 overflow-y-auto"
         style={{ [FROM_WIDTH_VAR]: `${fromWidth}px` } as CSSProperties}
       >
-        {/* The header line: select-all, then one filter per row column (From over
-            the sender, Subject over the subject line, Date over the time), then the
-            owner's attached channels on the right. Rendered even with no
+        {/* The header line: select-all, then From over the sender, Subject and Message
+            over the subject line, Date over the time, then the owner's attached channels
+            on the right. Rendered even with no
             conversations — the channels are how one gets some, and a filter that
             matched nothing must stay on screen to be cleared. The cells share the
             row's px-3 / gap-3 / w-44 so each filter sits over its column. */}
         {!initialLoading && (
           <div
-            className="flex min-h-10 items-center gap-3 border-b border-border/40 bg-muted/20 px-3"
+            className="sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b border-border/40 bg-background px-3"
             data-testid="stream-inbox-select-all-row"
           >
             <span className="flex w-3.5 shrink-0 items-center">
@@ -1878,6 +1932,17 @@ export function StreamInboxView({
               className={`${columnInputClass} min-w-0 flex-1`}
               data-testid="stream-inbox-filter-subject"
             />
+            {desktopStreamInbox && (
+              <input
+                type="text"
+                value={columnInput.q}
+                onChange={(e) => setColumn('q', e.target.value)}
+                placeholder={t`Message`}
+                aria-label={t`Search messages`}
+                className={`${columnInputClass} min-w-0 flex-1`}
+                data-testid="stream-inbox-search-input"
+              />
+            )}
             <select
               value={columnInput.date}
               onChange={(e) => setColumn('date', e.target.value as StreamInboxDateWindow)}
@@ -1922,14 +1987,14 @@ export function StreamInboxView({
                   : inStarredView
                     ? t`No starred conversations`
                     : inArchivedView
-                    ? t`No archived conversations`
-                    : inUnreadView
-                      ? channelFilter.size > 0
-                        ? t`No unread conversations in this channel`
-                        : t`No unread conversations`
-                      : channelFilter.size > 0
-                        ? t`No messages from this channel yet`
-                        : t`No conversations`}
+                      ? t`No archived conversations`
+                      : inUnreadView
+                        ? channelFilter.size > 0
+                          ? t`No unread conversations in this channel`
+                          : t`No unread conversations`
+                        : channelFilter.size > 0
+                          ? t`No messages from this channel yet`
+                          : t`No conversations`}
             </span>
             {/* An owner with no channel connected: the empty list is where connecting one is offered —
                 unless the caller knows better what is missing (an allowlist, not a channel). */}
@@ -1948,9 +2013,12 @@ export function StreamInboxView({
                 // here answers a question nobody asked.
                 channelsOwner &&
                 channelFilter.size === 0 && (
-                  <ConnectChannelPrompt owner={channelsOwner} offers={channelChoices}
+                  <ConnectChannelPrompt
+                    owner={channelsOwner}
+                    offers={channelChoices}
                     added={addedTips}
-                    title={t`Add a message channel`} />
+                    title={t`Add a message channel`}
+                  />
                 )
               ))}
             {!inArchivedView && !inStarredView && !searchActive && !columnFilterActive && (
@@ -1978,34 +2046,34 @@ export function StreamInboxView({
           sorted.map((conv) => {
             const notes = teamNotes(conv.id ? teamOf.get(conv.id) : undefined);
             return (
-            <ConversationListRow
-              key={conv.id ?? ''}
-              conv={conv}
-              isFocused={false}
-              revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
-              teamNotes={notes}
-              onArchive={rowArchive}
-              onUnarchive={rowUnarchive}
-              onToggleRead={rowToggleRead}
-              isFavorited={!!conv.id && starredSet.has(conv.id)}
-              onToggleFavorite={rowToggleFavorite}
-              selected={!!conv.id && selectedIds.has(conv.id)}
-              onToggleSelect={toggleSelect}
-              selectMode={selectedCount > 0}
-              onRequestDelete={handleRowDelete}
-              cloudUserId={cloudUserId}
-              onVisibilityChange={handleRowVisibility}
-              channelMatch={channelMatch}
-              columnFilter={columnFilterActive ? columnFilter : undefined}
-              attributionFor={attributionFor}
-              refSetter={setRowRef}
-              agentId={agentId}
-              onOpenConversation={onOpenConversation}
-              automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
-            />
+              <ConversationListRow
+                key={conv.id ?? ''}
+                conv={conv}
+                isFocused={false}
+                revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
+                teamNotes={notes}
+                onArchive={rowArchive}
+                onUnarchive={rowUnarchive}
+                onToggleRead={rowToggleRead}
+                isFavorited={!!conv.id && starredSet.has(conv.id)}
+                onToggleFavorite={rowToggleFavorite}
+                selected={!!conv.id && selectedIds.has(conv.id)}
+                onToggleSelect={toggleSelect}
+                selectMode={selectedCount > 0}
+                onRequestDelete={handleRowDelete}
+                cloudUserId={cloudUserId}
+                onVisibilityChange={handleRowVisibility}
+                channelMatch={channelMatch}
+                columnFilter={isColumnFilterActive(rowFilter) ? rowFilter : undefined}
+                attributionFor={attributionFor}
+                refSetter={setRowRef}
+                agentId={agentId}
+                onOpenConversation={onOpenConversation}
+                automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
+              />
             );
           })}
-        {!initialLoading && !searchActive && scope && <StreamInboxPager scope={scope} view={viewMode} rows={sorted} starredIds={starredIds} />}
+        {!initialLoading && scope && <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} />}
       </div>
 
       {!agentId && <NewConversationDialog open={showNewConversation} onClose={() => setShowNewConversation(false)} />}
@@ -2013,6 +2081,8 @@ export function StreamInboxView({
       {!agentId && (
         <ContactsDialog open={showContacts} onOpenChange={setShowContacts} excludeUserId={cloudUser?.id ?? null} />
       )}
+
+      {classifying.callId && <ClassifyDialog callId={classifying.callId} onClose={classifying.close} />}
 
       <BulkConfirmDialog
         open={bulkDialogOpen}
