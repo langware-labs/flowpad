@@ -7,17 +7,26 @@ description: _on_item tracks the in-flight burst so the unread recompute runs on
 ---
 # Stream inbox _on_item coalesces unread touch across concurrent ingest bursts
 
-> Ground truth. Proven by RCA on 2026-11-28. Do not edit without the user's approval.
+> Ground truth. Proven by RCA on 2026-11-28 (FLOWPAD-2395); the 3 s TTL was added 2026-12-01. Do not edit without the user's approval.
 
-```breadcrumb
+```test_debug
 tag: breadcrumb.test.stream_inbox_on_item_burst_touch.rules
 sites:
-  - rel_path: "tests/unit/test_stream_inbox_touch_coalesces.py"
+  - rel_path: tests/unit/test_stream_inbox_touch_coalesces.py
     line: 64
-    note: "FAILING? read this tag's rules before editing — concurrent _on_item events must invoke _touch() once when the in-flight burst drains"
-  - rel_path: "tests/unit/test_stream_inbox_touch_coalesces.py"
+    note: FAILING? read this tag's rules before editing — concurrent _on_item events must invoke _touch() once when the in-flight burst drains
+  - rel_path: tests/unit/test_stream_inbox_touch_coalesces.py
     line: 97
-    note: "FAILING? read this tag's rules before editing — a burst longer than _ITEM_BURST_TTL_S must invoke _touch() at the TTL and again when it drains"
+    note: FAILING? read this tag's rules before editing — a burst longer than _ITEM_BURST_TTL_S must invoke _touch() at the TTL and again when it drains
+proven: 2026-11-28 · FLOWPAD-2395 (TTL added 2026-12-01)
+statements:
+  - text: A burst of concurrent _on_item calls that drains within the TTL invokes _touch() once, when in_flight returns to 0.
+  - text: A single _on_item call invokes _touch() immediately in its finally block, with no sleep or debounce.
+  - text: An item that raises still decrements in_flight in finally, and the burst's earlier projected items still trigger _touch().
+  - text: A burst that lasts longer than _ITEM_BURST_TTL_S (3 s) invokes _touch() at the TTL and again when it drains; the badge is never more than the TTL behind.
+  - text: A count that never returns to 0 still gets its _touch() when the TTL fires.
+    about:
+      - flow_sdk/stream_inbox/projection.py
 ```
 
 ## Expected behavior

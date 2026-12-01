@@ -4226,10 +4226,13 @@ def _dispatch_deferred_reconcile(deferred, reconcile_rows, prune, bg_fetch_pendi
         return
 
     async def finish() -> None:
-        await reconcile_rows(deferred)
-        if prune is not None:
-            await prune()
-        stream_inbox.touch("conversation-list")
+        try:
+            await reconcile_rows(deferred)
+            if prune is not None:
+                await prune()
+        finally:
+            # The foreground skipped its unread touch because of these deferred rows: recount even if they failed.
+            stream_inbox.touch("conversation-list")
         _dispatch_conversation_message_fetches(bg_fetch_pending, someone_typeid)
 
     try:

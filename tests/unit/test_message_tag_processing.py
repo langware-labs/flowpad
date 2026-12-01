@@ -219,12 +219,12 @@ async def test_restart_uses_exact_completed_run_and_never_replays_unknown(explic
         state.queue[0].status = "running"
         return m.tags
 
-    await processing._update_and_classify_message(message.id, interrupted_commit)
+    await processing._update_message_processing(message.id, interrupted_commit)
     await processing.reconcile()
     assert (await FlowMessage.get_by_id(message.id)).message_processing.queue[0].status == "succeeded"
     other = await FlowMessage(text="never started").save()
     await processing.change_tags(other.id, add=[tag])
-    await processing._update_and_classify_message(other.id, interrupted_commit)
+    await processing._update_message_processing(other.id, interrupted_commit)
     await processing.reconcile()
     await processing.process_message(other.id)
     assert (await FlowMessage.get_by_id(other.id)).message_processing.queue[0].status == "interrupted"
@@ -327,7 +327,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "running"
         return m.tags
 
-    row = await processing._update_and_classify_message(message.id, claim)
+    row = await processing._update_message_processing(message.id, claim)
     entry = row.message_processing.queue[0]
     process = await AgenticProcess(context_data={"automation": {
         "subject_id": message.id, "trigger_id": entry.trigger_id, "run_id": entry.run_id,
@@ -344,7 +344,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "succeeded"
         return m.tags
 
-    await processing._update_and_classify_message(message.id, completed)
+    await processing._update_message_processing(message.id, completed)
     assert await processing._request_automation(message.id) is None
 
 

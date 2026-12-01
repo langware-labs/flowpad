@@ -217,7 +217,11 @@ half.
   count over the LOCAL USER's stream inbox only (owner is the user, or unowned) — an
   Agent's mail stays in the Agent's stream inbox. `touch(reason)` is the
   fire-and-forget recompute every mutation site (including this projection) calls;
-  `recompute_unread` is the awaited form. Never deltas — every recompute starts
+  `recompute_unread` is the awaited form. The projection's item lane (`_on_item`)
+  does not touch once per item: an ingest page arrives as a burst of concurrent
+  item events, and the burst (per event loop, `_ItemBurst`) touches once when it
+  drains, or at its 3 s TTL (`_ITEM_BURST_TTL_S`) if it is still running then, so
+  a 120-item page costs one whole-table recount instead of 120. Never deltas — every recompute starts
   from the canonical rows. A hub runtime has no such projection yet
   (`docs/hub-rest-consolidation.md` §1 in the hub checkout), so hub rows carry no
   `is_unread` and the facet falls back to the latest message there.
