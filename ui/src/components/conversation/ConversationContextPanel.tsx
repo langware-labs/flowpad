@@ -41,6 +41,7 @@ import { buildAssistancePrompt } from './prompt-building';
 import { conversationMessagesRequest } from './conversation-messages-query';
 import type { WorkerType } from './conversation-session-constants';
 import { useConversationSession } from './useConversationSession';
+import type { ConversationProject } from './useConversationProject';
 import {
   buildAttachmentEntries,
   buildPrivateTypeIds,
@@ -60,9 +61,8 @@ interface ConversationContextPanelProps {
   task: Task | null;
   conversation: Conversation | null;
   conversationId: string;
-  /** Wraps any action that needs a `cwd`/project (still passed in case future
-   *  Private Context entry types need it; currently unused here). */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions — a session started here runs in the project it resolves. */
+  project?: ConversationProject;
   /** Currently-selected message ids. Drives bubble highlight and (only when
    *  `selectedEntityKey` is null) the origin-overlap highlight on entity
    *  rows. */
@@ -129,7 +129,7 @@ export function ConversationContextPanel({
   task,
   conversation,
   conversationId,
-  ensureMapped,
+  project,
   selectedMessageIds,
   selectedEntityKey,
   onSelectEntity,
@@ -272,7 +272,7 @@ export function ConversationContextPanel({
     launch: launchSession,
   } = useConversationSession({
     conversation,
-    ensureMapped,
+    project,
     buildPrompt,
   });
   const showStartSession = !conversationProcess;

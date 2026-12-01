@@ -3,7 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ITask } from '@sdk/entities/task';
 import type { IConversation } from '@sdk/entities/conversation';
-import { useProjectMappingGate } from '@src/components/conversation/useProjectMappingGate';
+import { useConversationProject } from '@src/components/conversation/useConversationProject';
 
 // Stable uuidv4-shaped ids so TypeId validation accepts them.
 const ID = {
@@ -36,7 +36,7 @@ const ID = {
  *     adopted as the mapping; only an actual *change* counts as a pick.
  *
  *  4. While the mapping table is still loading, the dialog stays closed
- *     even if `ensureMapped` is invoked — preventing a needless picker
+ *     even if a project is asked for — preventing a needless picker
  *     flash for subjects whose mapping is about to arrive.
  */
 
@@ -64,6 +64,16 @@ vi.mock('@src/components/conversation/useProjectMapping', () => ({
     }, [force]);
     return { mapping: mappingState.mapping, loaded: mappingState.loaded, setMapping: vi.fn() };
   },
+  loadProjectMapping: () =>
+    new Promise((resolve) => {
+      const done = () => {
+        if (!mappingState.loaded) return;
+        mappingListeners.delete(done);
+        resolve(mappingState.mapping);
+      };
+      mappingListeners.add(done);
+      done();
+    }),
   writeProjectMapping: vi.fn((remote: string, local: string) => {
     setMapping({ mapping: { ...mappingState.mapping, [remote]: local } });
     return Promise.resolve(mappingState.mapping);
@@ -112,28 +122,24 @@ vi.mock('react-router', async (importOriginal) => ({
   useNavigation: () => ({ state: 'idle' }),
 }));
 
-const applyProjectToTaskMock = vi.fn(() =>
-  Promise.resolve({
-    saved: true,
-    wasReplacement: false,
-  }),
-);
-const applyProjectToConversationMock = vi.fn(() =>
-  Promise.resolve({
-    saved: true,
-    wasReplacement: false,
-  }),
-);
+// What landed where is `stampProject`'s own business (tests/unit/apply-project-choice.test.ts);
+// here it is one call with the subject it was given.
+type Subject = { task?: ITask | null; conversation?: IConversation | null };
+const stampProjectMock = vi.fn((_subject: Subject, _project: Project) => Promise.resolve(true));
 const persistRemoteToLocalMappingMock = vi.fn((remote: string | null | undefined, local: string | null | undefined) => {
   if (remote && local) setMapping({ mapping: { ...mappingState.mapping, [remote]: local } });
   return Promise.resolve();
 });
-vi.mock('@src/components/conversation/apply-project-choice', () => ({
-  applyProjectToTask: (...args: any[]) => applyProjectToTaskMock(...(args as [string, Project])),
-  applyProjectToConversation: (...args: any[]) => applyProjectToConversationMock(...(args as [string, Project])),
+vi.mock('@src/components/conversation/apply-project-choice', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@src/components/conversation/apply-project-choice')>()),
+  stampProject: (subject: Subject, project: Project) => stampProjectMock(subject, project),
   persistRemoteToLocalMapping: (...args: any[]) =>
     persistRemoteToLocalMappingMock(...(args as [string | null | undefined, string | null | undefined])),
 }));
+
+const forTask = (id: string) => expect.objectContaining({ task: expect.objectContaining({ id }) });
+const forConversation = (id: string) =>
+  expect.objectContaining({ task: undefined, conversation: expect.objectContaining({ id }) });
 
 // dataManager.getByTypeId returns a fake Project keyed off the requested id.
 const fakeProjectsById: Record<string, Partial<Project>> = {};
@@ -179,8 +185,7 @@ function registerFakeProject(id: string, name: string, mountPath: string) {
 beforeEach(() => {
   setMapping({ mapping: {}, loaded: true });
   setCtxProject(null);
-  applyProjectToTaskMock.mockClear();
-  applyProjectToConversationMock.mockClear();
+  stampProjectMock.mockClear();
   persistRemoteToLocalMappingMock.mockClear();
   openDockMock.mockClear();
   for (const k of Object.keys(fakeProjectsById)) delete fakeProjectsById[k];
@@ -194,20 +199,20 @@ afterEach(() => {
 // 1. Empty mapping → user picks → mapping persists → second task auto-applies.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — full mapping lifecycle', () => {
+describe('useConversationProject — full mapping lifecycle', () => {
   it('persists mapping when user picks for the first task and silently re-applies for the second', async () => {
     registerFakeProject(ID.localY, 'Y', '/Users/me/projects/y');
 
     const taskA = makeTask({ id: ID.taskA });
     const convA = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
     const { result: gateA, rerender: rerenderA } = renderHook(
-      ({ task, conv }: { task: ITask; conv: IConversation }) => useProjectMappingGate(task, conv),
+      ({ task, conv }: { task: ITask; conv: IConversation }) => useConversationProject(task, conv),
       { initialProps: { task: taskA, conv: convA } },
     );
 
     // Mapping is loaded but empty → no auto-apply, no auto-persist (no project picked yet).
     await waitFor(() => expect(gateA.current.dialogProps.open).toBe(false));
-    expect(applyProjectToTaskMock).not.toHaveBeenCalled();
+    expect(stampProjectMock).not.toHaveBeenCalled();
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
 
     // User picks a project (simulated by dataContext.project change while subject in view).
@@ -217,21 +222,21 @@ describe('useProjectMappingGate — full mapping lifecycle', () => {
     rerenderA({ task: taskA, conv: convA });
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskA, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskA), expect.objectContaining({ id: ID.localY }));
       expect(persistRemoteToLocalMappingMock).toHaveBeenCalledWith(ID.remoteX, ID.localY);
     });
     expect(mappingState.mapping[ID.remoteX]).toBe(ID.localY);
 
     // ── Second task on the same remote project arrives — should auto-apply silently. ──
-    applyProjectToTaskMock.mockClear();
+    stampProjectMock.mockClear();
     persistRemoteToLocalMappingMock.mockClear();
 
     const taskB = makeTask({ id: ID.taskB });
     const convB = makeConv({ id: ID.convB, remote_project_id: ID.remoteX });
-    const { result: gateB } = renderHook(() => useProjectMappingGate(taskB, convB));
+    const { result: gateB } = renderHook(() => useConversationProject(taskB, convB));
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskB, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskB), expect.objectContaining({ id: ID.localY }));
     });
     // Auto-apply doesn't re-persist (mapping already there).
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
@@ -244,14 +249,14 @@ describe('useProjectMappingGate — full mapping lifecycle', () => {
 // 2. Project change is detected regardless of which UI changed it.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — project-change detection', () => {
+describe('useConversationProject — project-change detection', () => {
   it('persists mapping when active project changes via any picker (footer pill or toolbar)', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
     registerFakeProject(ID.localZ, 'Z', '/p/z');
 
     const task = makeTask({ id: ID.taskA });
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    const { rerender } = renderHook(({ t, c }: { t: ITask; c: IConversation }) => useProjectMappingGate(t, c), {
+    const { rerender } = renderHook(({ t, c }: { t: ITask; c: IConversation }) => useConversationProject(t, c), {
       initialProps: { t: task, c: conv },
     });
 
@@ -267,7 +272,7 @@ describe('useProjectMappingGate — project-change detection', () => {
     // Sim: user later switches to a different local project (e.g. via toolbar
     // Claude button → gate dialog → picks Z) — gate sees the change and updates.
     persistRemoteToLocalMappingMock.mockClear();
-    applyProjectToTaskMock.mockClear();
+    stampProjectMock.mockClear();
 
     act(() => {
       setCtxProject({ id: ID.localZ });
@@ -275,7 +280,7 @@ describe('useProjectMappingGate — project-change detection', () => {
     rerender({ t: task, c: conv });
     await waitFor(() => {
       expect(persistRemoteToLocalMappingMock).toHaveBeenCalledWith(ID.remoteX, ID.localZ);
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskA, expect.objectContaining({ id: ID.localZ }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskA), expect.objectContaining({ id: ID.localZ }));
     });
   });
 });
@@ -285,7 +290,7 @@ describe('useProjectMappingGate — project-change detection', () => {
 //    mapping wins; the auto-apply uses the SAVED local id, not ctx.project.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — mapping wins over divergent context', () => {
+describe('useConversationProject — mapping wins over divergent context', () => {
   it('auto-applies the saved local project for a fresh task even when ctx.project is something else', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
     registerFakeProject(ID.localZ, 'Z', '/p/z');
@@ -297,15 +302,15 @@ describe('useProjectMappingGate — mapping wins over divergent context', () => 
 
     const newTask = makeTask({ id: ID.taskNew });
     const newConv = makeConv({ id: ID.convNew, remote_project_id: ID.remoteX });
-    renderHook(() => useProjectMappingGate(newTask, newConv));
+    renderHook(() => useConversationProject(newTask, newConv));
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskNew, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskNew), expect.objectContaining({ id: ID.localY }));
     });
     // Mapping wasn't rewritten — the auto-apply path doesn't re-persist.
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
     // Critically, the unrelated ctx.project (local-z) was NOT adopted.
-    const stamped = applyProjectToTaskMock.mock.calls[0]?.[1];
+    const stamped = stampProjectMock.mock.calls[0]?.[1];
     expect(stamped.id).toBe(ID.localY);
     expect(stamped.id).not.toBe(ID.localZ);
   });
@@ -318,13 +323,13 @@ describe('useProjectMappingGate — mapping wins over divergent context', () => 
 
     const task = makeTask({ id: ID.taskA });
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    renderHook(() => useProjectMappingGate(task, conv));
+    renderHook(() => useConversationProject(task, conv));
 
     // Give a few ticks for any spurious effect to fire.
     await new Promise((r) => setTimeout(r, 50));
 
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
-    expect(applyProjectToTaskMock).not.toHaveBeenCalled();
+    expect(stampProjectMock).not.toHaveBeenCalled();
     expect(mappingState.mapping[ID.remoteX]).toBeUndefined();
   });
 });
@@ -333,29 +338,29 @@ describe('useProjectMappingGate — mapping wins over divergent context', () => 
 // 4. Silent auto paths are best-effort and must not leak unhandled rejections.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — silent auto path failures', () => {
+describe('useConversationProject — silent auto path failures', () => {
   it('swallows auto-apply stamp failures from an existing mapping', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
     setMapping({ mapping: { [ID.remoteX]: ID.localY }, loaded: true });
-    applyProjectToTaskMock.mockRejectedValueOnce(new Error('stamp failed'));
+    stampProjectMock.mockResolvedValueOnce(false);
 
     const task = makeTask({ id: ID.taskA });
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    renderHook(() => useProjectMappingGate(task, conv));
+    renderHook(() => useConversationProject(task, conv));
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskA, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskA), expect.objectContaining({ id: ID.localY }));
     });
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
   });
 
   it('does not persist a first-time mapping when stamping the subject fails', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
-    applyProjectToTaskMock.mockRejectedValueOnce(new Error('stamp failed'));
+    stampProjectMock.mockResolvedValueOnce(false);
 
     const task = makeTask({ id: ID.taskA });
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    const { rerender } = renderHook(({ t, c }: { t: ITask; c: IConversation }) => useProjectMappingGate(t, c), {
+    const { rerender } = renderHook(({ t, c }: { t: ITask; c: IConversation }) => useConversationProject(t, c), {
       initialProps: { t: task, c: conv },
     });
 
@@ -365,7 +370,7 @@ describe('useProjectMappingGate — silent auto path failures', () => {
     rerender({ t: task, c: conv });
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskA, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskA), expect.objectContaining({ id: ID.localY }));
     });
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
     expect(mappingState.mapping[ID.remoteX]).toBeUndefined();
@@ -377,7 +382,7 @@ describe('useProjectMappingGate — silent auto path failures', () => {
 //    showing the picker.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — sibling tasks reuse mapping', () => {
+describe('useConversationProject — sibling tasks reuse mapping', () => {
   it('auto-maps a sibling task to the same local project without opening the dialog', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
 
@@ -385,7 +390,7 @@ describe('useProjectMappingGate — sibling tasks reuse mapping', () => {
     const taskA = makeTask({ id: ID.taskA });
     const convA = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
     const { rerender, result: gateA } = renderHook(
-      ({ t, c }: { t: ITask; c: IConversation }) => useProjectMappingGate(t, c),
+      ({ t, c }: { t: ITask; c: IConversation }) => useConversationProject(t, c),
       { initialProps: { t: taskA, c: convA } },
     );
 
@@ -400,15 +405,15 @@ describe('useProjectMappingGate — sibling tasks reuse mapping', () => {
 
     // Task B — same remote_project_id (on the sibling conv), different task id.
     // Should auto-apply silently using the mapping already in the table.
-    applyProjectToTaskMock.mockClear();
+    stampProjectMock.mockClear();
     persistRemoteToLocalMappingMock.mockClear();
 
     const taskB = makeTask({ id: ID.taskB });
     const convB = makeConv({ id: ID.convB, remote_project_id: ID.remoteX });
-    const { result: gateB } = renderHook(() => useProjectMappingGate(taskB, convB));
+    const { result: gateB } = renderHook(() => useConversationProject(taskB, convB));
 
     await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskB, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forTask(ID.taskB), expect.objectContaining({ id: ID.localY }));
     });
     expect(gateB.current.dialogProps.open).toBe(false);
     // No re-write of an already-correct mapping.
@@ -417,60 +422,78 @@ describe('useProjectMappingGate — sibling tasks reuse mapping', () => {
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// 6. While mapping is still loading, ensureMapped does NOT pop the dialog —
-//    once loaded, if a mapping exists it auto-applies; if not, the dialog
-//    opens against the queued continuation.
+// 6. Asking for a project: the saved one comes back without a picker; with
+//    none saved the picker opens and its answer comes back — nothing is saved
+//    by asking. While the mapping table loads, the picker stays closed.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — picker stays closed during loading window', () => {
-  it('defers opening the dialog until the mapping table has finished loading', async () => {
+describe('useConversationProject — resolveProject', () => {
+  it('waits for the mapping table, then answers with the mapped project and no picker', async () => {
     setMapping({ mapping: {}, loaded: false });
     registerFakeProject(ID.localY, 'Y', '/p/y');
 
     const task = makeTask({ id: ID.taskA });
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    const { result } = renderHook(() => useProjectMappingGate(task, conv));
+    const { result } = renderHook(() => useConversationProject(task, conv));
 
-    // User clicks an action chip during the loading window.
-    const cont = vi.fn();
+    let choice: unknown;
     act(() => {
-      result.current.ensureMapped(cont);
+      void result.current.project.resolveProject({ allowScratch: true }).then((c) => (choice = c));
     });
     expect(result.current.dialogProps.open).toBe(false);
-    expect(cont).not.toHaveBeenCalled();
 
-    // Mapping resolves with an entry → auto-apply silently runs the continuation.
     act(() => {
       setMapping({ mapping: { [ID.remoteX]: ID.localY }, loaded: true });
     });
 
-    await waitFor(() => {
-      expect(applyProjectToTaskMock).toHaveBeenCalledWith(ID.taskA, expect.objectContaining({ id: ID.localY }));
-      expect(cont).toHaveBeenCalledTimes(1);
-    });
-    // Dialog never opened.
+    await waitFor(() =>
+      expect(choice).toEqual({ kind: 'project', project: expect.objectContaining({ id: ID.localY }), picked: false }),
+    );
     expect(result.current.dialogProps.open).toBe(false);
   });
 
-  it('opens the dialog only after the mapping table loads with no entry', async () => {
-    setMapping({ mapping: {}, loaded: false });
-
+  it('with nothing saved, opens the picker and answers with the pick — saving nothing', async () => {
     const task = makeTask({ id: ID.taskA });
-    const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    const { result } = renderHook(() => useProjectMappingGate(task, conv));
+    const conv = makeConv({ id: ID.convA });
+    const { result } = renderHook(() => useConversationProject(task, conv));
+    const picked = { id: ID.localY, fs_storage_mount_path: '/p/y' } as Project;
 
-    const cont = vi.fn();
+    let choice: unknown;
     act(() => {
-      result.current.ensureMapped(cont);
-    });
-    expect(result.current.dialogProps.open).toBe(false);
-
-    // Mapping loaded, still empty → dialog now opens for the queued continuation.
-    act(() => {
-      setMapping({ mapping: {}, loaded: true });
+      void result.current.project.resolveProject({ allowScratch: true }).then((c) => (choice = c));
     });
     await waitFor(() => expect(result.current.dialogProps.open).toBe(true));
-    expect(cont).not.toHaveBeenCalled();
+    expect(result.current.dialogProps.onSkipProject).toBeDefined();
+
+    // The picker reports the pick, then closes itself: the close is not a cancel.
+    act(() => {
+      result.current.dialogProps.onPicked(picked);
+      result.current.dialogProps.onOpenChange(false);
+    });
+
+    await waitFor(() => expect(choice).toEqual({ kind: 'project', project: picked, picked: true }));
+    expect(result.current.dialogProps.open).toBe(false);
+    expect(stampProjectMock).not.toHaveBeenCalled();
+    expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
+  });
+
+  it('answers scratch on "Run (Skip project)" and cancelled when the picker is closed', async () => {
+    const conv = makeConv({ id: ID.convA });
+    const { result } = renderHook(() => useConversationProject(undefined, conv));
+
+    const ask = async (answer: () => void) => {
+      let choice: unknown;
+      act(() => {
+        void result.current.project.resolveProject({ allowScratch: true }).then((c) => (choice = c));
+      });
+      await waitFor(() => expect(result.current.dialogProps.open).toBe(true));
+      act(answer);
+      await waitFor(() => expect(choice).toBeDefined());
+      return choice;
+    };
+
+    expect(await ask(() => result.current.dialogProps.onSkipProject?.())).toEqual({ kind: 'scratch' });
+    expect(await ask(() => result.current.dialogProps.onOpenChange(false))).toEqual({ kind: 'cancelled' });
   });
 });
 
@@ -479,12 +502,12 @@ describe('useProjectMappingGate — picker stays closed during loading window', 
 //    stamps the conversation directly when there is no task subject.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — task-less conversation subject', () => {
+describe('useConversationProject — task-less conversation subject', () => {
   it('stamps the conversation (not a task) when no task is provided', async () => {
     registerFakeProject(ID.localY, 'Y', '/p/y');
 
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    renderHook(() => useProjectMappingGate(undefined, conv));
+    renderHook(() => useConversationProject(undefined, conv));
 
     // User picks a project via the footer pill while this task-less conv is in view.
     act(() => {
@@ -492,11 +515,9 @@ describe('useProjectMappingGate — task-less conversation subject', () => {
     });
 
     await waitFor(() => {
-      expect(applyProjectToConversationMock).toHaveBeenCalledWith(ID.convA, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forConversation(ID.convA), expect.objectContaining({ id: ID.localY }));
       expect(persistRemoteToLocalMappingMock).toHaveBeenCalledWith(ID.remoteX, ID.localY);
     });
-    // The task path is NOT taken — there's no task subject.
-    expect(applyProjectToTaskMock).not.toHaveBeenCalled();
   });
 
   it('auto-applies the saved mapping by stamping the conversation when no task is present', async () => {
@@ -504,12 +525,11 @@ describe('useProjectMappingGate — task-less conversation subject', () => {
     setMapping({ mapping: { [ID.remoteX]: ID.localY }, loaded: true });
 
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
-    renderHook(() => useProjectMappingGate(undefined, conv));
+    renderHook(() => useConversationProject(undefined, conv));
 
     await waitFor(() => {
-      expect(applyProjectToConversationMock).toHaveBeenCalledWith(ID.convA, expect.objectContaining({ id: ID.localY }));
+      expect(stampProjectMock).toHaveBeenCalledWith(forConversation(ID.convA), expect.objectContaining({ id: ID.localY }));
     });
-    expect(applyProjectToTaskMock).not.toHaveBeenCalled();
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
   });
 });
@@ -519,7 +539,7 @@ describe('useProjectMappingGate — task-less conversation subject', () => {
 //    picks a *different* one, the gate navigates to the new project's home.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
+describe('useConversationProject — Feature 1 navigate-on-remap', () => {
   it('navigates only — does NOT rewrite project_id when the conversation already had a different project', async () => {
     registerFakeProject(ID.localZ, 'Z', '/p/z');
     // Conversation arrives already mapped to localY (a prior pick).
@@ -529,7 +549,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
       project_id: ID.localY,
     });
 
-    renderHook(() => useProjectMappingGate(undefined, conv));
+    renderHook(() => useConversationProject(undefined, conv));
 
     // User picks a different local project via the footer pill.
     act(() => {
@@ -542,7 +562,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
     });
     // The conversation's project_id is preserved — picking a different
     // project from a mapped conv is a navigation shortcut, not a re-map.
-    expect(applyProjectToConversationMock).not.toHaveBeenCalled();
+    expect(stampProjectMock).not.toHaveBeenCalled();
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
   });
 
@@ -551,14 +571,14 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
     // Conversation has no project yet.
     const conv = makeConv({ id: ID.convA, remote_project_id: ID.remoteX });
 
-    renderHook(() => useProjectMappingGate(undefined, conv));
+    renderHook(() => useConversationProject(undefined, conv));
 
     act(() => {
       setCtxProject({ id: ID.localY });
     });
 
     await waitFor(() => {
-      expect(applyProjectToConversationMock).toHaveBeenCalled();
+      expect(stampProjectMock).toHaveBeenCalled();
     });
     expect(openDockMock).not.toHaveBeenCalled();
   });
@@ -580,7 +600,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
     // gate mounts (load-conversation reads conv.project_id).
     setCtxProject({ id: ID.localY });
 
-    renderHook(() => useProjectMappingGate(undefined, conv));
+    renderHook(() => useConversationProject(undefined, conv));
 
     // First switch (footer pill localY → localZ).
     act(() => {
@@ -592,7 +612,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
       expect(openDockMock).toHaveBeenCalledTimes(1);
     });
     // Conv is preserved.
-    expect(applyProjectToConversationMock).not.toHaveBeenCalled();
+    expect(stampProjectMock).not.toHaveBeenCalled();
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
   });
 
@@ -607,7 +627,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
       remote_project_id: ID.remoteX,
       project_id: null, // mirror not set — task carries the existing project
     });
-    renderHook(() => useProjectMappingGate(task, conv));
+    renderHook(() => useConversationProject(task, conv));
 
     // Footer pill: user picks a different local project.
     act(() => {
@@ -619,8 +639,7 @@ describe('useProjectMappingGate — Feature 1 navigate-on-remap', () => {
       expect(openDockMock).toHaveBeenCalledTimes(1);
     });
     // Task / conversation / mapping table are all left alone.
-    expect(applyProjectToTaskMock).not.toHaveBeenCalled();
-    expect(applyProjectToConversationMock).not.toHaveBeenCalled();
+    expect(stampProjectMock).not.toHaveBeenCalled();
     expect(persistRemoteToLocalMappingMock).not.toHaveBeenCalled();
   });
 });

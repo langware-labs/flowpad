@@ -133,6 +133,7 @@ import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
 import { detachMessageFromSession, useConversationSession } from './useConversationSession';
 import { applyProjectToConversation } from './apply-project-choice';
+import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 interface ConversationViewProps {
@@ -140,8 +141,9 @@ interface ConversationViewProps {
   /** Optional. Task-bound conversations (inbound .flowmsg) pass it; project-scoped do not. */
   task?: ITask | null;
   senderName?: string;
-  /** Wraps any action that needs a `cwd`/project. Provided by the parent (SharedTaskView / TaskDetailPanel). */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions (from `ConversationPanel`). Without it a session starts in
+   *  the saved project, else the scratch folder, and Implement plan needs a task already filed. */
+  project?: ConversationProject;
   /** Currently-selected message ids. Multiple entries when the selection
    *  came from clicking a context entity that's attached to more than one
    *  message — every one of those bubbles should light up together. */
@@ -209,7 +211,7 @@ const NO_DRAFTS: FlowMessage[] = [];
 export function ConversationView({
   conversationId,
   task,
-  ensureMapped,
+  project,
   selectedMessageIds,
   onSelectMessage,
   onMostRecentMessageChange,
@@ -489,7 +491,7 @@ export function ConversationView({
   );
   const { launch: launchWorker, conversationProcess } = useConversationSession({
     conversation: conversation ?? null,
-    ensureMapped,
+    project,
     buildPrompt: buildStatusPrompt,
   });
   // Launching a worker is desktop work: on a phone no message (bubble or its menu) offers it.
@@ -513,7 +515,7 @@ export function ConversationView({
     conversationId,
     conversation,
     pointers,
-    ensureMapped,
+    project,
   });
 
   // View Plan opens the spec's `.md` in the Milkdown dock — read-write,

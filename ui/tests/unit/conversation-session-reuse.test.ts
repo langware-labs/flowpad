@@ -4,10 +4,14 @@
  * failed, or a different worker type is asked for. A launch from a message always
  * starts that message's own session, stamped with the message and not the
  * conversation's session.
+ *
+ * Starting one is four separate steps — resolve the project, start, open the tab,
+ * remember — and the last cannot stop the others.
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, FlowMessage, ProcessKind, TypeId } from '@sdk';
+import type { ConversationProject } from '@src/components/conversation/useConversationProject';
 import { useConversationSession } from '@src/components/conversation/useConversationSession';
 import { sessionMessageIds } from '@src/hooks/conversation/useMessageAutomationSessions';
 
@@ -15,8 +19,12 @@ const openShellProcess = vi.fn();
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openShellProcess } }),
 }));
+const SAVED_PROJECT = { id: 'proj-1', fs_storage_mount_path: '/work/project' };
 vi.mock('@src/components/conversation/apply-project-choice', () => ({
-  resolveWorkdir: async () => '/work/project',
+  loadSavedProject: async () => SAVED_PROJECT,
+}));
+vi.mock('@src/components/conversation/useProjectMapping', () => ({
+  loadProjectMapping: async () => ({}),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
 
@@ -47,19 +55,20 @@ function conversation(linked: boolean, role?: 'session') {
   } as never;
 }
 
-function render(conv: unknown) {
+function render(conv: unknown, project?: ConversationProject) {
   return renderHook(() =>
-    useConversationSession({ conversation: conv as never, buildPrompt: () => 'status prompt' }),
+    useConversationSession({ conversation: conv as never, project, buildPrompt: () => 'status prompt' }),
   );
 }
+
+const NEW_ID = '550e8400-e29b-41d4-a716-446655440009';
+const started = (id = NEW_ID) => ({ id, openTerminalDock: vi.fn() });
 
 describe('a conversation launch reuses its session', () => {
   let launchSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     vi.clearAllMocks();
-    launchSpy = vi
-      .spyOn(AgenticProcess, 'launch')
-      .mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440009' } as never);
+    launchSpy = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue(started() as never);
   });
 
   it('a message launch starts the message\'s own session — never the conversation\'s', async () => {
@@ -72,7 +81,7 @@ describe('a conversation launch reuses its session', () => {
     await act(async () => result.current.launch('claude_code', () => 'about this message', MSG_ID));
 
     expect(proc.promptOrEnqueue).not.toHaveBeenCalled();
-    expect(launchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(1));
     expect(launchSpy.mock.calls[0][0]).toMatchObject({
       launchPrompt: 'about this message',
       sharedContextEntities: ['conversation-550e8400-e29b-41d4-a716-446655440003', `flow_message-${MSG_ID}`],
@@ -84,7 +93,7 @@ describe('a conversation launch reuses its session', () => {
   it('starts a new worker when the conversation has none', async () => {
     const { result } = render(conversation(false));
     await act(async () => result.current.launch('claude_code'));
-    expect(launchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(1));
   });
 
   it('starts a new worker when the existing one failed', async () => {
@@ -92,7 +101,7 @@ describe('a conversation launch reuses its session', () => {
     const { result } = render(conversation(true));
     await waitFor(() => expect(result.current.conversationProcess).not.toBeNull());
     await act(async () => result.current.launch('claude_code'));
-    expect(launchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(1));
   });
 
   it('starts a new worker when a different worker type is asked for', async () => {
@@ -100,7 +109,7 @@ describe('a conversation launch reuses its session', () => {
     const { result } = render(conversation(true));
     await waitFor(() => expect(result.current.conversationProcess).not.toBeNull());
     await act(async () => result.current.launch('codex'));
-    expect(launchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -126,13 +135,15 @@ describe('a session that wrote into the conversation is its session', () => {
   });
 
   it('a UI launch marks the new session on the conversation', async () => {
-    vi.spyOn(AgenticProcess, 'launch').mockResolvedValue({ id: PROC_ID } as never);
+    vi.spyOn(AgenticProcess, 'launch').mockResolvedValue(started(PROC_ID) as never);
     const conv = conversation(false) as unknown as { shareContextEntities: ReturnType<typeof vi.fn> };
     const { result } = render(conv);
     await act(async () => result.current.launch('claude_code'));
-    expect(conv.shareContextEntities).toHaveBeenCalledWith(new TypeId(AgenticProcess.type, PROC_ID), {
-      data: { role: 'session' },
-    });
+    await waitFor(() =>
+      expect(conv.shareContextEntities).toHaveBeenCalledWith(new TypeId(AgenticProcess.type, PROC_ID), {
+        data: { role: 'session' },
+      }),
+    );
   });
 });
 
@@ -158,9 +169,58 @@ describe('a session shows on the messages it was started from', () => {
 describe('every launch keys the session to the conversation', () => {
   it('a header launch keys the session to the conversation', async () => {
     vi.clearAllMocks();
-    const spy = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440009' } as never);
+    const spy = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue(started() as never);
     const { result } = render(conversation(false));
     await act(async () => result.current.launch('claude_code'));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0][0]).toMatchObject({ target: 'conversation-550e8400-e29b-41d4-a716-446655440003' });
+  });
+});
+
+describe('the project is chosen, the worker started, its tab opened and the choice remembered — separately', () => {
+  const PICKED = { id: 'proj-picked', fs_storage_mount_path: '/picked' } as never;
+  let launchSpy: ReturnType<typeof vi.spyOn>;
+  let proc: ReturnType<typeof started>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    proc = started();
+    launchSpy = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue(proc as never);
+  });
+
+  it('a picked project starts and opens the worker there, even when it could not be remembered', async () => {
+    const rememberProject = vi.fn(async () => false);
+    const { result } = render(conversation(false), {
+      resolveProject: async () => ({ kind: 'project', project: PICKED, picked: true }),
+      rememberProject,
+    });
+    await act(async () => result.current.launch('claude_code', () => 'about this message', MSG_ID));
+
+    await waitFor(() => expect(proc.openTerminalDock).toHaveBeenCalledTimes(1));
+    expect(launchSpy.mock.calls[0][0]).toMatchObject({
+      workdir: '/picked',
+      projectId: 'proj-picked',
+      scratch: false,
+      open: false,
+    });
+    expect(rememberProject).toHaveBeenCalledWith(PICKED);
+  });
+
+  it('"Run (Skip project)" starts it in the scratch folder and remembers nothing', async () => {
+    const rememberProject = vi.fn(async () => true);
+    const { result } = render(conversation(false), { resolveProject: async () => ({ kind: 'scratch' }), rememberProject });
+    await act(async () => result.current.launch('claude_code'));
+
+    await waitFor(() => expect(proc.openTerminalDock).toHaveBeenCalledTimes(1));
+    expect(launchSpy.mock.calls[0][0]).toMatchObject({ workdir: undefined, scratch: true });
+    expect(rememberProject).not.toHaveBeenCalled();
+  });
+
+  it('closing the picker starts nothing', async () => {
+    const resolveProject = vi.fn(async () => ({ kind: 'cancelled' as const }));
+    const { result } = render(conversation(false), { resolveProject, rememberProject: vi.fn(async () => false) });
+    await act(async () => result.current.launch('claude_code'));
+
+    await waitFor(() => expect(resolveProject).toHaveBeenCalled());
+    expect(launchSpy).not.toHaveBeenCalled();
   });
 });

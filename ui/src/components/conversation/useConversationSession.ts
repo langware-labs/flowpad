@@ -1,14 +1,14 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AgenticProcess, Conversation, FlowMessage, ProcessKind, TypeId, isProcessFailed } from '@sdk';
+import { AgenticProcess, Conversation, FlowMessage, ProcessKind, type Project, TypeId, isProcessFailed } from '@sdk';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { mostRecentProcess } from '@src/utils/process-recency';
-import { resolveWorkdir } from './apply-project-choice';
 import type { WorkerType } from './conversation-session-constants';
 import { SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';
+import { type ConversationProject, savedOrScratch } from './useConversationProject';
 
-/** Undo of a message launch's stamp (`startSession`): the message leaves the session's
+/** Undo of a message launch's stamp (`startConversationWorker`): the message leaves the session's
  *  context, and with it the session's chip leaves the message. Resolves to whether it did. */
 export async function detachMessageFromSession(session: AgenticProcess, messageId: string): Promise<boolean> {
   try {
@@ -19,6 +19,56 @@ export async function detachMessageFromSession(session: AgenticProcess, messageI
     notify.error({ title: t`Could not detach the message from the session` });
     return false;
   }
+}
+
+/**
+ * Start a worker session for a conversation — the action, and only that. It is
+ * handed the project (null = no project: the instance's scratch folder); it does
+ * not ask for one, save one, or open a tab.
+ *
+ * A message's session (`messageId`) is stamped with the message — its chip —
+ * and keyed to the conversation. A conversation's own session is linked onto
+ * the conversation as THE session.
+ */
+export async function startConversationWorker(opts: {
+  conversation: Conversation;
+  worker: WorkerType;
+  project: Project | null;
+  prompt: string;
+  messageId?: string;
+}): Promise<AgenticProcess> {
+  const { conversation, worker, project, prompt, messageId } = opts;
+  const convTypeIdString = conversation.id ? new TypeId(Conversation.type, conversation.id).toString() : undefined;
+  // Every launch keys the process to the conversation (the chip query matches on it); a
+  // message launch also stamps the message — `useMessageSessions` reads that back as the chip.
+  const messageTypeIdString = messageId ? new TypeId(FlowMessage.type, messageId).toString() : undefined;
+  const shared = [convTypeIdString, messageTypeIdString].filter((x): x is string => !!x);
+  // Run in the chosen project with the Flowpad Assistant mounted, route the first
+  // prompt through the queue, and stamp the Conversation kind.
+  const proc = await AgenticProcess.launch({
+    workerType: worker,
+    workdir: project?.fs_storage_mount_path ?? undefined,
+    projectId: project?.id ?? undefined,
+    scratch: !project,
+    launchPrompt: prompt,
+    title: conversation.title?.trim() || undefined,
+    enableAssistant: true,
+    processType: ProcessKind.Conversation,
+    sharedContextEntities: shared.length ? shared : undefined,
+    ...(convTypeIdString ? { target: convTypeIdString } : {}),
+    open: false,
+  });
+  // Save the worker into the conversation's context so it surfaces as the
+  // conversationProcess. A message's own session is not the conversation's:
+  // its `target` already keys it to the conversation for the chip query.
+  if (proc.id && !messageId) {
+    try {
+      await conversation.shareContextEntities(new TypeId(AgenticProcess.type, proc.id), { data: SESSION_ROLE });
+    } catch (linkErr) {
+      console.error('[useConversationSession] failed to link process to conversation', linkErr);
+    }
+  }
+  return proc;
 }
 
 /**
@@ -34,20 +84,19 @@ export async function detachMessageFromSession(session: AgenticProcess, messageI
  *
  *  - `launch(worker)` sends the prompt to the conversationProcess when one of
  *    that worker type exists and has not failed (queued if it is busy), and
- *    opens it. Only otherwise does it start a new session in the conversation's
- *    project — wrapped in `ensureMapped`, so an unmapped conversation opens the
- *    project picker first and the launch continues once a project is chosen.
+ *    opens it. Otherwise it composes four separate steps: resolve the project
+ *    (`project.resolveProject` — saved, or asked), start the worker in it
+ *    (`startConversationWorker`), open its tab, and remember a fresh pick
+ *    (`project.rememberProject`). Remembering is not awaited and cannot stop a start.
  *  - `launch(worker, prompt, messageId)` — a launch from a message — always starts
- *    that message's OWN session: stamped with the message (its chip), keyed to the
- *    conversation, and never marked as the conversation's session.
+ *    that message's OWN session.
  *  - `open()` navigates to the live shell of the existing conversationProcess.
  */
 export function useConversationSession(opts: {
   conversation: Conversation | null;
-  ensureMapped?: (
-    continuation: () => void | Promise<void>,
-    opts?: { onSkip?: () => void | Promise<void> },
-  ) => void;
+  /** The conversation's project questions (`useConversationProject`). Omitted on a
+   *  surface with no picker: the saved project, else the scratch folder. */
+  project?: ConversationProject;
   /** Builds the first instruction placed on the worker's queue. The drawer
    *  supplies the full context-aware prompt; the header a lighter one. */
   buildPrompt: () => string;
@@ -59,13 +108,13 @@ export function useConversationSession(opts: {
   launch: (worker: WorkerType, prompt?: () => string, messageId?: string) => void;
   open: () => void;
 } {
-  const { conversation, ensureMapped, buildPrompt } = opts;
+  const { conversation, project: projectApi, buildPrompt } = opts;
   const { navigation } = useDockNavigation();
   const [starting, setStarting] = useState(false);
 
   // The conversationProcess is whatever AgenticProcess is linked directly on the
-  // conversation as its session (startSession links it there, with the role). On a cold load the linked process isn't necessarily in the entity
-  // cache yet — so we FETCH each linked agentic_process by id (cache-first,
+  // conversation as its session (`startConversationWorker` links it there, with the
+  // role). On a cold load the linked process isn't necessarily in the entity cache yet — so we FETCH each linked agentic_process by id (cache-first,
   // network fallback) into local state rather than reading cache-only, which
   // would render the launch toolbar until something else happened to fetch it.
   //
@@ -104,65 +153,6 @@ export function useConversationSession(opts: {
     [linkedProcesses, sharedKey, conversation],
   );
 
-  const startSession = useCallback(
-    async (workerType: WorkerType, prompt: () => string = buildPrompt, messageId?: string, scratch = false) => {
-      if (!conversation || starting) return;
-      // The conversation owns the project (conversation.project_id). A worker
-      // starts on the conversation's project and is linked back via the generic
-      // shared-context interface — no task, no my_process_id.
-      // "Run (Skip project)": no workdir — the backend runs it in the instance's temp folder.
-      const workdir = scratch ? undefined : await resolveWorkdir(conversation.project_id);
-      // No warn-and-bail: launch is always entered through `ensureMapped`, which
-      // opens the picker when unmapped and only runs this after a project lands.
-      // A null workdir here means the user cancelled the picker — just stop.
-      if (!workdir && !scratch) return;
-      setStarting(true);
-      try {
-        const instruction = prompt();
-        const convTypeIdString = conversation.id
-          ? new TypeId(Conversation.type, conversation.id).toString()
-          : undefined;
-        // Every launch keys the process to the conversation (the chip query matches on it); a
-        // message launch also stamps the message —
-        // `useMessageSessions` reads that back as the chip on the message.
-        const messageTypeIdString = messageId ? new TypeId(FlowMessage.type, messageId).toString() : undefined;
-        const shared = [convTypeIdString, messageTypeIdString].filter((x): x is string => !!x);
-        // Run in the conversation's OWN project (workdir) with the Flowpad
-        // Assistant mounted, route the first prompt through the queue, and stamp
-        // the Conversation kind so the header/drawer recognise it as THE
-        // conversation process.
-        const proc = await AgenticProcess.launch({
-          workerType,
-          workdir,
-          projectId: scratch ? undefined : (conversation.project_id ?? undefined),
-          scratch,
-          launchPrompt: instruction,
-          title: conversation.title?.trim() || undefined,
-          enableAssistant: true,
-          processType: ProcessKind.Conversation,
-          sharedContextEntities: shared.length ? shared : undefined,
-          ...(convTypeIdString ? { target: convTypeIdString } : {}),
-        });
-        // Save the worker into the conversation's context so it surfaces as the
-        // conversationProcess. A message's own session is not the conversation's:
-        // its `target` already keys it to the conversation for the chip query.
-        if (proc.id && !messageId) {
-          try {
-            await conversation.shareContextEntities(new TypeId(AgenticProcess.type, proc.id), { data: SESSION_ROLE });
-          } catch (linkErr) {
-            console.error('[useConversationSession] failed to link process to conversation', linkErr);
-          }
-        }
-      } catch (err) {
-        console.error('[useConversationSession] start session failed', err);
-        notify.error({ title: t`Failed to start session` });
-      } finally {
-        setStarting(false);
-      }
-    },
-    [conversation, starting, buildPrompt],
-  );
-
   // `launch` reads the process through a ref so status churn doesn't change its identity.
   const processRef = useRef(conversationProcess);
   processRef.current = conversationProcess;
@@ -181,8 +171,12 @@ export function useConversationSession(opts: {
     [buildPrompt, navigation],
   );
 
+  // One start at a time; a ref so a click during a start is refused without a stale read.
+  const startingRef = useRef(false);
+
   const launch = useCallback(
-    (worker: WorkerType, prompt?: () => string, messageId?: string) => {
+    (worker: WorkerType, prompt: () => string = buildPrompt, messageId?: string) => {
+      if (!conversation || startingRef.current) return;
       // Reuse the conversation's own session: same worker type, not failed. A message
       // launch never does — each message's session is started separately.
       const existing = processRef.current;
@@ -190,11 +184,30 @@ export function useConversationSession(opts: {
         sendToSession(existing, prompt);
         return;
       }
-      const run = () => startSession(worker, prompt, messageId);
-      if (ensureMapped) ensureMapped(run, { onSkip: () => startSession(worker, prompt, messageId, true) });
-      else void run();
+      const { resolveProject, rememberProject } = projectApi ?? savedOrScratch({ conversation });
+      void (async () => {
+        // 1. Which project — the saved one, or asked. Cancelled: nothing starts.
+        const choice = await resolveProject({ allowScratch: true });
+        if (choice.kind === 'cancelled' || startingRef.current) return;
+        const project = choice.kind === 'project' ? choice.project : null;
+        // 2. Remember a fresh pick for next time — on its own, not awaited: it cannot hold up or stop the start.
+        if (choice.kind === 'project' && choice.picked) void rememberProject(choice.project);
+        startingRef.current = true;
+        setStarting(true);
+        try {
+          // 3. Start the worker there.  4. Open its tab.
+          const proc = await startConversationWorker({ conversation, worker, project, prompt: prompt(), messageId });
+          proc.openTerminalDock();
+        } catch (err) {
+          console.error('[useConversationSession] start session failed', err);
+          notify.error({ title: t`Failed to start session` });
+        } finally {
+          startingRef.current = false;
+          setStarting(false);
+        }
+      })();
     },
-    [startSession, sendToSession, ensureMapped],
+    [conversation, projectApi, buildPrompt, sendToSession],
   );
 
   const open = useCallback(() => {

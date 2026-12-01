@@ -657,7 +657,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * before the worker boots, so the driver's `--add-dir` set is correct on the
    * first launch.
    *
-   * @returns The launched AgenticProcess (terminal dock already opened, unless `background`).
+   * @returns The launched AgenticProcess (terminal dock already opened, unless `background` or `open: false`).
    */
   static async launch(opts: {
     workerType?: WorkerType;
@@ -689,6 +689,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     /** Run headless (whatever `ptyMode` says) and open no tab; the caller shows the run (found again by
      *  `target`) and its way in. */
     background?: boolean;
+    /** False: start it and open no tab — the caller opens it (`openTerminalDock`) when it chooses. */
+    open?: boolean;
   }): Promise<AgenticProcess> {
     const computeNode = opts.computeNode ?? dataContext.computeNode;
     if (!computeNode) throw new Error('[AgenticProcess.launch] No local compute node');
@@ -714,7 +716,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
         ...(opts.title ? { title: opts.title } : {}),
       },
     );
-    if (!opts.background) process.openTerminalDock();
+    if (!opts.background && opts.open !== false) process.openTerminalDock();
     return process;
   }
 

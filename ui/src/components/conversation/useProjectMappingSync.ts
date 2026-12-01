@@ -1,41 +1,30 @@
 import { useEffect, useRef } from 'react';
 import { useNavigation } from 'react-router';
-import { dataManager, Project, TypeId } from '@sdk';
 import type { ITask } from '@sdk/entities/task';
 import type { IConversation } from '@sdk/entities/conversation';
 import { useContext } from '@src/hooks/useContext';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { applyProjectToConversation, applyProjectToTask, persistRemoteToLocalMapping } from './apply-project-choice';
-import { useProjectGate } from './useProjectGate';
+import { loadProjectById, persistRemoteToLocalMapping, stampProject } from './apply-project-choice';
 import { useProjectMapping } from './useProjectMapping';
 
 /**
- * Gate for actions that need a project (cwd) — Start CC, Approve & Execute,
- * Open in Project. Wraps `useProjectGate` with the remote→local mapping table
- * + auto-apply + auto-persist on ctx.project changes.
+ * Keeps a conversation in view filed under the right local project WITHOUT
+ * being asked — the two things that happen on their own, apart from any launch:
  *
- * The "subject" is the task when present (it owns project_root for cwd) or
- * the conversation otherwise. Remote provenance always lives on the
- * conversation; the local mapping target lives on whichever side the loader
- * already prefers (`task.project_id ?? conv.project_id`).
+ *   1. Auto-apply: the mapping table already maps the sender's project → stamp
+ *      the conversation silently. Once per subject.
+ *   2. The app's active project changes while the conversation is in view →
+ *      a first-time map is saved (remote conversations only); a change away
+ *      from an existing project is a jump to that project's home, never a
+ *      re-filing.
  *
- * Three resolution layers:
- *   1. Subject already mapped → no dialog.
- *   2. Mapping table has an entry for `conv.remote_project_id` → silently
- *      stamp the subject. No dialog.
- *   3. Neither → dialog opens on next ensureMapped() call.
- *
- * Feature 1: when the subject already had a project and the user picks a
- * different one (via this gate's picker OR by changing ctx.project from any
- * other UI), navigate to the new project's home. The conversation's
- * `project_id` is **not** rewritten — picking a different project from a
- * mapped conversation is a navigation shortcut, not a re-mapping. Re-mapping
- * is reserved for the explicit gate flow on a still-unmapped subject.
+ * The subject is the task when present, the conversation otherwise; remote
+ * provenance always lives on the conversation.
  */
-export function useProjectMappingGate(
+export function useProjectMappingSync(
   task: ITask | null | undefined,
-  conversation?: IConversation | null,
+  conversation: IConversation | null | undefined,
   /** False where no local project can be mapped (the hub page): the mapping is never read. */
   { enabled = true }: { enabled?: boolean } = {},
 ) {
@@ -49,35 +38,18 @@ export function useProjectMappingGate(
   const autoApplyAttemptedRef = useRef<Set<string>>(new Set());
   const autoMapAttemptedRef = useRef<Set<string>>(new Set());
 
-  const taskId = task?.id ?? '';
-  const conversationId = conversation?.id ?? '';
-  const subjectKey = taskId || conversationId;
-
+  const subjectKey = task?.id || conversation?.id || '';
   const remoteProjectId = conversation?.remote_project_id ?? undefined;
-  const remoteProjectName = conversation?.remote_project_name ?? '';
 
   // Local project this view is filed under, from whichever side carries it
   // (same precedence the page loader uses for ctx.project).
   const existingLocalProjectId = task?.project_id ?? conversation?.project_id ?? null;
-
   const mappedLocalId = remoteProjectId ? mapping[remoteProjectId] : undefined;
-  const hasMapping = !!existingLocalProjectId || !!mappedLocalId;
-
-  const fetchProject = (id: string) => dataManager.getByTypeId<Project>(new TypeId(Project.type, id)).catch(() => null);
-
-  const stampSubject = async (project: Project) => {
-    if (taskId) await applyProjectToTask(taskId, project);
-    else if (conversationId) await applyProjectToConversation(conversationId, project);
-  };
 
   // Snapshot at call time — accurate even when the conv mirror isn't in sync
   // with task.project_id, because we read whichever side carries it.
   const isRemapTo = (newId: string | null | undefined) =>
     !!existingLocalProjectId && existingLocalProjectId !== (newId ?? null);
-
-  const navigateToProjectHome = (projectId: string | null | undefined) => {
-    if (projectId) navigation.openDock(DockPointer.forProject(projectId));
-  };
 
   // Auto-apply: mapping table → silent stamp. Once per subject.
   useEffect(() => {
@@ -87,13 +59,8 @@ export function useProjectMappingGate(
     autoApplyAttemptedRef.current.add(subjectKey);
 
     void (async () => {
-      const project = await fetchProject(mappedLocalId);
-      if (!project) return;
-      try {
-        await stampSubject(project);
-      } catch {
-        // Silent auto-apply is best-effort; explicit picker flows still surface failures.
-      }
+      const project = await loadProjectById(mappedLocalId);
+      if (project) await stampProject({ task, conversation }, project);
     })();
   }, [existingLocalProjectId, mappingLoaded, remoteProjectId, mappedLocalId, subjectKey]);
 
@@ -120,9 +87,9 @@ export function useProjectMappingGate(
 
     // Now decide whether this change matters. A change matters when the
     // subject either has remote provenance (mapping-table write) or already
-    // had a local project (Feature 1 navigate-on-remap). Otherwise the conv
-    // is fresh-and-local — leave claim-on-context-change to the explicit
-    // creation flow (Feature 2).
+    // had a local project (navigate-on-remap). Otherwise the conv is
+    // fresh-and-local — leave claim-on-context-change to the explicit
+    // creation flow.
     if (!remoteProjectId && !isRemapTo(activeProjectId)) return;
 
     const dedupeKey = `${subjectKey}:${remoteProjectId ?? ''}:${activeProjectId}`;
@@ -150,23 +117,16 @@ export function useProjectMappingGate(
       // user pick — bail until the router settles.
       if (routerNav.state !== 'idle') return;
       if (DockPointer.isSessionView(currentDock?.viewType)) return;
-      navigateToProjectHome(activeProjectId);
+      navigation.openDock(DockPointer.forProject(activeProjectId));
       return;
     }
 
     // First-time map (subject was unmapped): stamp it + write mapping table.
     void (async () => {
-      const project = await fetchProject(activeProjectId);
+      const project = await loadProjectById(activeProjectId);
       if (!project) return;
-      try {
-        await stampSubject(project);
-      } catch {
-        // Silent auto-persist is best-effort; do not leave an unhandled rejection.
-        return;
-      }
-      if (remoteProjectId && project.id && mapping[remoteProjectId] !== project.id) {
-        await persistRemoteToLocalMapping(remoteProjectId, project.id);
-      }
+      if (!(await stampProject({ task, conversation }, project))) return;
+      await persistRemoteToLocalMapping(remoteProjectId, project.id);
     })();
   }, [
     mappingLoaded,
@@ -178,25 +138,4 @@ export function useProjectMappingGate(
     currentDock?.viewType,
     routerNav.state,
   ]);
-
-  // Direct pick (gate's own dialog → onPicked). The picker only opens when
-  // unmapped, so this is always a first-time map — no remap branch needed.
-  const apply = async (project: Project) => {
-    await stampSubject(project);
-    if (remoteProjectId && project.id) {
-      await persistRemoteToLocalMapping(remoteProjectId, project.id);
-    }
-  };
-
-  return useProjectGate({
-    mapped: hasMapping,
-    apply,
-    trigger: remoteProjectId ? 'map' : 'gate',
-    remoteProjectName,
-    taskId: taskId || null,
-    remoteProjectId: remoteProjectId ?? null,
-    // Hold the picker closed until the mapping table loads — otherwise it can
-    // flash open for one frame before auto-apply silently resolves.
-    ready: mappingLoaded,
-  });
 }
