@@ -3,10 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ mode: 'advanced', pty: true }));
-// The two turn predicates the hook reads. They are NOT complements — readiness
-// also demands a live worker — and the two switch directions gate on different
-// ones, so each is drivable on its own.
-const ready = vi.hoisted(() => ({ value: true }));
+// The one turn predicate the hook reads: a turn is in flight (`isWorking`).
 const busy = vi.hoisted(() => ({ value: false }));
 // A chat worker parked on background work: alive and idle, so NOT busy.
 const background = vi.hoisted(() => ({ value: false }));
@@ -18,8 +15,7 @@ const switchMode = vi.hoisted(() =>
 );
 
 vi.mock('@sdk', () => ({
-  isReadyForInput: () => ready.value,
-  isBusy: () => busy.value,
+  isWorking: () => busy.value,
   PrefKey: { VIEW_MODE: 'viewMode' },
   WorkerMode: { Interactive: 'interactive', CLI: 'cli' },
 }));
@@ -53,7 +49,7 @@ const process = {
   get isHeadless() {
     return !state.pty;
   },
-  status: 'running',
+  status: 'ready',
   get background_work() {
     return background.value;
   },
@@ -84,7 +80,6 @@ describe('process surface reconciliation during panel startup', () => {
   beforeEach(() => {
     state.mode = 'advanced';
     state.pty = true;
-    ready.value = true;
     busy.value = false;
     background.value = false;
     switchMode.mockReset();
@@ -337,10 +332,9 @@ describe('process surface reconciliation during panel startup', () => {
   });
 
   it('switches a session whose PTY the user ended from the xterm', async () => {
-    // `/exit` leaves the worker STOPPED: neither busy nor ready. Gating the
-    // →CLI direction on readiness (the guard the →PTY direction uses) would
-    // keep exactly this session on `pty_mode=true` forever.
-    ready.value = false;
+    // `/exit` leaves the session closed: not working, and no prompt accepted.
+    // Gating the →CLI direction on readiness would keep exactly this session
+    // on `pty_mode=true` forever.
     state.mode = 'advanced';
     state.pty = true;
     const view = render(<Surface canSwitch marker="advanced-stopped" />);

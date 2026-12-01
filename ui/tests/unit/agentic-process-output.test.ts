@@ -1,4 +1,4 @@
-import { AgenticProcess, FlowData, FlowElementTypes, ProcessStatus, WorkerStatus, dataManager } from '@sdk';
+import { AgenticProcess, FlowData, FlowElementTypes, SessionStatus, WorkerStatus, dataManager } from '@sdk';
 import { describe, expect, it, vi } from 'vitest';
 
 const PROCESS_ID = '00000000-0000-4000-8000-0000000000e1';
@@ -17,8 +17,9 @@ function frame(elementType: string, content: string, attributes: Record<string, 
 }
 
 class WireUpdateProcess extends AgenticProcess {
-  applyWireUpdate(data: { busy?: boolean; worker_status?: WorkerStatus; status?: ProcessStatus }): void {
-    this.onEntityUpdate(data);
+  /** The wire carries the saved status; ``busy`` rides along as ``status === working``. */
+  applyWireUpdate(data: { busy?: boolean; worker_status?: WorkerStatus; status?: string }): void {
+    this.onEntityUpdate(data.status && data.busy === undefined ? { ...data, busy: data.status === SessionStatus.WORKING } : data);
   }
 }
 
@@ -159,14 +160,14 @@ describe('AgenticProcess.output terminal delivery', () => {
 
     try {
       await process.executeInstruction('turn one', { sync: false });
-      process.applyWireUpdate({ worker_status: WorkerStatus.WORKING });
-      process.applyWireUpdate({ worker_status: WorkerStatus.COMPLETE });
+      process.applyWireUpdate({ status: SessionStatus.WORKING });
+      process.applyWireUpdate({ status: SessionStatus.READY_DONE });
       expect(process.completed).toBe(true);
 
       await process.executeInstruction('turn two', { sync: false });
       expect(process.completed).toBe(false);
-      process.applyWireUpdate({ worker_status: WorkerStatus.WORKING });
-      process.applyWireUpdate({ worker_status: WorkerStatus.COMPLETE });
+      process.applyWireUpdate({ status: SessionStatus.WORKING });
+      process.applyWireUpdate({ status: SessionStatus.READY_DONE });
 
       expect(process.completed).toBe(true);
       expect(completions).toBe(2);
@@ -175,17 +176,17 @@ describe('AgenticProcess.output terminal delivery', () => {
     }
   });
 
-  it.each([WorkerStatus.INACTIVE, WorkerStatus.API_TIMEOUT])(
+  it.each(['error.turn', 'error.turn.timeout'])(
     'settles a live PTY %s terminal transition as an error',
-    (workerStatus) => {
+    (status) => {
       const process = new WireUpdateProcess({
         id: '00000000-0000-4000-8000-0000000000e5',
         pty_mode: true,
         busy: true,
-        worker_status: WorkerStatus.WORKING,
+        status: SessionStatus.WORKING,
       });
 
-      process.applyWireUpdate({ busy: false, worker_status: workerStatus });
+      process.applyWireUpdate({ status });
 
       expect(process.completed).toBe(true);
       expect(process.error).not.toBeNull();
@@ -203,7 +204,7 @@ describe('AgenticProcess.output terminal delivery', () => {
     process.on('error', () => errors++);
 
     process.applyWireUpdate({
-      status: ProcessStatus.FAILED,
+      status: SessionStatus.ERROR_CRASHED,
       busy: true,
       worker_status: WorkerStatus.ERROR,
     });
@@ -214,16 +215,15 @@ describe('AgenticProcess.output terminal delivery', () => {
   });
 
   it.each([
-    [WorkerStatus.ERROR, 'Process error'],
-    [WorkerStatus.INTERRUPTED, 'Process was terminated'],
-    [WorkerStatus.INACTIVE, 'Process became inactive'],
-    [WorkerStatus.API_TIMEOUT, 'Process timed out'],
-  ])('rejects wait() for an already-idle %s process', async (workerStatus, message) => {
+    ['error.turn', 'Process error'],
+    [SessionStatus.READY_INTERRUPTED, 'Process was terminated'],
+    ['error.turn.timeout', 'Process timed out'],
+  ])('rejects wait() for an already-idle %s process', async (status, message) => {
     const process = new AgenticProcess({
       id: THIRD_PROCESS_ID,
       pty_mode: false,
       busy: false,
-      worker_status: workerStatus,
+      status,
     });
 
     await expect(process.wait()).rejects.toThrow(message);
@@ -276,7 +276,7 @@ describe('AgenticProcess headless turn settlement (multi-client)', () => {
       id: '00000000-0000-4000-8000-0000000000f1',
       pty_mode: false,
       busy: false,
-      status: ProcessStatus.FAILED,
+      status: SessionStatus.ERROR_CRASHED,
       worker_status: WorkerStatus.ERROR,
     });
     let errors = 0;
@@ -306,17 +306,17 @@ describe('AgenticProcess headless turn settlement (multi-client)', () => {
       id: '00000000-0000-4000-8000-0000000000f2',
       pty_mode: false,
       busy: true,
-      status: ProcessStatus.RUNNING,
+      status: SessionStatus.READY,
       worker_status: WorkerStatus.WORKING,
     });
 
-    process.applyWireUpdate({ status: ProcessStatus.FAILED, busy: false });
+    process.applyWireUpdate({ status: SessionStatus.ERROR_CRASHED, busy: false });
 
     expect(process.completed).toBe(true);
     expect(process.error?.message).toContain('lifecycle status');
   });
 
-  it('settles a passive client (entity edges only, no FlowData) from terminal worker_status on busy:false', () => {
+  it('settles a passive client (entity edges only, no FlowData) from the saved status on the working→ready.done edge', () => {
     const process = new WireUpdateProcess({
       id: '00000000-0000-4000-8000-0000000000f3',
       pty_mode: false,
@@ -325,17 +325,17 @@ describe('AgenticProcess headless turn settlement (multi-client)', () => {
     });
 
     // Fresh turn: the busy:true edge begins a pending headless turn locally.
-    process.applyWireUpdate({ busy: true, worker_status: WorkerStatus.WORKING });
+    process.applyWireUpdate({ status: SessionStatus.WORKING });
     expect(process.completed).toBe(false);
 
     // Turn ends. This client never received any FlowData (no END frame), so it
-    // must settle from the terminal worker_status instead of hanging forever.
-    process.applyWireUpdate({ busy: false, worker_status: WorkerStatus.COMPLETE });
+    // must settle from the saved status instead of hanging forever.
+    process.applyWireUpdate({ status: SessionStatus.READY_DONE });
     expect(process.completed).toBe(true);
     expect(process.error).toBeNull();
   });
 
-  it('settles a passive client as error from a terminal error worker_status on busy:false', () => {
+  it('settles a passive client as error from a turn-error status', () => {
     const process = new WireUpdateProcess({
       id: '00000000-0000-4000-8000-0000000000f4',
       pty_mode: false,
@@ -343,8 +343,8 @@ describe('AgenticProcess headless turn settlement (multi-client)', () => {
       worker_status: WorkerStatus.INITIALIZING,
     });
 
-    process.applyWireUpdate({ busy: true, worker_status: WorkerStatus.WORKING });
-    process.applyWireUpdate({ busy: false, worker_status: WorkerStatus.ERROR });
+    process.applyWireUpdate({ status: SessionStatus.WORKING });
+    process.applyWireUpdate({ status: 'error.turn' });
 
     expect(process.completed).toBe(true);
     expect(process.error).not.toBeNull();

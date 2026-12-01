@@ -15,7 +15,7 @@
  * 3-element one), survivors keep their fields and order, unknown ids are inert.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgenticProcess, Artifact, ProcessStatus, dataManager } from '@sdk';
+import { AgenticProcess, Artifact, SessionStatus, dataManager } from '@sdk';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 
 /** Factory so the spy's exact MockInstance type is inferred, not restated. */
@@ -59,7 +59,7 @@ const event = (
   ctx: { origin: 'local_server', scope: [`agentic_process:${PROC_ID}`] },
 });
 
-const proc = () => new AgenticProcess({ id: PROC_ID, status: ProcessStatus.RUNNING });
+const proc = () => new AgenticProcess({ id: PROC_ID, status: SessionStatus.READY });
 const names = (p: AgenticProcess) => p.artifacts.map((a) => a.name);
 
 describe('AgenticProcess.artifacts — the property', () => {

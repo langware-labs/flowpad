@@ -21,7 +21,7 @@ describe('GitRepoChip', () => {
 
   it('shows the carried name and copies the clone command', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     render(<GitRepoChip typeId={REPO} preview={JSON.stringify({ name: 'ai-course', clone_url: CLONE })} />);
     const chip = screen.getByTestId(`entity-chip-git_repo-${REPO.id}`);

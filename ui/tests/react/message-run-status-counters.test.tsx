@@ -18,9 +18,9 @@ const EXECUTED_FM = {
 function runWithReport(counters: Record<string, number> | null, id: string) {
   return new AgenticProcess({
     id,
-    status: 'running',
+    status: 'working',
     status_report: counters
-      ? { counters, focused_asset: null, worker_status: 'thinking', process_status: 'running' }
+      ? { counters, focused_asset: null, worker_status: 'thinking', process_status: 'working' }
       : null,
   });
 }

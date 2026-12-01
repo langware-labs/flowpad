@@ -1,23 +1,22 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { ProcessStatus, WorkerStatus } from '@sdk';
+import { SessionStatus, WorkerStatus } from '@sdk';
 import { ProcessStatusLine } from '@src/components/agentic-progress/shared/process-status-line';
 
 /**
  * Contract exercised by this file:
  *
  *   The Open-in-Terminal button is enabled iff
- *     interactive PTY worker: the process is ready (RUNNING && !busy), or its turn is done/resumable
- *     headless CLI worker: its turn is done/resumable, or a saved session is STOPPED/FAILED
+ *     interactive PTY worker: the session takes a prompt, or its turn is over
+ *     headless chat worker: its turn is over, or an ended session has a session id to resume
  *
- *   Label text comes from workerStatusConfig when running, processStatusConfig otherwise.
+ *   The label is the saved session status; while working, the worker's own activity follows it.
  */
 
 function makeProcess(overrides: Partial<Record<string, unknown>> = {}) {
   return {
-    status: ProcessStatus.RUNNING,
+    status: SessionStatus.READY,
     workerStatus: WorkerStatus.IDLE,
-    busy: false,
     session_id: 'sess-abc',
     visible: false,
     ...overrides,
@@ -25,18 +24,15 @@ function makeProcess(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('ProcessStatusLine — labels', () => {
-  it('renders the worker-status label when the process is running', () => {
-    render(<ProcessStatusLine process={makeProcess({ workerStatus: WorkerStatus.THINKING })} />);
-    expect(screen.getByText('Thinking')).toBeDefined();
+  it('renders the session status, and the worker activity while working', () => {
+    render(<ProcessStatusLine process={makeProcess({ status: SessionStatus.WORKING, workerStatus: WorkerStatus.THINKING })} />);
+    expect(screen.getByText('Working')).toBeDefined();
+    expect(screen.getByTestId('process-status-line-worker').textContent).toBe('Thinking');
   });
 
-  it('renders the lifecycle label for stopped processes', () => {
-    render(
-      <ProcessStatusLine
-        process={makeProcess({ status: ProcessStatus.STOPPED, workerStatus: WorkerStatus.COMPLETE })}
-      />,
-    );
-    expect(screen.getByText('Complete')).toBeDefined();
+  it('renders a finished result as Done', () => {
+    render(<ProcessStatusLine process={makeProcess({ status: SessionStatus.READY_DONE })} />);
+    expect(screen.getByText('Done')).toBeDefined();
   });
 
   it('renders secondary text when provided', () => {
@@ -46,79 +42,43 @@ describe('ProcessStatusLine — labels', () => {
 });
 
 describe('ProcessStatusLine — Open-in-Terminal gate', () => {
+  const button = () => screen.getByTestId('process-status-line-open-terminal') as HTMLButtonElement;
+
   it('is not rendered when onOpenInTerminal is absent', () => {
     render(<ProcessStatusLine process={makeProcess()} />);
     expect(screen.queryByTestId('process-status-line-open-terminal')).toBeNull();
   });
 
-  it('is enabled when an interactive worker is RUNNING and not busy', () => {
-    // Readiness is derived from lifecycle + the backend-owned busy flag. Raw
-    // workerStatus is display-only, so an IDLE fallback cannot override a
-    // RUNNING, non-busy process. For a PTY worker the click simply focuses the
-    // existing terminal, even before a session id has materialised.
-    render(
-      <ProcessStatusLine
-        process={makeProcess({ workerStatus: WorkerStatus.IDLE, session_id: null, pty_mode: true })}
-        onOpenInTerminal={() => {}}
-      />,
-    );
-    const btn = screen.getByTestId('process-status-line-open-terminal');
-    expect(btn.disabled).toBe(false);
+  it('is enabled for a ready interactive worker, even before a session id exists', () => {
+    render(<ProcessStatusLine process={makeProcess({ session_id: null, pty_mode: true })} onOpenInTerminal={() => {}} />);
+    expect(button().disabled).toBe(false);
   });
 
-  it('is enabled when an interactive worker is COMPLETE and process is RUNNING', () => {
-    render(
-      <ProcessStatusLine
-        process={makeProcess({ workerStatus: WorkerStatus.COMPLETE, visible: true })}
-        onOpenInTerminal={() => {}}
-      />,
-    );
-    const btn = screen.getByTestId('process-status-line-open-terminal');
-    expect(btn.disabled).toBe(false);
+  it('is enabled when a headless session ended with a session id to resume', () => {
+    render(<ProcessStatusLine process={makeProcess({ status: SessionStatus.CLOSED })} onOpenInTerminal={() => {}} />);
+    expect(button().disabled).toBe(false);
   });
 
-  it('is enabled when a headless worker can resume from a saved session', () => {
+  it('is disabled while a turn is working', () => {
     render(
-      <ProcessStatusLine
-        process={makeProcess({ status: ProcessStatus.STOPPED, workerStatus: WorkerStatus.COMPLETE })}
-        onOpenInTerminal={() => {}}
-      />,
+      <ProcessStatusLine process={makeProcess({ status: SessionStatus.WORKING, pty_mode: true })} onOpenInTerminal={() => {}} />,
     );
-    const btn = screen.getByTestId('process-status-line-open-terminal');
-    expect(btn.disabled).toBe(false);
+    expect(button().disabled).toBe(true);
   });
 
-  it('is disabled while the process is busy, even when workerStatus is THINKING', () => {
+  it('is disabled while the session is starting', () => {
     render(
-      <ProcessStatusLine
-        process={makeProcess({ workerStatus: WorkerStatus.THINKING, visible: true, busy: true })}
-        onOpenInTerminal={() => {}}
-      />,
+      <ProcessStatusLine process={makeProcess({ status: SessionStatus.STARTING, pty_mode: true })} onOpenInTerminal={() => {}} />,
     );
-    const btn = screen.getByTestId('process-status-line-open-terminal');
-    expect(btn.disabled).toBe(true);
-  });
-
-  it('is disabled when the lifecycle is not RUNNING', () => {
-    render(
-      <ProcessStatusLine
-        process={makeProcess({ status: ProcessStatus.STARTING, workerStatus: WorkerStatus.IDLE })}
-        onOpenInTerminal={() => {}}
-      />,
-    );
-    const btn = screen.getByTestId('process-status-line-open-terminal');
-    expect(btn.disabled).toBe(true);
+    expect(button().disabled).toBe(true);
   });
 
   it('fires onOpenInTerminal when clicked', () => {
     const spy = vi.fn();
     render(
-      <ProcessStatusLine
-        process={makeProcess({ workerStatus: WorkerStatus.COMPLETE, visible: true })}
-        onOpenInTerminal={spy}
-      />,
+      <ProcessStatusLine process={makeProcess({ status: SessionStatus.READY_DONE, visible: true })} onOpenInTerminal={spy} />,
     );
-    fireEvent.click(screen.getByTestId('process-status-line-open-terminal'));
+    fireEvent.click(button());
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });

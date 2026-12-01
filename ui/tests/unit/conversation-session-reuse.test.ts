@@ -36,7 +36,7 @@ function existingProcess(over: Record<string, unknown> = {}) {
     id: PROC_ID,
     process_type: ProcessKind.Conversation,
     worker_type: 'claude_code',
-    status: 'running',
+    status: 'ready',
     created_date: '2026-10-30T10:00:00Z',
     shareContextEntities: vi.fn(async () => []),
     promptOrEnqueue: vi.fn(async () => undefined),
@@ -97,7 +97,7 @@ describe('a conversation launch reuses its session', () => {
   });
 
   it('starts a new worker when the existing one failed', async () => {
-    vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(existingProcess({ status: 'failed' }) as never);
+    vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(existingProcess({ status: 'error.crashed' }) as never);
     const { result } = render(conversation(true));
     await waitFor(() => expect(result.current.conversationProcess).not.toBeNull());
     await act(async () => result.current.launch('claude_code'));

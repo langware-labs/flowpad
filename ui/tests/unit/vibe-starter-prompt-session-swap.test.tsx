@@ -289,7 +289,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
     // it was never called is the "no optimistic push" half of the regression:
     // an echo with nothing to persist it would otherwise be stuck on screen
     // forever (FLOWPAD-2045).
-    oldProcess = makeProcess(OLD_ID, { busy: true });
+    oldProcess = makeProcess(OLD_ID, { status: 'working', busy: true });
     mocks.hosted.set(OLD_ID, oldProcess);
 
     render(<Harness />);
