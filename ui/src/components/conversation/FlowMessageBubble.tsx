@@ -58,6 +58,7 @@ import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
 import { ContextEntityChip, EntityChip, iconForEntity } from './EntityChip';
+import { GitRepoChip } from './GitRepoChip';
 import { CredentialValueLock } from './CredentialValueLock';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { chipStateFor } from './useMessageAttachments';
@@ -746,6 +747,9 @@ export function FlowMessageBubble({
                 // The whole message's attachments — the review modal lists them
                 // all on the left, with the clicked chip pinned + selected.
                 siblingAttachments={reviewAttachments}
+                carried={
+                  fm.attachment?.find((a) => String(a.data ?? '') === `${typeId.type}-${typeId.id}`)?.prompt_preview
+                }
               />
             ))}
           </div>
@@ -1300,6 +1304,7 @@ export function MessageEntityChip({
   forceShow,
   attachment,
   siblingAttachments,
+  carried,
 }: {
   typeId: TypeId;
   conversationId: string;
@@ -1307,6 +1312,8 @@ export function MessageEntityChip({
   forceShow: boolean;
   attachment?: MessageAttachment;
   siblingAttachments?: MessageAttachment[];
+  /** The value riding this attachment's header (`prompt_preview`), when it carries one. */
+  carried?: string | null;
 }) {
   const { navigation } = useDockNavigation();
   const isAdvanced = useIsAdvanced();
@@ -1317,7 +1324,8 @@ export function MessageEntityChip({
 
   // Installed here, the asset may answer to its own id (a webapp or a document is keyed on its path).
   const hereTypeId = (attachment?.installed && attachment.localTypeId) || typeId;
-  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId);
+  // A hub-hosted repository has no row here to fetch (the request can only fail).
+  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId, { enabled: typeId.type !== 'git_repo' });
   // A project the message staged (its bundle carried it) is an ordinary
   // attachment chip below. A project reference with no staged attachment — an
   // invite sent before projects rode the bundle — keeps the project chip,
@@ -1333,6 +1341,8 @@ export function MessageEntityChip({
       />
     );
   }
+  // A hub-hosted repository has no row on any desktop: everything the chip shows rides the attachment.
+  if (typeId.type === 'git_repo') return <GitRepoChip typeId={typeId} preview={carried} />;
   const state = chipStateFor(!!data, attachment, forceShow);
   if (state === 'hidden') return null;
   // Git-link chip: a git dependency folder shared through push-notify. The chip
