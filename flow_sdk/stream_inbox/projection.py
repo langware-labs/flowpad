@@ -49,6 +49,8 @@ if TYPE_CHECKING:
     import asyncio
     import weakref
 
+    from flow_sdk.tags.envelope import FlowEvent
+
 logger = logging.getLogger(__name__)
 
 # Serializes thread CREATION (the resolve is double-checked outside it). The
@@ -1215,7 +1217,7 @@ class _ItemBurst:
 _item_bursts: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _ItemBurst] = new_registry()
 
 
-async def _on_item(event) -> None:
+async def _on_item(event: FlowEvent) -> None:
     import asyncio  # noqa: PLC0415
 
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
