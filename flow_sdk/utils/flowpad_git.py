@@ -16,6 +16,7 @@ sign-in holds a session token instead, which the hub takes as Bearer only: git >
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import sys
@@ -39,6 +40,40 @@ def get_flowpad_credentials() -> dict[str, str] | None:
 
     key = resolve_hub_api_key(require_live=True)
     return {"username": USERNAME, "password": key} if key else None
+
+
+#: The first git whose credential helpers can hand over a non-Basic credential (``authtype``).
+BEARER_GIT = (2, 46)
+
+
+@functools.lru_cache(maxsize=1)
+def _git_version() -> tuple[int, int] | None:
+    """``(major, minor)`` of the git on PATH; None when it cannot be read. Looked up at most once."""
+    if not git_usable():
+        return None
+    try:
+        out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=30, check=False).stdout
+        major, minor = out.split()[2].split(".")[:2]
+        return int(major), int(minor)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def git_sign_in_blocker() -> str | None:
+    """Why plain git cannot carry the live sign-in, or None when it can (or there is no sign-in).
+
+    A password sign-in is a session token, which the hub takes as Bearer only; a git older than
+    2.46 cannot send one, so the helper answers it nothing and plain git asks for a username."""
+    creds = get_flowpad_credentials()
+    if not creds or not _is_session_token(creds["password"]):
+        return None
+    version = _git_version()
+    if version is None or version >= BEARER_GIT:
+        return None
+    return (
+        f"git {version[0]}.{version[1]} cannot carry this sign-in: update git to "
+        f"{BEARER_GIT[0]}.{BEARER_GIT[1]} or newer"
+    )
 
 
 def hub_git_origin() -> str | None:
