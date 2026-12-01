@@ -12,7 +12,7 @@ import { formatDay } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
 import { Check, MoreHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
 /** A browser call this recent counts as "in use". */
@@ -294,8 +294,6 @@ export function BrowserChip() {
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
-  // One refresh waits for the person to come back from a setup page, however many were opened.
-  const refreshOnReturn = useRef(false);
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
@@ -385,12 +383,9 @@ export function BrowserChip() {
               onOpen={() => void project.openBrowser(b.id).then(refresh)}
               onSetUp={() => {
                 // The setup page opens inside that browser: it names it there and marks it with its
-                // id. The list is read again when the person comes back to Flowpad.
+                // id. The list's own poll picks up the name.
                 void project.openBrowser(b.id, true);
                 setOpen(false);
-                if (refreshOnReturn.current) return;
-                refreshOnReturn.current = true;
-                window.addEventListener('focus', () => ((refreshOnReturn.current = false), void refresh()), { once: true });
               }}
             />
           ))}

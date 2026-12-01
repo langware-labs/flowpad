@@ -16,7 +16,7 @@ WORK = "chrome:Profile 2"
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(browsers, "get_browser", lambda b, *a: SimpleNamespace(id=b, name="Work") if b == WORK else None)
-    monkeypatch.setattr("flow_sdk.core.browser_drivers.name_of", lambda b: "Work" if b == WORK else "")
+    monkeypatch.setattr("flow_sdk.server.routes.browser_profiles.name_of", lambda b: "Work" if b == WORK else "")
     app = FastAPI()
     app.include_router(router)
     return TestClient(app, base_url="http://127.0.0.1:6001")

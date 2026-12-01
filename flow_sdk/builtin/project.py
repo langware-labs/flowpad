@@ -945,8 +945,7 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         try:
-            url = browsers.setup_url(browser, self.id) if setup else ""
-            await asyncio.to_thread(browsers.open_browser, browser, url)
+            await asyncio.to_thread(lambda: browsers.open_browser(browser, browsers.setup_url(browser, self.id) if setup else ""))
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})

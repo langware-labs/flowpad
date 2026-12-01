@@ -10,14 +10,16 @@ FastAPI runs them in its threadpool.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from flow_sdk.builtin.faas.serve_static import inject_api_origin
 from flow_sdk.core.browser_command import grammar_of, with_browser
-from flow_sdk.core.browser_drivers import SETUP_PATH
+from flow_sdk.core.browser_drivers import SETUP_PATH, name_of
 from flow_sdk.core.browser_profiles import (
     BrowserProfileError,
     OpenInProfileRequest,
@@ -93,17 +95,23 @@ _SETUP_PAGE = Path(__file__).resolve().parent.parent / "pages" / "browser-setup.
 
 
 def _browser_cookie(request: Request) -> str:
-    """Per port, like the cookie gate's: cookies ignore the port, so one name would let two local
-    instances read each other's mark."""
-    return f"{_COOKIE_PREFIX}{request.url.port or 0}"
+    """Per port, by the cookie gate's own port rule: cookies ignore the port, so one name would let
+    two local instances read each other's mark."""
+    from flow_sdk.instance_settings.cookie_gate import _request_port  # noqa: PLC0415
+
+    return f"{_COOKIE_PREFIX}{_request_port(request) or 0}"
+
+
+@lru_cache(maxsize=1)
+def _setup_page() -> str:
+    """The page with its SDK pointed at this backend, like every page Flowpad serves."""
+    return inject_api_origin(_SETUP_PAGE.read_text())
 
 
 @router.get(f"{SETUP_PATH}/whoami")
 def browser_whoami(request: Request):
     """Which browser this is: the id its setup page left in a cookie, None when it was never set
     up here (or the cookie was cleared). An agent opens this in its own tab to know its browser."""
-    from flow_sdk.core.browser_drivers import name_of  # noqa: PLC0415
-
     browser = browser_id_of(request.cookies.get(_browser_cookie(request), "")) or None
     return ApiSuccessResponse(data={"browser_id": browser, "name": name_of(browser) if browser else None})
 
@@ -115,13 +123,9 @@ def browser_setup_page(request: Request, browser: str = Query("")):
     ``whoami`` can tell it apart later."""
     from flow_sdk import browsers  # noqa: PLC0415
 
-    wanted = browsers.browser_id_of(browser)
-    row = browsers.get_browser(wanted) if wanted else None
+    row = browsers.get_browser(browser) if browser else None
     if row is None:
         return _fail(404, "UNKNOWN_BROWSER", f"{browser!r} is not a browser on this computer")
-    from flow_sdk.builtin.faas.serve_static import inject_api_origin  # noqa: PLC0415
-
-    # The SDK reads its API origin from the page, like every page Flowpad serves.
-    response = HTMLResponse(inject_api_origin(_SETUP_PAGE.read_text()), headers={"Cache-Control": "no-store"})
+    response = HTMLResponse(_setup_page(), headers={"Cache-Control": "no-store"})
     response.set_cookie(_browser_cookie(request), row.id, max_age=_COOKIE_MAX_AGE, path="/", httponly=True, samesite="lax")
     return response
