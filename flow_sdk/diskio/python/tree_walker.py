@@ -5,7 +5,7 @@ into that walk's ``skip`` decision and its tuples into ``WalkEntry`` values."""
 from __future__ import annotations
 
 from pathlib import Path, PurePath
-from typing import Iterator, Sequence
+from typing import Iterator
 
 from flow_sdk.diskio.contract import StreamEnd, WalkEntry, WalkPolicy
 from flow_sdk.diskio.python._stream import unreadable, with_end
@@ -18,18 +18,16 @@ _SKIP_SEGMENTS: tuple[tuple[str, str], ...] = ((".claude", "worktrees"),)
 
 def walk_policy(
     *, gitignore: bool = True, denylist: bool = True, file_exts: tuple[str, ...] | None = None,
-    extra_deny: Sequence[str] = (),
 ) -> WalkPolicy:
     """The policy ``gitignore_walk(root, gitignore=, denylist=)`` walks under —
     the three lists filled from ``fs_store/gitignore.py``, never copied into the
     contract. With ``gitignore=True`` the denylist applies whatever ``denylist``
     says, exactly as ``is_ignored`` consults it first."""
     listed = gitignore or denylist
-    deny = (_WALK_IGNORED if listed else frozenset()) | frozenset(extra_deny)
     return WalkPolicy(
         gitignore=gitignore,
         file_exts=file_exts,
-        deny_basenames=tuple(sorted(deny)),
+        deny_basenames=tuple(sorted(_WALK_IGNORED)) if listed else (),
         skip_segments=_SKIP_SEGMENTS if listed else (),
         force_include=tuple(sorted(_FORCE_INCLUDE)) if gitignore else (),
     )
