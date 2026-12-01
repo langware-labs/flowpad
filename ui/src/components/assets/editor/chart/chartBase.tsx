@@ -35,8 +35,10 @@ export interface ChartPick {
 
 type Point = { clientX: number; clientY: number };
 
-/** The svg's box, the same for every chart type. */
-const CHART_SVG_STYLE = { width: '100%', height: 'calc(100dvh - 290px)', minHeight: 360 } as const;
+/** The svg's box, the same for every chart type. A chart is laid out left to right in fixed coordinates: under an
+ *  RTL page (Hebrew) SVG text-anchor "start" would mean the right end, so labels ran over their icons and punctuation
+ *  moved to the wrong side -- hence `direction: 'ltr'`. */
+const CHART_SVG_STYLE = { width: '100%', height: 'calc(100dvh - 290px)', minHeight: 360, direction: 'ltr' } as const;
 
 export function ChartLoading() {
   return (
@@ -408,7 +410,9 @@ function NumBadge({ n, accent }: { n: string; accent?: string }) {
           ? 'mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white'
           : 'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold'
       }
-      style={accent ? { background: accent } : { borderColor: 'var(--hairline-strong)', color: 'var(--text-secondary)' }}
+      style={
+        accent ? { background: accent } : { borderColor: 'var(--hairline-strong)', color: 'var(--text-secondary)' }
+      }
     >
       {n}
     </span>

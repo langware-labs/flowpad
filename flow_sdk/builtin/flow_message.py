@@ -24,6 +24,7 @@ from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sha
 from flow_sdk.core import Entity
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure
 from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
 from flow_sdk.schema.data_spec.message_draft_spec import MessageDraftOptions
@@ -130,6 +131,13 @@ class FlowMessageKind(str, Enum):
     #: A help-desk ticket was closed or reopened: the hub writes this line into the ticket, which is how the other
     #: side learns of it (``metadata.ticket_event`` = ``{status, by}``; the text is the plain fallback).
     TICKET_EVENT = "ticket_event"
+    #: What the support agent (untrusted) writes to a ticket's team side: the hub screens it in a queue and the team
+    #: conversation holds only a reference (``metadata.guest_message`` = ``{id, status, reasons}``) whose text fills in
+    #: once it passed. Hub-written; re-derived from that metadata on every arrival (:func:`derive_guest_message`).
+    GUEST_MESSAGE = "guest_message"
+    #: The internal agent's message into the support agent's ticket process, kept in the team conversation with its
+    #: delivery status (``metadata.steer`` = ``{agent, ticket, status}``); re-derived like the guest message.
+    STEER = "steer"
 
     @classmethod
     def hub_only(cls, value: "str | None") -> bool:
@@ -547,6 +555,37 @@ def issue_of(payload: dict) -> "dict | None":
     return dict(issue) if isinstance(issue, dict) and issue.get("issue_typeid") else None
 
 
+def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef]":
+    """The hub-written references in a message's ``metadata`` (a guest message's, a steer's), by the kind each makes
+    the message -- whose name is also the field and the metadata key that carry it."""
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return {}
+    found = {}
+    for kind, spec in ((FlowMessageKind.GUEST_MESSAGE, GuestMessageRef), (FlowMessageKind.STEER, SteerRef)):
+        ref = spec.from_hub(metadata.get(kind.value))
+        if ref is not None:
+            found[kind] = ref
+    return found
+
+
+def derive_guest_message(fm: "FlowMessage", payload: dict) -> None:
+    """Carry a guest message's reference (``metadata.guest_message``, hub-written) onto ``guest_message`` and make the
+    message that kind. Idempotent; absent leaves it as is, so a refresh without metadata keeps the last status."""
+    ref = hub_refs(payload).get(FlowMessageKind.GUEST_MESSAGE)
+    if ref is not None:
+        fm.guest_message = ref
+        fm.kind = FlowMessageKind.GUEST_MESSAGE
+
+
+def derive_steer(fm: "FlowMessage", payload: dict) -> None:
+    """Carry a steer's ``metadata.steer`` (hub-written) onto ``steer`` and make the message that kind. Idempotent."""
+    steer = hub_refs(payload).get(FlowMessageKind.STEER)
+    if steer is not None:
+        fm.steer = steer
+        fm.kind = FlowMessageKind.STEER
+
+
 def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
     """Carry a Monitoring message's ``metadata.issue`` (hub-written) onto ``issue_reply``. Idempotent; absent
     leaves it as is, so a refresh without metadata keeps the last status the hub sent. The "Resolved: …"
@@ -678,8 +717,10 @@ def app_message_at(path: str) -> Optional[str]:
 
     shown = Path(path).resolve()
     try:
-        typeid = TypeId(type="flow_message", id=shown.relative_to(data_dir_for("flow_message", "x").parent.resolve()).parts[0])
-    except (ValueError, IndexError):   # not under a message's folder
+        typeid = TypeId(
+            type="flow_message", id=shown.relative_to(data_dir_for("flow_message", "x").parent.resolve()).parts[0]
+        )
+    except (ValueError, IndexError):  # not under a message's folder
         return None
     own = _local_file(get_entity_embedded_storage(typeid), f"{FILE_VFS_PREFIX}{APP_FILE}")
     return str(typeid) if own and Path(own).resolve() == shown else None
@@ -730,7 +771,9 @@ class FlowMessage(Entity):
 
     type: str = APIField(default="flow_message")
     message_processing: Optional[MessageProcessing] = EntityField(
-        default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE,
+        default=None,
+        sharing=Sharing.PRIVATE,
+        persist=Persist.TRUE,
         description="Local classification, tag provenance and once-per-message automation queue.",
     )
 
@@ -755,6 +798,7 @@ class FlowMessage(Entity):
         from flow_sdk.core.entity.entity_model import _require_tag
 
         return await self._change_tags(remove=[_require_tag(name)])
+
     text: str = APIField(...)
     instruction: Optional[str] = APIField(None)
     attachment: list[Attachment] = APIField(default_factory=list)
@@ -909,6 +953,12 @@ class FlowMessage(Entity):
     thread_root_id: Optional[str] = APIField(
         None, sharing=Sharing.HUB_WRITE, description="Native thread root message id; None = not in a native thread"
     )
+    # The people the sender tagged (``@name``): hub user ids. The sender names them; the hub keeps only members who
+    # may read the conversation and tells them by email, so a receiver reads who was really tagged. Fixed at
+    # creation, like ``reply_to_id``: HUB_WRITE.
+    mentions: list[str] = APIField(
+        default_factory=list, sharing=Sharing.HUB_WRITE, description="Hub user ids tagged in this message"
+    )
 
     # Who reacted with what, on a channel message — projected from ``SourceItem.reactions``
     # (``stream_inbox.reactions``). PRIVATE like ``envelope``: re-derived here, so a hub refresh
@@ -930,6 +980,10 @@ class FlowMessage(Entity):
     # cause, machine, opened_at, resolved_at}`` (``follow_up`` marks the "Resolved: …" line posted after it).
     # The hub updates the same message as the issue moves (count, status). PRIVATE, re-derived like ``it_reply``.
     issue_reply: Optional[dict] = APIField(None, sharing=Sharing.PRIVATE)
+    # A guest message's screening reference and a steer's delivery status in a ticket's team conversation: the hub's
+    # ``metadata.guest_message`` / ``metadata.steer``. PRIVATE, re-derived like ``issue_reply``.
+    guest_message: Optional[GuestMessageRef] = APIField(None, sharing=Sharing.PRIVATE)
+    steer: Optional[SteerRef] = APIField(None, sharing=Sharing.PRIVATE)
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
@@ -963,7 +1017,9 @@ class FlowMessage(Entity):
     # What a draft remembers beyond the message itself (``DeliveryStatus.DRAFT``): which thread's
     # composer it is typed in, and the choices made for its send. None on every sent message.
     draft_options: Optional[MessageDraftOptions] = EntityField(
-        default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE,
+        default=None,
+        sharing=Sharing.PRIVATE,
+        persist=Persist.TRUE,
         description="A draft's composer thread and send choices; None once sent.",
     )
     # Discriminator for special message kinds. "user" is a normal message
@@ -1001,7 +1057,9 @@ class FlowMessage(Entity):
     delivery_failure: Optional[HubFailure] = APIField(default=None, sharing=Sharing.PRIVATE)
 
     @classmethod
-    async def find_composer_draft(cls, conversation_id: str, thread_id: Optional[str] = None) -> Optional["FlowMessage"]:
+    async def find_composer_draft(
+        cls, conversation_id: str, thread_id: Optional[str] = None
+    ) -> Optional["FlowMessage"]:
         """The draft typed in a conversation's composer (``thread_id``: that thread's composer) — at
         most one. A reply held for review is a draft too, but belongs to its session, not a composer; a
         private message is nobody's typing."""
@@ -1414,7 +1472,9 @@ class FlowMessage(Entity):
 
         page = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{APP_FILE}")
         app = read_nano_app(Path(page).read_text(encoding="utf-8")) if page else None
-        return NanoAppData(input=self.attached_value(app.input) if app and app.input else None, saved=self._value_file(APP_SAVED_FILE))
+        return NanoAppData(
+            input=self.attached_value(app.input) if app and app.input else None, saved=self._value_file(APP_SAVED_FILE)
+        )
 
     def save_app_data(self, saved: Any) -> None:
         """Keep ``saved`` (plain JSON) beside this message's app, for its next visit in any slot."""
@@ -1426,7 +1486,9 @@ class FlowMessage(Entity):
     def file_names(self) -> list[str]:
         """The names of the files uploaded onto this message (``FILE_VFS_PREFIX`` stripped)."""
         return [
-            str(a.data)[len(FILE_VFS_PREFIX):] for a in (self.attachment or []) if a.attachment_type == AttachmentType.FILE
+            str(a.data)[len(FILE_VFS_PREFIX) :]
+            for a in (self.attachment or [])
+            if a.attachment_type == AttachmentType.FILE
         ]
 
     def _user_attachments(self) -> list[Attachment]:
@@ -1527,7 +1589,9 @@ class FlowMessage(Entity):
             sender_name=sender_name,
             message_id=FlowMessage.allocate_id({}),
         )
-        return FlowMessage.model_validate({**fields, "cloned_from_id": self.id, "cloned_from_sender_id": self.sender_id})
+        return FlowMessage.model_validate(
+            {**fields, "cloned_from_id": self.id, "cloned_from_sender_id": self.sender_id}
+        )
 
     async def upload_body(
         self,
@@ -1639,10 +1703,13 @@ class FlowMessage(Entity):
         # the action fans the UPDATE to conversation participants so receivers
         # learn the body is downloadable. A plain entity PUT only notifies the
         # sender + owners, leaving receivers stuck on UPLOADING.
+        # Called ON the message (``flow_message/<id>/set_body_status``): an agent answering as its own Identity is
+        # authorized by its role on that message; the hub refuses an Identity a write at the type's root.
         await HubProxy.call(
             "POST",
             BuiltinEntityType.FLOW_MESSAGE,
-            action="set_body_status",
+            self.id,
+            "set_body_status",
             payload={
                 "flow_message_id": self.id,
                 "body_status": BodyStatus.READY.value,

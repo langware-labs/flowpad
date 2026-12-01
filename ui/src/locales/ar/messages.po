@@ -397,6 +397,11 @@ msgstr "{0, plural, zero {لا مرفقات} one {مرفق واحد} two {مرف
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, zero {لا روابط خلفية} one {رابط خلفي واحد} two {رابطان خلفيان} few {# روابط خلفية} many {# رابطًا خلفيًا} other {# رابط خلفي}}"
 
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {# conversation} other {# conversations}}"
+msgstr "{0, plural, one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}}"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 #~ msgid "{0, plural, one {# dependency is behind} other {# dependencies are behind}}"
 #~ msgstr ""
@@ -514,6 +519,11 @@ msgstr "{0, plural, one {# فريق} two {# فريقان} few {# فرق} many {#
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, zero {لا مشغّلات} one {مشغّل واحد} two {مشغّلان} few {# مشغّلات} many {# مشغّلًا} other {# مشغّل}}"
+
+#. placeholder {0}: asked.length
+#: src/components/tags/ClassifyTable.tsx
+msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+msgstr "{0, plural, one {تصنيف محادثة واحدة} two {تصنيف محادثتين} few {تصنيف # محادثات} many {تصنيف # محادثة} other {تصنيف # محادثة}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -657,11 +667,6 @@ msgstr "{0} متصل"
 msgid "{0} connection failed"
 msgstr "فشل الاتصال بـ {0}"
 
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "{0} conversations"
-msgstr "{0} محادثات"
-
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -803,7 +808,7 @@ msgstr "{0} يُصدر طلبات LLM الخاصة بكم. أغلقوا هذه �
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "تم ربط {0}. سيبدأ وكيلكم العمل فور جاهزية جهازه."
 
-#. placeholder {0}: asked.title
+#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
 msgid "{0} is not for this worker"
 msgstr "{0} غير مخصص لهذا العامل"
@@ -919,6 +924,11 @@ msgstr "تبقّى {0} للتعبئة: {1}"
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "{0} machines in use"
 msgstr "الأجهزة قيد الاستخدام: {0}"
+
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} marked as read"
+msgstr ""
 
 #. placeholder {0}: entry.message_count
 #: src/components/chats-navigator/ChatHistoryRow.tsx
@@ -1054,6 +1064,11 @@ msgstr "{0} من الأشخاص"
 #: src/components/code-editor/SnippetView.tsx
 msgid "{0} problems"
 msgstr "{0} مشكلات"
+
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} queued"
+msgstr ""
 
 #. js-lingui-explicit-id
 #. placeholder {0}: grandTotal.toLocaleString()
@@ -1296,6 +1311,10 @@ msgstr "إجابات {answererName} — تم التحديث"
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "{applied} applied · no automation started"
 #~ msgstr ""
+
+#: src/components/tags/MessageTags.tsx
+msgid "{automations} automations run on these tags"
+msgstr ""
 
 #: src/components/conversation/conversation-category.ts
 msgid "{base} help desk"
@@ -1884,6 +1903,10 @@ msgstr "{pending} تغييرات غير منشورة"
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} من {total} غير محلولة"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "{percent}% sure"
+msgstr "متأكد بنسبة {percent}%"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "لا يوجد مدير أسرار لدى {projectName}"
@@ -2173,6 +2196,30 @@ msgstr "يطلب {who} الوصول إلى الخزنة <0>{vault}</0>{0}"
 msgid "{who} has this conversation in project {0}, which is not a checkout of <0>{where}</0>"
 msgstr "لدى {who} هذه المحادثة في المشروع {0}، وهذا المشروع ليس نسخة عمل من <0>{where}</0>"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "{who} steered the support agent"
+msgstr "وجّه {who} وكيل الدعم"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message being screened"
+msgstr "{who}: الرسالة قيد الفحص"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message held by screening"
+msgstr "{who}: الرسالة محتجزة بسبب الفحص"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message held by screening — {reasons}"
+msgstr "{who}: الرسالة محتجزة بسبب الفحص — {reasons}"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message passed screening"
+msgstr "{who}: الرسالة اجتازت الفحص"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "{who}: message rejected"
+msgstr "{who}: الرسالة مرفوضة"
+
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
 msgstr "{widerCount, plural, one {خطأ واحد في آخر {widerSpanLabel} — التبديل} two {خطآن في آخر {widerSpanLabel} — التبديل} few {# أخطاء في آخر {widerSpanLabel} — التبديل} many {# خطأً في آخر {widerSpanLabel} — التبديل} other {# خطأ في آخر {widerSpanLabel} — التبديل}}"
@@ -2207,6 +2254,7 @@ msgstr "← الصفحة الرئيسية لـ {projectName}"
 msgid "← All sources"
 msgstr "← كل المصادر"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "← Back"
 msgstr "← رجوع"
@@ -2242,8 +2290,8 @@ msgid "+ Add"
 msgstr "+ إضافة"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "+ Add browser"
-msgstr "+ إضافة متصفح"
+#~ msgid "+ Add browser"
+#~ msgstr "+ إضافة متصفح"
 
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
@@ -2410,6 +2458,14 @@ msgstr "⚡ {latencyMs} ms"
 #: src/components/conversation/ConversationActions.tsx
 msgid "✓ {label} · {when}"
 msgstr "✓ {label} · {when}"
+
+#: src/components/conversation/TicketClosedBar.tsx
+msgid "✓ {who} closed this ticket"
+msgstr "✓ أغلق {who} هذه التذكرة"
+
+#: src/components/conversation/TicketClosedBar.tsx
+msgid "✓ {who} closed this ticket · {time}"
+msgstr "✓ أغلق {who} هذه التذكرة · {time}"
 
 #: src/components/conversation/SessionCard.tsx
 msgid "✓ Update sent to {guest}"
@@ -3361,8 +3417,8 @@ msgid "Add Bookmark"
 msgstr "إضافة إشارة مرجعية"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Add browser"
-msgstr "إضافة متصفح"
+#~ msgid "Add browser"
+#~ msgstr "إضافة متصفح"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -4332,6 +4388,11 @@ msgstr "تمت الترقية بالفعل؟ إعادة التحقق"
 msgid "Also"
 msgstr "أيضًا"
 
+#. placeholder {0}: other.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "also {0}"
+msgstr ""
+
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
 msgstr "حذف مجلد المشروع من جهازي أيضًا"
@@ -4356,6 +4417,7 @@ msgstr "مشاركة القيم السرية أيضًا، عبر <0/> أو عب�
 msgid "Also to"
 msgstr "أيضاً إلى"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Always"
 msgstr "دائمًا"
@@ -4620,9 +4682,17 @@ msgstr "يجري تحديث آخر حاليًا. حاول مرة أخرى عند
 msgid "Answer"
 msgstr "الرد"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Answer in the customer's language."
+msgstr "الرد بلغة العميل."
+
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "Answer or ask the agent…"
 msgstr "إجابة أو سؤال للوكيل…"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Answer when a teammate tags @agent."
+msgstr "الرد عندما يشير أحد أعضاء الفريق إلى @agent."
 
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Answered by"
@@ -4641,6 +4711,10 @@ msgstr "أجاب عنه {who}"
 msgid "Answered, off the queue"
 msgstr "تمت الإجابة، أُزيلت من قائمة الانتظار"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Answers"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Answers fast and hands longer work to its staff as tasks. Their progress arrives on the agent's Tasks channel; only the agent talks to people."
 msgstr "يُجيب بسرعة، ويُسنِد الأعمال الأطول إلى فريقه في صورة مهام. يصل تقدّم هذه المهام إلى قناة المهام الخاصة بالوكيل، ولا يتحدث إلى الناس سوى الوكيل نفسه."
@@ -4657,6 +4731,7 @@ msgstr "مفتاح Anthropic API للوصول المباشر إلى الـ API"
 msgid "any call"
 msgstr "أي نداء"
 
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Any channel"
 msgstr "أي قناة"
@@ -4877,6 +4952,15 @@ msgstr "تمت إضافته إلى قائمة انتظار أوامر العام
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "applied"
 #~ msgstr ""
+
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how}"
+msgstr ""
+
+#. placeholder {0}: formatTimeAgo(appliedAt)
+#: src/components/tags/MessageTags.tsx
+msgid "Applied {how} · {0}"
+msgstr ""
 
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Applied to each member's own default endpoint; a member's budget can only be narrower."
@@ -5146,13 +5230,17 @@ msgstr "يُرجى طلب مشاركة المشروع مع {0} من مالكه."
 msgid "Ask someone for help"
 msgstr "طلب المساعدة من شخص آخر"
 
-#: src/components/conversation/ConversationView.tsx
+#: src/components/conversation/TicketClosedBar.tsx
 msgid "Ask something new"
 msgstr "طرح سؤال جديد"
 
 #: src/components/data-sources/DataSourcesView.tsx
 msgid "Ask the agent to connect one"
 msgstr "اطلبوا من الوكيل ربط مصدر"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Ask the customer for what the team needs."
+msgstr "طلب ما يحتاجه الفريق من العميل."
 
 #: src/components/top-nav-bar/AddressAskField.tsx
 msgid "Ask the Flowpad Assistant"
@@ -5161,6 +5249,10 @@ msgstr "اسألوا مساعد Flowpad"
 #: src/components/floating-chat/AssistantChat.tsx
 msgid "Ask the Flowpad Assistant anything about this page."
 msgstr "اسألوا مساعد Flowpad عن أي شيء يخص هذه الصفحة."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Ask the support agent when you need more from the customer."
+msgstr "اطلب من وكيل الدعم عندما تحتاج المزيد من العميل."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -5505,6 +5597,10 @@ msgstr "تلقائي"
 msgid "Auto index"
 msgstr "الفهرسة التلقائية"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Auto mode"
+msgstr "الوضع التلقائي"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Auto prompt"
 msgstr "الموجّه التلقائي"
@@ -5528,6 +5624,10 @@ msgstr "الموافقة التلقائية على أوامر Bash عند تفع
 #: src/components/terminal/interactive-terminal/process-cli-presentation.ts
 msgid "Auto-approve permissions that are not explicitly denied (--auto)"
 msgstr "الموافقة التلقائية على الأذونات غير المرفوضة صراحةً (--auto)"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Auto-close"
+msgstr "الإغلاق التلقائي"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Auto-detect direction from first strong character"
@@ -5584,6 +5684,7 @@ msgstr "تلقائي"
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "الأتمتة"
 
@@ -5602,6 +5703,7 @@ msgstr "قائمة انتظار الأتمتة"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
 msgstr "الأتمتة"
@@ -6194,6 +6296,10 @@ msgstr "Business Settings › System users › Generate token — بلا انت�
 msgid "By"
 msgstr "بواسطة"
 
+#: src/components/tags/MessageTags.tsx
+msgid "by an automation"
+msgstr ""
+
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By caller"
 msgstr "حسب المنادي"
@@ -6217,6 +6323,10 @@ msgstr "حسب الاسم"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "By scope"
 msgstr "حسب النطاق"
+
+#: src/components/tags/MessageTags.tsx
+msgid "by the classifier"
+msgstr ""
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "by the tokens the answer reports"
@@ -6805,6 +6915,10 @@ msgstr "معرّف القناة (C0123456789)"
 msgid "Channel id (data source id there)"
 msgstr "معرّف القناة (معرّف مصدر البيانات هناك)"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Channel: Help desk · {deskName}"
+msgstr "القناة: مكتب المساعدة · {deskName}"
+
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/channel-project-counters.tsx
@@ -6908,7 +7022,6 @@ msgstr "إعادة فحص {0}"
 msgid "check again"
 msgstr "إعادة التحقق"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -6929,6 +7042,10 @@ msgstr "فشل الفحص"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Check for new messages"
 msgstr "التحقق من الرسائل الجديدة"
+
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Check its channels every (seconds)"
+msgstr ""
 
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/RouteCheck.tsx
@@ -7216,11 +7333,6 @@ msgstr "classification.json"
 msgid "Classify"
 msgstr "تصنيف"
 
-#. placeholder {0}: asked.length
-#: src/components/tags/ClassifyTable.tsx
-msgid "Classify {0} conversations"
-msgstr "تصنيف {0} محادثات"
-
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Classify {0} messages"
 #~ msgstr ""
@@ -7356,6 +7468,7 @@ msgid "clear"
 msgstr "مسح"
 
 #: src/components/account/network-errors.tsx
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
 #: src/components/assets/editor/changes/useDocChanges.tsx
@@ -7692,6 +7805,10 @@ msgstr "إغلاق (Escape)"
 msgid "Close {0}"
 msgstr "إغلاق {0}"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Close a ticket by itself after"
+msgstr "إغلاق التذكرة تلقائياً بعد"
+
 #: src/components/terminal/interactive-terminal/InteractiveTerminal.tsx
 msgid "Close all"
 msgstr "إغلاق الكل"
@@ -7775,6 +7892,10 @@ msgstr "إغلاق الطرفية"
 #~ msgid "Close the tag tree"
 #~ msgstr ""
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Close the ticket when the customer confirms."
+msgstr "إغلاق التذكرة عندما يؤكد العميل."
+
 #: src/components/conversation/ConversationView.tsx
 msgid "Close ticket"
 msgstr "إغلاق التذكرة"
@@ -7796,6 +7917,10 @@ msgstr "مغلق"
 #: src/components/conversation/TicketPage.tsx
 msgid "Closed — reopen to reply to {asker}"
 msgstr "مغلقة — يجب إعادة فتحها للرد على {asker}"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Closed · onboarded"
+msgstr ""
 
 #: src/components/conversation/IssueReplyLine.tsx
 msgid "Closed after {took}"
@@ -8267,6 +8392,10 @@ msgstr "جاري حساب الفرق…"
 msgid "condition"
 msgstr "الشرط"
 
+#: src/components/automations/MessageRulePage.tsx
+msgid "Condition"
+msgstr ""
+
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Config"
 msgstr "التهيئة"
@@ -8275,6 +8404,7 @@ msgstr "التهيئة"
 msgid "Config fields"
 msgstr "حقول الإعدادات"
 
+#: src/components/account/settings-section.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Configure"
@@ -8291,6 +8421,11 @@ msgstr "تكوين خطافات Claude Code لأتمتة سير العمل با�
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Configure your account, app preferences, and notifications"
 msgstr "إعداد حسابكم وتفضيلات التطبيق والإشعارات"
+
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Configured: git signs in to {0} with your Flowpad login."
+msgstr ""
 
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/conversation/ConversationActions.tsx
@@ -8417,7 +8552,6 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "ربط حساب GitHub مطلوب لفتح Sandbox. الشخص الذي شارك معكم Sandbox لا يمكنه القيام بذلك نيابةً عنكم."
 
 #: src/components/conversation/SessionCard.tsx
-#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "متصل"
 
@@ -9141,6 +9275,10 @@ msgstr "تعذّر تغيير الوسوم"
 msgid "Could not change the allocation"
 msgstr "تعذّر تغيير التخصيص"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Could not change the color"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not change the sandbox"
 msgstr "تعذّر تغيير البيئة المعزولة"
@@ -9322,6 +9460,10 @@ msgstr "تعذّر إغلاق الرسالة"
 msgid "Could not download"
 msgstr "تعذر التنزيل"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Could not download the file"
+msgstr "تعذّر تنزيل الملف"
+
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Could not download this message."
 msgstr "تعذّر تنزيل هذه الرسالة."
@@ -9404,6 +9546,10 @@ msgstr "تعذّرت دعوة {email}"
 msgid "Could not keep the task"
 msgstr "تعذّر الاحتفاظ بالمهمة"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Could not launch the agent"
+msgstr "تعذّر تشغيل الوكيل"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not launch the deployment"
@@ -9477,6 +9623,10 @@ msgstr "تعذّر تحميل ناقل الأحداث"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Could not load the context."
 msgstr "تعذّر تحميل السياق."
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Could not load the held message"
+msgstr "تعذّر تحميل الرسالة المحتجزة"
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "Could not load the prices."
@@ -9710,6 +9860,14 @@ msgstr "تعذّر استرجاع مشروع هذه الجلسة."
 msgid "Could not recover this session’s project."
 msgstr "تعذّر استرجاع مشروع هذه الجلسة."
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Could not reject the message"
+msgstr "تعذّر رفض الرسالة"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Could not release the message"
+msgstr "تعذّر تحرير الرسالة"
+
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -9843,6 +10001,10 @@ msgstr "تعذّر إظهار .env.local"
 msgid "Could not revoke the code"
 msgstr "تعذّر إلغاء الرمز"
 
+#: src/components/automations/MessageRulePage.tsx
+msgid "Could not run"
+msgstr ""
+
 #. placeholder {0}: a.name
 #: src/components/automations/AutomationsList.tsx
 msgid "Could not run {0}"
@@ -9933,6 +10095,10 @@ msgstr "تعذّر حفظ النماذج المسموح بها"
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Could not save the budget"
 msgstr "تعذّر حفظ الميزانية"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Could not save the change"
+msgstr "تعذّر حفظ التغيير"
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Could not save the default"
@@ -10646,8 +10812,8 @@ msgid "Created"
 msgstr "تاريخ الإنشاء"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "created {created}"
-msgstr ""
+#~ msgid "created {created}"
+#~ msgstr ""
 
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
@@ -10990,9 +11156,17 @@ msgstr "يوم من الشهر"
 msgid "days"
 msgstr "أيام"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "days after it is marked solved, unless the customer writes again. 0 = never."
+msgstr "أيام من وضع علامة تم الحل، ما لم يكتب العميل مجدداً. 0 = أبداً."
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Days before old sessions are cleaned up"
 msgstr "عدد الأيام قبل حذف الجلسات القديمة"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Days until a solved ticket closes by itself"
+msgstr "الأيام حتى تُغلق التذكرة المحلولة تلقائياً"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "DB row or shadow dir, file is gone"
@@ -11121,6 +11295,7 @@ msgstr "جلسة DeepAgents"
 msgid "default"
 msgstr "افتراضي"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -11665,6 +11840,10 @@ msgstr "يُسلَّم إلى"
 msgid "Delivered to a place that does not hold this channel"
 msgstr "يُسلَّم إلى مكان لا يضم هذه القناة"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Delivered, the agent ran it"
+msgstr "تم التسليم، وقام الوكيل بتشغيله"
+
 #: src/components/data-sources/ChannelRouteControl.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Deliveries"
@@ -11699,6 +11878,7 @@ msgid "Depends on"
 msgstr "يعتمد على"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "Deploy"
 msgstr "نشر"
 
@@ -12393,6 +12573,7 @@ msgstr "تم"
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/wizard/WizardHost.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -12441,6 +12622,11 @@ msgstr "تنزيل"
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Download .flowmsg"
 msgstr "تنزيل .flowmsg"
+
+#. placeholder {0}: file.name
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Download {0}"
+msgstr "تنزيل {0}"
 
 #: src/pages/entry/MessageLanding.tsx
 msgid "Download {attachmentFilename}"
@@ -12723,6 +12909,10 @@ msgstr "مثال: \"Read\"، \"Edit|Write\"، \"*\" (اتركوا الحقل ف�
 msgid "e.g., /path/to/script.sh or if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
 msgstr "مثال: /path/to/script.sh أو if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "each channel's own pace"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "Each code opens its own machine. Give one code to each user."
 msgstr "يفتح كل رمز جهازه الخاص. يُعطى رمز واحد لكل مستخدم."
@@ -12782,6 +12972,7 @@ msgstr "الحواف حسب النوع"
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/SourceMenu.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
@@ -13525,6 +13716,14 @@ msgstr "يحصل كل عضو في مجموعة جهات الاتصال على ن
 msgid "Every message channel and where its messages arrive"
 msgstr "كل قنوات الرسائل وأماكن وصول رسائلها"
 
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every message tagged {tagWords}, or a tag under it, that is still unread gets this rule once."
+msgstr ""
+
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every message tagged {tagWords}, or a tag under it, that is still unread is marked as read."
+msgstr ""
+
 #: src/components/automations/automation-words.ts
 msgid "Every minute"
 msgstr "كل دقيقة"
@@ -13868,8 +14067,8 @@ msgstr "تم التصدير"
 #~ msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "extension ✓"
-msgstr "الإضافة ✓"
+#~ msgid "extension ✓"
+#~ msgstr "الإضافة ✓"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Extension installed"
@@ -13900,6 +14099,7 @@ msgid "Extracting…"
 msgstr "جارٍ الاستخراج…"
 
 #: src/components/footer/activity-words.ts
+#: src/components/footer/BrowserChip.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
@@ -13916,6 +14116,7 @@ msgstr "فشل"
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Failed"
 msgstr "فشل"
 
@@ -14856,6 +15057,10 @@ msgstr "جارٍ إصلاح الإعداد…"
 msgid "Fixing these tightens the skill for every future run."
 msgstr "معالجة هذه المشاكل تقوي المهارة لكل تشغيل مستقبلي."
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "flagged by screening"
+msgstr "تم وضع علامة عليه بواسطة الفحص"
+
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 msgid "Flow failed to load"
 msgstr "فشل تحميل الـ Flow"
@@ -15637,6 +15842,14 @@ msgstr "فشل إعداد Git"
 msgid "Git share failed"
 msgstr "فشلت المشاركة عبر Git"
 
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in"
+msgstr ""
+
+#: src/components/account/settings-section.tsx
+msgid "Git sign-in change failed"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 msgid "Git status of the working directory"
 msgstr "حالة Git لدليل العمل"
@@ -16020,6 +16233,11 @@ msgstr "فحص السلامة"
 msgid "Health:"
 msgstr "الحالة:"
 
+#: src/components/conversation/GuestMessageLine.tsx
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "held — a person must release it"
+msgstr "محتجز — يجب أن يفرج عنه شخص"
+
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Held by"
 msgstr "بحوزة"
@@ -16110,8 +16328,6 @@ msgid "Hide"
 msgstr ""
 
 #. placeholder {0}: header.title
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/navigator-panel/NavigatorPanel.tsx
 msgid "Hide {0}"
 msgstr "إخفاء {0}"
@@ -17055,7 +17271,6 @@ msgstr "داخل"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
@@ -17222,6 +17437,14 @@ msgstr "التعليمات — موجّه النظام للوكيل"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Instructions for their agent"
 msgstr "تعليمات لوكيلهم"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
+msgstr "التعليمات بكلماتك. اتركه فارغًا للإعداد الافتراضي: لا يكتب الوكيل إلى العميل أبدًا. يبحث عن السبب الجذري لكل طلب، ويطلب من وكيل الدعم كل ما ينقص من العميل، ويبلغ الفريق بالسبب المرجح والأدلة والإصلاح المقترح، ويمرر الرد إلى وكيل الدعم لإرساله."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
+msgstr "التعليمات بكلماتك. اتركه فارغًا للإعداد الافتراضي: يشكر الوكيل العميل فورًا، ويرسل الطلب وملفاته إلى الفريق، وينقل أسئلة الفريق وإجاباتها، ويغلق التذكرة عندما يؤكد العميل أن الأمر يعمل. وإذا بدا فقط أنه حُلّ، يعلّمها كمحلولة. ولا يعد بإصلاح أبدًا."
 
 #: src/i18n/pref-labels.ts
 msgid "Interface language and text direction."
@@ -17484,9 +17707,17 @@ msgstr "ما يتغيّر أيضًا:"
 msgid "It answered without using any tool."
 msgstr "أُجيب عنه دون استخدام أي أداة."
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+msgstr "يردّ على العملاء ما دام لم يستلم أحد من الفريق التذكرة. يعمل على هذا الحاسوب، لذا لا يردّ إلا والحاسوب قيد التشغيل."
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
 msgstr "تطلب استرداد المبلغ أو تعترض على رسوم"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
+msgstr "يمكنه فقط تمرير الطلبات إلى الفريق وإنهاء تذكرته وقراءة الملفات المرسلة معها."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "It can read your Slack channels."
@@ -17497,6 +17728,7 @@ msgid "It cannot be removed from the project"
 msgstr "لا يمكن إزالته من المشروع"
 
 #: src/components/automations/ClassifierPage.tsx
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/tags/ClassifyTable.tsx
@@ -17626,6 +17858,10 @@ msgstr "لم تُكتب القيمة."
 #: src/components/links/LinkMenu.tsx
 msgid "It will run {0}."
 msgstr "سيعمل {0}."
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "It writes to the team only, never to the customer. It runs on this computer."
+msgstr "يراسل الفريق فقط، ولا يراسل العميل أبدًا. يعمل على هذا الحاسوب."
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "It's in your projects list, marked new."
@@ -17959,10 +18195,6 @@ msgid "label / pattern"
 msgstr "التسمية / النمط"
 
 #: src/components/tags/StreamInboxTags.tsx
-msgid "lands here"
-msgstr "تصل إلى هنا"
-
-#: src/components/tags/StreamInboxTags.tsx
 msgid "Lands on"
 msgstr "تصل إلى الوسم"
 
@@ -18157,6 +18389,7 @@ msgstr "الأحدث على PyPI"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -18180,6 +18413,10 @@ msgstr "تشغيل {name}"
 #: src/components/terminal/interactive-terminal/SessionAnchor.tsx
 msgid "Launch a session first"
 msgstr "يجب بدء جلسة أولاً"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Launch agent"
+msgstr "تشغيل الوكيل"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launch anyway"
@@ -18578,6 +18815,7 @@ msgstr "الاستماع على {0}"
 msgid "listening"
 msgstr "قيد الاستماع"
 
+#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -18630,6 +18868,10 @@ msgstr "الجلسة المباشرة غير موجودة"
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {guestName} on your machine · {status}"
 msgstr "جلسة مباشرة مع {guestName} على جهازكم · {status}"
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "Live session with {guestName} on your machine · waiting for instructions"
+msgstr "جلسة مباشرة مع {guestName} على جهازكم · بانتظار التعليمات"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {otherName}"
@@ -19434,6 +19676,10 @@ msgstr "مُدار"
 msgid "Managed by FlowPad sniffer"
 msgstr "يُدار بواسطة FlowPad sniffer"
 
+#: src/components/tags/MessageTags.tsx
+msgid "manually"
+msgstr ""
+
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Map each role on the parent to a role here. Matching is exact."
 msgstr "طابقوا كل دور في الأصل مع دور هنا. المطابقة تامة."
@@ -20207,6 +20453,11 @@ msgstr "المزيد من الإجراءات"
 msgid "More actions for {0}"
 msgstr "إجراءات أخرى لـ {0}"
 
+#. placeholder {0}: browser.name
+#: src/components/footer/BrowserChip.tsx
+msgid "More for {0}"
+msgstr ""
+
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "More from {0}"
@@ -20549,6 +20800,7 @@ msgstr "أخطاء الشبكة"
 msgid "never"
 msgstr "أبداً"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Never"
 msgstr "أبدًا"
@@ -20634,6 +20886,11 @@ msgstr "أصل جديد"
 #: src/components/automations/AutomationsList.tsx
 msgid "New automation"
 msgstr "أتمتة جديدة"
+
+#. placeholder {0}: group.split('.').at(-1)
+#: src/components/tags/MessageTags.tsx
+msgid "New automation on {0}"
+msgstr ""
 
 #: src/components/automations/BusView.tsx
 msgid "New automation on this event"
@@ -20817,6 +21074,14 @@ msgstr "بيئة معزولة جديدة"
 msgid "New session"
 msgstr "جلسة جديدة"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups"
+msgstr ""
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "New sign-ups open a welcome ticket here"
+msgstr ""
+
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "New skill"
 msgstr "مهارة جديدة"
@@ -20915,6 +21180,7 @@ msgstr "الأحدث أولاً"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
@@ -22645,9 +22911,14 @@ msgstr "لم يتم الفحص"
 msgid "Not checked yet"
 msgstr "لم يتم الفحص بعد"
 
+#. placeholder {0}: flowpadGit.hub
+#: src/components/account/settings-section.tsx
+msgid "Not configured: git to {0} asks for a username or fails."
+msgstr ""
+
 #: src/components/footer/BrowserChip.tsx
-msgid "not connected"
-msgstr "غير متصل"
+#~ msgid "not connected"
+#~ msgstr "غير متصل"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager/connection-state-visual.ts
@@ -22670,6 +22941,11 @@ msgstr "لم يُنسخ إلى مجلد الحزمة"
 msgid "Not deleted"
 msgstr "لم يتم الحذف"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Not delivered"
+msgstr "لم يتم التسليم"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
 msgid "Not deployed"
 msgstr "غير منشور"
@@ -22836,6 +23112,10 @@ msgstr "ليس جاهزاً بعد"
 msgid "Not reported"
 msgstr "لم يُبلَّغ"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Not run"
+msgstr ""
+
 #: src/components/conversation/it-reply.ts
 msgid "Not run — someone is signed in on this machine"
 msgstr "لم يتم التشغيل — هناك مستخدم مسجّل الدخول على هذا الجهاز"
@@ -22857,6 +23137,10 @@ msgstr "لم يُشغَّل بعد"
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "Not run yet."
 msgstr "لم يُشغَّل بعد."
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Not run: the turn limit for this ticket was reached"
+msgstr "لم يُشغَّل: تم الوصول إلى حد الأدوار لهذه التذكرة"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Not runnable here"
@@ -23374,6 +23658,10 @@ msgstr "معطَّل — لا يمكن لأحد الطلب بعد"
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "متوقف · يمكن التفعيل للتشغيل هنا مجاناً ما دام الكمبيوتر مستيقظاً"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Off: every action runs without asking (dangerously skip permissions)."
+msgstr "متوقف: يُنفَّذ كل إجراء دون سؤال (dangerously skip permissions)."
+
 #. placeholder {0}: port.port
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "Off: when {0} is taken, a free port is picked."
@@ -23483,6 +23771,10 @@ msgstr "عند التحميل — في كل مرة يُعرض"
 msgid "On the cloud, click to open."
 msgstr "في السحابة، انقروا للفتح."
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "On the customer side: makes sure the team has everything it needs from the customer."
+msgstr "من جانب العميل: يتأكد من أن لدى الفريق كل ما يحتاجه من العميل."
+
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "On the hub"
 msgstr "على الـ hub"
@@ -23494,6 +23786,10 @@ msgstr "يُشغَّل الأمر <0>flow connect</0> على الجهاز. إن 
 #: src/components/automations/automation-words.ts
 msgid "On the schedule {expr}"
 msgstr "وفق الجدول {expr}"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "On the team side: writes a first root-cause analysis for a team member to review."
+msgstr "من جانب الفريق: يكتب تحليلاً أولياً للسبب الجذري ليراجعه أحد أعضاء الفريق."
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "On this computer only — undo any time"
@@ -23711,6 +24007,10 @@ msgstr "هذا الجهاز فقط"
 msgid "Only this port"
 msgstr "هذا المنفذ فقط"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Only while alone"
+msgstr "فقط عندما يكون وحده"
+
 #: src/components/conversation/PrivateMessageFrame.tsx
 msgid "Only you can see this"
 msgstr "أنتم وحدكم ترون هذا"
@@ -23912,6 +24212,10 @@ msgstr "فتح معالج إعداد"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Open a terminal on this machine"
 msgstr "فتح طرفية على هذا الجهاز"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Open a welcome ticket here"
+msgstr ""
 
 #: src/components/contact-picker/AddressBookButton.tsx
 msgid "Open address book"
@@ -24643,6 +24947,10 @@ msgstr "يجب فتح هذه الخطة من جلستها لتشغيلها."
 msgid "Open this plan from its session to update it"
 msgstr "يجب فتح هذه الخطة من جلستها لتحديثها."
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Open this tag"
+msgstr "فتح هذا الوسم"
+
 #: src/components/agents/MailboxListsEditor.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open to all"
@@ -24825,6 +25133,14 @@ msgstr "اختياري"
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Optional — leave blank for home"
 msgstr "اختياري — يُستخدم المجلد الرئيسي إذا تُرك فارغاً"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Optional — on the customer side: makes sure the team has everything it needs from the customer."
+msgstr "اختياري — من جانب العميل: يتأكد من أن لدى الفريق كل ما يحتاجه من العميل."
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Optional — on the team side: writes a first root-cause analysis for a team member to review."
+msgstr "اختياري — من جانب الفريق: يكتب تحليلاً أولياً للسبب الجذري ليراجعه أحد أعضاء الفريق."
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Optional — skipped on this computer"
@@ -25981,6 +26297,10 @@ msgstr "المنافذ"
 msgid "Post the answer in the conversation, for you only"
 msgstr "نشر الإجابة في المحادثة، لكم وحدكم"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Post the RCA report for the team."
+msgstr "نشر تقرير تحليل السبب الجذري للفريق."
+
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-view/HookEditor.tsx
 #: src/components/hooks-view/HooksTable.tsx
@@ -26230,21 +26550,20 @@ msgid "Profile"
 msgstr "الملف الشخصي"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile not found"
-msgstr "الملف الشخصي غير موجود"
+#~ msgid "Profile not found"
+#~ msgstr "الملف الشخصي غير موجود"
 
 #: src/components/account/user-info.tsx
 msgid "Profile Picture:"
 msgstr "صورة الملف الشخصي:"
 
-#. placeholder {0}: d.config.profile || 'default'
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {0}"
-msgstr "الملف الشخصي: {0}"
+#~ msgid "Profile: {0}"
+#~ msgstr "الملف الشخصي: {0}"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Profile: {found}"
-msgstr "الملف الشخصي: {found}"
+#~ msgid "Profile: {found}"
+#~ msgstr "الملف الشخصي: {found}"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Profile: {profileName}"
@@ -27374,7 +27693,6 @@ msgstr "موصى به من هذا المشروع"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "إعادة الاتصال"
@@ -27631,6 +27949,7 @@ msgstr "مسجَّل على المركز، لكن مستنده لم يُرفع �
 msgid "registered watchers: <0>{registeredCount}</0>"
 msgstr "المراقبون المسجَّلون: <0>{registeredCount}</0>"
 
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "Reject"
 msgstr "رفض"
@@ -27670,6 +27989,7 @@ msgid "release"
 msgstr "إصدار"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/conversation/GuestMessageLine.tsx
 msgid "Release"
 msgstr "إصدار"
 
@@ -28099,8 +28419,6 @@ msgid "Rename"
 msgstr "إعادة تسمية"
 
 #. placeholder {0}: c.displayName
-#. placeholder {0}: kind.name
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Rename {0}"
 msgstr "إعادة تسمية {0}"
@@ -28132,8 +28450,8 @@ msgid "Rename worker"
 msgstr "إعادة تسمية العامل"
 
 #: src/components/conversation/ConversationView.tsx
-#: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "Reopen"
 msgstr "إعادة فتح"
@@ -28175,6 +28493,10 @@ msgstr "استبدال"
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "استبدال المفتاح المحفوظ"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Replace with a file"
+msgstr "استبدال بملف"
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
@@ -28243,6 +28565,15 @@ msgstr "الرد على {asker}"
 #: src/components/conversation/MessageComposer.tsx
 msgid "Reply to sender…"
 msgstr "الرد على المرسل…"
+
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Reply to the person"
+msgstr "الرد على الشخص"
+
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+msgid "Reply:"
+msgstr ""
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "Reply…"
@@ -29047,6 +29378,7 @@ msgstr "القواعد"
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/code-block-run-button.tsx
 #: src/components/code-editor/SnippetView.tsx
 #: src/components/conversation/attachment-actions/PromptAttachmentPreview.tsx
@@ -29056,6 +29388,7 @@ msgstr "القواعد"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Run"
 msgstr "تشغيل"
@@ -29077,6 +29410,10 @@ msgstr "تشغيل {0}"
 #: src/components/automations/automation-words.ts
 msgid "run {name}"
 msgstr "تشغيل {name}"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Run /rca on every request."
+msgstr "تشغيل /rca على كل طلب."
 
 #: src/components/conversation/SessionCard.tsx
 msgid "Run & Update {guest}"
@@ -29149,6 +29486,10 @@ msgstr "وقت التشغيل"
 msgid "Run automation"
 msgstr "تشغيل الأتمتة"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Run automations"
+msgstr ""
+
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
 msgstr "يُرجى تشغيل Claude Code في مجلد المشروع لعرض البيانات هنا."
@@ -29218,9 +29559,19 @@ msgstr "تشغيل الأجزاء المجدولة مرة واحدة الآن؛ 
 msgid "Run now"
 msgstr "تشغيل الآن"
 
+#. placeholder {0}: confirmExisting ?? 0
+#: src/components/automations/MessageRulePage.tsx
+msgid "Run on {0} messages?"
+msgstr ""
+
 #: src/components/conversation/PromptRunSummaryDialog.tsx
 msgid "Run on {host}'s machine"
 msgstr "التشغيل على جهاز {host}"
+
+#. placeholder {0}: existing.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "Run on existing · {0}"
+msgstr ""
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
@@ -29326,7 +29677,6 @@ msgstr "المُشغِّل"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
 #: src/components/footer/activity-words.ts
-#: src/components/footer/BrowserChip.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 msgid "running"
 msgstr "قيد التشغيل"
@@ -29346,6 +29696,7 @@ msgstr "قيد التشغيل"
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/ClassifyTable.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Running"
 msgstr "قيد التشغيل"
@@ -29900,6 +30251,7 @@ msgid "Schedule enabled"
 msgstr "الجدول الزمني مفعّل"
 
 #: src/components/automations/automation-words.ts
+#: src/components/tags/MessageTags.tsx
 msgid "Scheduled"
 msgstr "مجدولة"
 
@@ -30529,6 +30881,11 @@ msgstr "محدد"
 msgid "Selected assets"
 msgstr "الأصول المحددة"
 
+#. placeholder {0}: draft.sources.length
+#: src/components/automations/MessageRulePage.tsx
+msgid "Selected channels · {0}"
+msgstr ""
+
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Selection toolbar"
 msgstr "شريط أدوات التحديد"
@@ -30547,6 +30904,7 @@ msgstr "الملخص الذاتي"
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Send"
@@ -30678,6 +31036,7 @@ msgid "Sender refused"
 msgstr "رفض المُرسِل"
 
 #: src/components/agents/MailboxListsEditor.tsx
+#: src/components/conversation/SteerLine.tsx
 msgid "Sending"
 msgstr "الإرسال"
 
@@ -31071,6 +31430,7 @@ msgstr "يجب تعيين القيمة في علامة تبويب «متغيرا
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/git/GitSetupWizard.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
 #: src/components/project-setup/ProjectLoadGate.tsx
 #: src/components/project-setup/ProjectLoadGate.tsx
@@ -31765,6 +32125,10 @@ msgstr "عرض مشاريع النظام"
 #: src/i18n/pref-labels.ts
 msgid "Show system skills"
 msgstr "عرض مهارات النظام"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Show text"
+msgstr "عرض النص"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
 msgid "Show the message it was made from"
@@ -32483,6 +32847,10 @@ msgstr "لم تتم ترقية بعض الأجهزة"
 msgid "Some of the selected cannot be removed from the project"
 msgstr "تعذّرت إزالة بعض العناصر المحددة من المشروع"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Some risky actions are blocked. This does not fully protect the computer."
+msgstr "تُحظر بعض الإجراءات الخطرة. هذا لا يحمي الحاسوب بالكامل."
+
 #: src/components/automations/TestPanel.tsx
 msgid "Some things need attention."
 msgstr "بعض الأمور تحتاج إلى انتباه."
@@ -32874,6 +33242,10 @@ msgstr "بدء المراجعة"
 msgid "Start room"
 msgstr "بدء الغرفة"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Start the automations on the tags it adds"
+msgstr ""
+
 #: src/components/automations/automation-words.ts
 msgid "start the workflow {name}"
 msgstr "بدء سير العمل {name}"
@@ -32922,6 +33294,15 @@ msgstr "بدأ {started}"
 #: src/components/automations/RunDetail.tsx
 msgid "Started again as a test run."
 msgstr "بدأ التشغيل مجدداً كتشغيل تجريبي."
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "Started by the {0} tag"
+#~ msgstr ""
+
+#. placeholder {0}: entry.tag
+#: src/components/tags/MessageTags.tsx
+msgid "Started by the {0} tag · {ago}"
+msgstr ""
 
 #: src/components/automations/TestPanel.tsx
 msgid "Started. Follow it under Runs."
@@ -33382,6 +33763,10 @@ msgstr "«عملية فرعية» يشغّل مسح الملفات في عملي
 msgid "Succeeded"
 msgstr "نجح"
 
+#: src/components/tags/StreamInboxTags.tsx
+msgid "Suggest a new tag"
+msgstr "اقتراح وسم جديد"
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Suggested fix"
 msgstr "الإصلاح المقترح"
@@ -33408,6 +33793,15 @@ msgstr "الملخص"
 #: src/components/conversation/conversation-category.ts
 msgid "Support"
 msgstr "الدعم"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "Support agent"
+msgstr ""
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Support agent (customer facing)"
+msgstr "وكيل الدعم (يواجه العميل)"
 
 #. placeholder {0}: result.shadowed_by?.display_name ?? t`the existing desk`
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
@@ -33644,6 +34038,10 @@ msgstr "رسم بياني للوسوم"
 msgid "Tag shape"
 msgstr "شكل الوسم"
 
+#: src/components/conversation/MessageComposer.tsx
+msgid "Tag someone"
+msgstr "الإشارة إلى شخص"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Tag tree"
 #~ msgstr ""
@@ -33657,6 +34055,7 @@ msgid "Tag view not found"
 msgstr "عرض الوسم غير موجود"
 
 #: src/components/preferences-view/TraceLoggingSection.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
 msgid "Tags"
 msgstr "وسوم"
@@ -33770,6 +34169,11 @@ msgstr "الفريق"
 #: src/components/conversation/TicketPage.tsx
 msgid "Team · {teamCount}"
 msgstr "الفريق · {teamCount}"
+
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Team agent (internal)"
+msgstr "وكيل الفريق (داخلي)"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Team collaboration mode"
@@ -33952,6 +34356,10 @@ msgstr "تم الاختبار هنا: المزوّد يقبل المفتاح."
 msgid "text"
 msgstr "نص"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "Thank the customer at once, then follow the ticket."
+msgstr "شكر العميل فوراً ثم متابعة التذكرة."
+
 #: src/components/ask/AskForm.tsx
 msgid "Thank you — sent."
 msgstr "شكرًا — تم الإرسال."
@@ -34039,9 +34447,22 @@ msgstr "المهارة \"{attachSkillName}\" غير مثبّتة."
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "المهارة \"{skillName}\" غير مثبَّتة."
 
+#. placeholder {0}: unplaced.kind
+#: src/components/footer/BrowserChip.tsx
+msgid "The {0} is connected. Which profile it is on is not known."
+msgstr ""
+
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "الـ {typeNoun}"
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · a person approves its answers"
+msgstr ""
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The agent · no approval"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "The Agent bundle is not available."
@@ -34078,6 +34499,10 @@ msgstr "الوكيل الذي يرد على كل مكالمة على هذا ال
 #: src/pages/entry/launch-runner.ts
 msgid "The agent this link names isn't in the project's files."
 msgstr "الوكيل المذكور في هذا الرابط غير موجود في ملفات المشروع."
+
+#: src/components/conversation/SteerLine.tsx
+msgid "The agent was busy"
+msgstr "كان الوكيل مشغولاً"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The agent writes this credential's test."
@@ -34357,6 +34782,10 @@ msgstr "الضيف"
 msgid "The health check did not answer"
 msgstr "لم يستجب فحص الحالة"
 
+#: src/components/conversation/ConversationView.tsx
+msgid "The help desk"
+msgstr "مكتب المساعدة"
+
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "the help desk could not load"
 msgstr "تعذّر تحميل مكتب المساعدة"
@@ -34431,6 +34860,10 @@ msgstr "الطرفية داخل التطبيق هي دائمًا الصدفة ا
 #: src/components/rag/RagView.tsx
 msgid "The index was not changed."
 msgstr "لم يُعدَّل الفهرس."
+
+#: src/components/conversation/SteerLine.tsx
+msgid "The internal agent"
+msgstr "الوكيل الداخلي"
 
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
@@ -34746,6 +35179,10 @@ msgstr "أمر التشغيل؛ والمعالجة التي إجراؤها “re
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "The SubAgent definition's model + system prompt lead; the fields below are per-node overrides / task addendum."
 msgstr "النموذج ومطالبة النظام من تعريف SubAgent لهما الأولوية؛ الحقول أدناه تجاوزات لكل عقدة / إضافة للمهمة."
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "The support agent"
+msgstr "وكيل الدعم"
 
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "The tab content could not be prepared."
@@ -35792,6 +36229,10 @@ msgstr "لم تُشغَّل هذه الخطوة بعد."
 msgid "This stops the project on this computer."
 msgstr "يؤدي هذا إلى إيقاف المشروع على هذا الكمبيوتر."
 
+#: src/components/tags/MessageTags.tsx
+#~ msgid "This tag has no record to recolor"
+#~ msgstr ""
+
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "This task"
 msgstr "هذه المهمة"
@@ -36495,6 +36936,7 @@ msgstr "جرّبوه"
 msgid "Try it on recent messages"
 msgstr "جرِّبوها على الرسائل الأخيرة"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "جرّبوا:"
@@ -37169,10 +37611,9 @@ msgstr "استخدام"
 msgid "Use \"Send to Expert\" to create a task"
 msgstr "يمكن استخدام \"Send to Expert\" لإنشاء مهمة"
 
-#. placeholder {0}: fallback.title
 #: src/components/footer/BrowserChip.tsx
-msgid "Use {0}"
-msgstr "استخدام {0}"
+#~ msgid "Use {0}"
+#~ msgstr "استخدام {0}"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -37221,8 +37662,8 @@ msgid "Use here"
 msgstr "استخدام هنا"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use it"
-msgstr "استخدامه"
+#~ msgid "Use it"
+#~ msgstr "استخدامه"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
@@ -37668,6 +38109,7 @@ msgstr "عرض على PyPI"
 msgid "View Plan"
 msgstr "عرض الخطة"
 
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/conversation/SessionCard.tsx
 msgid "View run"
 msgstr "عرض التشغيل"
@@ -38084,6 +38526,11 @@ msgstr "ما المشكلة، وما الذي ترفقه، ومن يستلمه"
 msgid "What it did"
 msgstr "ما نفّذته"
 
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+msgid "What it does"
+msgstr "ما يفعله الوكيل"
+
 #: src/components/credentials/CredentialDialog.tsx
 msgid "What it is"
 msgstr "ما هو"
@@ -38324,6 +38771,10 @@ msgstr "مكان إنشاء المفتاح، وكيفية تخزينه: flow cre
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Where your server answers Meta's API. https only."
 msgstr "عنوان الخادم الذي يرد على واجهة Meta. يُقبل HTTPS فقط."
+
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
+msgstr "تحديد ما إذا كان النص الذي يختم به الوكيل دوره يُرسَل إلى الشخص. \"فقط عندما يكون وحده\": يُرسَل ما دام لم يتولَّ أحد من الفريق المحادثة. \"افتراضي\": تحدد قناة الوكيل ذلك، ويرد وكيل مكتب المساعدة فقط عندما يكون وحده."
 
 #: src/i18n/pref-labels.ts
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
@@ -38774,6 +39225,7 @@ msgstr "أنت"
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/conversation/ChannelMessageExtras.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/conversation/TicketClosedBar.tsx
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 #: src/components/lens-viewer/shared/transcript-features/ChatEntryItem.tsx
 #: src/components/token-plan/FundingChain.tsx

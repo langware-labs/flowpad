@@ -20,6 +20,7 @@ import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { useSourceLabel } from './DeploymentContext';
+import { useDeskSources } from '@src/components/helpdesk/desk-sources';
 import { ProjectDeploymentPage } from './ProjectDeploymentPage';
 import { PROJECT_DEPLOY_MAIN_AGENT_OPTION, PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
 
@@ -56,6 +57,8 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest);
   const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.name ?? null;
   const sourceLabel = useSourceLabel();
+  // A deployment whose agent owns a help-desk channel names that desk.
+  const deskSources = useDeskSources(!hub);
 
   useDeployProgress(project, refetch);
 
@@ -119,6 +122,10 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
                   <span className="block truncate text-xs text-muted-foreground" data-testid={`project-deployment-context-${d.id}`}>
                     {[
                       agentName(d) ?? t`No agent`,
+                      deskSources
+                        .filter((s) => d.main_agent_id && s.owner === d.main_agent_id)
+                        .map((s) => `🛟 ${s.name}`)
+                        .join(', ') || null,
                       sourceLabel(d),
                       d.isLocal ? null : `${d.target.provider} · ${d.environment}`,
                       d.exposes.length ? d.exposes.map((e) => e.name).join(', ') : null,

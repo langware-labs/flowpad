@@ -59,8 +59,8 @@ pre { margin: 0; white-space: pre-wrap; font: 0.8rem/1.5 var(--font-mono); }
 `;
 
 const TONES: Record<string, string> = {
-  running: 'ok', ready: 'ok', connected: 'ok', open: 'ok',
-  not_connected: 'warn', sealed: 'warn',
+  live: 'ok', idle: 'ok', connected: 'ok', open: 'ok',
+  needs_setup: 'warn', failed: 'warn', not_connected: 'warn', sealed: 'warn',
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(

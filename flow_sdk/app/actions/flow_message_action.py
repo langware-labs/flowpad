@@ -1697,7 +1697,7 @@ async def _team_conversation_via_hub(method: str, action_name: str, refused: str
 
 @action.post(action_name="open_team_conversation", types=["conversation"])
 async def conversation_open_team_conversation() -> ApiResponse:
-    """``POST conversation/<ticket id>/open_team_conversation {title, text}`` — the hub's action, answered
+    """``POST conversation/<ticket id>/open_team_conversation {title, text, mentions}`` — the hub's action, answered
     here. The desk opens the private conversation where its staff consult each other about a ticket the
     caller works (a deployed agent may not create a conversation itself; the hub does it). The hub decides
     who is in it and answers one conversation per ticket; it lands here, with its messages, so the team's
@@ -1705,7 +1705,12 @@ async def conversation_open_team_conversation() -> ApiResponse:
     try:
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() or {}) if request_info else {}
-        payload = {"title": str(body.get("title") or ""), "text": str(body.get("text") or "")}
+        mentions = body.get("mentions")
+        payload = {
+            "title": str(body.get("title") or ""),
+            "text": str(body.get("text") or ""),
+            "mentions": mentions if isinstance(mentions, list) else [],
+        }
         team = await _team_conversation_via_hub(
             "POST", "open_team_conversation", "Could not open the team conversation", payload
         )
@@ -2162,9 +2167,11 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         fm = FlowMessage.model_validate(payload)
         # The same derived fields materialize_flow_message fills on every other arrival path: this pull is the
         # one a reply takes when it lands before the live push (an IT machine answering within a second).
-        from flow_sdk.builtin.flow_message import derive_it_reply  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import derive_guest_message, derive_it_reply, derive_steer  # noqa: PLC0415
 
         derive_it_reply(fm, raw)
+        derive_guest_message(fm, raw)
+        derive_steer(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
@@ -5021,12 +5028,18 @@ async def message_classification_settings() -> ApiResponse:
         if "enabled" in body and rule is not None:
             await set_trigger_on(rule, body["enabled"])
         try:
-            current = save_settings({**current.model_dump(mode="json"),
-                                     **{k: v for k, v in body.items() if k != "enabled"}})
+            current = save_settings(
+                {**current.model_dump(mode="json"), **{k: v for k, v in body.items() if k != "enabled"}}
+            )
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-    return ApiSuccessResponse(data={**current.model_dump(mode="json"), "enabled": rule is None or bool(rule.enabled),
-                                    "trigger_id": str(rule.id) if rule is not None else None})
+    return ApiSuccessResponse(
+        data={
+            **current.model_dump(mode="json"),
+            "enabled": rule is None or bool(rule.enabled),
+            "trigger_id": str(rule.id) if rule is not None else None,
+        }
+    )
 
 
 @action.post(action_name="classify", types=["flow_message"])
@@ -5041,10 +5054,19 @@ async def message_classify(self: FlowMessage) -> ApiResponse:
     return ApiSuccessResponse(data={**answer.model_dump(mode="json"), "run": run})
 
 
+async def _post_body() -> dict:
+    """The request's JSON body, or ``{}`` when there is none."""
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    return body if isinstance(body, dict) else {}
+
+
 def _tag_state(message) -> dict:
     processing = message.message_processing
-    return {"tags": list(message.tags or []),
-            "message_processing": processing.model_dump(mode="json") if processing is not None else None}
+    return {
+        "tags": list(message.tags or []),
+        "message_processing": processing.model_dump(mode="json") if processing is not None else None,
+    }
 
 
 @action.post(action_name="classify-now", types=["flow_message"])
@@ -5052,12 +5074,14 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
     """A person asks for this message to be classified now, whatever the classifier's switch says."""
     from flow_sdk.stream_inbox.message_tags import classify_now
 
-    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id))))
+    runs = (await _post_body()).get("run_automations") is True
+    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
 
 
 @action.post(action_name="apply-classification", types=["flow_message"])
 async def message_apply_classification(self: FlowMessage) -> ApiResponse:
-    """A person makes a dry run's answer this message's classification. No automation starts."""
+    """A person makes a dry run's answer this message's classification. Its automations start only
+    with ``run_automations: true``."""
     from flow_sdk.stream_inbox.message_tags import apply_classification
 
     info = get_current_request_info()
@@ -5065,7 +5089,7 @@ async def message_apply_classification(self: FlowMessage) -> ApiResponse:
     if not isinstance(body, dict) or not isinstance(body.get("tag"), str):
         return ApiFailResponse(message="Expected the tag to apply", status_code=400)
     try:
-        message = await apply_classification(str(self.id), body["tag"])
+        message = await apply_classification(str(self.id), body["tag"], run_automations=body.get("run_automations") is True)
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data=_tag_state(message))
@@ -5088,20 +5112,27 @@ async def classify_conversations() -> ApiResponse:
         return ApiFailResponse(message="No request context available", status_code=400)
     block = await ComputeOp.by_name("stream-inbox-classifier")
     if block is None:
-        return ApiFailResponse(message="The conversation classifier is not installed on this instance.", status_code=503)
+        return ApiFailResponse(
+            message="The conversation classifier is not installed on this instance.", status_code=503
+        )
     if info.request.method.upper() == "GET":
         record = await block.get_call(str(info.request.query_params.get("call_id") or ""))
         if record is None:
             return ApiFailResponse(message="No such classification run", status_code=404)
         data = record.model_dump(mode="json")
         handed = (data.get("result") or {}).get("value")
-        if isinstance(handed, dict) and handed.get("ref"):   # the run returns a reference; the table reads the value
+        if isinstance(handed, dict) and handed.get("ref"):  # the run returns a reference; the table reads the value
             from flow_sdk.stream_inbox.classification import submitted
 
             try:
                 data["result"]["value"] = submitted(handed["ref"]).model_dump(mode="json")
             except (LookupError, ValueError) as exc:
-                data["result"] = {**data["result"], "exit_code": 1, "detail": f"The run's proposal is gone: {exc}", "value": None}
+                data["result"] = {
+                    **data["result"],
+                    "exit_code": 1,
+                    "detail": f"The run's proposal is gone: {exc}",
+                    "value": None,
+                }
         return ApiSuccessResponse(data=data)
     body = await info.get_post_data()
     picked = body.get("conversations") if isinstance(body, dict) else None
@@ -5154,7 +5185,9 @@ async def app_data() -> ApiResponse:
     named = state.context.get("message") if state is not None else None
     message = await FlowMessage.get_one({"id": TypeId(named).id}) if named else None
     if info.request.method.upper() == "GET":
-        return ApiSuccessResponse(data=(message.app_data() if message is not None else NanoAppData()).model_dump(mode="json"))
+        return ApiSuccessResponse(
+            data=(message.app_data() if message is not None else NanoAppData()).model_dump(mode="json")
+        )
     body = await info.get_post_data()
     if message is None or not isinstance(body, dict) or "saved" not in body:
         return ApiFailResponse(message="Expected {saved}, from a page opened on a message's app", status_code=400)
@@ -5180,7 +5213,9 @@ async def submit_stream_inbox_classification() -> ApiResponse:
     try:
         value = StreamInboxClassification.model_validate({k: v for k, v in body["value"].items() if k != "spec_kind"})
     except ValidationError as exc:
-        return ApiSuccessResponse(data={"fits": False, "errors": [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]})
+        return ApiSuccessResponse(
+            data={"fits": False, "errors": [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]}
+        )
     if body.get("validate"):
         return ApiSuccessResponse(data={"value": (await classification.validate(value)).model_dump(mode="json")})
     errors = await classification.problems(value)
@@ -5222,6 +5257,20 @@ async def stream_inbox_classification_truth() -> ApiResponse:
     from flow_sdk.stream_inbox.classification import truth
 
     return ApiSuccessResponse(data=await truth())
+
+
+@action.post(action_name="run-automation", types=["flow_message"])
+async def message_run_automation(self: FlowMessage) -> ApiResponse:
+    """A person runs one automation that never ran on this message (``trigger``: its rule's id)."""
+    from flow_sdk.stream_inbox.message_tags import run_automation
+
+    body = await _post_body()
+    if not isinstance(body.get("trigger"), str):
+        return ApiFailResponse(message="Expected the automation's id", status_code=400)
+    message = await run_automation(str(self.id), body["trigger"])
+    if message is None:
+        return ApiFailResponse(message="Only an automation on one of its tags that never ran can run.", status_code=409)
+    return ApiSuccessResponse(data=_tag_state(message))
 
 
 @action.post(action_name="rerun-automation", types=["flow_message"])

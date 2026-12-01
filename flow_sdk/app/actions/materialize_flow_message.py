@@ -23,10 +23,12 @@ from flow_sdk.builtin.conversation import Conversation, conversation_row_lock
 from flow_sdk.builtin.flow_message import (
     FlowMessage,
     FlowMessageKind,
+    derive_guest_message,
     derive_help_request_kind,
     derive_issue_reply,
     derive_it_reply,
     derive_session_fields,
+    derive_steer,
     session_snapshot_from_header,
 )
 from flow_sdk.core.entity.entity_model import remote_reflection
@@ -41,6 +43,27 @@ from flow_sdk.fs_store.operations.conversation import (
 from flow_sdk.fs_store.record_types import RecordType
 
 logger = logging.getLogger(__name__)
+
+
+#: Bare rows already asked about in this process: a hub that answers nothing is not asked again per message.
+_ASKED_HUB: set[str] = set()
+
+
+async def _with_hub_metadata(conv: Conversation, someone_typeid) -> Conversation:
+    """A conversation first met through one of its hub messages takes the hub's own row (kind, status, who opened
+    it): a help-desk ticket the hub opened for this person (their welcome) is a ticket here too, not a bare chat.
+    Best effort -- the bare row stands when the hub answers nothing."""
+    from flow_sdk.app.actions.flow_message_action import _upsert_hub_conversation_metadata  # noqa: PLC0415
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+    _ASKED_HUB.add(str(conv.id))
+    try:
+        data = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, str(conv.id))
+        if isinstance(data, dict) and data.get("id"):
+            return await _upsert_hub_conversation_metadata(data, str(someone_typeid) if someone_typeid else None, existing=conv) or conv
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[materialize_fm] hub metadata for %s failed (non-fatal): %s", conv.id, e)
+    return conv
 
 
 async def ensure_conversation_entity(
@@ -265,6 +288,8 @@ async def materialize_flow_message(
             derive_help_request_kind(fm)
             derive_it_reply(fm, payload)
             derive_issue_reply(fm, payload)
+            derive_guest_message(fm, payload)
+            derive_steer(fm, payload)
             # Pure reflection: preserve the hub's created_by/updated_by/dates
             # verbatim, never the local sync user.
             with remote_reflection():
@@ -295,6 +320,8 @@ async def materialize_flow_message(
         derive_help_request_kind(fm)
         derive_it_reply(fm, payload)
         derive_issue_reply(fm, payload)
+        derive_guest_message(fm, payload)
+        derive_steer(fm, payload)
         if classify_message:
             from flow_sdk.stream_inbox.message_tags import enroll
 
@@ -360,6 +387,10 @@ async def materialize_flow_message(
             created_by=payload.get("created_by") if remote else None,
             remote=remote,
         )
+    if remote and not conv.initiated_by and not conv.members and conv.id not in _ASKED_HUB:
+        # Met through a message (or left bare by an earlier one): the hub's own row says what it is. A synced row
+        # always carries its opener, so this asks the hub once per bare row.
+        conv = await _with_hub_metadata(conv, someone_typeid)
 
     parent_typeid = conv.first_context_of_type(BuiltinEntityType.TASK.value)
     if parent_typeid:

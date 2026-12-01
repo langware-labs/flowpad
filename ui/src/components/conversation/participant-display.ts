@@ -1,4 +1,12 @@
-import { ROLE_ORDER, ROLE_GRANTS, newInviteRoles, grantableRoleSet, canManageRoles, type ConversationParticipant } from '@sdk';
+import {
+  ROLE_ORDER,
+  ROLE_GRANTS,
+  newInviteRoles,
+  grantableRoleSet,
+  canManageRoles,
+  withoutGuest,
+  type ConversationParticipant,
+} from '@sdk';
 
 /** Same cap as the hub's ``NAME_FROM_EMAIL_MAX``. */
 const NAME_FROM_EMAIL_MAX = 20;
@@ -111,18 +119,21 @@ export function participantRoles(participant: ConversationParticipant | null | u
 export function participantRoleLabel(participant: ConversationParticipant | null | undefined): string {
   return participantRoles(participant).join(', ');
 }
-export const PARENT_ROLES: readonly string[] = ROLE_ORDER;
-export const CONFERRABLE_ROLES: readonly string[] = ROLE_GRANTS.owner;
+export const PARENT_ROLES: readonly string[] = withoutGuest(ROLE_ORDER);
+export const CONFERRABLE_ROLES: readonly string[] = withoutGuest(ROLE_GRANTS.owner);
 export function participantIsOwner(participant: ConversationParticipant | null | undefined): boolean {
   return participantRoles(participant).includes('owner');
 }
-export function assignableRoles(me: ConversationParticipant | null | undefined, target: ConversationParticipant | null | undefined): string[] {
+export function assignableRoles(
+  me: ConversationParticipant | null | undefined,
+  target: ConversationParticipant | null | undefined,
+): string[] {
   if (!target?.user_id || me?.user_id === target.user_id) return [];
   if (!canManageRoles(participantRoles(me), participantRoles(target))) return [];
-  return grantableRoleSet(participantRoles(me));
+  return withoutGuest(grantableRoleSet(participantRoles(me)));
 }
 export function grantableRoles(me: ConversationParticipant | null | undefined, entityType?: string): string[] {
-  return newInviteRoles(participantRoles(me), entityType ?? "");
+  return withoutGuest(newInviteRoles(participantRoles(me), entityType ?? ''));
 }
 export function canInviteMembers(me: ConversationParticipant | null | undefined, entityType?: string): boolean {
   return grantableRoles(me, entityType).length > 0;

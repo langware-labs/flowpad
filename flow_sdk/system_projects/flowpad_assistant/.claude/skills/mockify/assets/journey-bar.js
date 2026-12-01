@@ -738,7 +738,7 @@
       panel.innerHTML = html; return;
     }
     if (decisions.length) {
-      html += `<div class="chips">${decisions.map(({ id, question }) => { const q = question || ''; return `<button class="chip${draft.decision === id ? ' on' : ''}" data-dec="${esc(id)}" title="${esc(q)}">${esc(id)} · ${esc(q.length > 40 ? q.slice(0, 40) + '…' : q)}</button>`; }).join('')}</div>`;
+      html += `<div class="chips">${decisions.map(({ id, question }) => { const q = question || ''; return `<button class="chip${draft.decision === id ? ' on' : ''}" data-dec="${esc(id)}" title="${esc(q)}">${esc(id)} · ${esc(Array.from(q).length > 40 ? Array.from(q).slice(0, 40).join('') + '…' : q)}</button>`; }).join('')}</div>`;
     }
     if (draft.anchor) {
       html += `<div class="anchor">📍 <span>On</span> <b title="${esc(draft.anchor.selector)}">${esc(draft.anchor.label)}</b><button class="ico clear-anchor" title="Not on this element">✕</button></div>`
@@ -813,13 +813,15 @@
     }
     return parts.join(' > ');
   }
+  // Cut by code point, never by UTF-16 unit: a cut inside an emoji leaves a lone surrogate the backend cannot encode (400 on save).
+  const cut = (s, n) => Array.from(s).slice(0, n).join('');
   function anchorOf(el) {
     const r = el.getBoundingClientRect();
     const said = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.value || '';
     return {
       selector: cssPath(el),
-      label: said.trim().replace(/\s+/g, ' ').slice(0, 60) || `<${el.tagName.toLowerCase()}>`,
-      html: el.outerHTML.slice(0, 1500),
+      label: cut(said.trim().replace(/\s+/g, ' '), 60) || `<${el.tagName.toLowerCase()}>`,
+      html: cut(el.outerHTML, 1500),
       x: r.right + scrollX, y: r.top + scrollY, w: r.width, h: r.height,
     };
   }

@@ -20,7 +20,7 @@ source_hash: 4480dbe43ab2d682
 
 ## Improved
 - **Live session reliability** — turns sent while the host was offline run when it comes back, missed turns arrive in send order, and the host's approval is no longer undone by clock drift, snapshots or a turn arriving mid-approval.
-- **Stream Inbox** — From, Subject and Message search the whole inbox from one row, and the selection bar no longer makes the list jump. Classification reviews happen in their message, and no conversation is left without a tag.
+- **Stream Inbox** — From, Subject and Message search the whole Stream Inbox from one row, and the selection bar no longer makes the list jump. Classification reviews happen in their message, and no conversation is left without a tag.
 - **Data sources** — a person's message channel is saved for Me; saving to the project is an explicit choice.
 - **Project home** — the menu sits at the header's right with Delete project, a pencil shows the name can be renamed, and an All | Project toggle sits beside Agents.
 - **Git** — "Push commits" and "Push all changes" say which push it is, Discard all asks first, and a file with a space in its name can be removed.

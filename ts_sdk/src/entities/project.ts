@@ -22,6 +22,7 @@ import {
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  type IBrowser,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
@@ -518,81 +519,26 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-/** A browser driver's name (`agentic-assets/browser_driver/<name>/`). */
+/** What a browser choice holds: a browser's id (`<app>:<profile>`) or a browser driver's name. */
 export type SessionBrowser = string;
-
-/** One word for a driver's availability to this worker, decided on the backend (`browser_drivers.state_of`). */
-export type BrowserDriverState = 'ready' | 'running' | 'connected' | 'not_connected' | 'not_installed' | 'unsupported';
-/** A kind's state: its driver's, or `error` when a session reported it failing. */
-export type BrowserKindState = BrowserDriverState | 'error';
-
-/** One browser driver as the backend lists it (`BrowserDriverSpec`), with this machine's view of it. */
-export interface BrowserDriverInfo {
-  name: SessionBrowser;
-  title: string;
-  icon: string;
-  description: string;
-  /** Flowpad starts and owns the window, on a profile of its own. */
-  managed: boolean;
-  probe: 'cdp' | 'extension';
-  tool_prefixes: string[];
-  install_url: string;
-  state: BrowserDriverState;
-  /** What to set up for this session's worker; "" when nothing. */
-  setup: string;
-  /** This machine's settings for the driver (app, profile, port). */
-  config: Record<string, string>;
-}
-
-/** One browser a session can be given: an app, the way it is driven and one profile (`BrowserKindSpec`). */
-export interface BrowserKindInfo {
-  /** `<browser>.<driving>.name.<profile>` — what names it everywhere. */
-  kind: string;
-  browser: string;
-  driving: 'cdp' | 'extension';
-  /** The profile's folder id. */
-  profile: string;
-  name: string;
-  /** The driver that drives it, and what a menu draws from it. */
-  driver: SessionBrowser;
-  icon: string;
-  install_url: string;
-  state: BrowserKindState;
-  /** What a session reported when `state` is `error`; "" otherwise. */
-  error: string;
-  /** The person hid it from this computer's list; shown only under "All". */
-  hidden?: boolean;
-  /** ISO times of the profile's folder; null where the OS keeps none or it never browsed. */
-  created: string | null;
-  last_used: string | null;
-}
 
 export interface BrowserStatus {
   /** What the project recommends. */
   setting: SessionBrowser;
   /** The person's own pick for this project on this computer; "" when none. */
   pick: SessionBrowser;
-  /** The browser in use: for a session what it resolves to, else what a new session here gets. */
+  /** The driver in use: for a session what it resolves to, else what a new session here gets. */
   effective: SessionBrowser;
-  /** The one kind in use: the profile that was chosen, else the driver's first usable one; "" when none. */
-  effective_kind: string;
+  /** The one browser in use: the profile that was chosen, else the first its driver reaches; "" when none. */
+  effective_browser: string;
   /** Which rung decided `effective`. */
   source: 'pick' | 'session' | 'project' | 'default';
-  /** The driver that was asked for but this worker cannot use; "" when the choice stood. */
-  requested: SessionBrowser;
+  /** The browser that was asked for but this worker cannot use, by its title; "" when the choice stood. */
+  requested: string;
   /** This session's worker, by vendor key. */
   worker: string;
-  drivers: BrowserDriverInfo[];
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
-  kinds: BrowserKindInfo[];
-  extension: {
-    installed: boolean;
-    device: string;
-    /** Browser profiles on this machine and whether the worker's extension is in each. */
-    profiles?: { id: string; browser: string; name: string; email: string | null; installed: boolean }[];
-    /** A browser's profile list exists but could not be read (macOS privacy). */
-    profiles_denied?: boolean;
-  };
+  browsers: IBrowser[];
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -1319,30 +1265,30 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The project's default browser on this computer — a browser kind or a driver's name, or ""
+  /** The project's default browser on this computer — a browser's id or a driver's name, or ""
    *  to go back to what the project recommends. Saved on this instance, never in the project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
-  /** One session's own browser (a kind or a driver's name); it applies at the session's next launch. */
+  /** One session's own browser (a browser's id or a driver's name); it applies at the session's next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser kind's window up on this computer. */
-  async openBrowser(kind: string): Promise<{ kind: string; opened: boolean }> {
-    return this.post<{ kind: string; opened: boolean }>('browser-open', { kind });
+  /** Bring a browser's window up on this computer. */
+  async openBrowser(browser: string): Promise<{ browser: string; opened: boolean }> {
+    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser });
   }
 
-  /** What a person calls a browser kind on this computer; "" goes back to its profile's name. */
-  async renameBrowser(kind: string, name: string): Promise<{ kind: string; name: string }> {
-    return this.post<{ kind: string; name: string }>('browser-name', { kind, name });
+  /** What a person calls a browser on this computer; "" goes back to its profile's name. */
+  async renameBrowser(browser: string, name: string): Promise<{ browser: string; name: string }> {
+    return this.post<{ browser: string; name: string }>('browser-name', { browser, name });
   }
 
-  /** Take a browser kind off this computer's list, or put it back. Nothing is uninstalled. */
-  async hideBrowser(kind: string, hidden: boolean): Promise<{ kind: string; hidden: boolean }> {
-    return this.post<{ kind: string; hidden: boolean }>('browser-hidden', { kind, hidden });
+  /** Take a browser off this computer's list, or put it back. Nothing is uninstalled. */
+  async hideBrowser(browser: string, hidden: boolean): Promise<{ browser: string; hidden: boolean }> {
+    return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
   }
 
   /** The project's browser, what is available, and — for a session — what it resolves to

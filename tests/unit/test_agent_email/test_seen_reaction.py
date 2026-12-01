@@ -70,7 +70,7 @@ def engine(monkeypatch):
     monkeypatch.setattr(agent_serve, "is_own_outgoing", lambda *_: False)
     monkeypatch.setattr(agent_serve, "admits", lambda *_: True)
     monkeypatch.setattr(agent_serve, "conversation_of", lambda *_: _async("conv-1"))
-    monkeypatch.setattr(agent_serve, "_driver_cls", lambda _source: _Driver)
+    monkeypatch.setattr(agent_serve, "driver_class", lambda _source: _Driver)
     return engine
 
 

@@ -102,6 +102,7 @@ class FlowServer:
         app = FastAPI(lifespan=self._build_lifespan())
 
         # 4. Middleware (added in reverse execution order)
+        from .middleware.acting_agent_middleware import ActingAgentMiddleware
         from .middleware.caller_middleware import CallerMiddleware
         from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
         from .middleware.cookie_gate_middleware import CookieGateMiddleware
@@ -110,6 +111,8 @@ class FlowServer:
         from .middleware.request_transaction_middleware import RequestTransactionMiddleware
         from .middleware.state_key_middleware import StateKeyMiddleware
 
+        # Added first, so it runs innermost: it reads the database only for a request the gate already let in.
+        app.add_middleware(ActingAgentMiddleware)
         app.add_middleware(CatchAllExceptionMiddleware)
         # Who made a request, for the "Made by" line of a hub error's details.
         app.add_middleware(CallerMiddleware)
@@ -205,7 +208,7 @@ class FlowServer:
             # progress in them: each declares itself. No-ops outside a boot.
             from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
-            start_loop_stall_watchdog()  # silent until the `loop_stall` toplog tag is on
+            start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
             boot_progress.set_phase("db")
             await init_db()
 

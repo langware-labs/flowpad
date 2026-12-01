@@ -381,3 +381,61 @@ async def test_a_link_may_name_the_row_by_its_key_both_ways(tasks):
     assert rows["t-1"]["main"] == deals.ref_of(deals.query()["rows"][0]["id"]) and rows["t-2"].get("main") is None
     assert done["unlinked"] == [{"key": "t-2", "field": "main", "value": "ghost"}]
     assert outside_changes(by_key, {"main": rows["t-1"]["main"]}, Path(tasks_._owner()), {}) == {"tag": "acme"}
+
+
+# ── the cost of a mirror: one read of each row, off the event loop ───────────
+
+
+async def test_a_mirror_reads_each_row_once(deals, monkeypatch):
+    """What to prune, who holds a unique value and the row each write replaces come from ONE pass
+    over the rows (a mirror of 2,000 records used to read every row five times)."""
+    from flow_sdk.schema.data_spec.layout import FolderLayout
+
+    await deals.mirror(ITEMS, MAP, by="crm")
+    read, real = [], FolderLayout.read_typed
+
+    def counted(self, ex_dir, *args, **kwargs):
+        read.append(ex_dir.name)
+        return real(self, ex_dir, *args, **kwargs)
+
+    monkeypatch.setattr(FolderLayout, "read_typed", counted)
+    assert (await deals.mirror(ITEMS, MAP, by="crm"))["unchanged"] == ["opp-1", "opp-2"]
+    assert sorted(read) == ["opp-1", "opp-2"]
+
+
+async def test_a_held_row_lock_makes_the_write_wait_not_the_loop(deals):
+    """Another process holds the project's row lock (a sync script mid-write): the write waits for
+    it on the rows lane while the event loop keeps serving everyone else."""
+    import asyncio
+    import subprocess
+    import sys
+    import time
+
+    await deals.mirror(ITEMS, MAP, by="crm")
+    lock = deals._owner() / ".flow" / "dataset-rows.lock"
+    holder = subprocess.Popen(
+        [sys.executable, "-c",
+         "import sys, time\nfrom filelock import FileLock\nlock = FileLock(sys.argv[1]); lock.acquire()\n"
+         "print('held', flush=True); time.sleep(1.0); lock.release()", str(lock)],
+        stdout=subprocess.PIPE)
+    try:
+        assert holder.stdout.readline().strip() == b"held"
+        gaps: list[float] = []
+
+        async def tick() -> None:
+            last = time.monotonic()
+            while True:
+                await asyncio.sleep(0.01)
+                now = time.monotonic()
+                gaps.append(now - last)
+                last = now
+
+        ticking, started = asyncio.create_task(tick()), time.monotonic()
+        await deals.put("opp-1", {"input": {**deals.row("opp-1")["input"], "notes": "call back Tuesday"}})
+        waited = time.monotonic() - started
+        ticking.cancel()
+    finally:
+        holder.wait()
+    assert waited > 0.5, f"the write did not wait for the lock ({waited:.2f}s)"
+    assert max(gaps) < 0.3, f"the loop froze for {max(gaps):.2f}s while the lock was held"
+    assert deals.row("opp-1")["input"]["notes"] == "call back Tuesday"

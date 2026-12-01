@@ -32,6 +32,8 @@ from starlette.requests import Request
 from starlette.responses import Response, StreamingResponse
 
 from flow_sdk import toplog
+from flow_sdk.cloud_client.acting_agent import HEADER as ACTING_AGENT_HEADER
+from flow_sdk.cloud_client.acting_agent import acting_agent
 from flow_sdk.cloud_client.client_hooks import (
     ANONYMOUS_EXTENSION,
     PASSTHROUGH_EXTENSION,
@@ -216,6 +218,8 @@ class HubProxy:
                     timeout=timeout,
                     extensions=extensions or None,
                 )
+                if agent := acting_agent():
+                    request.headers[ACTING_AGENT_HEADER] = agent
                 logger.info("[hub] %s %s", request.method, request.url)
                 t0 = time.monotonic()
                 resp = await client.send(request, stream=stream)
@@ -667,7 +671,8 @@ def _unwrap(resp: httpx.Response, *, method: str = "", url: Any = "", strict: bo
             # so the hub was not reached: read as a 404, it told a mailbox source "you have no mailbox"
             # and stopped it for good.
             raise HubError(
-                0, f"the hub could not be reached (HTTP {resp.status_code} from the way there)",
+                0,
+                f"the hub could not be reached (HTTP {resp.status_code} from the way there)",
                 kind=HubFailureKind.OFFLINE,
                 via_status=resp.status_code,
             )

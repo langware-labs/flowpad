@@ -15,18 +15,25 @@ afterEach(() => {
 
 const ITEMS = [
   { name: 'diagnosis.value.json', content: '{"status":"ok","title":"Flowpad looks healthy"}' },
-  { name: 'logs.txt', content: 'ERROR something' },
+  { name: 'logs.value.json', content: '{"spec_kind": "logs", "files": []}' },
 ];
 
 describe('ContentReviewDialog', () => {
   it('reviews what will be sent with Share / Leave out, never Install', () => {
     const onLeftOutChange = vi.fn();
     render(
-      <ContentReviewDialog open onClose={() => {}} items={ITEMS} leftOut={[]} onLeftOutChange={onLeftOutChange} onShare={() => {}} />,
+      <ContentReviewDialog
+        open
+        onClose={() => {}}
+        items={ITEMS}
+        leftOut={[]}
+        onLeftOutChange={onLeftOutChange}
+        onShare={() => {}}
+      />,
     );
 
     expect(screen.getByText('Context to share — review before sending.')).toBeInTheDocument();
-    expect(screen.getByTestId('content-review-row-logs.txt')).toBeInTheDocument();
+    expect(screen.getByTestId('content-review-row-logs.value.json')).toBeInTheDocument();
     expect(screen.getByTestId('content-review-body').textContent).toContain('"title": "Flowpad looks healthy"');
     expect(screen.queryByTestId('asset-install-project')).toBeNull();
 

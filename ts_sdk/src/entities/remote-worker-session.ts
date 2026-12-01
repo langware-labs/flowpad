@@ -79,6 +79,7 @@ export interface IRemoteWorkerSession extends IEntity {
   requested_turn_kinds?: string[] | null;
   /** `TurnKind`s the host approved (host-authoritative); null = prompts only. */
   turn_kinds?: string[] | null;
+  host_version?: string | null;
 }
 
 /** What one turn of a session runs on the host (mirror of `TurnKind` in remote_worker_session.py). */
@@ -114,6 +115,7 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
   prompts_used: number = 0;
   requested_turn_kinds: string[] | null = null;
   turn_kinds: string[] | null = null;
+  host_version: string | null = null;
 
   constructor(entity: Partial<IRemoteWorkerSession> = {}) {
     super(entity as IEntity);

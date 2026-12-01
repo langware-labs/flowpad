@@ -38,6 +38,7 @@ const automationKeys = {
   runs: (q: RunsQuery) =>
     ['automations', 'runs', q.triggerId ?? null, q.status ?? null, q.includeTests ?? true, q.includeBuiltin ?? true, q.limit ?? null] as const,
   run: (id: string | null) => ['automations', 'run', id] as const,
+  existing: (id: string | null) => ['automations', 'existing', id] as const,
   nextRuns: (expr: string, kind: string, tz: string, n: number) => ['automations', 'next', expr, kind, tz, n] as const,
 };
 
@@ -113,7 +114,7 @@ function useInvalidateAutomations() {
   const client = useQueryClient();
   return () =>
     Promise.all(
-      [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger']].map(
+      [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing']].map(
         (queryKey) => client.invalidateQueries({ queryKey }),
       ),
     );
@@ -130,6 +131,24 @@ export function useRunOnce() {
   >({
     mutationFn: ({ triggerId, event, messageId, source }) =>
       Trigger.runNow({ id: triggerId, source }, event, { messageId }),
+    onSettled: () => void invalidate(),
+  });
+}
+
+/** "Run on existing": how many unread messages already carry a saved message rule's tag and never ran it. */
+export function useExistingCount(triggerId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: automationKeys.existing(triggerId),
+    queryFn: () => Trigger.existingCount(triggerId!),
+    enabled: !!triggerId && enabled,
+  });
+}
+
+/** Runs the rule once on each of them; answers how many were queued. */
+export function useRunOnExisting() {
+  const invalidate = useInvalidateAutomations();
+  return useMutation<number, Error, string>({
+    mutationFn: (triggerId) => Trigger.runOnExisting(triggerId),
     onSettled: () => void invalidate(),
   });
 }

@@ -4,11 +4,11 @@ import { FileUp } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 
 /** A picked file's content, through `FileReader` — `Blob.text()` is missing from older webviews. */
-function readText(file: File): Promise<string> {
+export function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error(`Could not read ${file.name}`));
     reader.readAsText(file);
   });
 }
@@ -46,12 +46,14 @@ export function FileValueInput({
             type="file"
             className="sr-only"
             data-testid={testId}
-            onChange={async (e) => {
+            onChange={(e) => {
               const chosen = e.target.files?.[0];
               if (!chosen) return;
-              onChange(await readText(chosen));
-              setPicked(`${chosen.name} · ${Math.max(1, Math.round(chosen.size / 1024))} KB`);
-              setPasting(false);
+              void readText(chosen).then((text) => {
+                onChange(text);
+                setPicked(`${chosen.name} · ${Math.max(1, Math.round(chosen.size / 1024))} KB`);
+                setPasting(false);
+              });
             }}
           />
         </label>

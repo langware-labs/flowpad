@@ -501,6 +501,18 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return (await dataManager.callAction<undefined, AutomationRun>(action)) as AutomationRun;
   }
 
+  /** How many unread messages already carry this message rule's tag and never ran it ("Run on existing"). */
+  static async existingCount(triggerId: string): Promise<number> {
+    const action = new ActionInfo('run-existing', Trigger.type, triggerId, 'GET' as HttpMethod);
+    return ((await dataManager.callAction<undefined, { count: number }>(action)) as { count: number }).count;
+  }
+
+  /** Runs this message rule once on each of those messages; how many it queued. */
+  static async runOnExisting(triggerId: string): Promise<number> {
+    const action = new ActionInfo('run-existing', Trigger.type, triggerId, 'POST' as HttpMethod);
+    return ((await dataManager.callAction<undefined, { queued: number }>(action)) as { queued: number }).queued;
+  }
+
   /**
    * *Run once now*: runs even when the automation is off and spends nothing a
    * real fire spends. `event` picks what an event automation runs with. Answers

@@ -449,193 +449,166 @@ export function SequenceChartView({ fsRef, chart, projectId, actions, changes }:
         testId="chart-sequence-svg"
         onLeave={() => setHot(null)}
       >
-                  <defs>
-                    {lanes.map((lane, i) => (
-                      <marker
-                        key={lane.p.id}
-                        id={`ah-${i}`}
-                        viewBox="0 0 10 10"
-                        refX={9}
-                        refY={5}
-                        markerWidth={26}
-                        markerHeight={26}
-                        orient="auto-start-reverse"
-                        markerUnits="userSpaceOnUse"
-                      >
-                        <path d="M1,1 L9,5 L1,9 Z" fill={lane.color} strokeLinejoin="round" />
-                      </marker>
-                    ))}
-                  </defs>
-                  <g>
-                    {lanes.map((lane) => (
-                      <g key={lane.p.id} className="p" aria-hidden="true">
-                        <line className="life" x1={lane.x} y1={TOP + HEAD_H} x2={lane.x} y2={bottom} />
-                        <rect className="act" x={lane.x - 8} y={bottom - 12} width={16} height={12} rx={4} />
-                      </g>
-                    ))}
+        <defs>
+          {lanes.map((lane, i) => (
+            <marker
+              key={lane.p.id}
+              id={`ah-${i}`}
+              viewBox="0 0 10 10"
+              refX={9}
+              refY={5}
+              markerWidth={26}
+              markerHeight={26}
+              orient="auto-start-reverse"
+              markerUnits="userSpaceOnUse"
+            >
+              <path d="M1,1 L9,5 L1,9 Z" fill={lane.color} strokeLinejoin="round" />
+            </marker>
+          ))}
+        </defs>
+        <g>
+          {lanes.map((lane) => (
+            <g key={lane.p.id} className="p" aria-hidden="true">
+              <line className="life" x1={lane.x} y1={TOP + HEAD_H} x2={lane.x} y2={bottom} />
+              <rect className="act" x={lane.x - 8} y={bottom - 12} width={16} height={12} rx={4} />
+            </g>
+          ))}
+        </g>
+        <g>
+          {items.map((item) => {
+            const common = element(item.target, item.label, item.info);
+            if (item.kind === 'sub') {
+              const { lo, hi, y } = item;
+              return (
+                <g
+                  key={item.key}
+                  className={`m sub${markClass(item.target)}`}
+                  aria-label={`${item.n}. Sub-flow ${item.label}`}
+                  data-testid="chart-subflow"
+                  {...common}
+                >
+                  <rect className="block" x={lo} y={y - 45} width={hi - lo} height={SUB_H} rx={20} />
+                  <circle className="num-bg" cx={lo + 45} cy={y + 20} r={24} fill={item.color} />
+                  <text className="num" x={lo + 45} y={y + 21}>
+                    {item.n}
+                  </text>
+                  <text className="tag" x={lo + 90} y={y + 5}>
+                    <Trans>SUB-FLOW</Trans>
+                  </text>
+                  <text className="label" x={lo + 90} y={y + 50}>
+                    {item.label}
+                  </text>
+                  <g
+                    {...chartAct(() => void openRef(item.ref), 'link', 'open')}
+                    data-open={item.ref}
+                    aria-label={t`Open ${item.label}`}
+                    data-testid="chart-subflow-open"
+                  >
+                    <rect x={hi - 30 - PILL.w} y={y - 10} width={PILL.w} height={PILL.h} rx={PILL.h / 2} />
+                    <text x={hi - 30 - PILL.w / 2} y={y + 32} textAnchor="middle">
+                      {t`Open ↗`}
+                    </text>
                   </g>
-                  <g>
-                    {items.map((item) => {
-                      const common = element(item.target, item.label, item.info);
-                      if (item.kind === 'sub') {
-                        const { lo, hi, y } = item;
-                        return (
-                          <g
-                            key={item.key}
-                            className={`m sub${markClass(item.target)}`}
-                            aria-label={`${item.n}. Sub-flow ${item.label}`}
-                            data-testid="chart-subflow"
-                            {...common}
-                          >
-                            <rect className="block" x={lo} y={y - 45} width={hi - lo} height={SUB_H} rx={20} />
-                            <circle className="num-bg" cx={lo + 45} cy={y + 20} r={24} fill={item.color} />
-                            <text className="num" x={lo + 45} y={y + 21}>
-                              {item.n}
-                            </text>
-                            <text className="tag" x={lo + 90} y={y + 5}>
-                              <Trans>SUB-FLOW</Trans>
-                            </text>
-                            <text className="label" x={lo + 90} y={y + 50}>
-                              {item.label}
-                            </text>
-                            <g
-                              {...chartAct(() => void openRef(item.ref), 'link', 'open')}
-                              data-open={item.ref}
-                              aria-label={t`Open ${item.label}`}
-                              data-testid="chart-subflow-open"
-                            >
-                              <rect x={hi - 30 - PILL.w} y={y - 10} width={PILL.w} height={PILL.h} rx={PILL.h / 2} />
-                              <text x={hi - 30 - PILL.w / 2} y={y + 32} textAnchor="middle">
-                                {t`Open ↗`}
-                              </text>
-                            </g>
-                            <Marks ns={marksOf(item.target, item.label)} x={hi - 220} y={y - 40} />
-                          </g>
-                        );
-                      }
-                      const plate = plateFor(item.key, item.label, item.lx, item.ly, item.anchor);
-                      return (
-                        <g
-                          key={item.key}
-                          className={`m ${item.reply ? 'reply' : ''}${markClass(item.target)}`}
-                          aria-label={`${item.n}. ${item.label}, from ${item.info.from} to ${item.info.to}`}
-                          data-testid="chart-message"
-                          {...common}
-                        >
-                          <path d={item.d} className="hit" />
-                          <path d={item.d} className="line" stroke={item.color} markerEnd={`url(#ah-${item.marker})`} />
-                          <rect className="lbl-bg" rx={4} {...plate} />
-                          <text
-                            className="label"
-                            data-plate={item.key}
-                            x={item.lx}
-                            y={item.ly}
-                            textAnchor={item.anchor}
-                          >
-                            {item.label}
-                          </text>
-                          {!Number.isNaN(item.nx) && (
-                            <>
-                              <circle className="num-bg" cx={item.nx} cy={item.ny} r={24} fill={item.color} />
-                              <text className="num" x={item.nx} y={item.ny + 1}>
-                                {item.n}
-                              </text>
-                            </>
-                          )}
-                          <Marks
-                            ns={marksOf(item.target, item.label)}
-                            x={plate.x + plate.width + 24}
-                            y={plate.y + plate.height / 2}
-                          />
-                        </g>
-                      );
-                    })}
-                  </g>
-                  {/* The cards stay pinned to the top of the view: they pan and zoom with their columns
+                  <Marks ns={marksOf(item.target, item.label)} x={hi - 220} y={y - 40} />
+                </g>
+              );
+            }
+            const plate = plateFor(item.key, item.label, item.lx, item.ly, item.anchor);
+            return (
+              <g
+                key={item.key}
+                className={`m ${item.reply ? 'reply' : ''}${markClass(item.target)}`}
+                aria-label={`${item.n}. ${item.label}, from ${item.info.from} to ${item.info.to}`}
+                data-testid="chart-message"
+                {...common}
+              >
+                <path d={item.d} className="hit" />
+                <path d={item.d} className="line" stroke={item.color} markerEnd={`url(#ah-${item.marker})`} />
+                <rect className="lbl-bg" rx={4} {...plate} />
+                <text className="label" data-plate={item.key} x={item.lx} y={item.ly} textAnchor={item.anchor}>
+                  {item.label}
+                </text>
+                {!Number.isNaN(item.nx) && (
+                  <>
+                    <circle className="num-bg" cx={item.nx} cy={item.ny} r={24} fill={item.color} />
+                    <text className="num" x={item.nx} y={item.ny + 1}>
+                      {item.n}
+                    </text>
+                  </>
+                )}
+                <Marks
+                  ns={marksOf(item.target, item.label)}
+                  x={plate.x + plate.width + 24}
+                  y={plate.y + plate.height / 2}
+                />
+              </g>
+            );
+          })}
+        </g>
+        {/* The cards stay pinned to the top of the view: they pan and zoom with their columns
                       across, never scroll away down. A strip behind them hides what passes under. */}
-                  <g transform={`translate(0 ${Math.max(0, pz.visibleTop)})`} data-testid="chart-sequence-head">
+        <g transform={`translate(0 ${Math.max(0, pz.visibleTop)})`} data-testid="chart-sequence-head">
+          <rect className="head-strip" x={-layout.width} y={0} width={layout.width * 3} height={TOP * 2 + HEAD_H} />
+          {lanes.map((lane) => {
+            const base = TOP + HEAD_H / 2 + (lane.lines.length > 1 ? -8 : 13);
+            return (
+              <g
+                key={lane.p.id}
+                className={`p${markClass(lane.p.id)}`}
+                {...element(lane.p.id, lane.lines[0], lane.info)}
+                aria-label={`Participant ${lane.lines.join(' ')}`}
+                data-testid="chart-participant"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  const b = e.currentTarget.getBoundingClientRect();
+                  pick(lane.p.id, lane.lines[0], { clientX: b.left + b.width / 2, clientY: b.bottom });
+                }}
+              >
+                <rect className="head" x={lane.x - HEAD_W / 2} y={TOP} width={HEAD_W} height={HEAD_H} rx={20} />
+                <circle cx={lane.x - HEAD_W / 2 + DOT_X} cy={TOP + HEAD_H / 2} r={12} fill={lane.color} />
+                {lane.p.icon && (
+                  // The participant's own mark (an IconSpec tag); identity still rides the dot.
+                  <foreignObject
+                    x={lane.x - HEAD_W / 2 + ICON_X}
+                    y={TOP + (HEAD_H - ICON_SIZE) / 2}
+                    width={ICON_SIZE}
+                    height={ICON_SIZE}
+                  >
+                    <FlowIcon icon={lane.p.icon} size={ICON_SIZE} title={lane.p.label} />
+                  </foreignObject>
+                )}
+                <text className={lane.text.anchor === 'start' ? 'name start' : 'name'} x={lane.text.x} y={base}>
+                  {clip(lane.lines[0], lane.text.max[0])}
+                </text>
+                {lane.lines[1] && (
+                  <text className={lane.text.anchor === 'start' ? 'meta start' : 'meta'} x={lane.text.x} y={base + 42}>
+                    {clip(lane.lines[1], lane.text.max[1])}
+                  </text>
+                )}
+                {lane.p.ref && (
+                  <g
+                    {...chartAct(() => void openRef(lane.p.ref!), 'link', 'popen')}
+                    aria-label={t`Open ${lane.lines[0]}`}
+                    data-testid="chart-participant-open"
+                  >
                     <rect
-                      className="head-strip"
-                      x={-layout.width}
-                      y={0}
-                      width={layout.width * 3}
-                      height={TOP * 2 + HEAD_H}
+                      x={lane.x - PILL.w / 2}
+                      y={TOP + HEAD_H + 14}
+                      width={PILL.w}
+                      height={PILL.h}
+                      rx={PILL.h / 2}
                     />
-                    {lanes.map((lane) => {
-                      const base = TOP + HEAD_H / 2 + (lane.lines.length > 1 ? -8 : 13);
-                      return (
-                        <g
-                          key={lane.p.id}
-                          className={`p${markClass(lane.p.id)}`}
-                          {...element(lane.p.id, lane.lines[0], lane.info)}
-                          aria-label={`Participant ${lane.lines.join(' ')}`}
-                          data-testid="chart-participant"
-                          onKeyDown={(e) => {
-                            if (e.key !== 'Enter' && e.key !== ' ') return;
-                            e.preventDefault();
-                            const b = e.currentTarget.getBoundingClientRect();
-                            pick(lane.p.id, lane.lines[0], { clientX: b.left + b.width / 2, clientY: b.bottom });
-                          }}
-                        >
-                          <rect
-                            className="head"
-                            x={lane.x - HEAD_W / 2}
-                            y={TOP}
-                            width={HEAD_W}
-                            height={HEAD_H}
-                            rx={20}
-                          />
-                          <circle cx={lane.x - HEAD_W / 2 + DOT_X} cy={TOP + HEAD_H / 2} r={12} fill={lane.color} />
-                          {lane.p.icon && (
-                            // The participant's own mark (an IconSpec tag); identity still rides the dot.
-                            <foreignObject
-                              x={lane.x - HEAD_W / 2 + ICON_X}
-                              y={TOP + (HEAD_H - ICON_SIZE) / 2}
-                              width={ICON_SIZE}
-                              height={ICON_SIZE}
-                            >
-                              <FlowIcon icon={lane.p.icon} size={ICON_SIZE} title={lane.p.label} />
-                            </foreignObject>
-                          )}
-                          <text
-                            className={lane.text.anchor === 'start' ? 'name start' : 'name'}
-                            x={lane.text.x}
-                            y={base}
-                          >
-                            {clip(lane.lines[0], lane.text.max[0])}
-                          </text>
-                          {lane.lines[1] && (
-                            <text
-                              className={lane.text.anchor === 'start' ? 'meta start' : 'meta'}
-                              x={lane.text.x}
-                              y={base + 42}
-                            >
-                              {clip(lane.lines[1], lane.text.max[1])}
-                            </text>
-                          )}
-                          {lane.p.ref && (
-                            <g
-                              {...chartAct(() => void openRef(lane.p.ref!), 'link', 'popen')}
-                              aria-label={t`Open ${lane.lines[0]}`}
-                              data-testid="chart-participant-open"
-                            >
-                              <rect
-                                x={lane.x - PILL.w / 2}
-                                y={TOP + HEAD_H + 14}
-                                width={PILL.w}
-                                height={PILL.h}
-                                rx={PILL.h / 2}
-                              />
-                              <text x={lane.x} y={TOP + HEAD_H + 54} textAnchor="middle">
-                                {t`Open ↗`}
-                              </text>
-                            </g>
-                          )}
-                          <Marks ns={marksOf(lane.p.id, lane.lines[0])} x={lane.x - HEAD_W / 2 + 2} y={TOP + 2} />
-                        </g>
-                      );
-                    })}
+                    <text x={lane.x} y={TOP + HEAD_H + 54} textAnchor="middle">
+                      {t`Open ↗`}
+                    </text>
                   </g>
+                )}
+                <Marks ns={marksOf(lane.p.id, lane.lines[0])} x={lane.x - HEAD_W / 2 + 2} y={TOP + 2} />
+              </g>
+            );
+          })}
+        </g>
       </ChartCanvas>
     </ChartFrame>
   );
