@@ -2019,6 +2019,8 @@ class Project(SetupSkippable, Entity):
             self.hub_published_at = _now_iso()
             if via is ShareVia.HUB_REPO:
                 await self.publish_files_to_hub()
+            else:
+                await self._name_own_origin_on_hub()
             if invitees or teams:
                 await self._send_invites(client, creds, invitees, teams, note)
         warnings = self.share_warnings()
@@ -2075,10 +2077,25 @@ class Project(SetupSkippable, Entity):
             author=author,
             project_typeid=str(self.typeid),
         )
-        await HubProxy.call(
-            "PUT", BuiltinEntityType.PROJECT, str(self.id), payload={"git_origin": origin.model_dump(mode="json")}
-        )
+        # No origin write: the hub serves a hosted project's own repo as its origin.
         return origin
+
+    async def _name_own_origin_on_hub(self) -> None:
+        """Tell the hub where this project's own git repository is. The hub keeps ``git_origin``
+        server-owned and drops it from the create body, so its owner names it through the project's
+        ``git_origin`` action. A hub without that action still took it from the body: not fatal."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        if not isinstance(self.origin, GitOrigin):
+            return
+        try:
+            await HubProxy.call(
+                "POST", BuiltinEntityType.PROJECT, str(self.id), "git_origin",
+                payload={"git_origin": self.origin.model_dump(mode="json")},
+            )
+        except HubError as exc:
+            logging.warning("[project.share] the hub did not take %s's origin: %s", self.id, exc)
 
     # ── git share: members use the project's private GitHub repo through the hub ──
 
