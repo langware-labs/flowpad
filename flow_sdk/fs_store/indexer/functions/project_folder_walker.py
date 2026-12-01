@@ -23,17 +23,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
 from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.record_types import RecordType
-
-# ``repo_assets_fn`` owns the entire ``agentic-assets/`` hierarchy with
-# type-pruned scanning. Walking it in the generic FOLDER fan-out emits tens of
-# thousands of FOLDER refs for data-record stores during per-type scans (e.g.
-# ``?type=skill``) even though every FOLDER consumer ignores or duplicates it.
-_FOLDER_WALK_DENY: frozenset[str] = frozenset({AGENTIC_ASSETS_DIR})
 
 
 def project_folder_walker_fn(
@@ -69,8 +62,7 @@ def project_folder_walker_fn(
                 continue
             except OSError:
                 continue
-        extra_deny = _FOLDER_WALK_DENY if opts.gitignore else frozenset()
-        staged = _stage1_folders(node, root_path, opts, extra_deny)
+        staged = _stage1_folders(node, root_path, opts)
         if staged is not None:
             out.extend(staged)
             continue
@@ -79,15 +71,12 @@ def project_folder_walker_fn(
             gitignore=opts.gitignore,
             denylist=opts.gitignore,
             include_files=False,
-            extra_deny=extra_deny,
         ):
             out.append(FSRef(dir_path, record_type=RecordType.FOLDER, parent=node))
     return out
 
 
-def _stage1_folders(
-    node: FSRef, root_path: Path, opts: IndexerOptions, extra_deny: frozenset[str] = frozenset(),
-) -> list[FSRef] | None:
+def _stage1_folders(node: FSRef, root_path: Path, opts: IndexerOptions) -> list[FSRef] | None:
     """The same FOLDER refs from the diskio stage-1 scan, or None to walk in-process
     (``stage1_items`` answers None whenever Python would do the work).
 
@@ -101,8 +90,7 @@ def _stage1_folders(
 
     # Only the folder-rooted walks: root-kind scans stay with their own walkers.
     items = stage1_items(str(root_path), gitignore=opts.gitignore, denylist=opts.gitignore,
-                         file_exts=(), specs=folder_scan_specs(),
-                         extra_deny=tuple(sorted(extra_deny)))
+                         file_exts=(), specs=folder_scan_specs())
     if items is None:
         return None
     out: list[FSRef] = []
