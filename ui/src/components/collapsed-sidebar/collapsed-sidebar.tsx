@@ -266,7 +266,8 @@ export function CollapsedSidebar() {
  */
 function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; needsYou: AgenticProcess[]; index: number }) {
   // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
-  const inChats = item.active && !useIsVibe();
+  const isVibe = useIsVibe();
+  const inChats = item.active && !isVibe;
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const Icon = item.icon;
