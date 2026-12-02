@@ -28,7 +28,7 @@ import { TagInput } from './TagInput';
 import { TagOffIcon } from './TagOffIcon';
 import { messageTagContext, messageTagEditor, messageTagReturn } from './message-tag-navigation';
 import { conversationMessagesRequest } from '@src/components/conversation/conversation-messages-query';
-import { isHubOnly } from '@src/navigation/hub-runtime';
+import { dataContext } from '@sdk';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
 
 export const streamInboxTagsQuery = new QueryRequest({ type: Tag.type, scope: [], name: 'tags:definitions' });
@@ -293,7 +293,7 @@ const hasRun = (entry: Pick<AutomationRow, 'run_id' | 'status'>) =>
 /** Projection only: assignment and queue decisions are owned by the message actions. */
 export function MessageTags({ message, compact = false }: { message: FlowMessage; compact?: boolean }) {
   // Tags are a desktop feature: the hub has no Tag type and no classification settings to read.
-  if (isHubOnly()) return null;
+  if (!dataContext.caps.localFiles) return null;
   return compact ? <TagCell message={message} /> : <MessageTagStrip message={message} />;
 }
 
