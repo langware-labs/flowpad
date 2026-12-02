@@ -8856,6 +8856,7 @@ msgstr "تم التحويل إلى لوحة Excalidraw"
 
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
@@ -9121,6 +9122,10 @@ msgstr "نسخ عنوان URL البعيد"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Copy session details"
 msgstr "نسخ تفاصيل الجلسة"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Copy the draft"
+msgstr "نسخ المسودة"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Copy the folder path of {name}"
@@ -30395,6 +30400,10 @@ msgstr "تسجيل الشاشة غير مدعوم"
 msgid "Screened · passed"
 msgstr ""
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+msgstr "تم الفحص · ناجح · مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -33533,6 +33542,10 @@ msgstr ""
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+msgstr "الحالة: لم يُرسل إلى العميل، شخص يتولى هذه التذكرة. سيصل الرد هنا كمسودة"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"

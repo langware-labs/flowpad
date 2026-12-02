@@ -8856,6 +8856,7 @@ msgstr "Converted to an Excalidraw board"
 
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
@@ -9121,6 +9122,10 @@ msgstr "Copy remote URL"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Copy session details"
 msgstr "Copy session details"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Copy the draft"
+msgstr "Copy the draft"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Copy the folder path of {name}"
@@ -30395,6 +30400,10 @@ msgstr "Screen recording is not supported"
 msgid "Screened · passed"
 msgstr "Screened · passed"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+msgstr "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -33533,6 +33542,10 @@ msgstr "Status: not delivered"
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr "Status: not run, the turn limit for this ticket was reached"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+msgstr "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"

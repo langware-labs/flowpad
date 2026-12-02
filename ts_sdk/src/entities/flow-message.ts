@@ -51,12 +51,16 @@ export interface GuestMessageMeta {
   decided_by?: string;
   /** Its files; named here only once the message passed (a name is attacker-written text). */
   files?: GuestFileMeta[];
+  /** A reply for the customer the agent did not send because a person handles the ticket. */
+  draft?: boolean;
 }
 
 /** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
 export enum SteerStatus {
   SENDING = 'sending',
   RAN = 'ran',
+  /** The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft. */
+  HELD = 'held',
   FAILED = 'failed',
   BUSY = 'busy',
   CAPPED = 'capped',

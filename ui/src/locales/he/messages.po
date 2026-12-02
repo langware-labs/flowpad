@@ -8856,6 +8856,7 @@ msgstr "הומר ללוח Excalidraw"
 
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
@@ -9121,6 +9122,10 @@ msgstr "העתקת כתובת ה-remote"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Copy session details"
 msgstr "העתקת פרטי הסשן"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Copy the draft"
+msgstr "העתקת הטיוטה"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Copy the folder path of {name}"
@@ -30395,6 +30400,10 @@ msgstr "הקלטת מסך אינה נתמכת"
 msgid "Screened · passed"
 msgstr ""
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+msgstr "נסרק · עבר · טיוטה ללקוח, לא נשלחה כי אדם מטפל בכרטיס הזה"
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -33533,6 +33542,10 @@ msgstr ""
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+msgstr "סטטוס: לא נשלח ללקוח, אדם מטפל בכרטיס הזה. התשובה תגיע לכאן כטיוטה"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"

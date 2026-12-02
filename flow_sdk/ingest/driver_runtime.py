@@ -994,6 +994,11 @@ class DriverRuntime:
         async with source:
             await source.report_steer(message_id, status)  # type: ignore[attr-defined]
 
+    async def hand_to_team(self, row: Any, conversation: str, text: str) -> None:
+        source = await self.open(row)
+        async with source:
+            await source.hand_to_team(conversation, text)  # type: ignore[attr-defined]
+
     async def attended(self, row: Any, conversation: str) -> bool:
         """Whether a person is handling ``conversation`` (the thread key the channel gave it) now (live read)."""
         if not issubclass(self.cls, MessageSource):

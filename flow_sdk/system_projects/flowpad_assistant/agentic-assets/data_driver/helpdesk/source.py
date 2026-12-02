@@ -271,6 +271,11 @@ class HelpdeskSource(HubConversationSource):
             raise Rejected("only an agent's own source reports its steers")
         await self.hub.post("agent", {"status": status}, agent, "steers", sub_path=message_id)
 
+    async def hand_to_team(self, conversation: str, text: str) -> None:
+        """The reply goes to the ticket's team conversation as a draft guest message: screened like any, read only by
+        the team."""
+        await self.hub.post("conversation", {"text": text, "draft": True}, conversation, "guest_message")
+
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:
         """Pick the ticket up before the post. The hub fans a ticket out to participants only, so pickup

@@ -13,6 +13,7 @@ import {
   type HeldGuestMessage,
 } from '@sdk';
 import { Button } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { AgentCard } from './AgentCard';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -165,7 +166,9 @@ export function GuestMessageLine({
     [GuestMessageStatus.PASSED]: {
       icon: ShieldCheck,
       tone: 'text-emerald-600',
-      label: t`Screened · passed`,
+      label: guestMessage.draft
+        ? t`Screened · passed · a draft for the customer, not sent because a person handles this ticket`
+        : t`Screened · passed`,
     },
     [GuestMessageStatus.HELD]: {
       icon: ShieldAlert,
@@ -198,6 +201,18 @@ export function GuestMessageLine({
         >
           {text}
         </p>
+      )}
+      {status === GuestMessageStatus.PASSED && guestMessage.draft && text && (
+        <div>
+          <CopyButton
+            value={text}
+            testId="guest-message-copy-draft"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted/40"
+            iconClassName="h-3.5 w-3.5"
+            label={t`Copy the draft`}
+            copiedLabel={t`Copied`}
+          />
+        </div>
       )}
       {status === GuestMessageStatus.PASSED && !!guestMessage.files?.length && (
         <div className="flex flex-wrap gap-1.5" data-testid="guest-message-files">
