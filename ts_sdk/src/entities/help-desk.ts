@@ -19,6 +19,8 @@ export interface HelpDeskCard {
   display_name: string;
   avatar_url: string | null;
   enabled: boolean;
+  /** The support agent's address: mail to it from a person who added the desk opens a ticket. Null: no email. */
+  email_address?: string | null;
 }
 
 /** The roles that make a person staff: Reader lists the queue, Runner picks up and answers. */
@@ -101,7 +103,12 @@ export async function helpDeskCard(deskId: string): Promise<HelpDeskCard> {
 export interface HelpDeskProject {
   id: string;
   name?: string | null;
-  helpdesk?: { enabled?: boolean; display_name?: string | null; auto_close_days?: number } | null;
+  helpdesk?: {
+    enabled?: boolean;
+    display_name?: string | null;
+    auto_close_days?: number;
+    email_address?: string | null;
+  } | null;
 }
 
 /** A project that is a help desk: on, or off but still named as one. */

@@ -62,6 +62,25 @@ function DeskTitle({ name, children }: { name: string; children?: ReactNode }) {
   );
 }
 
+/** The desk's email address with a copy button: mail to it opens a ticket. */
+function DeskEmail({ address }: { address: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="help-desk-email">
+        {address}
+      </span>
+      <CopyButton
+        value={address}
+        testId="help-desk-copy-email"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs hover:bg-muted/40"
+        iconClassName="h-3.5 w-3.5"
+        label={<Trans>Copy</Trans>}
+        copiedLabel={<Trans>Copied</Trans>}
+      />
+    </span>
+  );
+}
+
 type Loaded =
   | {
       as: 'team';
@@ -166,6 +185,14 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               <Trans>Add to my help desks</Trans>
             </Button>
           </>
+        )}
+        {mine && card.email_address && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">
+              <Trans>Or email it:</Trans>
+            </span>
+            <DeskEmail address={card.email_address} />
+          </div>
         )}
       </div>
     );
@@ -314,6 +341,14 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               copiedLabel={<Trans>Copied</Trans>}
             />
           </div>
+          {project.helpdesk?.email_address && (
+            <div className={row}>
+              <span className="w-32 shrink-0 text-muted-foreground">
+                <Trans>Customer email</Trans>
+              </span>
+              <DeskEmail address={project.helpdesk.email_address} />
+            </div>
+          )}
           <div className={row}>
             <span className="w-32 shrink-0 text-muted-foreground">
               <Trans>Auto-close</Trans>

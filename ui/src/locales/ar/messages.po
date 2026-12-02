@@ -8857,6 +8857,7 @@ msgstr "تم التحويل إلى لوحة Excalidraw"
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/markdown-view.tsx
@@ -8929,6 +8930,7 @@ msgstr "علامة تبويب Copilot"
 #: src/components/code-editor/EditorPane.tsx
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/diagnose/diagnosis-details.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
@@ -11037,6 +11039,10 @@ msgstr "محتوى التلميح المخصص للمؤشر الدوار"
 #: src/components/settings-view/settings-utils.ts
 msgid "Custom verbs for the progress spinner"
 msgstr "أفعال مخصصة لمؤشر التقدم الدوار"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Customer email"
+msgstr "بريد العملاء"
 
 #: src/components/project-home/ProjectHome.tsx
 msgid "Customize"
@@ -25231,6 +25237,10 @@ msgstr "أو"
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Or copy an invite link"
 msgstr "أو انسخوا رابط الدعوة"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Or email it:"
+msgstr "أو راسله عبر البريد:"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "or open the link on your phone"

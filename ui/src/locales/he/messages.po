@@ -8857,6 +8857,7 @@ msgstr "הומר ללוח Excalidraw"
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/markdown-view.tsx
@@ -8929,6 +8930,7 @@ msgstr "כרטיסיית Copilot"
 #: src/components/code-editor/EditorPane.tsx
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/diagnose/diagnosis-details.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
@@ -11037,6 +11039,10 @@ msgstr "תוכן הטיפ המותאם אישית למחוון הטעינה"
 #: src/components/settings-view/settings-utils.ts
 msgid "Custom verbs for the progress spinner"
 msgstr "פעלים מותאמים אישית למחוון ההתקדמות"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Customer email"
+msgstr "מייל ללקוחות"
 
 #: src/components/project-home/ProjectHome.tsx
 msgid "Customize"
@@ -25231,6 +25237,10 @@ msgstr "או"
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Or copy an invite link"
 msgstr "או העתיקו קישור הזמנה"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Or email it:"
+msgstr "או לשלוח מייל:"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "or open the link on your phone"
