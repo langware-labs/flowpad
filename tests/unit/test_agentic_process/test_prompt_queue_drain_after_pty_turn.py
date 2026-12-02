@@ -50,7 +50,7 @@ from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
-from tests.utils.session_status import set_status
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -114,6 +114,7 @@ async def _running_pty_process_mid_turn() -> tuple[AgenticProcess, Path]:
     )
     set_status(ap, ss.READY)
     ap.pty_mode = True
+    live_worker(ap)  # the mid-turn tail counts as busy only while its worker runs
     await ap.save(notify=False)
     return ap, path
 

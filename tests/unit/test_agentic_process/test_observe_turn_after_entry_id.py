@@ -38,7 +38,7 @@ from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.transcript_analyzer import AgentTranscriptFile
-from tests.utils.session_status import set_status
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -102,6 +102,7 @@ async def _session_with_an_unseen_turn_head() -> tuple[AgenticProcess, Path, str
     )
     set_status(ap, ss.READY)
     ap.pty_mode = True
+    live_worker(ap)  # the turn head counts as in flight only while its worker runs
     await ap.save(notify=False)
     _append(
         path,

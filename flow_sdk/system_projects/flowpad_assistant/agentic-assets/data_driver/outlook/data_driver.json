@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "outlook",
   "title": "Outlook",
-  "icon_name": "Mail",
+  "icon_name": "Microsoft",
   "description": "An Outlook mailbox — Outlook.com, Hotmail or Microsoft 365 — read and sent through Microsoft Graph. Connect Microsoft, then name the address.",
   "kind": "datasource.api.outlook",
   "auth": {

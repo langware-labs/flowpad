@@ -32,7 +32,7 @@ from flow_sdk.builtin.agentic_process.naming.runtime import refresh_process_name
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
-from tests.utils.session_status import set_status
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -59,6 +59,7 @@ async def _make_ap(status: WorkerStatus, monkeypatch) -> AgenticProcess:
         worker_type=WorkerType.CLAUDE_CODE,
     )
     set_status(ap, ss.READY)
+    live_worker(ap)  # a mid-turn transcript tail counts as busy only while its worker runs
     await ap.save(notify=False)
     # Settle initial naming migration before measuring status-only broadcasts.
     await refresh_process_name(ap)

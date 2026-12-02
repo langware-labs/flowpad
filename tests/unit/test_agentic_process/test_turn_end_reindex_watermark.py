@@ -45,7 +45,7 @@ from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
-from tests.utils.session_status import set_status
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -154,6 +154,7 @@ async def test_a_turn_end_reindex_only_scans_its_own_turn(
     )
     set_status(ap, ss.READY)
     ap.pty_mode = True
+    live_worker(ap)  # a turn's mid-turn tail counts as in flight only while its worker runs
     await ap.save(notify=False)
 
     # Guard: busy for the honest reason (a live turn on a fresh transcript), so
