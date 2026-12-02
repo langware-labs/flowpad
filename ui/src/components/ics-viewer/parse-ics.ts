@@ -34,6 +34,18 @@ const who = (person: { getParameter(name: string): unknown; getFirstValue(): unk
  * Every VEVENT of an `.ics` text, in file order. Throws on text that is not iCalendar.
  * The parser (`ical.js`) is loaded on first use, so it costs nothing until a calendar file is opened.
  */
+/** Whether the browser can show times in `tzid`. A Windows zone name (Outlook's "Israel Standard Time")
+ *  is not an IANA zone: the event's instant still reads right through its VTIMEZONE, there is only no
+ *  sender's-zone line to show. */
+function formatsZone(tzid: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: tzid });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function parseIcs(text: string): Promise<IcsEvent[]> {
   const { default: ICAL } = await import('ical.js');
   const calendar = new ICAL.Component(ICAL.parse(text));
@@ -50,7 +62,7 @@ export async function parseIcs(text: string): Promise<IcsEvent[]> {
       start: start.toJSDate(),
       end: event.endDate ? event.endDate.toJSDate() : null,
       allDay: start.isDate,
-      zone: tzid && tzid !== 'UTC' && tzid !== 'floating' ? tzid : null,
+      zone: tzid && tzid !== 'UTC' && tzid !== 'floating' && formatsZone(tzid) ? tzid : null,
       location,
       description: event.description ?? '',
       link: [url, location].find((v) => HTTP_RE.test(v)) ?? null,

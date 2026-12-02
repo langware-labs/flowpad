@@ -1628,7 +1628,7 @@ export function StreamInboxView({
   );
   const leadingMarks = (
     <>
-      <TagFilterButton tags={tagFilters} matches={hitIds.length} />
+      {desktopStreamInbox && <TagFilterButton tags={tagFilters} matches={hitIds.length} />}
       {invitesChip}
     </>
   );

@@ -34,6 +34,13 @@ const INVITE = [
 ].join('\r\n');
 
 describe('parseIcs', () => {
+  it('reads an Outlook invite whose zone has a Windows name, keeping the instant and no zone line', async () => {
+    const outlook = INVITE.replaceAll('America/Chicago', 'Israel Standard Time');
+    const [event] = await parseIcs(outlook);
+    expect(event.start.toISOString()).toBe('2026-12-02T15:00:00.000Z');
+    expect(event.zone).toBeNull();
+  });
+
   it('reads an invite: the instant, the join link, who organized and who answered', async () => {
     const [event] = await parseIcs(INVITE);
     expect(event.title).toBe('Recording session');
