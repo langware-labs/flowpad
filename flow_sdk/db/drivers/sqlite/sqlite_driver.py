@@ -16,7 +16,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal,
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, true, update
+from sqlalchemy import and_, asc, case, delete, desc, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -3262,24 +3262,26 @@ class SQLiteDBDriver(DBDriver):
             return dt.replace(tzinfo=UTC)
         return dt
 
-    async def get_all_rows(self, entity_type: str) -> list[dict]:
+    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
+        ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.
 
         Building is the cost of a whole-type read: 1,382 processes take ~370 ms to hydrate and
         ~30 ms to read this way (perf hunt 2026-11-07, worker-history on every project switch).
         """
-        query = select(EntitySchema.id, EntitySchema.updated_date, EntitySchema.data).where(
-            EntitySchema.type == entity_type
-        )
+        columns = [EntitySchema.data] if fields is None else [literal_column(json_path_sql(f)) for f in fields]
+        query = select(EntitySchema.id, EntitySchema.updated_date, *columns).where(EntitySchema.type == entity_type)
         async with self._session_ctx(write=False) as session:
-            result = await session.execute(query)
-            raw = result.all()
+            raw = (await session.execute(query)).all()
         rows: list[dict] = []
-        for row_id, updated_date, data in raw:
-            try:
-                row = json.loads(data) if data else {}
-            except ValueError:
-                continue
+        for row_id, updated_date, *values in raw:
+            if fields is not None:
+                row = dict(zip(fields, values))
+            else:
+                try:
+                    row = json.loads(values[0]) if values[0] else {}
+                except ValueError:
+                    continue
             row["id"] = row_id
             row["updated_date"] = self._ensure_utc(updated_date)
             rows.append(row)

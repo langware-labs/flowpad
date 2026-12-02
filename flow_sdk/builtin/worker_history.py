@@ -1033,6 +1033,11 @@ class _ProcessRow(dict):
     __getattr__ = dict.get
 
 
+#: Every stored field history reads off a process row (the index and the process-only entries) -- read
+#: in SQL, not parsed out of every row's whole JSON. ``id`` and ``updated_date`` come with every row.
+_PROCESS_FIELDS = ("session_id", "name", "last_active_at", "worker_type", "workdir", "project_id")
+
+
 async def _load_agentic_processes() -> list[_ProcessRow]:
     """Every AgenticProcess as its stored fields — not as entities. Returns ``[]`` on failure.
 
@@ -1043,7 +1048,7 @@ async def _load_agentic_processes() -> list[_ProcessRow]:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     try:
-        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows()]
+        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows(_PROCESS_FIELDS)]
     except Exception as e:
         logger.warning("[worker_history] AgenticProcess.get_all_rows failed: %s", e)
         return []

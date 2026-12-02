@@ -6391,8 +6391,9 @@ class AgenticProcess(Entity):
             return None
         path = self.transcript_path
         if path is not None:
-            if _transcript_has_after(
-                path, f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
+            needle, offset = f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
+            if transcript_cache.settled_read(
+                path, ("answered", needle, offset), lambda: _transcript_has_after(path, needle, offset)
             ):
                 return None
         return {k: v for k, v in pending.items() if k != "offset"}
@@ -7727,7 +7728,7 @@ class AgenticProcess(Entity):
             from flow_sdk.transcript_analyzer.worker_status import tail_status_detail
 
             path = transcript_cache.transcript_path(self)
-            return tail_status_detail(path) if path else None
+            return transcript_cache.settled_read(path, "detail", lambda: tail_status_detail(path)) if path else None
         except Exception:
             logger.debug("worker_status_detail lookup failed", exc_info=True)
             return None
@@ -7771,7 +7772,7 @@ class AgenticProcess(Entity):
             if self.status == ss.STARTING:
                 return WorkerStatus.INITIALIZING
             return None
-        return self.driver.tail_status(path)
+        return transcript_cache.settled_read(path, "status", lambda: self.driver.tail_status(path))
 
     @action.all(action_name="status")
     async def get_status(self):

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, Generic, List, Optional, Tuple
+from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, Generic, List, Optional, Sequence, Tuple
 
 from pydantic import BaseModel
 
@@ -427,10 +427,11 @@ class DBDriver(Generic[RecordType]):
         """
         raise NotImplementedError("get_all is not implemented")
 
-    async def get_all_rows(self, entity_type: str) -> list[dict]:
+    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
         without building an entity per row. For read paths that scan a whole type and need a
-        few fields: building the entities is what costs (Pydantic, FsRef resolution)."""
+        few fields: building the entities is what costs (Pydantic, FsRef resolution).
+        ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")
 
     async def fts_upsert(

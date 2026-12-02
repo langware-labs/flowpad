@@ -14,12 +14,14 @@ Module-level, not on the entity: each request re-hydrates processes from the DB.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.session_status import CLOSED, is_session_error
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus, is_terminal
+from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
+from flow_sdk.transcript_analyzer.worker_status import ACTIVE_SECONDS, API_TIMEOUT_SECONDS, WorkerStatus, is_terminal
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -95,7 +97,33 @@ def invalidate(process_id: str | None) -> None:
         _terminal_status.pop(str(process_id), None)
 
 
+#: Past both time windows a tail read keys on (still being written, a prompt left unanswered), a transcript reads
+#: the same until it changes.
+_SETTLED_SECONDS = max(ACTIVE_SECONDS, API_TIMEOUT_SECONDS)
+# path -> (change signature, {what: result})
+_reads: dict[str, tuple[tuple, dict]] = {}
+T = TypeVar("T")
+
+
+def settled_read(path: Path, what: Hashable, read: Callable[[], T]) -> T:
+    """``read()`` of ``path``, computed once while the file is settled and unchanged; a live file reads every time.
+    The serializer reads every process's transcript on every send, and nearly all of them are long finished."""
+    signature = transcript_change_signature(path)
+    if signature is None or time.time() - signature[1] / 1e9 <= _SETTLED_SECONDS:
+        return read()
+    key = str(path)
+    entry = _reads.get(key)
+    if entry is None or entry[0] != signature:
+        entry = (signature, {})
+        _store(_reads, key, signature, entry[1])
+    results = entry[1]
+    if what not in results:
+        results[what] = read()
+    return results[what]
+
+
 def clear() -> None:
-    """Forget every remembered transcript location and status."""
+    """Forget every remembered transcript location, status and read."""
     _entries.clear()
     _terminal_status.clear()
+    _reads.clear()

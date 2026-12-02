@@ -162,3 +162,27 @@ def test_stopped_process_reads_its_transcript_tail_once(decoys, monkeypatch):
     reads.clear()
     view(running), view(running)
     assert len(reads) == 2
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+def test_settled_transcript_is_read_once_until_it_changes(decoys, monkeypatch):
+    """A not-closed session (``ready``) whose transcript nobody wrote to for 10 minutes reads the same on
+    every send: read once, and again only when it grows (RCA 2026-12-02: 8s per full send of the process list)."""
+    import os
+    import time
+
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+
+    reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
+    proc = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
+    path = next(decoys.claude_repo.glob(f"{proc.session_id}.jsonl"))
+    old = time.time() - 3600
+    os.utime(path, (old, old))
+    first = view(proc)
+    assert view(proc) == view(proc) == first
+    assert len(reads) == 1
+    with path.open("a") as f:
+        f.write(path.read_text().splitlines()[0] + "\n")
+    os.utime(path, (old, old))
+    view(proc)
+    assert len(reads) == 2
