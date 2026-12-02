@@ -21,5 +21,5 @@ AGENT = "agent-22222222-2222-4222-8222-222222222222"
         (AGENT, ConversationKind.DIRECT, False),
     ],
 )
-def test_who_the_user_inbox_lists(owner, kind, listed):
+def test_who_the_user_stream_inbox_lists(owner, kind, listed):
     assert in_stream_inbox_of(SimpleNamespace(owner=owner, kind=kind), USER) is listed
