@@ -37,11 +37,11 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Option
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing
+from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, calendar_part
 from flow_sdk.sources.errors import AccessDenied, InvalidCursor, NotFound, Rejected, SourceUnavailable, Unsupported
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked, kind_of, read_file
-from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.protocols import InviteAnswering, Verdict
 from flow_sdk.sources.values.items import (
     EmailMessageData,
     FileItem,
@@ -123,7 +123,7 @@ class GmailConfig(SourceConfig):
     mark_read_in_gmail: bool = False
 
 
-class GmailSource(EmailAddressing, MessageSource):
+class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
 
     Config = GmailConfig
     provider = "gmail"
@@ -334,23 +334,37 @@ class GmailSource(EmailAddressing, MessageSource):
             raise NotFound(f"no message {origin.key} in this mailbox", origin=origin)
         return await self._reply_to(answered, data, origin)
 
-    async def _reply_to(self, answered: FetchedMessage, data: MessageData, answered_origin: Optional[CloudOrigin], *, conversation: Optional[CloudOrigin] = None) -> MessageItem:
+    async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem:
+        """Mail ``ics`` (a ``METHOD:REPLY``) to the invite's ``organizer``, threaded under the invite."""
+        self._require_open()
+        answered = await self._imap(find_message, self._mailbox(), self._key_of(target))
+        if answered is None:
+            raise NotFound(f"no message {target.key} in this mailbox", origin=target)
+        data = EmailMessageData(text=subject, subject=subject)
+        return await self._reply_to(answered, data, target, recipient=organizer, calendar=ics)
+
+    async def _reply_to(
+        self, answered: FetchedMessage, data: MessageData, answered_origin: Optional[CloudOrigin], *,
+        conversation: Optional[CloudOrigin] = None, recipient: str = "", calendar: str = "",
+    ) -> MessageItem:
         headers = BytesParser(policy=policy.default).parsebytes(answered.raw, headersonly=True)
         message_id = str(headers.get("Message-ID") or "").strip()
         author = parseaddr(str(headers.get("Reply-To") or headers.get("From") or ""))[1]
-        if author.casefold() == self.address.casefold():
+        author = recipient or author
+        if not recipient and author.casefold() == self.address.casefold():
             # Answering our own message continues with whoever it was addressed to.
             author = next((addr for _, addr in getaddresses([str(headers.get("To") or "")]) if addr), author)
         subject = getattr(data, "subject", None) or _reply_subject(header_text(headers, "Subject"))
-        sent = await self._smtp(author, data, subject=subject, in_reply_to=message_id)
+        sent = await self._smtp(author, data, subject=subject, in_reply_to=message_id, calendar=calendar)
         thread = conversation or (self.thread_origin(answered.thread_id) if answered.thread_id else None)
         update = {"conversation": thread, "in_reply_to": answered_origin or self.origin(message_id)}
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update=update))
 
-    async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str) -> MessageItem:
+    async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str, calendar: str = "") -> MessageItem:
         # Built in a worker thread: the attachments are read from disk.
         message = await self._blocking(partial(
-            smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments
+            smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments,
+            calendar=calendar,
         ))
         try:
             await self._blocking(send_smtp, self._mailbox(self.config.get("smtp_host")), message)
@@ -707,9 +721,10 @@ def send_smtp(account: Mailbox, message: EmailMessage) -> None:
 
 
 def smtp_message(
-    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = ()
+    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = (), calendar: str = ""
 ) -> EmailMessage:
-    """An outbound message carrying the cross-transport reply headers, ``files`` as its attachments."""
+    """An outbound message carrying the cross-transport reply headers, ``files`` as its attachments, and
+    ``calendar`` (an iTIP ``METHOD:REPLY`` body) as its calendar alternative."""
     if not str(recipient or "").strip():
         raise ValueError("a Gmail send needs one recipient")
     message = EmailMessage(policy=policy.default)
@@ -722,6 +737,8 @@ def smtp_message(
         message["In-Reply-To"] = in_reply_to
         message["References"] = in_reply_to
     message.set_content(text)
+    if calendar:
+        add_calendar_reply(message, calendar)
     for file in files:
         maintype, _, subtype = (file.data.media_type or "application/octet-stream").partition("/")
         message.add_attachment(read_file(file), maintype=maintype, subtype=subtype or "octet-stream", filename=file.data.name or "file")
@@ -736,6 +753,10 @@ def message_attachments(message: Message) -> list[tuple[str, str, bytes]]:
     for index, part in enumerate(message.iter_attachments()):
         payload = part.get_payload(decode=True)
         out.append((part.get_filename() or f"attachment-{index}", part.get_content_type(), payload if isinstance(payload, bytes) else b""))
+    # An invite usually rides inline (text/calendar beside text/html), where iter_attachments never looks.
+    # Kept as a file, LAST, so the indexes the other files are addressed by do not move.
+    if not any(media in ("text/calendar", "application/ics") for _, media, _ in out) and (invite := calendar_part(message)):
+        out.append(("invite.ics", "text/calendar", invite))
     return out
 
 

@@ -20,6 +20,8 @@ export interface IcsEvent {
   organizer: string;
   attendees: IcsAttendee[];
   recurring: boolean;
+  /** The calendar's iTIP METHOD (`REQUEST` for an invite to answer), upper-cased; '' when none. */
+  method: string;
 }
 
 const HTTP_RE = /^https?:\/\/\S+$/i;
@@ -35,6 +37,7 @@ const who = (person: { getParameter(name: string): unknown; getFirstValue(): unk
 export async function parseIcs(text: string): Promise<IcsEvent[]> {
   const { default: ICAL } = await import('ical.js');
   const calendar = new ICAL.Component(ICAL.parse(text));
+  const method = String(calendar.getFirstPropertyValue('method') ?? '').toUpperCase();
   return calendar.getAllSubcomponents('vevent').map((vevent) => {
     const event = new ICAL.Event(vevent);
     const start = event.startDate;
@@ -57,6 +60,7 @@ export async function parseIcs(text: string): Promise<IcsEvent[]> {
         status: String(a.getParameter('partstat') ?? '').toLowerCase(),
       })),
       recurring: event.isRecurring(),
+      method,
     };
   });
 }

@@ -79,6 +79,8 @@ class Script:
         #: The source's "write reads back" setting, and every ``mark_read``: ``(target key, read)``.
         self.writes_read = False
         self.marked: list[tuple[str, bool]] = []
+        #: Every ``answer_invite``: ``(target key, ics, subject, organizer)``.
+        self.invite_answers: list[tuple[str, str, str, str]] = []
         #: The emoji this channel shows (a stand-in for Telegram's list): anything else is ``Rejected``.
         self.allowed_emoji: frozenset[str] = frozenset({"👍", "👀", "✅", "❤️", "🔥", "🎉", "🙏"})
         #: False keeps the scripted records inside the stream inbox (projected into conversations).
@@ -166,6 +168,10 @@ class ScriptedSource(MessageSource):
 
     async def mark_read(self, target: CloudOrigin, read: bool = True) -> None:
         self.script.marked.append((target.key, read))
+
+    async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem:
+        self.script.invite_answers.append((target.key, ics, subject, organizer))
+        return self._sent(EmailMessageData(text=subject, subject=subject), quoted=target.key)
 
     def _sent(self, data: MessageData, quoted: str = "") -> MessageItem:
         external_id = f"<sent-{mint_uuid()}@{self.provider}>"

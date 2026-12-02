@@ -1,4 +1,5 @@
 import { InviteCard, inviteFromMessage } from '@src/components/conversation/InviteCard';
+import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import { automationLineage, automationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { openableValue } from './ConversationAutomationChip';
@@ -264,7 +265,7 @@ interface FlowMessageBubbleProps {
   /** What the conversation's channel can do (`ChannelSpec` traits) — gates Reply and React.
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
-  channelTraits?: { quotes?: boolean; reacts?: boolean; native?: boolean } | null;
+  channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
   /** Start a rule on messages like this one (the quick ⚡ and the ⋮ item). Channel messages only. */
   onAutomate?: (fm: FlowMessage) => void;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
@@ -948,6 +949,11 @@ export function FlowMessageBubble({
       ]
     : undefined;
 
+  // A calendar file (an invite) the message carries: shown as its event, answerable where the channel allows.
+  const calendarFile = (fm.attachment ?? [])
+    .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
+    .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
+
   return (
     <>
       {showEmailHeaders && fm.envelope && (
@@ -1048,6 +1054,9 @@ export function FlowMessageBubble({
             mine={isCurrentUser}
           />
         </div>
+      )}
+      {calendarFile && (
+        <CalendarInviteCard fm={fm} file={calendarFile} canAnswer={!!channelTraits?.answersInvites && !!fm.origin} />
       )}
       <ShareReplyCard fm={fm} isMine={isCurrentUser} onForward={canForward ? () => setForwardOpen(true) : undefined} />
       {lifecycle && <MessageLifecycle lifecycle={lifecycle} />}

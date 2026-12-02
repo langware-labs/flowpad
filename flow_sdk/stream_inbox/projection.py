@@ -650,6 +650,15 @@ async def _placed_message(item):
     return await FlowMessage.get_one({"id": hinted} if hinted else {"source_item_id": str(item.id)})
 
 
+def message_file_path(fm_id: str, rel: str) -> Path:
+    """Where a message row keeps one of its FILE attachments (``data/<name>``) on disk."""
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
+
+    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
+    return Path(storage.get_storage_path(rel))
+
+
 def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     """The files a channel message carried, as the message row's FILE attachments — the bytes the
     runtime staged, hard-linked into the row's own storage (``data/<name>``) so they are served the
@@ -657,11 +666,9 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     disk: a surface shows it as not downloaded rather than pretending it never existed. ``have`` is
     the row's current FILE list: when it already names these files, nothing on disk is touched."""
     from flow_sdk.builtin.flow_message import FILE_VFS_PREFIX, Attachment, AttachmentType  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.ingest.driver_runtime import link_or_copy  # noqa: PLC0415
     from flow_sdk.sources.files import safe_name  # noqa: PLC0415
     from flow_sdk.sources.values.items import MessageFileData  # noqa: PLC0415
-    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
 
     files = [
         f.data
@@ -680,10 +687,9 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
         names.append(f"{FILE_VFS_PREFIX}{name}")
     if have is not None and names == have:
         return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
-    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
     for f, rel in zip(files, names):
         if f.path and Path(f.path).is_file():
-            link_or_copy(Path(f.path), Path(storage.get_storage_path(rel)))
+            link_or_copy(Path(f.path), message_file_path(fm_id, rel))
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
 
 
@@ -767,6 +773,9 @@ async def _place_message(
         if list(existing_fm.reactions or []) != list(getattr(item, "reactions", None) or []):
             existing_fm.reactions = list(getattr(item, "reactions", None) or [])
             dirty = True
+        if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
+            existing_fm.rsvp = rsvp
+            dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
         if refs and [str(r) for r in (existing_fm.shared_context_entities or [])] != [str(r) for r in refs]:
@@ -808,6 +817,7 @@ async def _place_message(
         "mark": m.model_dump(mode="json") if (m := _mark_of(item, source)) else None,
         "attachment": [a.model_dump(mode="json") for a in _message_files(item, fm_id)],
         "reactions": [r.model_dump(mode="json") for r in (getattr(item, "reactions", None) or [])],
+        "rsvp": str(getattr(item, "rsvp", "") or ""),
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }

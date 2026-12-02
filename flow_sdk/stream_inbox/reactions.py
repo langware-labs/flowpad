@@ -142,10 +142,11 @@ class ChannelMessage(NamedTuple):
     item: SourceItem
 
 
-async def _resolve(message: SourceItem | FlowMessage | str) -> ChannelMessage:
+async def resolve_channel_message(message: SourceItem | FlowMessage | str, *, verb: str = "react to") -> ChannelMessage:
+    """The channel message behind ``message``; ``verb`` names the act in the refusal ("react to")."""
     item = await source_item_of(message)
     if item is None or item.origin is None:
-        raise ValueError("this message did not come through a channel on this machine; there is nothing to react to")
+        raise ValueError(f"this message did not come through a channel on this machine; there is nothing to {verb}")
     source, driver = await channel_of_source(item.data_source_id, what=f"message {getattr(message, 'id', '?')}")
     return ChannelMessage(source=source, driver=driver, item=item)
 
@@ -156,7 +157,7 @@ async def react(message: SourceItem | FlowMessage | str, emoji: str) -> list[Mes
     On a channel that keeps one per person (``reactions_per_actor == 1``) it replaces ours."""
     if not emoji:
         raise ValueError("an emoji is required; unreact takes a reaction back")
-    return await _put_reaction(await _resolve(message), emoji)
+    return await _put_reaction(await resolve_channel_message(message), emoji)
 
 
 async def _put_reaction(channel_message: ChannelMessage, emoji: str) -> list[MessageReaction]:
@@ -176,7 +177,7 @@ async def try_react_stage(message: SourceItem | FlowMessage | str, stage: str) -
     from flow_sdk.sources.protocols import Reacting  # noqa: PLC0415
 
     try:
-        channel_message = await _resolve(message)
+        channel_message = await resolve_channel_message(message)
         cls = channel_message.driver.cls
         emoji = str(getattr(cls, stage, "") or "") if issubclass(cls, Reacting) else ""
         if not emoji:
@@ -190,7 +191,7 @@ async def try_react_stage(message: SourceItem | FlowMessage | str, stage: str) -
 
 async def unreact(message: Any, emoji: str = "") -> list[MessageReaction]:
     """Take back our ``emoji`` (all of ours with ``""``) from a channel message."""
-    source, driver, item = await _resolve(message)
+    source, driver, item = await resolve_channel_message(message)
     await driver.react(source, item.origin, emoji, remove=True)
     folded = (
         fold(item.reactions or [], OURS, (emoji,), ReactionMode.REMOVE, ours=True)

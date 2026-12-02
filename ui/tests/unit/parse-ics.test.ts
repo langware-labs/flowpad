@@ -37,6 +37,7 @@ describe('parseIcs', () => {
   it('reads an invite: the instant, the join link, who organized and who answered', async () => {
     const [event] = await parseIcs(INVITE);
     expect(event.title).toBe('Recording session');
+    expect(event.method).toBe('REQUEST');
     expect(event.start.toISOString()).toBe('2026-12-02T15:00:00.000Z');
     expect(event.end?.toISOString()).toBe('2026-12-02T16:30:00.000Z');
     expect(event.zone).toBe('America/Chicago');

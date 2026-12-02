@@ -966,6 +966,9 @@ class FlowMessage(Entity):
     # (``stream_inbox.reactions``). PRIVATE like ``envelope``: re-derived here, so a hub refresh
     # never blanks it, and never sent where the hub would drop it.
     reactions: list[MessageReaction] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    # Our answer to the calendar invite this channel message carries — projected from ``SourceItem.rsvp``
+    # (``stream_inbox.invites``). PRIVATE like ``reactions``.
+    rsvp: str = APIField(default="", sharing=Sharing.PRIVATE)
     # What the channel message did (approved, merged) — projected from ``MessageData.mark``. PRIVATE
     # like ``envelope``: re-derived here, so a hub refresh never blanks it.
     mark: Optional[MessageMarkSpec] = APIField(None, sharing=Sharing.PRIVATE)

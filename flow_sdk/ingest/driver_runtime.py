@@ -42,6 +42,7 @@ from flow_sdk.sources.files import LOCAL_KIND, extension_of, plan_parts, resolve
 from flow_sdk.sources.protocols import (
     Choosing,
     Identified,
+    InviteAnswering,
     Listable,
     Openable,
     Reacting,
@@ -1014,6 +1015,16 @@ class DriverRuntime:
         async with source:
             await source.mark_read(target, read)  # type: ignore[attr-defined]
         return True
+
+    async def answer_invite(self, row: Any, target: CloudOrigin, ics: str, subject: str, organizer: str) -> Optional[str]:
+        """Send the invite reply ``ics`` for the message ``target`` and record it as ours, like a sent
+        message; answers that record's ``SourceItem`` id. A channel that cannot raises ``Unsupported``."""
+        if not issubclass(self.cls, InviteAnswering):
+            raise Unsupported("this channel cannot answer calendar invites")
+        source = await self.open(row, persona=True)
+        async with source:
+            written = await source.answer_invite(target, ics, subject, organizer)  # type: ignore[attr-defined]
+        return await self._record_ours(row, source, written)
 
     async def act(
         self, row: Any, conversation: CloudOrigin, action: str, text: str = "", *, ended: bool = False

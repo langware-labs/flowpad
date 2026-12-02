@@ -607,3 +607,43 @@ async def test_a_read_made_here_is_stored_in_gmail_only_when_the_source_says_so(
     assert await driver.mark_read(row, target, False) is True and uid not in gmail.seen
     with pytest.raises(NotFound):
         await driver.mark_read(row, GmailSource(_binding()).origin("<gone@x>"), True)
+
+
+# ── calendar invites ────────────────────────────────────────────────────────
+
+INVITE_ICS = (
+    "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:voyage-1@example.com\r\nSEQUENCE:2\r\n"
+    "ORGANIZER;CN=Chair:mailto:chair@example.com\r\nDTSTART:20261203T050000Z\r\nDTEND:20261203T053000Z\r\n"
+    "SUMMARY:Voyage planning\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:captain@gmail.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+)
+
+
+def _invite_raw() -> bytes:
+    message = EmailMessage()
+    message["From"], message["To"], message["Subject"] = "Chair <chair@example.com>", "captain@gmail.com", "Invitation: Voyage planning"
+    message["Message-ID"], message["Date"] = "<invite@gmail.test>", "Tue, 2 Sep 2025 12:00:00 +0000"
+    message.set_content("You are invited.")
+    message.add_alternative(INVITE_ICS, subtype="calendar", params={"method": "REQUEST"})
+    return message.as_bytes()
+
+
+def test_an_inline_invite_is_kept_as_a_calendar_file():
+    message = BytesParser(policy=gmail_source.policy.default).parsebytes(_invite_raw())
+    assert [(name, media) for name, media, _ in gmail_source.message_attachments(message)] == [("invite.ics", "text/calendar")]
+
+
+async def test_answering_an_invite_mails_its_organizer_an_itip_reply(gmail):
+    from flow_sdk.sources.calendar import parse_invite, reply_ics
+
+    gmail.deliver(_invite_raw(), "77")
+    invite = parse_invite(INVITE_ICS.encode())
+    target = GmailSource(_binding()).origin("<invite@gmail.test>")
+    await DataDriver.loaded("gmail").answer_invite(
+        _row(), target, reply_ics(invite, "captain@gmail.com", "accepted"), "Accepted: Voyage planning", invite.organizer
+    )
+    (sent,) = gmail.sent
+    assert (sent["To"], sent["In-Reply-To"], sent["Subject"]) == ("chair@example.com", "<invite@gmail.test>", "Accepted: Voyage planning")
+    (calendar,) = [part for part in sent.walk() if part.get_content_type() == "text/calendar"]
+    assert calendar.get_param("method") == "REPLY"
+    body = calendar.get_content()
+    assert "UID:voyage-1@example.com" in body and "ATTENDEE;PARTSTAT=ACCEPTED:mailto:captain@gmail.com" in body

@@ -560,6 +560,7 @@ export function ConversationView({
     ? {
         quotes: !!channelSpec.quotes,
         reacts: !!channelSpec.reacts,
+        answersInvites: !!channelSpec.answers_invites,
         native: channelSpec.transport === ChannelTransport.Flowpad,
       }
     : null;
