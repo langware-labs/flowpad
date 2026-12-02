@@ -1,6 +1,7 @@
 import {
   Agent,
   Conversation,
+  ConversationKind,
   type DataSource,
   EVERY_ROW,
   ExpressionNode,
@@ -62,9 +63,17 @@ export const allOf = (clauses: ExpressionNode[]): ExpressionNode | undefined =>
 
 function ownerMatch(owner: TypeId): ExpressionNode {
   const owned = new ExpressionNode({ op: '$EQ', operands: ['owner', owner.toString()] });
-  return owner.type === Agent.type
-    ? owned
-    : new ExpressionNode({ op: '$OR', operands: [owned, new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] })] });
+  if (owner.type === Agent.type) return owned;
+  // The user's also holds the tickets of the help desks on this machine: an agent of the desk may own the ticket it
+  // answers, and the desk's owner still has to see it arrive.
+  return new ExpressionNode({
+    op: '$OR',
+    operands: [
+      owned,
+      new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] }),
+      new ExpressionNode({ op: '$EQ', operands: ['kind', ConversationKind.HELPDESK] }),
+    ],
+  });
 }
 
 function sourceMatch(sourceId: string): ExpressionNode {

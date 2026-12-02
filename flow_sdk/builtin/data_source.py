@@ -945,22 +945,18 @@ class DataSource(SetupSkippable, Entity):
 
     @classmethod
     async def nudge(cls, provider: str) -> int:
-        """Every healthy source of ``provider`` polls on the next tick — the hub said something waits for
-        them. The same gates as ``request_poll`` (a parked or disabled source stays put). How many woke."""
-        from flow_sdk.ingest.poller import wake_attention_lane  # noqa: PLC0415
+        """Every healthy source of ``provider`` polls once, now — the hub said something waits for them. A push,
+        not a lane: nothing polls again until the standing cadence. The same gates as ``request_poll`` (a parked or
+        disabled source stays put). How many were polled. The polls run detached, so the hub bridge never waits
+        on a provider."""
+        from flow_sdk.ingest.poller import poll_source  # noqa: PLC0415
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
-        woke = 0
-        for row in await cls.get_all({"provider": provider}) or []:
-            if row.poll_refusal():
-                continue
-            if row.next_poll_at is not None:
-                row.next_poll_at = None
-                await row.save_runtime()
-            row.note_attention()
-            woke += 1
-        if woke:
-            wake_attention_lane()
-        return woke
+        rows = [row for row in await cls.get_all({"provider": provider}) or [] if not row.poll_refusal()]
+        for row in rows:
+            # ``follow_up``: a poll already in flight may have read before the news landed — it makes one more pass.
+            create_detached_task(poll_source(row, follow_up=True), name=f"source-nudge-{row.id}")
+        return len(rows)
 
     @core_action.post(action_name="request_poll")
     async def request_poll_action(self) -> ApiResponse:
@@ -1246,7 +1242,11 @@ class DataSource(SetupSkippable, Entity):
             # its model defaults ``status`` to NEW, which would re-run the create rules and park a working source.
             stored = await type(self).get_by_id(str(self.id))
             if stored is not None and stored.status != SourceStatus.NEW.value:
-                self.status, self.setup_detail, self.setup_needs = stored.status, stored.setup_detail, stored.setup_needs
+                self.status, self.setup_detail, self.setup_needs = (
+                    stored.status,
+                    stored.setup_detail,
+                    stored.setup_needs,
+                )
         if not self.exist_in_db or self.status == SourceStatus.NEW.value or (self.config and self._driver() is None):
             # An authored source's folder loads on first use, so the create rules can ask its class — and so
             # can the file writer, which leaves out what the class declares private (``file_value``). A

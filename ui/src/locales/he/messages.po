@@ -2197,28 +2197,28 @@ msgid "{who} has this conversation in project {0}, which is not a checkout of <0
 msgstr "השיחה הזו נמצאת אצל {who} בפרויקט {0}, שאינו עותק עבודה של <0>{where}</0>"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "{who} steered the support agent"
-msgstr "{who} הכווינו את סוכן התמיכה"
+#~ msgid "{who} steered the support agent"
+#~ msgstr "{who} הכווינו את סוכן התמיכה"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message being screened"
-msgstr "{who}: ההודעה עוברת סינון"
+#~ msgid "{who}: message being screened"
+#~ msgstr "{who}: ההודעה עוברת סינון"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening"
-msgstr "{who}: ההודעה נעצרה בסינון"
+#~ msgid "{who}: message held by screening"
+#~ msgstr "{who}: ההודעה נעצרה בסינון"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening — {reasons}"
-msgstr "{who}: ההודעה נעצרה בסינון — {reasons}"
+#~ msgid "{who}: message held by screening — {reasons}"
+#~ msgstr "{who}: ההודעה נעצרה בסינון — {reasons}"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message passed screening"
-msgstr "{who}: ההודעה עברה סינון"
+#~ msgid "{who}: message passed screening"
+#~ msgstr "{who}: ההודעה עברה סינון"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message rejected"
-msgstr "{who}: ההודעה נדחתה"
+#~ msgid "{who}: message rejected"
+#~ msgstr "{who}: ההודעה נדחתה"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
@@ -5953,6 +5953,10 @@ msgstr "התנהגות — מי הסוכן, הנחיית המערכת שלו"
 #: src/components/footer/MdSyncChip.tsx
 msgid "behind {0}"
 msgstr "לא מעודכן מול {0}"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Being screened"
+msgstr ""
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Betas allowed"
@@ -11841,8 +11845,8 @@ msgid "Delivered to a place that does not hold this channel"
 msgstr "נמסר למקום שאין בו ערוץ זה"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Delivered, the agent ran it"
-msgstr "נמסר, הסוכן הריץ אותו"
+#~ msgid "Delivered, the agent ran it"
+#~ msgstr "נמסר, הסוכן הריץ אותו"
 
 #: src/components/data-sources/ChannelRouteControl.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
@@ -14987,6 +14991,10 @@ msgstr "זו הפעם הראשונה במחשב הזה?"
 msgid "First time? Install Flowpad, then hover a row for its install line."
 msgstr "בפעם הראשונה? התקינו את Flowpad, ואז רחפו מעל שורה כדי לראות את שורת ההתקנה שלה."
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "First turn on the switch \"Off — nobody can ask yet\" at the top right"
+msgstr ""
+
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Fit"
 msgstr "התאמה"
@@ -16107,6 +16115,10 @@ msgstr "קבוצות"
 msgid "Guest"
 msgstr "אורח"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Guest message · from Support agent"
+msgstr ""
+
 #: src/components/git/GitRemoteField.tsx
 msgid "Guided setup"
 msgstr "הגדרה מודרכת"
@@ -16241,6 +16253,14 @@ msgstr "מוחזק — אדם צריך לשחרר אותו"
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Held by"
 msgstr "מוחזק על ידי"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Held by screening"
+msgstr ""
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Held by screening — {reasons}"
+msgstr ""
 
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/conversation-category.ts
@@ -18866,8 +18886,8 @@ msgid "Live session not found"
 msgstr "סשן זמן האמת לא נמצא"
 
 #: src/components/collaboration/LiveSessionView.tsx
-msgid "Live session with {guestName} on your machine · {status}"
-msgstr "סשן זמן אמת עם {guestName} במחשב שלך · {status}"
+msgid "Live session with {guestName} on your machine · {statusLabel}"
+msgstr "סשן זמן אמת עם {guestName} במחשב שלך · {statusLabel}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {guestName} on your machine · waiting for instructions"
@@ -22942,8 +22962,8 @@ msgid "Not deleted"
 msgstr "לא נמחק"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Not delivered"
-msgstr "לא נמסר"
+#~ msgid "Not delivered"
+#~ msgstr "לא נמסר"
 
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
@@ -23139,8 +23159,8 @@ msgid "Not run yet."
 msgstr "עדיין לא הורץ."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Not run: the turn limit for this ticket was reached"
-msgstr "לא הורץ: הגענו למגבלת הסיבובים של הפנייה הזו"
+#~ msgid "Not run: the turn limit for this ticket was reached"
+#~ msgstr "לא הורץ: הגענו למגבלת הסיבובים של הפנייה הזו"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Not runnable here"
@@ -27958,6 +27978,7 @@ msgstr "דחייה"
 #~ msgid "rejected"
 #~ msgstr ""
 
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/LlmSourcesView.tsx
@@ -30322,6 +30343,10 @@ msgstr "הקלטת המסך אינה מורשית"
 msgid "Screen recording is not supported"
 msgstr "הקלטת מסך אינה נתמכת"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed"
+msgstr ""
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -31036,7 +31061,6 @@ msgid "Sender refused"
 msgstr "השולח נדחה"
 
 #: src/components/agents/MailboxListsEditor.tsx
-#: src/components/conversation/SteerLine.tsx
 msgid "Sending"
 msgstr "שליחה"
 
@@ -33454,9 +33478,33 @@ msgstr "סטטוס:"
 msgid "status: {0}"
 msgstr "סטטוס: {0}"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not delivered"
+msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not run, the turn limit for this ticket was reached"
+msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: ran"
+msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: sending"
+msgstr ""
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: the support agent was busy"
+msgstr ""
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Stay on for"
 msgstr "להישאר פעילה למשך"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Steer → @Support agent"
+msgstr ""
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
@@ -33794,6 +33842,7 @@ msgstr "סיכום"
 msgid "Support"
 msgstr "תמיכה"
 
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "Support agent"
 msgstr ""
@@ -34170,6 +34219,10 @@ msgstr "צוות"
 msgid "Team · {teamCount}"
 msgstr "צוות · {teamCount}"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Team agent"
+msgstr ""
+
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Team agent (internal)"
@@ -34501,8 +34554,8 @@ msgid "The agent this link names isn't in the project's files."
 msgstr "הסוכן שהקישור מציין לא נמצא בקבצי הפרויקט."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "The agent was busy"
-msgstr "הסוכן היה עסוק"
+#~ msgid "The agent was busy"
+#~ msgstr "הסוכן היה עסוק"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The agent writes this credential's test."
@@ -34862,8 +34915,8 @@ msgid "The index was not changed."
 msgstr "האינדקס לא השתנה."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "The internal agent"
-msgstr "הסוכן הפנימי"
+#~ msgid "The internal agent"
+#~ msgstr "הסוכן הפנימי"
 
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
@@ -35181,8 +35234,8 @@ msgid "The SubAgent definition's model + system prompt lead; the fields below ar
 msgstr "המודל והנחיית המערכת מהגדרת ה-SubAgent קובעים; השדות שלהלן הם עקיפות לכל צומת / תוספת למשימה."
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "The support agent"
-msgstr "סוכן התמיכה"
+#~ msgid "The support agent"
+#~ msgstr "סוכן התמיכה"
 
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "The tab content could not be prepared."
@@ -36994,6 +37047,14 @@ msgstr "הפעילו היקף למעלה כדי לראות את הנכסים ש�
 msgid "Turn on remote control"
 msgstr "הפעלת שליטה מרחוק"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first"
+#~ msgstr ""
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first, with the switch at the top"
+#~ msgstr ""
+
 #: src/components/credentials-view/RequirementChip.tsx
 msgid "Turns a feature or an integration on"
 msgstr "מפעיל תכונה או אינטגרציה"
@@ -38230,6 +38291,10 @@ msgstr "ממתינים לפתיחת FlowPad…"
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Waiting for Flowpad's setup"
 msgstr "בהמתנה להגדרה של Flowpad"
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "waiting for input"
+msgstr "ממתין לקלט"
 
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"

@@ -824,7 +824,10 @@ export function ConversationView({
         item.kind !== ConversationItemKind.POINTER ||
         !fm ||
         fm.kind === FlowMessageKind.SESSION_EVENT ||
-        fm.kind === FlowMessageKind.SEALED_NOTE
+        fm.kind === FlowMessageKind.SEALED_NOTE ||
+        // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
+        fm.kind === FlowMessageKind.STEER ||
+        fm.kind === FlowMessageKind.GUEST_MESSAGE
       ) {
         prev = null;
         continue;
@@ -950,12 +953,23 @@ export function ConversationView({
             guestMessage={fm.guest_message}
             conversationId={conversationId}
             senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
             text={fm.text ?? ''}
+            timestamp={item.timestamp}
           />
         );
       }
       if (fm?.kind === FlowMessageKind.STEER && fm.steer) {
-        return <SteerLine key={item.key} steer={fm.steer} senderName={fm.sender_name ?? ''} text={fm.text ?? ''} />;
+        return (
+          <SteerLine
+            key={item.key}
+            steer={fm.steer}
+            senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
+            text={fm.text ?? ''}
+            timestamp={item.timestamp}
+          />
+        );
       }
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
       // that arrived without its kind is removed on the next sync — never shown meanwhile.
