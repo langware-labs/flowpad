@@ -153,13 +153,42 @@ function StateNote({ transport, status }: { transport: IBrowserTransport; status
     case 'idle':
       return <Trans>ready</Trans>;
     case 'failed':
-      return transport.error ? <>{transport.error}</> : <Trans>failed</Trans>;
+      return <ErrorChip message={transport.error} />;
     case 'needs_setup':
       if (transport.needs === 'name') return <Trans>setup required</Trans>;
       return transport.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
     default:
       return <Trans>not for this worker</Trans>;
   }
+}
+
+const stopEvent = (e: React.SyntheticEvent) => e.stopPropagation();
+
+/** A failing browser's chip: one word in the row; the whole error opens in a card, headed by
+ *  its code when the message starts with one (`BROWSER_DID_NOT_START: ...`). */
+function ErrorChip({ message = '' }: { message?: string }) {
+  const match = /^([A-Z][A-Z_]+): (.*)$/s.exec(message);
+  const [code, detail] = match ? [match[1], match[2]] : ['', message];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={stopEvent}
+          onKeyDown={stopEvent}
+          className="rounded border border-red-500/60 bg-red-500/10 px-1.5 text-[10px] text-foreground"
+          data-testid="browser-error-chip"
+        >
+          <Trans>error</Trans>
+        </span>
+      </PopoverTrigger>
+      <PopoverContent side="right" className="w-72 p-3 text-xs" data-testid="browser-error-card">
+        <div className="font-semibold">{code || <Trans>failed</Trans>}</div>
+        {detail && <div className="mt-1 break-words text-muted-foreground">{detail}</div>}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
