@@ -10,7 +10,7 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 3
+version: 4
 ---
 # Connections, credentials and scopes
 
@@ -19,14 +19,6 @@ version: 3
 ```statements
 tag: connections.connector
 statements:
-  - text: Google Drive, Google Calendar and Gmail are the same connector with different scopes.
-    basis: stated
-    issues:
-      - The hub names the connector googledrive (flowpad/plugins/googledrive in the hub repository) and the desktop aliases it through hub_name in flow_sdk/core/oauth/provider_registry.py.
-      - 'Drive is the implicit default group: its token is the connector''s own name (google_credentials, GOOGLEDRIVE_OAUTH_USER_TOKEN) and only Gmail and Calendar get group names (group_credentials_name in flow_sdk/core/oauth/provider_registry.py).'
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
-      - flow_sdk/core/oauth/hub_oauth.py
   - text: I can connect Gmail, and any other connection, whenever I want.
     basis: stated
     issues:
@@ -49,6 +41,14 @@ statements:
     basis: stated
     about:
       - flow_sdk/core/oauth/provider_registry.py
+  - text: Google Drive, Google Calendar and Gmail are the same connector with different scopes.
+    basis: stated
+    issues:
+      - The hub names the connector googledrive (flowpad/plugins/googledrive in the hub repository) and the desktop aliases it through hub_name in flow_sdk/core/oauth/provider_registry.py.
+      - 'Drive is the implicit default group: its token is the connector''s own name (google_credentials, GOOGLEDRIVE_OAUTH_USER_TOKEN) and only Gmail and Calendar get group names (group_credentials_name in flow_sdk/core/oauth/provider_registry.py).'
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
+      - flow_sdk/core/oauth/hub_oauth.py
 requirements:
   - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
   - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
