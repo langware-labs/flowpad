@@ -8,6 +8,7 @@ const { offerMoveToApplications } = require('./app-location');
 const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
+const { createRestartBrake } = require('./restart-brake');
 const { bounded, collectFailureReport, writeFailureReport, listTopProcesses } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
@@ -1640,6 +1641,7 @@ function navStateFor(win) {
 // not come back by itself.
 const SAFE_START_URL = `${BACKEND_URL}/?safeStart=1`;
 let recoveringFromHang = false;
+const restartBrake = createRestartBrake();
 /** The page's last reported document.visibilityState (preload.js), and since when. */
 const pageVisibility = { state: null, since: null };
 /** What the hang report needs from before the failure: the last heartbeat gaps and Chromium's own signal. */
@@ -1666,9 +1668,48 @@ const rendererWatchdog = createRendererWatchdog({
     const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
     log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — restarting the window clean`);
     await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
+    if (restartBrake.allow()) { cleanRestartWindow({ hung: true, url }); return; }
+    // It keeps freezing: restarting by ourselves again would only loop. Say so and let the person choose.
+    const freeGB = (() => { try { return (process.getSystemMemoryInfo().free / 1048576).toFixed(1); } catch { return '?'; } })();
+    log.error(`[hang] ${restartBrake.count()} restarts in the last 10 minutes — not restarting by itself; free memory ${freeGB} GB`);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      message: 'Flowpad keeps freezing.',
+      detail: `It was restarted ${restartBrake.count()} times in the last 10 minutes. This computer has ${freeGB} GB of memory free: `
+        + 'close other apps you are not using, then restart Flowpad\'s window.',
+      buttons: ['Restart window', 'Send diagnostics', 'Wait'],
+      defaultId: 0, cancelId: 2,
+    }).catch(() => ({ response: 2 }));
+    if (response === 1) void shareDiagnostics(`window kept freezing (${restartBrake.count()} restarts in 10 min, ${freeGB} GB free)`, 'window kept freezing');
+    if (response === 2) { rendererWatchdog.arm(); return; } // keep watching; a later hang asks again
+    restartBrake.release();
     cleanRestartWindow({ hung: true, url });
   },
 });
+
+// ---- Health line every 5 minutes: the trend before a freeze, not only the moment of it ----
+const HEALTH_LOG_MS = 5 * 60 * 1000;
+let healthLogTimer = null;
+function startHealthLog() {
+  if (healthLogTimer) return;
+  healthLogTimer = setInterval(async () => {
+    try {
+      const m = process.getSystemMemoryInfo(); // KB; on Windows swap* is the commit limit / free commit
+      const mb = (kb) => Math.round(kb / 1024);
+      let page = '';
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        const js = 'JSON.stringify({heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, domNodes: document.getElementsByTagName("*").length})';
+        const r = await bounded(() => mainWindow.webContents.executeJavaScript(js, true), 1000, null);
+        page = typeof r === 'string' ? ` page=${r}` : ' page=no-answer';
+      }
+      log.info(`[health] freeMB=${mb(m.free)} totalMB=${mb(m.total)} swapFreeMB=${mb(m.swapFree)} swapTotalMB=${mb(m.swapTotal)} visibility=${pageVisibility.state} restarts10m=${restartBrake.count()}${page}`);
+    } catch (err) {
+      log.warn(`[health] sample failed: ${err.message}`);
+    }
+  }, HEALTH_LOG_MS);
+  if (healthLogTimer.unref) healthLogTimer.unref();
+}
 
 const RENDERER_FAILURES_DIR = path.join(MAIN_DESKTOP_LOG_DIR, 'renderer-failures');
 /** One JSON report per hang / crash, for later analysis (hang-report.js). Never throws. */
@@ -2998,6 +3039,7 @@ async function startApp() {
   mainWindow.webContents.once('did-finish-load', () => {
     offerPostponedRestartPrompt(); // the app is on screen: a held-back "Restart now" can show
     rendererWatchdog.arm(); // the app UI is up: from now on, silence means hung
+    startHealthLog();
   });
   mainWindow.loadURL(startUrl);
 
@@ -3114,6 +3156,7 @@ app.on('before-quit', (event) => {
   }
   isQuitting = true;
   rendererWatchdog.stop();
+  if (healthLogTimer) { clearInterval(healthLogTimer); healthLogTimer = null; }
   markPhase('clean-exit');
 
   log.info('Quitting — stopping backend...');
