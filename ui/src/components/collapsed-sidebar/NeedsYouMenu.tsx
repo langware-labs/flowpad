@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, isSessionError, isTurnError, Project, SessionStatus, statusFamily, tabManager } from '@sdk';
+import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, Project, SessionStatus, statusFamily, tabManager } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -73,6 +73,8 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const status = process.status;
   const look = sessionStatusConfig(status);
   const Icon = look.icon;
+  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
+  const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
   const chat = !process.pty_mode;
   const project = process.project_id ? Project.getByIdFromCache<Project>(process.project_id) : null;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
@@ -141,7 +143,9 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           onClick={open}
           data-testid="needs-you-open"
         >
-          <Icon className={cn('h-3 w-3 shrink-0', look.color, look.animate && 'animate-spin')} />
+          <span className="flex shrink-0" title={workerTip} data-testid="needs-you-worker-status">
+            <Icon className={cn('h-3 w-3', look.color, look.animate && 'animate-spin')} />
+          </span>
           <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
           <span className="min-w-0 truncate font-medium text-primary hover:underline">
             {process.displayName || process.name}

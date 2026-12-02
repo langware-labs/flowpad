@@ -431,13 +431,37 @@ describe('a renderer with extra views and a tag', () => {
     });
   }
 
-  it('draws a tab per view with its counter, before Code, and the tag at the end of the row', async () => {
+  it('leads the row with the tag, then a tab per view with its counter before Code, then the block actions', async () => {
     register();
     const v = mount(para('x'), fence('stub', 'issues references'));
     await settle();
-    const row = [...block(v)!.querySelector('.fence-render-tabs')!.children].map((node) => node.textContent);
-    expect(row).toEqual(['Stub', 'issues1', 'references2', 'Code', 'block']);
+    const row = [...block(v)!.querySelector('.fence-render-tabs')!.children].map((node) => node.className);
+    expect(row[0]).toBe('fence-render-tag');
+    expect(row.at(-1)).toBe('fence-render-actions');
+    const tabs = [...block(v)!.querySelectorAll('.fence-render-tabs > button')].map((node) => node.textContent);
+    expect(tabs).toEqual(['Stub', 'issues1', 'references2', 'Code']);
     expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
+  });
+
+  it('moves the block past its neighbour, and deletes it only after the inline confirm', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'), para('y'));
+    await settle();
+    const order = () => { const out: string[] = []; v.state.doc.forEach((n) => out.push(n.type.name)); return out; };
+    const act = (id: string) => (block(v)!.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+    act('fence-render-move-down');
+    expect(order()).toEqual(['paragraph', 'paragraph', 'code_block']);
+    act('fence-render-move-down');
+    expect(order()).toEqual(['paragraph', 'paragraph', 'code_block']);
+    act('fence-render-move-up');
+    act('fence-render-move-up');
+    expect(order()).toEqual(['code_block', 'paragraph', 'paragraph']);
+    act('fence-render-delete');
+    act('fence-render-delete-no');
+    expect(order()).toHaveLength(3);
+    act('fence-render-delete');
+    act('fence-render-delete-yes');
+    expect(order()).toEqual(['paragraph', 'paragraph']);
   });
 
   it('shows a view when its tab is pressed, and the main one again from its own tab', async () => {

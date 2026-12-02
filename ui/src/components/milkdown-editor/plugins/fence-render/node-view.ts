@@ -16,7 +16,8 @@ import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutatio
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { tagChipMarkup } from './renderers/dom';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -106,6 +107,8 @@ class FenceRenderNodeView implements NodeView {
   /** The renderer's extra tabs, rebuilt from its `chrome` after each good render. */
   private viewTabs: HTMLButtonElement[] = [];
   private tagChip: HTMLElement | null = null;
+  /** Move up / move down / delete, at the end of the row: a block is moved and deleted as one piece. */
+  private readonly actions: HTMLElement;
   /** What the row was last drawn from, so an unchanged block does not rebuild it. */
   private chromeKey = '';
 
@@ -161,7 +164,10 @@ class FenceRenderNodeView implements NodeView {
 
     this.renderTab = this.makeTab(renderer.tabLabel, 'render');
     this.codeTab = this.makeTab('Code', 'code');
-    this.tabs.append(this.renderTab, this.codeTab);
+    this.actions = document.createElement('span');
+    this.actions.className = 'fence-render-actions';
+    this.drawActions();
+    this.tabs.append(this.renderTab, this.codeTab, this.actions);
 
     // ── panes ──
     this.preview = document.createElement('div');
@@ -267,9 +273,70 @@ class FenceRenderNodeView implements NodeView {
       this.tagChip.className = 'fence-render-tag';
       this.tagChip.setAttribute('data-testid', 'fence-render-tag');
       this.tagChip.innerHTML = tagChipMarkup(chrome.tag);
-      this.tabs.appendChild(this.tagChip);
+      // The tag names the block: it leads the row, like a title.
+      this.tabs.prepend(this.tagChip);
     }
     this.markTabs();
+  }
+
+  /** The row's own buttons: move up, move down, delete — delete asks first, in place. */
+  private drawActions(confirming = false): void {
+    const button = (testId: string, label: string, markup: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fence-render-action';
+      b.setAttribute('data-testid', testId);
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      b.innerHTML = markup;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    if (confirming) {
+      const ask = document.createElement('span');
+      ask.className = 'fence-render-confirm';
+      ask.textContent = 'Delete this block?';
+      const yes = button('fence-render-delete-yes', 'Delete', 'Delete', () => this.removeBlock());
+      yes.classList.add('fence-render-action-danger');
+      const no = button('fence-render-delete-no', 'Keep', 'Keep', () => this.drawActions());
+      this.actions.replaceChildren(ask, yes, no);
+      yes.focus();
+      return;
+    }
+    this.actions.replaceChildren(
+      button('fence-render-move-up', 'Move block up', iconMarkup(ArrowUp, 13), () => this.moveBlock(-1)),
+      button('fence-render-move-down', 'Move block down', iconMarkup(ArrowDown, 13), () => this.moveBlock(1)),
+      button('fence-render-delete', 'Delete block', iconMarkup(Trash2, 13), () => this.drawActions(true)),
+    );
+  }
+
+  /** This block's place in the document, while it is still this block. */
+  private placed(): { pos: number; node: PMNode } | null {
+    if (!this.view.editable) return null;
+    const pos = this.getPos();
+    const node = pos == null ? null : this.view.state.doc.nodeAt(pos);
+    return pos != null && node && node.type === this.node.type ? { pos, node } : null;
+  }
+
+  /** Swap the block with its neighbour above (-1) or below (+1), whatever that neighbour is. */
+  private moveBlock(step: -1 | 1): void {
+    const at = this.placed();
+    if (!at) return;
+    const { state } = this.view;
+    const $pos = state.doc.resolve(at.pos);
+    const index = $pos.index();
+    const parent = $pos.parent;
+    if (index + step < 0 || index + step >= parent.childCount) return;
+    const neighbour = parent.child(index + step);
+    const tr = state.tr.delete(at.pos, at.pos + at.node.nodeSize);
+    // Removing the block shifts what follows it back by its size; above, the neighbour starts where we insert.
+    tr.insert(step < 0 ? at.pos - neighbour.nodeSize : at.pos + neighbour.nodeSize, at.node);
+    this.view.dispatch(tr.scrollIntoView());
+  }
+
+  private removeBlock(): void {
+    const at = this.placed();
+    if (at) this.view.dispatch(this.view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
   }
 
   /**
