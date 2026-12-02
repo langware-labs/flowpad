@@ -4,7 +4,7 @@
  * A dot path whose first segment is the family; the rest picks the action:
  *
  *     starting · working · waiting.question · waiting.plan
- *     ready · ready.done · ready.goal · ready.interrupted
+ *     ready · ready.done · ready.goal · ready.interrupted · ready.background
  *     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
  *     error.<launch code>   the session is down (fix, then restart)
  *     error.crashed
@@ -24,6 +24,7 @@ export const SessionStatus = {
   READY_DONE: 'ready.done',
   READY_GOAL: 'ready.goal',
   READY_INTERRUPTED: 'ready.interrupted',
+  READY_BACKGROUND: 'ready.background',
   ERROR_CRASHED: 'error.crashed',
   CLOSING: 'closing',
   CLOSED: 'closed',
@@ -42,6 +43,8 @@ export interface StatusCarrier {
 }
 
 const ERROR_TURN = 'error.turn';
+/** "Requiring your action" — only what the person must act on. `ready.background` (the session's own
+ *  work still runs) stays out; see `_UNREVIEWED` in session_status.py. */
 const UNREVIEWED = new Set<string>([SessionStatus.READY_DONE, SessionStatus.READY_GOAL, SessionStatus.READY_INTERRUPTED]);
 
 function statusOf(s: StatusCarrier | string | null | undefined): string {

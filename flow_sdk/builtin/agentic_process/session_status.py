@@ -3,7 +3,7 @@
 A dot path whose first segment is the family; the rest picks the action:
 
     starting · working · waiting.question · waiting.plan
-    ready · ready.done · ready.goal · ready.interrupted
+    ready · ready.done · ready.goal · ready.interrupted · ready.background
     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
     error.<launch code>   the session is down (fix, then restart) — ``LaunchErrorCode``
     error.crashed
@@ -27,6 +27,9 @@ READY = "ready"
 READY_DONE = "ready.done"
 READY_GOAL = "ready.goal"
 READY_INTERRUPTED = "ready.interrupted"
+#: The turn ended, but work it launched (a background command, a monitor, a subagent) still runs
+#: and will wake the worker. Not done, not the person's to act on.
+READY_BACKGROUND = "ready.background"
 ERROR_CRASHED = "error.crashed"
 CLOSING = "closing"
 CLOSED = "closed"
@@ -34,7 +37,11 @@ CLOSED = "closed"
 _ERROR_TURN = "error.turn"
 #: Why a turn failed — a closed set, so the statuses can be listed in a query.
 TURN_ERROR_REASONS = ("signed_out", "limit", "refused", "timeout")
-#: Resting results a person has not looked at yet.
+#: Resting results a person has not looked at yet — with waiting/error, the "Requiring your action"
+#: list (``needs_you``). ONLY statuses the person must act on belong here. A session whose own work
+#: still runs (background tasks, monitors, subagents) is ``ready.background`` and stays OUT; it joins
+#: the list once that work wakes it and the resulting turn ends. Do not add a status here unless the
+#: person must act on it.
 _UNREVIEWED = frozenset({READY_DONE, READY_GOAL, READY_INTERRUPTED})
 
 
@@ -68,7 +75,7 @@ def error_turn(reason: str = "") -> str:
 
 #: Every status in which a terminal (PTY) session's worker is alive — for queries.
 LIVE_STATUSES = (
-    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_INTERRUPTED,
+    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_INTERRUPTED, READY_BACKGROUND,
     _ERROR_TURN, *(f"{_ERROR_TURN}.{reason}" for reason in TURN_ERROR_REASONS),
 )
 
@@ -132,6 +139,7 @@ def next_status(
     pty_mode: bool = False,
     worker_alive: bool = False,
     goal_met: bool = False,
+    background_work: bool = False,
     fresh_turn: bool = False,
     reason: str = "",
     code: str = "",
@@ -174,9 +182,14 @@ def next_status(
         return current if is_session_error(current) else WAITING_PLAN
     # A late or repeated turn end never rewrites a resting status — unless the worker wrote this turn
     # after it started (``fresh_turn``): a turn that started and ended between two looks.
+    # Background work that ended without waking the worker settles into the result it was holding.
+    if current == READY_BACKGROUND and event is StatusEvent.TURN_ENDED and not background_work:
+        return READY_GOAL if goal_met else READY_DONE
     if not in_turn and current != STARTING and not (fresh_turn and current == READY):
         return current
     if event is StatusEvent.TURN_ENDED:
+        if background_work:
+            return READY_BACKGROUND
         return READY_GOAL if goal_met else READY_DONE
     if event is StatusEvent.TURN_INTERRUPTED:
         return READY_INTERRUPTED

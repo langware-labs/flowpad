@@ -62,6 +62,7 @@ const SESSION_STATUS_LABEL: Record<string, string> = {
   'ready.done': 'Done',
   'ready.goal': 'Goal met',
   'ready.interrupted': 'Interrupted',
+  'ready.background': 'Working in background',
   'error.turn': 'Turn failed',
   'error.turn.signed_out': 'Signed out',
   'error.turn.limit': 'Limit reached',

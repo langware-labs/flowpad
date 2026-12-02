@@ -1098,7 +1098,11 @@ class AgenticProcess(Entity):
             return await self.transition(StatusEvent.TURN_STARTED, notify=False)
         if raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
             return await self.transition(
-                StatusEvent.TURN_ENDED, notify=False, goal_met=self._goal_met(), fresh_turn=self._turn_ran_unseen()
+                StatusEvent.TURN_ENDED,
+                notify=False,
+                goal_met=self._goal_met(),
+                background_work=raw is WorkerStatus.BACKGROUND_WORK,
+                fresh_turn=self._turn_ran_unseen(),
             )
         if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
             reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)

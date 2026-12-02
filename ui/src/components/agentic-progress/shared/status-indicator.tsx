@@ -55,6 +55,7 @@ const SESSION_STATUS_LOOK: Record<string, Omit<StatusConfig, 'label'>> = {
   'ready.done': { icon: Check, ...GREEN },
   'ready.goal': { icon: SquareCheckBig, ...GREEN },
   'ready.interrupted': { icon: Square, ...AMBER },
+  'ready.background': { icon: Loader2, ...GREEN, color: 'text-emerald-500', animate: true },
   'error.crashed': { icon: AlertCircle, ...RED },
   error: { icon: AlertCircle, ...RED },
   closing: { icon: Loader2, ...GREY, animate: true },
