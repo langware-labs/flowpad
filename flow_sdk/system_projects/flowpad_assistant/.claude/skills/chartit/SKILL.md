@@ -29,6 +29,7 @@ and its drawing rules — **read that one file before you write the chart**.
 |---|---|---|---|
 | `sequence` | who calls whom, in order: protocols, auth flows, request paths, integrations | `chart.json` (kind `chartit.sequence`) | `formats/sequence.md` |
 | `flowchart` | a decision flow: which way a request goes and what decides it | `flowchart.json` (kind `chartit.flowchart`) | `formats/flowchart.md` |
+| `component_tree` | what things are made of: building blocks (with their properties) on the left, each column right built from the ones before | `component_tree.json` (kind `chartit.component_tree`) | `formats/component_tree.md` |
 | `c4` | software architecture: people, systems, containers, stores, components, and how they talk — at one C4 level per chart | `c4.json` (kind `chartit.c4`) | `formats/c4.md` |
 | `architecture` | the real deployment in one picture: services, databases, clients and where each runs, with numbered steps of one request | `architecture.json` (kind `chartit.architecture`) | `formats/architecture.md` |
 | `excalidraw` | a free sketch: architecture boxes, a layout, a rough idea | `board.json` (Excalidraw scene) | `formats/excalidraw.md` |
@@ -52,6 +53,7 @@ sequence set's repeated sub-flow is real.
   with `level: dynamic`).
 - The real deployment in one picture — which services, stores and clients run where, and the steps of
   one request through them → `architecture`.
+- What a thing is made of — its building blocks, their fields, and what nests in what → `component_tree`.
 - Free layout → `excalidraw`. A state machine, ER, class diagram or gantt → `mermaid`.
 
 ## 2. The base: what every chart type shares
@@ -118,7 +120,7 @@ flow show entity chart-<uuid>
 ```
 
 **The copy that opens anywhere — one HTML file.** A format that has `templates/<format>/export_html.py`
-(today: `sequence`, `flowchart`) also gets `$D/<name>.html`, next to its source file:
+(today: `sequence`, `flowchart`, `component_tree`) also gets `$D/<name>.html`, next to its source file:
 
 ```bash
 python3 -I <this skill>/templates/<format>/export_html.py "$D"
