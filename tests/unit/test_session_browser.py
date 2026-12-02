@@ -425,3 +425,18 @@ def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
     replies, _ = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {"jsonrpc": "2.0", "id": 5, "method": "ping"}], ensure)
     assert replies[1]["result"]["isError"] and "NO_BROWSER" in replies[1]["result"]["content"][0]["text"]
     assert replies[2] == {"jsonrpc": "2.0", "id": 5, "result": {}}  # still serving
+
+
+def test_a_browser_that_relaunched_itself_is_still_up(tmp_path, monkeypatch):
+    """Chrome's update restart keeps the port and profile under a new pid: status follows it, so
+    Open brings that window forward instead of failing to start a second one on the same profile."""
+    monkeypatch.setattr(ab, "_driver_dir", lambda instance=None, driver="agent": tmp_path)
+    profile = ab.profile_dir("agent")
+    (tmp_path / "state.json").write_text(json.dumps({"mode": "agent", "browser": "chrome", "pid": 111, "port": 5555}))
+    monkeypatch.setattr(ab, "pid_is_alive", lambda pid: pid == 222)
+    monkeypatch.setattr(ab, "cdp_up", lambda port: port == 5555)
+    monkeypatch.setattr(ab, "_fixed_port", lambda driver: None)
+    monkeypatch.setattr(ab, "_window_process", lambda port: ("chrome", str(profile), 222))
+
+    assert ab.status(driver="agent") == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
+    assert json.loads((tmp_path / "state.json").read_text())["pid"] == 222
