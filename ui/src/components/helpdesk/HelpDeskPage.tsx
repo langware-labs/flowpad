@@ -30,9 +30,10 @@ import {
 import { isClosedConversation } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, LifeBuoy } from 'lucide-react';
+import { Check, Info, LifeBuoy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { DeskWelcomeSettings } from './DeskWelcomeSettings';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
@@ -384,14 +385,29 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                       <Trans>Edit</Trans>
                     </Button>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSettingUp(side)}
-                      data-testid={`help-desk-agent-setup-${side}`}
-                    >
-                      <Trans>Set up</Trans>
-                    </Button>
+                    <>
+                      {!on && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span data-testid="help-desk-agent-enable-hint">
+                              <Info className="size-4 text-muted-foreground" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            <Trans>First turn on the switch "Off — nobody can ask yet" at the top right</Trans>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSettingUp(side)}
+                        disabled={!on}
+                        data-testid={`help-desk-agent-setup-${side}`}
+                      >
+                        <Trans>Set up</Trans>
+                      </Button>
+                    </>
                   )}
                 </div>
               );

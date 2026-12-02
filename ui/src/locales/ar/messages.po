@@ -14991,6 +14991,10 @@ msgstr "أول مرة على هذا الجهاز؟"
 msgid "First time? Install Flowpad, then hover a row for its install line."
 msgstr "أول مرة؟ ثبّتوا Flowpad، ثم مرّروا المؤشر فوق صف لرؤية سطر تثبيته."
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "First turn on the switch \"Off — nobody can ask yet\" at the top right"
+msgstr ""
+
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Fit"
 msgstr "احتواء"
@@ -37042,6 +37046,14 @@ msgstr "فعّلوا نطاقاً من الأعلى لعرض أصوله."
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Turn on remote control"
 msgstr "تفعيل التحكم عن بُعد"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first"
+#~ msgstr ""
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first, with the switch at the top"
+#~ msgstr ""
 
 #: src/components/credentials-view/RequirementChip.tsx
 msgid "Turns a feature or an integration on"
