@@ -40,7 +40,8 @@
     {"from": "starting", "event": "backend_restarted", "facts": {"pty_mode": false}, "to": "ready.interrupted"},
     {"from": "starting", "event": "backend_restarted", "facts": {"pty_mode": true}, "to": "starting", "label": "the watchdog respawns a terminal"},
     {"from": "closing", "event": "backend_restarted", "to": "closed"},
-    {"from": "ready.done", "event": "backend_restarted", "to": "ready.done"}
+    {"from": "ready.done", "event": "backend_restarted", "to": "ready.done"},
+    {"from": "waiting.question", "event": "backend_restarted", "facts": {"pty_mode": true}, "to": "ready.interrupted", "label": "the worker that asked died with the backend"}
   ],
   "lookups": [
     {"status": "starting", "working": false, "needs_you": false, "worker_up": false, "startable": false, "accepts_prompt_pty": false, "accepts_prompt_chat": false},

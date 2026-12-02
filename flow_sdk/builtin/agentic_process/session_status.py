@@ -155,9 +155,10 @@ def next_status(
     if event is StatusEvent.EXIT_REQUESTED:
         return CLOSING if current != CLOSED else current
     if event is StatusEvent.BACKEND_RESTARTED:
-        # A turn in flight was cut short; an exit under way is done. A terminal's own status is otherwise
-        # kept for the watchdog that respawns it; a chat keeps no worker to lose.
-        if current == WORKING or (current == STARTING and not pty_mode):
+        # A turn in flight was cut short — a question or plan with it: the worker that asked is gone, and
+        # a respawned one (``--resume``) does not ask again. An exit under way is done. A terminal's
+        # resting status is otherwise kept for the watchdog that respawns it; a chat keeps no worker.
+        if current == WORKING or fam == "waiting" or (current == STARTING and not pty_mode):
             return READY_INTERRUPTED
         return CLOSED if current == CLOSING else current
     if event is StatusEvent.WORKER_EXITED:

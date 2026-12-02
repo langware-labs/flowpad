@@ -31,9 +31,11 @@ busy flag. Four copies of that protocol meant four places to get it wrong.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from typing import TYPE_CHECKING, Awaitable, Callable
 
+from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
     AgenticContext,
     AgenticWorker,
@@ -42,7 +44,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     latch_turn_failure,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import error_frame
-from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns
 from flow_sdk.responses.response import ApiSuccessResponse
 
@@ -158,11 +159,9 @@ async def run_headless_turn(
                     except Exception:
                         logger.log(emit_failure_level, "%s: emit_flow_data failed", log_prefix, exc_info=True)
                     raise setup_error
-                recorded = False
+                # Who the worker is goes on the row the moment it spawns (worker_identity).
+                worker.on_spawn = functools.partial(worker_identity.record, process)
                 async for fd in worker.execute(prompt=prompt, context=context):
-                    if not recorded and (pid := getattr(getattr(worker, "_proc", None), "pid", None)):
-                        recorded = True  # who the worker is, so a restart can find it (worker_identity)
-                        await worker_identity.record(process, pid)
                     await adopt_session(worker.get_session_id())
                     fd = await turns.route(fd)
                     if fd is None:
@@ -189,7 +188,7 @@ async def run_headless_turn(
                 cleanup(process)
                 turns.discard()
                 unregister_prompt_worker(process.id, worker)
-                await worker_identity.forget(process)
+                await worker_identity.forget(process, worker)
                 if on_turn_finally is not None:
                     try:
                         await on_turn_finally()

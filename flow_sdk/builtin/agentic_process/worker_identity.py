@@ -14,6 +14,7 @@ The row keeps ``{pid, sid, started_at, of}`` (``AgenticProcess.worker_proc``):
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import signal
@@ -149,7 +150,13 @@ async def record(process: "AgenticProcess", pid: int | None) -> None:
         await process._db.update_existing_data_field(process.id, process.type, FIELD, ident)
 
 
-async def forget(process: "AgenticProcess") -> None:
-    if getattr(process, "worker_proc", None) is not None:
-        await record(process, None)
+async def forget(process: "AgenticProcess", worker: object = None) -> None:
+    """The worker is done. One killed by a signal ends nothing it started, so its session goes too."""
+    ident = getattr(process, "worker_proc", None)
+    if ident is None:
+        return
+    returncode = getattr(getattr(worker, "_proc", None), "returncode", None)
+    if returncode is not None and returncode < 0:
+        await asyncio.to_thread(kill_session, ident)
+    await record(process, None)
 

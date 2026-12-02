@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+    worker_spawned,
     STREAM_JSON_LINE_LIMIT_BYTES,
     AgenticContext,
     AgenticWorker,
@@ -158,6 +159,7 @@ class CodexCLIStreamWorker(AgenticWorker):
             message = f"spawn failed: {e}"
             yield error_frame(message)
             raise WorkerSpawnError("codex", message) from e
+        await worker_spawned(self, self._proc)
 
         # A cancel that landed while the spawn was pending found no process to signal.
         if self._cancel_requested:

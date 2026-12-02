@@ -10,6 +10,7 @@ implementing the ``WorkerDriver`` Protocol and registering with ``get_driver``.
 from __future__ import annotations
 
 import asyncio
+import functools
 import contextvars
 import json
 import logging
@@ -1102,7 +1103,9 @@ class AgenticProcess(Entity):
         if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
             reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
-        if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or (ended and raw is not None):
+        # A turn the runner ended that the tail does not call finished was cut short — also one whose
+        # worker died before writing any transcript at all.
+        if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
             return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False)
         return False
 
@@ -4736,11 +4739,9 @@ class AgenticProcess(Entity):
                         # the turn over a transient race.
                         logger.warning("prompt: lifecycle save failed", exc_info=True)
 
-                recorded = False
+                # Who the worker is goes on the row the moment it spawns (worker_identity).
+                worker.on_spawn = functools.partial(worker_identity.record, self)
                 async for fd in worker.execute(prompt=composed_prompt, context=context):
-                    if not recorded and (pid := getattr(getattr(worker, "_proc", None), "pid", None)):
-                        recorded = True  # who the worker is, so a restart can find it (worker_identity)
-                        await worker_identity.record(self, pid)
                     # Persist session_id on first capture so subsequent turns
                     # resume. Do this BEFORE forwarding the frame: the worker
                     # captures the id up-front (e.g. codex's leading
@@ -4783,7 +4784,7 @@ class AgenticProcess(Entity):
                 turns.release_lock()
                 turns.discard()
                 unregister_prompt_worker(self.id, worker)
-                await worker_identity.forget(self)
+                await worker_identity.forget(self, worker)
                 # Shared turn-end tail (broadcast, reindex, default-name stamp,
                 # queue drain) — every exit lands here: complete, crash, AND
                 # cancel-prompt kill, so the UI flips Stop→Send without polling
@@ -5389,6 +5390,10 @@ class AgenticProcess(Entity):
                                         # copy. Its arrival also confirms
                                         # submission to the nudge loop.
                                         if entry.kind is EntryKind.USER_MESSAGE:
+                                            if not user_turn_landed.is_set():
+                                                # The worker took the prompt: the turn is in flight now,
+                                                # not when its next line lands (a running tool writes none).
+                                                await self.transition(StatusEvent.TURN_STARTED)
                                             user_turn_landed.set()
                                             # Framework-injected (isMeta) user lines — skill
                                             # bodies, command expansions — are not the client's

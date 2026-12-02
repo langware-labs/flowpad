@@ -115,3 +115,60 @@ async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_t
     assert _gone(tool)
     stored = await AgenticProcess.get_by_id(proc.id)
     assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+
+
+@pytest.mark.asyncio
+async def test_a_chat_worker_killed_before_its_first_line_ends_its_turn_and_its_tool(
+    initialize_test_db, monkeypatch, tmp_path
+) -> None:
+    """The worker dies before writing anything, and the tool it started (in a session of its own) still
+    holds its stdout open. The turn must end anyway, and the tool with it."""
+    import asyncio
+    import logging
+    from types import SimpleNamespace as NS
+
+    from flow_sdk.builtin.agentic_process.cli_drivers import cli_worker_base_driver as base
+    from flow_sdk.builtin.agentic_process.cli_drivers import headless_turn
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
+    from tests.utils.fake_cli import patch_build_spawn
+
+    tool_pid, noted = tmp_path / "tool.pid", tmp_path / "noted"
+    (cli := tmp_path / "claude.py").write_text(
+        "import os, signal, subprocess, sys, time\n"
+        "t = subprocess.Popen(['sleep', '60'], start_new_session=True)\n"  # inherits stdout
+        f"open({str(tool_pid)!r}, 'w').write(str(t.pid))\n"
+        f"while not os.path.exists({str(noted)!r}): time.sleep(0.05)\n"  # the watchdog saw the tool
+        "os.kill(os.getpid(), signal.SIGKILL)\n"
+    )
+    patch_build_spawn(monkeypatch, ClaudeCLIStreamWorker, [sys.executable, str(cli)], env=dict(os.environ), stdin="hi\n")
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, visible=True)
+    set_status(proc, ss.READY)
+    await proc.save(notify=False)
+    seen: list = []
+    monkeypatch.setattr(worker_identity, "record", _spy(worker_identity.record, seen))
+    await headless_turn.run_headless_turn(
+        NS(name="claude"), proc, ClaudeCLIStreamWorker(), prompt="hi",
+        context=base.AgenticContext(workdir=str(tmp_path)), logger=logging.getLogger(__name__),
+    )
+    while not tool_pid.exists() or not tool_pid.read_text():
+        await asyncio.sleep(0.05)
+    worker_identity.note_descendants()  # the recovery watchdog's tick, while the worker lives
+    noted.touch()
+    from flow_sdk.builtin.agentic_process import agentic_process as ap
+
+    await asyncio.wait_for(ap._PROMPT_TASKS[proc.id], 10)  # the whole turn, its end bookkeeping included
+
+    assert seen and seen[0] is not None, "the worker was known before it wrote anything"
+    tool = int(tool_pid.read_text())
+    psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
+    assert _gone(tool)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert stored.status != ss.WORKING and stored.worker_proc is None
+
+
+def _spy(real, seen):
+    async def record(process, pid):
+        seen.append(pid)
+        await real(process, pid)
+
+    return record
