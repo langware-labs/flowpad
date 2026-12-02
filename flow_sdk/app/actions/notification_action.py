@@ -1492,6 +1492,13 @@ async def handle_add_message(
     if is_prompt_send and start_settings is None and remote_worker_session_id:
         await _run_if_hosted_here(remote_worker_session_id)
 
+    if mentions and not pending_send:
+        # A tag written HERE never arrives from the hub, so an agent this machine serves would only find it on its next
+        # poll: announce it the way an arriving message is.
+        from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
+
+        emit_conversation_message_tag(str(reply_fm.id), str(conv.id))
+
     return ApiSuccessResponse(data=_fm_response_fields(reply_fm, conv))
 
 

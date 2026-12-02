@@ -53,7 +53,9 @@ DEFAULT_INSTRUCTIONS = {
         "conversation named above the message you were given. Work its answer when it comes back, until the case is "
         "clear. Then report it to the team in this conversation: the likely cause, the evidence, the suggested fix, or "
         "what is known and still missing. When a teammate asks for details, give them here. To send the customer the "
-        "response, steer the support agent with it."
+        "response, steer the support agent with it. A steer answers `sending`, not that the customer was asked: say you "
+        "passed the request on, never that you asked the customer. Once a teammate handles the ticket the support agent "
+        "does not write to the customer: its reply comes to this conversation as a draft for that teammate to send."
     ),
 }
 
