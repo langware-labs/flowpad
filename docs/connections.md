@@ -10,33 +10,11 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 5
+version: 6
 ---
 # Connections, credentials and scopes
 
 > Statements by the owner. Do not edit without the owner's approval.
-
-```statements
-tag: connections.project
-depends_on:
-  - connections.connector
-statements:
-  - text: A project may optionally declare the OAuth connection it needs; setup suggests it.
-    basis: stated
-    issues:
-      - is_derived (flow_sdk/builtin/project_setup.py:371) treats every oauth credential as installed for a need, so one the project authored is listed only while a source or agent also needs it.
-      - A kind oauth credential has no group (flow_sdk/schema/data_spec/credential_spec.py), so a project cannot declare a Gmail connection apart from Drive.
-      - Setup keys a connection by provider alone (connection:{provider}, flow_sdk/core/setup/derive.py:429), and its step runs flow connections connect with no group or scopes (flow_sdk/builtin/project_setup.py:561).
-      - Setup drops any requirement that is not required (flow_sdk/core/setup/derive.py:142), so an optional connection is never suggested.
-    about:
-      - flow_sdk/builtin/project_setup.py
-      - flow_sdk/schema/data_spec/credential_spec.py
-      - flow_sdk/core/setup/derive.py
-requirements:
-  - text: A kind oauth credential carries a group, and one the project authored (derived false) is its own root in setup.
-  - text: Setup keys a connection by provider and group and connects with both and the declared scopes.
-  - text: Setup lists an optional declared connection as a suggestion that can be skipped.
-```
 
 ```statements
 tag: connections.connector
@@ -75,6 +53,28 @@ requirements:
   - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
   - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
   - text: The Connections list shows one row per provider and group with its granted scopes.
+```
+
+```statements
+tag: connections.project
+depends_on:
+  - connections.connector
+statements:
+  - text: A project may optionally declare the OAuth connection it needs; setup suggests it.
+    basis: stated
+    issues:
+      - is_derived (flow_sdk/builtin/project_setup.py:371) treats every oauth credential as installed for a need, so one the project authored is listed only while a source or agent also needs it.
+      - A kind oauth credential has no group (flow_sdk/schema/data_spec/credential_spec.py), so a project cannot declare a Gmail connection apart from Drive.
+      - Setup keys a connection by provider alone (connection:{provider}, flow_sdk/core/setup/derive.py:429), and its step runs flow connections connect with no group or scopes (flow_sdk/builtin/project_setup.py:561).
+      - Setup drops any requirement that is not required (flow_sdk/core/setup/derive.py:142), so an optional connection is never suggested.
+    about:
+      - flow_sdk/builtin/project_setup.py
+      - flow_sdk/schema/data_spec/credential_spec.py
+      - flow_sdk/core/setup/derive.py
+requirements:
+  - text: A kind oauth credential carries a group, and one the project authored (derived false) is its own root in setup.
+  - text: Setup keys a connection by provider and group and connects with both and the declared scopes.
+  - text: Setup lists an optional declared connection as a suggestion that can be skipped.
 ```
 
 ```statements
