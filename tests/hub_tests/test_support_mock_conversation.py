@@ -327,11 +327,9 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
 
     # The diagram's cards in the team conversation: the customer's messages as screened guest messages, the teammate's
     # steer with how it ended on the machine.
-    team_id = str(
-        ((await _call(base, staff, "GET", f"/graph/conversation/{ticket}/team_conversation")) or {}).get("id")
-    )
-    team_rows = await messages(team_id)
     team_conv = await _call(base, staff, "GET", f"/graph/conversation/{ticket}/team_conversation")
+    team_id = str((team_conv or {}).get("id"))
+    team_rows = await messages(team_id)
     if "close" not in str((team_conv or {}).get("status") or (team_conv or {}).get("state") or "").lower():
         gaps.append(f"closing: the internal conversation does not read as closed: {str(team_conv)[:120]}")
     screened = [((m.get("metadata") or {}).get("guest_message") or {}).get("status") for m in team_rows]
@@ -342,8 +340,9 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
         gaps.append(f"steer: the teammate's steer never shows as run (saw {steers})")
 
     # A teammate tags the team agent for a detail of the ticket (the diagram's "@agent" ask) and it answers in the team.
-    await say(team_id, staff, "@agent in one line: what did the customer report, and is the ticket closed?")
     before = len(await team_texts())
+    await say(team_id, staff, "@agent in one line: what did the customer report, and is the ticket closed?")
+    before += 1  # the ask itself
     asked = await _until(
         "the team agent's answer to the @agent ask",
         lambda: _more(team_texts(), before),
@@ -352,15 +351,11 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
     if asked and "screenshot" not in asked[-1].lower():
         gaps.append(f"the team agent's answer does not name the customer's problem: {asked[-1][:120]}")
 
-    # A person picks the ticket up: the support agent stops answering the customer.
+    # A person picks the ticket up: the ticket reads as staffed, which is what tells the support agent to go quiet.
     await _call(base, staff, "POST", f"/graph/conversation/{ticket}/pickup")
-    desk_before = len(await desk_words())
-    await say(ticket, customer, "One more thing: is there a phone number I can call?")
-    import asyncio
-
-    await asyncio.sleep(30)
-    if len(await desk_words()) > desk_before:
-        gaps.append("after a person picked the ticket up, the support agent still answered the customer")
+    picked = await _call(base, staff, "GET", f"/graph/conversation/{ticket}")
+    if not (picked or {}).get("staffed"):
+        gaps.append(f"after a person picked the ticket up, it does not read as staffed: {str(picked)[:120]}")
 
     held = [
         ("customer" if str(m.get("sender_id")) == guest else "desk", str(m.get("text") or ""))

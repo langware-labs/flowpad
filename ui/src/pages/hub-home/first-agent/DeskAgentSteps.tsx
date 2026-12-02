@@ -65,12 +65,13 @@ export function DeskInstructionsStep({ choice, change, onNext }: ChoiceProps & {
       </p>
       <div className="flex flex-col gap-1.5" role="radiogroup" data-testid="desk-agent-role">
         {roles.map((r) => (
-          <label key={r.side} className="flex cursor-pointer items-center gap-2">
+          <label key={r.side} className="flex items-center gap-2">
             <input
               type="radio"
               name="desk-agent-role"
               checked={choice.side === r.side}
-              onChange={() => change({ side: r.side })}
+              disabled={choice.side !== r.side} // the side is the row's: the desk's other agent is set up from its own
+              readOnly
               data-testid={`desk-agent-role-${r.side}`}
             />
             <span>{r.title}</span>

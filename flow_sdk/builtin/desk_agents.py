@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentSide
 
@@ -81,6 +82,10 @@ SIGN_IN_FIRST = "sign in first: the support agent speaks to the help desk under 
 
 class DeskAgentExists(Exception):
     """The desk already has a running agent on that side."""
+
+
+class DeskEmailNotSet(Exception):
+    """The desk's agent runs, but the hub refused its email channel."""
 
 
 def driver_of(side: HelpdeskAgentSide):
@@ -206,18 +211,27 @@ async def is_placed(made: HelpdeskAgent) -> bool:
 
 
 async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> HelpdeskAgent:
-    """The desk's agent on ``spec.side``, asked for, made, named on the hub and started -- in that order. Raises
-    ``DeskAgentExists`` when that side already runs, ``HubError`` when the hub refuses."""
+    """The desk's agent on ``spec.side``, asked for, made, named on the hub, started and given its email channel --
+    in that order: the email is an extra, so a refusal of it never keeps the agent from running, and setting the side
+    up again with email retries only the email. Raises ``DeskAgentExists`` when that side already runs (and no email
+    is asked for), ``HubError`` when the hub refuses, ``DeskEmailNotSet`` when only the email was refused."""
     if spec.side is HelpdeskAgentSide.CUSTOMER and someone is None:
         raise ValueError(SIGN_IN_FIRST)
     await may_name_agents(spec.desk_project_id)
     made = next((a for a in await desk_agents(spec.desk_project_id) if a.side == spec.side), None)
     if made is not None and await is_placed(made):
-        raise DeskAgentExists(f"this desk already has a {NAMES[spec.side]}")
-    made = made or await make_desk_agent(spec, desk_name, someone)
-    await wire_desk_agent(made, someone)
-    await set_desk_email(spec)
-    await place_desk_agent(made, someone)
+        if not spec.email:
+            raise DeskAgentExists(f"this desk already has a {NAMES[spec.side]}")
+    else:
+        made = made or await make_desk_agent(spec, desk_name, someone)
+        await wire_desk_agent(made, someone)
+        await place_desk_agent(made, someone)
+    try:
+        await set_desk_email(spec)
+    except HubError as refused:
+        raise DeskEmailNotSet(
+            f"The {NAMES[spec.side]} runs, but its email could not be set: {refused}. Set it up again to retry."
+        ) from refused
     return made
 
 
@@ -234,7 +248,7 @@ async def set_desk_email(spec: HelpdeskAgent) -> Any:
         customers = spec.email
     else:
         team_email = ((spec.team_email or "").strip() or None) if spec.email else None
-    if customers == bool(held.get("email_address")) and team_email == held.get("team_email"):
+    if customers == bool(held.get("email_address")) and (team_email or "").lower() == (held.get("team_email") or ""):
         return held
     body = {"customers": customers, "team_email": team_email}
     return await HubProxy.call(

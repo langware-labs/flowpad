@@ -33,6 +33,7 @@ describe('FirstAgentCard on a help desk', () => {
     const desk = open();
     expect(screen.getByTestId('first-agent-crumbs')).toHaveTextContent('Help desk · Acme Support');
     expect(screen.getByTestId('desk-agent-role-customer')).toBeChecked();
+    expect(screen.getByTestId('desk-agent-role-team')).toBeDisabled(); // the desk's other agent has its own row
     fireEvent.click(screen.getByTestId('desk-agent-next'));
     expect(screen.getByText('Where does it reach customers?')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('desk-agent-email'));
