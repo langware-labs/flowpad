@@ -3,6 +3,7 @@ MIME, reply routing and the targeted reply lookup — with the way in (a Google 
 password) reaching the source only as the ``gmail`` credential."""
 from __future__ import annotations
 
+import base64
 import imaplib
 import json
 import os
@@ -557,7 +558,8 @@ async def test_the_forward_read_is_unchanged_by_backward_paging(gmail):
 
 async def test_mail_in_a_charset_python_does_not_know_still_syncs(gmail):
     # Hebrew mail often declares iso-8859-8-i, which Python has no codec for.
-    hebrew = (b"From: Dana <dana@example.com>\r\nTo: captain@gmail.com\r\nSubject: Shalom\r\n"
+    hebrew = (b"From: Dana <dana@example.com>\r\nTo: captain@gmail.com\r\n"
+              b"Subject: =?iso-8859-8-i?B?" + base64.b64encode("שלום - בדיקה".encode("iso-8859-8")) + b"?=\r\n"
               b"Message-ID: <hebrew@gmail.test>\r\nDate: Tue, 2 Sep 2025 12:00:00 +0000\r\n"
               b'Content-Type: text/plain; charset="iso-8859-8-i"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n'
               + "שלום".encode("iso-8859-8"))
@@ -565,6 +567,7 @@ async def test_mail_in_a_charset_python_does_not_know_still_syncs(gmail):
     gmail.deliver(hebrew, "2", uid=8)
     result = await DataDriver.loaded("gmail").traverse(_row(), _view(cursor=GmailSource.resume_at("44", 6)))
     assert sorted(item.body.strip() for item in result.items) == ["The treasure is under the mast.", "שלום"]
+    assert "שלום - בדיקה" in [item.name for item in result.items]
 
 
 # ── read state ──────────────────────────────────────────────────────────────
