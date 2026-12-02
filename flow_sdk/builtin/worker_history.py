@@ -968,6 +968,9 @@ def _agentic_process_only_entries(
 ) -> list[WorkerHistoryEntry]:
     """Surface AgenticProcess entities whose session is absent from any worker's history file."""
     extra: list[WorkerHistoryEntry] = []
+    home = Path.home().resolve()
+    # Resolved once per folder: many processes share few folders, and each resolve walks the disk.
+    resolved: dict[str, Optional[Path]] = {}
     for proc in processes:
         sid = proc.session_id
         if not sid:
@@ -994,11 +997,13 @@ def _agentic_process_only_entries(
         if _is_scratch_cwd(workdir):
             continue
         if workdir:
-            try:
-                if Path(workdir).resolve() == Path.home().resolve():
-                    continue
-            except (OSError, ValueError):
-                pass
+            if workdir not in resolved:
+                try:
+                    resolved[workdir] = Path(workdir).resolve()
+                except (OSError, ValueError):
+                    resolved[workdir] = None
+            if resolved[workdir] == home:
+                continue
         if not workdir and not getattr(proc, "project_id", None):
             continue
 
