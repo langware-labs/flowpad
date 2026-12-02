@@ -605,3 +605,56 @@ def test_master_switch_off_means_per_turn(tmp_path: Path, monkeypatch: pytest.Mo
 
     assert name != "sess-1.txt"
     assert re.fullmatch(r"sess-1-\d{8}T\d{9}\.txt", name), name
+
+
+@pytest.mark.asyncio
+async def test_close_session_before_spawn_skips_launching_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Breadcrumb: docs/breadcrumbs/claude_worker_cancel_before_spawn.md.
+
+    If ``close_session()`` lands before ``execute()`` reaches
+    ``create_subprocess_exec()``, the worker must abort cleanly without
+    spawning an orphan CLI subprocess.
+    """
+    spawned = False
+    real_exec = asyncio.create_subprocess_exec
+
+    async def _fail_if_spawned(*args, **kwargs):
+        nonlocal spawned
+        spawned = True
+        return await real_exec(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _fail_if_spawned)
+    patch_build_spawn(monkeypatch, ClaudeCLIStreamWorker, ["bash", "-c", "sleep 60"])
+    worker = ClaudeCLIStreamWorker()
+    await worker.close_session()
+
+    frames = await _collect(worker, AgenticContext(workdir=str(tmp_path)))
+
+    assert not spawned, "close_session() before execute() must prevent subprocess spawn"
+    assert any(fd.element_type == "end" for fd in frames)
+
+
+@pytest.mark.asyncio
+async def test_close_session_during_spawn_terminates_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Breadcrumb: docs/breadcrumbs/claude_worker_cancel_before_spawn.md.
+
+    If ``close_session()`` lands while ``create_subprocess_exec()`` is still
+    awaiting (so ``self._proc`` is None when ``close_session`` runs),
+    ``execute()`` must immediately terminate the subprocess once spawned.
+    """
+    real_exec = asyncio.create_subprocess_exec
+    worker = ClaudeCLIStreamWorker()
+
+    async def _cancel_mid_spawn(*args, **kwargs):
+        proc = await real_exec(*args, **kwargs)
+        await worker.close_session()
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _cancel_mid_spawn)
+    patch_build_spawn(monkeypatch, ClaudeCLIStreamWorker, ["bash", "-c", "sleep 60"])
+
+    frames = await asyncio.wait_for(_collect(worker, AgenticContext(workdir=str(tmp_path))), timeout=10)
+
+    assert worker._proc is not None and worker._proc.returncode is not None
+    assert any(fd.element_type == "end" for fd in frames)
+

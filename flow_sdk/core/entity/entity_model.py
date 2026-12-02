@@ -12,6 +12,7 @@ from contextvars import ContextVar
 DEFAULT_BROWSE_LIMIT = 20
 import types
 from typing import (
+    TYPE_CHECKING,
     Any,
     AsyncIterator,
     Awaitable,
@@ -134,6 +135,26 @@ def suppress_store():
 # genuine create and ``_merge_stored_context_links`` has nothing to read back. Consumed on use: a
 # second fresh instance for the same id in the batch is create-over-existing again and merges.
 _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent", default=None)
+
+# Proven-new FTS entries buffered inside a ``mirror_batch`` transaction so one multi-row FTS
+# INSERT replaces per-row aiosqlite round trips. Any other FTS write flushes the buffer first, so an
+# update keeps its order; a delete does not see the buffer (a row created and deleted in one batch would
+# keep its FTS entry), and no caller deletes a row in the batch that created it.
+_PENDING_PROVEN_NEW_FTS: "ContextVar[list[FtsEntry] | None]" = ContextVar("_pending_proven_new_fts", default=None)
+
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.db_driver import DBDriver
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+
+
+async def _flush_pending_fts(driver: "DBDriver", pending: "list[FtsEntry] | None") -> None:
+    """Write the buffered proven-new FTS entries in one multi-row insert and empty the buffer."""
+    if pending:
+        entries = list(pending)
+        pending.clear()
+        await driver.fts_upsert(entries, skip_delete=True)
+
 
 _MIRROR_DELETE: "ContextVar[bool]" = ContextVar("_mirror_delete", default=False)
 
@@ -1488,9 +1509,14 @@ class Entity(DBEntity):
         ``from_entity`` for a row-only type."""
         from flow_sdk.db import get_db_driver
 
+        pending = _PENDING_PROVEN_NEW_FTS.get()
+        if pending is not None and PROVEN_NEW_ROW.get() == str(entry.entity_id):
+            if entry.has_content:
+                pending.append(entry)
+            return
         driver = get_db_driver()
-        if hasattr(driver, "fts_upsert"):
-            await driver.fts_upsert(entry)
+        await _flush_pending_fts(driver, pending)
+        await driver.fts_upsert(entry)
 
     async def _fts_upsert(self, type_name: str, record) -> bool:
         """Write the record's four weighted text columns into FTS5.
@@ -1572,24 +1598,12 @@ class Entity(DBEntity):
         held by a ``ShapeForm`` field lands as its authoring form, a model as
         its JSON. The record writer never has to know what a field holds.
         """
-        from flow_sdk.api.api_types.api_field import Persist, persist_policy
         from flow_sdk.fs_store.schema_registry import SchemaRegistry
         from flow_sdk.schema.type_info.base_meta import BaseMeta
 
         info = SchemaRegistry.get(self.get_type())
         meta_model = (getattr(info, "effective_meta_model", None) if info else None) or BaseMeta
-        model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
-
-        persisted: set[str] = set()
-        for name, field in self.__class__.model_fields.items():
-            if name in ("id", "type") or name.startswith("_"):
-                continue
-            policy = persist_policy(field)
-            if policy == Persist.FALSE:
-                continue
-            if policy == Persist.DEFAULT and name not in model_field_names:
-                continue
-            persisted.add(name)
+        persisted = _metadata_persisted_names(self.__class__, meta_model)
         return self.model_dump(mode="json", include=persisted, exclude_none=True)
 
     def shadow_kept_payload(self) -> dict:
@@ -2767,9 +2781,16 @@ class Entity(DBEntity):
                 rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted])))
                 found = {str(r.id): r for r in rows if r.id}
             token = _VERIFIED_ABSENT.set({i for i in wanted if i not in found})
+            pending_fts: list[FtsEntry] = []
+            fts_token = _PENDING_PROVEN_NEW_FTS.set(pending_fts)
             try:
                 yield found
+                if pending_fts:
+                    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
+                    await _flush_pending_fts(get_db_driver(), pending_fts)
             finally:
+                _PENDING_PROVEN_NEW_FTS.reset(fts_token)
                 _VERIFIED_ABSENT.reset(token)
 
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
@@ -4250,6 +4271,25 @@ _action_registry.register(
     methods="post",
     types="all",
 )
+
+
+@functools.lru_cache(maxsize=256)
+def _metadata_persisted_names(entity_cls: type, meta_model: type) -> frozenset[str]:
+    """The names of ``entity_cls``'s fields mirrored into metadata.json — a fact of (class, meta_model)."""
+    from flow_sdk.api.api_types.api_field import Persist, persist_policy  # noqa: PLC0415
+
+    model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
+    persisted: set[str] = set()
+    for name, field in entity_cls.model_fields.items():
+        if name in ("id", "type") or name.startswith("_"):
+            continue
+        policy = persist_policy(field)
+        if policy == Persist.FALSE:
+            continue
+        if policy == Persist.DEFAULT and name not in model_field_names:
+            continue
+        persisted.add(name)
+    return frozenset(persisted)
 
 
 @functools.cache

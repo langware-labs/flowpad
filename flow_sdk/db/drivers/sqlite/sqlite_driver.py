@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from pydantic import TypeAdapter
 from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from flow_sdk._compat import UTC
@@ -767,7 +768,13 @@ class SQLiteDBDriver(DBDriver):
                 params,
             )
 
-    async def fts_upsert(self, entry: "FtsEntry | list[FtsEntry]", batch_size: int = 500) -> None:
+    async def fts_upsert(
+        self,
+        entry: "FtsEntry | list[FtsEntry]",
+        batch_size: int = 500,
+        *,
+        skip_delete: bool = False,
+    ) -> None:
         """Insert or replace one or more rows in the FTS5 ``entities_fts`` table.
 
         Accepts a single FtsEntry or a list. All entries share one connection
@@ -786,7 +793,7 @@ class SQLiteDBDriver(DBDriver):
 
         proven_new = PROVEN_NEW_ROW.get()
         async with self._session_ctx() as session:
-            stale = [e.entity_id for e in entries if str(e.entity_id) != proven_new]
+            stale = [] if skip_delete else [e.entity_id for e in entries if str(e.entity_id) != proven_new]
             if stale:
                 await self._fts_delete_batch(session, stale, batch_size)
             await self._fts_insert_batch(session, entries, batch_size)
@@ -1814,7 +1821,9 @@ class SQLiteDBDriver(DBDriver):
         """Create a new entity.
 
         Uses session.flush() to surface IntegrityError early so the
-        type_uname → HTTPException(409) mapping stays local. The outer
+        type_uname → HTTPException(409) mapping stays local. A row proven new
+        (``PROVEN_NEW_ROW``) with no uname cannot violate that constraint, so its
+        flush is skipped and the INSERT goes out with the commit. The outer
         _session_ctx (or request middleware) drives the commit.
         """
         # Check unique constraints (app-level for fields not covered by DB constraints)
@@ -1831,16 +1840,20 @@ class SQLiteDBDriver(DBDriver):
         # Convert to schema
         schema = self._entity_to_schema(entity)
         session.add(schema)
-        try:
-            await session.flush()
-        except Exception as e:
-            if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
-                label = entity.get_type().capitalize()
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
-                ) from e
-            raise
+        # A row proven absent with no uname cannot hit the unique type_uname constraint, so its
+        # INSERT waits for the commit instead of costing a flush of its own.
+        can_defer_flush = PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None
+        if not can_defer_flush:
+            try:
+                await session.flush()
+            except IntegrityError as e:
+                if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
+                    label = entity.get_type().capitalize()
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
+                    ) from e
+                raise
 
         await sync_context_rows(session, entity, None, schema.data)
 
