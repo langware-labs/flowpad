@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
     from flow_sdk.builtin.deployment import Deployment
     from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
 
 logger = logging.getLogger(__name__)
 
@@ -1192,12 +1193,110 @@ async def set_vault(project_id: str, name: str, vault: Optional[Mapping[str, Any
     if not name.strip():
         raise CredentialError("a vault needs a name")
     project = await _project_of(project_id)
+    if vault is not None:
+        await prepare_vault(vault)
     try:
         set_secret_vault(Path(project.fs_storage_mount_path), name.strip(), vault)
     except (ManifestError, KeyError, ValueError, LookupError) as e:
         raise CredentialError(str(e)) from e
     await project._reindex_manifest()
     return await list_vaults(project_id)
+
+
+# ── a vault that sets itself up, and the project's cloud project ────────────
+
+#: This machine's default cloud project (``CloudLinkSpec``), used by a project that is not linked.
+CLOUD_DEFAULT_PREF = "secrets.cloud_default"
+
+
+async def prepare_vault(vault: Mapping[str, Any]) -> None:
+    """Make the place ``vault`` names exist (its manager's ``prepare``) — before it is saved."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    with store_errors():
+        await managers.prepare(vault)
+
+
+async def cloud_link(project_id: str) -> dict[str, Any]:
+    """``{link, default, effective}``: the project's cloud project, this machine's default, and the one in use."""
+    from flow_sdk.assets.project_manifest import read_cloud_link  # noqa: PLC0415
+
+    link = read_cloud_link(Path((await _project_of(project_id)).fs_storage_mount_path)) if project_id else None
+    default = _cloud_default()
+    used = link or default
+    return {key: v.model_dump(mode="json") if v is not None else None for key, v in (("link", link), ("default", default), ("effective", used))}
+
+
+def _cloud_default() -> Optional["CloudLinkSpec"]:
+    from flow_sdk.preferences import read_instance_pref  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec  # noqa: PLC0415
+
+    raw = read_instance_pref(CLOUD_DEFAULT_PREF, None)
+    try:
+        return CloudLinkSpec.model_validate(raw) if isinstance(raw, dict) else None
+    except ValidationError:
+        return None
+
+
+async def set_cloud_link(project_id: str, link: Optional[Mapping[str, Any]], *, as_default: bool = False) -> dict[str, Any]:
+    """Link the project to a cloud project (None unlinks); ``as_default`` also makes it this machine's default."""
+    from flow_sdk.assets.project_manifest import ManifestError  # noqa: PLC0415
+    from flow_sdk.assets.project_manifest import set_cloud_link as write_link  # noqa: PLC0415
+    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
+
+    project = await _project_of(project_id)
+    try:
+        spec = write_link(Path(project.fs_storage_mount_path), link)
+    except (ManifestError, ValidationError, ValueError) as e:
+        raise CredentialError(str(e)) from e
+    if as_default and spec.cloud is not None:
+        write_instance_pref(CLOUD_DEFAULT_PREF, spec.cloud.model_dump(mode="json"))
+    await project._reindex_manifest()
+    return await cloud_link(project_id)
+
+
+async def discover_manager(manager: str, project_id: str = "") -> dict[str, Any]:
+    """What ``manager`` finds on this machine and the vault it proposes for the project ("": the global vault).
+    ``{discovery}``; null when the manager cannot set itself up (its config form is shown)."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    project = await _project_of(project_id) if project_id else None
+    used = None
+    if project is not None:
+        from flow_sdk.assets.project_manifest import read_cloud_link  # noqa: PLC0415
+
+        used = read_cloud_link(Path(project.fs_storage_mount_path)) or _cloud_default()
+    with store_errors():
+        found = await managers.discover(manager, project_name=project.name if project else "", cloud=used)
+    return {"discovery": found.model_dump(mode="json") if found is not None else None}
+
+
+async def sign_in_manager(manager: str) -> dict[str, Any]:
+    """Sign this machine in to ``manager`` (it may ask in its app or browser): ``{ok, detail}``."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    ok, detail = await managers.sign_in(manager)
+    return {"ok": ok, "detail": detail}
+
+
+async def install_manager(manager: str) -> dict[str, Any]:
+    """Install ``manager``'s command line here: ``{ok, detail}``."""
+    from flow_sdk.secrets.setup_wizard import install_manager as install  # noqa: PLC0415
+
+    ok, detail = await install(manager)
+    return {"ok": ok, "detail": detail}
+
+
+async def cloud_projects(provider: str) -> dict[str, Any]:
+    """``{account, projects: [{value,label,detail}], listed}`` — ``listed`` false when no manager lists ``provider``."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    spec = managers.cloud_manager(provider)
+    if spec is None:
+        return {"account": "", "projects": [], "listed": False}
+    with store_errors():
+        account, projects = await managers.store_class(spec.name).cloud_projects()
+    return {"account": account, "projects": [p.model_dump(mode="json") for p in projects], "listed": True}
 
 
 # ── test: are the values GOOD, not only present ─────────────────────────────

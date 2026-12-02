@@ -115,7 +115,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.phone_spec  # noqa: F401  — registers ``phone_number``
     import flow_sdk.schema.data_spec.process_call_spec  # noqa: F401  — registers ``process.call``
     import flow_sdk.schema.data_spec.project_cleanup_spec  # noqa: F401  — registers ``project.cleanup`` and friends
-    import flow_sdk.schema.data_spec.project_manifest_spec  # noqa: F401  — registers ``project.manifest`` / ``project.manifest.entry``
+    import flow_sdk.schema.data_spec.project_manifest_spec  # noqa: F401  — registers ``project.manifest`` / ``project.manifest.entry`` / ``project.cloud_link``
     import flow_sdk.schema.data_spec.project_setup_spec  # noqa: F401  — registers ``project.setup.requirement`` / ``project.setup.var``
     import flow_sdk.schema.data_spec.project_status_spec  # noqa: F401  — registers ``project.status`` / ``project.status.part``
     import flow_sdk.schema.data_spec.prompt_run_summary_spec  # noqa: F401  — registers ``prompt.run_summary``
@@ -125,6 +125,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.runtime_info_spec  # noqa: F401 — registers ``runtime.info``
     import flow_sdk.schema.data_spec.schema_tree_spec  # noqa: F401  — registers ``schema.tree`` and its ``.node`` / ``.field`` / ``.use`` / ``.dataset``
     import flow_sdk.schema.data_spec.sealed_value_spec  # noqa: F401  — registers ``secrets.device_key`` / ``secrets.sealed_value``
+    import flow_sdk.schema.data_spec.secret_manager_spec  # noqa: F401  — registers ``secrets.discovery``
     import flow_sdk.schema.data_spec.secret_vault_spec  # noqa: F401  — registers ``secrets.project_vault``
     import flow_sdk.schema.data_spec.server_failure_spec  # noqa: F401  — registers ``server.failure_record`` / ``server.runtime_fingerprint``
     import flow_sdk.schema.data_spec.service_endpoint_spec  # noqa: F401  — registers ``web.app`` / ``api.rest`` / ``api.chat.openai`` / ``api.mcp`` / ``flowpad.workspace``

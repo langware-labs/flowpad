@@ -265,6 +265,54 @@ export interface SecretManagerInfo {
   login: Record<string, string>;
   check: string;
   grant: string;
+  /** The add-vault screen's sign-in button words; absent when the manager has no sign-in. */
+  sign_in_label?: string;
+  /** The vault config field a person may change afterwards from the discovered choices. */
+  choice_field?: string;
+  /** The cloud whose projects this manager lists (`gcp`). */
+  cloud_provider?: string;
+}
+
+/** One thing a manager checked on this computer (`DiscoveryCheckSpec`). */
+export interface DiscoveryCheck {
+  id: string;
+  label: string;
+  state: 'ok' | 'missing' | 'signed_out' | 'failed' | 'pending';
+  detail: string;
+}
+
+/** A place a vault could point at (a 1Password vault, a cloud project). */
+export interface DiscoveryChoice {
+  value: string;
+  label: string;
+  detail: string;
+}
+
+/** What a manager found and proposes (`ManagerDiscoverySpec`); `needs` empty = ready to save. */
+export interface ManagerDiscovery {
+  checks: DiscoveryCheck[];
+  needs: '' | 'install' | 'sign_in' | 'pick';
+  name: string;
+  config: Record<string, string>;
+  choices: DiscoveryChoice[];
+  links_cloud: CloudProvider | '';
+  pick_label: string;
+  detail: string;
+}
+
+export type CloudProvider = 'gcp' | 'aws' | 'azure';
+
+/** A project's cloud project (`CloudLinkSpec`). */
+export interface CloudLink {
+  provider: CloudProvider;
+  project_id: string;
+}
+
+/** The project's link, this machine's default, and the one in use. */
+export interface CloudLinkState {
+  link: CloudLink | null;
+  default: CloudLink | null;
+  effective: CloudLink | null;
 }
 
 /** What `publish` copied into a vault — names only. `not_here`: no value on this computer. */
@@ -454,6 +502,53 @@ export class CredentialsService {
   async listManagers(): Promise<SecretManagerInfo[]> {
     const res = await dataManager.callAction<unknown, { managers?: SecretManagerInfo[] }>(this.action('managers', 'GET'));
     return res?.managers ?? [];
+  }
+
+  /** What `manager` finds on this computer and the vault it proposes for the project (none: the global vault).
+   *  Null: the manager cannot set itself up, and its config form is shown. May ask in the manager's app. */
+  async discoverManager(manager: string, projectId?: string | null): Promise<ManagerDiscovery | null> {
+    const action = this.action(`managers/${manager}/discover`, 'GET');
+    action.queryParameters = { project_id: projectId ?? '' };
+    const res = await dataManager.callAction<unknown, { discovery?: ManagerDiscovery | null }>(action);
+    return res?.discovery ?? null;
+  }
+
+  /** Sign this computer in to `manager` (its app or browser asks); `detail` says why not. */
+  async signInManager(manager: string): Promise<{ ok: boolean; detail: string }> {
+    const res = await dataManager.callAction<unknown, { ok?: boolean; detail?: string }>(this.action(`managers/${manager}/sign-in`, 'POST'));
+    return { ok: !!res?.ok, detail: res?.detail ?? '' };
+  }
+
+  /** Install `manager`'s command line on this computer. */
+  async installManager(manager: string): Promise<{ ok: boolean; detail: string }> {
+    const res = await dataManager.callAction<unknown, { ok?: boolean; detail?: string }>(this.action(`managers/${manager}/install`, 'POST'));
+    return { ok: !!res?.ok, detail: res?.detail ?? '' };
+  }
+
+  /** The project's cloud project, this machine's default, and the one in use. */
+  async cloudLink(projectId: string): Promise<CloudLinkState> {
+    const action = this.action('cloud-link', 'GET');
+    action.queryParameters = { project_id: projectId };
+    return this.asCloudLink(await dataManager.callAction<unknown, Partial<CloudLinkState>>(action));
+  }
+
+  /** Link the project to a cloud project (null unlinks); `asDefault` also makes it this machine's default. */
+  async setCloudLink(projectId: string, link: CloudLink | null, asDefault = false): Promise<CloudLinkState> {
+    const action = this.action('cloud-link', 'POST');
+    action.bodyParameters = { project_id: projectId, link, as_default: asDefault };
+    return this.asCloudLink(await dataManager.callAction<unknown, Partial<CloudLinkState>>(action));
+  }
+
+  private asCloudLink(res: Partial<CloudLinkState> | null | undefined): CloudLinkState {
+    return { link: res?.link ?? null, default: res?.default ?? null, effective: res?.effective ?? null };
+  }
+
+  /** `provider`'s projects for the signed-in account; `listed` false when no manager can list them. */
+  async cloudProjects(provider: CloudProvider): Promise<{ account: string; projects: DiscoveryChoice[]; listed: boolean }> {
+    const res = await dataManager.callAction<unknown, { account?: string; projects?: DiscoveryChoice[]; listed?: boolean }>(
+      this.action(`cloud/${provider}/projects`, 'GET'),
+    );
+    return { account: res?.account ?? '', projects: res?.projects ?? [], listed: !!res?.listed };
   }
 
   /** The project's vaults described, this instance's global one and the one in use. Runs no manager,

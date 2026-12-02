@@ -5,7 +5,7 @@ verbs are ``flow_sdk/secrets/managers.py``.
 """
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
@@ -55,3 +55,52 @@ class SecretManagerSpec(AssetDocumentSpec):
     env: dict[str, str] = Field(default_factory=dict)
     #: What the person does when sign-in fails (a desktop-app setting, an approval): shown by the setup wizard.
     login_help: str = ""
+    #: Signs this machine in to the manager itself, before any vault exists (``op signin``; Google's
+    #: application-default sign-in). Run by the add-vault screen's sign-in button.
+    sign_in: OsCommandsSpec = Field(default_factory=OsCommandsSpec)
+    #: That button's words ("Open 1Password", "Sign in with Google").
+    sign_in_label: str = ""
+    #: The vault config field a person may change afterwards from the discovered choices (``vault``).
+    choice_field: str = ""
+    #: The cloud (``CloudLinkSpec.provider``) whose projects this manager can list; its store answers
+    #: ``cloud_projects``. Empty: none.
+    cloud_provider: str = ""
+
+
+class DiscoveryCheckSpec(DataSpec):
+    """One thing the add-vault screen checked on this machine."""
+
+    id: str = Field(min_length=1)
+    label: str = ""
+    state: Literal["ok", "missing", "signed_out", "failed", "pending"] = "ok"
+    detail: str = ""
+
+
+class DiscoveryChoiceSpec(DataSpec):
+    """One place the vault could point at (a 1Password vault, a cloud project)."""
+
+    value: str = Field(min_length=1)
+    label: str = ""
+    detail: str = ""
+
+
+class ManagerDiscoverySpec(DataSpec):
+    """What a manager found on this machine when asked to set itself up — never a value.
+
+    ``needs`` empty: ``name`` + ``config`` are a vault ready to save, nothing to ask. ``install`` /
+    ``sign_in``: the person presses the one button, then it is asked again. ``pick``: ``choices`` are listed;
+    with ``links_cloud`` the pick links the Flowpad project to that cloud project and it is asked again.
+    """
+
+    spec_kind: ClassVar[str] = "secrets.discovery"
+
+    checks: list[DiscoveryCheckSpec] = Field(default_factory=list)
+    needs: Literal["", "install", "sign_in", "pick"] = ""
+    name: str = ""
+    config: dict[str, str] = Field(default_factory=dict)
+    choices: list[DiscoveryChoiceSpec] = Field(default_factory=list)
+    links_cloud: str = ""
+    #: The words over ``choices`` ("Cloud project for shop").
+    pick_label: str = ""
+    #: Why it stopped (the manager's sign-in help, the tool's last line).
+    detail: str = ""

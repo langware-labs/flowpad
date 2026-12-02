@@ -10,6 +10,7 @@ import { QuickCreatePanel, useQuickCreatePick } from '@src/components/quick-crea
 import { ProjectAgentsStrip } from '@src/components/agents/ProjectAgentsStrip';
 import type { PanelHandlers } from '@src/components/quick-create';
 import { HomeCustomizationCard } from './HomeCustomizationCard';
+import { ProjectCloudProjectCard } from './ProjectCloudProjectCard';
 import { ProjectLanguageCard } from './ProjectLanguageCard';
 import { ProjectDataSources } from './ProjectDataSources';
 import { ProjectApps } from './ProjectApps';
@@ -274,6 +275,7 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
               <TabsContent value="customize" className="flex flex-col gap-6">
                 {project && (
                   <>
+                    <ProjectCloudProjectCard project={project} />
                     <ProjectLanguageCard project={project} />
                     <HomeCustomizationCard project={project} />
                     <VibeAgentsCard project={project} />

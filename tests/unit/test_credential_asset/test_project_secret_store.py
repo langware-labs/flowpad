@@ -356,3 +356,22 @@ async def test_a_fetch_from_a_vault_whose_manager_is_not_installed_answers_manag
     with pytest.raises(CredentialError) as refused:
         await fetch("bright_data", str(project.id))
     assert refused.value.code == "manager_missing"
+
+
+# ── the project's cloud project ─────────────────────────────────────────────
+
+
+async def test_the_cloud_link_travels_in_the_manifest_and_the_default_stays_on_this_machine(home, project, mount):
+    from flow_sdk.builtin.credential_service import cloud_link, set_cloud_link
+
+    assert await cloud_link(str(project.id)) == {"link": None, "default": None, "effective": None}
+    assert "cloud" not in json.loads(manifest_path(mount).read_text()) if manifest_path(mount).exists() else True
+    gcp = {"provider": "gcp", "project_id": "acme-prod"}
+    answer = await set_cloud_link(str(project.id), gcp, as_default=True)
+    assert answer == {"link": gcp, "default": gcp, "effective": gcp}
+    assert json.loads(manifest_path(mount).read_text())["cloud"] == gcp
+    answer = await set_cloud_link(str(project.id), None)
+    assert answer == {"link": None, "default": gcp, "effective": gcp}  # unlinked: this machine's default is used
+    assert "cloud" not in json.loads(manifest_path(mount).read_text())
+    with pytest.raises(CredentialError):
+        await set_cloud_link(str(project.id), {"provider": "ibm", "project_id": "x"})

@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional, Union
 
 from flow_sdk.assets.python_module import load_package_module
-from flow_sdk.schema.data_spec.secret_manager_spec import OsCommandsSpec, SecretManagerSpec
+from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec, OsCommandsSpec, SecretManagerSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError
 from flow_sdk.secrets.store import SecretStore
@@ -43,7 +43,7 @@ SHIPPED_ROOT = Path(__file__).resolve().parents[1] / "system_projects" / "flowpa
 MANIFEST_FILE = SecretManagerSpec.main_file
 STORE_FILE = "store.py"
 PACKAGE_PREFIX = "flowpad_secret_manager_"
-OPS = ("install", "login", "check", "grant", "status", "close")
+OPS = ("install", "login", "check", "grant", "status", "close", "sign_in")
 OSES = ("darwin", "linux", "win32")
 
 
@@ -300,6 +300,43 @@ async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
     return await access_of(vault, detail=(spec.login_help if change == AccessChange.OPEN else "") or err or "failed")
 
 
+# ── setting a vault up by itself (the add-vault screen) ─────────────────────
+
+
+async def discover(manager: str, *, project_name: str, cloud: Any = None) -> Optional[ManagerDiscoverySpec]:
+    """Ask ``manager``'s store what this machine has and which vault it proposes (``SecretStore.discover``).
+    A stop for a sign-in carries the manager's own ``login_help`` when the store gave no detail. None: the
+    manager cannot find out by itself."""
+    spec = get_manager(manager)
+    found = await store_class(manager).discover(project_name=project_name, cloud=cloud)
+    if found is not None and found.needs == "sign_in" and not found.detail and spec.login_help:
+        found = found.model_copy(update={"detail": spec.login_help})
+    return found
+
+
+async def sign_in(manager: str) -> tuple[bool, str]:
+    """Run the manager's ``sign_in`` here (it may ask in its own app or browser): ``(worked, why not)``."""
+    spec = get_manager(manager)
+    template = cli_command(spec, "sign_in")
+    if not template:
+        return False, f"{spec.title or spec.name} has no sign-in on this machine"
+    code, err = await _run(template, {}, {})
+    return code == 0, ("" if code == 0 else (spec.login_help or err or "sign-in failed"))
+
+
+async def prepare(vault: Any) -> None:
+    """Make the place a vault names exist before it is saved (``SecretStore.prepare``)."""
+    manager, config = _vault_parts(vault)
+    entry = _registry().get(manager)
+    if entry is not None:  # a manager with no store here has nothing to make; saving it is refused elsewhere
+        await entry[1].prepare(_with_defaults(manager, config))
+
+
+def cloud_manager(provider: str) -> Optional[SecretManagerSpec]:
+    """The manager that lists ``provider``'s cloud projects, or None."""
+    return next((m for m in list_managers() if provider and m.cloud_provider == provider), None)
+
+
 async def run_grant(vault: Any, email: str) -> None:
     """Give ``email`` read access to the vault; raises ``SecretStoreError`` with the tool's last line."""
     spec, values = _prepared(vault)
@@ -355,6 +392,6 @@ def _vault_name(vault: Any, config: Mapping[str, Any]) -> str:
 
 __all__ = [
     "OSES", "AccessChange", "SecretManagerSpec", "UnknownSecretManager", "VaultAccess", "VaultAccessSpec", "access_of",
-    "change_access", "cli_command", "get_manager", "instructions_for", "list_managers",
+    "change_access", "cli_command", "cloud_manager", "discover", "get_manager", "prepare", "sign_in", "instructions_for", "list_managers",
     "load_managers", "missing_tool", "run_check", "run_grant", "shell_line", "store_class", "store_for", "title_of", "tool_missing", "vault_command",
 ]
