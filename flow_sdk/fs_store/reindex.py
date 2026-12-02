@@ -166,6 +166,42 @@ def _under_records_root(path: str) -> bool:
         return False
 
 
+_ASSET_REF_PAGE = 2000
+
+
+async def _asset_refs_matching(owner, match) -> list[str]:
+    """The ``asset_ref`` of every row of ``owner``'s type matching ``match``, read as bare values a page
+    at a time (keyset on id): no entity is built, and the loop runs between pages."""
+    import asyncio  # noqa: PLC0415
+
+    from sqlalchemy import func, select  # noqa: PLC0415
+
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    driver = owner._db
+    cond, fully_sql = driver._expr_to_sql(match, [0]) if hasattr(driver, "_expr_to_sql") else (None, False)
+    if cond is None or not fully_sql:  # not expressible in SQL here: the stock read
+        rows = await owner.get_all(QueryFilter(type=owner.get_type(), match=match))
+        return [str(row.asset_ref) for row in rows or [] if getattr(row, "asset_ref", None)]
+    from flow_sdk.db.drivers.sqlite.connection import EntitySchema  # noqa: PLC0415
+
+    ref = func.json_extract(EntitySchema.data, "$.asset_ref")
+    refs: list[str] = []
+    after = None
+    while True:
+        query = select(EntitySchema.id, ref).where(EntitySchema.type == owner.get_type()).where(cond)
+        if after is not None:
+            query = query.where(EntitySchema.id > after)
+        query = query.order_by(EntitySchema.id).limit(_ASSET_REF_PAGE)
+        async with driver._session_ctx(write=False) as session:
+            rows = (await session.execute(query)).all()
+        refs.extend(str(value) for _, value in rows if value)
+        if len(rows) < _ASSET_REF_PAGE:
+            return refs
+        after = rows[-1][0]
+        await asyncio.sleep(0)
+
+
 async def sources_gone_under(root: str | Path) -> list[str]:
     """The ``asset_ref`` of every row stored under ``root`` whose source is gone.
 
@@ -182,7 +218,7 @@ async def sources_gone_under(root: str | Path) -> list[str]:
         return []
 
     from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.path_utils import (  # noqa: PLC0415
         asset_refs_under,
         canonical_posix_path,
@@ -193,8 +229,12 @@ async def sources_gone_under(root: str | Path) -> list[str]:
     likes = [ExpressionNode(op=QueryOp.LIKE, operands=["asset_ref", pattern]) for pattern in asset_refs_under(root)]
     match = likes[0] if len(likes) == 1 else ExpressionNode(op=QueryOp.OR, operands=likes)
     owners = Entity.asset_owner_classes()
-    found = await asyncio.gather(*[o.get_all(QueryFilter(type=o.get_type(), match=match)) for o in owners])
-    refs = list(dict.fromkeys(str(row.asset_ref) for rows in found for row in rows or [] if getattr(row, "asset_ref", None)))
+    # Bare asset_ref values a page at a time, no entity built: building every row under a records folder
+    # (~100k QA rows) on the loop froze the server for 10-40 s at each turn end that ran a shell command.
+    refs = []
+    for o in owners:
+        refs.extend(await _asset_refs_matching(o, match))
+    refs = list(dict.fromkeys(refs))
     # LIKE only narrows (`_` and `%` in a folder name are wildcards); containment is decided here.
     under = canonical_posix_path(root)
     return await asyncio.to_thread(
