@@ -42,7 +42,7 @@ async def test_list_with_a_lone_surrogate_answers():
 
 
 async def test_a_whole_emoji_is_kept():
-    m = await _message("whole \U0001F600 emoji")
+    m = await _message("whole \U0001f600 emoji")
     res = await call_local("GET", f"flow_message/{m.id}")
     assert res.status_code == 200, res.text
-    assert res.json()["data"]["text"] == "whole \U0001F600 emoji"
+    assert res.json()["data"]["text"] == "whole \U0001f600 emoji"

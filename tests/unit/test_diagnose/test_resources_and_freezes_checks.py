@@ -14,7 +14,9 @@ GB = 1 << 30
 
 
 def _diagnose():
-    path = Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/diagnose/flowpad/diagnose.py"
+    path = (
+        Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/diagnose/flowpad/diagnose.py"
+    )
     spec = importlib.util.spec_from_file_location("flowpad_diagnose", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -50,7 +52,9 @@ def test_freeze_reports_make_one_finding_and_a_loop_is_an_error(tmp_path):
     folder = tmp_path / "logs" / "main_desktop" / "renderer-failures"
     folder.mkdir(parents=True)
     now = time.time()
-    for i, (ago, free, page) in enumerate([(30 * 60, 637280, "hidden"), (20 * 60, 2361696, None), (10 * 60, 900000, "visible")]):
+    for i, (ago, free, page) in enumerate(
+        [(30 * 60, 637280, "hidden"), (20 * 60, 2361696, None), (10 * 60, 900000, "visible")]
+    ):
         (folder / f"{i}_hang.json").write_text(json.dumps(_hang(now - ago, free, page)))
     (folder / "old_hang.json").write_text(json.dumps(_hang(now - 3 * 86400, 1)))  # outside the last day
     (folder / "broken_hang.json").write_text("{not json")

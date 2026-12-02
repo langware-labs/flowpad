@@ -327,8 +327,14 @@ async def diagnose(ctx: FlowContextSpec) -> DiagnosisSpec:
 
     settings = get_instance_settings()
     local = (
-        check_backend, check_lock, check_disk, check_resources, check_ui_bundle, check_logs,
-        check_renderer_failures, check_network_errors,
+        check_backend,
+        check_lock,
+        check_disk,
+        check_resources,
+        check_ui_bundle,
+        check_logs,
+        check_renderer_failures,
+        check_network_errors,
     )
     # The hub's answer and the backend's are both waits on the network: take them together.
     hub, *rest = await asyncio.gather(check_hub(), *(asyncio.to_thread(check, settings) for check in local))
