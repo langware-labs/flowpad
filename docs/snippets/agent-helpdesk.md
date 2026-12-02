@@ -69,6 +69,13 @@ machine: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, r
 support agent is held to an allow list (`permission_mode` `dontAsk`): `flow conversation guest|close|solved` on the
 ticket it works, and reading that ticket's files.
 
+Each agent's last setup step also picks its email channel (`HelpdeskAgent.email`, told to the hub's
+`project/<desk>/helpdesk_email`). On the support agent it gives the agent its own address: an email to it from
+someone who added the desk opens a ticket in their name, a reply in the same thread joins it, and what the desk
+writes there goes back by email; mail from anyone else is dropped. On the team agent it emails what the agent
+writes on a ticket's team side to the address given (`team_email`). The hub reads and sends this mail itself
+(`helpdesk_mail`), so it works the same wherever the agent runs.
+
 Naming the agent is **not a boundary against that computer**: the agent's process runs there with the person's login
 and files within reach. The deployment that answers the desk is the one place answering it (`answer_place`).
 

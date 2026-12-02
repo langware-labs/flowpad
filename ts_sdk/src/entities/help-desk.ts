@@ -238,6 +238,9 @@ export interface HelpDeskAgent {
   side: HelpDeskAgentSide;
   instructions?: string;
   permissions?: HelpDeskAgentPermissions;
+  /** Its email channel: the support agent answers customers who write by email; the team agent's report goes to `team_email`. */
+  email?: boolean;
+  team_email?: string | null;
   agent_id?: string | null;
   agent_name?: string | null;
 }

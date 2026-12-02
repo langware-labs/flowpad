@@ -216,8 +216,30 @@ async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -
         raise DeskAgentExists(f"this desk already has a {NAMES[spec.side]}")
     made = made or await make_desk_agent(spec, desk_name, someone)
     await wire_desk_agent(made, someone)
+    await set_desk_email(spec)
     await place_desk_agent(made, someone)
     return made
+
+
+async def set_desk_email(spec: HelpdeskAgent) -> Any:
+    """Tell the hub the email channel chosen for *spec*'s side, keeping the other side's as the desk holds it: whether
+    customers may write to the support agent's address, and where the internal agent's report is emailed. The hub
+    reads the mail and sends it, so this holds wherever the agent runs. Raises ``HubError``."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
+
+    held = await _held_helpdesk(spec.desk_project_id)
+    customers, team_email = bool(held.get("email_address")), held.get("team_email")
+    if spec.side is HelpdeskAgentSide.CUSTOMER:
+        customers = spec.email
+    else:
+        team_email = ((spec.team_email or "").strip() or None) if spec.email else None
+    if customers == bool(held.get("email_address")) and team_email == held.get("team_email"):
+        return held
+    body = {"customers": customers, "team_email": team_email}
+    return await HubProxy.call(
+        "POST", BuiltinEntityType.PROJECT, spec.desk_project_id, "helpdesk_email", payload=body, strict=True
+    )
 
 
 def _runs_here(side: HelpdeskAgentSide) -> bool:
@@ -233,12 +255,17 @@ async def _agent(made: HelpdeskAgent):
     return agent
 
 
-async def _held_pair(desk_project_id: str) -> dict[str, Optional[str]]:
+async def _held_helpdesk(desk_project_id: str) -> dict[str, Any]:
+    """The desk's helpdesk config as the hub holds it."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
     from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
 
     desk = await HubProxy.call("GET", BuiltinEntityType.PROJECT, desk_project_id, strict=True)
-    held = (desk or {}).get("helpdesk") or {}
+    return (desk or {}).get("helpdesk") or {}
+
+
+async def _held_pair(desk_project_id: str) -> dict[str, Optional[str]]:
+    held = await _held_helpdesk(desk_project_id)
     return {field: held.get(field) for field in HUB_FIELD_OF_SIDE.values()}
 
 

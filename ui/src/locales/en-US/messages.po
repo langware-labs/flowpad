@@ -117,9 +117,17 @@ msgstr "— pick a function —"
 msgid "— pick a trigger —"
 msgstr "— pick a trigger —"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— replies by email to customers who wrote by email"
+msgstr "— replies by email to customers who wrote by email"
+
 #: src/components/graph-workflows/panels/InjectPanel.tsx
 msgid "— route by edges —"
 msgstr "— route by edges —"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— sends the report to the team's support address"
+msgstr "— sends the report to the team's support address"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show annotation gutter"
@@ -136,6 +144,14 @@ msgstr "— show time/index gutter"
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show trace event gutter"
 msgstr "— show trace event gutter"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— the ticket on {deskName}; always on"
+msgstr "— the ticket on {deskName}; always on"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— the ticket's team side; always on"
+msgstr "— the ticket's team side; always on"
 
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "— using a script —"
@@ -2254,7 +2270,6 @@ msgstr "← {projectName} home"
 msgid "← All sources"
 msgstr "← All sources"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "← Back"
 msgstr "← Back"
@@ -2751,6 +2766,10 @@ msgstr "A deployment"
 #: src/components/items/home-tabs.tsx
 #~ msgid "A deployment puts one of your agents on a channel — Slack, WhatsApp or Telegram — so people can talk to it without opening Flowpad."
 #~ msgstr "A deployment puts one of your agents on a channel — Slack, WhatsApp or Telegram — so people can talk to it without opening Flowpad."
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "A desk has one of each. The support agent relays to the team agent."
+msgstr "A desk has one of each. The support agent relays to the team agent."
 
 #: src/components/inbound/DestinationPicker.tsx
 msgid "A desktop instance or a machine, and a channel id on it"
@@ -4682,7 +4701,7 @@ msgstr "Another update is in progress. Try again when it is done."
 msgid "Answer"
 msgstr "Answer"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer in the customer's language."
 msgstr "Answer in the customer's language."
 
@@ -4690,7 +4709,7 @@ msgstr "Answer in the customer's language."
 msgid "Answer or ask the agent…"
 msgstr "Answer or ask the agent…"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer when a teammate tags @agent."
 msgstr "Answer when a teammate tags @agent."
 
@@ -5238,7 +5257,7 @@ msgstr "Ask something new"
 msgid "Ask the agent to connect one"
 msgstr "Ask the agent to connect one"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Ask the customer for what the team needs."
 msgstr "Ask the customer for what the team needs."
 
@@ -5250,7 +5269,7 @@ msgstr "Ask the Flowpad Assistant"
 msgid "Ask the Flowpad Assistant anything about this page."
 msgstr "Ask the Flowpad Assistant anything about this page."
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Ask the support agent when you need more from the customer."
 msgstr "Ask the support agent when you need more from the customer."
 
@@ -5597,7 +5616,7 @@ msgstr "auto"
 msgid "Auto index"
 msgstr "Auto index"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Auto mode"
 msgstr "Auto mode"
 
@@ -5791,6 +5810,7 @@ msgstr "AWS region for Bedrock"
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Back"
@@ -6920,8 +6940,8 @@ msgid "Channel id (data source id there)"
 msgstr "Channel id (data source id there)"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "Channel: Help desk · {deskName}"
-msgstr "Channel: Help desk · {deskName}"
+#~ msgid "Channel: Help desk · {deskName}"
+#~ msgstr "Channel: Help desk · {deskName}"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/asset-counters/agent-counters.tsx
@@ -7896,7 +7916,7 @@ msgstr "Close terminal"
 #~ msgid "Close the tag tree"
 #~ msgstr "Close the tag tree"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Close the ticket when the customer confirms."
 msgstr "Close the ticket when the customer confirms."
 
@@ -9550,7 +9570,7 @@ msgstr "Could not invite {email}"
 msgid "Could not keep the task"
 msgstr "Could not keep the task"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Could not launch the agent"
 msgstr "Could not launch the agent"
 
@@ -11306,6 +11326,7 @@ msgstr "default"
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Default"
 msgstr "Default"
 
@@ -13144,6 +13165,7 @@ msgstr "Element"
 #: src/components/inbound/InboundView.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 #: src/components/token-plan/AllocateDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Email"
 msgstr "Email"
 
@@ -16275,6 +16297,15 @@ msgstr "Held by screening — {reasons}"
 msgid "Help desk"
 msgstr "Help desk"
 
+#. placeholder {0}: desk.name
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+msgid "Help desk · {0}"
+msgstr "Help desk · {0}"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Help desk conversation"
+msgstr "Help desk conversation"
+
 #: src/components/helpdesk/HelpdeskResetButton.tsx
 msgid "Help desk files removed"
 msgstr "Help desk files removed"
@@ -17458,11 +17489,11 @@ msgstr "Instructions — the agent's system prompt"
 msgid "Instructions for their agent"
 msgstr "Instructions for their agent"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
 msgstr "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
 msgstr "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
 
@@ -17473,6 +17504,10 @@ msgstr "Interface language and text direction."
 #: src/components/conversation/TicketPage.tsx
 msgid "Internal · never shown to {asker}"
 msgstr "Internal · never shown to {asker}"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Internal conversation"
+msgstr "Internal conversation"
 
 #: src/components/footer/activity-words.ts
 #: src/components/hooks/event-summaries.tsx
@@ -17728,14 +17763,14 @@ msgid "It answered without using any tool."
 msgstr "It answered without using any tool."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
-msgstr "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+#~ msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+#~ msgstr "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
 msgstr "it asks for a refund or disputes a charge"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
 msgstr "It can only pass requests to the team, end its ticket and read the files sent with it."
 
@@ -17880,8 +17915,8 @@ msgid "It will run {0}."
 msgstr "It will run {0}."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It writes to the team only, never to the customer. It runs on this computer."
-msgstr "It writes to the team only, never to the customer. It runs on this computer."
+#~ msgid "It writes to the team only, never to the customer. It runs on this computer."
+#~ msgstr "It writes to the team only, never to the customer. It runs on this computer."
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "It's in your projects list, marked new."
@@ -18409,7 +18444,6 @@ msgstr "Latest on PyPI"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -18434,7 +18468,7 @@ msgstr "Launch {name}"
 msgid "Launch a session first"
 msgstr "Launch a session first"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Launch agent"
 msgstr "Launch agent"
 
@@ -21200,10 +21234,10 @@ msgstr "Newest first"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Next"
 msgstr "Next"
@@ -23678,7 +23712,7 @@ msgstr "Off — nobody can ask yet"
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "Off · turn on to run it here, free, while this computer is awake"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Off: every action runs without asking (dangerously skip permissions)."
 msgstr "Off: every action runs without asking (dangerously skip permissions)."
 
@@ -23792,8 +23826,8 @@ msgid "On the cloud, click to open."
 msgstr "On the cloud, click to open."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "On the customer side: makes sure the team has everything it needs from the customer."
-msgstr "On the customer side: makes sure the team has everything it needs from the customer."
+#~ msgid "On the customer side: makes sure the team has everything it needs from the customer."
+#~ msgstr "On the customer side: makes sure the team has everything it needs from the customer."
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "On the hub"
@@ -23808,8 +23842,8 @@ msgid "On the schedule {expr}"
 msgstr "On the schedule {expr}"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "On the team side: writes a first root-cause analysis for a team member to review."
-msgstr "On the team side: writes a first root-cause analysis for a team member to review."
+#~ msgid "On the team side: writes a first root-cause analysis for a team member to review."
+#~ msgstr "On the team side: writes a first root-cause analysis for a team member to review."
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "On this computer only — undo any time"
@@ -26317,7 +26351,7 @@ msgstr "Ports"
 msgid "Post the answer in the conversation, for you only"
 msgstr "Post the answer in the conversation, for you only"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Post the RCA report for the team."
 msgstr "Post the RCA report for the team."
 
@@ -28515,7 +28549,7 @@ msgstr "Replace it"
 msgid "Replace the stored key"
 msgstr "Replace the stored key"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Replace with a file"
 msgstr "Replace with a file"
 
@@ -28557,6 +28591,10 @@ msgstr "Replay…"
 #: src/components/conversation/message-lifecycle.tsx
 msgid "Replied"
 msgstr "Replied"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Replies on its own while nobody on the team has picked the ticket up; once a person does, it goes quiet."
+msgstr "Replies on its own while nobody on the team has picked the ticket up; once a person does, it goes quiet."
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Replies:"
@@ -29432,7 +29470,7 @@ msgstr "Run {0}"
 msgid "run {name}"
 msgstr "run {name}"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Run /rca on every request."
 msgstr "Run /rca on every request."
 
@@ -32871,7 +32909,7 @@ msgstr "Some machines were not upgraded"
 msgid "Some of the selected cannot be removed from the project"
 msgstr "Some of the selected cannot be removed from the project"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Some risky actions are blocked. This does not fully protect the computer."
 msgstr "Some risky actions are blocked. This does not fully protect the computer."
 
@@ -33847,8 +33885,8 @@ msgstr "Support"
 msgid "Support agent"
 msgstr "Support agent"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Support agent (customer facing)"
 msgstr "Support agent (customer facing)"
 
@@ -34134,6 +34172,10 @@ msgstr "Taking longer than usual ({0}s with no update) — it may be stuck."
 msgid "Talk to the agent from this browser."
 msgstr "Talk to the agent from this browser."
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "talks to the customer"
+msgstr "talks to the customer"
+
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "target"
@@ -34223,8 +34265,8 @@ msgstr "Team · {teamCount}"
 msgid "Team agent"
 msgstr "Team agent"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Team agent (internal)"
 msgstr "Team agent (internal)"
 
@@ -34409,7 +34451,7 @@ msgstr "Tested here: the provider takes the key."
 msgid "text"
 msgstr "text"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Thank the customer at once, then follow the ticket."
 msgstr "Thank the customer at once, then follow the ticket."
 
@@ -36989,7 +37031,7 @@ msgstr "Try it"
 msgid "Try it on recent messages"
 msgstr "Try it on recent messages"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "Try:"
@@ -38593,8 +38635,8 @@ msgstr "What it did"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "What it does"
-msgstr "What it does"
+#~ msgid "What it does"
+#~ msgstr "What it does"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "What it is"
@@ -38626,6 +38668,7 @@ msgstr "What should change here?"
 #~ msgstr "What should issue your LLM calls?"
 
 #: src/components/automations/blocks/ThenBlock.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "What should it do?"
 msgstr "What should it do?"
@@ -38817,6 +38860,14 @@ msgstr "Where do I get this?"
 msgid "Where do you want to install {intentName}?"
 msgstr "Where do you want to install {intentName}?"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Where does it reach customers?"
+msgstr "Where does it reach customers?"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Where does it talk to the team?"
+msgstr "Where does it talk to the team?"
+
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Where each assistant gets its model access, and why."
 msgstr "Where each assistant gets its model access, and why."
@@ -38840,6 +38891,10 @@ msgstr "Where your server answers Meta's API. https only."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
 msgstr "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Which agent is this?"
+msgstr "Which agent is this?"
 
 #: src/i18n/pref-labels.ts
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
@@ -39139,6 +39194,10 @@ msgstr "Working…"
 #: src/components/credentials/CredentialEditDialog.tsx
 msgid "Works"
 msgstr "Works"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "works with the team, never talks to the customer"
+msgstr "works with the team, never talks to the customer"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/workspace/workspace-switcher.tsx

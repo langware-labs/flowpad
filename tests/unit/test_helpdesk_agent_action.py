@@ -24,6 +24,7 @@ from flow_sdk.builtin.desk_agents import (
     is_placed,
     make_desk_agent,
     place_desk_agent,
+    set_desk_email,
     set_up_desk_agent,
     wire_desk_agent,
 )
@@ -289,3 +290,31 @@ async def test_the_hub_is_asked_first_and_a_failed_start_is_picked_up_again_not_
     monkeypatch.setattr(desk_agents_module, "is_placed", placed)
     with pytest.raises(DeskAgentExists):
         await set_up_desk_agent(spec, "Retried", OWNER)
+
+
+async def test_the_email_chosen_for_a_side_is_told_to_the_hub_and_the_other_sides_is_kept(monkeypatch):
+    """Customers by email is the support agent's choice and the team's address the team agent's; each launch says its
+    own and hands back the other as the desk holds it. Nothing changed is nothing sent."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    held, posts = {"email_address": None, "team_email": "team@acme.test"}, []
+
+    async def call(cls, method, entity_type, entity_id, action=None, **kw):
+        if method == "GET":
+            return {"helpdesk": dict(held)}
+        posts.append((action, kw["payload"]))
+        held.update(email_address="support@agents.test" if kw["payload"]["customers"] else None)
+        held.update(team_email=kw["payload"]["team_email"])
+        return {"email_address": held["email_address"]}
+
+    monkeypatch.setattr(HubProxy, "call", classmethod(call))
+    support = HelpdeskAgent(desk_project_id=OTHER_DESK, side=HelpdeskAgentSide.CUSTOMER, email=True)
+    await set_desk_email(support)
+    await set_desk_email(support)
+    team = HelpdeskAgent(desk_project_id=OTHER_DESK, side=HelpdeskAgentSide.TEAM, email=False, team_email="x@acme.test")
+    await set_desk_email(team)
+
+    assert posts == [
+        ("helpdesk_email", {"customers": True, "team_email": "team@acme.test"}),
+        ("helpdesk_email", {"customers": True, "team_email": None}),
+    ]

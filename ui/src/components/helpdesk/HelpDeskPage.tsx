@@ -43,7 +43,7 @@ import { helpDeskUrl } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { HelpDeskAgentDialog } from './HelpDeskAgentDialog';
+import { MakeAgentDialog } from '@src/components/quick-create/MakeAgentDialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /** A desk's title line: its name, what it is, then whatever the viewer may do with it. */
@@ -414,15 +414,22 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
             })}
         </section>
       )}
-      {settingUp && (
-        <HelpDeskAgentDialog
-          deskId={deskId}
-          deskName={name}
-          side={settingUp}
-          onOpenChange={(open) => !open && setSettingUp(null)}
-          onSettled={() => void load()}
-        />
-      )}
+      <MakeAgentDialog
+        open={settingUp !== null}
+        onOpenChange={(open) => !open && setSettingUp(null)}
+        desk={
+          settingUp
+            ? {
+                id: deskId,
+                name,
+                side: settingUp,
+                hasTeamAgent: agents.some((a) => a.side === HelpDeskAgentSide.TEAM),
+                onSettled: () => void load(),
+                onDone: () => setSettingUp(null),
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

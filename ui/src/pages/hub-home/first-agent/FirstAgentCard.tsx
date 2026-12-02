@@ -11,10 +11,13 @@ import {
   type OnboardingChannel,
   type OnboardingMethod,
   accountChainBody,
+  createHelpDeskAgent,
+  HelpDeskAgentPermissions,
+  HelpDeskAgentSide,
   linkChainBody,
   TypeId,
 } from '@sdk';
-import { CheckCircle2, ExternalLink, Loader2, Mail, X } from 'lucide-react';
+import { CheckCircle2, ExternalLink, LifeBuoy, Loader2, Mail, X } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
@@ -26,7 +29,9 @@ import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { workspaceServiceUrl } from '@src/hooks/use-sandboxes';
+import { notify } from '@src/notifications';
 import { deployedMachine } from './deployed-machine';
+import { type DeskAgentChoice, DeskInstructionsStep, DeskLaunchStep } from './DeskAgentSteps';
 
 /** One way to connect a channel: Flowpad's own bot/number/app, or the person's own. */
 type Option = { id: string; method: OnboardingMethod; title: string; hint: string; disabled?: boolean };
@@ -104,29 +109,54 @@ type LiveMessage = {
   occurred_at?: string | null;
 };
 
+/** The wizard opened from a help desk's Support agent / Team agent row: the channel is that desk. */
+export type DeskSetup = {
+  id: string;
+  name: string;
+  side: HelpDeskAgentSide;
+  /** The desk has its team agent already: launching the support agent ends the wizard instead of going on to it. */
+  hasTeamAgent: boolean;
+  /** After every Launch, also a failed one: a launch can fail after the agent was made, so the desk is read again. */
+  onSettled: () => void;
+  onDone: () => void;
+};
+
 type CardProps = {
   onActiveChange?: (active: boolean) => void;
   /** Leave the wizard for the plain agent form; the button shows only when a host passes it. */
   onCustomSetup?: () => void;
+  desk?: DeskSetup;
 };
 
+const deskChoice = (side: HelpDeskAgentSide): DeskAgentChoice => ({
+  side,
+  instructions: '',
+  permissions: HelpDeskAgentPermissions.SKIP,
+  email: false,
+  teamEmail: '',
+});
+
 /** The hub home's first-agent card. × closes the wizard by remounting it: nothing carries over. */
-export function FirstAgentCard({ onActiveChange, onCustomSetup }: CardProps = {}) {
+export function FirstAgentCard({ onActiveChange, onCustomSetup, desk }: CardProps = {}) {
   const [run, setRun] = useState(0);
   return (
     <FirstAgentWizard
       key={run}
       onActiveChange={onActiveChange}
       onCustomSetup={onCustomSetup}
-      onClose={() => setRun((n) => n + 1)}
+      desk={desk}
+      onClose={desk ? desk.onDone : () => setRun((n) => n + 1)}
     />
   );
 }
 
 /** Pick a channel → say what it does → pick how it connects → its own sandbox + connect a channel → talk to it. */
-function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps & { onClose: () => void }) {
+function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: CardProps & { onClose: () => void }) {
   const { t } = useLingui();
-  const [step, setStep] = useState<Step>('channel');
+  const [step, setStep] = useState<Step>(desk ? 'instructions' : 'channel');
+  const [choice, setChoice] = useState<DeskAgentChoice>(() => deskChoice(desk?.side ?? HelpDeskAgentSide.CUSTOMER));
+  const [launching, setLaunching] = useState(false);
+  const changeChoice = (patch: Partial<DeskAgentChoice>) => setChoice((c) => ({ ...c, ...patch }));
   useEffect(() => onActiveChange?.(step !== 'channel'), [step, onActiveChange]);
   const [prompt, setPrompt] = useState('');
   const [channel, setChannel] = useState<OnboardingChannel>('slack');
@@ -186,6 +216,36 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
       setError(errorMessage(e, 'failed'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // A desk agent: made, named on the hub and started on Launch. The support agent first, then the team agent.
+  const launchDeskAgent = async () => {
+    if (!desk) return;
+    setLaunching(true);
+    try {
+      await createHelpDeskAgent(
+        {
+          desk_project_id: desk.id,
+          side: choice.side,
+          instructions: choice.instructions,
+          permissions: choice.permissions,
+          email: choice.email,
+          team_email: choice.email ? choice.teamEmail.trim() : null,
+        },
+        desk.name,
+      );
+      if (choice.side === HelpDeskAgentSide.CUSTOMER && !desk.hasTeamAgent) {
+        setChoice(deskChoice(HelpDeskAgentSide.TEAM));
+        setStep('instructions');
+      } else {
+        desk.onDone();
+      }
+    } catch (e: unknown) {
+      notify.error({ title: t`Could not launch the agent`, message: errorMessage(e, ''), forceToast: true });
+    } finally {
+      setLaunching(false);
+      desk.onSettled();
     }
   };
 
@@ -454,12 +514,25 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
                     {i < at ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                        className="inline-flex items-center gap-1 text-muted-foreground enabled:hover:text-foreground enabled:hover:underline"
+                        disabled={!!desk && s === 'channel'}
                         onClick={() => setStep(s)}
                       >
-                        ✓ {label}:{s === 'channel' && <ChannelIcon channel={channel} className="h-3 w-3 shrink-0" />}
+                        ✓ {label}:
+                        {s === 'channel' &&
+                          (desk ? (
+                            <LifeBuoy aria-hidden className="h-3 w-3 shrink-0 text-red-500" />
+                          ) : (
+                            <ChannelIcon channel={channel} className="h-3 w-3 shrink-0" />
+                          ))}
                         <span className="text-foreground">
-                          {s === 'channel' ? CHANNEL_TITLE[channel] : prompt.trim()}
+                          {s !== 'channel'
+                            ? desk
+                              ? choice.instructions.trim() || t`Default`
+                              : prompt.trim()
+                            : desk
+                              ? t`Help desk · ${desk.name}`
+                              : CHANNEL_TITLE[channel]}
                         </span>
                       </button>
                     ) : (
@@ -486,7 +559,8 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
               {elapsed.toFixed(1)}s
             </span>
           )}
-          {step !== 'channel' && (
+          {/* On a desk the wizard is a dialog of its own, closed by the dialog's own ×. */}
+          {step !== 'channel' && !desk && (
             <Button
               data-testid="first-agent-close"
               variant="ghost"
@@ -501,7 +575,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
           )}
         </div>
       </div>
-      <div className="mb-3">
+      <div className="mb-3" hidden={!!desk}>
         <h2 className="text-base font-semibold">
           {step === 'channel' && <Trans>Make an agent in 60 seconds — where will you talk to it?</Trans>}
           {step === 'instructions' && <Trans>What should it do?</Trans>}
@@ -539,7 +613,21 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
         </div>
       )}
 
-      {step === 'instructions' && (
+      {desk && step === 'instructions' && (
+        <DeskInstructionsStep choice={choice} change={changeChoice} onNext={() => setStep('type')} />
+      )}
+      {desk && step === 'type' && (
+        <DeskLaunchStep
+          choice={choice}
+          change={changeChoice}
+          deskName={desk.name}
+          launching={launching}
+          onBack={() => setStep('instructions')}
+          onLaunch={() => void launchDeskAgent()}
+        />
+      )}
+
+      {!desk && step === 'instructions' && (
         <div className="flex flex-col gap-3">
           <Textarea
             data-testid="first-agent-prompt"
@@ -577,7 +665,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, onClose }: CardProps 
         </div>
       )}
 
-      {step === 'type' && (
+      {!desk && step === 'type' && (
         <div className="flex flex-col gap-3">
           <div className="flex gap-3">
             {OPTIONS[channel].map((o) => (
