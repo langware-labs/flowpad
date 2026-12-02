@@ -26,8 +26,8 @@ cannot answer), never stop to ask or wait. Wherever this skill says to ask the u
 them, do this instead and move on:
 
 * **No proven cause in test mode** → return `IMPOSSIBLE`.
-* **A faithful reproduction needs a mock** → write no mock; return `IMPOSSIBLE` with the layer it
-  would take.
+* **A faithful reproduction is genuinely impossible without mocking** → do not mock; return
+  `IMPOSSIBLE` — report why, and what layer it *would* take.
 * **RCA rejected** → undo your changes (rejection step 1) and return the rejection report as the
   outcome, but start no second RCA or fix on that failure — it is left for a person to triage.
 
