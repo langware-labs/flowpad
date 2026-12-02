@@ -380,7 +380,7 @@ export function BrowserChip() {
                 await refresh();
               }}
               onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
-              onOpen={() => void project.openBrowser(b.id).then(refresh)}
+              onOpen={() => void project.openBrowser(b.id, true).then(refresh)}
               onSetUp={() => {
                 // The setup page opens inside that browser: it names it there and marks it with its
                 // id. The list's own poll picks up the name.

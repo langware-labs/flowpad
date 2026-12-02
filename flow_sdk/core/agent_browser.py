@@ -114,7 +114,7 @@ def _window_process(port: int) -> Optional[tuple[str, str]]:
     return None
 
 
-def _bring_to_front(port: int) -> None:
+def _bring_to_front(port: int, url: str = "") -> None:
     """Put the window on ``port`` in front of the person, the same way on every OS: launch its
     browser again on the same profile folder. The browser hands that launch to the window already
     running on it, which opens a window and comes to the front — what a person gets
@@ -129,14 +129,14 @@ def _bring_to_front(port: int) -> None:
     os_name = current_os()
     # macOS opens the app bundle, not the program inside it.
     app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
-    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}"], os_name))
+    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}", *([url] if url else [])], os_name))
 
 
-def show_window(instance: str | None = None, driver: str = browser_drivers.DEFAULT) -> AgentBrowserStatus:
+def show_window(instance: str | None = None, driver: str = browser_drivers.DEFAULT, url: str = "") -> AgentBrowserStatus:
     """What a person's Open does: start the driver's window when it is not running, and in either
     case put it in front of them. A session's own start (:func:`ensure_running`) never steals focus."""
     current = ensure_running(instance, driver)
-    _bring_to_front(current.port)  # type: ignore[arg-type]
+    _bring_to_front(current.port, url)  # type: ignore[arg-type]
     return current
 
 

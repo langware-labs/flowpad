@@ -118,23 +118,16 @@ def open_browser(browser: str, url: str = "") -> None:
     not running), or the real profile's — on ``url`` when given. Raises ``AgentBrowserError`` /
     ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
-    from flow_sdk.core.browser_profiles import (  # noqa: PLC0415
-        BrowserProfileError,
-        OpenInProfileRequest,
-        open_in_profile,
-        open_profile,
-    )
+    from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
 
     app, profile = parse_browser_id(browser)
     spec = get(driver_of(browser))
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.show_window(driver=spec.name)
-    elif url:
-        open_in_profile(OpenInProfileRequest(browser=app, profile=profile, url=url))
+        agent_browser.show_window(driver=spec.name, url=url)
     else:
-        open_profile(app, profile)
+        open_profile(app, profile, url)
 
 
 #: The browser setup page (``server/routes/browser_profiles.py``); ``/whoami`` under it reads its mark.

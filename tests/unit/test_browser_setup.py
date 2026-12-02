@@ -78,6 +78,6 @@ def test_setup_opens_the_page_inside_that_profile(monkeypatch):
     from flow_sdk.core import browser_profiles as bp
 
     opened = []
-    monkeypatch.setattr(bp, "open_in_profile", opened.append)
+    monkeypatch.setattr(bp, "open_profile", lambda *args: opened.append(args))
     bd.open_browser(WORK, "http://127.0.0.1:6001/x")
-    assert [(r.browser, r.profile, r.url) for r in opened] == [("chrome", "Profile 2", "http://127.0.0.1:6001/x")]
+    assert opened == [("chrome", "Profile 2", "http://127.0.0.1:6001/x")]
