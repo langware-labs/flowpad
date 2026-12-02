@@ -479,7 +479,14 @@ def send_message(
         Optional[str],
         typer.Option(
             "--reply-to",
-            help="Message id to answer: the reply quotes it and joins the thread rooted at it.",
+            help="Message id to quote (stays in its thread if already in one; does not open a new thread).",
+        ),
+    ] = None,
+    thread: Annotated[
+        Optional[str],
+        typer.Option(
+            "--thread",
+            help="Message id to open or join a thread on (sets thread_root_id).",
         ),
     ] = None,
     prompt: Annotated[
@@ -548,6 +555,8 @@ def send_message(
         body["private"] = True
     if reply_to:
         body["reply_to_id"] = _message_id(reply_to)
+    if thread:
+        body["thread_root_id"] = _message_id(thread)
     if script and script.startswith("@"):
         try:
             script = Path(script[1:]).expanduser().read_text()

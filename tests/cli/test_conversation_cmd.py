@@ -304,9 +304,27 @@ def test_message_unknown_id_is_not_found(conv_cli):
 def test_send_reply_to_threads_and_show_reads_one_thread(conv_cli):
     root = conv_cli.ok_payload(conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "snapshot request"]))
     conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "unrelated"])
+    # A plain --reply-to quotes the target without opening a new native thread.
+    quote = conv_cli.ok_payload(
+        conv_cli.invoke(
+            ["conversation", "send", conv_cli.conv_id, "on it", "--reply-to", f"flow_message-{root['flow_message_id']}"]
+        )
+    )
+    assert quote["reply_to_id"] == root["flow_message_id"] and not quote["thread_id"]
+
+    # Writing into a thread with --thread opens/joins the native thread rooted at the message.
     reply = conv_cli.ok_payload(
         conv_cli.invoke(
-            ["conversation", "send", conv_cli.conv_id, "done", "--reply-to", f"flow_message-{root['flow_message_id']}"]
+            [
+                "conversation",
+                "send",
+                conv_cli.conv_id,
+                "done",
+                "--reply-to",
+                f"flow_message-{root['flow_message_id']}",
+                "--thread",
+                f"flow_message-{root['flow_message_id']}",
+            ]
         )
     )
     assert reply["reply_to_id"] == root["flow_message_id"] and reply["thread_id"]

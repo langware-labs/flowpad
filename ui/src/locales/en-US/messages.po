@@ -2197,28 +2197,28 @@ msgid "{who} has this conversation in project {0}, which is not a checkout of <0
 msgstr "{who} has this conversation in project {0}, which is not a checkout of <0>{where}</0>"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "{who} steered the support agent"
-msgstr "{who} steered the support agent"
+#~ msgid "{who} steered the support agent"
+#~ msgstr "{who} steered the support agent"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message being screened"
-msgstr "{who}: message being screened"
+#~ msgid "{who}: message being screened"
+#~ msgstr "{who}: message being screened"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening"
-msgstr "{who}: message held by screening"
+#~ msgid "{who}: message held by screening"
+#~ msgstr "{who}: message held by screening"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message held by screening — {reasons}"
-msgstr "{who}: message held by screening — {reasons}"
+#~ msgid "{who}: message held by screening — {reasons}"
+#~ msgstr "{who}: message held by screening — {reasons}"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message passed screening"
-msgstr "{who}: message passed screening"
+#~ msgid "{who}: message passed screening"
+#~ msgstr "{who}: message passed screening"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "{who}: message rejected"
-msgstr "{who}: message rejected"
+#~ msgid "{who}: message rejected"
+#~ msgstr "{who}: message rejected"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
@@ -5953,6 +5953,10 @@ msgstr "Behaviour — who this agent is, its system prompt"
 #: src/components/footer/MdSyncChip.tsx
 msgid "behind {0}"
 msgstr "behind {0}"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Being screened"
+msgstr "Being screened"
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Betas allowed"
@@ -11841,8 +11845,8 @@ msgid "Delivered to a place that does not hold this channel"
 msgstr "Delivered to a place that does not hold this channel"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Delivered, the agent ran it"
-msgstr "Delivered, the agent ran it"
+#~ msgid "Delivered, the agent ran it"
+#~ msgstr "Delivered, the agent ran it"
 
 #: src/components/data-sources/ChannelRouteControl.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
@@ -14987,6 +14991,10 @@ msgstr "First time on this machine?"
 msgid "First time? Install Flowpad, then hover a row for its install line."
 msgstr "First time? Install Flowpad, then hover a row for its install line."
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "First turn on the switch \"Off — nobody can ask yet\" at the top right"
+msgstr "First turn on the switch \"Off — nobody can ask yet\" at the top right"
+
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Fit"
 msgstr "Fit"
@@ -16107,6 +16115,10 @@ msgstr "Groups"
 msgid "Guest"
 msgstr "Guest"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Guest message · from Support agent"
+msgstr "Guest message · from Support agent"
+
 #: src/components/git/GitRemoteField.tsx
 msgid "Guided setup"
 msgstr "Guided setup"
@@ -16241,6 +16253,14 @@ msgstr "held — a person must release it"
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Held by"
 msgstr "Held by"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Held by screening"
+msgstr "Held by screening"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Held by screening — {reasons}"
+msgstr "Held by screening — {reasons}"
 
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/conversation-category.ts
@@ -18866,8 +18886,8 @@ msgid "Live session not found"
 msgstr "Live session not found"
 
 #: src/components/collaboration/LiveSessionView.tsx
-msgid "Live session with {guestName} on your machine · {status}"
-msgstr "Live session with {guestName} on your machine · {status}"
+msgid "Live session with {guestName} on your machine · {statusLabel}"
+msgstr "Live session with {guestName} on your machine · {statusLabel}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Live session with {guestName} on your machine · waiting for instructions"
@@ -22942,8 +22962,8 @@ msgid "Not deleted"
 msgstr "Not deleted"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Not delivered"
-msgstr "Not delivered"
+#~ msgid "Not delivered"
+#~ msgstr "Not delivered"
 
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
@@ -23139,8 +23159,8 @@ msgid "Not run yet."
 msgstr "Not run yet."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Not run: the turn limit for this ticket was reached"
-msgstr "Not run: the turn limit for this ticket was reached"
+#~ msgid "Not run: the turn limit for this ticket was reached"
+#~ msgstr "Not run: the turn limit for this ticket was reached"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Not runnable here"
@@ -27958,6 +27978,7 @@ msgstr "Reject"
 #~ msgid "rejected"
 #~ msgstr "rejected"
 
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/LlmSourcesView.tsx
@@ -30322,6 +30343,10 @@ msgstr "Screen recording is not allowed"
 msgid "Screen recording is not supported"
 msgstr "Screen recording is not supported"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed"
+msgstr "Screened · passed"
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -31036,7 +31061,6 @@ msgid "Sender refused"
 msgstr "Sender refused"
 
 #: src/components/agents/MailboxListsEditor.tsx
-#: src/components/conversation/SteerLine.tsx
 msgid "Sending"
 msgstr "Sending"
 
@@ -33454,9 +33478,33 @@ msgstr "Status:"
 msgid "status: {0}"
 msgstr "status: {0}"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not delivered"
+msgstr "Status: not delivered"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: not run, the turn limit for this ticket was reached"
+msgstr "Status: not run, the turn limit for this ticket was reached"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: ran"
+msgstr "Status: ran"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: sending"
+msgstr "Status: sending"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Status: the support agent was busy"
+msgstr "Status: the support agent was busy"
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Stay on for"
 msgstr "Stay on for"
+
+#: src/components/conversation/SteerLine.tsx
+msgid "Steer → @Support agent"
+msgstr "Steer → @Support agent"
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
@@ -33794,6 +33842,7 @@ msgstr "Summary"
 msgid "Support"
 msgstr "Support"
 
+#: src/components/conversation/GuestMessageLine.tsx
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "Support agent"
 msgstr "Support agent"
@@ -34170,6 +34219,10 @@ msgstr "Team"
 msgid "Team · {teamCount}"
 msgstr "Team · {teamCount}"
 
+#: src/components/conversation/SteerLine.tsx
+msgid "Team agent"
+msgstr "Team agent"
+
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Team agent (internal)"
@@ -34501,8 +34554,8 @@ msgid "The agent this link names isn't in the project's files."
 msgstr "The agent this link names isn't in the project's files."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "The agent was busy"
-msgstr "The agent was busy"
+#~ msgid "The agent was busy"
+#~ msgstr "The agent was busy"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The agent writes this credential's test."
@@ -34862,8 +34915,8 @@ msgid "The index was not changed."
 msgstr "The index was not changed."
 
 #: src/components/conversation/SteerLine.tsx
-msgid "The internal agent"
-msgstr "The internal agent"
+#~ msgid "The internal agent"
+#~ msgstr "The internal agent"
 
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
@@ -35181,8 +35234,8 @@ msgid "The SubAgent definition's model + system prompt lead; the fields below ar
 msgstr "The SubAgent definition's model + system prompt lead; the fields below are per-node overrides / task addendum."
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "The support agent"
-msgstr "The support agent"
+#~ msgid "The support agent"
+#~ msgstr "The support agent"
 
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "The tab content could not be prepared."
@@ -36994,6 +37047,14 @@ msgstr "Turn on a scope above to see its assets."
 msgid "Turn on remote control"
 msgstr "Turn on remote control"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first"
+#~ msgstr "Turn the help desk on first"
+
+#: src/components/helpdesk/HelpDeskPage.tsx
+#~ msgid "Turn the help desk on first, with the switch at the top"
+#~ msgstr "Turn the help desk on first, with the switch at the top"
+
 #: src/components/credentials-view/RequirementChip.tsx
 msgid "Turns a feature or an integration on"
 msgstr "Turns a feature or an integration on"
@@ -38230,6 +38291,10 @@ msgstr "Waiting for FlowPad to open…"
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Waiting for Flowpad's setup"
 msgstr "Waiting for Flowpad's setup"
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "waiting for input"
+msgstr "waiting for input"
 
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"

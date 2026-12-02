@@ -13,7 +13,11 @@ import {
 
 const OWNER = new TypeId(User.type, '11111111-1111-4111-8111-111111111111');
 const scope = { owner: OWNER };
-const row = (fields: Record<string, unknown>) => ({ owner: OWNER.toString(), updated_date: '2026-10-10T00:00:00.000Z', ...fields });
+const row = (fields: Record<string, unknown>) => ({
+  owner: OWNER.toString(),
+  updated_date: '2026-10-10T00:00:00.000Z',
+  ...fields,
+});
 
 describe('conversationsPageRequest', () => {
   it('is the latest page, newest first, 100 rows', () => {
@@ -39,15 +43,20 @@ describe('conversationsPageRequest', () => {
     const above = newerBoundaryRequest(narrowed, 'all', '2026-10-01T00:00:00.000Z').query!;
     expect(above.validate(row({ channel_source_id: 'src-mail' }))).toBe(false);
     // No pick is the whole stream inbox.
-    expect(conversationsPageRequest(scope, 'all', null).query!.validate(row({ channel_source_id: 'src-mail' }))).toBe(true);
+    expect(conversationsPageRequest(scope, 'all', null).query!.validate(row({ channel_source_id: 'src-mail' }))).toBe(
+      true,
+    );
   });
 
   it('the Diagnosis mark narrows to the conversations on that channel, alone or beside a source', () => {
     const diagnosis = conversationsPageRequest({ owner: OWNER, channels: ['diagnosis'] }, 'all', null).query!;
     expect(diagnosis.validate(row({ channel: 'diagnosis' }))).toBe(true);
     expect(diagnosis.validate(row({ channel: 'flowpad' }))).toBe(false);
-    const both = conversationsPageRequest({ owner: OWNER, sourceIds: ['src-slack'], channels: ['diagnosis'] }, 'all', null)
-      .query!;
+    const both = conversationsPageRequest(
+      { owner: OWNER, sourceIds: ['src-slack'], channels: ['diagnosis'] },
+      'all',
+      null,
+    ).query!;
     expect(both.validate(row({ channel: 'diagnosis' }))).toBe(true);
     expect(both.validate(row({ channel: 'slack', channel_source_id: 'src-slack' }))).toBe(true);
     expect(both.validate(row({ channel: 'gmail', channel_source_id: 'src-mail' }))).toBe(false);
@@ -85,6 +94,13 @@ describe('conversationsPageRequest', () => {
   it('another owner never lands on the page', () => {
     const q = conversationsPageRequest(scope, 'all', null).query!;
     expect(q.validate(row({ owner: 'agent-22222222-2222-4222-8222-222222222222' }))).toBe(false);
+  });
+
+  it("a help-desk ticket lands on the user's page even when a desk agent owns it", () => {
+    const q = conversationsPageRequest(scope, 'all', null).query!;
+    const agent = 'agent-22222222-2222-4222-8222-222222222222';
+    expect(q.validate(row({ owner: agent, kind: 'helpdesk' }))).toBe(true);
+    expect(q.validate(row({ owner: agent, kind: 'direct' }))).toBe(false);
   });
 });
 
@@ -130,6 +146,8 @@ describe('a row is as recent as its newest message', () => {
     expect(page.order_by).toEqual([{ latest_message_at: 'desc' }, { id: 'asc' }]);
     expect(page.validate(row({ updated_date: READ, latest_message_at: SENT }))).toBe(true);
     expect(page.validate(row({ updated_date: SENT, latest_message_at: READ }))).toBe(false);
-    expect(newerPageBefore(Array(STREAM_INBOX_PAGE_SIZE).fill({ recency: SENT }), true)).toBe('2026-11-16T20:36:00.001Z');
+    expect(newerPageBefore(Array(STREAM_INBOX_PAGE_SIZE).fill({ recency: SENT }), true)).toBe(
+      '2026-11-16T20:36:00.001Z',
+    );
   });
 });

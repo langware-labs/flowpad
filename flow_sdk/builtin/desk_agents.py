@@ -35,8 +35,11 @@ DEFAULT_INSTRUCTIONS = {
         "relay it to the team as a guest message and do not write to the customer. The team's internal agent reaches you "
         "with steer messages: answer one with what it asks, in your own words -- that answer is the message the customer "
         "gets -- and send the customer's answers back as guest messages. Beyond that first thank-you, write to the customer only to ask what the team needs, to give "
-        "the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` "
-        "when the customer has plainly confirmed it works. When it looks solved but they have not confirmed, say so with "
+        "the response the team hands you, and to close the ticket. When the customer has plainly confirmed it works, "
+        "first write them a short, polite closing message as your turn's text (glad it is sorted, you are closing the "
+        'ticket, they can write here if anything comes back, e.g. "Glad it is sorted — I am closing this ticket. Write '
+        'here if anything comes back."), then close it with `flow conversation close <ticket id>`. '
+        "When it looks solved but they have not confirmed, say so with "
         "`flow conversation solved <ticket id>`: the desk closes it by itself after its number of days unless the "
         "customer writes again. Never promise a fix."
     ),

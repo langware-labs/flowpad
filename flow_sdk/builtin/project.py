@@ -2863,6 +2863,7 @@ class Project(SetupSkippable, Entity):
             await self._warn_if_mount_owned_elsewhere()
             self._ensure_mount_dir()
         await super().save(owner, notify=notify)
+        invalidate_projects_cache()
         if was_create:
             await self._stamp_index_sentinel()
             # Auto-index trigger "Project Create". Detached: a project create must
