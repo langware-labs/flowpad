@@ -75,3 +75,19 @@ async def test_a_question_moves_the_status_the_moment_the_hook_reports_it(initia
     stored = await AgenticProcess.get_by_id(proc.id)
     assert (stored.status, stored.needs_you) == (ss.WAITING_PLAN, True)
     assert await stored.follow_worker() is False  # a later flush does not take it back to working
+
+
+@pytest.mark.asyncio
+async def test_opening_a_finished_session_marks_it_seen_but_a_question_stays(initialize_test_db):
+    done = await _session()
+    await done.transition(StatusEvent.TURN_STARTED)
+    await done.transition(StatusEvent.TURN_ENDED)
+    await done.on_activated()
+    stored = await AgenticProcess.get_by_id(done.id)
+    assert (stored.status, stored.needs_you) == (ss.READY_DONE, False)
+
+    asking = await _session()
+    await asking.transition(StatusEvent.TURN_STARTED)
+    await asking.transition(StatusEvent.QUESTION_ASKED)
+    await asking.on_activated()
+    assert (await AgenticProcess.get_by_id(asking.id)).needs_you is True

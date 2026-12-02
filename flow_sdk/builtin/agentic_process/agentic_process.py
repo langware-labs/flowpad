@@ -1129,6 +1129,13 @@ class AgenticProcess(Entity):
         await self.notify_updated()
         return True
 
+    async def on_activated(self) -> None:
+        """Opening a session is looking at its finished result: it leaves "Needs you".
+        A question or an error still waits for an answer, so it stays."""
+        stored = await AgenticProcess.get_by_id(self.id)
+        if stored is not None and ss.is_unreviewed(stored.status):
+            await stored.set_dismissed(True)
+
     @action.post(action_name="dismiss")
     async def http_dismiss(self) -> ApiSuccessResponse:
         """The person reviewed this session: it leaves the "Needs you" menu. Its status is unchanged."""

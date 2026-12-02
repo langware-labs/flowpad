@@ -97,6 +97,11 @@ def needs_you(status: str | None) -> bool:
     return family(status) in ("waiting", "error") or status in _UNREVIEWED
 
 
+def is_unreviewed(status: str | None) -> bool:
+    """A resting result the person has not looked at yet (opening the session is looking)."""
+    return status in _UNREVIEWED
+
+
 def worker_up(status: str | None) -> bool:
     """A terminal (PTY) session's worker is alive. A chat session keeps none between turns."""
     return family(status) in ("working", "waiting", "ready") or is_turn_error(status)

@@ -1534,6 +1534,9 @@ class Entity(DBEntity):
         await self._fts_write(entry)
         return True
 
+    async def on_activated(self) -> None:
+        """Called after the person opened this entity (``activate``). Types override; default does nothing."""
+
     async def get_record(self) -> "FSRecord | None":
         """Return the fs-record associated with this entity, or None if none exists."""
         from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415 — lazy
@@ -4410,7 +4413,8 @@ async def _http_activate(self: Entity):
         # cannot emit first and then be followed by this older full-row update.
         # The payload is the freshly persisted row, never stale ``self``.
         await _publish_server_managed_field_update(self, persisted, "last_active_at")
-        return ApiSuccessResponse(data={"last_active_at": stamped_at})
+    await self.on_activated()
+    return ApiSuccessResponse(data={"last_active_at": stamped_at})
 
 
 _action_registry.register(
