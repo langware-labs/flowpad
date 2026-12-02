@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Conversation, normalizeEmail, QueryRequest, Task, TaskKind } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
-import { byNewestTask, isOpenTask } from '@src/components/task-bar/task-utils';
+import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
 import { useMyEmail } from '@src/hooks/use-my-email';
 
 export interface VibeTaskRow {
@@ -49,6 +49,34 @@ export function vibeTaskRows(
     return { task, conversationId, unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0 };
   });
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
+}
+
+/** A help task whose last word was the person it is assigned to: it waits for the other side. */
+export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
+  return task.status === TaskStatus.WAITING_REPLY;
+}
+
+/**
+ * Which open requests wait on ME — what the button counts and the "Asked of you" tab lists:
+ * - asked of me, unless I replied and it waits for them (`waiting_reply`);
+ * - asked by me, when the helper's last word is theirs (it waits on me) or they wrote and I have not read it;
+ * - a desk ticket of mine with an unread reply.
+ * Everything open, both ways, is the "Open tasks" tab.
+ */
+export function splitHelpRows<T extends { unread: number }>(
+  rows: VibeTaskRow[],
+  incoming: VibeTaskRow[],
+  tickets: T[],
+): { needsMeIncoming: VibeTaskRow[]; needsMeOutgoing: VibeTaskRow[]; needsMeTickets: T[]; needsMe: number } {
+  const needsMeIncoming = incoming.filter((row) => !isWaitingForReply(row.task));
+  const needsMeOutgoing = rows.filter((row) => isWaitingForReply(row.task) || row.unread > 0);
+  const needsMeTickets = tickets.filter((row) => row.unread > 0);
+  return {
+    needsMeIncoming,
+    needsMeOutgoing,
+    needsMeTickets,
+    needsMe: needsMeIncoming.length + needsMeOutgoing.length + needsMeTickets.length,
+  };
 }
 
 // Every project and none: a request does not follow the project on screen.
