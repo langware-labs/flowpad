@@ -112,9 +112,12 @@ export class TokenPlanService {
 
   /** Ensure the org's scope endpoint exists (org admin). The id is required: the
    *  caller names which organization they mean, and that is the entity the hub
-   *  checks their roles on. */
-  setupOrg(orgId: string): Promise<TokenPlanSetupResult> {
-    return dataManager.callAction<undefined, TokenPlanSetupResult>(hubAction('setup-budget', 'organization', orgId, 'POST'));
+   *  checks their roles on. Without `sourceEndpointId` the pool draws on the shared root; with one, on that
+   *  endpoint, which the hub lets through only for a caller allowed to allocate from it. */
+  setupOrg(orgId: string, sourceEndpointId?: string): Promise<TokenPlanSetupResult> {
+    const info = hubAction('setup-budget', 'organization', orgId, 'POST');
+    if (sourceEndpointId) info.bodyParameters = { source_endpoint_id: sourceEndpointId };
+    return dataManager.callAction<undefined, TokenPlanSetupResult>(info);
   }
 }
 

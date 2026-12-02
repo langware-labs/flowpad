@@ -3183,6 +3183,7 @@ msgid "Actions"
 msgstr "الإجراءات"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Activate"
 msgstr "تفعيل"
 
@@ -4822,6 +4823,7 @@ msgstr "مفتاح API"
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "API key"
 msgstr "مفتاح API"
 
@@ -6753,6 +6755,7 @@ msgstr "اعتُرضت بواسطة"
 #~ msgstr ""
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "chain"
 msgstr "سلسلة"
 
@@ -7219,6 +7222,7 @@ msgid "Choose an artifact to open"
 msgstr "اختيار artifact لفتحه"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Choose an endpoint…"
 msgstr "اختاروا نقطة نهاية…"
 
@@ -9170,6 +9174,7 @@ msgstr "التكلفة (USD) في الأسبوع"
 msgid "Cost (USD), total"
 msgstr "التكلفة (USD)، الإجمالي"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Could not activate the organization"
 msgstr "تعذّر تفعيل المؤسسة"
@@ -13358,6 +13363,7 @@ msgstr "انتهت · {when}"
 msgid "Ended · ran {runs}"
 msgstr "انتهى · مرات التشغيل: {runs}"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/notifications/error-detail.ts
 msgid "Endpoint"
 msgstr "نقطة النهاية"
@@ -13908,6 +13914,10 @@ msgstr "عمليات تنفيذ هذا العنصر، تُعرض دون مغاد
 #: src/components/open-project-component/project-actions-row.tsx
 msgid "existing"
 msgstr "موجود"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Existing endpoint"
+msgstr ""
 
 #: src/components/git/GitRepoPicker.tsx
 msgid "Existing repo"
@@ -25251,6 +25261,7 @@ msgstr "المنظمة"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization activated"
 msgstr "تم تفعيل المؤسسة"
 
@@ -33048,6 +33059,10 @@ msgstr ""
 msgid "Spending now bills your own {providerLabel}."
 msgstr "يُحتسب الإنفاق الآن على {providerLabel} الخاص بكم."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Spending now draws on {name}."
+msgstr ""
+
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Spent"
@@ -35344,6 +35359,10 @@ msgstr "ثم: تشغيل كود القاعدة"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "لا توجد مشاريع على هذا الجهاز بعد. يُرجى فتح مشروع ثم استخدام الرابط مرة أخرى."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "There is no endpoint you can draw on yet."
+msgstr ""
+
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "There is nothing left to send — add a message first."
@@ -35961,6 +35980,10 @@ msgstr "تدفع هذه المؤسسة بمفتاح المزوّد الخاص ب
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization spends against its own provider key. Everything you allocate to teams and people below draws on it."
 msgstr "تُنفق هذه المؤسسة من مفتاح المزوّد الخاص بها. وكل ما يُخصَّص للفرق والأشخاص أدناه يُحتسب منه."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
+msgstr ""
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "This organization's budgets could not be read."
@@ -37679,6 +37702,10 @@ msgstr "استخدام الوكيل"
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Use an API key"
 msgstr "استخدام مفتاح API"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing endpoint"
+msgstr ""
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"
