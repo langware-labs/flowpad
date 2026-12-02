@@ -10,50 +10,11 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 6
+version: 7
 ---
 # Connections, credentials and scopes
 
 > Statements by the owner. Do not edit without the owner's approval.
-
-```statements
-tag: connections.connector
-statements:
-  - text: I can connect Gmail, and any other connection, whenever I want.
-    basis: stated
-    issues:
-      - The Connections screen connect (useOAuthConnection.connect) sends only reauthorize, never a scope group, so Google from that screen always connects Drive.
-      - flow connections connect sends no group and no scopes (flow_sdk/cli/commands/connections_cmd.py:115).
-      - The Connections list has one row per provider showing the default token only (flow_sdk/core/connections/specs.py:51), so a Gmail grant never appears.
-      - A credential's oauth sign-in variable shows no Connect button (ui/src/components/credentials-view/CredentialView.tsx disables it).
-    about:
-      - ui/src/components/connections-manager.tsx
-      - flow_sdk/cli/commands/connections_cmd.py
-      - ts_sdk/src/react/hooks/useOAuthConnection.ts
-  - text: The Flowpad hub holds the Gmail connection, just like it holds the Drive connection.
-    basis: stated
-    issues:
-      - 'The hub side holds it (staging hub v0.29.919 ships the gmail scope group), but the desktop reaches the gmail group only through a source''s project setup: the Connections screen, the CLI and the SDK never ask for it.'
-    about:
-      - flow_sdk/core/oauth/hub_oauth.py
-      - flow_sdk/app/actions/oauth_action.py
-  - text: Connections never touch the Auth0 login.
-    basis: stated
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
-  - text: Google Drive, Google Calendar and Gmail are the same connector with different scopes.
-    basis: stated
-    issues:
-      - The hub names the connector googledrive (flowpad/plugins/googledrive in the hub repository) and the desktop aliases it through hub_name in flow_sdk/core/oauth/provider_registry.py.
-      - 'Drive is the implicit default group: its token is the connector''s own name (google_credentials, GOOGLEDRIVE_OAUTH_USER_TOKEN) and only Gmail and Calendar get group names (group_credentials_name in flow_sdk/core/oauth/provider_registry.py).'
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
-      - flow_sdk/core/oauth/hub_oauth.py
-requirements:
-  - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
-  - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
-  - text: The Connections list shows one row per provider and group with its granted scopes.
-```
 
 ```statements
 tag: connections.project
@@ -101,6 +62,45 @@ requirements:
   - text: 'A source without a project runs its own setup: its credential ways, with Connect for a sign-in way, then Verify.'
   - text: A setup need carries the connection reference (provider, group, scopes) so any screen can offer Connect.
   - text: One function answers which scopes a source needs and one answers whether a grant covers them, both by group.
+```
+
+```statements
+tag: connections.connector
+statements:
+  - text: I can connect Gmail, and any other connection, whenever I want.
+    basis: stated
+    issues:
+      - The Connections screen connect (useOAuthConnection.connect) sends only reauthorize, never a scope group, so Google from that screen always connects Drive.
+      - flow connections connect sends no group and no scopes (flow_sdk/cli/commands/connections_cmd.py:115).
+      - The Connections list has one row per provider showing the default token only (flow_sdk/core/connections/specs.py:51), so a Gmail grant never appears.
+      - A credential's oauth sign-in variable shows no Connect button (ui/src/components/credentials-view/CredentialView.tsx disables it).
+    about:
+      - ui/src/components/connections-manager.tsx
+      - flow_sdk/cli/commands/connections_cmd.py
+      - ts_sdk/src/react/hooks/useOAuthConnection.ts
+  - text: The Flowpad hub holds the Gmail connection, just like it holds the Drive connection.
+    basis: stated
+    issues:
+      - 'The hub side holds it (staging hub v0.29.919 ships the gmail scope group), but the desktop reaches the gmail group only through a source''s project setup: the Connections screen, the CLI and the SDK never ask for it.'
+    about:
+      - flow_sdk/core/oauth/hub_oauth.py
+      - flow_sdk/app/actions/oauth_action.py
+  - text: Connections never touch the Auth0 login.
+    basis: stated
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
+  - text: Google Drive, Google Calendar and Gmail are the same connector with different scopes.
+    basis: stated
+    issues:
+      - The hub names the connector googledrive (flowpad/plugins/googledrive in the hub repository) and the desktop aliases it through hub_name in flow_sdk/core/oauth/provider_registry.py.
+      - 'Drive is the implicit default group: its token is the connector''s own name (google_credentials, GOOGLEDRIVE_OAUTH_USER_TOKEN) and only Gmail and Calendar get group names (group_credentials_name in flow_sdk/core/oauth/provider_registry.py).'
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
+      - flow_sdk/core/oauth/hub_oauth.py
+requirements:
+  - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
+  - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
+  - text: The Connections list shows one row per provider and group with its granted scopes.
 ```
 
 ```statements
