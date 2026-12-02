@@ -12,11 +12,12 @@
  */
 
 import { DOMSerializer, type Node as PMNode } from '@milkdown/prose/model';
+import { NodeSelection } from '@milkdown/prose/state';
 import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from '@milkdown/prose/view';
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
 import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
 
@@ -86,7 +87,12 @@ function defaultFenceView(node: PMNode): NodeView {
   return { dom: dom as HTMLElement, contentDOM: contentDOM ?? undefined };
 }
 
-const ICONS = { up: iconMarkup(ArrowUp), down: iconMarkup(ArrowDown), remove: iconMarkup(Trash2) };
+const ICONS = {
+  grip: iconMarkup(GripVertical),
+  up: iconMarkup(ArrowUp),
+  down: iconMarkup(ArrowDown),
+  remove: iconMarkup(Trash2),
+};
 
 function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
   const button = el('button', 'fence-render-action');
@@ -303,11 +309,34 @@ class FenceRenderNodeView implements NodeView {
       yes.focus();
       return;
     }
+    // A handle, not a button: it is dragged, never pressed. The arrows are the keyboard way to move.
+    const grip = el('span', 'fence-render-action fence-render-grip');
+    grip.draggable = true;
+    grip.dataset.testid = 'fence-render-drag';
+    grip.title = t`Drag to move`;
+    grip.innerHTML = ICONS.grip;
+    grip.addEventListener('dragstart', (event) => this.startDrag(event));
     this.actions.replaceChildren(
+      grip,
       actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1)),
       actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1)),
       actionButton('fence-render-delete', t`Delete block`, ICONS.remove, () => this.drawActions(true)),
     );
+  }
+
+  /**
+   * Hand the whole block to ProseMirror's own drag: select it and mark the drag
+   * as a move, so a drop anywhere in the document inserts it there and removes it here.
+   */
+  private startDrag(event: DragEvent): void {
+    const at = this.placed();
+    if (!at || !event.dataTransfer) return;
+    const selection = NodeSelection.create(this.view.state.doc, at.pos);
+    this.view.dispatch(this.view.state.tr.setSelection(selection));
+    this.view.dragging = { slice: selection.content(), move: true };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', at.node.textContent);
+    event.dataTransfer.setDragImage(this.dom, 16, 16);
   }
 
   /** This block's place in the document, while it is still this block. */

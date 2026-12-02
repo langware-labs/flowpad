@@ -82,6 +82,10 @@
   color: hsl(var(--muted-foreground));
 }
 
+.milkdown-editor-wrapper .fence-render-grip {
+  cursor: grab;
+}
+
 .milkdown-editor-wrapper .fence-render-action:hover {
   color: hsl(var(--foreground));
   background: hsl(var(--muted));
