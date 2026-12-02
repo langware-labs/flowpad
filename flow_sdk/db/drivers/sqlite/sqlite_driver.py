@@ -16,7 +16,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal,
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, update
+from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -2282,7 +2282,8 @@ class SQLiteDBDriver(DBDriver):
                 if not complete:
                     all_complete = False
             if not parts:
-                return None, False
+                # No conditions (``get_all({})``, ``{"match": {}}``) matches every row -- in SQL, so LIMIT stays there.
+                return (true(), True) if all_complete else (None, False)
             return and_(*parts), all_complete
 
         if expr.op == QueryOp.OR:

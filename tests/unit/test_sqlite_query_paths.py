@@ -80,6 +80,18 @@ async def test_dotted_filter_in_python_fallback(driver):
     assert [r.body for r in newest] == ["a", "b"]
 
 
+async def test_a_match_with_no_conditions_runs_in_sql(driver):
+    """No conditions -- alone or beside the list route's not-system filter -- runs in SQL, LIMIT included."""
+    from flow_sdk.app.actions.graph_crud_actions import _NOT_SYSTEM
+
+    t = await _seed(driver)
+    empty = ExpressionNode(op=QueryOp.AND, operands=[])
+    for match in (empty, ExpressionNode(op=QueryOp.AND, operands=[empty, _NOT_SYSTEM])):
+        assert driver._expr_to_sql(match, [0])[1] is True
+        assert len(await driver.get_all(QueryFilter(type=t, match=match, limit=2))) == 2
+        assert len(await driver.get_all(QueryFilter(type=t, match=match))) == 3
+
+
 class TestDottedPaths:
     @pytest.mark.asyncio
     async def test_dotted_filter_in_sql(self, driver):
