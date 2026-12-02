@@ -9,7 +9,7 @@ import { ALL_SCOPE_FILTER } from '@src/lib/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
-// The inbox belongs to no project, so neither does its count: every task, whatever its project.
+// The Stream Inbox belongs to no project, so neither does its count: every task, whatever its project.
 const ALL_TASKS = new QueryRequest({ type: Task.type, scope: [], query: null, name: 'streamInboxOpenTasks' });
 
 /**

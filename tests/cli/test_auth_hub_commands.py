@@ -363,7 +363,7 @@ def test_configure_box_reports_0_when_nothing_answers_the_login():
 def test_hub_login_tells_the_running_backend():
     """The sign-in is finalized in THIS short-lived process: the hub connection it starts and the
     message catch-up die with it. The backend that is already running read 'logged in' from disk
-    and stayed disconnected, with an empty inbox, until someone pressed 'Check for new messages'."""
+    and stayed disconnected, with an empty Stream Inbox, until someone pressed 'Check for new messages'."""
     posts: list[str] = []
 
     class _Ok:

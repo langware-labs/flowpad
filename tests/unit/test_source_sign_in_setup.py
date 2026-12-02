@@ -249,7 +249,7 @@ async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(pr
     manifest = DataDriverSpec.model_validate({
         "schema": 1, "name": PROVIDER, "auth": {"connector": "google", "group": "gmail"},
         "permissions": {"permission.google.mail.read": {"mechanism": "oauth", "oauth_scopes": ["mail"],
-                                                        "why": "Read the inbox."}},
+                                                        "why": "Read the mailbox."}},
     })
     DataDriver.register(DataDriver.for_class(_SignedIn, manifest, kind="datasource.test.signin"))
 
@@ -260,4 +260,4 @@ async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(pr
     grants["google_gmail_credentials"] = ("other",)
     await src.verify()
     (need,) = src.setup_needs
-    assert (need.state, need.why) == ("missing_scopes", "Read the inbox.")
+    assert (need.state, need.why) == ("missing_scopes", "Read the mailbox.")
