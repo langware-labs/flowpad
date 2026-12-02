@@ -5,9 +5,13 @@
  * thread); a render loop or any other busy main thread stops the beats — measured on the 2026-10-23
  * freeze, where the timers went silent within ~3 s of the loop starting while the backend stayed healthy.
  *
- * Silence alone is not a hang: a hidden or minimized window, App Nap and system sleep throttle timers.
- * So silence is counted only while the window is on screen, and is CONFIRMED with a probe (a script the
- * renderer must run) before `onHang` fires; a probe that answers resets the clock.
+ * Silence alone is not a hang: a hidden, minimized or COVERED window, App Nap and system sleep throttle
+ * timers (a covered window's page is `hidden` and its 1 s timer fires about once a minute — measured
+ * 2026-12-02 on Electron 40, the cause of the 2026-12-01 restart loop). So silence is counted only while
+ * the page is really on screen (`onScreen`, which main feeds with the page's own visibilityState), and is
+ * CONFIRMED by `confirmProbes` consecutive failed probes (a script the renderer must run) before `onHang`
+ * fires; any probe that answers resets the clock. Chromium's `unresponsive` signal goes through the same
+ * probes (`suspect`): it is a suspicion, not a verdict.
  *
  * `onHang` fires once per arming; the caller re-arms after the recovery load.
  */
@@ -15,57 +19,66 @@
 const DEFAULT_SILENCE_MS = 10 * 1000;
 const DEFAULT_PROBE_MS = 3 * 1000;
 const DEFAULT_TICK_MS = 2 * 1000;
+const DEFAULT_CONFIRM_PROBES = 2;
 
 /**
  * @param {object} o
- * @param {() => boolean} o.onScreen               the window is visible and not minimized
+ * @param {() => boolean} o.onScreen               the page is visible to the user (window shown, not minimized, page not hidden)
  * @param {(timeoutMs: number) => Promise<boolean>} o.probe  true = the renderer answered in time
- * @param {(info: {silentMs: number, source: string}) => void} o.onHang
+ * @param {(info: {silentMs: number, source: string, probes: Array<{ms: number|null}>}) => void} o.onHang
  * @param {number} [o.silenceMs]
  * @param {number} [o.probeMs]
  * @param {number} [o.tickMs]
+ * @param {number} [o.confirmProbes]  consecutive failed probes that confirm a hang
  * @param {() => number} [o.now]
  * @param {{setInterval: Function, clearInterval: Function}} [o.timers]
  */
-function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, now = Date.now, timers }) {
+function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, confirmProbes = DEFAULT_CONFIRM_PROBES, now = Date.now, timers }) {
   const t = timers || { setInterval, clearInterval };
   let armed = false;
   let lastBeat = now();
   let probing = false;
+  let suspected = null; // an outside signal ('unresponsive') asked for a probe now
+  let failed = []; // this suspicion's probes, newest last: { ms } answered, { ms: null } no answer
   let handle = null;
 
-  function hang(source) {
+  function reset() { lastBeat = now(); failed = []; suspected = null; }
+
+  function fire(source) {
     if (!armed) return;
     armed = false;
-    onHang({ silentMs: now() - lastBeat, source });
+    onHang({ silentMs: now() - lastBeat, source, probes: failed.slice() });
   }
 
   async function tick() {
     if (!armed || probing) return;
     // Off screen, timers are throttled: silence there proves nothing, and the clock restarts on return.
-    if (!onScreen()) { lastBeat = now(); return; }
-    if (now() - lastBeat < silenceMs) return;
+    if (!onScreen()) { reset(); return; }
+    if (!suspected && now() - lastBeat < silenceMs) return;
     probing = true;
+    const t0 = now();
     let answered = false;
     try { answered = await probe(probeMs); } catch { answered = false; }
     probing = false;
-    if (answered) { lastBeat = now(); return; }
-    hang('heartbeat');
+    if (!armed) return;
+    if (answered) { reset(); return; }
+    failed.push({ ms: null, at: t0 });
+    if (failed.length >= confirmProbes) fire(suspected || 'heartbeat');
   }
 
   return {
     /** The page's heartbeat arrived. */
-    beat() { lastBeat = now(); },
+    beat() { if (!probing) reset(); else lastBeat = now(); },
     /** Start watching (after the app UI has loaded). */
     arm() {
       armed = true;
-      lastBeat = now();
+      reset();
       if (handle === null) handle = t.setInterval(() => void tick(), tickMs);
     },
     /** Stop counting (recovery in progress, quitting). */
     disarm() { armed = false; },
-    /** Another signal (Chromium's `unresponsive`) says the renderer is hung. */
-    hang,
+    /** Another signal (Chromium's `unresponsive`) suspects a hang: probe it on the next ticks. */
+    suspect(source) { if (armed) suspected = source; },
     stop() {
       armed = false;
       if (handle !== null) { t.clearInterval(handle); handle = null; }

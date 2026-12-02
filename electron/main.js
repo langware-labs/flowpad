@@ -1640,8 +1640,13 @@ function navStateFor(win) {
 // not come back by itself.
 const SAFE_START_URL = `${BACKEND_URL}/?safeStart=1`;
 let recoveringFromHang = false;
+/** The page's last reported document.visibilityState (preload.js), and since when. */
+const pageVisibility = { state: null, since: null };
 const rendererWatchdog = createRendererWatchdog({
-  onScreen: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
+  // The page's own visibilityState decides: a covered window is still isVisible(), but its page is hidden
+  // and its heartbeat throttled (the 2026-12-01 restart loop). Unknown (no report yet) counts as visible.
+  onScreen: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
+    && pageVisibility.state !== 'hidden',
   probe: (ms) => {
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
@@ -1674,6 +1679,10 @@ async function recordRendererFailure(kind, detail) {
   }
 }
 ipcMain.on('renderer-heartbeat', () => rendererWatchdog.beat());
+ipcMain.on('renderer-visibility', (e, state) => {
+  if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
+  if (state !== pageVisibility.state) { pageVisibility.state = state; pageVisibility.since = new Date().toISOString(); }
+});
 
 /** Load the clean start; `hung` also kills the stuck renderer first and tells the user which page was dropped. */
 function cleanRestartWindow({ hung, url: hungUrl }) {
@@ -1851,11 +1860,12 @@ function createWindow() {
   // Chromium's own hang monitor: the page stopped answering input.
   mainWindow.on('unresponsive', () => {
     log.warn(`[hang] window unresponsive url=${redactUrl(mainWindow.webContents.getURL())}`);
-    rendererWatchdog.hang('unresponsive');
+    rendererWatchdog.suspect('unresponsive');
   });
 
   // A crashed or failed renderer is a blank window: say so, with a way to reach us, then reload.
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    pageVisibility.state = null; pageVisibility.since = null; // the new page reports its own
     log.error(`[renderer] process gone: ${details && details.reason} (exit ${details && details.exitCode})`);
     if (isQuitting || recoveringFromHang || (details && details.reason === 'clean-exit')) return;
     void recordRendererFailure('crash', { reason: details && details.reason, exitCode: details && details.exitCode });
