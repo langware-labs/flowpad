@@ -10,7 +10,7 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 2
+version: 3
 ---
 # Connections, credentials and scopes
 
@@ -19,10 +19,6 @@ version: 2
 ```statements
 tag: connections.connector
 statements:
-  - text: Connections never touch the Auth0 login.
-    basis: stated
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
   - text: Google Drive, Google Calendar and Gmail are the same connector with different scopes.
     basis: stated
     issues:
@@ -49,6 +45,10 @@ statements:
     about:
       - flow_sdk/core/oauth/hub_oauth.py
       - flow_sdk/app/actions/oauth_action.py
+  - text: Connections never touch the Auth0 login.
+    basis: stated
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
 requirements:
   - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
   - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
