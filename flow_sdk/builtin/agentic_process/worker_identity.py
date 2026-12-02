@@ -1,15 +1,16 @@
 """Who a session's worker is, saved on its row — so any later look at it is certain.
 
-The row keeps ``{pid, sid, started_at, of}`` (``AgenticProcess.worker_proc``):
+The row keeps ``{pid, sid, started_at, of}`` (``AgenticProcess.worker_proc``; ``of`` is the session's
+process id):
 
 * ``alive`` — the same worker still runs: its pid exists AND started at the saved time. A reused pid
   is some other program, never this worker.
 * ``kill_session`` — end the worker and everything it left behind. A tool whose worker died lives on
-  with init as its parent, so it is found three ways: the worker's OS session (``sid``), the marker
-  every worker's environment carries (``MARKER_ENV``; macOS hides it for system binaries such as
-  ``bash``), and the worker's descendants this backend noted while it lived (``note_descendants``).
-  Only processes started at or after the worker are touched, so a reused number never takes a
-  stranger down.
+  with init as its parent, so it is found three ways in one scan: the worker's OS session (``sid``),
+  the marker every worker's environment carries (``MARKER_ENV``; macOS hides it for system binaries
+  such as ``bash``), and the descendants this backend noted while the worker lived
+  (``note_descendants``). Only processes started at or after the worker are touched, so a reused
+  number never takes a stranger down; ``terminate_tree`` then ends them and their children.
 """
 
 from __future__ import annotations
@@ -17,10 +18,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import signal
 from typing import TYPE_CHECKING
 
 import psutil
+
+from flow_sdk.instances.procs import terminate_tree
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -30,10 +32,22 @@ logger = logging.getLogger(__name__)
 FIELD = "worker_proc"
 #: Set on every worker (``apply_worker_env``) to its session's process id; its tools inherit it.
 MARKER_ENV = "FLOWPAD_WORKER_OF"
-#: Seconds a TERM gets before KILL. A worker writing its last line ends well inside it.
-_GRACE = 1.0
 #: psutil create_time is a float; two reads of one process agree well inside this.
 _SAME_START = 0.5
+#: Per session process id: the worker this backend started, and every process seen under it
+#: (pid -> start time). A tool the CLI put in a session of its own is linked to the worker only by
+#: its parent, so it is noted while the worker lives. In memory only: after a backend restart the
+#: orphaned worker itself is still alive, and ``terminate_tree`` walks its tree.
+_SEEN: dict[str, tuple[dict, dict[int, float]]] = {}
+
+
+def _same(pid: int, started_at: float) -> psutil.Process | None:
+    """The process *pid* if it is the one that started at *started_at* (not a reused number)."""
+    try:
+        p = psutil.Process(pid)
+        return p if abs(p.create_time() - started_at) < _SAME_START else None
+    except psutil.Error:
+        return None
 
 
 def identify(pid: int, of: str | None = None) -> dict | None:
@@ -46,62 +60,50 @@ def identify(pid: int, of: str | None = None) -> dict | None:
 
 def alive(ident: dict | None) -> bool:
     """The saved worker itself still runs (not a reused pid)."""
-    if not ident:
-        return False
-    try:
-        return abs(psutil.Process(ident["pid"]).create_time() - ident["started_at"]) < _SAME_START
-    except (psutil.Error, KeyError, TypeError):
-        return False
-
-
-#: Workers this backend started, and the processes seen under each (pid -> start time). A tool the
-#: CLI put in a session of its own is found by its parent only while the worker lives; noted here,
-#: it is still known once the worker is gone. In memory: a dead backend's tools are found by
-#: ``_members`` on the worker that outlived it.
-_SEEN: dict[tuple[int, float], dict[int, float]] = {}
-
-
-def _key(ident: dict) -> tuple[int, float]:
-    return ident["pid"], ident["started_at"]
+    return bool(ident) and _same(ident["pid"], ident["started_at"]) is not None
 
 
 def note_descendants() -> None:
-    """Note every live worker's descendants now (the recovery watchdog's tick)."""
-    for key, seen in list(_SEEN.items()):
-        try:
-            worker = psutil.Process(key[0])
-            if abs(worker.create_time() - key[1]) >= _SAME_START:
-                continue
-            for child in worker.children(recursive=True):
-                seen[child.pid] = child.create_time()
-        except psutil.Error:
+    """Note what every live worker runs now (the recovery watchdog's tick): one process scan for all."""
+    if not _SEEN:
+        return
+    children: dict[int, list[psutil.Process]] = {}
+    for p in psutil.process_iter(["ppid"]):
+        children.setdefault(p.info["ppid"], []).append(p)
+    for ident, seen in _SEEN.values():
+        if not alive(ident):
             continue
-
-
-def _seen_members(ident: dict) -> list[psutil.Process]:
-    found = []
-    for pid, started in _SEEN.get(_key(ident), {}).items():
-        try:
-            p = psutil.Process(pid)
-            if abs(p.create_time() - started) < _SAME_START:
-                found += [p, *p.children(recursive=True)]
-        except psutil.Error:
-            continue
-    return found
+        stack = [ident["pid"]]
+        while stack:
+            for child in children.get(stack.pop(), []):
+                if child.pid not in seen:
+                    try:
+                        seen[child.pid] = child.create_time()
+                    except psutil.Error:
+                        continue
+                stack.append(child.pid)
+        for pid in [pid for pid, started in seen.items() if _same(pid, started) is None]:
+            del seen[pid]  # finished tools are not kept
 
 
 def _members(ident: dict) -> list[psutil.Process]:
-    """The worker's session, plus every process carrying its marker (a tool the CLI started in a session
-    of its own). Only processes started at or after the worker: a reused number is never one of them."""
+    """The worker's session, every process carrying its marker, and what was noted under it — all
+    started at or after the worker."""
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
     if since is None or sid == os.getsid(0):
         return []  # never this backend's own session
+    _ident, seen = _SEEN.get(of or "", (None, {}))
     found = []
     for p in psutil.process_iter(["create_time"]):
         try:
-            if p.pid == os.getpid() or p.info["create_time"] < since - _SAME_START:
+            started = p.info["create_time"]
+            if started < since - _SAME_START:
                 continue
-            if (sid and os.getsid(p.pid) == sid) or (of and p.environ().get(MARKER_ENV) == of):
+            if (
+                (p.pid in seen and abs(seen[p.pid] - started) < _SAME_START)
+                or (sid and os.getsid(p.pid) == sid)
+                or (of and p.environ().get(MARKER_ENV) == of)
+            ):
                 found.append(p)
         except (ProcessLookupError, PermissionError, OSError, psutil.Error):
             continue
@@ -109,54 +111,41 @@ def _members(ident: dict) -> list[psutil.Process]:
 
 
 def kill_session(ident: dict | None) -> int:
-    """TERM, then KILL, the worker's session. Returns how many processes were found in it."""
+    """End the worker's session and what it left behind. Returns how many processes were found."""
     if not ident:
         return 0
-    tree = []
-    if alive(ident):  # a live worker (an orphan found at boot) still links every tool it started
-        try:
-            tree = psutil.Process(ident["pid"]).children(recursive=True)
-        except psutil.Error:
-            pass
-    found = [*_members(ident), *_seen_members(ident), *tree]
-    by_pid = {p.pid: p for p in found if p.pid != os.getpid()}
-    _SEEN.pop(_key(ident), None)
-    members = list(by_pid.values())
-    for p in members:
-        try:
-            p.send_signal(signal.SIGTERM)
-        except psutil.Error:
-            pass
-    _gone, left = psutil.wait_procs(members, timeout=_GRACE)
-    for p in left:
-        try:
-            p.send_signal(signal.SIGKILL)
-        except psutil.Error:
-            pass
+    members = _members(ident)
+    _SEEN.pop(ident.get("of") or "", None)
     if members:
-        logger.info("worker_identity: ended session %s (%d processes, %d killed)", ident.get("sid"), len(members), len(left))
+        killed, _survivors, _refused = terminate_tree(members)
+        logger.info("worker_identity: ended session %s (%d processes)", ident.get("sid"), len(killed))
     return len(members)
 
 
 async def record(process: "AgenticProcess", pid: int | None) -> None:
     """Save who the worker is: one field, the rest of the row untouched."""
-    ident = identify(pid, getattr(process, "id", None)) if pid else None
-    if ident:
-        _SEEN.setdefault(_key(ident), {})
-    elif (old := getattr(process, "worker_proc", None)) and "pid" in old:
-        _SEEN.pop(_key(old), None)
+    of = getattr(process, "id", None)
+    ident = identify(pid, of) if pid else None
+    if ident and of:
+        _SEEN[of] = (ident, {})
+    elif of:
+        _SEEN.pop(of, None)
     process.worker_proc = ident
-    if getattr(process, "id", None) and hasattr(process, "_db"):
+    if of and hasattr(process, "_db"):
         await process._db.update_existing_data_field(process.id, process.type, FIELD, ident)
 
 
+async def end(process: "AgenticProcess") -> None:
+    """The worker is gone or must go: end what it left behind, then forget it."""
+    if (ident := getattr(process, "worker_proc", None)) is not None:
+        await asyncio.to_thread(kill_session, ident)
+        await record(process, None)
+
+
 async def forget(process: "AgenticProcess", worker: object = None) -> None:
-    """The worker is done. One killed by a signal ends nothing it started, so its session goes too."""
-    ident = getattr(process, "worker_proc", None)
-    if ident is None:
-        return
+    """A turn's worker is done. One killed by a signal ended nothing it started, so its session goes too."""
     returncode = getattr(getattr(worker, "_proc", None), "returncode", None)
     if returncode is not None and returncode < 0:
-        await asyncio.to_thread(kill_session, ident)
-    await record(process, None)
-
+        await end(process)
+    elif getattr(process, "worker_proc", None) is not None:
+        await record(process, None)

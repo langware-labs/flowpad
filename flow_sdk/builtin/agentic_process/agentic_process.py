@@ -902,7 +902,7 @@ class AgenticProcess(Entity):
     #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
     #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
     needs_you: bool = APIField(default=False)
-    #: Who the worker is (``worker_identity``): ``{pid, sid, started_at}`` while one runs, written only by
+    #: Who the worker is (``worker_identity``): ``{pid, sid, started_at, of}`` while one runs, written only by
     #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
     worker_proc: dict | None = APIField(default=None)
     session_id: str | None = APIField(default=None)
@@ -9517,8 +9517,7 @@ class AgenticProcess(Entity):
                         # The worker is gone, so is any turn it ran: end what it left behind (a tool
                         # outlives its killed parent) and write the turn down. A watched tab still
                         # respawns it; START_REQUESTED / WORKER_UP keep ``ready.interrupted``.
-                        await asyncio.to_thread(worker_identity.kill_session, proc.worker_proc)
-                        await worker_identity.forget(proc)
+                        await worker_identity.end(proc)
                         await proc.transition(StatusEvent.TURN_INTERRUPTED)
                         logger.info(
                             "AgenticProcess %s: worker interrupted by signal %s; %s, left for recovery",

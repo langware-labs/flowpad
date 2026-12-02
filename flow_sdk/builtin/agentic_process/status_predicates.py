@@ -148,12 +148,12 @@ def is_turn_busy(
         return True
     if get_worker_mode(process) is not WorkerMode.INTERACTIVE:
         return False
+    resolved = worker_status if worker_status is not None else process.fetch_worker_status()
+    if resolved not in _BUSY_WORKER_STATUSES or _tail_predates_worker(process):
+        return False
     # A mid-turn tail counts only while the worker that writes it is alive: a killed worker's last
     # line (a tool result) reads mid-turn forever, and a restart must not take it for a turn.
-    if not (getattr(process, "remote", False) or _worker_alive(process)):
-        return False
-    resolved = worker_status if worker_status is not None else process.fetch_worker_status()
-    return resolved in _BUSY_WORKER_STATUSES and not _tail_predates_worker(process)
+    return bool(getattr(process, "remote", False)) or _worker_alive(process)
 
 
 def _worker_alive(process: "AgenticProcess") -> bool:

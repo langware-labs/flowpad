@@ -343,7 +343,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_JSON_LINE_LIMIT_BYTES,
-                start_new_session=True,  # one OS session with its tools: worker_identity ends them together
+                start_new_session=True,  # its own OS session, apart from the backend's (worker_identity)
             )
         except Exception as e:
             logger.exception("ClaudeCLIStreamWorker: spawn failed")

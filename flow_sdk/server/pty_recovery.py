@@ -174,9 +174,7 @@ async def reconcile_orphaned_workers() -> None:
             if proc.worker_proc:
                 # The worker this row names outlived the backend (a chat worker is not its child's
                 # child any more): it runs unsupervised. End it; its turn reads interrupted below.
-                if await asyncio.to_thread(worker_identity.kill_session, proc.worker_proc):
-                    logger.info("reconcile: ended the orphaned worker of session %s", proc.id)
-                await worker_identity.forget(proc)
+                await worker_identity.end(proc)
             if proc.apply_status(StatusEvent.BACKEND_RESTARTED):
                 await proc.save()  # emits data_op → reactive correction in connected UIs
                 logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)
@@ -389,7 +387,6 @@ _recovery_task = None
 
 async def start_recovery_task(interval_seconds: int = 5) -> None:
     """Run ``run_pty_recovery`` once now, then every ``interval_seconds``."""
-    import asyncio
 
     global _recovery_task
     if _recovery_task is not None and not _recovery_task.done():
@@ -415,7 +412,6 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
 
 async def stop_recovery_task() -> None:
     """Stop the periodic watchdog (best-effort)."""
-    import asyncio
 
     global _recovery_task
     if _recovery_task is not None and not _recovery_task.done():
