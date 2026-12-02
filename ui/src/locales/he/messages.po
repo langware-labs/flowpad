@@ -12865,6 +12865,10 @@ msgstr "גררו מהפלטה כדי להוסיף · חברו ידיות כדי 
 msgid "Drag onto the canvas, or click to place."
 msgstr "גררו אל הקנבס, או לחצו כדי למקם."
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Drag to move"
+msgstr ""
+
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Drag to pan · scroll to zoom · click a node to read"
 msgstr "גררו כדי להזיז · גללו כדי להגדיל/הקטין · לחצו על צומת כדי לקרוא"

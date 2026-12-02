@@ -12865,6 +12865,10 @@ msgstr "drag from the palette to add · connect handles to route events · ⌫ d
 msgid "Drag onto the canvas, or click to place."
 msgstr "Drag onto the canvas, or click to place."
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Drag to move"
+msgstr "Drag to move"
+
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Drag to pan · scroll to zoom · click a node to read"
 msgstr "Drag to pan · scroll to zoom · click a node to read"

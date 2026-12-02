@@ -26,6 +26,7 @@ import pytest
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
+from tests.utils.session_status import live_worker
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.builtin.agentic_process import worker_identity
 from tests.utils.session_status import live_worker, set_status
@@ -156,6 +157,7 @@ async def test_a_dead_workers_mid_turn_tail_never_reads_working(initialize_test_
 async def test_a_turn_the_cli_ends_on_its_limit_reads_error_turn_limit(initialize_test_db) -> None:
     """The CLI's own limit sentence ends the turn: the status names the reason, the worker stays usable."""
     ap, path = await _resumed_pty_over_interrupted_turn()
+    live_worker(ap)
     later = datetime.now(timezone.utc) + timedelta(seconds=1)
     _append(path, ap.session_id, later, {"type": "user", "message": {"role": "user", "content": "go on"}})
     await ap.follow_worker()

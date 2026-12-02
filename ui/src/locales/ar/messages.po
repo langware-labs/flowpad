@@ -12865,6 +12865,10 @@ msgstr "اسحبوا من اللوحة للإضافة · صِلوا المقاب
 msgid "Drag onto the canvas, or click to place."
 msgstr "اسحب إلى اللوحة، أو انقر للوضع."
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Drag to move"
+msgstr ""
+
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Drag to pan · scroll to zoom · click a node to read"
 msgstr "اسحبوا للتحريك · مرّروا للتكبير · انقروا على عقدة للقراءة"
