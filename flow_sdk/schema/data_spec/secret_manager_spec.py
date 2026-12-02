@@ -62,8 +62,8 @@ class SecretManagerSpec(AssetDocumentSpec):
     sign_in_label: str = ""
     #: The vault config field a person may change afterwards from the discovered choices (``vault``).
     choice_field: str = ""
-    #: The cloud (``CloudLinkSpec.provider``) whose projects this manager can list; its store answers
-    #: ``cloud_projects``. Empty: none.
+    #: The cloud (``CloudLinkSpec.provider``) whose projects this manager can list; its store's
+    #: ``discover`` lists them as ``choices`` when no project is linked. Empty: none.
     cloud_provider: str = ""
 
 

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { credentialsService, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { TooltipProvider } from '@src/components/ui/tooltip';
+import { ProjectCloudProjectCard } from '@src/components/project-home/ProjectCloudProjectCard';
 
 const OP = {
   name: 'onepassword',
@@ -121,5 +122,68 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
 
     fireEvent.click(await screen.findByTestId('secret-manager-option-team'));
     expect(await screen.findByTestId('secret-vault-save')).toBeTruthy();
+  });
+});
+
+describe('Cloud project card — the same checks as adding the vault', () => {
+  const signedOut = found({
+    needs: 'sign_in',
+    checks: [
+      { id: 'cli', label: 'Google Cloud CLI', state: 'ok', detail: '' },
+      { id: 'signin', label: 'Signed in', state: 'signed_out', detail: '' },
+    ],
+  });
+  const listed = found({ needs: 'pick', choices: [{ value: 'acme-prod', label: 'acme-prod', detail: '' }] });
+
+  const card = async () => {
+    vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([OP, GCP] as SecretManagerInfo[]);
+    vi.spyOn(credentialsService, 'cloudLink').mockResolvedValue({
+      link: null,
+      default: null,
+      effective: null,
+    } as never);
+    render(
+      <TooltipProvider>
+        <ProjectCloudProjectCard project={{ id: 'p-1' } as never} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('project-cloud-trigger'));
+  };
+
+  it('signed out: Sign in with Google, then the projects, then Link', async () => {
+    vi.spyOn(credentialsService, 'cloudProjects')
+      .mockResolvedValueOnce(signedOut)
+      .mockResolvedValue(listed);
+    const signIn = vi.spyOn(credentialsService, 'signInManager').mockResolvedValue({ ok: true, detail: '' });
+    const link = vi
+      .spyOn(credentialsService, 'setCloudLink')
+      .mockResolvedValue({ link: { provider: 'gcp', project_id: 'acme-prod' } } as never);
+    await card();
+
+    const button = await screen.findByTestId('secret-discovery-sign-in');
+    expect(button.textContent).toBe('Sign in with Google');
+    fireEvent.click(button);
+    await screen.findByTestId('secret-discovery-choice-acme-prod');
+    expect(signIn).toHaveBeenCalledWith('gcp');
+    expect(screen.queryByTestId('project-cloud-provider-aws')).toBeNull();
+    fireEvent.click(screen.getByTestId('project-cloud-link'));
+    await vi.waitFor(() =>
+      expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' }, true),
+    );
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('project-cloud-trigger').textContent).toContain('Google Cloud · acme-prod'),
+    );
+  });
+
+  it('gcloud missing: Install', async () => {
+    vi.spyOn(credentialsService, 'cloudProjects').mockResolvedValue(found({
+        needs: 'install',
+        checks: [{ id: 'cli', label: 'Google Cloud CLI', state: 'missing', detail: '' }],
+      }));
+    const install = vi.spyOn(credentialsService, 'installManager').mockResolvedValue({ ok: true, detail: '' });
+    await card();
+
+    fireEvent.click(await screen.findByTestId('secret-discovery-install'));
+    await vi.waitFor(() => expect(install).toHaveBeenCalledWith('gcp'));
   });
 });

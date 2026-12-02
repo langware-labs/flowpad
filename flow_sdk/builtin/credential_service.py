@@ -1288,15 +1288,17 @@ async def install_manager(manager: str) -> dict[str, Any]:
 
 
 async def cloud_projects(provider: str) -> dict[str, Any]:
-    """``{account, projects: [{value,label,detail}], listed}`` — ``listed`` false when no manager lists ``provider``."""
+    """``{discovery}`` — ``provider``'s projects, checked the way adding its vault is (CLI, sign-in, then the
+    projects as ``choices``); None when no manager lists ``provider``."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
 
     spec = managers.cloud_manager(provider)
     if spec is None:
-        return {"account": "", "projects": [], "listed": False}
+        return {"discovery": None}
     with store_errors():
-        account, projects = await managers.store_class(spec.name).cloud_projects()
-    return {"account": account, "projects": [p.model_dump(mode="json") for p in projects], "listed": True}
+        # No project and no link: the store lists the projects instead of proposing one.
+        found = await managers.discover(spec.name, project_name="", cloud=None)
+    return {"discovery": found.model_dump(mode="json") if found else None}
 
 
 # ── test: are the values GOOD, not only present ─────────────────────────────

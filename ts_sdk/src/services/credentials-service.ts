@@ -543,12 +543,13 @@ export class CredentialsService {
     return { link: res?.link ?? null, default: res?.default ?? null, effective: res?.effective ?? null };
   }
 
-  /** `provider`'s projects for the signed-in account; `listed` false when no manager can list them. */
-  async cloudProjects(provider: CloudProvider): Promise<{ account: string; projects: DiscoveryChoice[]; listed: boolean }> {
-    const res = await dataManager.callAction<unknown, { account?: string; projects?: DiscoveryChoice[]; listed?: boolean }>(
+  /** `provider`'s projects, checked the way adding its vault is (CLI, sign-in, then the projects as
+   *  `choices`); null when no manager lists `provider`. */
+  async cloudProjects(provider: CloudProvider): Promise<ManagerDiscovery | null> {
+    const res = await dataManager.callAction<unknown, { discovery?: ManagerDiscovery | null }>(
       this.action(`cloud/${provider}/projects`, 'GET'),
     );
-    return { account: res?.account ?? '', projects: res?.projects ?? [], listed: !!res?.listed };
+    return res?.discovery ?? null;
   }
 
   /** The project's vaults described, this instance's global one and the one in use. Runs no manager,

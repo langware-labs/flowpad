@@ -9,7 +9,8 @@ import { useProjectLocation } from '@src/hooks/use-project-location';
 import { describeApiError } from '@src/lib/error-message';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { CloudProjectPopover, cloudLinkLabel, useCloudLink } from '@src/components/project-home/ProjectCloudProjectCard';
+import { Cloud, KeyRound, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 /** Change which place a vault points at (another 1Password vault): the manager's own choices, the current one
@@ -94,6 +95,33 @@ function ChangeVault({
         {error && <div className="px-2 pt-1 text-[11px] text-muted-foreground">{error}</div>}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The project's cloud project, with Change: the same picker as the project's Customize card. */
+function CloudRow({ projectId }: { projectId: string }) {
+  const [link, setLink] = useCloudLink(projectId);
+  return (
+    <Row
+      testId="secret-manager-row-cloud"
+      icon={<Cloud className="h-3.5 w-3.5 shrink-0" />}
+      name={<Trans>Cloud project</Trans>}
+      note={link ? cloudLinkLabel(link) : link === null ? <Trans>not linked</Trans> : ''}
+      tone="muted"
+      action={
+        <CloudProjectPopover
+          projectId={projectId}
+          link={link}
+          onLinked={setLink}
+          side="top"
+          trigger={
+            <button type="button" className={smallBtn} data-testid="secret-manager-cloud-change">
+              {link ? <Trans>Change</Trans> : <Trans>Link</Trans>}
+            </button>
+          }
+        />
+      }
+    />
   );
 }
 
@@ -306,6 +334,7 @@ export function SecretManagerChip() {
               }
             />
           )}
+          {projectId && <CloudRow projectId={projectId} />}
           <button
             type="button"
             data-testid="secret-manager-add"

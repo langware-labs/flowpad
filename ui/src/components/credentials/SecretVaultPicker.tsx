@@ -102,7 +102,25 @@ function CheckRow({ check, busy, action }: { check: DiscoveryCheck; busy?: boole
  * The manager sets itself up: what it checked on this computer, one button at a stop (install, sign in), a
  * list when it must ask (`pick`). Ready → `onReady` saves it at once — nothing is typed.
  */
-function ManagerDiscoveryView({
+/** Run a discovery stop's button (install, sign in): busy while it runs, its failure shown, never thrown. The
+ *  caller looks again afterwards. */
+export async function runDiscoveryStep(
+  work: () => Promise<{ ok: boolean; detail: string }>,
+  ui: { setBusy: (busy: boolean) => void; setError: (error: string | null) => void; failed: string },
+) {
+  ui.setBusy(true);
+  ui.setError(null);
+  try {
+    const res = await work();
+    if (!res.ok) ui.setError(res.detail || null);
+  } catch (err) {
+    ui.setError(describeApiError(err, ui.failed).message);
+  } finally {
+    ui.setBusy(false);
+  }
+}
+
+export function ManagerDiscoveryView({
   manager,
   found,
   saving,
@@ -281,19 +299,7 @@ export function SecretVaultPicker({
   /** The stop's one button (install, sign in), then look again. */
   const again = (work: () => Promise<{ ok: boolean; detail: string }>) => {
     if (!chosen) return;
-    void (async () => {
-      setBusy(true);
-      setError(null);
-      try {
-        const res = await work();
-        if (!res.ok) setError(res.detail || null);
-      } catch (err) {
-        setError(describeApiError(err, t`It did not work.`).message);
-      } finally {
-        setBusy(false);
-      }
-      await discover(chosen);
-    })();
+    void runDiscoveryStep(work, { setBusy, setError, failed: t`It did not work.` }).then(() => discover(chosen));
   };
 
   /** A pick: link the project to that cloud project and look again, or save the vault on that place. */

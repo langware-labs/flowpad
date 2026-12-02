@@ -1,6 +1,13 @@
-import { credentialsService, type CloudLink, type CloudProvider, type DiscoveryChoice, type Project } from '@sdk';
+import {
+  credentialsService,
+  type CloudLink,
+  type CloudProvider,
+  type ManagerDiscovery,
+  type Project,
+  type SecretManagerInfo,
+} from '@sdk';
+import { ManagerDiscoveryView, managerLabel, runDiscoveryStep } from '@src/components/credentials/SecretVaultPicker';
 import { Button } from '@src/components/ui/button';
-import { Input } from '@src/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { describeApiError } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
@@ -8,30 +15,13 @@ import { ChevronDown, Cloud, Loader2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
-const PROVIDERS: { id: CloudProvider; label: string }[] = [
-  { id: 'gcp', label: 'Google Cloud' },
-  { id: 'aws', label: 'AWS' },
-  { id: 'azure', label: 'Azure' },
-];
+const LABELS: Record<CloudProvider, string> = { gcp: 'Google Cloud', aws: 'AWS', azure: 'Azure' };
 
-const providerLabel = (id: CloudProvider) => PROVIDERS.find((p) => p.id === id)?.label ?? id;
+export const cloudLinkLabel = (link: CloudLink) => `${LABELS[link.provider] ?? link.provider} · ${link.project_id}`;
 
-/**
- * The project's cloud project — a provider and its project id (`project_manifest.json` `cloud`). Google
- * Cloud Secret Manager takes its project from it, so adding that vault asks nothing. "Default for new
- * projects on this machine" also keeps it as this computer's default (never in the project).
- */
-export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ project }) => {
-  const { t } = useLingui();
-  const projectId = String(project.id);
+/** The project's cloud link, read once and kept current after a pick. */
+export function useCloudLink(projectId: string) {
   const [link, setLink] = useState<CloudLink | null | undefined>(undefined);
-  const [open, setOpen] = useState(false);
-  const [provider, setProvider] = useState<CloudProvider>('gcp');
-  const [listed, setListed] = useState<{ account: string; projects: DiscoveryChoice[]; listed: boolean } | null>(null);
-  const [typed, setTyped] = useState('');
-  const [asDefault, setAsDefault] = useState(true);
-  const [error, setError] = useState('');
-
   useEffect(() => {
     let live = true;
     credentialsService
@@ -42,37 +32,177 @@ export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ projec
       live = false;
     };
   }, [projectId]);
+  return [link, setLink] as const;
+}
+
+/**
+ * Picks the project's cloud project the way adding a Google Cloud vault does: the provider's manager checks
+ * its CLI and sign-in (Install / Sign in with Google when one is missing), then lists the projects. Only
+ * providers that a secret manager lists are offered (`cloud_provider` on its manifest).
+ */
+export function CloudProjectPopover({
+  projectId,
+  link,
+  onLinked,
+  trigger,
+  side = 'bottom',
+}: {
+  projectId: string;
+  link: CloudLink | null | undefined;
+  onLinked: (link: CloudLink | null) => void;
+  trigger: React.ReactNode;
+  /** Which way it opens: the footer's menu opens it upward. */
+  side?: 'top' | 'bottom';
+}) {
+  const { t } = useLingui();
+  const [open, setOpen] = useState(false);
+  const [managers, setManagers] = useState<SecretManagerInfo[] | null>(null);
+  const [provider, setProvider] = useState<CloudProvider | ''>('');
+  /** What the provider's manager found; undefined while it looks. Kept across opens: it is looked at again
+   *  only when the provider changes or after Install / Sign in. */
+  const [found, setFound] = useState<ManagerDiscovery | null | undefined>(undefined);
+  const [picked, setPicked] = useState('');
+  const [asDefault, setAsDefault] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const providers = (managers ?? []).filter((m) => m.cloud_provider);
+  const manager = providers.find((m) => m.cloud_provider === provider);
+
+  // The managers, once: which clouds can be listed, the linked one first.
+  useEffect(() => {
+    if (!open || managers) return;
+    credentialsService
+      .listManagers()
+      .then((list) => {
+        setManagers(list);
+        const first =
+          list.find((m) => !!link && m.cloud_provider === link.provider) ?? list.find((m) => m.cloud_provider);
+        setProvider((first?.cloud_provider as CloudProvider) ?? '');
+      })
+      .catch(() => setManagers([]));
+  }, [open, managers, link]);
+
+  const look = async (of: CloudProvider) => {
+    setFound(undefined);
+    setError(null);
+    try {
+      const res = await credentialsService.cloudProjects(of);
+      setFound(res);
+      setPicked(link?.provider === of ? link.project_id : (res?.choices[0]?.value ?? ''));
+    } catch (err) {
+      setFound(null);
+      setError(describeApiError(err, t`Could not list the projects.`).message);
+    }
+  };
 
   useEffect(() => {
-    if (!open) return;
-    let live = true;
-    setListed(null);
-    setError('');
-    credentialsService
-      .cloudProjects(provider)
-      .then((res) => live && setListed(res))
-      .catch(
-        (err) =>
-          live &&
-          (setListed({ account: '', projects: [], listed: false }),
-          setError(describeApiError(err, t`Could not list the projects.`).message)),
-      );
-    return () => {
-      live = false;
-    };
-  }, [open, provider, t]);
+    if (provider) void look(provider);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- looks again only when the provider changes
+  }, [provider]);
 
-  const choose = async (projectIdInCloud: string) => {
-    const id = projectIdInCloud.trim();
-    if (!id) return;
+  const again = (work: () => Promise<{ ok: boolean; detail: string }>) => {
+    if (!provider) return;
+    void runDiscoveryStep(work, { setBusy, setError, failed: t`It did not work.` }).then(() => look(provider));
+  };
+
+  const save = async () => {
+    if (!provider || !picked) return;
+    setBusy(true);
     try {
-      const state = await credentialsService.setCloudLink(projectId, { provider, project_id: id }, asDefault);
-      setLink(state.link);
+      const state = await credentialsService.setCloudLink(projectId, { provider, project_id: picked }, asDefault);
+      onLinked(state.link);
       setOpen(false);
     } catch (err) {
       setError(describeApiError(err, t`Could not link the project.`).message);
+    } finally {
+      setBusy(false);
     }
   };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        side={side}
+        align={side === 'top' ? 'end' : 'start'}
+        collisionPadding={8}
+        className="w-[360px] p-3"
+        data-testid="project-cloud-picker"
+      >
+        {providers.length > 1 && (
+          <div className="mb-2 flex gap-1 text-xs" role="tablist">
+            {providers.map((m) => (
+              <button
+                key={m.name}
+                type="button"
+                role="tab"
+                aria-selected={provider === m.cloud_provider}
+                onClick={() => setProvider(m.cloud_provider as CloudProvider)}
+                className={cn(
+                  'rounded px-2 py-1',
+                  provider === m.cloud_provider ? 'bg-accent' : 'text-muted-foreground',
+                )}
+                data-testid={`project-cloud-provider-${m.cloud_provider}`}
+              >
+                {managerLabel(m)}
+              </button>
+            ))}
+          </div>
+        )}
+        {managers && !manager ? (
+          <p className="text-xs text-muted-foreground" data-testid="project-cloud-none">
+            <Trans>No secret manager on this computer lists cloud projects.</Trans>
+          </p>
+        ) : !manager || found === undefined ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="project-cloud-checking">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {manager && <Trans>Checking {managerLabel(manager)}…</Trans>}
+          </div>
+        ) : (
+          found && (
+            <ManagerDiscoveryView
+              manager={manager}
+              found={found}
+              saving={busy}
+              onAgain={again}
+              picked={picked}
+              setPicked={setPicked}
+            />
+          )
+        )}
+        {found?.needs === 'pick' && (
+          <>
+            <label className="mt-2 flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={asDefault}
+                onChange={(e) => setAsDefault(e.target.checked)}
+                data-testid="project-cloud-default"
+              />
+              <Trans>Default for new projects on this machine</Trans>
+            </label>
+            <div className="mt-2 flex justify-end">
+              <Button size="sm" onClick={() => void save()} disabled={busy || !picked} data-testid="project-cloud-link">
+                <Trans>Link {picked}</Trans>
+              </Button>
+            </div>
+          </>
+        )}
+        {error && <div className="pt-1 text-[11px] text-muted-foreground">{error}</div>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The project's cloud project — a provider and its project id (`project_manifest.json` `cloud`). Google
+ * Cloud Secret Manager takes its project from it, so adding that vault asks nothing.
+ */
+export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ project }) => {
+  const { t } = useLingui();
+  const projectId = String(project.id);
+  const [link, setLink] = useCloudLink(projectId);
 
   return (
     <div className="rounded-lg border border-border p-4" data-testid="project-cloud-card">
@@ -85,9 +215,11 @@ export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ projec
       <p className="mb-4 text-xs text-muted-foreground">
         <Trans>The cloud project this project's secrets live in. Used by Google Cloud Secret Manager.</Trans>
       </p>
-
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+      <CloudProjectPopover
+        projectId={projectId}
+        link={link}
+        onLinked={setLink}
+        trigger={
           <Button
             variant="outline"
             className="justify-start gap-2"
@@ -97,87 +229,12 @@ export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ projec
             {link === undefined ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <span>{link ? `${providerLabel(link.provider)} · ${link.project_id}` : <Trans>Not linked</Trans>}</span>
+              <span>{link ? cloudLinkLabel(link) : <Trans>Not linked</Trans>}</span>
             )}
             <ChevronDown className="ms-auto h-4 w-4 text-muted-foreground" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[340px] p-2" data-testid="project-cloud-picker">
-          <div className="flex gap-1 p-1 text-xs" role="tablist">
-            {PROVIDERS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={provider === p.id}
-                onClick={() => setProvider(p.id)}
-                className={cn('rounded px-2 py-1', provider === p.id ? 'bg-accent' : 'text-muted-foreground')}
-                data-testid={`project-cloud-provider-${p.id}`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          {listed === null ? (
-            <Loader2 className="m-2 h-3.5 w-3.5 animate-spin" />
-          ) : listed.listed ? (
-            <>
-              {listed.account && <div className="px-2 pb-1 pt-1 text-xs text-muted-foreground">{listed.account}</div>}
-              <div role="radiogroup" className="max-h-64 overflow-y-auto">
-                {listed.projects.map((c) => {
-                  const current = link?.provider === provider && link.project_id === c.value;
-                  return (
-                    <button
-                      key={c.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={current}
-                      onClick={() => void choose(c.value)}
-                      className={cn(
-                        'flex h-[30px] w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-start text-sm hover:bg-accent',
-                        current && 'bg-accent',
-                      )}
-                      data-testid={`project-cloud-choice-${c.value}`}
-                    >
-                      <span className="w-3.5">{current ? '●' : '○'}</span>
-                      <span className="shrink-0">{c.label}</span>
-                      {c.detail && <span className="truncate text-muted-foreground">· {c.detail}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          ) : (
-            <form
-              className="flex gap-2 p-1"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void choose(typed);
-              }}
-            >
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={t`${providerLabel(provider)} project id`}
-                data-testid="project-cloud-typed"
-              />
-              <Button type="submit" disabled={!typed.trim()} data-testid="project-cloud-link">
-                <Trans>Link</Trans>
-              </Button>
-            </form>
-          )}
-          <label className="mt-1 flex items-center gap-2 border-t px-2 pt-2 text-xs">
-            <input
-              type="checkbox"
-              checked={asDefault}
-              onChange={(e) => setAsDefault(e.target.checked)}
-              data-testid="project-cloud-default"
-            />
-            <Trans>Default for new projects on this machine</Trans>
-          </label>
-          {error && <div className="px-2 pt-1 text-[11px] text-muted-foreground">{error}</div>}
-        </PopoverContent>
-      </Popover>
+        }
+      />
     </div>
   );
 };

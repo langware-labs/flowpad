@@ -138,18 +138,17 @@ class GcpVaultStore(SecretStore):
             prefix = re.sub(r"[^A-Za-z0-9_-]", "_", project_name) + "_" if project_name else ""
             checks.append(Check(id="project", label="Project", detail=f"{project} · linked to this project"))
             return ManagerDiscoverySpec(checks=checks, name=project, config={"project": project, **({"prefix": prefix} if prefix else {})})
-        _, choices = await cls.cloud_projects()
+        choices = await cls._projects()
         label = f"Cloud project for {project_name}" if project_name else "Cloud project"
         return ManagerDiscoverySpec(checks=checks, needs="pick", choices=choices, links_cloud="gcp", pick_label=label)
 
     @classmethod
-    async def cloud_projects(cls) -> tuple[str, list[Choice]]:
-        """The signed-in account and its projects, the ones with Secret Manager on first. One ``gcloud`` call
+    async def _projects(cls) -> list[Choice]:
+        """The signed-in account's projects, the ones with Secret Manager on first. One ``gcloud`` call
         lists them; whether the API is on is asked over REST with the account's token, all at once —
         a ``gcloud services list`` per project costs the CLI's start-up each time (41 projects: 14.5 s → ~2 s)."""
-        (_, account, _), (code, out, _), (_, token, _) = await asyncio.gather(
-            cls.run(["config", "get", "account"]), cls.run(["projects", "list", "--format=json(projectId)"]),
-            cls.run(["auth", "print-access-token"]),
+        (code, out, _), (_, token, _) = await asyncio.gather(
+            cls.run(["projects", "list", "--format=json(projectId)"]), cls.run(["auth", "print-access-token"]),
         )
         ids = [str(p.get("projectId")) for p in _json(out, []) if isinstance(p, dict) and p.get("projectId")] if code == 0 else []
         on: list[bool] = [False] * len(ids)
@@ -162,7 +161,7 @@ class GcpVaultStore(SecretStore):
                 # One request per project, all at once on one client: the pool bounds the connections.
                 on = list(await asyncio.gather(*(enabled(p) for p in ids)))
         choices = [Choice(value=p, label=p, detail="Secret Manager on" if o else "") for p, o in zip(ids, on)]
-        return account.strip(), sorted(choices, key=lambda c: not c.detail)
+        return sorted(choices, key=lambda c: not c.detail)
 
     # ── addressing ──────────────────────────────────────────────────────────
     def secret_id(self, name: str) -> str:

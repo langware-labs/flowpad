@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from flow_sdk.connections import ConnectionRequirements
     from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
     from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
-    from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec, ManagerDiscoverySpec
+    from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 
 logger = logging.getLogger(__name__)
 
@@ -172,11 +172,6 @@ class SecretStore:
         """Make the place ``config`` names exist before a vault is saved on it (create a missing 1Password
         vault). Default: nothing to make."""
         return None
-
-    @classmethod
-    async def cloud_projects(cls) -> tuple[str, list["DiscoveryChoiceSpec"]]:
-        """``(signed-in identity, projects)`` of the cloud this manager declares (``cloud_provider``)."""
-        raise NotImplementedError(f"{cls.type_name} lists no cloud projects")
 
     @classmethod
     async def load_group(cls, requests: list[tuple["SecretStore", list[str]]]) -> list[dict[str, SecretStr]]:
