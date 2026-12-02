@@ -209,6 +209,8 @@ class BrowserDriverSpec(AssetDocumentSpec):
     #: one is the default.
     apps: list[str] = Field(default_factory=list)
     probe: BrowserProbe = BrowserProbe.CDP
+    #: Its setup page opens as a Flowpad tab, not in the driver's own window.
+    setup_in_flowpad: bool = False
     #: What a person can configure (the editor's form); values are kept per machine.
     config_fields: list[ConfigFieldSpec] = Field(default_factory=list)
     defaults: dict[str, str] = Field(default_factory=dict)

@@ -381,6 +381,12 @@ def owned_by_flowpad(browser: object) -> bool:
     return spec is not None and spec.managed
 
 
+def setup_in_flowpad(browser: object) -> bool:
+    """The browser's setup page opens as a Flowpad tab (its driver says so), not in its window."""
+    spec = get(driver_of(browser))
+    return spec is not None and spec.setup_in_flowpad
+
+
 def needs_name(browser: object) -> bool:
     """A browser of the person's own that they have not named yet. Flowpad cannot tell their
     profiles apart (the browser's own list of names is not readable everywhere), so each is set

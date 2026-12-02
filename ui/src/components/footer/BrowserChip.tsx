@@ -326,6 +326,7 @@ function BrowserRow({
 export function BrowserChip() {
   const { t } = useLingui();
   const { project, processId, status, refresh } = useBrowserStatus();
+  const { navigation } = useDockNavigation();
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
@@ -344,7 +345,12 @@ export function BrowserChip() {
   const openSetup = async (browser: string) => {
     setFailure('');
     try {
-      await project.openBrowser(browser, true);
+      // Flowpad's own browser answers with its setup page, shown in a Flowpad tab.
+      const { url } = await project.openBrowser(browser, true);
+      if (url) {
+        setOpen(false);
+        navigation.openDock(DockPointer.forWebUrl(url));
+      }
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
     }

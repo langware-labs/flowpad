@@ -19,6 +19,7 @@ test 2: A browser of the person's own is set up on its own setup page
 - [api] POST browser-name with a name (what the page's Save calls); validate the browser has it and no longer needs one
 - [api] POST browser-name with an empty name; validate it is refused (400)
 - [file] remove the name from the instance's preferences.json (the cleanup)
+- [browser] on the "Flowpad integrated browser" row, click Open; validate browser-open answers a `url` and opened=false, and the setup page opens as a Flowpad web tab (no Chrome window comes up)
 
 test 3: A browser is renamed, hidden and shown again
 - [browser] on a row, open "more" and choose Rename; type a new name and press Enter

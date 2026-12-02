@@ -935,17 +935,23 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="browser-open")
     async def browser_open_action(self, browser: str = "", setup: bool = False) -> "ApiResponse":
         """`POST /project/<id>/browser-open {browser, setup}` — bring that browser's window up on this
-        computer; with ``setup``, on its setup page (names it and marks it with its id). Refused on
+        computer; with ``setup``, on its setup page (names it and marks it with its id) — for
+        Flowpad's own browser that page is returned as ``url`` for a Flowpad tab instead. Refused on
         a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
         from flow_sdk.core.browser_profiles import BrowserProfileError  # noqa: PLC0415
         from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        page = await asyncio.to_thread(browsers.setup_url, browser, self.id) if setup else ""
+        # A driver set up in a Flowpad tab: the page comes back for the app to show.
+        if page and browser_drivers.setup_in_flowpad(browser):
+            return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
         try:
-            await asyncio.to_thread(lambda: browsers.open_browser(browser, browsers.setup_url(browser, self.id) if setup else ""))
+            await asyncio.to_thread(browsers.open_browser, browser, page)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})

@@ -1277,8 +1277,8 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Bring a browser's window up; with `setup`, on its setup page (names it, marks it with its id). */
-  async openBrowser(browser: string, setup = false): Promise<{ browser: string; opened: boolean }> {
-    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser, setup });
+  async openBrowser(browser: string, setup = false) {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */
