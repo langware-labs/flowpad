@@ -33,6 +33,7 @@ class BrowserDriver(Entity):
     managed: bool = APIField(default=False)
     apps: list[str] = APIField(default_factory=list)
     probe: BrowserProbe = APIField(default=BrowserProbe.CDP)
+    setup_in_flowpad: bool = APIField(default=False)
     config_fields: list[ConfigFieldSpec] = APIField(default_factory=list)
     defaults: dict[str, str] = APIField(default_factory=dict)
     tool_prefixes: list[str] = APIField(default_factory=list)
