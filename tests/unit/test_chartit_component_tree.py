@@ -1,6 +1,6 @@
-import re
 """chartit's component_tree format: the check every chart passes, and its one-file HTML copy."""
 import importlib.util
+import re
 import json
 from pathlib import Path
 
