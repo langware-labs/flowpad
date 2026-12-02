@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from flow_sdk import toplog
+from flow_sdk.builtin.agentic_process import worker_identity
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ async def reconcile_orphaned_workers() -> None:
     ``run_pty_recovery`` respawns the watched ones (with ``--resume``). Pure DB writes, no spawn, so the
     first bootstrap is already right; ``save()`` emits the data_op for connected clients.
     """
-    from flow_sdk.builtin.agentic_process import AgenticProcess, worker_identity
+    from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process.session_status import CLOSING, STARTING, WORKING, StatusEvent
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
@@ -393,6 +394,7 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
         while True:
             try:
                 await run_pty_recovery()
+                await asyncio.to_thread(worker_identity.note_descendants)
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:
                 logger.info("pty-recovery: watchdog cancelled")

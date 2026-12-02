@@ -431,10 +431,17 @@ def register_prompt_worker(process_id: str, worker: Any) -> None:
     _PROMPT_ADMISSIONS.pop(process_id, None)
 
 
+#: The pollers of terminal turns a prompt stream waits on; open until the turn ends.
+_PTY_PROMPT_TURNS: set[asyncio.Task] = set()
+
+
 def stop_prompt_workers() -> int:
     """Shutdown: end every headless worker's session now (TERM). Its turn runner then writes the turn
     down as interrupted, and the prompt stream it fed closes — so a server stop does not wait for a
-    turn to finish. Signals only: safe from a signal handler."""
+    turn to finish. A terminal turn's poller is cancelled, which closes its stream; the boot reconcile
+    writes that turn down. Signals and thread-safe scheduling only: safe from a signal handler."""
+    for task in list(_PTY_PROMPT_TURNS):
+        task.get_loop().call_soon_threadsafe(task.cancel)
     stopped = 0
     for process_id in list(_PROMPT_WORKERS):
         if (pid := prompt_worker_pid(process_id)) is not None:
@@ -4729,7 +4736,11 @@ class AgenticProcess(Entity):
                         # the turn over a transient race.
                         logger.warning("prompt: lifecycle save failed", exc_info=True)
 
+                recorded = False
                 async for fd in worker.execute(prompt=composed_prompt, context=context):
+                    if not recorded and (pid := getattr(getattr(worker, "_proc", None), "pid", None)):
+                        recorded = True  # who the worker is, so a restart can find it (worker_identity)
+                        await worker_identity.record(self, pid)
                     # Persist session_id on first capture so subsequent turns
                     # resume. Do this BEFORE forwarding the frame: the worker
                     # captures the id up-front (e.g. codex's leading
@@ -4772,6 +4783,7 @@ class AgenticProcess(Entity):
                 turns.release_lock()
                 turns.discard()
                 unregister_prompt_worker(self.id, worker)
+                await worker_identity.forget(self)
                 # Shared turn-end tail (broadcast, reindex, default-name stamp,
                 # queue drain) — every exit lands here: complete, crash, AND
                 # cancel-prompt kill, so the UI flips Stop→Send without polling
@@ -5519,6 +5531,8 @@ class AgenticProcess(Entity):
                     logger.debug("prompt-pty: post-turn notify_updated failed", exc_info=True)
 
         turn_task = asyncio.create_task(_run_turn())
+        _PTY_PROMPT_TURNS.add(turn_task)  # a server stop ends these streams (``stop_prompt_workers``)
+        turn_task.add_done_callback(_PTY_PROMPT_TURNS.discard)
 
         async def _stream_body():
             try:

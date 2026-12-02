@@ -483,6 +483,11 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
     from flow_sdk.utils.environment import WORKER_ENV  # noqa: PLC0415
 
     env[WORKER_ENV] = "1"
+    # Whose worker this is, inherited by every tool it runs, even one in its own OS session: what
+    # ``worker_identity.kill_session`` finds a dead worker's leftover tools by.
+    from flow_sdk.builtin.agentic_process.worker_identity import MARKER_ENV  # noqa: PLC0415
+
+    env[MARKER_ENV] = process.id
     env["FLOWPAD_PYTHON"] = sys.executable
     # The FlowCall run this worker serves (``runner._agent`` / a process call stamp it on
     # ``context_data``): its own `flow op run` calls join that run, under the call that spawned it.
