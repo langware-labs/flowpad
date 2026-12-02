@@ -13,28 +13,30 @@ Never raises: a message is saved whatever happens to its task.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Optional
+
+from flow_sdk.builtin.task import Task
+from flow_sdk.builtin.user import User
+from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskKind, TaskStatus
 
 logger = logging.getLogger(__name__)
 
 
 async def _my_identities() -> set[str]:
     """Every id and email this machine's user may appear under, lower-cased."""
-    from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.app.actions.ask_for_help_action import _my_email  # noqa: PLC0415 — heavy module
 
     ids = {i.lower() for i in await User.self_ids() if i}
     local = await User.get_local()
-    if local is not None and getattr(local, "email", None):
-        ids.add(local.email.lower())
     try:
-        from flow_sdk.cli.auth.credentials import load_credentials  # noqa: PLC0415
-
-        creds = load_credentials()
-        email = (creds.user or {}).get("email") if creds else None
+        signed_in = await _my_email()
+    except Exception:  # noqa: BLE001 — not signed in: the local identities are all there is
+        signed_in = None
+    for email in (getattr(local, "email", None), signed_in):
         if email:
             ids.add(email.lower())
-    except Exception:  # noqa: BLE001 — not signed in: the local identities are all there is
-        pass
     return ids
 
 
@@ -45,59 +47,65 @@ def _authored_here(fm, mine: set[str]) -> bool:
     return (getattr(fm, "sender_id", None) or "").lower() in mine
 
 
+def _is_mine(task, mine: set[str]) -> bool:
+    return (getattr(task, "assignee", None) or "").lower() in mine
+
+
+async def _help_tasks(conversation_id: str) -> list:
+    return await Task.get_all(QueryFilter(match={"origin_conversation": conversation_id, "kind": TaskKind.VIBE.value}))
+
+
+async def _save_and_push(task, fields: list[str], mine: set[str]) -> None:
+    """Save; when I am the assignee of a hub task, the asker sees the change too."""
+    await task.save()
+    if _is_mine(task, mine) and getattr(task, "remote", False):
+        from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415 — heavy module
+
+        await push_hub_fields(task, fields)
+
+
 def next_status(current: Optional[str], *, from_me: bool, i_am_assignee: bool) -> Optional[str]:
     """The status a help task moves to on a new message in its conversation, or None to stay."""
-    from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskStatus  # noqa: PLC0415
-
     try:
         status = TaskStatus(str(current or TaskStatus.TO_DO.value))
     except ValueError:
         status = TaskStatus.TO_DO
     if status in TERMINAL_STATUSES:
         return None
-    if from_me:
-        return TaskStatus.WAITING_REPLY.value if i_am_assignee and status is not TaskStatus.WAITING_REPLY else None
-    return TaskStatus.TO_DO.value if status is TaskStatus.WAITING_REPLY else None
+    if from_me and i_am_assignee and status is not TaskStatus.WAITING_REPLY:
+        return TaskStatus.WAITING_REPLY.value
+    if not from_me and status is TaskStatus.WAITING_REPLY:
+        return TaskStatus.TO_DO.value
+    return None
 
 
 async def follow_message(fm) -> None:
     """Move the help task of ``fm``'s conversation to whom it now waits on. Never raises."""
     try:
         conv_id = (getattr(fm, "conversation_id", None) or "").strip()
-        if not conv_id:
-            return
-        from flow_sdk.builtin.task import Task  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.task_spec import TaskKind  # noqa: PLC0415
-
-        tasks = await Task.get_all(QueryFilter(match={"origin_conversation": conv_id, "kind": TaskKind.VIBE.value}))
+        tasks = await _help_tasks(conv_id) if conv_id else []
         if not tasks:
             return
         mine = await _my_identities()
         from_me = _authored_here(fm, mine)
         for task in tasks:
-            i_am_assignee = (getattr(task, "assignee", None) or "").lower() in mine
-            status = next_status(getattr(task, "status", None), from_me=from_me, i_am_assignee=i_am_assignee)
+            status = next_status(getattr(task, "status", None), from_me=from_me, i_am_assignee=_is_mine(task, mine))
             if status is None:
                 continue
             task.status = status
-            await task.save()
+            await _save_and_push(task, ["status"], mine)
             logger.info("[help-task] %s → %s (message %s)", task.id, status, getattr(fm, "id", "?"))
-            if i_am_assignee and getattr(task, "remote", False):
-                from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415
-
-                await push_hub_fields(task, ["status"])  # the asker sees it waiting too
     except Exception as e:  # noqa: BLE001
         logger.warning("[help-task] status follow-up for message %s failed: %s", getattr(fm, "id", "?"), e)
 
 
 #: What a person (or their agent) may set by hand with ``flow task status`` → the stored status.
 SETTABLE = {
-    "waiting": "waiting_reply",
-    "open": "to_do",
-    "in_progress": "in_progress",
-    "done": "done",
-    "canceled": "canceled",
+    "waiting": TaskStatus.WAITING_REPLY.value,
+    "open": TaskStatus.TO_DO.value,
+    "in_progress": TaskStatus.IN_PROGRESS.value,
+    "done": TaskStatus.DONE.value,
+    "canceled": TaskStatus.CANCELED.value,
 }
 
 
@@ -111,22 +119,13 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
     A delegated task (the ledger's: it has an ``owner``) is refused — its lifecycle is the ledger's verbs.
     The change is pushed to the hub when this machine's user is the assignee, like the automatic one.
     """
-    from datetime import datetime, timezone  # noqa: PLC0415
-
-    from flow_sdk.builtin.task import Task  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.task_spec import TaskKind  # noqa: PLC0415
-
     value = SETTABLE.get(status)
     if value is None:
         raise HelpTaskStatusError(f"no status {status!r} (one of {', '.join(SETTABLE)})")
     if task_id:
         task = await Task.get_by_id(task_id)
     elif conversation_id:
-        rows = await Task.get_all(
-            QueryFilter(match={"origin_conversation": conversation_id, "kind": TaskKind.VIBE.value})
-        )
-        task = rows[0] if rows else None
+        task = next(iter(await _help_tasks(conversation_id)), None)
     else:
         raise HelpTaskStatusError("name the task (task id) or its conversation (--conversation)")
     if task is None:
@@ -134,11 +133,6 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
     if getattr(task, "owner", None):
         raise HelpTaskStatusError(f"task {task.id} is a delegated task: use flow task done / fail / cancel / ask")
     task.status = value
-    task.completed_at = datetime.now(timezone.utc) if value == "done" else None
-    await task.save()
-    mine = await _my_identities()
-    if (getattr(task, "assignee", None) or "").lower() in mine and getattr(task, "remote", False):
-        from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415
-
-        await push_hub_fields(task, ["status", "completed_at"])
+    task.completed_at = datetime.now(timezone.utc) if value == TaskStatus.DONE.value else None
+    await _save_and_push(task, ["status", "completed_at"], await _my_identities())
     return task

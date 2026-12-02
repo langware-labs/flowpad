@@ -67,16 +67,17 @@ export function splitHelpRows<T extends { unread: number }>(
   rows: VibeTaskRow[],
   incoming: VibeTaskRow[],
   tickets: T[],
-): { needsMeIncoming: VibeTaskRow[]; needsMeOutgoing: VibeTaskRow[]; needsMeTickets: T[]; needsMe: number } {
-  const needsMeIncoming = incoming.filter((row) => !isWaitingForReply(row.task));
-  const needsMeOutgoing = rows.filter((row) => isWaitingForReply(row.task) || row.unread > 0);
-  const needsMeTickets = tickets.filter((row) => row.unread > 0);
+): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[]; tickets: T[] } {
   return {
-    needsMeIncoming,
-    needsMeOutgoing,
-    needsMeTickets,
-    needsMe: needsMeIncoming.length + needsMeOutgoing.length + needsMeTickets.length,
+    incoming: incoming.filter((row) => needsMe(row, 'incoming')),
+    outgoing: rows.filter((row) => needsMe(row, 'outgoing')),
+    tickets: tickets.filter((row) => row.unread > 0),
   };
+}
+
+/** One request waits on me: asked of me and not waiting for their reply; asked by me and they spoke last. */
+export function needsMe(row: VibeTaskRow, direction: 'incoming' | 'outgoing'): boolean {
+  return direction === 'incoming' ? !isWaitingForReply(row.task) : isWaitingForReply(row.task) || row.unread > 0;
 }
 
 // Every project and none: a request does not follow the project on screen.

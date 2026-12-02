@@ -17,8 +17,8 @@ describe('splitHelpRows', () => {
   it('an answered request asked of me waits for them: not counted, still open', () => {
     const incoming = [row('asked', TaskStatus.TO_DO), row('answered', TaskStatus.WAITING_REPLY)];
     const s = splitHelpRows([], incoming, []);
-    expect(s.needsMeIncoming.map((r) => r.task.id)).toEqual(['asked']);
-    expect(s.needsMe).toBe(1);
+    expect(s.incoming.map((r) => r.task.id)).toEqual(['asked']);
+    expect(s.incoming).toHaveLength(1);
   });
 
   it('a request I asked waits on me when the helper replied last, or wrote and I did not read', () => {
@@ -28,13 +28,12 @@ describe('splitHelpRows', () => {
       row('unread', TaskStatus.IN_PROGRESS, 2),
     ];
     const s = splitHelpRows(mine, [], []);
-    expect(s.needsMeOutgoing.map((r) => r.task.id)).toEqual(['helper-replied', 'unread']);
+    expect(s.outgoing.map((r) => r.task.id)).toEqual(['helper-replied', 'unread']);
   });
 
   it('a desk ticket counts only with an unread reply', () => {
     const s = splitHelpRows([], [], [{ unread: 0 }, { unread: 1 }]);
-    expect(s.needsMeTickets).toHaveLength(1);
-    expect(s.needsMe).toBe(1);
+    expect(s.tickets).toHaveLength(1);
   });
 
   it("Shani's case: 4 open, the answered one drops the badge to 3", () => {
@@ -44,6 +43,6 @@ describe('splitHelpRows', () => {
       row('ami-2', TaskStatus.TO_DO),
       row('gmail', TaskStatus.TO_DO),
     ];
-    expect(splitHelpRows([], incoming, []).needsMe).toBe(3);
+    expect(splitHelpRows([], incoming, []).incoming).toHaveLength(3);
   });
 });
