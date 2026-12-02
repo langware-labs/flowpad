@@ -56,23 +56,10 @@
   margin-inline-start: 0.375rem;
 }
 
-/* The block's tag, at the end of the row. */
 /* The tag names the block: it leads the row at title size. */
 .milkdown-editor-wrapper .fence-render-tag {
   display: inline-flex;
   margin-inline-end: 0.5rem;
-}
-
-/* The shared TagChip is sized for inline use; as the block's title it reads at title size. */
-.milkdown-editor-wrapper .fence-render-tag > span {
-  padding: 0.125rem 0.625rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.milkdown-editor-wrapper .fence-render-tag svg {
-  width: 0.9375rem;
-  height: 0.9375rem;
 }
 
 .milkdown-editor-wrapper .fence-render-actions {
@@ -82,8 +69,7 @@
   margin-inline-start: auto;
 }
 
-/* Moving and deleting change the document: an editor's controls only. */
-.milkdown-editor-wrapper .ProseMirror[contenteditable='false'] .fence-render-actions {
+.milkdown-editor-wrapper .fence-render-actions[hidden] {
   display: none;
 }
 

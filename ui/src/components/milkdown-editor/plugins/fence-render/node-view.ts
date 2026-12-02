@@ -17,7 +17,8 @@ import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
-import { iconMarkup, tagChipMarkup } from './renderers/dom';
+import { t } from '@lingui/core/macro';
+import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -83,6 +84,19 @@ function defaultFenceView(node: PMNode): NodeView {
   if (!toDOM) return {} as NodeView;
   const { dom, contentDOM } = DOMSerializer.renderSpec(document, toDOM(node));
   return { dom: dom as HTMLElement, contentDOM: contentDOM ?? undefined };
+}
+
+const ICONS = { up: iconMarkup(ArrowUp), down: iconMarkup(ArrowDown), remove: iconMarkup(Trash2) };
+
+function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'fence-render-action');
+  button.type = 'button';
+  button.dataset.testid = testId;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = markup;
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 class FenceRenderNodeView implements NodeView {
@@ -272,7 +286,7 @@ class FenceRenderNodeView implements NodeView {
       this.tagChip = document.createElement('span');
       this.tagChip.className = 'fence-render-tag';
       this.tagChip.setAttribute('data-testid', 'fence-render-tag');
-      this.tagChip.innerHTML = tagChipMarkup(chrome.tag);
+      this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
       // The tag names the block: it leads the row, like a title.
       this.tabs.prepend(this.tagChip);
     }
@@ -281,32 +295,18 @@ class FenceRenderNodeView implements NodeView {
 
   /** The row's own buttons: move up, move down, delete — delete asks first, in place. */
   private drawActions(confirming = false): void {
-    const button = (testId: string, label: string, markup: string, onClick: () => void) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'fence-render-action';
-      b.setAttribute('data-testid', testId);
-      b.setAttribute('aria-label', label);
-      b.title = label;
-      b.innerHTML = markup;
-      b.addEventListener('click', onClick);
-      return b;
-    };
     if (confirming) {
-      const ask = document.createElement('span');
-      ask.className = 'fence-render-confirm';
-      ask.textContent = 'Delete this block?';
-      const yes = button('fence-render-delete-yes', 'Delete', 'Delete', () => this.removeBlock());
+      const yes = actionButton('fence-render-delete-yes', t`Delete`, t`Delete`, () => this.removeBlock());
       yes.classList.add('fence-render-action-danger');
-      const no = button('fence-render-delete-no', 'Keep', 'Keep', () => this.drawActions());
-      this.actions.replaceChildren(ask, yes, no);
+      const no = actionButton('fence-render-delete-no', t`Keep`, t`Keep`, () => this.drawActions());
+      this.actions.replaceChildren(el('span', 'fence-render-confirm', t`Delete this block?`), yes, no);
       yes.focus();
       return;
     }
     this.actions.replaceChildren(
-      button('fence-render-move-up', 'Move block up', iconMarkup(ArrowUp, 13), () => this.moveBlock(-1)),
-      button('fence-render-move-down', 'Move block down', iconMarkup(ArrowDown, 13), () => this.moveBlock(1)),
-      button('fence-render-delete', 'Delete block', iconMarkup(Trash2, 13), () => this.drawActions(true)),
+      actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1)),
+      actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1)),
+      actionButton('fence-render-delete', t`Delete block`, ICONS.remove, () => this.drawActions(true)),
     );
   }
 
@@ -314,8 +314,9 @@ class FenceRenderNodeView implements NodeView {
   private placed(): { pos: number; node: PMNode } | null {
     if (!this.view.editable) return null;
     const pos = this.getPos();
-    const node = pos == null ? null : this.view.state.doc.nodeAt(pos);
-    return pos != null && node && node.type === this.node.type ? { pos, node } : null;
+    if (pos == null) return null;
+    const node = this.view.state.doc.nodeAt(pos);
+    return node?.type === this.node.type ? { pos, node } : null;
   }
 
   /** Swap the block with its neighbour above (-1) or below (+1), whatever that neighbour is. */
@@ -446,6 +447,8 @@ class FenceRenderNodeView implements NodeView {
     const token = ++this.renderToken;
     const theme = currentTheme();
     const editable = this.view.editable;
+    // Moving and deleting change the document: an editor's controls only.
+    this.actions.hidden = !editable;
     const host = document.createElement('div');
     host.className = 'fence-render-output';
     host.dataset.layout = this.renderer.layout ?? 'centered';
