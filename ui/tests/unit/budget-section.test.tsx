@@ -61,6 +61,7 @@ vi.mock('@src/components/conversation/useLocalUser', () => ({
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoint: () => h.pool(),
   useLlmEndpoints: () => ({ data: [], refetch: vi.fn() }),
+  useLlmEndpointChain: () => ({ data: undefined }),
 }));
 vi.mock('@src/components/token-plan/use-token-plan', () => ({
   useSetupScope: () => ({ mutate: vi.fn(), isPending: false }),
