@@ -90,5 +90,21 @@ function make({ probeAnswers = false, screen = () => true } = {}) {
     for (let i = 0; i < 10; i++) { advance(60); await wd._tick(); }
     eq([hangs.length, probes.length], [0, 0], 'a hidden page (covered window) is never probed or killed');
   }
+  {
+    // A slow but alive page: the probes time out, but heartbeats keep arriving while they wait.
+    let clock = 0;
+    const hangs = [];
+    let wd;
+    wd = createRendererWatchdog({
+      onScreen: () => true,
+      probe: async () => { clock += 1; wd.beat(); return false; }, // a beat lands mid-probe
+      onHang: (i) => hangs.push(i),
+      silenceMs: 10, probeMs: 3, now: () => clock,
+      timers: { setInterval: () => 1, clearInterval: () => {} },
+    });
+    wd.arm();
+    for (let i = 0; i < 5; i++) { clock += 11; await wd._tick(); }
+    eq(hangs.length, 0, 'a heartbeat during a failed probe cancels the kill');
+  }
   console.log(`renderer-watchdog: ${passed} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

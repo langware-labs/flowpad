@@ -10,8 +10,8 @@
  * 2026-12-02 on Electron 40, the cause of the 2026-12-01 restart loop). So silence is counted only while
  * the page is really on screen (`onScreen`, which main feeds with the page's own visibilityState), and is
  * CONFIRMED by `confirmProbes` consecutive failed probes (a script the renderer must run) before `onHang`
- * fires; any probe that answers resets the clock. Chromium's `unresponsive` signal goes through the same
- * probes (`suspect`): it is a suspicion, not a verdict.
+ * fires; any probe that answers, or any heartbeat that arrives while a probe waits, resets the clock.
+ * Chromium's `unresponsive` signal goes through the same probes (`suspect`): a suspicion, not a verdict.
  *
  * `onHang` fires once per arming; the caller re-arms after the recovery load.
  */
@@ -61,7 +61,9 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
     try { answered = await probe(probeMs); } catch { answered = false; }
     probing = false;
     if (!armed) return;
-    if (answered) { reset(); return; }
+    // A heartbeat that arrived while the probe waited proves the page alive, even when the probe itself
+    // did not answer in time: a slow page is not a hung one, so the kill is cancelled.
+    if (answered || lastBeat > t0) { reset(); return; }
     failed.push({ ms: null, at: t0 });
     if (failed.length >= confirmProbes) fire(suspected || 'heartbeat');
   }
