@@ -1,3 +1,4 @@
+import re
 """chartit's component_tree format: the check every chart passes, and its one-file HTML copy."""
 import importlib.util
 import json
@@ -53,5 +54,6 @@ def test_the_html_copy_puts_each_part_in_its_column_and_loads_nothing(tmp_path):
     assert (levels["money"], levels["line"], levels["order"]) == (1, 2, 3)  # a level is its deepest part + 1
     assert export.main([str(folder)]) == 0
     page = (folder / "tree.html").read_text()
-    assert "http" not in page.replace("http://www.w3.org/2000/svg", "")
+    # A mark may LINK out (a doc page), but nothing is fetched: no remote src, stylesheet, url() or @import.
+    assert not re.findall(r"""(?:src=|<link[^>]*href=|url\(|@import)\s*["']?https?:""", page)
     assert 'href="../product-catalog/product-catalog.html"' in page and "currency" in page
