@@ -168,6 +168,14 @@ Charts carry no comment bar. To get comments on charts, show them in a **mockify
 chart, captured from the chart editor): the reviewer comments per screen there and Execute sends the
 comments to this session. A review asking for a colour or layout change is answered by changing the data.
 
+**Every comment on how a chart reads is a fix to the skill, then to the chart.** When the person says what a
+chart lacks or gets wrong (a mark with no link to its code, a missing column, the wrong format):
+
+1. Fix the skill itself, in the repo copy — the format's `formats/<format>.md`, its `templates/<format>/`
+   exporter and check, its data schema — so every chart of that format gets it, not only this one.
+2. Bring the current chart up to the fixed rule (edit its source, run the check, re-export the HTML) and show
+   it, with what changed. Never answer with an explanation alone.
+
 ## 5. Converting
 
 The editor's **Convert to Excalidraw** turns a sequence or mermaid chart into an editable whiteboard (a

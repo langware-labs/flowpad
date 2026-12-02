@@ -1,0 +1,326 @@
+{
+ "title": "Connections, credentials and scopes — what each part is made of",
+ "levels": [
+  "Building blocks",
+  "Connector · credential · checks",
+  "Connection · driver auth · project",
+  "Source credentials",
+  "Data source",
+  "Project setup",
+  "Screens & CLI"
+ ],
+ "kinds": {
+  "value": "Value",
+  "store": "Store",
+  "spec": "Declaration",
+  "driver": "Driver / connector",
+  "runtime": "Service",
+  "project": "Project / UI"
+ },
+ "components": [
+  {
+   "id": "scope_group",
+   "label": "Scope group",
+   "kind": "value",
+   "properties": [
+    "name: drive|gmail|calendar",
+    "scopes: list",
+    "optional_scopes: list",
+    "token: credentials name"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/core/oauth/provider_registry.py:777"
+   ],
+   "note": "hub flowpad/plugins/googledrive/config.py SCOPE_GROUPS; Drive is the implicit default group (provider_registry.py group_credentials_name:777)"
+  },
+  {
+   "id": "token_store",
+   "label": "Token store",
+   "kind": "store",
+   "properties": [
+    "key: (user, credential name)",
+    "granted scopes: list",
+    "hub mirror: refresh via hub"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/request_context/methods.py:291",
+    "flow_sdk/app/actions/desktop_oauth.py:523"
+   ],
+   "note": "sodot, request_context/methods.py:287; hub_mirror.py. No connection entity, no account key: a second Gmail overwrites the first"
+  },
+  {
+   "id": "secret_store",
+   "label": "Secret store",
+   "kind": "store",
+   "properties": [
+    "type: env_file|vault|1password|gcp|hub",
+    "bound per: Deployment"
+   ],
+   "note": "flow_sdk/secrets · credential_store.py · DeploymentSecretsSpec"
+  },
+  {
+   "id": "cred_var",
+   "label": "Credential variable",
+   "kind": "spec",
+   "properties": [
+    "required: MUST|OPTIONAL|ONE_OF",
+    "kind: text|file|cli|oauth",
+    "oauth: provider · group · scopes",
+    "way: name"
+   ],
+   "note": "credential_spec.py CredentialVarSpec; an oauth var is one way of a ONE_OF group"
+  },
+  {
+   "id": "permission",
+   "label": "Permission",
+   "kind": "spec",
+   "properties": [
+    "mechanism: oauth|iam|api_key",
+    "oauth_scopes: list",
+    "writes · rows: bool"
+   ],
+   "note": "data_driver.json permissions; flow_sdk/permissions.py"
+  },
+  {
+   "id": "connector",
+   "label": "Connector",
+   "kind": "driver",
+   "contains": [
+    "scope_group"
+   ],
+   "properties": [
+    "hub name: googledrive",
+    "desktop: google (hub_name alias)",
+    "scopes · optional_scopes"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/core/oauth/provider_registry.py:310",
+    "flow_sdk/core/oauth/hub_providers.py:199"
+   ],
+   "note": "Hub plugin googledrive + desktop LocalOAuthProvider (provider_registry.py). Named for Drive; union_providers drops oauth_groups"
+  },
+  {
+   "id": "credential",
+   "label": "Credential",
+   "kind": "spec",
+   "contains": [
+    "cred_var",
+    "secret_store"
+   ],
+   "properties": [
+    "kind: env|oauth",
+    "scope: system|user|project",
+    "ways · setup_choice",
+    "oauth: provider · scopes (no group)"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/schema/data_spec/credential_spec.py:192"
+   ],
+   "note": "credential.json; declared by credential_service (save, credential_named(declare), declare_oauth). kind oauth has no group"
+  },
+  {
+   "id": "driver_auth",
+   "label": "Driver auth",
+   "kind": "driver",
+   "contains": [
+    "permission",
+    "credential",
+    "connector"
+   ],
+   "properties": [
+    "A: connector · group · scopes",
+    "C: credential + vars (oauth way)",
+    "env · secrets"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/schema/data_spec/data_driver_spec.py:108",
+    "flow_sdk/builtin/readiness.py:94",
+    "flow_sdk/builtin/data_source.py:2744"
+   ],
+   "note": "data_driver_spec.py AuthSpec. Two paths to need a connection: A (gdrive, gcs, github_pr, outlook, teams) and C (gmail, slack), read by different code"
+  },
+  {
+   "id": "setup_need",
+   "label": "Setup need",
+   "kind": "value",
+   "properties": [
+    "kind · state · detail · why: text"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/schema/data_spec/setup_stage_spec.py:87"
+   ],
+   "note": "SetupNeedSpec setup_stage_spec.py:87 — no provider, group or scopes, so no screen can offer Connect from it"
+  },
+  {
+   "id": "coverage",
+   "label": "Grant coverage",
+   "kind": "runtime",
+   "contains": [
+    "token_store"
+   ],
+   "properties": [
+    "missing_granted",
+    "validate_scopes · held_scopes",
+    "_group_state"
+   ],
+   "status": "duplicate",
+   "where": [
+    "flow_sdk/core/oauth/provider_registry.py:1101",
+    "flow_sdk/builtin/project_setup.py:956",
+    "flow_sdk/core/connections/specs.py:85",
+    "flow_sdk/connections.py:189",
+    "flow_sdk/builtin/credential_status.py:261",
+    "flow_sdk/builtin/credential_status.py:276"
+   ],
+   "note": "Checked five ways, two without the group: project_setup.py:956, core/connections/specs.py:78; unknown grant = covers in one rule, requested scopes in the other"
+  },
+  {
+   "id": "scopes_needed",
+   "label": "Scopes a source needs",
+   "kind": "runtime",
+   "contains": [
+    "permission"
+   ],
+   "properties": [
+    "DataSource.connections",
+    "requirements_of_source",
+    "wanted_scopes._scopes_of"
+   ],
+   "status": "duplicate",
+   "where": [
+    "flow_sdk/builtin/data_source.py:517",
+    "flow_sdk/builtin/readiness.py:79",
+    "flow_sdk/core/oauth/wanted_scopes.py:62"
+   ],
+   "note": "Computed three ways (data_source.py:516, readiness.py:90, wanted_scopes.py:62)"
+  },
+  {
+   "id": "connection",
+   "label": "Connection",
+   "kind": "runtime",
+   "contains": [
+    "connector",
+    "token_store",
+    "coverage"
+   ],
+   "properties": [
+    "connect(provider, group, scopes, source)",
+    "reuse: hub_test → adopt",
+    "token_for(group)"
+   ],
+   "note": "oauth_action.py _handle_auth:378 · hub_oauth.resolve_group:239 · provider_registry token_for. Rebuilt on every read"
+  },
+  {
+   "id": "source_creds",
+   "label": "Source credentials",
+   "kind": "runtime",
+   "contains": [
+    "driver_auth",
+    "credential",
+    "connection"
+   ],
+   "properties": [
+    "A → _connector(provider, group)",
+    "C → declared credential → way → token | values"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/ingest/credentials.py:62"
+   ],
+   "note": "ingest/credentials.py:62 — C works only if the credential is declared in scope; a Me Gmail has none → 'Add an app password'"
+  },
+  {
+   "id": "data_source",
+   "label": "Data source",
+   "kind": "spec",
+   "contains": [
+    "driver_auth",
+    "scopes_needed",
+    "setup_need",
+    "source_creds"
+   ],
+   "properties": [
+    "scope: project | Me",
+    "verify · setup_needs",
+    "declare on create"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/builtin/data_source.py:1374",
+    "flow_sdk/builtin/data_source.py:1935"
+   ],
+   "note": "data_source.py: _declare_connections only with a project and path A; setup_action refuses a Me source"
+  },
+  {
+   "id": "project_decl",
+   "label": "Project declaration",
+   "kind": "project",
+   "contains": [
+    "credential"
+   ],
+   "properties": [
+    "project credential kind oauth",
+    "agent.json requirements"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/builtin/project_setup.py:371"
+   ],
+   "note": "No flow.json field; is_derived treats every oauth credential as derived, so an authored one is never suggested alone"
+  },
+  {
+   "id": "project_setup",
+   "label": "Project setup",
+   "kind": "runtime",
+   "contains": [
+    "project_decl",
+    "data_source",
+    "connection"
+   ],
+   "properties": [
+    "collect: _needs_of_roots",
+    "tree: connection:{provider}",
+    "steps: connections connect"
+   ],
+   "status": "broken",
+   "where": [
+    "flow_sdk/builtin/project_setup.py:216",
+    "flow_sdk/core/setup/derive.py:429",
+    "flow_sdk/core/setup/derive.py:142",
+    "flow_sdk/builtin/project_setup.py:561"
+   ],
+   "note": "project_setup.py keys by provider; derive.py:429; optional requirements dropped; connect step has no group"
+  },
+  {
+   "id": "screens",
+   "label": "Screens & CLI",
+   "kind": "project",
+   "contains": [
+    "connection",
+    "credential",
+    "data_source",
+    "project_setup"
+   ],
+   "properties": [
+    "Connections screen",
+    "Credential view",
+    "Source dialog · setup",
+    "flow connections"
+   ],
+   "status": "broken",
+   "where": [
+    "ui/src/components/connections-manager.tsx:489",
+    "ts_sdk/src/react/hooks/useOAuthConnection.ts:55",
+    "ui/src/components/credentials-view/CredentialView.tsx:217",
+    "flow_sdk/cli/commands/connections_cmd.py:116"
+   ],
+   "note": "connections-manager.tsx / useOAuthConnection.ts:293 send no group; CredentialView.tsx disables a sign-in var; connections_cmd.py:115 no group or scopes"
+  }
+ ]
+}

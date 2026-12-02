@@ -13,6 +13,7 @@ JSON line. Standard library only.
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,6 +21,12 @@ _spec = importlib.util.spec_from_file_location("export_page", Path(__file__).res
 shared = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(shared)
 text, esc, wrap = shared.text, shared.esc, shared.wrap
+
+# The project a chart is in is found as the checks find it (the flowchart check's own lookup).
+_spec = importlib.util.spec_from_file_location(
+    "check_flowchart", Path(__file__).resolve().parents[1] / "flowchart" / "check_flowchart.py")
+_flow = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_flow)
 
 SOURCE = "component_tree.json"
 CW, GX, M, TOP = 236, 96, 28, 76  # card width, gap between columns, margin, room for the column heads
@@ -35,13 +42,30 @@ DARK = {**shared.DARK, "--k-value": "#3987e5", "--k-store": "#2bb3c4", "--k-spec
         "--bad": "#f2545b", "--twice": "#e89a3c", "--band": "#171716"}
 
 
+def _place(place: str, folder: Path, root: Path) -> dict:
+    """A ``where`` entry as a link: a URL as it is; a project path ``path[:line]`` relative to the chart's HTML,
+    the line as ``#L<line>``."""
+    href = place
+    if not place.startswith(("http://", "https://")):
+        path, _, line = place.partition(":")
+        href = os.path.relpath(root / path, folder).replace(os.sep, "/") + (f"#L{line}" if line else "")
+    return {"label": place, "href": href}
+
+
+def _link(place: dict, inner: str) -> str:
+    """A place as a link that opens in a new tab: the badge and the Table view's Where cell."""
+    return f'<a class="goto" href="{esc(place["href"])}" target="_blank" rel="noopener">{inner}</a>'
+
+
 def read(folder: Path) -> dict:
     data = shared.read_json(folder, SOURCE)
     comps = [c for c in data.get("components") or [] if isinstance(c, dict) and text(c.get("id"))]
     ids = {c["id"] for c in comps}
+    root = _flow.project_root(folder)
     for c in comps:
         c["props"] = [_prop(p) for p in c.get("properties") or []]
         c["ref"] = text(c.get("ref"))
+        c["where"] = [_place(text(w), folder, root) for w in c.get("where") or [] if text(w)]
         c["contains"] = [i for i in c.get("contains") or [] if i in ids]
         if bad := [i for i in c.get("contains") or [] if i not in ids]:
             raise ValueError(f"{c['id']} contains unknown {bad}")
@@ -143,8 +167,12 @@ def render(value: dict) -> str:
             f'<circle class="kdot k-{esc(boxes[k]["c"].get("kind", "value"))}" cx="{x + 22}" cy="{py + n * ROW + (ROW - 4) / 2}" r="3.5"/>'
             f'<text x="{x + 32}" y="{py + n * ROW + (ROW - 4) / 2 + 0.5}">{esc(boxes[k]["c"]["label"])}</text></g>'
             for n, k in enumerate(c["contains"]))
+        # The mark is a link to the first place it is about; every place is in the tooltip and the Table view.
+        first = c["where"][0] if c["where"] else None
         tag = (f'<g class="tag {status}"><rect x="{x + CW - 62}" y="{y + 10}" width="52" height="18" rx="9"/>'
                f'<text x="{x + CW - 36}" y="{y + 19.5}">{STATUS[status]}</text></g>') if status else ""
+        if tag and first:
+            tag = _link(first, f'<title>{esc(first["label"])}</title>{tag}')
         cards.append(
             f'<g class="card {status}{" ref" if c["ref"] else ""}" data-id="{esc(c["id"])}" tabindex="0">'
             f'<rect class="body" x="{x}" y="{y}" width="{CW}" height="{b["h"]}" rx="12"/>'
@@ -160,13 +188,15 @@ def render(value: dict) -> str:
             parents.setdefault(k, []).append(b["c"]["id"])
     info = {i: {"label": b["c"]["label"], "kind": kinds.get(b["c"].get("kind", ""), b["c"].get("kind", "")),
                 "level": b["level"], "note": text(b["c"].get("note")), "status": STATUS.get(b["c"].get("status", ""), ""),
-                "ref": b["c"]["ref"], "props": b["c"]["props"], "down": b["c"]["contains"], "up": parents.get(i, [])} for i, b in boxes.items()}
+                "ref": b["c"]["ref"], "where": b["c"]["where"], "props": b["c"]["props"], "down": b["c"]["contains"], "up": parents.get(i, [])} for i, b in boxes.items()}
     table = "".join(
         f'<tr><td>{b["level"]}</td><td>{esc(b["c"]["label"])}</td><td>{esc(info[i]["kind"])}</td>'
         f'<td>{esc(", ".join(p["name"] + (": " + p["type"] if p["type"] else "") for p in b["c"]["props"]))}</td>'
         f'<td>{esc(", ".join(boxes[k]["c"]["label"] for k in b["c"]["contains"]))}</td>'
         f'<td>{esc(", ".join(boxes[p]["c"]["label"] for p in parents.get(i, [])))}</td>'
-        f'<td>{esc(info[i]["status"])}</td><td>{esc(info[i]["note"])}</td></tr>'
+        f'<td>{esc(info[i]["status"])}</td>'
+        f'<td>{"<br>".join(_link(w, esc(w["label"])) for w in b["c"]["where"])}</td>'
+        f'<td>{esc(info[i]["note"])}</td></tr>'
         for i, b in sorted(boxes.items(), key=lambda kv: (kv[1]["level"], kv[1]["y"])))
     broken = sum(1 for b in boxes.values() if b["c"].get("status") == "broken")
     twice = sum(1 for b in boxes.values() if b["c"].get("status") == "duplicate")
@@ -210,6 +240,8 @@ __SHELL_CSS__
 .open:hover rect{fill:color-mix(in srgb,var(--focus) 24%,var(--surface-1))}
 .part text{fill:var(--text-secondary);font-size:12px;dominant-baseline:central}
 .tag rect{fill:none;stroke-width:1}.tag text{font-size:10.5px;font-weight:700;text-anchor:middle;dominant-baseline:central;letter-spacing:.02em}
+.goto{cursor:pointer}.goto:hover rect{fill:color-mix(in srgb,currentColor 0%,var(--surface-2))}.goto:hover text{text-decoration:underline}
+.tip-where a{display:block;color:var(--focus);font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:none;margin-top:2px}
 .tag.broken rect{stroke:var(--bad)}.tag.broken text{fill:var(--bad)}
 .tag.duplicate rect{stroke:var(--twice)}.tag.duplicate text{fill:var(--twice)}
 .k-value{fill:var(--k-value)}.k-store{fill:var(--k-store)}.k-spec{fill:var(--k-spec)}.k-driver{fill:var(--k-driver)}.k-runtime{fill:var(--k-runtime)}.k-project{fill:var(--k-project)}
@@ -233,8 +265,8 @@ __HEADER__
 <div class="canvas">__ZOOM__
 <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="__TITLE__">
 <g>__BANDS__</g><g>__HEADS__</g><g>__LINKS__</g><g>__CARDS__</g></svg></div>
-<div class="legend">__LEGEND__<span class="s">Breaks</span><span class="t">Twice</span><span class="r">From another chart</span><span>Hover a part: what it is made of and what it is part of</span></div>
-<div class="tablebox"><table><thead><tr><th>Level</th><th>Component</th><th>Kind</th><th>Properties</th><th>Contains</th><th>Part of</th><th>Status</th><th>Note</th></tr></thead><tbody>__TABLE__</tbody></table></div>
+<div class="legend">__LEGEND__<span class="s">Breaks</span><span class="t">Twice</span><span class="r">From another chart</span><span>Hover a part: what it is made of and what it is part of · click Breaks / Twice: the code</span></div>
+<div class="tablebox"><table><thead><tr><th>Level</th><th>Component</th><th>Kind</th><th>Properties</th><th>Contains</th><th>Part of</th><th>Status</th><th>Where</th><th>Note</th></tr></thead><tbody>__TABLE__</tbody></table></div>
 </div><div id="tip" role="tooltip"></div>
 <script>
 const W=__W__,H=__H__,INFO=__INFO__;
@@ -247,7 +279,7 @@ const light=id=>{if(id===lit)return;lit=id;clear();svg.classList.toggle('focus',
   document.querySelectorAll('.card').forEach(e=>{if(set.has(e.dataset.id))e.classList.add('hot');if(e.dataset.id===id)e.classList.add('me')});
   document.querySelectorAll('.link').forEach(e=>{if(set.has(e.dataset.from)&&set.has(e.dataset.to))e.classList.add('hot')});
   document.querySelectorAll('.part').forEach(e=>{if(set.has(e.dataset.part))e.classList.add('hot')})};
-document.querySelectorAll('.open').forEach(a=>a.addEventListener('pointerdown',e=>e.stopPropagation()));
+document.querySelectorAll('.open,.goto').forEach(a=>a.addEventListener('pointerdown',e=>e.stopPropagation()));
 // A part row lights ONE field: that row, its link, and the part it names with what that part is made of.
 document.querySelectorAll('.part').forEach(row=>{
   const on=e=>{e.stopPropagation();if(drag)return;const k=row.dataset.part,p=row.dataset.in,key=p+'>'+k;tip.style.display='none';
@@ -259,7 +291,7 @@ document.querySelectorAll('.part').forEach(row=>{
   row.addEventListener('pointermove',on);row.addEventListener('pointerleave',()=>{lit=null;clear();svg.classList.remove('focus')})});
 document.querySelectorAll('.card').forEach(el=>{
   const show=e=>{if(drag)return;const i=INFO[el.dataset.id];
-    if(lit!==el.dataset.id)tip.innerHTML='<b>'+esc(i.label)+'</b><span class="k">Level '+i.level+' · '+esc(i.kind)+(i.status?' · '+esc(i.status):'')+'</span>'+(i.ref?'<span class="k">From chart '+esc(i.ref)+'</span>':'')+(i.note?'<span class="n">'+esc(i.note)+'</span>':'');
+    if(lit!==el.dataset.id)tip.innerHTML='<b>'+esc(i.label)+'</b><span class="k">Level '+i.level+' · '+esc(i.kind)+(i.status?' · '+esc(i.status):'')+'</span>'+(i.ref?'<span class="k">From chart '+esc(i.ref)+'</span>':'')+(i.note?'<span class="n">'+esc(i.note)+'</span>':'')+(i.where.length?'<span class="tip-where">'+i.where.map(w=>'<a href="'+esc(w.href)+'" target="_blank" rel="noopener">'+esc(w.label)+'</a>').join('')+'</span>':'');
     light(el.dataset.id);tip.style.display='block';tip.style.left=Math.min(innerWidth-328,e.clientX+14)+'px';tip.style.top=Math.max(8,e.clientY-72)+'px'};
   const hide=()=>{tip.style.display='none';light(null)};
   el.addEventListener('pointermove',show);el.addEventListener('pointerleave',hide);

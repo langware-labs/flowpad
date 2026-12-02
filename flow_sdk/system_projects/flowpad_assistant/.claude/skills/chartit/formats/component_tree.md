@@ -14,7 +14,7 @@ The file: `component_tree.json`, checked against `chartit.component_tree`. Start
    {"id": "money", "label": "Money", "kind": "value", "properties": ["amount: decimal", "currency: ISO 4217"]},
    {"id": "sku", "label": "Product", "kind": "spec", "properties": ["sku: string"], "ref": "product-catalog"},
    {"id": "line", "label": "Order line", "kind": "spec", "contains": ["sku", "money"], "properties": ["quantity: int"]},
-   {"id": "order", "label": "Order", "kind": "spec", "contains": ["line"], "status": "broken",
+   {"id": "order", "label": "Order", "kind": "spec", "contains": ["line"], "status": "broken", "where": ["shop/orders.py:88"],
     "note": "A declined card leaves the order open · orders.py:88"}]}
 ```
 
@@ -34,6 +34,11 @@ How it reads — left to right, by nesting:
 - `kind` (the colour of the card's bar, named in the legend by `kinds`): `value`, `store`, `spec`, `driver`,
   `runtime`, `project`. `status`: `broken` (red dashed, **Breaks**) or `duplicate` (orange, **Twice** — a
   job done in two places). Leave it out when the part is fine.
+- **A mark names its places: `where`.** Every `status` needs `where: ["path:line", …]` — each place it is
+  about (the broken line; for Twice, every place doing the job), a project path from the project root or an
+  http(s) URL. The **Breaks / Twice** badge links to the first place, the tooltip lists them all, and the
+  Table view has a **Where** column. The check refuses a mark without `where`, a path that is no file, and a
+  line past the file's end — a mark nobody can follow to its code is not a finding. Say WHY in `note`.
 - Details are a `note` (hover, Table view) — cite `file:line` there.
 
 Check, then write the HTML copy:

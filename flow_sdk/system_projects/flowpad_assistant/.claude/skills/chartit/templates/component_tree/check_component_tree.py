@@ -20,7 +20,7 @@ KINDS = {"value", "store", "spec", "driver", "runtime", "project"}
 STATUSES = {"broken", "duplicate"}
 FIELDS = {
     "chart": {"title", "levels", "kinds", "components"},
-    "component": {"id", "label", "kind", "properties", "contains", "ref", "status", "note"},
+    "component": {"id", "label", "kind", "properties", "contains", "ref", "status", "where", "note"},
 }
 MAX_LABEL, MAX_PROPS, MAX_COMPONENTS = 32, 8, 20
 
@@ -36,6 +36,35 @@ def _extra(kind: str, obj: dict, where: str, errors: list[str]) -> None:
         errors.append(f"{where}: unknown field '{key}' (the editor owns the look)")
 
 
+def _where(comp: dict, at: str, root: Path, lines: dict, errors: list[str]) -> None:
+    """A Breaks or Twice names the place(s) it is about: ``where``, each a project path ``path[:line]`` or an
+    http(s) URL. A path must exist in the project and a line must be inside the file — a mark nobody can
+    follow to its code is not a finding."""
+    places = comp.get("where") or []
+    if comp.get("status") and not places:
+        errors.append(f"{at}: status '{comp['status']}' needs `where` — the file:line it is about")
+    for j, place in enumerate(places):
+        if not isinstance(place, str) or not place.strip():
+            errors.append(f"{at}.where[{j}]: a place is 'path[:line]' or an http(s) URL")
+            continue
+        if place.startswith(("http://", "https://")):
+            continue
+        path, _, line = place.partition(":")
+        target = root / path
+        if not target.is_file():
+            errors.append(f"{at}.where[{j}]: {path} is no file in the project")
+        elif line and (not line.isdigit() or int(line) > _line_count(target, lines)):
+            errors.append(f"{at}.where[{j}]: {path} has no line {line}")
+
+
+def _line_count(path: Path, seen: dict) -> int:
+    """How many lines ``path`` has, read once per check however many places cite it."""
+    if path not in seen:
+        with path.open(errors="ignore") as f:
+            seen[path] = sum(1 for _ in f)
+    return seen[path]
+
+
 def check(folder: Path) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
@@ -47,6 +76,7 @@ def check(folder: Path) -> dict:
         return {"chart": str(folder), "ok": False, "errors": ["component_tree.json: not an object"], "warnings": []}
     _extra("chart", data, "chart", errors)
 
+    root, lines = _flow.project_root(folder), {}  # one root and one read per cited file, for every `where`
     comps: dict[str, dict] = {}
     for i, comp in enumerate(data.get("components") or []):
         where = f"components[{i}]"
@@ -63,6 +93,7 @@ def check(folder: Path) -> dict:
             errors.append(f"{where}: kind must be one of {sorted(KINDS)}")
         if comp.get("status") and comp["status"] not in STATUSES:
             errors.append(f"{where}: status must be one of {sorted(STATUSES)}")
+        _where(comp, where, root, lines, errors)
         label = comp.get("label")
         if not label:
             errors.append(f"{where}: missing label")

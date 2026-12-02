@@ -9,7 +9,7 @@
     {"id": "address", "label": "Address", "kind": "value", "properties": ["street: string", "city: string", "country: ISO 3166"]},
     {"id": "line", "label": "Order line", "kind": "spec", "contains": ["sku", "money"], "properties": ["quantity: int"]},
     {"id": "payment", "label": "Payment", "kind": "runtime", "contains": ["money"], "properties": ["provider: string", "status: enum"],
-     "status": "broken", "note": "A declined card leaves the order open with no retry"},
+     "status": "broken", "where": ["https://docs.stripe.com/declines"], "note": "A declined card leaves the order open with no retry"},
     {"id": "order", "label": "Order", "kind": "spec", "contains": ["line", "address", "payment"], "properties": ["id: uuid", "placed_at: datetime"]}
   ]
 }

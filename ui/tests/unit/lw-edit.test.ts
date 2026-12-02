@@ -45,6 +45,18 @@ describe('editing a statement on its card', () => {
     expect(applyLwEdit(one, { kind: 'delete', statement: 0 })).toBe(one);
   });
 
+  it('moves a statement with its issues and files, and nothing for a move out of range', () => {
+    const moved = applyLwEdit(BLOCK, { kind: 'move', from: 0, to: 1 });
+    const statements = parseYaml(moved).statements;
+    expect(statements.map((s: { text: string }) => s.text)).toEqual([
+      'A machine has one id.',
+      'A connected machine is a connected machine. Single model: a compute node represents a machine.',
+    ]);
+    expect(statements[1].issues).toEqual(['No worker is started.']);
+    expect(moved).toContain('tag: machine_access.model # the model');
+    expect(applyLwEdit(BLOCK, { kind: 'move', from: 0, to: 5 })).toBe(BLOCK);
+  });
+
   it('does nothing for a statement that is not there, or a block that does not parse', () => {
     expect(applyLwEdit(BLOCK, { kind: 'text', statement: 7, text: 'x' })).toBe(BLOCK);
     expect(applyLwEdit('tag: [a\nstatements:', { kind: 'text', statement: 0, text: 'x' })).toBe('tag: [a\nstatements:');

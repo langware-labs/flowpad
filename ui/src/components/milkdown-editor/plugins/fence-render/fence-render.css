@@ -691,6 +691,17 @@
   border-color: hsl(142 60% 40% / 0.5);
 }
 
+/* A statement's basis: the owner said it (green), or it is offered for the owner to accept (blue). */
+.milkdown-editor-wrapper .lw-card-badge[data-basis='stated'] {
+  color: hsl(142 60% 40%);
+  border-color: hsl(142 60% 40% / 0.5);
+}
+
+.milkdown-editor-wrapper .lw-card-badge[data-basis='proposed'] {
+  color: hsl(212 80% 52%);
+  border-color: hsl(212 80% 52% / 0.5);
+}
+
 .milkdown-editor-wrapper .lw-card-badge[data-verdict='issues'],
 .milkdown-editor-wrapper .fence-render-tab-count[data-tone='warn'],
 .milkdown-editor-wrapper .lw-card-issue-label {
@@ -798,4 +809,17 @@
   to {
     visibility: hidden;
   }
+}
+
+/* A statement's number is its drag handle; the row it is dropped on takes its place. */
+.milkdown-editor-wrapper .lw-card-drag {
+  cursor: grab;
+}
+
+.milkdown-editor-wrapper .lw-card-row.lw-card-dragging {
+  opacity: 0.4;
+}
+
+.milkdown-editor-wrapper .lw-card-row.lw-card-drop {
+  box-shadow: inset 0 2px 0 hsl(var(--primary));
 }
