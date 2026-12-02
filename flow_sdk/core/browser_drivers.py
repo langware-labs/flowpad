@@ -399,6 +399,13 @@ def hide_browser(browser: str, hidden: bool) -> None:
     _set_browser_pref(PREF_HIDDEN, browser, hidden)
 
 
+def reset_browser(browser: str) -> None:
+    """Forget everything this machine keeps about the browser (its name, hidden, its last error):
+    a browser of the person's own is back to needing setup. The browser itself is untouched."""
+    for key in _BROWSER_PREFS:
+        _set_browser_pref(key, browser, None)
+
+
 def report_error(browser: str, message: str) -> None:
     """A session's report that the browser is failing; "" clears it."""
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415

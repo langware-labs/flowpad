@@ -335,6 +335,9 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     from flow_sdk import browsers
 
     assert work not in {b.id for b in browsers.list_browsers()} and browsers.get_browser(work).hidden, "hidden: off the list, still known"
+    bd.report_error(work, "signed out")
+    bd.reset_browser(work)
+    assert (shape()[work][2:], rows()[work].hidden) == (([("extension", "needs_setup", "name")], False), False), "reset: set up again from scratch"
 
 
 def test_last_browser_use_opencode_and_deepagents(tmp_path):

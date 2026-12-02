@@ -1291,6 +1291,11 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
   }
 
+  /** Forget all this computer knows about a browser: it is set up again from scratch. */
+  async resetBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-reset', { browser });
+  }
+
   /** The project's browser, what is available, and — for a session — what it resolves to
    *  and its last browser call. */
   async browserStatus(processId?: string): Promise<BrowserStatus> {

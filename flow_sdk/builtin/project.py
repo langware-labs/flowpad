@@ -976,6 +976,17 @@ class Project(SetupSkippable, Entity):
         await asyncio.to_thread(browsers.hide_browser, browser, hidden)
         return ApiSuccessResponse(data={"browser": browser, "hidden": hidden})
 
+    @action.post(action_name="browser-reset")
+    async def browser_reset_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-reset {browser}` — forget all this computer knows about a
+        browser, so it is set up again from scratch. Nothing is uninstalled."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.reset_browser, browser)
+        return ApiSuccessResponse(data={"browser": browser})
+
     @staticmethod
     def _not_a_browser(browser: str) -> "ApiResponse | None":
         """The refusal for a value that names no browser (a driver's name names several)."""

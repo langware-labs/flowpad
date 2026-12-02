@@ -183,7 +183,10 @@ function BrowserRow({
   onHide,
   onOpen,
   onSetUp,
+  onReset,
 }: {
+  /** Forget all this computer knows about it, so it is set up again from scratch. */
+  onReset: () => void;
   /** Start setting the browser up: open it for the person, and ask what to call it. */
   onSetUp: () => void;
   browser: IBrowser;
@@ -276,6 +279,9 @@ function BrowserRow({
                     <Trans>Hide</Trans>
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem data-testid={`${testId}-reset`} onSelect={onReset}>
+                  <Trans>Reset setup</Trans>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>
@@ -294,6 +300,8 @@ export function BrowserChip() {
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
+  // Why the last Open / Set up did not open a window, shown until the next one.
+  const [failure, setFailure] = useState('');
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
@@ -303,6 +311,14 @@ export function BrowserChip() {
   const pick = async (browser: SessionBrowser, session: boolean) => {
     await (session && processId ? project.selectBrowser(processId, browser) : project.setBrowser(browser));
     await refresh();
+  };
+  const openSetup = async (browser: string) => {
+    setFailure('');
+    try {
+      await project.openBrowser(browser, true);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    }
   };
   const label = inUse?.name ?? status.effective;
   // No matching browser (or one without an icon): still a browser glyph, never the generic document.
@@ -363,6 +379,11 @@ export function BrowserChip() {
             {why}
           </span>
         </div>
+        {failure && (
+          <div className="border-t border-red-500/60 bg-red-500/10 px-3 py-1.5 text-[11px]" role="alert" data-testid="browser-open-failed">
+            {failure}
+          </div>
+        )}
         {unplaced && (
           <div className="border-t px-3 py-1.5 text-[11px] text-green-600 dark:text-green-400" data-testid="browser-unplaced">
             <Trans>The {unplaced.kind} is connected. Which profile it is on is not known.</Trans>
@@ -381,13 +402,11 @@ export function BrowserChip() {
                 await refresh();
               }}
               onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
-              onOpen={() => void project.openBrowser(b.id, true).then(refresh)}
-              onSetUp={() => {
-                // The setup page opens inside that browser: it names it there and marks it with its
-                // id. The list's own poll picks up the name.
-                void project.openBrowser(b.id, true);
-                setOpen(false);
-              }}
+              // The setup page opens inside that browser: it names it there and marks it with its id;
+              // the list's own poll picks up the name.
+              onOpen={() => void openSetup(b.id)}
+              onSetUp={() => void openSetup(b.id)}
+              onReset={() => void project.resetBrowser(b.id).then(refresh)}
             />
           ))}
         {processId && status.source === 'session' && (
