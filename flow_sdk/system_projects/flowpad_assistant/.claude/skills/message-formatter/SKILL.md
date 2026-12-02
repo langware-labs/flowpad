@@ -113,6 +113,20 @@ just because it is the most recent. Ask yourself "which message is this answerin
 message's conversation (`flow conversation show <id>`) and take its id for `--reply-to` from the
 listing; never type a message id from memory.
 
+## A reply on a help request moves its task
+
+A help request (a person asked you, "Asked of you") has a task in its conversation. Sending your reply
+there sets that task to **waiting for reply** by itself: it leaves the person's count until the other side
+writes back, which reopens it. Set it yourself only when your message means something else:
+
+- **It closes the request** (fixed, answered, nothing more expected from you):
+  `flow task status done --conversation <conversation id>`
+- **It is only an ack** and you are still working on it: `flow task status in_progress --conversation <conversation id>`
+- **Waiting on them, but you are not replying in that conversation** (you asked them elsewhere):
+  `flow task status waiting --conversation <conversation id>`
+
+Run it right after the send, for the same conversation. When unsure, leave the automatic waiting.
+
 ## Questions → a form (Flowpad messages)
 
 When you ask the receiver anything with a bounded answer — pick, number, date, yes/no, a value you can
