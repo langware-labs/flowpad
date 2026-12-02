@@ -159,6 +159,8 @@ describe('Cloud project card — the same checks as adding the vault', () => {
       .spyOn(credentialsService, 'setCloudLink')
       .mockResolvedValue({ link: { provider: 'gcp', project_id: 'acme-prod' } } as never);
     await card();
+    expect(screen.getByTestId('project-cloud-card').textContent).toContain('Cloud provider');
+    expect(screen.getByTestId('project-cloud-trigger').textContent).toBe('Not set');
 
     const button = await screen.findByTestId('secret-discovery-sign-in');
     expect(button.textContent).toBe('Sign in with Google');
@@ -173,6 +175,7 @@ describe('Cloud project card — the same checks as adding the vault', () => {
     await vi.waitFor(() =>
       expect(screen.getByTestId('project-cloud-trigger').textContent).toContain('Google Cloud · acme-prod'),
     );
+    expect(screen.getByTestId('project-cloud-trigger').querySelector('[data-testid=cloud-logo-gcp]')).not.toBeNull();
   });
 
   it('gcloud missing: Install', async () => {

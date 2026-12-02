@@ -105,7 +105,7 @@ function CloudRow({ projectId }: { projectId: string }) {
     <Row
       testId="secret-manager-row-cloud"
       icon={<Cloud className="h-3.5 w-3.5 shrink-0" />}
-      name={<Trans>Cloud project</Trans>}
+      name={<Trans>Cloud provider</Trans>}
       note={link ? cloudLinkLabel(link) : link === null ? <Trans>not linked</Trans> : ''}
       tone="muted"
       action={

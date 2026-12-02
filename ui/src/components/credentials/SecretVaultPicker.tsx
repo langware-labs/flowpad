@@ -186,12 +186,12 @@ export function ManagerDiscoveryView({
               role="radio"
               aria-checked={picked === c.value}
               onClick={() => setPicked(c.value)}
-              className={`flex h-[34px] shrink-0 items-center gap-2 rounded-md border px-3 text-start text-sm ${picked === c.value ? 'border-primary' : 'border-input'}`}
+              className={`flex h-[34px] shrink-0 items-center whitespace-nowrap gap-2 rounded-md border px-3 text-start text-sm ${picked === c.value ? 'border-primary' : 'border-input'}`}
               data-testid={`secret-discovery-choice-${c.value}`}
             >
               <span className="w-3.5">{picked === c.value ? '●' : '○'}</span>
-              <span>{c.label}</span>
-              {c.detail && <span className="text-muted-foreground">· {c.detail}</span>}
+              <span className="shrink-0">{c.label}</span>
+              {c.detail && <span className="truncate text-muted-foreground">· {c.detail}</span>}
             </button>
           ))}
         </div>
