@@ -204,6 +204,11 @@ def _watched_keys() -> set[str]:
     return set().union(*watched.values()) if watched else set()
 
 
+def _watched_ids(watched: set[str], prefix: str) -> list[str]:
+    """The ids of the watched keys of one kind (``agentic_process:<id>`` / ``shell:<id>``)."""
+    return sorted(key.partition(":")[2] for key in watched if key.startswith(prefix))
+
+
 async def run_pty_recovery() -> None:
     """Reconcile + respawn dead PTYs for the processes/terminals a UI currently has
     OPEN — agentic workers (with ``--resume``) and bare terminals (a fresh shell).
@@ -231,12 +236,25 @@ async def run_pty_recovery() -> None:
     if not watched:
         return
 
-    # A process that is not RUNNING/STARTING has no worker to respawn.
+    # Only a live (RUNNING/STARTING), watched process can be respawned: query just those rows.
     live = [*LIVE_STATUSES, STARTING]
+    by_watch = [
+        ExpressionNode(op=QueryOp.IN, operands=[field, ids])
+        for field, ids in (("id", _watched_ids(watched, "agentic_process:")), ("shell_id", _watched_ids(watched, "shell:")))
+        if ids
+    ]
     try:
         # local_rows: a route row is never respawned here
         procs = await AgenticProcess.local_rows(
-            entities_filter=QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["status", live]))
+            entities_filter=QueryFilter(
+                match=ExpressionNode(
+                    op=QueryOp.AND,
+                    operands=[
+                        ExpressionNode(op=QueryOp.IN, operands=["status", live]),
+                        ExpressionNode(op=QueryOp.OR, operands=by_watch),
+                    ],
+                )
+            )
         )
     except Exception:
         # Skip both passes this tick rather than recover on a partial picture.
@@ -252,7 +270,7 @@ async def run_pty_recovery() -> None:
                 continue  # headless transport → reconcile_orphaned_workers owns it
             if not proc.shell_id:
                 continue
-            # On-demand gate: only recover a process a UI actually has open.
+            # On-demand gate (the query already narrows to watched rows; kept as the backstop).
             if f"agentic_process:{proc.id}" not in watched and f"shell:{proc.shell_id}" not in watched:
                 continue
             shell = await proc.shell()
@@ -311,7 +329,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
 
     # On-demand gate: only a terminal a UI actually has open, and only a RUNNING
     # one, is a candidate — so those two conditions ARE the query.
-    watched_shell_ids = sorted(key.partition(":")[2] for key in watched if key.startswith("shell:"))
+    watched_shell_ids = _watched_ids(watched, "shell:")
     if not watched_shell_ids:
         return
     try:

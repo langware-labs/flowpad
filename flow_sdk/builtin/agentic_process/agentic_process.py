@@ -8866,7 +8866,11 @@ class AgenticProcess(Entity):
                 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry  # noqa: PLC0415
 
                 await transcript_streamer_registry.notify_change(Path(path))
-        return self._current_transcript()
+            return streamer.transcript
+        if path is None:
+            return None
+        # No streamer (a restored session before its first delta): parse the whole file off the loop.
+        return await asyncio.to_thread(self._load_transcript)
 
     def _collect_touched_from_transcript_tail(self) -> list[str]:
         """Files this turn wrote/edited, read from the transcript tail.

@@ -186,3 +186,23 @@ def test_settled_transcript_is_read_once_until_it_changes(decoys, monkeypatch):
     os.utime(path, (old, old))
     view(proc)
     assert len(reads) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch):
+    """No streamer (a restored session before its first delta) means a whole-file parse: in a thread."""
+    import threading
+
+    proc = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
+    threads: list[int] = []
+    real = AgenticProcess._load_transcript
+
+    def recording(self, *args, **kwargs):
+        threads.append(threading.get_ident())
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(AgenticProcess, "_load_transcript", recording)
+    transcript = await proc._caught_up_transcript()
+    assert transcript is not None and threads
+    assert threading.get_ident() not in threads

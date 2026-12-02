@@ -270,3 +270,23 @@ async def test_watched_starting_pty_process_is_recovered_among_ended_rows(monkey
         await run_pty_recovery()
 
     assert respawned == [starting.id]
+
+
+@pytest.mark.asyncio
+async def test_tick_builds_only_the_watched_live_processes(monkeypatch):
+    """Live but unwatched processes are never recovered, so the tick never builds them either."""
+    unwatched = [_proc(status=ss.READY, pty_mode=True, shell_id=str(uuid.uuid4())) for _ in range(20)]
+    watched = _proc(status=ss.READY, pty_mode=True, shell_id=str(uuid.uuid4()))
+    for proc in (*unwatched, watched):
+        await proc.save()
+
+    async def alive_pty(self, *args, **kwargs):  # the watched one survived: nothing to respawn
+        return None
+
+    monkeypatch.setattr(AgenticProcess, "start_pty", alive_pty)
+    seen = _count_hydrated_rows(monkeypatch)
+    with _watching(f"agentic_process:{watched.id}"):
+        await run_pty_recovery()
+
+    assert watched.id in seen["ids"]
+    assert not seen["ids"] & {proc.id for proc in unwatched}
