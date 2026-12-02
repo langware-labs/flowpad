@@ -1487,6 +1487,11 @@ async def handle_add_message(
 
     reply_fm = await reply_fm.save(someone_typeid)
 
+    if not is_draft:
+        from flow_sdk.app.actions.help_task_status import follow_message  # noqa: PLC0415
+
+        await follow_message(reply_fm)  # my reply: a help task here now waits on the other side
+
     if reply_fm.thread_root_id and not is_draft:
         from flow_sdk.stream_inbox.native_threads import project_native_thread  # noqa: PLC0415
 
