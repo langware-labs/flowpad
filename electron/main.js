@@ -8,7 +8,7 @@ const { offerMoveToApplications } = require('./app-location');
 const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
-const { bounded, collectFailureReport, writeFailureReport } = require('./hang-report');
+const { bounded, collectFailureReport, writeFailureReport, listTopProcesses } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
 const updateSchedule = require('./update-schedule');
@@ -1642,6 +1642,17 @@ const SAFE_START_URL = `${BACKEND_URL}/?safeStart=1`;
 let recoveringFromHang = false;
 /** The page's last reported document.visibilityState (preload.js), and since when. */
 const pageVisibility = { state: null, since: null };
+/** What the hang report needs from before the failure: the last heartbeat gaps and Chromium's own signal. */
+const HEARTBEAT_GAPS_KEPT = 60;
+const heartbeatWatch = { last: null, gaps: [], unresponsiveAt: null };
+function noteHeartbeat() {
+  const t = Date.now();
+  if (heartbeatWatch.last !== null) {
+    heartbeatWatch.gaps.push(t - heartbeatWatch.last);
+    if (heartbeatWatch.gaps.length > HEARTBEAT_GAPS_KEPT) heartbeatWatch.gaps.shift();
+  }
+  heartbeatWatch.last = t;
+}
 const rendererWatchdog = createRendererWatchdog({
   // The page's own visibilityState decides: a covered window is still isVisible(), but its page is hidden
   // and its heartbeat throttled (the 2026-12-01 restart loop). Unknown (no report yet) counts as visible.
@@ -1651,10 +1662,10 @@ const rendererWatchdog = createRendererWatchdog({
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
-  onHang: async ({ silentMs, source }) => {
+  onHang: async ({ silentMs, source, probes }) => {
     const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
     log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — restarting the window clean`);
-    await recordRendererFailure('hang', { source, silentMs }); // before the kill: the stack lives in the hung renderer
+    await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
     cleanRestartWindow({ hung: true, url });
   },
 });
@@ -1666,6 +1677,15 @@ async function recordRendererFailure(kind, detail) {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const report = await collectFailureReport({
       kind, detail, webContents: mainWindow.webContents, app, redactUrl,
+      watch: {
+        visibility: {
+          page: pageVisibility.state, since: pageVisibility.since,
+          windowVisible: mainWindow.isVisible(), windowMinimized: mainWindow.isMinimized(), windowFocused: mainWindow.isFocused(),
+        },
+        heartbeatGaps: heartbeatWatch.gaps.slice(),
+        unresponsiveAt: heartbeatWatch.unresponsiveAt,
+      },
+      topProcesses: () => listTopProcesses(),
       backendHealth: async () => {
         const t0 = Date.now();
         const res = await fetch(`${BACKEND_URL}/api/v1/health`);
@@ -1678,7 +1698,7 @@ async function recordRendererFailure(kind, detail) {
     log.warn(`[hang] ${kind} report failed: ${err.message}`);
   }
 }
-ipcMain.on('renderer-heartbeat', () => rendererWatchdog.beat());
+ipcMain.on('renderer-heartbeat', () => { noteHeartbeat(); rendererWatchdog.beat(); });
 ipcMain.on('renderer-visibility', (e, state) => {
   if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
   if (state !== pageVisibility.state) { pageVisibility.state = state; pageVisibility.since = new Date().toISOString(); }
@@ -1860,15 +1880,19 @@ function createWindow() {
   // Chromium's own hang monitor: the page stopped answering input.
   mainWindow.on('unresponsive', () => {
     log.warn(`[hang] window unresponsive url=${redactUrl(mainWindow.webContents.getURL())}`);
+    heartbeatWatch.unresponsiveAt = new Date().toISOString();
     rendererWatchdog.suspect('unresponsive');
   });
 
   // A crashed or failed renderer is a blank window: say so, with a way to reach us, then reload.
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
-    pageVisibility.state = null; pageVisibility.since = null; // the new page reports its own
     log.error(`[renderer] process gone: ${details && details.reason} (exit ${details && details.exitCode})`);
-    if (isQuitting || recoveringFromHang || (details && details.reason === 'clean-exit')) return;
-    void recordRendererFailure('crash', { reason: details && details.reason, exitCode: details && details.exitCode });
+    const resetWatch = () => { // the next page reports its own visibility and beats afresh
+      pageVisibility.state = null; pageVisibility.since = null;
+      heartbeatWatch.last = null; heartbeatWatch.gaps = []; heartbeatWatch.unresponsiveAt = null;
+    };
+    if (isQuitting || recoveringFromHang || (details && details.reason === 'clean-exit')) { resetWatch(); return; }
+    void recordRendererFailure('crash', { reason: details && details.reason, exitCode: details && details.exitCode }).finally(resetWatch);
     showFailureDialog({
       dialog,
       parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,

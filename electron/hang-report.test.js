@@ -1,0 +1,61 @@
+'use strict';
+
+/*
+ * Tests for ./hang-report.js — the report carries visibility, heartbeat gaps and the machine's processes,
+ * and a failing source is recorded as its error instead of breaking the report.
+ * Run: `node electron/hang-report.test.js` (exits non-zero on failure).
+ */
+
+const assert = require('assert');
+const { collectFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses } = require('./hang-report');
+
+let passed = 0;
+const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); passed++; };
+const ok = (v, m) => { assert.ok(v, m); passed++; };
+
+const wc = {
+  getURL: () => 'http://localhost:9007/', getTitle: () => 'Flowpad', getOSProcessId: () => 42,
+  mainFrame: { collectJavaScriptCallStack: async () => 'at loop (app.js:1)' },
+  navigationHistory: { getActiveIndex: () => 0, getAllEntries: () => [{ url: 'http://localhost:9007/' }] },
+};
+const app = { getAppMetrics: () => [], getVersion: () => '0.0.0' };
+
+(async () => {
+  eq(parseTasklist('"chrome.exe","1234","Console","1","1,234,567 K"\r\n"claude.exe","88","Console","1","400.000 K"\r\n'),
+    [{ name: 'chrome.exe', pid: 1234, memKB: 1234567 }, { name: 'claude.exe', pid: 88, memKB: 400000 }],
+    'tasklist CSV with either thousands separator');
+  eq(parsePs('  101  2048 /usr/bin/node\n  7 10 claude\n'),
+    [{ name: 'node', pid: 101, memKB: 2048 }, { name: 'claude', pid: 7, memKB: 10 }], 'ps lines');
+
+  const s = summarizeProcesses([
+    { name: 'claude', pid: 1, memKB: 500 }, { name: 'claude', pid: 2, memKB: 300 },
+    { name: 'node.exe', pid: 3, memKB: 900 }, { name: 'other', pid: 4, memKB: 50 },
+  ], 2);
+  eq(s.top.map((p) => p.pid), [3, 1], 'top by memory');
+  eq(s.families.claude, { count: 2, memKB: 800 }, 'claude family counted');
+  eq(s.total, 4, 'total processes');
+
+  const real = await listTopProcesses();
+  ok(real.total > 0 && real.top.length > 0 && real.top[0].memKB >= real.top[real.top.length - 1].memKB,
+    'this machine\'s real process list is read and sorted');
+
+  const report = await collectFailureReport({
+    kind: 'hang', detail: { source: 'heartbeat', silentMs: 14000, probes: [{ ms: null }, { ms: null }] },
+    webContents: wc, app, redactUrl: (u) => u,
+    watch: { visibility: { page: 'visible', since: 't0', windowVisible: true }, heartbeatGaps: [1000, 13000], unresponsiveAt: null },
+    topProcesses: async () => ({ top: [], families: {}, total: 0 }),
+  });
+  eq(report.visibility.page, 'visible', 'visibility recorded');
+  eq(report.heartbeatGaps, [1000, 13000], 'heartbeat gaps recorded');
+  eq(report.detail.probes.length, 2, 'probes recorded');
+  eq(report.machineProcesses.total, 0, 'machine processes recorded');
+
+  const broken = await collectFailureReport({
+    kind: 'hang', detail: {}, webContents: wc, app, redactUrl: (u) => u,
+    topProcesses: async () => { throw new Error('tasklist missing'); },
+  });
+  eq(broken.machineProcesses, { error: 'tasklist missing' }, 'a failing source becomes its error');
+  eq([broken.visibility, broken.heartbeatGaps], [null, null], 'no watch data → null, not a throw');
+
+  console.log(`hang-report: ${passed} passed`);
+})().catch((e) => { console.error(e); process.exit(1); });
