@@ -45,7 +45,8 @@ import {
   rootBaseUrl,
   type ProviderSpec,
 } from '@src/components/llm-endpoints/endpoint-catalog';
-import { useLlmEndpoint } from '@src/components/llm-endpoints/use-llm-endpoints';
+import { explainsHubIdentity } from '@src/components/llm-endpoints/LlmEndpointDialog';
+import { useLlmEndpoint, useLlmEndpointChain } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -415,6 +416,16 @@ function OrgKeyField({
   // exactly what is there, and goes away when the payer removes it.
   const endpoint = useLlmEndpoint(endpointId);
   const redirects = crossFamilyRedirects(endpoint?.filters.aliases ?? {});
+  // A Vertex root the hub signs in to with its own Google identity stores no key yet can serve: there is nothing
+  // to save, and a key typed here would be ignored. The chain's own hop says so (`has_credential`).
+  const chain = useLlmEndpointChain(endpointId);
+  const usesHubIdentity = explainsHubIdentity({
+    local: false,
+    provider,
+    editing: { credential_hint: hint },
+    storedHint: hint,
+    hop: chain.data?.hops.find((hop) => hop.id === endpointId),
+  });
 
   // Switching provider moves THIS root to the other provider in place (the hub's `switch-paying-provider`):
   // `provider` and `base_url` cannot be edited on a root, but the root keeps its id, so every team and
@@ -440,14 +451,20 @@ function OrgKeyField({
       <div className="flex items-center gap-3">
         <ProviderSelect value={provider} locked />
         <div className="min-w-56 flex-1">
-          <CredentialField
-            endpointId={endpointId}
-            provider={provider}
-            credentialHint={hint}
-            value={value}
-            onChange={setValue}
-            onStored={setHint}
-          />
+          {usesHubIdentity ? (
+            <p className="text-sm text-muted-foreground" data-testid="org-root-hub-identity">
+              <Trans>Flowpad's own Google identity pays for this organization. No key is needed.</Trans>
+            </p>
+          ) : (
+            <CredentialField
+              endpointId={endpointId}
+              provider={provider}
+              credentialHint={hint}
+              value={value}
+              onChange={setValue}
+              onStored={setHint}
+            />
+          )}
         </div>
       </div>
       {redirects.length > 0 && hint && (
