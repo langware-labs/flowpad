@@ -19,6 +19,18 @@ Find why something fails, **prove it**, and stop. No guessing, no estimating, no
 * `test` → **Test mode** — assumes a root cause is already proven this session. If none is,
   run RCA mode first, or ask the user to point at the known cause.
 
+## Autonomous runs — no one to ask
+
+When no person is on the other side (the QA tester, any unattended run), never stop to ask or
+wait. Wherever this skill says to ask the user or wait for them, do this instead and move on:
+
+* **No proven cause in test mode** → return `IMPOSSIBLE`.
+* **A faithful reproduction needs a mock** → write no mock; return `IMPOSSIBLE` with the layer it
+  would take.
+* **RCA rejected** → undo your changes (rejection step 1) and write the rejection report, but start
+  no second RCA or fix on that failure. The QA tester records the report with `record_rca` and
+  classifies the run `requires_triage` (`classify_runs`), then goes on to the next failure.
+
 ## RCA mode — find the on/off switch
 
 1. **No fluff.** Every claim is backed by observed evidence — error text, stack trace, a log
@@ -118,7 +130,8 @@ no clarifying questions, no progress check-ins.** Just write the test, run it, a
    make the real resource fail (read-only fs, closed connection), drive the real I/O/process
    lifecycle. A mock proves your model of the bug, not the bug. If a faithful reproduction is
    genuinely impossible without mocking, that is the `IMPOSSIBLE` outcome — STOP and ask the user
-   for approval to mock before writing it; do not decide unilaterally.
+   for approval to mock before writing it; do not decide unilaterally (in an autonomous run, see
+   *Autonomous runs*: no mock, no question).
 5. **Run the test and confirm it fails for the right reason** (the bug's assertion/error, not an
    import/setup error). Do not edit timeouts/retries/sleeps to make anything pass — that is the
    banned symptom-masking move. "Right reason" means the test and the real scenario fail from the
@@ -177,7 +190,7 @@ the root cause. Declare **RCA rejection** and:
 1. **Undo your code changes** (the fix, and any source seams/exports added only to enable the
    test). Leave the tree as you found it.
 2. **STOP and tell the user the RCA failed. Do NOT start another RCA, and do NOT attempt a
-   second fix, until they answer.** One rejected fix is a signal that the model of the bug is
+   second fix, until they answer** (in an autonomous run, see *Autonomous runs*). One rejected fix is a signal that the model of the bug is
    wrong; silently re-running the loop burns the user's time on a second guess dressed up as
    progress, and they lose the chance to redirect before it happens. Report, in this order:
 
