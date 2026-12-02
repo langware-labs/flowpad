@@ -3276,6 +3276,7 @@ msgid "Actions"
 msgstr "פעולות"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Activate"
 msgstr "הפעילו"
 
@@ -4920,6 +4921,7 @@ msgstr "מפתח API"
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "API key"
 msgstr "מפתח API"
 
@@ -6885,6 +6887,7 @@ msgstr "נתפס על ידי"
 #~ msgstr ""
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "chain"
 msgstr "שרשרת"
 
@@ -7364,6 +7367,7 @@ msgid "Choose an artifact to open"
 msgstr "בחרו artifact לפתיחה"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Choose an endpoint…"
 msgstr "בחרו נקודת קצה…"
 
@@ -9339,6 +9343,7 @@ msgstr "עלות (USD) לשבוע"
 msgid "Cost (USD), total"
 msgstr "עלות (USD), סך הכול"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Could not activate the organization"
 msgstr "לא ניתן היה להפעיל את הארגון"
@@ -13593,6 +13598,7 @@ msgstr "הסתיים · {when}"
 msgid "Ended · ran {runs}"
 msgstr "הסתיים · הרצות: {runs}"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/notifications/error-detail.ts
 msgid "Endpoint"
 msgstr "נקודת קצה"
@@ -14144,6 +14150,10 @@ msgstr "הרצות של פריט זה, מוצגות ללא עזיבת התצוג
 #: src/components/open-project-component/project-actions-row.tsx
 msgid "existing"
 msgstr "קיים"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Existing endpoint"
+msgstr "נקודת קצה קיימת"
 
 #: src/components/git/GitRepoPicker.tsx
 msgid "Existing repo"
@@ -25597,6 +25607,7 @@ msgid "Organization"
 msgstr "ארגון"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization activated"
 msgstr "הארגון הופעל"
 
@@ -33458,6 +33469,10 @@ msgstr "Unix sockets ספציפיים המורשים בסנדבוקס"
 msgid "Spending now bills your own {providerLabel}."
 msgstr "ההוצאות מחויבות כעת ב-{providerLabel} שלכם."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Spending now draws on {name}."
+msgstr "ההוצאה נמשכת עכשיו מ-{name}."
+
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Spent"
@@ -35799,6 +35814,10 @@ msgstr "אז: הרצת קוד הכלל"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "אין עדיין פרויקטים במחשב הזה. פתחו פרויקט, ואז לחצו שוב על הקישור."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "There is no endpoint you can draw on yet."
+msgstr "אין עדיין נקודת קצה שאפשר למשוך ממנה."
+
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "There is nothing left to send — add a message first."
@@ -36416,6 +36435,10 @@ msgstr "הארגון משלם באמצעות מפתח ספק משלו."
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization spends against its own provider key. Everything you allocate to teams and people below draws on it."
 msgstr "הארגון מוציא מול מפתח הספק שלו. כל מה שתקצו לצוותים ולאנשים למטה נלקח ממנו."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
+msgstr "הארגון הזה מוציא מנקודת קצה שכבר יש לך גישה אליה. כל מה שתקצה לצוותים ולאנשים למטה נמשך ממנה."
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "This organization's budgets could not be read."
@@ -38164,6 +38187,10 @@ msgstr "השתמשו בסוכן"
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Use an API key"
 msgstr "שימוש במפתח API"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing endpoint"
+msgstr "שימוש בנקודת קצה קיימת"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"

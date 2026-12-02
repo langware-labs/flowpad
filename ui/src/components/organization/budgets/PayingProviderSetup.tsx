@@ -45,7 +45,7 @@ import {
   rootBaseUrl,
   type ProviderSpec,
 } from '@src/components/llm-endpoints/endpoint-catalog';
-import { useLlmEndpoint } from '@src/components/llm-endpoints/use-llm-endpoints';
+import { useLlmEndpoint, useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -54,7 +54,15 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
 import { crossFamilyRedirects } from './budget-models';
-import { useInvalidateBudgets, useSetPayingProvider, useSwitchPayingProvider } from './use-budgets';
+import {
+  useInvalidateBudgets,
+  useSetPayingProvider,
+  useSetupOrgFromEndpoint,
+  useSwitchPayingProvider,
+} from './use-budgets';
+
+/** The provider dropdown's "not a provider" choice: draw on an endpoint the caller already has. */
+const EXISTING = 'existing';
 
 export interface PayingProviderSetupProps {
   orgId: string;
@@ -146,17 +154,20 @@ function ProviderSelect({
   onChange,
   disabled,
   locked,
+  allowExisting,
 }: {
   value: string | null;
-  onChange?: (next: ProviderSpec['id']) => void;
+  onChange?: (next: ProviderSpec['id'] | typeof EXISTING) => void;
   disabled?: boolean;
   locked?: boolean;
+  /** Offer "an existing endpoint" next to the providers: the pool draws on one the caller already has. */
+  allowExisting?: boolean;
 }) {
   const { t } = useLingui();
   return (
     <Select
       value={value ?? undefined}
-      onValueChange={(v) => isProvider(v) && onChange?.(v)}
+      onValueChange={(v) => (v === EXISTING ? onChange?.(EXISTING) : isProvider(v) && onChange?.(v))}
       disabled={disabled || locked}
     >
       <SelectTrigger
@@ -173,6 +184,11 @@ function ProviderSelect({
             {t(p.label)}
           </SelectItem>
         ))}
+        {allowExisting && (
+          <SelectItem value={EXISTING} data-testid="org-root-provider-existing">
+            <Trans>Existing endpoint</Trans>
+          </SelectItem>
+        )}
       </SelectContent>
     </Select>
   );
@@ -194,6 +210,7 @@ function OrgKeyCreateForm({
   const [providerId, setProviderId] = useState<ProviderSpec['id']>(PROVIDERS[0].id);
   const [key, setKey] = useState('');
   const [project, setProject] = useState('');
+  const [fromEndpoint, setFromEndpoint] = useState(false);
   const [busy, setBusy] = useState(false);
   const setup = useSetPayingProvider();
   const switcher = useSwitchPayingProvider();
@@ -255,6 +272,18 @@ function OrgKeyCreateForm({
     }
   };
 
+  if (fromEndpoint && !switching) {
+    return (
+      <OrgFromEndpointForm
+        orgId={orgId}
+        onProvider={(id) => {
+          setFromEndpoint(false);
+          setProviderId(id);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3" data-testid="org-root-setup">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -268,7 +297,18 @@ function OrgKeyCreateForm({
         </Trans>
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <ProviderSelect value={providerId} onChange={setProviderId} disabled={busy} />
+        <ProviderSelect
+          value={providerId}
+          allowExisting={!switching}
+          onChange={(id) => {
+            if (id === EXISTING) {
+              setFromEndpoint(true);
+              return;
+            }
+            setProviderId(id);
+          }}
+          disabled={busy}
+        />
         <div className="min-w-56 flex-1">
           <CredentialField
             provider={providerId}
@@ -308,6 +348,75 @@ function OrgKeyCreateForm({
           <Trans>API key: Gemini models only — upload the service-account JSON to reach Claude.</Trans>
         </p>
       )}
+    </div>
+  );
+}
+
+/** No key and no root of its own: the organization's pool draws on an endpoint the caller already has. The list is
+ *  the endpoints this person may allocate from; the hub asks the same question again when the form is sent. */
+function OrgFromEndpointForm({ orgId, onProvider }: { orgId: string; onProvider: (id: ProviderSpec['id']) => void }) {
+  const { t } = useLingui();
+  const { endpoints } = useLlmEndpoints();
+  const setup = useSetupOrgFromEndpoint();
+  const [sourceId, setSourceId] = useState('');
+  const candidates = endpoints.filter((e) => e.isExpanded('permissions') && e.isAllowedAction('allocate'));
+
+  const submit = async () => {
+    const source = candidates.find((e) => e.id === sourceId);
+    if (!source || setup.isPending) return;
+    try {
+      await setup.mutateAsync({ orgId, sourceEndpointId: source.id });
+      const name = source.name;
+      notify.success({ title: t`Organization activated`, message: t`Spending now draws on ${name}.`, id: 'org-root' });
+    } catch (e) {
+      notify.error({ title: t`Could not activate the organization`, message: errorMessage(e, ''), id: 'org-root' });
+    }
+  };
+
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3"
+      data-testid="org-root-from-endpoint"
+    >
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <KeyRound className="h-3.5 w-3.5" />
+        <Trans>Use an existing endpoint</Trans>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        <Trans>
+          This organization spends from an endpoint you already have access to. Everything you allocate to teams and
+          people below draws on it.
+        </Trans>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ProviderSelect value={EXISTING} allowExisting onChange={(id) => id !== EXISTING && onProvider(id)} />
+        {candidates.length ? (
+          <Select value={sourceId || undefined} onValueChange={setSourceId} disabled={setup.isPending}>
+            <SelectTrigger className="min-w-56 flex-1" aria-label={t`Endpoint`} data-testid="org-root-source">
+              <SelectValue placeholder={t`Choose an endpoint…`} />
+            </SelectTrigger>
+            <SelectContent>
+              {candidates.map((e) => (
+                <SelectItem key={e.id} value={e.id} data-testid={`org-root-source-${e.id}`}>
+                  {e.name} ({e.kind === 'root' ? e.provider || t`API key` : t`chain`})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <p className="min-w-56 flex-1 text-sm text-muted-foreground" data-testid="org-root-no-source">
+            <Trans>There is no endpoint you can draw on yet.</Trans>
+          </p>
+        )}
+        <Button
+          size="sm"
+          disabled={!sourceId || setup.isPending}
+          onClick={() => void submit()}
+          data-testid="org-root-activate"
+        >
+          {setup.isPending ? '…' : t`Activate`}
+        </Button>
+      </div>
     </div>
   );
 }
