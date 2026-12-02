@@ -21,6 +21,7 @@ vi.mock('@src/components/organization/budgets/use-budgets', () => ({
 }));
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoint: () => null,
+  useLlmEndpointChain: () => ({ data: undefined }),
   useLlmEndpoints: () => ({ endpoints: h.endpoints }),
 }));
 vi.mock('@src/notifications', () => ({ notify: { success: vi.fn(), error: vi.fn() } }));

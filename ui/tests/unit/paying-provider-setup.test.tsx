@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   invalidate: vi.fn(() => Promise.resolve()),
   del: vi.fn(() => Promise.resolve()),
   aliases: {} as Record<string, string>,
+  chain: undefined as unknown,
 }));
 
 vi.mock('@src/components/organization/budgets/use-budgets', () => ({
@@ -29,6 +30,7 @@ vi.mock('@src/components/organization/budgets/use-budgets', () => ({
 // The note under the key field reads the row's own redirects; this suite has no query client.
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoint: () => ({ filters: { aliases: h.aliases } }),
+  useLlmEndpointChain: () => ({ data: h.chain }),
 }));
 vi.mock('@sdk', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -67,6 +69,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   h.aliases = {};
+  h.chain = undefined;
 });
 
 describe('PayingProviderSetup — no budget yet', () => {
@@ -443,6 +446,56 @@ describe('PayingProviderSetup — already a root', () => {
  * not do that — it clears the credential and leaves the endpoint — which is why a key delete looks
  * like it changes nothing about the locked dropdown. This is the control that actually does it.
  */
+describe("PayingProviderSetup — a root on Flowpad's own Google identity", () => {
+  const root = {
+    endpoint_id: ENDPOINT_TYPEID,
+    is_root: true,
+    provider: 'vertex',
+    credential_hint: '',
+    can_set_credential: true,
+    can_set_up_budget: true,
+  };
+  const chainWith = (hop: Record<string, unknown>) => ({
+    hops: [{ id: ENDPOINT_BARE, is_root: true, ...hop }],
+  });
+
+  it('says no key is needed, and offers no key field to save into', () => {
+    h.chain = chainWith({ has_credential: true });
+    render(<PayingProviderSetup orgId={ORG_ID} org={root} />);
+
+    expect(screen.getByTestId('org-root-hub-identity')).toBeTruthy();
+    expect(screen.queryByTestId('credential-field')).toBeNull();
+    expect(screen.getByTestId('org-root-replace')).toBeTruthy();
+  });
+
+  it('keeps the key field for a Vertex root that reports no credential', () => {
+    h.chain = chainWith({ has_credential: false });
+    render(<PayingProviderSetup orgId={ORG_ID} org={root} />);
+
+    expect(screen.queryByTestId('org-root-hub-identity')).toBeNull();
+    expect(screen.getByTestId('credential-field')).toBeTruthy();
+  });
+
+  it('keeps the key field while the chain has not loaded', () => {
+    render(<PayingProviderSetup orgId={ORG_ID} org={root} />);
+    expect(screen.queryByTestId('org-root-hub-identity')).toBeNull();
+    expect(screen.getByTestId('credential-field')).toBeTruthy();
+  });
+
+  it('keeps the key field once a key is stored', () => {
+    h.chain = chainWith({ has_credential: true });
+    render(<PayingProviderSetup orgId={ORG_ID} org={{ ...root, credential_hint: 'service account x@y.iam' }} />);
+    expect(screen.queryByTestId('org-root-hub-identity')).toBeNull();
+    expect(screen.getByTestId('credential-field')).toBeTruthy();
+  });
+
+  it('never says it for another provider', () => {
+    h.chain = chainWith({ has_credential: true });
+    render(<PayingProviderSetup orgId={ORG_ID} org={{ ...root, provider: 'openai' }} />);
+    expect(screen.queryByTestId('org-root-hub-identity')).toBeNull();
+  });
+});
+
 describe('PayingProviderSetup — moving to a different provider', () => {
   const root = {
     endpoint_id: ENDPOINT_TYPEID,

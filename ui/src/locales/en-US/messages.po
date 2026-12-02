@@ -15317,6 +15317,7 @@ msgid "Flowpad's number · linked sender"
 msgstr "Flowpad's number · linked sender"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Flowpad's own Google identity pays for this organization. No key is needed."
 msgstr "Flowpad's own Google identity pays for this organization. No key is needed."
 
