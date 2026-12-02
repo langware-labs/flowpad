@@ -14,6 +14,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import live_worker
 
 _TURN = [
     {"type": "session.start", "data": {"sessionId": "s1"}},
@@ -48,6 +49,7 @@ async def test_native_pty_bookkeeping_preserves_turn_status(tmp_path, monkeypatc
     process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.COPILOT,
                              session_id="d9a04cec-8f3c-4bc7-8625-78b3eabb8ae2",
                              status="ready", pty_mode=True)
+    live_worker(process)  # the native PTY worker writing this transcript is alive
     path = get_instance_settings().copilot_session_state_dir / process.session_id / "events.jsonl"
     path.parent.mkdir(parents=True)
     capture = Path(__file__).parent / "resources" / "transcripts" / "copilot_pty_status_1_0_83.jsonl"

@@ -149,6 +149,7 @@ class CodexCLIStreamWorker(AgenticWorker):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_JSON_LINE_LIMIT_BYTES,
+                start_new_session=True,  # one OS session with its tools: worker_identity ends them together
             )
         except Exception as e:
             logger.exception("CodexCLIStreamWorker: spawn failed")

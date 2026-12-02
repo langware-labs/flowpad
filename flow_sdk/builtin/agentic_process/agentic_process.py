@@ -13,6 +13,8 @@ import asyncio
 import contextvars
 import json
 import logging
+import os
+import signal
 import time
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
@@ -37,6 +39,7 @@ from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process import transcript_cache
+from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -426,6 +429,21 @@ def register_prompt_worker(process_id: str, worker: Any) -> None:
         raise RuntimeError(f"prompt worker already registered for process {process_id}")
     _PROMPT_WORKERS[process_id] = worker
     _PROMPT_ADMISSIONS.pop(process_id, None)
+
+
+def stop_prompt_workers() -> int:
+    """Shutdown: end every headless worker's session now (TERM). Its turn runner then writes the turn
+    down as interrupted, and the prompt stream it fed closes — so a server stop does not wait for a
+    turn to finish. Signals only: safe from a signal handler."""
+    stopped = 0
+    for process_id in list(_PROMPT_WORKERS):
+        if (pid := prompt_worker_pid(process_id)) is not None:
+            try:
+                os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                stopped += 1
+            except OSError:
+                pass
+    return stopped
 
 
 def prompt_worker_pid(process_id: str) -> int | None:
@@ -876,6 +894,9 @@ class AgenticProcess(Entity):
     #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
     #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
     needs_you: bool = APIField(default=False)
+    #: Who the worker is (``worker_identity``): ``{pid, sid, started_at}`` while one runs, written only by
+    #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
+    worker_proc: dict | None = APIField(default=None)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -998,6 +1019,7 @@ class AgenticProcess(Entity):
         client_update = info is not None and info.action == "update"
         written = self.__dict__.pop("_status_written", False)
         projected = () if written or not current_data else _STATUS_FIELDS
+        projected = (*projected, "worker_proc") if current_data else projected  # one writer: worker_identity
         return (*projected, *naming, *stamped) if client_update else (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
@@ -2170,6 +2192,7 @@ class AgenticProcess(Entity):
 
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
+                await worker_identity.record(self, execution_info.pid)
                 if shell is not None and self.driver.launch_screen is not None:
                     _LAUNCH_WATCHES.add(
                         task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
@@ -9464,12 +9487,14 @@ class AgenticProcess(Entity):
                         )
                         return
                     if is_recoverable_worker_interruption(exit_code):
-                        # TERM/KILL/HUP are external interruptions. Keep the
-                        # live state intact so the watched-session recovery
-                        # owner can respawn it. Explicit exit() is handled by
-                        # the `_shell_exit_pending` branch above.
+                        # The worker is gone, so is any turn it ran: end what it left behind (a tool
+                        # outlives its killed parent) and write the turn down. A watched tab still
+                        # respawns it; START_REQUESTED / WORKER_UP keep ``ready.interrupted``.
+                        await asyncio.to_thread(worker_identity.kill_session, proc.worker_proc)
+                        await worker_identity.forget(proc)
+                        await proc.transition(StatusEvent.TURN_INTERRUPTED)
                         logger.info(
-                            "AgenticProcess %s: worker interrupted by signal %s; preserving %s for recovery",
+                            "AgenticProcess %s: worker interrupted by signal %s; %s, left for recovery",
                             agentic_process_id,
                             -exit_code,
                             proc.status,

@@ -34,7 +34,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     _TERMINAL_STATUSES,
     _tail_status,
 )
-from tests.utils.session_status import set_status
+from tests.utils.session_status import live_worker, set_status
 
 FIXTURE_PATH = Path(__file__).parent.parent.parent / "test_fixtures" / "status_sets.json"
 
@@ -1032,6 +1032,7 @@ class _FakeProcess:
         # (pty_mode=True) only — default True so the worker-status truth-table
         # rows exercise it; CLI-mode rows pass pty_mode=False explicitly.
         self.pty_mode = pty_mode
+        live_worker(self)  # a live terminal worker writes the tail; a dead one's tail counts for nothing
 
     def fetch_worker_status(self) -> WorkerStatus | None:
         return self._worker
@@ -1073,6 +1074,11 @@ def test_is_turn_busy_signal_priority():
     #     crashed print-mode CLI that never wrote its terminal entry) → NOT
     #     busy. Counting it pinned ``busy`` True forever after cancel-prompt
     #     ("can't stop the conversation").
+    # (4-dead) The same tail with its terminal worker gone (killed mid-turn) → NOT busy.
+    p_dead_pty = _FakeProcess(ss.READY, WorkerStatus.THINKING)
+    p_dead_pty.worker_proc = None
+    assert is_turn_busy(p_dead_pty, WorkerStatus.THINKING) is False
+
     p_dead_cli = _FakeProcess(ss.READY, WorkerStatus.THINKING, pty_mode=False)
     assert is_turn_busy(p_dead_cli, WorkerStatus.THINKING) is False
     p_live_cli = _FakeProcess(ss.READY, WorkerStatus.THINKING, pty_mode=False, turn_in_flight=True)

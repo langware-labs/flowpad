@@ -30,6 +30,7 @@ process's other per-process state (close, delete, self-exit).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -137,12 +138,13 @@ async def maybe_emit_recovered_on_watch(connection_id: str, entity_type: str, en
 async def reconcile_orphaned_workers() -> None:
     """Write down what the restart cut, before serving: ``StatusEvent.BACKEND_RESTARTED``.
 
-    The previous backend's workers died with it (SIGHUP). A turn in flight reads ``ready.interrupted``
+    The previous backend's terminal workers died with it (SIGHUP); a chat worker that outlived it is
+    ended here, by the identity its row saved (``worker_identity``). A turn in flight reads ``ready.interrupted``
     and an exit under way ``closed``; a terminal otherwise keeps its status, because
     ``run_pty_recovery`` respawns the watched ones (with ``--resume``). Pure DB writes, no spawn, so the
     first bootstrap is already right; ``save()`` emits the data_op for connected clients.
     """
-    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process import AgenticProcess, worker_identity
     from flow_sdk.builtin.agentic_process.session_status import CLOSING, STARTING, WORKING, StatusEvent
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
@@ -161,6 +163,12 @@ async def reconcile_orphaned_workers() -> None:
         try:
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
+            if proc.worker_proc:
+                # The worker this row names outlived the backend (a chat worker is not its child's
+                # child any more): it runs unsupervised. End it; its turn reads interrupted below.
+                if await asyncio.to_thread(worker_identity.kill_session, proc.worker_proc):
+                    logger.info("reconcile: ended the orphaned worker of session %s", proc.id)
+                await worker_identity.forget(proc)
             if proc.apply_status(StatusEvent.BACKEND_RESTARTED):
                 await proc.save()  # emits data_op → reactive correction in connected UIs
                 logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)

@@ -22,3 +22,13 @@ class FakeStatusMixin:
         nxt = next_status(self.status, event, pty_mode=bool(self.pty_mode), **facts)
         changed, self.status = nxt != self.status, nxt
         return changed
+
+
+def live_worker(process) -> None:
+    """Test setup only: the session's worker is alive (this test process stands in for it), so a
+    mid-turn transcript tail counts as a turn in flight."""
+    import os
+
+    from flow_sdk.builtin.agentic_process import worker_identity
+
+    process.worker_proc = worker_identity.identify(os.getpid())

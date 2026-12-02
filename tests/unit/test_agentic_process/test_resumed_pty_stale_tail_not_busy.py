@@ -27,7 +27,8 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
-from tests.utils.session_status import set_status
+from flow_sdk.builtin.agentic_process import worker_identity
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -88,6 +89,7 @@ async def _resumed_pty_over_interrupted_turn() -> tuple[AgenticProcess, Path]:
     set_status(ap, ss.READY)
     ap.pty_mode = True
     ap._record_worker_started_at(now.isoformat())  # the PTY open path's own record of the launch
+    live_worker(ap)
     await ap.save(notify=False)
     return ap, path
 
@@ -126,6 +128,28 @@ async def test_a_turn_the_resumed_worker_starts_is_still_busy(initialize_test_db
     # The transcript flush is the seam that moves a terminal turn onto the saved status.
     await ap.follow_worker()
     assert (await ap.get_status()).data["busy"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_dead_workers_mid_turn_tail_never_reads_working(initialize_test_db) -> None:
+    """A worker killed mid-turn leaves a tool result as its last line. With no live worker that line is
+    no turn: a restart must not flip ``ready.interrupted`` back to ``working``."""
+    ap, path = await _resumed_pty_over_interrupted_turn()
+    await worker_identity.forget(ap)  # the worker died; nothing was respawned
+    set_status(ap, ss.READY_INTERRUPTED)
+    await ap.save(notify=False)
+    _append(
+        path,
+        ap.session_id,
+        datetime.now(timezone.utc) + timedelta(seconds=1),
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "Exit code 137"}]}},
+    )
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+
+    await ap.follow_worker()
+    assert (await AgenticProcess.get_by_id(ap.id)).status == ss.READY_INTERRUPTED
 
 
 @pytest.mark.asyncio
