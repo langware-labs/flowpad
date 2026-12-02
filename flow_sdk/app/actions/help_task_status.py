@@ -89,3 +89,56 @@ async def follow_message(fm) -> None:
                 await push_hub_fields(task, ["status"])  # the asker sees it waiting too
     except Exception as e:  # noqa: BLE001
         logger.warning("[help-task] status follow-up for message %s failed: %s", getattr(fm, "id", "?"), e)
+
+
+#: What a person (or their agent) may set by hand with ``flow task status`` → the stored status.
+SETTABLE = {
+    "waiting": "waiting_reply",
+    "open": "to_do",
+    "in_progress": "in_progress",
+    "done": "done",
+    "canceled": "canceled",
+}
+
+
+class HelpTaskStatusError(ValueError):
+    """A ``flow task status`` request that cannot be applied, with the reason to show."""
+
+
+async def set_status(*, status: str, task_id: str = "", conversation_id: str = ""):
+    """Set a person task's status by hand (``flow task status``): by id, or the help task of a conversation.
+
+    A delegated task (the ledger's: it has an ``owner``) is refused — its lifecycle is the ledger's verbs.
+    The change is pushed to the hub when this machine's user is the assignee, like the automatic one.
+    """
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    from flow_sdk.builtin.task import Task  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.task_spec import TaskKind  # noqa: PLC0415
+
+    value = SETTABLE.get(status)
+    if value is None:
+        raise HelpTaskStatusError(f"no status {status!r} (one of {', '.join(SETTABLE)})")
+    if task_id:
+        task = await Task.get_by_id(task_id)
+    elif conversation_id:
+        rows = await Task.get_all(
+            QueryFilter(match={"origin_conversation": conversation_id, "kind": TaskKind.VIBE.value})
+        )
+        task = rows[0] if rows else None
+    else:
+        raise HelpTaskStatusError("name the task (task id) or its conversation (--conversation)")
+    if task is None:
+        raise HelpTaskStatusError(f"no task for {task_id or 'conversation ' + conversation_id}")
+    if getattr(task, "owner", None):
+        raise HelpTaskStatusError(f"task {task.id} is a delegated task: use flow task done / fail / cancel / ask")
+    task.status = value
+    task.completed_at = datetime.now(timezone.utc) if value == "done" else None
+    await task.save()
+    mine = await _my_identities()
+    if (getattr(task, "assignee", None) or "").lower() in mine and getattr(task, "remote", False):
+        from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415
+
+        await push_hub_fields(task, ["status", "completed_at"])
+    return task

@@ -129,3 +129,41 @@ async def test_someone_elses_task_is_not_parked_by_my_reply(records_root):
     conv_id, task = await _help_task(assignee="someone-else@example.com")
     await handle_add_message({"conversation_id": conv_id, "message": "any news?"}, sender)
     assert await _status(task) == "to_do"
+
+
+async def _post_status(payload: dict) -> dict:
+    """The route ``flow task status`` calls, in-process (real router, no server)."""
+    from fastapi import FastAPI  # noqa: PLC0415
+    from httpx import ASGITransport, AsyncClient  # noqa: PLC0415
+
+    from flow_sdk.server.routes.tasks import router  # noqa: PLC0415
+
+    app = FastAPI()
+    app.include_router(router)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
+        return (await client.post("/api/v1/task-status", json=payload)).json()
+
+
+@pytest.mark.asyncio
+async def test_status_by_hand_by_conversation_and_by_id(records_root):
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me)
+
+    body = await _post_status({"status": "waiting", "conversation_id": conv_id})
+    assert body["status"] == "SUCCESS", body
+    assert await _status(task) == "waiting_reply"
+
+    body = await _post_status({"status": "done", "task_id": task.id})
+    assert body["data"]["status"] == "done"
+    assert (await Task.get_one({"id": task.id})).completed_at is not None
+
+
+@pytest.mark.asyncio
+async def test_status_by_hand_refuses_a_delegated_task_and_an_unknown_status(records_root):
+    conv_id, task = await _help_task(assignee="someone@example.com")
+    assert "no status" in (await _post_status({"status": "later", "task_id": task.id}))["message"]
+
+    delegated = Task(placement="instance", title="delegated", owner="subagent:general-worker")
+    delegated = await delegated.save()
+    body = await _post_status({"status": "done", "task_id": delegated.id})
+    assert body["status"] != "SUCCESS" and "delegated" in body["message"]
