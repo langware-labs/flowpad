@@ -11,7 +11,7 @@ import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatDay } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { Check, MoreHorizontal } from 'lucide-react';
+import { Check, Globe, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
@@ -305,7 +305,8 @@ export function BrowserChip() {
     await refresh();
   };
   const label = inUse?.name ?? status.effective;
-  const Icon = lucideByName(inUse?.icon);
+  // No matching browser (or one without an icon): still a browser glyph, never the generic document.
+  const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
   const why = status.requested
     ? t`${status.requested} is not for this worker`
     : status.source === 'pick'
