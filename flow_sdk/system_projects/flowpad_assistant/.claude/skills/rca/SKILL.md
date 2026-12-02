@@ -21,15 +21,15 @@ Find why something fails, **prove it**, and stop. No guessing, no estimating, no
 
 ## Autonomous runs — no one to ask
 
-When no person is on the other side (the QA tester, any unattended run), never stop to ask or
-wait. Wherever this skill says to ask the user or wait for them, do this instead and move on:
+When no person is on the other side (an unattended or scheduled run, a subagent whose caller
+cannot answer), never stop to ask or wait. Wherever this skill says to ask the user or wait for
+them, do this instead and move on:
 
 * **No proven cause in test mode** → return `IMPOSSIBLE`.
 * **A faithful reproduction needs a mock** → write no mock; return `IMPOSSIBLE` with the layer it
   would take.
-* **RCA rejected** → undo your changes (rejection step 1) and write the rejection report, but start
-  no second RCA or fix on that failure. The QA tester records the report with `record_rca` and
-  classifies the run `requires_triage` (`classify_runs`), then goes on to the next failure.
+* **RCA rejected** → undo your changes (rejection step 1) and return the rejection report as the
+  outcome, but start no second RCA or fix on that failure — it is left for a person to triage.
 
 ## RCA mode — find the on/off switch
 
