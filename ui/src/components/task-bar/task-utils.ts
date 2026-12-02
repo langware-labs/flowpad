@@ -20,6 +20,8 @@ export const TaskStatus = {
   INPUT_REQUIRED: 'input_required',
   FAILED: 'failed',
   CANCELED: 'canceled',
+  // A person's help task that waits for the other side's reply — set by sending one in its conversation.
+  WAITING_REPLY: 'waiting_reply',
 } as const;
 
 /** The three buckets every task surface shows (New / In progress / Done). */
@@ -33,6 +35,7 @@ const STATUS_FAMILY: Record<string, TaskStatusFamily> = {
   [TaskStatus.IN_PROGRESS]: TaskStatus.IN_PROGRESS,
   [TaskStatus.WORKING]: TaskStatus.IN_PROGRESS,
   [TaskStatus.INPUT_REQUIRED]: TaskStatus.IN_PROGRESS,
+  [TaskStatus.WAITING_REPLY]: TaskStatus.IN_PROGRESS,
   [TaskStatus.DONE]: TaskStatus.DONE,
   [TaskStatus.FAILED]: TaskStatus.DONE,
   [TaskStatus.CANCELED]: TaskStatus.DONE,
