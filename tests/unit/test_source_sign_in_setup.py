@@ -227,3 +227,37 @@ async def test_a_grant_without_the_write_scope_asks_again_and_says_what_writing_
     granted.append("repo")
     await writer.verify()
     assert writer.setup_needs == []
+
+
+async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(probe, monkeypatch):
+    """Gmail and Drive are two grants of one Google sign-in: a Gmail source is judged by Gmail's grant,
+    never by Drive's (which lacks the mail scope and would read as a gap)."""
+    from flow_sdk.core.oauth import provider_registry
+
+    _asked, answer = probe
+    answer.update(ok=True)
+    grants = {"google_credentials": ("drive.readonly",), "google_gmail_credentials": ("mail",)}
+
+    async def held(_provider, _user, *, name=None):
+        return grants.get(name or "google_credentials", ())
+
+    async def group_token(_provider, group):
+        return f"google_{group}_credentials" if group else None
+
+    monkeypatch.setattr(provider_registry, "granted_scopes", held)
+    monkeypatch.setattr(provider_registry, "group_credentials", group_token)
+    manifest = DataDriverSpec.model_validate({
+        "schema": 1, "name": PROVIDER, "auth": {"connector": "google", "group": "gmail"},
+        "permissions": {"permission.google.mail.read": {"mechanism": "oauth", "oauth_scopes": ["mail"],
+                                                        "why": "Read the inbox."}},
+    })
+    DataDriver.register(DataDriver.for_class(_SignedIn, manifest, kind="datasource.test.signin"))
+
+    src = await _source()
+    await src.verify()
+    assert src.setup_needs == [], "Gmail's grant carries the mail scope"
+
+    grants["google_gmail_credentials"] = ("other",)
+    await src.verify()
+    (need,) = src.setup_needs
+    assert (need.state, need.why) == ("missing_scopes", "Read the inbox.")

@@ -2772,7 +2772,7 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
         from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
         from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
-        from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes  # noqa: PLC0415
+        from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes, group_credentials  # noqa: PLC0415
 
         connector = str(manifest.auth.connector or "")
         wants = [
@@ -2782,7 +2782,9 @@ class DataSource(SetupSkippable, Entity):
         ]
         if not wants:
             return None
-        granted = await granted_scopes(provider, await _connection_user())  # one read, whatever the needs
+        # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
+        name = await group_credentials(provider, str(manifest.auth.group or ""))
+        granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:
                 title = shipped_provider_title(provider) or provider.title()
