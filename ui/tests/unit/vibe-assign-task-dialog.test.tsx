@@ -194,7 +194,8 @@ describe('AskForHelpButton — the current task button', () => {
     ];
     render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
 
-    expect(screen.getByTestId('vibe-assign-task')).toHaveTextContent('3');
+    // The badge counts what waits on me: the two requests whose helper spoke last, not the quiet third.
+    expect(screen.getByTestId('vibe-assign-task')).toHaveTextContent('2');
     expect(screen.getByTestId('vibe-help-count')).not.toHaveClass('bg-primary');
   });
 
