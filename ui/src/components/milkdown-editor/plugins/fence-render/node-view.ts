@@ -105,6 +105,41 @@ function actionButton(testId: string, label: string, markup: string, onClick: ()
   return button;
 }
 
+/** The nearest ancestor that scrolls vertically, or the page's own scroller. */
+function scrollParent(node: HTMLElement): Element | null {
+  for (let at = node.parentElement; at; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight) continue;
+    const { overflowY } = getComputedStyle(at);
+    if (overflowY === 'auto' || overflowY === 'scroll') return at;
+  }
+  return document.scrollingElement;
+}
+
+const RELEASE_ON = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const;
+let unpin: (() => void) | null = null;
+
+/**
+ * Keep `target` at `top` on screen while the document settles — a moved block is
+ * drawn anew and fills in after this tick, which would otherwise cut the scroll
+ * short — until the person does anything else.
+ */
+function pinOnScreen(scroller: Element, target: HTMLElement, top: number, editor: HTMLElement): void {
+  unpin?.();
+  const align = () => {
+    if (target.isConnected) scroller.scrollBy(0, target.getBoundingClientRect().top - top);
+  };
+  align();
+  const observer = new ResizeObserver(align);
+  observer.observe(editor);
+  const release = () => {
+    observer.disconnect();
+    RELEASE_ON.forEach((type) => window.removeEventListener(type, release, true));
+    unpin = null;
+  };
+  RELEASE_ON.forEach((type) => window.addEventListener(type, release, true));
+  unpin = release;
+}
+
 class FenceRenderNodeView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -316,10 +351,15 @@ class FenceRenderNodeView implements NodeView {
     grip.title = t`Drag to move`;
     grip.innerHTML = ICONS.grip;
     grip.addEventListener('dragstart', (event) => this.startDrag(event));
+    // `data-step` lets a move find the same arrow on the block's new view.
+    const up = actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1));
+    up.dataset.step = '-1';
+    const down = actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1));
+    down.dataset.step = '1';
     this.actions.replaceChildren(
       grip,
-      actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1)),
-      actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1)),
+      up,
+      down,
       actionButton('fence-render-delete', t`Delete block`, ICONS.remove, () => this.drawActions(true)),
     );
   }
@@ -358,10 +398,16 @@ class FenceRenderNodeView implements NodeView {
     const parent = $pos.parent;
     if (index + step < 0 || index + step >= parent.childCount) return;
     const neighbour = parent.child(index + step);
-    const tr = state.tr.delete(at.pos, at.pos + at.node.nodeSize);
     // Removing the block shifts what follows it back by its size; above, the neighbour starts where we insert.
-    tr.insert(step < 0 ? at.pos - neighbour.nodeSize : at.pos + neighbour.nodeSize, at.node);
-    this.view.dispatch(tr.scrollIntoView());
+    const to = step < 0 ? at.pos - neighbour.nodeSize : at.pos + neighbour.nodeSize;
+    const before = this.dom.querySelector(`[data-step="${step}"]`)?.getBoundingClientRect().top;
+    this.view.dispatch(state.tr.delete(at.pos, at.pos + at.node.nodeSize).insert(to, at.node));
+    // The moved block is drawn anew: scroll so its arrow lands under the pointer again, so the next click moves it again.
+    const arrow = (this.view.nodeDOM(to) as HTMLElement | null)?.querySelector<HTMLElement>(`[data-step="${step}"]`);
+    if (!arrow || before == null) return;
+    const scroller = scrollParent(this.view.dom);
+    if (scroller) pinOnScreen(scroller, arrow, before, this.view.dom);
+    arrow.focus({ preventScroll: true });
   }
 
   private removeBlock(): void {
