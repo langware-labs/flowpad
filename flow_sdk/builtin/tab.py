@@ -1473,7 +1473,9 @@ async def _populate_tab_statuses(
             tab.status = await _resolve_status(tab, target)
         else:
             tab.status = None
-        tab.is_disabled = tab.status == "closing"
+        # Only a shell being closed disables its tab. A session's own "closing" (its worker
+        # stopping) leaves the session open to read, so its tab stays live.
+        tab.is_disabled = tab.status == "closing" and tab.target_type == EntityType.SHELL.value
 
 
 async def _load_remote_targets(
