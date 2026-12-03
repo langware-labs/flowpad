@@ -289,7 +289,7 @@ function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; n
             isActive={item.active}
             onMouseEnter={() => {
               hold();
-              // CI PROBE: hover-open off, to see whether it causes the e2e freeze.
+              if (sessions.length > 0) setOpen(true);
             }}
             onMouseLeave={leave}
             onClick={() => (inChats ? setOpen((v) => !v) : item.open())}
