@@ -661,8 +661,9 @@ async function coldOpenOfLargeRecording(browser: Browser, a: World): Promise<voi
   const first = await coldOpen(firstPage, a);
   console.log(`[perf] first-ever open of a large recording: ${first.ms}ms — ${first.line}`);
   expect(first.line, 'the first open was not a cold terminal mount').toContain('mode=cold');
+  // The replay keeps the terminal's own scrollback (10,000 lines by default): a full buffer is ~780 KB.
   expect(Number(/history_kb=(\d+)/.exec(first.line)?.[1] ?? 0), 'the replayed recording was not large').toBeGreaterThan(
-    1000,
+    500,
   );
 
   // Every later cold open — a reload, another window, coming back tomorrow —
