@@ -289,6 +289,18 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  PTY recovery: failed to start ({_e})")
 
+    # Warm the transcript caches a restart emptied, so the first send of the session list is not a cold read of
+    # every transcript on the loop. Background, newest first; a request never waits for it.
+    try:
+        import asyncio as _asyncio_warm
+
+        from flow_sdk.builtin.agentic_process import transcript_cache
+
+        _asyncio_warm.create_task(transcript_cache.warm(), name="transcript-cache-warm")
+        print("  Transcript cache warm-up: started (background)")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Transcript cache warm-up: failed to start ({_e})")
+
     await _start_pty_parked_reaper()
 
     # Search uses FTS5 (built into SQLite) — no external index needed.

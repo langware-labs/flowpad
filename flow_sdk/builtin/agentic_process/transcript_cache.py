@@ -14,6 +14,8 @@ Module-level, not on the entity: each request re-hydrates processes from the DB.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
@@ -120,6 +122,49 @@ def settled_read(path: Path, what: Hashable, read: Callable[[], T]) -> T:
     if what not in results:
         results[what] = read()
     return results[what]
+
+
+_logger = logging.getLogger(__name__)
+_WARM_PAGE = 50
+
+
+def _warm_page(processes: list) -> int:
+    """The reads a send makes for each process -- in a thread, so the same cache keys fill off the loop."""
+    warmed = 0
+    for process in processes:
+        if process.hub_route:
+            continue
+        try:
+            status = process.fetch_worker_status()
+            process._goal_met()
+            process.pending_user_input()
+            if status == WorkerStatus.ERROR:
+                process._worker_status_detail(status)
+            warmed += 1
+        except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
+            _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
+    return warmed
+
+
+async def warm() -> int:
+    """Fill the caches in the background after startup, newest process first: a restart empties them, and the
+    first full send then read every transcript on the loop (8.5 s cold vs 0.6 s warm on 2,814 processes).
+    Purely an early read -- every use still checks its file, so correctness is unchanged."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    started, offset, warmed = time.monotonic(), 0, 0
+    while True:
+        page = await AgenticProcess.get_all(
+            QueryFilter(match={}, order_by=[{"updated_date": "desc"}], limit=_WARM_PAGE, offset=offset)
+        )
+        if not page:
+            break
+        warmed += await asyncio.to_thread(_warm_page, page)
+        offset += len(page)
+        await asyncio.sleep(0)  # let requests run between pages
+    _logger.info("transcript cache warmed n=%d ms=%.0f", warmed, (time.monotonic() - started) * 1000)
+    return warmed
 
 
 def clear() -> None:

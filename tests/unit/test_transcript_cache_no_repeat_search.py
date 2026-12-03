@@ -206,3 +206,31 @@ async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, 
     transcript = await proc._caught_up_transcript()
     assert transcript is not None and threads
     assert threading.get_ident() not in threads
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_warm_up_fills_the_caches_a_send_reads(decoys, searches, monkeypatch):
+    """After a restart the caches are empty; the startup warm-up reads every process's transcript once in the
+    background, so the first send reads none (8.5 s cold vs 0.6 s warm on prod data, 2026-12-03)."""
+    import os
+    import time
+
+    from flow_sdk.builtin.agentic_process import transcript_cache
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+
+    stopped = [_with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed") for _ in range(3)]
+    old = time.time() - 3600
+    for p in stopped:
+        await p.save()
+        path = next(decoys.claude_repo.glob(f"{p.session_id}.jsonl"))
+        os.utime(path, (old, old))
+    transcript_cache.clear()
+    assert await transcript_cache.warm() >= len(stopped)
+
+    reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
+    for calls in searches:
+        calls.clear()
+    for p in stopped:
+        view(p)
+    assert reads == [] and sum(len(calls) for calls in searches) == 0
