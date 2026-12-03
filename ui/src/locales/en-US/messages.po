@@ -15306,9 +15306,18 @@ msgstr "Flowpad.ai Logo"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "Flowpad's assistant is fixing the app"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Flowpad's Google identity is not available to you"
+msgstr "Flowpad's Google identity is not available to you"
+
 #: src/components/inbound/InboundView.tsx
 msgid "Flowpad's number · linked sender"
 msgstr "Flowpad's number · linked sender"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Flowpad's own Google identity pays for this organization. No key is needed."
+msgstr "Flowpad's own Google identity pays for this organization. No key is needed."
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Flowpad's setup comes first"
@@ -16791,6 +16800,11 @@ msgstr "Hub: {cloudUrl}"
 #: src/components/code-editor/DiffContent.tsx
 msgid "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 msgstr "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
+
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "I have a key after all"
+msgstr "I have a key after all"
 
 #. placeholder {0}: m[1]
 #: src/notifications/renderDesktopNotification.ts
@@ -21897,6 +21911,11 @@ msgstr "no key on that root"
 msgid "No key stored — this root cannot serve requests until one is saved."
 msgstr "No key stored — this root cannot serve requests until one is saved."
 
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "No key? Use Flowpad's Google identity"
+msgstr "No key? Use Flowpad's Google identity"
+
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "No known event matches. Type the event name under Advanced."
 msgstr "No known event matches. Type the event name under Advanced."
@@ -24286,6 +24305,10 @@ msgstr "Open automation"
 msgid "Open Backup Folder"
 msgstr "Open Backup Folder"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Open Billing & keys to see whether it is active."
+msgstr "Open Billing & keys to see whether it is active."
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Open Chrome Web Store"
 #~ msgstr "Open Chrome Web Store"
@@ -25248,6 +25271,7 @@ msgid "Organization"
 msgstr "Organization"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization activated"
 msgstr "Organization activated"
 
@@ -25258,6 +25282,10 @@ msgstr "Organization budget"
 #: src/components/organization/organization-page.tsx
 msgid "Organization created"
 msgstr "Organization created"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Organization created, but its status could not be read"
+msgstr "Organization created, but its status could not be read"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization created, but the key was not saved"
@@ -33038,6 +33066,10 @@ msgid "Specific unix sockets allowed in sandbox"
 msgstr "Specific unix sockets allowed in sandbox"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Spending now bills Flowpad's Google Vertex AI."
+msgstr "Spending now bills Flowpad's Google Vertex AI."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Spending now bills your own {providerLabel}."
 msgstr "Spending now bills your own {providerLabel}."
 
@@ -35026,6 +35058,14 @@ msgstr "The number before the colon in the bot token."
 msgid "The one you already took"
 msgstr "The one you already took"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+#~ msgid "The organization was created without a credential. Ask an admin to grant it, or add your own key below."
+#~ msgstr "The organization was created without a credential. Ask an admin to grant it, or add your own key below."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "The organization was created without a credential. Ask an admin to grant it, or use “Use a different provider” below to set it up with your own key."
+msgstr "The organization was created without a credential. Ask an admin to grant it, or use “Use a different provider” below to set it up with your own key."
+
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/MessageComposer.tsx
@@ -35712,6 +35752,10 @@ msgstr "This document no longer exists."
 #: src/components/data-sources/DataDriversView.tsx
 msgid "This driver takes no config."
 msgstr "This driver takes no config."
+
+#: src/components/llm-endpoints/LlmEndpointDialog.tsx
+msgid "This endpoint signs in to Google with the hub's own identity. No key is needed, and a key entered here would not be used."
+msgstr "This endpoint signs in to Google with the hub's own identity. No key is needed, and a key entered here would not be used."
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "this endpoint's own key"
