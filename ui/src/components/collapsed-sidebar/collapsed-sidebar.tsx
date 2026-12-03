@@ -89,7 +89,6 @@ function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
   const { unread: unreadCount } = useStreamInboxManager();
   const needsYou = useNeedsYouSessions();
-  const isVibe = useIsVibe();
   const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
@@ -102,8 +101,10 @@ function useRailItems(): RailEntry[] {
       title: t`Chats`,
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
+      // Only an address that STATES Vibe: a page that states no mode (Stream Inbox) reads as Vibe
+      // too, and from there the last chat must reopen in the mode it was left in.
       open: () =>
-        isVibe
+        currentDock?.viewMode === ViewMode.Vibe
           ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
           : navigation.openTab(ViewType.SHELL),
       badge: needsYou.length,
