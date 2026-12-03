@@ -269,9 +269,24 @@ async def dispatch_due_sources(
         if not _claim(source.id):
             continue
         dispatched.append(source.id)
-        spawn(_run_poll(source, now))
+        spawn(_run_heartbeat_poll(source, now))
 
     return dispatched
+
+
+#: How many heartbeat polls run at once. Every due source starting together made each one's first write
+#: (the pre-schedule) and its sync queue on SQLite's single writer: ~2 s of lock waiting per 5-min burst for
+#: 13 sources, felt by whatever the person saved in that window. A source waiting here is still claimed.
+HEARTBEAT_POLL_SLOTS = 3
+# One gate per event loop: a Semaphore binds to the loop that first waits on it.
+_heartbeat_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+async def _run_heartbeat_poll(source: DataSource, now: datetime) -> None:
+    loop = asyncio.get_running_loop()
+    gate = _heartbeat_slots.get(loop) or _heartbeat_slots.setdefault(loop, asyncio.Semaphore(HEARTBEAT_POLL_SLOTS))
+    async with gate:
+        await _run_poll(source, now)
 
 
 async def poll_source(source: DataSource, now: Optional[datetime] = None, *, follow_up: bool = False) -> bool:
