@@ -659,6 +659,10 @@ class Shell(Entity):
                 return False
             elif self.status in ("running", "closed"):
                 await self._cleanup_stale_session()
+            if existing is None and self._session_id():
+                # No handle at all (a backend restart) is no proof either: a detached worker can
+                # still run the session, and a fresh ``--resume`` beside it answers everything twice.
+                await self.terminate_worker()
 
             # A terminal on this node sees the project's ATTACHED secrets, the
             # same set a worker gets. Transient: it reaches the child process
@@ -747,6 +751,29 @@ class Shell(Entity):
             return False
         return owner == get_instance_settings().instance_name
 
+    async def detached_workers(self) -> list[psutil.Process]:
+        """Workers still running this shell's session with no live PTY of this backend attached:
+        the terminal link was lost (a backend restart, a dead PTY reader) but the process kept the
+        session. Such a worker is not dead — relaunching beside it puts two workers on one session.
+        Empty while the PTY is alive (its worker is attached, not detached) or without a session."""
+        session_id = self._session_id()
+        if not session_id:
+            return []
+        if self.compute_node_id:
+            pty_handle = self.compute_node.get_pty(self.id)
+            if pty_handle is not None and pty_handle.is_alive:
+                return []
+        return await asyncio.to_thread(self._session_worker_procs, session_id, set())
+
+    def _session_id(self) -> str | None:
+        """The worker session this shell last launched (``--session-id``/``--resume``), or None."""
+        launch_cmd = getattr(self, "last_launch_cmd", None)
+        return launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+
+    async def is_detached(self) -> bool:
+        """Whether a worker runs this shell's session with no terminal attached (``detached_workers``)."""
+        return bool(await self.detached_workers())
+
     async def terminate_worker(self) -> None:
         """Gracefully kill EVERY worker on this shell's session and wait for full reap.
 
@@ -776,8 +803,7 @@ class Shell(Entity):
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
 
-        launch_cmd = getattr(self, "last_launch_cmd", None)
-        session_id = launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+        session_id = self._session_id()
         if session_id:
             seen = {p.pid for p in victims}
 

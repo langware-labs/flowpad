@@ -133,6 +133,9 @@ export interface ViewerContext {
   open?: (part: OpenRequest) => void;
   /** Open an entity (a TypeId) in Flowpad — the host navigates. Absent when there is no host. */
   navigate?: (typeid: string) => void;
+  /** POST a backend route (a path, `/api/v1/...`) for a button on a value — Run now on a missed
+   *  automation. Answers the route's data. */
+  act?: (path: string, body?: unknown) => Promise<unknown>;
   /** Relationship rows, distinct from the registry's choices of viewer modules. */
   candidates?: RelationshipCandidates;
 }

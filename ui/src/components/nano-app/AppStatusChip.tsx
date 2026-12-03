@@ -7,6 +7,7 @@ const TONE: Record<string, string> = {
   expired: 'border-yellow-500/50 bg-yellow-500/15',
   needs_review: 'border-yellow-500/50 bg-yellow-500/15',
   failed: 'border-red-500/60 bg-red-500/15',
+  missed: 'border-amber-500/60 bg-amber-500/15',
 };
 
 /** Where an app message's work stands (`MessageApp.status`), as a chip; nothing for no status. */
@@ -19,6 +20,7 @@ export function AppStatusChip({ status, className }: { status?: string | null; c
     cancelled: t`Cancelled`,
     needs_review: t`Needs review`,
     failed: t`Failed`,
+    missed: t`Missed`,
   };
   return (
     <span

@@ -135,6 +135,9 @@ SHOW_TAG = "flow_show"
 # garbage-collected mid-flight. Tasks remove themselves on completion.
 _DETACHED_TASKS: set["asyncio.Task"] = set()
 
+#: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
+DETACHED_REASON = "Detached process"
+
 # Grace period before a detached self-restart tears down the worker, giving the
 # HTTP response time to flush back to the (about-to-die) caller.
 _SELF_RESTART_GRACE_S = 0.5
@@ -909,6 +912,9 @@ class AgenticProcess(Entity):
     #: Who the worker is (``worker_identity``): ``{pid, sid, started_at, of}`` while one runs, written only by
     #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
     worker_proc: dict | None = APIField(default=None)
+    #: A worker still runs this session with no terminal attached (``Shell.detached_workers``): not dead,
+    #: so nothing may relaunch beside it. Refreshed by ``is_detached``.
+    detached: bool = APIField(default=False)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -3095,7 +3101,7 @@ class AgenticProcess(Entity):
         self._schedule_queue_drain("enqueue")
         return entry
 
-    async def deliver_when_idle(self, prompt: str, *, source: str) -> "PromptResult":
+    async def deliver_when_idle(self, prompt: str, *, source: str, trigger: Any = None) -> "PromptResult":
         """Hand *prompt* to this session whatever it is doing: bring its tab back, queue the prompt
         (the queue injects it at the next idle edge), and start the session when it is stopped.
 
@@ -3106,6 +3112,13 @@ class AgenticProcess(Entity):
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         executor = str(self.typeid)
+        if source == "trigger" and trigger is not None and await self.is_detached():
+            # A worker still runs this session with no terminal: a trigger does not end it on its own.
+            # The run is missed, said in the rule's Automations conversation with Run now (which does).
+            from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415
+
+            await report_missed(trigger, DETACHED_REASON, due=getattr(trigger, "next_run", None))
+            return PromptResult.not_yet(DETACHED_REASON, ran=False, executor=executor)
         if await reopen_process_tab(self) and not self.visible:
             self.visible = True
             await self.save()
@@ -7811,6 +7824,28 @@ class AgenticProcess(Entity):
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
         return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
+
+    async def is_detached(self) -> bool:
+        """Whether this session's worker runs with no terminal attached; keeps ``detached`` current."""
+        shell = await self.shell()
+        found = shell is not None and await shell.is_detached()
+        await self._set_detached(found)
+        return found
+
+    async def _set_detached(self, value: bool) -> None:
+        if self.detached != value:
+            self.detached = value
+            await self.save()
+            await self.notify_updated()
+
+    async def end_detached(self) -> bool:
+        """End a detached worker (Run now on a missed trigger). True when one was running."""
+        shell = await self.shell()
+        if shell is None or not await shell.is_detached():
+            return False
+        await shell.terminate_worker()
+        await self._set_detached(False)
+        return True
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""

@@ -114,6 +114,24 @@ def _log_missed_job(event) -> None:
             asyncio.get_running_loop().create_task(rearm_missed_one_shot(str(event.job_id)))
         except RuntimeError:
             pass
+        return
+    # A repeating rule skipped this run: say so where the rule reports (an internal job has no rule).
+    try:
+        asyncio.get_running_loop().create_task(_report_skipped_run(str(event.job_id), event.scheduled_run_time))
+    except RuntimeError:
+        pass
+
+
+async def _report_skipped_run(job_id: str, due) -> None:
+    from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415
+    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+    try:
+        trigger = await Trigger.get_by_id(job_id)
+        if trigger is not None:
+            await report_missed(trigger, "Flowpad was not running at the due time", due=due)
+    except Exception:
+        logger.exception("could not report the missed run of %s", job_id)
 
 
 def start_scheduler():
