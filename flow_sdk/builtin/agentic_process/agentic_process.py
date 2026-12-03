@@ -447,7 +447,10 @@ def stop_prompt_workers() -> int:
     for process_id in list(_PROMPT_WORKERS):
         if (pid := prompt_worker_pid(process_id)) is not None:
             try:
-                os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                if hasattr(os, "killpg"):
+                    os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                else:
+                    os.kill(pid, signal.SIGTERM)  # Windows: no process groups; this ends the worker
                 stopped += 1
             except OSError:
                 pass
