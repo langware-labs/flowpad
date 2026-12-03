@@ -7,9 +7,12 @@ description: >-
   contradictions, no broken arch requirements — and brings the docs up to date
   with what actually changed. `docit index` audits the `index.md` Merkle chain the
   docs are navigated through: `index fast` reports staleness with zero LLM calls,
-  `index full` rebuilds it. Triggers on "are the docs still true", "update the
-  docs for this change", "check the docs against my changes", "is the docs index
-  stale", or "rebuild the docs index".
+  `index full` rebuilds it. `docit fetch <scenario> <what…>` brings a scenario's
+  emails, chats, charts, pages and mocks into `notes/<scenario>/`, one templated
+  `item.md` per item with its originals beside it. Triggers on "are the docs still
+  true", "update the docs for this change", "check the docs against my changes",
+  "is the docs index stale", "rebuild the docs index", "fetch these emails /
+  chats / mocks into notes", or "gather the data of this scenario".
 tags: ''
 version: 2
 ---
@@ -33,16 +36,19 @@ This file routes — load the row that matches the task at hand.
 | `index` — same as `index fast` | `modes/index.md` | Read-only audit of the `index.md` chain: missing, stale, would-clobber, protected. No LLM, no writes |
 | `index fast [<root>]` | `modes/index.md` | ↑ stated explicitly |
 | `index full [<root>]` | `modes/index.md` | Rebuild the chain for real (LLM summaries + renderer). Writes into the docs tree — show the report and the call estimate first |
+| `fetch <scenario> <what…> [--into <root>]` | `modes/fetch.md` | Bring a scenario's conversations, charts, pages and mocks into `notes/<scenario>/<channel>/<item>/` — templated `item.md` + originals |
 
-`index` is the only reserved first token: if the first whitespace-separated token
-is exactly `index`, this is index mode; **anything else is a diff selector**. To
-diff a path literally named `index`, write `./index`.
+`index` and `fetch` are the only reserved first tokens: if the first
+whitespace-separated token is exactly one of them, that is the mode; **anything
+else is a diff selector**. To diff a path literally named `index` or `fetch`,
+write `./index` / `./fetch`.
 
 ## Reference
 
 | When you need to… | Load |
 | ----------------- | ---- |
 | the no-LLM staleness report `index fast` prints | `scripts/docs_index_report.py` (this skill) |
+| the writer that places a fetched item and renders its `item.md` | `scripts/fetch_item.py` (this skill) |
 | the rebuild plan — stale files + post-order stale folders, as JSON | `flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/plan.py` (repo) |
 | the rebuild protocol, prompts and IndexMdJson schema `index full` obeys | `flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/` (repo) |
 | navigate the resulting chain instead of grepping | the `docs-browse` skill (repo) |
