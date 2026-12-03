@@ -73,7 +73,8 @@ Each agent's last setup step also picks its email channel (`HelpdeskAgent.email`
 `project/<desk>/helpdesk_email`). On the support agent it gives the agent its own address: an email to it from
 someone who added the desk opens a ticket in their name, a reply in the same thread joins it, and what the desk
 writes there goes back by email; mail from anyone else is dropped. On the team agent it emails what the agent
-writes on a ticket's team side to the address given (`team_email`). The hub reads and sends this mail itself
+writes on a ticket's team side to the person given (`team_email`): the account email of someone on the desk's
+team, as mail they can mute; any other address is refused. The hub reads and sends this mail itself
 (`helpdesk_mail`), so it works the same wherever the agent runs.
 
 Naming the agent is **not a boundary against that computer**: the agent's process runs there with the person's login

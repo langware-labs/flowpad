@@ -81,6 +81,10 @@ msgstr "— قبل"
 msgid "— current"
 msgstr "— الحالي"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— emails the report to someone on the desk's team, at their account email"
+msgstr "— يرسل التقرير بالبريد إلى أحد أعضاء فريق المكتب، على بريد حسابه"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "— for this run only, optional"
 msgstr "— لهذا التشغيل فقط، اختياري"
@@ -126,8 +130,8 @@ msgid "— route by edges —"
 msgstr "— التوجيه حسب الحواف —"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
-msgid "— sends the report to the team's support address"
-msgstr "— يرسل التقرير إلى عنوان دعم الفريق"
+#~ msgid "— sends the report to the team's support address"
+#~ msgstr "— يرسل التقرير إلى عنوان دعم الفريق"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show annotation gutter"

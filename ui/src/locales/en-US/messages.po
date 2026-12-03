@@ -81,6 +81,10 @@ msgstr "— before"
 msgid "— current"
 msgstr "— current"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— emails the report to someone on the desk's team, at their account email"
+msgstr "— emails the report to someone on the desk's team, at their account email"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "— for this run only, optional"
 msgstr "— for this run only, optional"
@@ -126,8 +130,8 @@ msgid "— route by edges —"
 msgstr "— route by edges —"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
-msgid "— sends the report to the team's support address"
-msgstr "— sends the report to the team's support address"
+#~ msgid "— sends the report to the team's support address"
+#~ msgstr "— sends the report to the team's support address"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show annotation gutter"

@@ -183,7 +183,7 @@ export function DeskLaunchStep({
           {customer ? (
             <Trans>— replies by email to customers who wrote by email</Trans>
           ) : (
-            <Trans>— sends the report to the team's support address</Trans>
+            <Trans>— emails the report to someone on the desk's team, at their account email</Trans>
           )}
         </span>
       </label>
@@ -193,7 +193,7 @@ export function DeskLaunchStep({
           className="ml-6 max-w-sm"
           value={choice.teamEmail}
           onChange={(e) => change({ teamEmail: e.target.value })}
-          placeholder="support@your-team.com"
+          placeholder="you@your-team.com"
           data-testid="desk-agent-team-email"
         />
       )}

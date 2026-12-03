@@ -47,7 +47,7 @@ class HelpdeskAgent(DataSpec):
     #: Chosen at setup.
     permissions: HelpdeskAgentPermissions = HelpdeskAgentPermissions.SKIP
     #: Its email channel, chosen at setup: the support agent answers customers who write by email; the internal agent's
-    #: report is also emailed to ``team_email``.
+    #: report is also emailed to ``team_email``, the account email of someone on the desk's team.
     email: bool = False
     team_email: Optional[str] = None
     #: Set once it exists.
