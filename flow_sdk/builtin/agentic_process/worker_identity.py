@@ -50,10 +50,17 @@ def _same(pid: int, started_at: float) -> psutil.Process | None:
         return None
 
 
+def _sid(pid: int) -> int | None:
+    """*pid*'s session id — None on Windows, which has no sessions; the worker is then found by its
+    marker and what was noted under it."""
+    getsid = getattr(os, "getsid", None)
+    return getsid(pid) if getsid else None
+
+
 def identify(pid: int, of: str | None = None) -> dict | None:
     """The identity of a running *pid* (the worker of process *of*), or None when it is already gone."""
     try:
-        return {"pid": pid, "sid": os.getsid(pid), "started_at": psutil.Process(pid).create_time(), "of": of}
+        return {"pid": pid, "sid": _sid(pid), "started_at": psutil.Process(pid).create_time(), "of": of}
     except (ProcessLookupError, psutil.Error, OSError):
         return None
 
@@ -90,7 +97,7 @@ def _members(ident: dict) -> list[psutil.Process]:
     """The worker's session, every process carrying its marker, and what was noted under it — all
     started at or after the worker."""
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
-    if since is None or sid == os.getsid(0):
+    if since is None or (sid is not None and sid == _sid(0)):
         return []  # never this backend's own session
     _ident, seen = _SEEN.get(of or "", (None, {}))
     found = []
@@ -101,7 +108,7 @@ def _members(ident: dict) -> list[psutil.Process]:
                 continue
             if (
                 (p.pid in seen and abs(seen[p.pid] - started) < _SAME_START)
-                or (sid and os.getsid(p.pid) == sid)
+                or (sid and _sid(p.pid) == sid)
                 or (of and p.environ().get(MARKER_ENV) == of)
             ):
                 found.append(p)
