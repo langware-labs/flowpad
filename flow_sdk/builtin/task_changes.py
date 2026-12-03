@@ -58,7 +58,10 @@ def measured_from(prior: Optional[dict]) -> Iterator[None]:
 
 
 async def record(task: Any, prior: dict) -> list:
-    """One comment per tracked field this save changed. Never fails the save that triggered it."""
+    """One comment per tracked field this save changed. Never fails the save that triggered it.
+    A task that lives in a conversation writes none: the messages there are its history."""
+    if task.linked_conversation():
+        return []
     written = []
     for field in TRACKED:
         old, new = prior.get(field), getattr(task, field, None)

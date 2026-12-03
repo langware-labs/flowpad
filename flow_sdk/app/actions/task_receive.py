@@ -33,6 +33,7 @@ from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.path_utils import canonical_posix_path
+from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -208,3 +209,28 @@ async def _notify_quietly(entity: Task) -> None:
         await entity.notify_updated()
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-receive] notify failed (non-fatal): %s", e)
+
+
+async def hub_task_row(task_id) -> Optional[dict]:
+    """The hub's row of a task, or None when the hub has none or cannot be reached."""
+    row = await HubProxy.try_call("GET", BuiltinEntityType.TASK, str(task_id), strict=True)
+    return row if isinstance(row, dict) and row.get("id") else None
+
+
+async def catch_up_open_remote_tasks(someone_typeid) -> int:
+    """Refresh every open task this machine shares with the hub; returns how many the hub answered.
+
+    The hub announces a task change once, to whoever is connected at that instant. A machine whose
+    socket was down, or being replaced, at that moment never hears it, and a help request then
+    shows the wrong turn on one side until someone acts again (seen under a restart, 2026-12-03).
+    The reconnect catch-up calls this. A closed task is left alone: nothing more happens to it.
+    """
+    refreshed = 0
+    for task in await Task.get_all({"remote": True}):
+        if task.status in TERMINAL_STATUSES:
+            continue
+        row = await hub_task_row(task.id)
+        if row is not None and await materialize_remote_task(row, someone_typeid) is not None:
+            refreshed += 1
+    return refreshed
+

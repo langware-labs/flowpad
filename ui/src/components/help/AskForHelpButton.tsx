@@ -17,6 +17,7 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { AskForHelpDialog } from './AskForHelpDialog';
+import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 
@@ -95,11 +96,13 @@ export function AskForHelpButton({
   };
 
   const taskRow = (row: VibeTaskRow, direction: 'incoming' | 'outgoing') => (
-    <button
+    <div
       key={row.task.id}
-      type="button"
+      role="button"
+      tabIndex={0}
       onClick={() => openRow(row)}
-      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
+      onKeyDown={(e) => e.key === 'Enter' && openRow(row)}
+      className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
       data-testid={`vibe-help-task-${row.task.id}`}
       data-direction={direction}
     >
@@ -108,6 +111,9 @@ export function AskForHelpButton({
         <span className="block truncate text-xs text-muted-foreground">
           {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
         </span>
+        {direction === 'outgoing' && row.conversationId && needsMe(row, direction) && (
+          <HelpAsk conversationId={row.conversationId} task={row.task} />
+        )}
       </span>
       {tab === 'open' && (
         <Badge variant="muted" className="shrink-0 px-1 py-0 text-[10px]" data-testid={`vibe-help-task-state-${row.task.id}`}>
@@ -116,7 +122,7 @@ export function AskForHelpButton({
       )}
       {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
-    </button>
+    </div>
   );
 
   const shown = tab === 'open' ? { incoming, outgoing: rows, tickets } : waitingOnMe;

@@ -4,6 +4,7 @@ from typing import Any, ClassVar, List, Optional
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.core import Entity
 from flow_sdk.fs_store.origin.field import OriginField
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.task_spec import TaskKind, TaskStatus, TaskType
 
 
@@ -102,11 +103,31 @@ class Task(Entity):
         """Save, and record a local change of status, assignee or title as history (``task_changes``)."""
         from flow_sdk.builtin import task_changes  # noqa: PLC0415
 
+        self.sync_conversation_link()
         before = await task_changes.before(self)
         saved = await super().save(owner, notify)
         if before is not None:
             await task_changes.record(saved, before)
         return saved
+
+    def linked_conversation(self) -> Optional[str]:
+        """The conversation this task lives in: the local link, else the one its shared context names."""
+        if self.origin_conversation:
+            return self.origin_conversation
+        for ref in self.shared_context_entities or []:
+            if getattr(ref, "type", None) == "conversation" and ref.id:
+                return str(ref.id)
+        return None
+
+    def sync_conversation_link(self) -> None:
+        """One task, one conversation, on both machines. ``origin_conversation`` is a local field the hub
+        does not keep, so the link also travels as ``conversation-<id>`` in the task's shared context; a
+        received task takes its local link from there."""
+        conversation_id = self.linked_conversation()
+        if not conversation_id:
+            return
+        self.origin_conversation = conversation_id
+        self.add_shared_context_entities(TypeId(type="conversation", id=conversation_id))
 
     async def after_own_hub_update(self, before: "Task") -> None:
         """An edit made here but held by the hub (an assignee's move) is still a local change: its history."""

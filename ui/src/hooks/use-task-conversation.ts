@@ -1,9 +1,21 @@
 import { Conversation, FlowMessage, isTypeId, type Task, TaskKind, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 
+/** The conversation a task names by itself: its local link, its parent, or its shared context. */
+export function taskConversationId(task: Task): string | null {
+  const parent = isTypeId(task.parent_type_id) ? new TypeId(task.parent_type_id as string) : null;
+  return (
+    task.origin_conversation ||
+    (parent?.type === Conversation.type ? parent.id : null) ||
+    task.firstContextOfType?.(Conversation.type)?.id ||
+    null
+  );
+}
+
 /**
- * The conversation a help task (`kind: vibe`) was asked in, and the message that asked it. Any other
- * task has neither.
+ * The conversation a task lives in — a help task's, or one made from a message ("Task it") — and, for a
+ * help task, the message that asked it. The link travels between machines as `conversation-<id>` in the
+ * task's shared context (the backend's `Task.sync_conversation_link`), so both sides find the same one.
  *
  * The asker's task names the conversation itself (`origin_conversation`, a private field that never
  * leaves that machine; the hub also echoes the task back as the conversation's child, and a shared
@@ -16,16 +28,9 @@ export function useTaskConversation(task: Task | null | undefined): {
   conversationId: string | null;
   message: FlowMessage | null;
 } {
-  const help = task?.kind === TaskKind.VIBE ? task : null;
-  const messageTypeId = help?.firstContextOfType?.(FlowMessage.type) ?? null;
+  const messageTypeId = (task?.kind === TaskKind.VIBE ? task : null)?.firstContextOfType?.(FlowMessage.type) ?? null;
   const { data: message } = useEntity<FlowMessage>(messageTypeId, { enabled: !!messageTypeId });
-  if (!help) return { conversationId: null, message: null };
-  const parent = isTypeId(help.parent_type_id) ? new TypeId(help.parent_type_id as string) : null;
-  const conversationId =
-    help.origin_conversation ||
-    (parent?.type === Conversation.type ? parent.id : null) ||
-    help.firstContextOfType?.(Conversation.type)?.id ||
-    message?.conversation_id ||
-    null;
+  if (!task) return { conversationId: null, message: null };
+  const conversationId = taskConversationId(task) || message?.conversation_id || null;
   return { conversationId, message: message ?? null };
 }
