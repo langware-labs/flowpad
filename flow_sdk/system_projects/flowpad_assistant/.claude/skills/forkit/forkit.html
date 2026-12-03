@@ -127,9 +127,7 @@ async function startFork(row, message) {
     // The run's root is the snapshot session: every fork starts at the answer to "List the issues to handle".
     const made = await post(`/graph/agentic_process/${row.input.root}/fork`, { visible: false });
     if (!made?.id) throw new Error('the fork returned no process id');
-    // ONE starter, carrying the first message as the launch prompt. Queueing it and opening separately let the
-    // queue drain, this open and the terminal frame all start the fork; the loser's prompt was dropped by the
-    // reattach (prod 2026-12-03). The frame mounts only after this returns, and only attaches.
+    // ONE starter, carrying the first message as the launch prompt; the frame mounts after it and only attaches.
     await post(`/graph/agentic_process/${made.id}/open`, { instruction: message });
     await state.ds.put(row.key, { input: { ...row.input, process_id: made.id } }, { expected: row.version });
   } catch (e) {

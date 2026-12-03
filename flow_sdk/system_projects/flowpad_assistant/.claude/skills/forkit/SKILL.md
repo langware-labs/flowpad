@@ -13,9 +13,7 @@ description: Works a list of issues in parallel — one fork of a root session p
 # forkit — one fork per issue, one screen to work them
 
 The root session already knows the issues (it found them). forkit forks it once per issue, so every fork
-starts with that whole context and one instruction: work this issue only. Every fork starts from the SAME point:
-the root's answer to "List the issues to handle" — forkit snapshots the root's transcript there, so what the root
-says afterwards never leaks into a fork. The list and each issue's status are
+starts with that whole context and one instruction: work this issue only (see step 0 for where the context ends). The list and each issue's status are
 data (`forkit.issue` rows), so the app, another window or an agent all see the same state.
 
 ## Behaviour

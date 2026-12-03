@@ -5,9 +5,8 @@ Usage: "$FLOWPAD_PYTHON" -I forkit.py <issues.json>
 issues.json: {"root": "<agentic_process id>", "title": "...", "slug"?: "...", "at_prompt"?: "...",
               "issues": [{"id": "60", "title": "...", "desc"?: "...", "prompt"?: "..."}]}
 
-- Every fork starts from the same point: the root's answer to its LAST prompt ``at_prompt`` (default
-  "List the issues to handle"). The root's transcript up to the end of that answer is copied into a snapshot
-  session, and each fork resumes the snapshot -- whatever the root says afterwards (Claude roots).
+- Every fork starts from the root's answer to its LAST prompt ``at_prompt`` (default "List the issues to handle"):
+  the transcript up to there is copied into a snapshot session, and the forks fork that (Claude roots).
 
 - Rows are ``forkit.issue`` (a kind Flowpad ships), in the ``issues`` dataset of the forkit project at ``$FORKIT_HOME``
   (default ``<workspace root>/forkit``); key ``<slug>--<issue id>``.
@@ -82,31 +81,41 @@ def ensure_project(home: Path) -> None:
 
 
 def _prompt(line: str) -> str | None:
-    """The text a person typed, when ``line`` is a real user prompt (not a tool result or a meta row)."""
+    """The text a person typed, when ``line`` is a real prompt -- the analyzer's own rule (no tool results, meta,
+    sidechain, task notifications or interrupt markers)."""
+    from flow_sdk.transcript_analyzer.entries import UserMessageEntry  # noqa: PLC0415
+    from flow_sdk.transcript_analyzer.parsers.claude import ClaudeParser  # noqa: PLC0415
+
     try:
-        entry = json.loads(line)
+        raw = json.loads(line)
     except ValueError:
         return None
-    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
-        return None
-    content = (entry.get("message") or {}).get("content")
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
-        return " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return None
+    entry = next((e for e in ClaudeParser().feed(raw, 0) if isinstance(e, UserMessageEntry)), None)
+    return entry.text if entry is not None and not entry.is_meta and not entry.is_sidechain else None
 
 
 def snapshot(transcript: Path, at_prompt: str) -> str:
-    """Copy ``transcript`` up to the end of its answer to the LAST ``at_prompt`` into a new session; its id."""
-    lines = transcript.read_text().splitlines(keepends=True)
-    want = at_prompt.strip().lower()
-    asked = [i for i, line in enumerate(lines) if want in (_prompt(line) or "").lower()]
-    if not asked:
+    """Copy ``transcript`` up to the end of its answer to the LAST ``at_prompt`` into a new session; its id.
+    One streaming pass: only user rows are parsed, and the copy is the file's first ``end`` bytes."""
+    want, asked, end, offset = at_prompt.strip().lower(), None, None, 0
+    with transcript.open("rb") as f:
+        for raw in f:
+            if b'"user"' in raw:  # a cheap gate before json: only a user row can be a prompt
+                text = _prompt(raw.decode("utf-8", "replace"))
+                if text is not None:
+                    if want in text.lower():
+                        asked, end = offset, None
+                    elif asked is not None and end is None:
+                        end = offset
+            offset += len(raw)
+    if asked is None:
         fail(f'the root has not answered "{at_prompt}" yet: ask it that first, then run forkit')
-    end = next((i for i in range(asked[-1] + 1, len(lines)) if _prompt(lines[i]) is not None), len(lines))
     session = str(uuid.uuid4())
-    (transcript.parent / f"{session}.jsonl").write_text("".join(lines[:end]))
+    left = offset if end is None else end
+    with transcript.open("rb") as src, (transcript.parent / f"{session}.jsonl").open("wb") as dst:
+        while left > 0 and (chunk := src.read(min(left, 1 << 20))):
+            dst.write(chunk)
+            left -= len(chunk)
     return session
 
 
@@ -130,16 +139,15 @@ def main() -> None:
     if proc.get("hub_route"):
         fail(f"root {root} runs on another machine (hub_route); open forkit on the machine that runs it")
 
-    snap = None
     if str(proc.get("worker_type") or "").startswith("claude"):
         from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path  # noqa: PLC0415
         transcript = find_claude_session_path(proc["session_id"], proc.get("workdir"))
         if transcript is None:
             fail(f"no transcript found for root {root}")
-        snap = snapshot(transcript, spec.get("at_prompt") or LIST_PROMPT)
         # The snapshot as a session of its own (hidden, closed): the forks fork IT through the ordinary fork action.
         made = lc.graph_post("agentic_process", {
-            "type": "agentic_process", "name": f"forkit snapshot · {title}", "session_id": snap,
+            "type": "agentic_process", "name": f"forkit snapshot · {title}",
+            "session_id": snapshot(transcript, spec.get("at_prompt") or LIST_PROMPT),
             "workdir": proc.get("workdir"), "worker_type": proc.get("worker_type"), "project_id": proc.get("project_id"),
             "cli_config": proc.get("cli_config"), "pty_mode": proc.get("pty_mode", True), "visible": False,
             "status": "closed"})
@@ -171,11 +179,10 @@ def main() -> None:
 
     found = dm("ds-find", "--", KIND).get("datasets") or []
     mine = next((d for d in found if Path(str(d.get("asset_ref") or "")).resolve() == dataset), None)
-    config = {"run": slug, "title": title, "root": root, "snapshot": snap, "kind": KIND,
-              "dataset": (mine or (found or [{}])[0]).get("id")}
+    config = {"run": slug, "title": title, "root": root, "kind": KIND, "dataset": (mine or (found or [{}])[0]).get("id")}
     page = home / (f"{slug}.html" if slug.startswith("forkit") else f"forkit-{slug}.html")
     page.write_text((SKILL / "forkit.html").read_text().replace("/*FORKIT_CONFIG*/{}", json.dumps(config)))
-    out(slug=slug, issues=len(issues), page=str(page), snapshot=snap)
+    out(slug=slug, issues=len(issues), page=str(page), root=root)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,4 @@
-"""forkit's snapshot: every fork starts at the root's answer to its LAST "List the issues to handle" -- whatever the
-root said afterwards stays out of the forks (a fork once started at the root's latest chatter and lost its first
-message besides, 2026-12-03)."""
+"""forkit's snapshot: every fork starts at the root's answer to its LAST "List the issues to handle"."""
 
 import importlib.util
 import json
