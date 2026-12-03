@@ -934,7 +934,10 @@ async def _enforce_desktop_cap(keep: Tab) -> None:
     tabs, never ``keep`` (the one just opened) and never a terminal/agent session."""
     if keep.project_id is not None or keep.parent_tab_id is not None:
         return
-    desktop = [t for t in await _visible_tabs_sorted() if t.project_id is None and t.parent_tab_id is None]
+    # A plain read: ``_visible_tabs_sorted`` also reaps orphans, which would take ``keep`` itself when
+    # its target has no row yet.
+    visible = await Tab.get_all({"visible": True})
+    desktop = [t for t in visible if t.project_id is None and t.parent_tab_id is None]
     excess = len(desktop) - MAX_DESKTOP_TABS
     if excess <= 0:
         return

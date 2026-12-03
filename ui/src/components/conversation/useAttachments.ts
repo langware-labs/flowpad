@@ -144,7 +144,7 @@ function buildEntities(fm: FlowMessage | null | undefined): TypeId[] {
       try {
         return new TypeId(d.slice(0, dash), d.slice(dash + 1));
       } catch {
-        return null; // a malformed id another sender wrote is skipped, never a crash of the whole inbox
+        return null; // a malformed id another sender wrote is skipped, never a crash of the whole Stream Inbox
       }
     })
     .filter((t): t is TypeId => t !== null && !isStructural(t, fm));

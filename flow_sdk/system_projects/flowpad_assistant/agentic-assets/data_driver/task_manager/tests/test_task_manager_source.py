@@ -125,7 +125,7 @@ async def test_a_new_task_is_just_its_root():
 
 
 async def test_a_task_in_a_conversation_has_no_thread_here():
-    """That conversation is its one thread, on both sides — no second inbox row with the same title."""
+    """That conversation is its one thread, on both sides — no second Stream Inbox row with the same title."""
     me = f"{mint_uuid()[:8]}@example.test"
     linked = await _task(reporter=me, assignee=me, origin_conversation=mint_uuid())
     keys = await _keys(_source("user:local", me))

@@ -243,6 +243,13 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     await conv.save(local_user_typeid, notify=notify)
 
 
+def _utc(value: "datetime | None") -> "datetime | None":
+    """A stored time with no zone is UTC; comparing it with a zoned one would raise."""
+    from flow_sdk._compat import UTC  # noqa: PLC0415
+
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
 async def advance_projection(rec, fm, *, notify: bool) -> None:
     """Project one message just appended to ``rec``, without reading the whole thread.
 
@@ -266,8 +273,8 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
     except (TypeError, ValueError, KeyError):
         stored = None
     before = {p.id for p in message_pointers(rec)} - {fm.id}
-    at = Conversation._as_datetime(fm.occurred_at)
-    newest = Conversation._as_datetime(conv.updated_date) if stored else None
+    at = _utc(Conversation._as_datetime(fm.occurred_at))
+    newest = _utc(Conversation._as_datetime(conv.updated_date)) if stored else None
     converged = (
         stored is not None
         and conv.message_count == len(stored)

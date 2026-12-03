@@ -115,7 +115,7 @@ async function open(page: Page, path: string) {
 }
 
 async function gotoConversation(page: Page, conv: string) {
-  // As a person goes: back to the inbox, then the conversation's row.
+  // As a person goes: back to the Stream Inbox, then the conversation's row.
   const back = page.getByRole('button', { name: 'Back to stream inbox' });
   if (await back.isVisible()) await back.click();
   else await open(page, '/dock/stream_inbox?viewMode=standard');
