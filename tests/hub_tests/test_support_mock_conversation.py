@@ -247,6 +247,9 @@ async def desk_agents(hub, desk):
 
 @pytest.mark.timeout(900)  # approved by the owner for THIS test only: several real-model turns; do not raise
 async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
+    from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
+    from flow_sdk.schema.data_spec.steer_run_spec import SteerStatus
+
     base, staff, customer = hub["base"], hub["staff"], hub["customer"]
     gaps: list[str] = []
 
@@ -285,7 +288,8 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
         )
 
     # The desk acknowledges, then asks; the customer answers every question; a teammate steers once the team has
-    # something to react to; the first desk message that is no question is the fix.
+    # something to react to; the fix is the teammate's, so only a desk message after the steer can be it (a question
+    # of the agent's own may name the same words).
     seen_desk, answers, steered, fix = 0, iter(CUSTOMER_ANSWERS), False, None
     while True:
         words = await next_desk_message(seen_desk)
@@ -293,7 +297,7 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
             break
         seen_desk = len(words)
         last = words[-1]
-        if seen_desk > 1 and any(w.lower() in last.lower() for w in FIX_WORDS):
+        if steered and any(w.lower() in last.lower() for w in FIX_WORDS):
             fix = last
             break
         if not steered and len(await team_texts()) >= 2:
@@ -321,6 +325,38 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
     for i, words in enumerate(MOCK_TEAM_SIDE):
         if not any(all(w.lower() in t.lower() for w in words) for t in team_all):
             gaps.append(f"team side, step {i + 1}: no message carries {words}")
+
+    # The diagram's cards in the team conversation: the customer's messages as screened guest messages, the teammate's
+    # steer with how it ended on the machine.
+    team_conv = await _call(base, staff, "GET", f"/graph/conversation/{ticket}/team_conversation")
+    team_id = str((team_conv or {}).get("id"))
+    team_rows = await messages(team_id)
+    if "close" not in str((team_conv or {}).get("status") or (team_conv or {}).get("state") or "").lower():
+        gaps.append(f"closing: the internal conversation does not read as closed: {str(team_conv)[:120]}")
+    screened = [((m.get("metadata") or {}).get("guest_message") or {}).get("status") for m in team_rows]
+    if GuestMessageStatus.PASSED not in screened:
+        gaps.append(f"guest messages: none shows as screened and passed (saw {screened})")
+    steers = [((m.get("metadata") or {}).get("steer") or {}).get("status") for m in team_rows]
+    if SteerStatus.RAN not in steers:
+        gaps.append(f"steer: the teammate's steer never shows as run (saw {steers})")
+
+    # A teammate tags the team agent for a detail of the ticket (the diagram's "@agent" ask) and it answers in the team.
+    before = len(await team_texts())
+    await say(team_id, staff, "@agent in one line: what did the customer report, and is the ticket closed?")
+    before += 1  # the ask itself
+    asked = await _until(
+        "the team agent's answer to the @agent ask",
+        lambda: _more(team_texts(), before),
+        gaps,
+    )
+    if asked and "screenshot" not in asked[-1].lower():
+        gaps.append(f"the team agent's answer does not name the customer's problem: {asked[-1][:120]}")
+
+    # A person picks the ticket up: the ticket reads as staffed, which is what tells the support agent to go quiet.
+    await _call(base, staff, "POST", f"/graph/conversation/{ticket}/pickup")
+    picked = await _call(base, staff, "GET", f"/graph/conversation/{ticket}")
+    if not (picked or {}).get("staffed"):
+        gaps.append(f"after a person picked the ticket up, it does not read as staffed: {str(picked)[:120]}")
 
     held = [
         ("customer" if str(m.get("sender_id")) == guest else "desk", str(m.get("text") or ""))

@@ -276,6 +276,18 @@ async def _catch_up_after_reconnect() -> None:
         logger.warning("hub WS reconnect catch-up failed (non-fatal): %s", e)
 
     try:
+        # A source fed by arriving conversation messages missed their announcements too: each pulls once.
+        from flow_sdk.builtin.data_source import DataSource
+        from flow_sdk.ingest.bus_sources import bus_fed_drivers
+        from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG
+
+        for driver in bus_fed_drivers():
+            if CONVERSATION_MESSAGE_TAG in driver.cls.bus_topics:
+                await DataSource.nudge(driver.provider)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hub WS reconnect source nudge failed (non-fatal): %s", e)
+
+    try:
         from flow_sdk.app.actions.membership_sync import sync_remote_memberships
         from flow_sdk.builtin.user import User
 

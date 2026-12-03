@@ -53,6 +53,21 @@ async def test_the_tags_are_on_the_message_and_on_the_wire(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_tag_written_here_is_announced_at_once_so_a_tagged_agent_here_wakes(monkeypatch):
+    """It never arrives from the hub, so without the announcement an agent this machine serves waits for its poll."""
+    from flow_sdk.stream_inbox import stream_inbox_on_tag
+
+    announced = []
+    monkeypatch.setattr(stream_inbox_on_tag, "emit_conversation_message_tag", lambda m, c: announced.append((m, c)))
+    conv = await Conversation.model_validate({"id": str(uuid.uuid4()), "remote": False}).save(None)
+
+    await _plain(conv)
+    sent = await handle_add_message({"conversation_id": conv.id, "message": "@agent", "mentions": ["u-a"]}, SENDER)
+
+    assert announced == [(sent.data["id"], conv.id)]
+
+
+@pytest.mark.asyncio
 async def test_a_tagged_message_never_takes_the_text_only_fast_path(monkeypatch):
     """The fast path carries text alone: a tag would reach the hub without its tags."""
     from flow_sdk.app.actions import notification_action

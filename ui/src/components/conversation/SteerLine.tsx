@@ -24,6 +24,7 @@ export function SteerLine({
   const status = {
     [SteerStatus.SENDING]: t`Status: sending`,
     [SteerStatus.RAN]: t`Status: ran`,
+    [SteerStatus.HELD]: t`Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft`,
     [SteerStatus.FAILED]: t`Status: not delivered`,
     [SteerStatus.BUSY]: t`Status: the support agent was busy`,
     [SteerStatus.CAPPED]: t`Status: not run, the turn limit for this ticket was reached`,

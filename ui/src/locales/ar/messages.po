@@ -81,6 +81,10 @@ msgstr "— قبل"
 msgid "— current"
 msgstr "— الحالي"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— emails the report to someone on the desk's team, at their account email"
+msgstr "— يرسل التقرير بالبريد إلى أحد أعضاء فريق المكتب، على بريد حسابه"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "— for this run only, optional"
 msgstr "— لهذا التشغيل فقط، اختياري"
@@ -117,9 +121,17 @@ msgstr "— اختر دالة —"
 msgid "— pick a trigger —"
 msgstr "— اختر مشغّلاً —"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— replies by email to customers who wrote by email"
+msgstr "— يردّ بالبريد الإلكتروني على العملاء الذين راسلوا عبره"
+
 #: src/components/graph-workflows/panels/InjectPanel.tsx
 msgid "— route by edges —"
 msgstr "— التوجيه حسب الحواف —"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+#~ msgid "— sends the report to the team's support address"
+#~ msgstr "— يرسل التقرير إلى عنوان دعم الفريق"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show annotation gutter"
@@ -136,6 +148,14 @@ msgstr "— إظهار عمود الوقت والفهرس"
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "— show trace event gutter"
 msgstr "— إظهار عمود أحداث التتبع"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— the ticket on {deskName}; always on"
+msgstr "— التذكرة في {deskName}؛ مفعّلة دائمًا"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "— the ticket's team side; always on"
+msgstr "— جانب الفريق في التذكرة؛ مُفعّل دائمًا"
 
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "— using a script —"
@@ -2286,7 +2306,6 @@ msgstr "← الصفحة الرئيسية لـ {projectName}"
 msgid "← All sources"
 msgstr "← كل المصادر"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "← Back"
 msgstr "← رجوع"
@@ -2809,6 +2828,10 @@ msgstr "عملية نشر"
 #: src/components/items/home-tabs.tsx
 #~ msgid "A deployment puts one of your agents on a channel — Slack, WhatsApp or Telegram — so people can talk to it without opening Flowpad."
 #~ msgstr ""
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "A desk has one of each. The support agent relays to the team agent."
+msgstr "لكل مكتب وكيل واحد من كل نوع. يمرّر وكيل الدعم الرسائل إلى وكيل الفريق."
 
 #: src/components/inbound/DestinationPicker.tsx
 msgid "A desktop instance or a machine, and a channel id on it"
@@ -4740,7 +4763,7 @@ msgstr "يجري تحديث آخر حاليًا. حاول مرة أخرى عند
 msgid "Answer"
 msgstr "الرد"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer in the customer's language."
 msgstr "الرد بلغة العميل."
 
@@ -4752,7 +4775,7 @@ msgstr "إجابة أو سؤال للوكيل…"
 msgid "Answer the question with this option"
 msgstr ""
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer when a teammate tags @agent."
 msgstr "الرد عندما يشير أحد أعضاء الفريق إلى @agent."
 
@@ -5306,7 +5329,7 @@ msgstr "طرح سؤال جديد"
 msgid "Ask the agent to connect one"
 msgstr "اطلبوا من الوكيل ربط مصدر"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Ask the customer for what the team needs."
 msgstr "طلب ما يحتاجه الفريق من العميل."
 
@@ -5318,7 +5341,7 @@ msgstr "اسألوا مساعد Flowpad"
 msgid "Ask the Flowpad Assistant anything about this page."
 msgstr "اسألوا مساعد Flowpad عن أي شيء يخص هذه الصفحة."
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Ask the support agent when you need more from the customer."
 msgstr "اطلب من وكيل الدعم عندما تحتاج المزيد من العميل."
 
@@ -5670,7 +5693,7 @@ msgstr "تلقائي"
 msgid "Auto index"
 msgstr "الفهرسة التلقائية"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Auto mode"
 msgstr "الوضع التلقائي"
 
@@ -5864,6 +5887,7 @@ msgstr "منطقة AWS لخدمة Bedrock"
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Back"
@@ -6995,8 +7019,8 @@ msgid "Channel id (data source id there)"
 msgstr "معرّف القناة (معرّف مصدر البيانات هناك)"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "Channel: Help desk · {deskName}"
-msgstr "القناة: مكتب المساعدة · {deskName}"
+#~ msgid "Channel: Help desk · {deskName}"
+#~ msgstr "القناة: مكتب المساعدة · {deskName}"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/asset-counters/agent-counters.tsx
@@ -7295,6 +7319,10 @@ msgstr "اختيار مصدر"
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "Choose a task from the sidebar to view details"
 msgstr "اختيار مهمة من الشريط الجانبي لعرض التفاصيل"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Choose a team member"
+msgstr "اختر عضوًا في الفريق"
 
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "Choose a token source…"
@@ -7979,7 +8007,7 @@ msgstr "إغلاق الطرفية"
 #~ msgid "Close the tag tree"
 #~ msgstr ""
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Close the ticket when the customer confirms."
 msgstr "إغلاق التذكرة عندما يؤكد العميل."
 
@@ -8007,7 +8035,7 @@ msgstr "مغلقة — يجب إعادة فتحها للرد على {asker}"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Closed · onboarded"
-msgstr ""
+msgstr "مغلقة · اكتمل الانضمام"
 
 #: src/components/conversation/IssueReplyLine.tsx
 msgid "Closed after {took}"
@@ -8934,6 +8962,8 @@ msgstr "تم التحويل إلى لوحة Excalidraw"
 
 #: src/components/account/database-section.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
+#: src/components/conversation/GuestMessageLine.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
@@ -9007,6 +9037,7 @@ msgstr "علامة تبويب Copilot"
 #: src/components/code-editor/EditorPane.tsx
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/diagnose/diagnosis-details.tsx
+#: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/hooks/event-utils.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
@@ -9198,6 +9229,10 @@ msgstr "نسخ عنوان URL البعيد"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Copy session details"
 msgstr "نسخ تفاصيل الجلسة"
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Copy the draft"
+msgstr "نسخ المسودة"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Copy the folder path of {name}"
@@ -9662,7 +9697,7 @@ msgstr "تعذّرت دعوة {email}"
 msgid "Could not keep the task"
 msgstr "تعذّر الاحتفاظ بالمهمة"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Could not launch the agent"
 msgstr "تعذّر تشغيل الوكيل"
 
@@ -11148,6 +11183,10 @@ msgstr "محتوى التلميح المخصص للمؤشر الدوار"
 msgid "Custom verbs for the progress spinner"
 msgstr "أفعال مخصصة لمؤشر التقدم الدوار"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Customer email"
+msgstr "بريد العملاء"
+
 #: src/components/project-home/ProjectHome.tsx
 msgid "Customize"
 msgstr "تخصيص"
@@ -11436,6 +11475,7 @@ msgstr "افتراضي"
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Default"
 msgstr "افتراضي"
 
@@ -13302,6 +13342,7 @@ msgstr "عنصر"
 #: src/components/inbound/InboundView.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 #: src/components/token-plan/AllocateDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Email"
 msgstr "البريد الإلكتروني"
 
@@ -15154,7 +15195,7 @@ msgstr "أول مرة؟ ثبّتوا Flowpad، ثم مرّروا المؤشر ف
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "First turn on the switch \"Off — nobody can ask yet\" at the top right"
-msgstr ""
+msgstr "فعِّلوا أولاً المفتاح «معطَّل — لا يمكن لأحد الطلب بعد» في أعلى اليمين"
 
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Fit"
@@ -16460,6 +16501,15 @@ msgstr ""
 msgid "Help desk"
 msgstr "مكتب المساعدة"
 
+#. placeholder {0}: desk.name
+#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+msgid "Help desk · {0}"
+msgstr "مكتب المساعدة · {0}"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Help desk conversation"
+msgstr "محادثة مكتب المساعدة"
+
 #: src/components/helpdesk/HelpdeskResetButton.tsx
 msgid "Help desk files removed"
 msgstr "تم حذف ملفات مكتب المساعدة"
@@ -17644,11 +17694,11 @@ msgstr "التعليمات — موجّه النظام للوكيل"
 msgid "Instructions for their agent"
 msgstr "تعليمات لوكيلهم"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Instructions, in your words. Leave empty for the default: it never writes to the customer. It looks for the root cause of each request, asks the support agent for anything missing from the customer, reports the likely cause, evidence and suggested fix to the team, and passes the response to the support agent to send."
 msgstr "التعليمات بكلماتك. اتركه فارغًا للإعداد الافتراضي: لا يكتب الوكيل إلى العميل أبدًا. يبحث عن السبب الجذري لكل طلب، ويطلب من وكيل الدعم كل ما ينقص من العميل، ويبلغ الفريق بالسبب المرجح والأدلة والإصلاح المقترح، ويمرر الرد إلى وكيل الدعم لإرساله."
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Instructions, in your words. Leave empty for the default: it thanks the customer at once, sends the request and its files to the team, passes the team's questions and answers on, and closes the ticket when the customer confirms it works. If it only looks solved, it marks it solved. It never promises a fix."
 msgstr "التعليمات بكلماتك. اتركه فارغًا للإعداد الافتراضي: يشكر الوكيل العميل فورًا، ويرسل الطلب وملفاته إلى الفريق، وينقل أسئلة الفريق وإجاباتها، ويغلق التذكرة عندما يؤكد العميل أن الأمر يعمل. وإذا بدا فقط أنه حُلّ، يعلّمها كمحلولة. ولا يعد بإصلاح أبدًا."
 
@@ -17659,6 +17709,10 @@ msgstr "لغة الواجهة واتجاه النص."
 #: src/components/conversation/TicketPage.tsx
 msgid "Internal · never shown to {asker}"
 msgstr "داخلي · لا يظهر لـ {asker}"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Internal conversation"
+msgstr "محادثة داخلية"
 
 #: src/components/footer/activity-words.ts
 #: src/components/hooks/event-summaries.tsx
@@ -17914,14 +17968,14 @@ msgid "It answered without using any tool."
 msgstr "أُجيب عنه دون استخدام أي أداة."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
-msgstr "يردّ على العملاء ما دام لم يستلم أحد من الفريق التذكرة. يعمل على هذا الحاسوب، لذا لا يردّ إلا والحاسوب قيد التشغيل."
+#~ msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
+#~ msgstr "يردّ على العملاء ما دام لم يستلم أحد من الفريق التذكرة. يعمل على هذا الحاسوب، لذا لا يردّ إلا والحاسوب قيد التشغيل."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
 msgstr "تطلب استرداد المبلغ أو تعترض على رسوم"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
 msgstr "يمكنه فقط تمرير الطلبات إلى الفريق وإنهاء تذكرته وقراءة الملفات المرسلة معها."
 
@@ -18071,8 +18125,8 @@ msgid "It will run {0}."
 msgstr "سيعمل {0}."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "It writes to the team only, never to the customer. It runs on this computer."
-msgstr "يراسل الفريق فقط، ولا يراسل العميل أبدًا. يعمل على هذا الحاسوب."
+#~ msgid "It writes to the team only, never to the customer. It runs on this computer."
+#~ msgstr "يراسل الفريق فقط، ولا يراسل العميل أبدًا. يعمل على هذا الحاسوب."
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "It's in your projects list, marked new."
@@ -18602,7 +18656,6 @@ msgstr "الأحدث على PyPI"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -18627,7 +18680,7 @@ msgstr "تشغيل {name}"
 msgid "Launch a session first"
 msgstr "يجب بدء جلسة أولاً"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Launch agent"
 msgstr "تشغيل الوكيل"
 
@@ -21429,10 +21482,10 @@ msgstr "الأحدث أولاً"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Next"
 msgstr "التالي"
@@ -23925,7 +23978,7 @@ msgstr "معطَّل — لا يمكن لأحد الطلب بعد"
 msgid "Off · turn on to run it here, free, while this computer is awake"
 msgstr "متوقف · يمكن التفعيل للتشغيل هنا مجاناً ما دام الكمبيوتر مستيقظاً"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Off: every action runs without asking (dangerously skip permissions)."
 msgstr "متوقف: يُنفَّذ كل إجراء دون سؤال (dangerously skip permissions)."
 
@@ -24039,8 +24092,8 @@ msgid "On the cloud, click to open."
 msgstr "في السحابة، انقروا للفتح."
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "On the customer side: makes sure the team has everything it needs from the customer."
-msgstr "من جانب العميل: يتأكد من أن لدى الفريق كل ما يحتاجه من العميل."
+#~ msgid "On the customer side: makes sure the team has everything it needs from the customer."
+#~ msgstr "من جانب العميل: يتأكد من أن لدى الفريق كل ما يحتاجه من العميل."
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "On the hub"
@@ -24055,8 +24108,8 @@ msgid "On the schedule {expr}"
 msgstr "وفق الجدول {expr}"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "On the team side: writes a first root-cause analysis for a team member to review."
-msgstr "من جانب الفريق: يكتب تحليلاً أولياً للسبب الجذري ليراجعه أحد أعضاء الفريق."
+#~ msgid "On the team side: writes a first root-cause analysis for a team member to review."
+#~ msgstr "من جانب الفريق: يكتب تحليلاً أولياً للسبب الجذري ليراجعه أحد أعضاء الفريق."
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "On this computer only — undo any time"
@@ -25453,6 +25506,10 @@ msgstr "أو"
 msgid "Or copy an invite link"
 msgstr "أو انسخوا رابط الدعوة"
 
+#: src/components/helpdesk/HelpDeskPage.tsx
+msgid "Or email it:"
+msgstr "أو راسله عبر البريد:"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "or open the link on your phone"
 msgstr "أو افتحوا الرابط على الهاتف"
@@ -26576,7 +26633,7 @@ msgstr "المنافذ"
 msgid "Post the answer in the conversation, for you only"
 msgstr "نشر الإجابة في المحادثة، لكم وحدكم"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Post the RCA report for the team."
 msgstr "نشر تقرير تحليل السبب الجذري للفريق."
 
@@ -28778,7 +28835,7 @@ msgstr "استبدال"
 msgid "Replace the stored key"
 msgstr "استبدال المفتاح المحفوظ"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Replace with a file"
 msgstr "استبدال بملف"
 
@@ -28820,6 +28877,10 @@ msgstr "إعادة التشغيل…"
 #: src/components/conversation/message-lifecycle.tsx
 msgid "Replied"
 msgstr "تم الرد"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Replies on its own while nobody on the team has picked the ticket up; once a person does, it goes quiet."
+msgstr "يردّ تلقائيًا ما دام لم يتولَّ أحد من الفريق التذكرة؛ وما إن يتولاها شخص ما حتى يتوقف عن الرد."
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Replies:"
@@ -29706,7 +29767,7 @@ msgstr "تشغيل {0}"
 msgid "run {name}"
 msgstr "تشغيل {name}"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Run /rca on every request."
 msgstr "تشغيل /rca على كل طلب."
 
@@ -30620,6 +30681,10 @@ msgstr "تسجيل الشاشة غير مدعوم"
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Screened · passed"
 msgstr ""
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+msgstr "تم الفحص · ناجح · مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
 
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
@@ -33159,7 +33224,7 @@ msgstr "لم تتم ترقية بعض الأجهزة"
 msgid "Some of the selected cannot be removed from the project"
 msgstr "تعذّرت إزالة بعض العناصر المحددة من المشروع"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Some risky actions are blocked. This does not fully protect the computer."
 msgstr "تُحظر بعض الإجراءات الخطرة. هذا لا يحمي الحاسوب بالكامل."
 
@@ -33775,6 +33840,10 @@ msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr ""
 
 #: src/components/conversation/SteerLine.tsx
+msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+msgstr "الحالة: لم يُرسل إلى العميل، شخص يتولى هذه التذكرة. سيصل الرد هنا كمسودة"
+
+#: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"
 msgstr ""
 
@@ -34139,8 +34208,8 @@ msgstr "الدعم"
 msgid "Support agent"
 msgstr ""
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Support agent (customer facing)"
 msgstr "وكيل الدعم (يواجه العميل)"
 
@@ -34426,6 +34495,10 @@ msgstr "يستغرق وقتًا أطول من المعتاد ({0} ث دون تح
 msgid "Talk to the agent from this browser."
 msgstr "التحدث إلى الوكيل من هذا المتصفح."
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "talks to the customer"
+msgstr "يتحدث مع العميل"
+
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "target"
@@ -34515,8 +34588,8 @@ msgstr "الفريق · {teamCount}"
 msgid "Team agent"
 msgstr ""
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Team agent (internal)"
 msgstr "وكيل الفريق (داخلي)"
 
@@ -34532,6 +34605,10 @@ msgstr "تم إنشاء الفريق"
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "team default"
 msgstr "القيمة الافتراضية للفريق"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Team member"
+msgstr "عضو في الفريق"
 
 #: src/components/organization/org-detail-panel.tsx
 #: src/components/organization/tabs/shared.tsx
@@ -34705,7 +34782,7 @@ msgstr "تم الاختبار هنا: المزوّد يقبل المفتاح."
 msgid "text"
 msgstr "نص"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Thank the customer at once, then follow the ticket."
 msgstr "شكر العميل فوراً ثم متابعة التذكرة."
 
@@ -37297,7 +37374,7 @@ msgstr "جرّبوه"
 msgid "Try it on recent messages"
 msgstr "جرِّبوها على الرسائل الأخيرة"
 
-#: src/components/helpdesk/HelpDeskAgentDialog.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "جرّبوا:"
@@ -38914,8 +38991,8 @@ msgstr "ما نفّذته"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
-msgid "What it does"
-msgstr "ما يفعله الوكيل"
+#~ msgid "What it does"
+#~ msgstr "ما يفعله الوكيل"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "What it is"
@@ -38947,6 +39024,7 @@ msgstr "ما الذي يجب تغييره هنا؟"
 #~ msgstr "ما الذي يجب أن يُصدر طلبات LLM الخاصة بكم؟"
 
 #: src/components/automations/blocks/ThenBlock.tsx
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "What should it do?"
 msgstr "ماذا ينبغي أن يفعل؟"
@@ -39138,6 +39216,14 @@ msgstr "من أين يمكن الحصول على هذا؟"
 msgid "Where do you want to install {intentName}?"
 msgstr "أين تريدون تثبيت {intentName}؟"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Where does it reach customers?"
+msgstr "عبر أي قنوات يتواصل مع العملاء؟"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Where does it talk to the team?"
+msgstr "أين يتحدث مع الفريق؟"
+
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Where each assistant gets its model access, and why."
 msgstr "من أين يحصل كل مساعد على وصوله إلى النموذج، ولماذا."
@@ -39161,6 +39247,10 @@ msgstr "عنوان الخادم الذي يرد على واجهة Meta. يُقب
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
 msgstr "تحديد ما إذا كان النص الذي يختم به الوكيل دوره يُرسَل إلى الشخص. \"فقط عندما يكون وحده\": يُرسَل ما دام لم يتولَّ أحد من الفريق المحادثة. \"افتراضي\": تحدد قناة الوكيل ذلك، ويرد وكيل مكتب المساعدة فقط عندما يكون وحده."
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Which agent is this?"
+msgstr "أيّ وكيل هذا؟"
 
 #: src/i18n/pref-labels.ts
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
@@ -39463,6 +39553,10 @@ msgstr "قيد المعالجة…"
 #: src/components/credentials/CredentialEditDialog.tsx
 msgid "Works"
 msgstr "يعمل"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "works with the team, never talks to the customer"
+msgstr "يعمل مع الفريق، ولا يتحدث مع العميل أبدًا"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/workspace/workspace-switcher.tsx

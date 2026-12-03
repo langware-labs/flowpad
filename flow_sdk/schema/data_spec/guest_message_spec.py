@@ -50,6 +50,8 @@ class GuestMessageRef(DataSpec):
     decided_by: Optional[str] = None
     #: Its files, once the message passed.
     files: list[GuestFileRef] = Field(default_factory=list)
+    #: A reply for the customer the agent did not send because a person handles the ticket.
+    draft: bool = False
 
     @classmethod
     def from_hub(cls, meta: Any) -> Optional["GuestMessageRef"]:
@@ -64,6 +66,7 @@ class GuestMessageRef(DataSpec):
                 status=meta.get("status") or GuestMessageStatus.PENDING,
                 reasons=[str(r) for r in meta.get("reasons") or []],
                 decided_by=meta.get("decided_by") or None,
+                draft=meta.get("draft") is True,
                 files=[
                     GuestFileRef(
                         name=str(f.get("name") or ""),
@@ -85,6 +88,8 @@ class SteerDeliveryStatus(StrEnum):
     SENDING = "sending"
     #: The agent's process ran the turn.
     RAN = "ran"
+    #: The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft.
+    HELD = "held"
     #: The delivery failed (no machine reached, a refusal).
     FAILED = "failed"
     #: The ticket's process was in a turn already.

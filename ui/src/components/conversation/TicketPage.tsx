@@ -203,8 +203,9 @@ export function TicketPage(props: TicketPageProps) {
   const loadOlder = () =>
     void Promise.all([customer?.hasOlder && customer.loadOlder(), team?.hasOlder && team.loadOlder()]);
   const noNotes = timeline.ready && (teamId === null || team?.items.length === 0);
-  // What the desk sent, marked on the team side: the answer left the building at this point of the story.
-  const sent = narrow ? [] : (customer?.items ?? []).filter((item) => !item.fromAsker);
+  // What the desk sent, marked on the team side: the answer left the building at this point of the story. With no
+  // team notes there is no story to mark, and the marker would sit on the empty-side text.
+  const sent = narrow || noNotes ? [] : (customer?.items ?? []).filter((item) => !item.fromAsker);
   const teamCount = team?.items.length ?? 0;
 
   return (

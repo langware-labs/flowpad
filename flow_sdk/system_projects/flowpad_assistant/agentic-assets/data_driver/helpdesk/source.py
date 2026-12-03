@@ -48,6 +48,7 @@ from flow_sdk.sources.hub_conversations import (
 )
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
+from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG as ARRIVED_TAG
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
 CHANNEL = "helpdesk"
@@ -92,6 +93,9 @@ class HelpdeskSource(HubConversationSource):
     answers_once = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: A Flowpad conversation message arriving here (the hub sends a ticket's to the desk's staff and agents) says
+    #: "pull now".
+    bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
     #: The hub lets only the desk's support agent send a guest message, and an agent's pickup is no person attending.
     speaks_as_agent = True
     #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
@@ -233,6 +237,10 @@ class HelpdeskSource(HubConversationSource):
         return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
 
     @classmethod
+    def wants(cls, tag: str, data: dict) -> bool:
+        return tag == ARRIVED_TAG
+
+    @classmethod
     def team_author(cls, data: Any) -> bool:
         return bool(getattr(data, "from_team", False))
 
@@ -270,6 +278,11 @@ class HelpdeskSource(HubConversationSource):
         if not agent:
             raise Rejected("only an agent's own source reports its steers")
         await self.hub.post("agent", {"status": status}, agent, "steers", sub_path=message_id)
+
+    async def hand_to_team(self, conversation: str, text: str) -> None:
+        """The reply goes to the ticket's team conversation as a draft guest message: screened like any, read only by
+        the team."""
+        await self.hub.post("conversation", {"text": text, "draft": True}, conversation, "guest_message")
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:
