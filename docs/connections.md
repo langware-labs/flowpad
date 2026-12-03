@@ -10,7 +10,7 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 11
+version: 12
 ---
 # Connections, credentials and scopes
 
@@ -104,28 +104,6 @@ requirements:
 ```
 
 ```statements
-tag: connections.modules
-depends_on:
-  - connections.connector
-  - connections.scopes
-  - connections.project
-  - connections.source
-statements:
-  - text: Connections, project declarations and data source credentials are modular, cleanly separated code components.
-    basis: stated
-    issues:
-      - 'The same jobs are done inside several components: grant coverage is checked in five places (flow_sdk/core/oauth/provider_registry.py:1101, flow_sdk/builtin/project_setup.py:956, flow_sdk/core/connections/specs.py:85, flow_sdk/connections.py:189, flow_sdk/builtin/credential_status.py:261) and the scopes a source needs are computed in three (flow_sdk/builtin/data_source.py:517, flow_sdk/builtin/readiness.py:79, flow_sdk/core/oauth/wanted_scopes.py:62).'
-      - Data source code declares credentials itself (_declare_connections, flow_sdk/builtin/data_source.py:1374) instead of through the credential component's one declare path.
-    about:
-      - flow_sdk/core/oauth
-      - flow_sdk/builtin/credential_service.py
-      - flow_sdk/builtin/project_setup.py
-      - flow_sdk/builtin/data_source.py
-requirements:
-  - text: 'Each component owns its job once: the connection component answers coverage, the credential component declares, the data source component only states its need.'
-```
-
-```statements
 tag: connections.scopes
 depends_on:
   - connections.connector
@@ -156,5 +134,27 @@ requirements:
   - text: Each connector's scopes are declared once per group and a test checks every driver and credential against them, the hub catalogue included.
   - text: Connect reuses a held grant whenever it already covers the requested scopes, extra ones included.
   - text: A connection is keyed by provider, group and account, so two accounts of one provider live side by side.
+```
+
+```statements
+tag: connections.modules
+depends_on:
+  - connections.connector
+  - connections.scopes
+  - connections.project
+  - connections.source
+statements:
+  - text: Connections, project declarations and data source credentials are modular, cleanly separated code components.
+    basis: stated
+    issues:
+      - 'The same jobs are done inside several components: grant coverage is checked in five places (flow_sdk/core/oauth/provider_registry.py:1101, flow_sdk/builtin/project_setup.py:956, flow_sdk/core/connections/specs.py:85, flow_sdk/connections.py:189, flow_sdk/builtin/credential_status.py:261) and the scopes a source needs are computed in three (flow_sdk/builtin/data_source.py:517, flow_sdk/builtin/readiness.py:79, flow_sdk/core/oauth/wanted_scopes.py:62).'
+      - Data source code declares credentials itself (_declare_connections, flow_sdk/builtin/data_source.py:1374) instead of through the credential component's one declare path.
+    about:
+      - flow_sdk/core/oauth
+      - flow_sdk/builtin/credential_service.py
+      - flow_sdk/builtin/project_setup.py
+      - flow_sdk/builtin/data_source.py
+requirements:
+  - text: 'Each component owns its job once: the connection component answers coverage, the credential component declares, the data source component only states its need.'
 ```
 
