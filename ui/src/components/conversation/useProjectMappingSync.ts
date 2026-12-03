@@ -5,6 +5,7 @@ import type { IConversation } from '@sdk/entities/conversation';
 import { useContext } from '@src/hooks/useContext';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useRouterInFlight } from '@src/navigation/useRouterInFlight';
 import { loadProjectById, persistRemoteToLocalMapping, stampProject } from './apply-project-choice';
 import { useProjectMapping } from './useProjectMapping';
 
@@ -31,10 +32,11 @@ export function useProjectMappingSync(
   const { mapping, loaded: mappingLoaded } = useProjectMapping({ enabled });
   const ctx = useContext();
   const { navigation, currentDock } = useDockNavigation();
-  // Router transition state. `currentDock` is derived from the *committed*
-  // URL, so it lags during an in-flight navigation; `routerNav.state` tells
-  // us a navigation is underway even before the URL/loader settles.
+  // `currentDock` is derived from the *committed* URL, so it lags during an
+  // in-flight navigation; `routerInFlight` is what tells us one is underway.
+  // `routerNav.state` only re-runs the effect when the router settles.
   const routerNav = useNavigation();
+  const routerInFlight = useRouterInFlight();
   const autoApplyAttemptedRef = useRef<Set<string>>(new Set());
   const autoMapAttemptedRef = useRef<Set<string>>(new Set());
 
@@ -114,8 +116,9 @@ export function useProjectMappingSync(
       // transition, while `currentDock` still reflects the OLD (conversation)
       // view, so the guard misses and we wrongly bounce to the project. A
       // project change observed while a navigation is in flight is never a
-      // user pick — bail until the router settles.
-      if (routerNav.state !== 'idle') return;
+      // user pick — bail until the router settles. React's copy of the router
+      // state lags as well (a warm loader on Back), so ask the router itself.
+      if (routerInFlight()) return;
       if (DockPointer.isSessionView(currentDock?.viewType)) return;
       navigation.openDock(DockPointer.forProject(activeProjectId));
       return;
