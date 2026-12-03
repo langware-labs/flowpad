@@ -1073,7 +1073,9 @@ class AgenticProcess(Entity):
                     self.id, self.type, {"dismissed": False, "needs_you": self.needs_you}
                 )
                 if notify:
-                    await self.notify_updated()
+                    # Announce the STORED row: this copy may predate another writer's fields (the
+                    # session's remembered mode), and the app adopts whatever it is sent.
+                    await ((await type(self).get_by_id(self.id)) or self).notify_updated()
                 return True
             stored = await type(self).get_by_id(self.id)
             if stored is None:
