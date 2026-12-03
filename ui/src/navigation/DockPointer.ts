@@ -40,6 +40,7 @@ import {
   AssetRoutingMethod,
   editorForPath,
   editorForType,
+  isFileOnlyEditor,
   LOCAL_COMPUTE_NODE,
 } from './asset-doc-types';
 import {
@@ -1475,7 +1476,7 @@ export class DockPointer implements IDockPointer {
    * `compute_node-@local`; live UUIDs remain an I/O concern.
    */
   canonicalLegacyAssetFsDock(): DockPointer | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     const canonicalPrefix = `fs/${AssetRoutingMethod.VFS}/`;
     if (!assetsPointer?.startsWith('fs/') || assetsPointer.startsWith(canonicalPrefix)) {
       return null;
@@ -2902,7 +2903,7 @@ export class DockPointer implements IDockPointer {
    * - raw editor when its pointer already carries an absolute VFS path
    */
   get resourceVfsPath(): VFSPath | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     if (assetsPointer) {
       const fsPath = DockPointer.parseAssetFsPointer(assetsPointer);
       if (fsPath) return fsPath;
@@ -2928,6 +2929,39 @@ export class DockPointer implements IDockPointer {
     }
 
     return null;
+  }
+
+  /**
+   * This PATH-addressed document dock, addressed by its record's id instead — the
+   * one address a document's tab is kept under. Null when this is not a path
+   * document dock, or the record's type opens in a different editor than the path.
+   */
+  documentById(typeId: TypeId): DockPointer | null {
+    const editor = assetEditorOf(this.pathDocumentSub);
+    if (!editor || editorForType(typeId.type) !== editor) return null;
+    const byId = DockPointer.forAssetEditorByTypeId(typeId.type, typeId, this.layout);
+    const rebased =
+      this.viewType === ViewType.PROJECT
+        ? DockPointer.rebaseAssetsOntoProject(byId, DockPointer.splitProjectPointer(this.pointer).projectId)
+        : byId;
+    return new DockPointer(rebased.viewType, rebased.pointer, this.options, this.layout, this.page);
+  }
+
+  /** Whether this dock addresses a document by PATH in an editor that has a record behind it. */
+  get isPathDocument(): boolean {
+    return this.pathDocumentSub !== null;
+  }
+
+  /** The Assets sub-pointer this dock carries, as a plain Assets dock or rebased under a project. */
+  private get assetsPointer(): string | null {
+    return this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+  }
+
+  private get pathDocumentSub(): string | null {
+    const sub = this.assetsPointer;
+    if (!this.assetEditorValue(sub, AssetRoutingMethod.VFS)) return null;
+    const editor = assetEditorOf(sub);
+    return editor && !isFileOnlyEditor(editor) ? sub : null;
   }
 
   /**

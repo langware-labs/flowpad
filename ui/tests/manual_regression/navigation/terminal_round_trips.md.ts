@@ -140,7 +140,8 @@ test('a terminal survives every trip away and back', async ({ page }) => {
   }
 
   await test.step('the same trip by clicking tab chips', async () => {
-    await page.locator('[data-testid^="tab-"]', { hasText: 'report.md' }).first().click();
+    // By address, not label: once the report has a record its tab reads "report", not "report.md".
+    await page.locator('[data-testid^="tab-"][data-testid*="/editor/markdown/"]').first().click();
     await expect.poll(() => new URL(page.url()).pathname).toContain('/editor/markdown/');
     await page.getByTestId(`tab-shell|agentic_process-${world.processId}`).first().click();
     await expect.poll(() => new URL(page.url()).pathname).toContain(processPath);

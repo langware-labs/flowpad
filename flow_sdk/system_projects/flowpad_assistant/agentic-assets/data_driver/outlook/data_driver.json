@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "name": "outlook",
+  "title": "Outlook",
+  "icon_name": "Microsoft",
+  "description": "An Outlook mailbox — Outlook.com, Hotmail or Microsoft 365 — read and sent through Microsoft Graph. Connect Microsoft, then name the address.",
+  "kind": "datasource.api.outlook",
+  "auth": {
+    "connector": "microsoft",
+    "scopes": [
+      "Mail.ReadWrite",
+      "Mail.Send"
+    ]
+  },
+  "permissions": {
+    "permission.microsoft.mail.read": {
+      "mechanism": "oauth",
+      "oauth_scopes": [
+        "Mail.ReadWrite"
+      ],
+      "why": "Read the inbox, and follow what you read there."
+    },
+    "permission.microsoft.mail.send": {
+      "mechanism": "oauth",
+      "oauth_scopes": [
+        "Mail.Send"
+      ],
+      "why": "Send and reply as you.",
+      "writes": true
+    }
+  },
+  "config": {
+    "address": {
+      "type": "text",
+      "label": "Outlook address",
+      "placeholder": "you@outlook.com",
+      "account_key": true,
+      "hint": "The address of the Microsoft account you connected."
+    },
+    "mark_read_in_outlook": {
+      "type": "bool",
+      "label": "Mark as read in Outlook",
+      "hint": "When you read or unread a message in Flowpad, do the same in Outlook. Off: Flowpad only follows what you do in Outlook."
+    },
+    "base_url": {
+      "type": "text",
+      "advanced": true,
+      "label": "API base URL"
+    }
+  }
+}

@@ -94,11 +94,20 @@ A transport (`BrowserTransportSpec`) keeps what is set up apart from what is liv
 
 | Field | Values | Decided by |
 |---|---|---|
-| `setup` | `ready`, `needs_setup` (`needs`: `app` or `extension`) | files on disk; nothing is started |
+| `setup` | `ready`, `needs_setup` (`needs`: `name`, `app` or `extension`) | the person's name for it, then files on disk; nothing is started |
 | `connection` | `live`, `idle`, `failed` (`error`: what a session reported) | proof only: a window that answers, or a session's own call |
 | `scope` | `profile`, `browser` | `browser` when several profiles could be the connected one |
 | `supported` | true / false | whether the session's worker can use the driver |
 | `status` | `unsupported`, `needs_setup`, `failed`, `live`, `idle` | one word derived from the four above, for a menu |
+
+**A browser of the person's own is set up by hand.** Flowpad cannot tell their profiles apart:
+the browser's list of profile names is not readable everywhere (macOS refuses it), so a row would
+say `Profile 1` and nobody could tell whose it is. Such a browser starts as `needs_setup` with
+`needs: name` (`browser_drivers.needs_name`). **Set up** in the menu opens its window
+(`open_browser`, one command line per operating system) and asks, in Flowpad, what to call it; the
+saved name is what maps it. Until then it cannot be selected, picked as a default, or offered to a
+data source, and its name cannot be cleared afterwards. What its driver needs (`extension`) shows
+only once it is named. Flowpad's own windows are never asked.
 
 A session being set to use a browser never makes it `live`. The worker's extension says only that
 a browser is connected, not which profile, so with the extension in several profiles its connection
@@ -116,8 +125,8 @@ it through `flow_sdk.browsers` (`list_browsers`, `get_browser`, `rename_browser`
 | `flow browser error <browser> <message>` | reports a failing browser: its row shows the message until the browser is selected again or the session's next call on it succeeds |
 
 In the menu, picking a row inside a session selects for that session; elsewhere it sets the project
-default. Each row has one action (Open, or Install when it needs setup) and a "more" menu with
-Rename and Hide. A name is kept per machine (`preferences.browser.names`) and never changes the id.
+default. Each row has one action — Set up, then Install, then Open, by what is missing — and a
+"more" menu with Rename and Hide. A name is kept per machine (`preferences.browser.names`) and never changes the id.
 A hidden browser is kept per machine in `preferences.browser.hidden`, the menu shows it only under
 **All** (where it can be shown again), and `flow browser list` leaves it out. Nothing is
 uninstalled. The rules an agent follows are in the shipped `instructions/common.md`.
@@ -129,6 +138,19 @@ from then on is the new id.
 
 Selecting a browser records the profile; nothing yet makes the worker's extension attach to that
 profile rather than another connected one.
+
+## Setting up a browser of the person's own
+
+Flowpad finds the person's profiles on disk but cannot tell, at run time, which one the extension
+is driving. Set up opens the setup page (`GET /api/v1/browser-setup?browser=<id>&project=<id>`,
+entered through the local gate) inside that profile. Serving it sets an HttpOnly cookie
+`flowpad-browser-<port>` holding the browser's id, kept 400 days (the port is in the name because
+cookies ignore the port). The page itself is a plain SDK page, `flow_sdk/server/pages/browser-setup.html`:
+its Save is the SDK's `project.renameBrowser`, the project's `browser-name` action.
+
+`GET /api/v1/browser-setup/whoami` reads it back: `{browser_id, name}`, or `browser_id: null` when
+the profile was never set up here or the cookie was cleared. `flow browser verify` prints this
+session's browser and that page's url; the agent opens it in its own tab and compares.
 
 ## Settings are this machine's
 
@@ -156,6 +178,11 @@ statements:
     about:
       - ui/src/components/footer/BrowserChip.tsx
       - flow_sdk/core/browser_drivers.py
+  - text: A browser profile of the person's own starts as setup required; Set up opens it and a popup in Flowpad asks its name; the saved name maps it, and a browser that is not set up cannot be selected.
+    basis: stated
+    about:
+      - flow_sdk/core/browser_drivers.py
+      - ui/src/components/footer/BrowserChip.tsx
   - text: Transport kinds are extension and cdp; each transport has its own setup state (ready, needs_setup) and connection state (live, idle, failed), and live only comes from proof.
     basis: stated
     about:

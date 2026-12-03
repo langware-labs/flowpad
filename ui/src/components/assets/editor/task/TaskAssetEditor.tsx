@@ -6,6 +6,7 @@ import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@s
 import { Input } from '@src/components/ui/input';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { useParentTask } from '@src/hooks/use-parent-task';
+import { useTaskConversation } from '@src/hooks/use-task-conversation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ActionInfo, dataManager, FSRef, Task } from '@sdk';
@@ -15,6 +16,7 @@ import { Archive, ArrowLeft, FileText, User as UserIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnalyzeStatusButton } from './AnalyzeStatusButton';
 import { DelegationBlock } from './DelegationBlock';
+import { AskedByChip, HelpTaskContextSection, OpenConversationButton, RequestFiles } from './HelpTaskContext';
 import { MemberTasksSection } from './MemberTasksSection';
 import { OwnerButton } from './OwnerButton';
 import { ParentTaskBlock } from './ParentTaskBlock';
@@ -84,6 +86,8 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   const parentId = task?.parent_id || null;
 
   const parent = useParentTask(parentId);
+  // Set for a help task only: the request it came from is shown on the page.
+  const { conversationId: helpConversationId, message: helpMessage } = useTaskConversation(task);
 
   const [title, setTitle] = useState(task?.title ?? '');
   useEffect(() => setTitle(task?.title ?? ''), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -326,6 +330,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
             className="h-auto w-auto min-w-0 max-w-full border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0"
           />
           <OwnerButton task={task} />
+          {helpConversationId && <AskedByChip task={task} />}
           <AssetCollisionBadge />
         </div>
 
@@ -389,6 +394,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
             </button>
           )}
         </div>
+        {helpConversationId && <OpenConversationButton conversationId={helpConversationId} />}
       </div>
 
       {/* ── Body ───────────────────────────────────────────────── */}
@@ -398,15 +404,31 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <DelegationBlock task={task} />
         <div className="shrink-0">
-          <TaskDescription task={task} save={save} />
+          {helpConversationId ? (
+            <HelpTaskContextSection
+              conversationId={helpConversationId}
+              message={helpMessage}
+              fallback={<TaskDescription task={task} save={save} />}
+            />
+          ) : (
+            <TaskDescription task={task} save={save} />
+          )}
         </div>
         <MemberTasksSection task={task} />
+        {helpConversationId && (
+          <div className="shrink-0">
+            <RequestFiles message={helpMessage} conversationId={helpConversationId} />
+          </div>
+        )}
         <div className="shrink-0">
           <TaskAttachments task={task} save={save} />
         </div>
-        <div className="shrink-0 px-6 py-4">
-          <TaskComments task={task} />
-        </div>
+        {/* A help task's thread is its conversation: no second place to write. */}
+        {!helpConversationId && (
+          <div className="shrink-0 px-6 py-4">
+            <TaskComments task={task} />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -12,18 +12,18 @@ import { describe, expect, it } from 'vitest';
  * `busy: false` / `ready_for_input: true` alongside them, but neither is read
  * by the code under test.
  */
-const IDLE_AT_PROMPT_WIRE_ENTITY = { status: 'running', worker_status: null } as const;
+const IDLE_AT_PROMPT_WIRE_ENTITY = { status: 'ready', worker_status: null } as const;
 
 describe('null worker_status on a RUNNING process', () => {
   it('stays undefined instead of being substituted', () => {
     expect(new AgenticProcess(IDLE_AT_PROMPT_WIRE_ENTITY).workerStatus).toBeUndefined();
   });
 
-  it('reads as Idle, not a permanent Initializing spinner', () => {
+  it('reads as Ready, not a permanent Initializing spinner', () => {
     const process = new AgenticProcess(IDLE_AT_PROMPT_WIRE_ENTITY);
 
     // The label the chat composer renders next to the send button.
-    expect(getStatusLabel(process)).toBe('Idle');
+    expect(getStatusLabel(process)).toBe('Ready');
   });
 
   it('normalizes running → null to undefined and emits one transition', () => {
@@ -52,7 +52,7 @@ describe('null worker_status on a RUNNING process', () => {
       if (event.field === 'workerStatus') transitions.push(event);
     });
 
-    (process as any).onEntityUpdate({ status: 'running' });
+    (process as any).onEntityUpdate({ status: 'ready' });
 
     expect(process.workerStatus).toBe(WorkerStatus.WORKING);
     expect(transitions).toEqual([]);
@@ -78,7 +78,7 @@ describe('null worker_status on a RUNNING process', () => {
     const process = manager.updateEntityFromJson<AgenticProcess>({
       type: AgenticProcess.type,
       id,
-      status: 'running',
+      status: 'ready',
       busy: false,
       worker_status: WorkerStatus.WORKING,
     });
@@ -101,7 +101,7 @@ describe('null worker_status on a RUNNING process', () => {
     expect(updated).toBe(process);
     expect(updated.workerStatus).toBeUndefined();
     expect((updated as any).worker_status).toBeNull();
-    expect(getStatusLabel(updated)).toBe('Idle');
+    expect(getStatusLabel(updated)).toBe('Ready');
     expect(transitions).toEqual([
       {
         field: 'workerStatus',

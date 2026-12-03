@@ -16,6 +16,13 @@ describe('gitResolvePrompt — push and pull finish differently', () => {
     expect(p).not.toContain('git push origin');
   });
 
+  it('push and pull both know how to finish a stopped merge', () => {
+    for (const p of [gitResolvePrompt('main'), gitResolvePrompt('main', 'pull')]) {
+      expect(p).toContain('git rebase --continue');
+      expect(p).toContain('git commit --no-edit');
+    }
+  });
+
   it('cherry-pick: continues the pick, puts the stashed edits back, never pushes', () => {
     const p = gitResolvePrompt('main', 'cherry-pick');
     expect(p).toContain('cherry-pick');

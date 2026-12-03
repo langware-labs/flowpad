@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, field_validator
 
@@ -144,6 +144,17 @@ def browser_names() -> tuple[str, ...]:
     return browser_drivers.names() or (browser_drivers.DEFAULT,)
 
 
+class CloudLinkSpec(DataSpec):
+    """The cloud project a Flowpad project is linked to — a provider and its project id, never a credential.
+    Google Cloud Secret Manager takes its project from it; a machine may hold one as its default
+    (``credential_service.cloud_link``)."""
+
+    spec_kind: ClassVar[str] = "project.cloud_link"
+
+    provider: Literal["gcp", "aws", "azure"]
+    project_id: str = Field(min_length=1)
+
+
 class ProjectManifestSpec(DataSpec):
     """``project_manifest.json`` — the shape, with every rule as a validator.
 
@@ -197,6 +208,8 @@ class ProjectManifestSpec(DataSpec):
     #: The vault this project's agents and shares use when nothing more specific names one
     #: (``flow_sdk/secrets/active.py``). Empty: the first of ``secret_vaults`` by name.
     default_secret_vault: str = ""
+    #: The cloud project this project is linked to (``CloudLinkSpec``). None: not linked.
+    cloud: Optional[CloudLinkSpec] = None
     #: The browser this project RECOMMENDS for its agent sessions — a browser driver's name
     #: (``agentic-assets/browser_driver/<name>/``). A person's own pick on their computer wins over
     #: it (``browser_choice``); a harness with no extension switch always gets the default.
@@ -333,6 +346,9 @@ class ProjectManifestSpec(DataSpec):
         if not document.get("default_secret_vault"):
             # Silent for ``home_page``'s second reason: an older desk would refuse the key.
             document.pop("default_secret_vault", None)
+        if document.get("cloud") is None:
+            # Silent for ``home_page``'s second reason: an older desk would refuse the key.
+            document.pop("cloud", None)
         return document
 
 

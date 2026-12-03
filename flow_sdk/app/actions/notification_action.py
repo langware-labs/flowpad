@@ -397,6 +397,25 @@ def _parse_share_include_gitignored(body: dict) -> bool:
     return bool(config.get("include_gitignored") or config.get("includeGitignored"))
 
 
+async def _hub_repo_preview(typeid: str) -> "str | None":
+    """What a receiver needs to use an attached hub git repo: its name and its clone address.
+
+    No desktop holds a row for a hub-hosted repository, so the bare ``git_repo-<id>`` tells the
+    receiver nothing. Carried on the attachment's ``prompt_preview`` (the one header field the hub
+    keeps); None for every other type."""
+    import json  # noqa: PLC0415
+
+    kind, _, repo_id = typeid.partition("-")
+    if kind != "git_repo" or not repo_id:
+        return None
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
+
+    row = await HubProxy.try_call("GET", kind, repo_id)
+    carried = {"name": (row or {}).get("name") if isinstance(row, dict) else None, "clone_url": hub_graph_url(kind, repo_id, "git")}
+    return json.dumps({key: value for key, value in carried.items() if value})
+
+
 async def _attach_asset_references(reply_fm: "FlowMessage", asset_typeids: list) -> None:
     """Append TYPE_ID attachments for each asset typeid string on the FlowMessage.
 
@@ -410,7 +429,10 @@ async def _attach_asset_references(reply_fm: "FlowMessage", asset_typeids: list)
     for tid in asset_typeids:
         if not isinstance(tid, str) or not tid.strip():
             continue
-        new_attachments.append(Attachment(attachment_type=AttachmentType.TYPE_ID, data=tid.strip()))
+        tid = tid.strip()
+        new_attachments.append(
+            Attachment(attachment_type=AttachmentType.TYPE_ID, data=tid, prompt_preview=await _hub_repo_preview(tid))
+        )
         added_any = True
     if added_any:
         reply_fm.attachment = new_attachments
@@ -1464,6 +1486,11 @@ async def handle_add_message(
         reply_fm.delivery_status = DeliveryStatus.PENDING_SEND.value
 
     reply_fm = await reply_fm.save(someone_typeid)
+
+    if not is_draft:
+        from flow_sdk.app.actions.help_task_status import follow_message  # noqa: PLC0415
+
+        await follow_message(reply_fm)  # my reply: a help task here now waits on the other side
 
     if reply_fm.thread_root_id and not is_draft:
         from flow_sdk.stream_inbox.native_threads import project_native_thread  # noqa: PLC0415

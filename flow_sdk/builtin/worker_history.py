@@ -968,6 +968,9 @@ def _agentic_process_only_entries(
 ) -> list[WorkerHistoryEntry]:
     """Surface AgenticProcess entities whose session is absent from any worker's history file."""
     extra: list[WorkerHistoryEntry] = []
+    home = Path.home().resolve()
+    # Resolved once per folder: many processes share few folders, and each resolve walks the disk.
+    resolved: dict[str, Optional[Path]] = {}
     for proc in processes:
         sid = proc.session_id
         if not sid:
@@ -994,11 +997,13 @@ def _agentic_process_only_entries(
         if _is_scratch_cwd(workdir):
             continue
         if workdir:
-            try:
-                if Path(workdir).resolve() == Path.home().resolve():
-                    continue
-            except (OSError, ValueError):
-                pass
+            if workdir not in resolved:
+                try:
+                    resolved[workdir] = Path(workdir).resolve()
+                except (OSError, ValueError):
+                    resolved[workdir] = None
+            if resolved[workdir] == home:
+                continue
         if not workdir and not getattr(proc, "project_id", None):
             continue
 
@@ -1033,6 +1038,11 @@ class _ProcessRow(dict):
     __getattr__ = dict.get
 
 
+#: Every stored field history reads off a process row (the index and the process-only entries) -- read
+#: in SQL, not parsed out of every row's whole JSON. ``id`` and ``updated_date`` come with every row.
+_PROCESS_FIELDS = ("session_id", "name", "last_active_at", "worker_type", "workdir", "project_id")
+
+
 async def _load_agentic_processes() -> list[_ProcessRow]:
     """Every AgenticProcess as its stored fields — not as entities. Returns ``[]`` on failure.
 
@@ -1043,7 +1053,7 @@ async def _load_agentic_processes() -> list[_ProcessRow]:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     try:
-        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows()]
+        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows(_PROCESS_FIELDS)]
     except Exception as e:
         logger.warning("[worker_history] AgenticProcess.get_all_rows failed: %s", e)
         return []

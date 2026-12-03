@@ -2176,6 +2176,10 @@ async def _process_single_hub_message(raw: dict) -> str | None:
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
         return None
+    if existing is None:
+        from flow_sdk.app.actions.help_task_status import follow_message  # noqa: PLC0415
+
+        await follow_message(fm)  # a new message pulled in: a help task here follows who spoke last
     conv_id = (raw.get("conversation_id") or "").strip()
     if conv_id:
         # Set before the edge block so the announcement below is well-defined

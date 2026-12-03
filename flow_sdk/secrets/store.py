@@ -24,6 +24,8 @@ from flow_sdk.secrets.errors import MissingSecrets, NoCurrentProject, UnknownSec
 if TYPE_CHECKING:
     from flow_sdk.connections import ConnectionRequirements
     from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
+    from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
+    from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +158,20 @@ class SecretStore:
         missing = [name for name in wanted if name not in held]
         if missing:
             raise MissingSecrets(missing, store=self.type_name)
+
+    # ── setting itself up (a secret manager's store answers these; others keep the defaults) ──
+    @classmethod
+    async def discover(cls, *, project_name: str, cloud: Optional["CloudLinkSpec"]) -> Optional["ManagerDiscoverySpec"]:
+        """Check this machine (tool installed, signed in) and propose a vault for the Flowpad project
+        ``project_name`` ("" for this instance's global vault), using its linked ``cloud`` project when it has
+        one. None: this store cannot find out by itself, and the person fills in its config."""
+        return None
+
+    @classmethod
+    async def prepare(cls, config: Mapping[str, Any]) -> None:
+        """Make the place ``config`` names exist before a vault is saved on it (create a missing 1Password
+        vault). Default: nothing to make."""
+        return None
 
     @classmethod
     async def load_group(cls, requests: list[tuple["SecretStore", list[str]]]) -> list[dict[str, SecretStr]]:

@@ -54,6 +54,7 @@ from flow_sdk.instances.model import utc_now_iso
 from flow_sdk.schema.data_spec.project_manifest_spec import (
     DEPS_MAIN,
     PROJECT_MANIFEST_MAIN,
+    CloudLinkSpec,
     DependenciesSpec,
     DependencySpec,
     ProjectManifestSpec,
@@ -386,6 +387,18 @@ def set_default_secret_vault(root: Path, name: str) -> ProjectManifestSpec:
     if name and name not in read_secret_vaults(root):
         raise ManifestError(f"secret vault {name!r}: the project declares no vault by that name")
     return _set_field(root, "default_secret_vault", name, clears=not name)
+
+
+def read_cloud_link(root: Path) -> Optional[CloudLinkSpec]:
+    """The cloud project the project is linked to, or None. Never raises."""
+    spec = _read_lenient(root)
+    return spec.cloud if spec is not None else None
+
+
+def set_cloud_link(root: Path, link: Optional[Mapping[str, Any]]) -> ProjectManifestSpec:
+    """Link the project to a cloud project (``{provider, project_id}``) or, with None, unlink it."""
+    value = CloudLinkSpec.model_validate(dict(link)).model_dump() if link is not None else None
+    return _set_field(root, "cloud", value, clears=value is None)
 
 
 def set_secret_vault(root: Path, name: str, spec: Optional[Mapping[str, Any]]) -> ProjectManifestSpec:

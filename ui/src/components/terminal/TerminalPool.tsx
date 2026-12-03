@@ -1,4 +1,4 @@
-import { AgenticProcess, isProcessEnded, tabKey, tabManager, TypeId } from '@sdk';
+import { AgenticProcess, isEnded, tabKey, tabManager, TypeId } from '@sdk';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTerminalTabs } from '@src/tabs/use-tab-manager';
@@ -116,7 +116,7 @@ const ReleaseWhenEnded = memo(function ReleaseWhenEnded({
   shown: boolean;
 }) {
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
-  const ended = !!process?.status && isProcessEnded(process.status) && !process.isHeadless;
+  const ended = !!process?.status && isEnded(process.status) && !process.isHeadless;
   useEffect(() => {
     if (ended && !shown) terminalPool.release(tabHash);
   }, [ended, shown, tabHash]);

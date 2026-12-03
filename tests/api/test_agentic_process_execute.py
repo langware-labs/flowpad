@@ -31,6 +31,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _PROMPT_WORKERS, AgenticProcess
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import (
     ClaudeCLIStreamWorker,
@@ -45,6 +46,7 @@ from tests.utils.fake_cli import fake_stream_argv, patch_build_spawn
 
 # do not increase timeout without approval
 from tests.utils.harness_installed import funding_not_under_test  # noqa: F401 — a fixture
+from tests.utils.session_status import set_status
 
 pytestmark = [pytest.mark.timeout(30), pytest.mark.usefixtures("usable_claude_source", "funding_not_under_test")]
 
@@ -465,7 +467,7 @@ async def test_r03_no_phantom_restart_across_transport_and_turns(
     # Settled point 1 — simulate a successful interactive start (the snapshot
     # capture start_pty performs, without spawning a real PTY).
     proc = await AgenticProcess.get_by_id(pid)
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
     proc.restart_required = False
@@ -529,7 +531,7 @@ async def test_r03_session_rotation_does_not_clear_genuine_drift(
     # Baseline: as if launched with sonnet…
     proc = await AgenticProcess.get_by_id(pid)
     proc.cli_config = {"model": "claude-sonnet-4-6"}
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
     proc.restart_required = False

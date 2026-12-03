@@ -332,6 +332,9 @@ async def materialize_flow_message(
             fm = await fm.save(someone_typeid, notify=False)
         if remote:
             await _adopt_header_session_snapshot(fm, someone_typeid)
+        from flow_sdk.app.actions.help_task_status import follow_message  # noqa: PLC0415
+
+        await follow_message(fm)  # a new message: a help task here follows who spoke last
 
     if not is_new and classify_message and emit_live_create:
         from flow_sdk.stream_inbox.message_tags import enroll_live_existing

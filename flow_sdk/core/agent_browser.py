@@ -81,6 +81,10 @@ def _read_state(instance: str | None = None, driver: str = browser_drivers.DEFAU
         return {}
 
 
+def _write_state(state: dict, instance: str | None = None, driver: str = browser_drivers.DEFAULT) -> None:
+    _state_path(instance, driver).write_text(json.dumps(state, indent=2))
+
+
 def _fixed_port(driver: str) -> Optional[int]:
     """The port the driver's config pins, or None when it takes a free one."""
     port = browser_drivers.read_config(driver).get("port") or ""
@@ -97,6 +101,49 @@ def cdp_up(port: object) -> bool:
         return False
 
 
+def _window_process(port: int) -> Optional[tuple[str, str, int]]:
+    """``(executable, profile folder, pid)`` of the browser serving the debugging ``port`` — whoever
+    started it (a pinned port is reused when a person started a browser on it). Read off the
+    process's own command line, the same way on every OS; None when none is found."""
+    import psutil  # noqa: PLC0415
+
+    flag = f"--remote-debugging-port={port}"
+    for proc in psutil.process_iter(["cmdline"]):
+        line = proc.info.get("cmdline") or []
+        # The browser itself, not one of its helpers (a renderer, the GPU process: ``--type=``),
+        # and as it was launched — macOS may run a code-signed copy from a temp folder.
+        if flag in line and not any(arg.startswith("--type=") for arg in line):
+            folder = next((arg.split("=", 1)[1] for arg in line if arg.startswith("--user-data-dir=")), "")
+            return (line[0], folder, proc.pid) if folder else None
+    return None
+
+
+def _bring_to_front(port: int, url: str = "") -> None:
+    """Put the window on ``port`` in front of the person, the same way on every OS: launch its
+    browser again on the same profile folder. The browser hands that launch to the window already
+    running on it, which opens a window and comes to the front — what a person gets
+    double-clicking the app. Raises ``AgentBrowserError``."""
+    from flow_sdk.core.browser_profiles import current_os, os_argv  # noqa: PLC0415
+    from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415
+
+    found = _window_process(port)
+    if found is None:
+        raise AgentBrowserError(f"WINDOW_NOT_SHOWN: no browser found serving port {port}")
+    exe, folder, _ = found
+    os_name = current_os()
+    # macOS opens the app bundle, not the program inside it.
+    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
+    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}", *([url] if url else [])], os_name))
+
+
+def show_window(instance: str | None = None, driver: str = browser_drivers.DEFAULT, url: str = "") -> AgentBrowserStatus:
+    """What a person's Open does: start the driver's window when it is not running, and in either
+    case put it in front of them. A session's own start (:func:`ensure_running`) never steals focus."""
+    current = ensure_running(instance, driver)
+    _bring_to_front(current.port, url)  # type: ignore[arg-type]
+    return current
+
+
 def status(instance: str | None = None, driver: str = browser_drivers.DEFAULT) -> AgentBrowserStatus:
     """What is running now. Never starts anything."""
     state = _read_state(instance, driver)
@@ -108,7 +155,17 @@ def status(instance: str | None = None, driver: str = browser_drivers.DEFAULT) -
         pid = pid if pid_is_alive(pid) else None
     else:
         ours = driver != browser_drivers.DEFAULT or state.get("mode") == "agent"
-        up, port = bool(ours and pid_is_alive(pid) and cdp_up(state.get("port"))), state.get("port")
+        port = state.get("port")
+        up = bool(ours and pid and cdp_up(port))
+        if up and not pid_is_alive(pid):
+            # The browser relaunched itself (an update's restart) under a new pid, same port and
+            # profile: still our window, so follow it. Anything else on the port is not ours: drop
+            # the pid so the next call does not probe and scan again.
+            found = _window_process(port)  # type: ignore[arg-type]
+            _, folder, live = found or ("", "", None)
+            up = bool(found) and Path(folder) == profile_dir(driver, instance)
+            pid = live if up else None
+            _write_state({**state, "pid": pid}, instance, driver)
     return AgentBrowserStatus(
         up=up,
         pid=pid if up else None,
@@ -209,7 +266,7 @@ def ensure_running(instance: str | None = None, driver: str = browser_drivers.DE
         raise AgentBrowserError(f"BROWSER_DID_NOT_START: the agent profile may be open elsewhere ({profile})")
     state = _read_state(instance, driver)
     state.update({"mode": "agent", "browser": exe, "pid": child.pid, "port": port})
-    _state_path(instance, driver).write_text(json.dumps(state, indent=2))
+    _write_state(state, instance, driver)
     return AgentBrowserStatus(up=True, pid=child.pid, port=port, browser=Path(exe).name)
 
 

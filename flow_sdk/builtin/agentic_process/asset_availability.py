@@ -9,13 +9,13 @@ async def inventory_process_view(process):
     today's project folders or assistant default would silently inspect pending
     configuration instead of the inputs the running CLI actually received.
     """
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import worker_up
     from flow_sdk.fs_store.type_id import TypeId
 
     inspection = process.model_copy()
     if inspection.project_id:
         await inspection.get_project()
-    if not (process.pty_mode and process.shell_id and process.status == ProcessStatus.RUNNING.value):
+    if not (process.pty_mode and process.shell_id and worker_up(process.status)):
         return inspection
     snapshot = process.last_started_snapshot
     if not snapshot:

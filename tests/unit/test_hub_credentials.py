@@ -169,3 +169,13 @@ def test_load_credentials_returns_none_without_consent(monkeypatch, tmp_path):
     monkeypatch.delenv("FLOWPAD_TEST", raising=False)
     reset_instance_settings()
     assert load_credentials() is None
+
+
+def test_a_key_sign_in_records_the_hub_it_is_for(sod_env, monkeypatch):
+    """``flow auth login <key>`` stored the key with no hub, so nothing stopped it from being sent
+    to a different one."""
+    monkeypatch.setattr("flow_sdk.cloud_client.transport.hub_http.hub_base_url", lambda: "https://hub.test/api/v1")
+
+    set_api_key("compat-token")
+
+    assert load_credentials().hub == "https://hub.test/api/v1"

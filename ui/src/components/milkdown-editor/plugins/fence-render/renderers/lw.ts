@@ -76,7 +76,11 @@ function fileChips(statement: LwStatement, root: string | null, ctx: FenceRender
 }
 
 function basisBadge(statement: LwStatement): HTMLElement | null {
-  return statement.basis ? el('span', 'lw-card-badge', statement.basis === 'proven' ? t`proven` : t`stated`) : null;
+  if (!statement.basis) return null;
+  const word = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` }[statement.basis];
+  const badge = el('span', 'lw-card-badge', word);
+  badge.dataset.basis = statement.basis;
+  return badge;
 }
 
 /** "pass", or how many issues. */
@@ -204,9 +208,42 @@ function requirementsView(block: LwBlock): HTMLElement {
 }
 
 /**
+ * A statement is reordered by dragging its number onto another row: the number is the handle, so the
+ * sentence stays a text field (a draggable row would take the text selection away).
+ */
+function dragByNumber(node: HTMLElement, index: number, edit: (change: LwEdit) => void): void {
+  const handle = node.querySelector<HTMLElement>('[data-testid="lw-number"]');
+  if (!handle) return;
+  handle.draggable = true;
+  handle.classList.add('lw-card-drag');
+  handle.title = t`Drag to reorder`;
+  node.dataset.statement = String(index);
+  handle.addEventListener('dragstart', (event) => {
+    event.dataTransfer?.setData('application/x-lw-statement', String(index));
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    node.classList.add('lw-card-dragging');
+  });
+  handle.addEventListener('dragend', () => node.classList.remove('lw-card-dragging'));
+  node.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('application/x-lw-statement')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    node.classList.add('lw-card-drop');
+  });
+  node.addEventListener('dragleave', () => node.classList.remove('lw-card-drop'));
+  node.addEventListener('drop', (event) => {
+    const from = Number(event.dataTransfer?.getData('application/x-lw-statement'));
+    node.classList.remove('lw-card-drop');
+    if (Number.isNaN(from)) return;
+    event.preventDefault();
+    edit({ kind: 'move', from, to: index });
+  });
+}
+
+/**
  * The Statements view: each sentence and its basis. In an editable host a
  * sentence is click-to-edit, each statement can be deleted (while more than one
- * is left) and a row at the end adds one.
+ * is left) or dragged to a new place, and a row at the end adds one.
  */
 function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: LwEdit) => void): HTMLElement {
   const deletable = ctx.editable && block.statements.length > 1;
@@ -226,6 +263,7 @@ function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: 
       index + 1,
     );
     if (deletable) {
+      dragByNumber(node, index, edit);
       const remove = el('button', 'lw-card-delete');
       remove.type = 'button';
       remove.setAttribute('data-testid', `lw-statement-delete-${index}`);

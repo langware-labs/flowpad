@@ -310,6 +310,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # string, so a hub refresh must never turn an agent's reply back into a person.
             # `reactions`: who reacted with what on a channel message, projected from the SourceItem.
             # `mark`: what a channel message did (a review's verdict), projected from the SourceItem.
+            # `rsvp`: our answer to the calendar invite a channel message carries, projected from the SourceItem.
             # `outbound` / `delivery_failure`: this machine's outbox — "I wrote this to send" and why
             # the hub does not have it yet. Facts about this machine's sending, nowhere else.
             [
@@ -319,6 +320,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "envelope",
                 "sender",
                 "reactions",
+                "rsvp",
                 "mark",
                 "outbound",
                 "delivery_failure",

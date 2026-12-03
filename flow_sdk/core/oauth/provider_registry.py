@@ -144,8 +144,8 @@ class LocalOAuthProvider:
     icon: Optional[str] = None
     kind: OAuthFlowKind = OAuthFlowKind.LOOPBACK
     scopes: tuple[str, ...] = ()
-    #: Scopes a connect adds only when something on this machine needs them (a data source that writes
-    #: back: ``core/oauth/wanted_scopes.py``). Nothing outside this list is ever requested that way.
+    #: Scopes a connect adds only when a data source on this machine needs them, to read or to write
+    #: back (``core/oauth/wanted_scopes.py``). Nothing outside this list is ever requested that way.
     optional_scopes: tuple[str, ...] = ()
 
     #: Where the flow goes. ``None`` means "only the hub can run this one" — the
@@ -343,17 +343,25 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         # keeps the refresh token on this machine where the poller can spend it.
         kind=OAuthFlowKind.LOOPBACK,
         # `offline_access` is the one that matters: without it there is no
-        # refresh token and the connection dies after an hour.
-        # `ChannelMessage.Read.All` is the least-privileged delegated permission
-        # that lists channel messages; `.Send` posts. Personal Microsoft
-        # accounts are NOT supported by these APIs — work/school only.
+        # refresh token and the connection dies after an hour. The provider's
+        # OWN set is only the sign-in: Teams and Outlook share this one app, and
+        # Teams' channel scopes do not exist for a personal Microsoft account,
+        # so asking for them on every sign-in refuses Outlook.com outright. Each
+        # source asks for its own from its manifest (``wanted_scopes``); Graph
+        # tokens carry every scope the account has consented to, so a second
+        # source's consent adds to the first instead of replacing it.
         scopes=(
             "offline_access",
             "User.Read",
+        ),
+        # Teams channels (work/school accounts only) and Outlook mail.
+        optional_scopes=(
             "Team.ReadBasic.All",
             "Channel.ReadBasic.All",
             "ChannelMessage.Read.All",
             "ChannelMessage.Send",
+            "Mail.ReadWrite",
+            "Mail.Send",
         ),
         endpoints=OAuthEndpoints(
             # `common` covers any work/school tenant. A single-tenant app
@@ -362,13 +370,12 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
             authorize_url="https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
             token_url="https://login.microsoftonline.com/common/oauth2/v2.0/token",
         ),
-        # No default: this repo registers no Entra application. Set
-        # MICROSOFT_CLIENT_ID from an app registration of type "Mobile and
-        # desktop" with `http://localhost` as a redirect URI. Until then
-        # `client_id_for` returns None and the flow reports a missing client
-        # rather than half-running.
+        # Langware's Entra app "Flowpad" (tenant langware labs ltd): a public
+        # "Mobile and desktop" client with `http://localhost` as its redirect,
+        # open to any work/school tenant and to personal Microsoft accounts. A
+        # public client id is not a secret. MICROSOFT_CLIENT_ID overrides it.
         client_id_env="MICROSOFT_CLIENT_ID",
-        client_id_default=None,
+        client_id_default="54731719-98a1-4530-8a7b-7f3809b6d9fe",
         pkce=True,
         # access_token + refresh_token + expiry: the refresh half is what the
         # poller spends an hour from now.

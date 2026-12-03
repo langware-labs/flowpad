@@ -207,12 +207,12 @@ async def _adoptable_worker_types() -> set[str]:
     ``_adopt_unstamped_session``. A ``session_meta`` file of any other vendor
     cannot be adopted, so it does not need the live path."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     try:
         rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(
-            match=ExpressionNode(status=ProcessStatus.RUNNING.value),
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
         ))
     except Exception:
         _log.exception("Transcript streamer catch-up: adoption lookup failed")

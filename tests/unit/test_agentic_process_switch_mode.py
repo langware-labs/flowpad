@@ -127,7 +127,7 @@ async def test_failed_open_restores_headless_transport_and_latches_failure():
     proc = _proc(
         visible=False,
         pty_mode=False,
-        status="stopped",
+        status="closed",
         shell_id=shell_id,
         session_id=str(uuid.uuid4()),
     )
@@ -153,7 +153,7 @@ async def test_failed_open_restores_headless_transport_and_latches_failure():
 
     assert isinstance(result, ApiFailResponse)
     assert result.message == "C15 spawn failed"
-    assert proc.status == "failed"
+    assert proc.status == "error.unknown"
     assert proc.start_failure == "C15 spawn failed"
     assert proc.visible is False
     assert proc.pty_mode is False
@@ -170,7 +170,7 @@ async def test_failed_launch_after_shell_bind_stops_partial_shell_and_rolls_back
     proc = _proc(
         visible=False,
         pty_mode=False,
-        status="stopped",
+        status="closed",
         shell_id=prior_shell_id,
         session_id=str(uuid.uuid4()),
         shell_mode=True,  # legacy branch: first shell call is start_pty → raise
@@ -211,7 +211,7 @@ async def test_failed_launch_after_shell_bind_stops_partial_shell_and_rolls_back
     assert proc.shell_id == prior_shell_id
     assert proc.visible is False
     assert proc.pty_mode is False
-    assert proc.status == "failed"
+    assert proc.status == "error.unknown"
     # Fresh failure latches (no pre-existing latch was cleared by this retry),
     # so auto-recovery won't spin on a spawn that can't succeed.
     assert proc.start_failure == result.message

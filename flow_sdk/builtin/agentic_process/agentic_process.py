@@ -10,9 +10,12 @@ implementing the ``WorkerDriver`` Protocol and registering with ``get_driver``.
 from __future__ import annotations
 
 import asyncio
+import functools
 import contextvars
 import json
 import logging
+import os
+import signal
 import time
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
@@ -35,7 +38,9 @@ from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process import transcript_cache
+from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -73,23 +78,15 @@ from flow_sdk.builtin.agentic_process.process_assets import (
     SystemInstructionAssets,
 )
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
-from flow_sdk.builtin.agentic_process.status_predicates import (
-    is_process_startable,
-    is_ready_for_input,
-    is_ready_from_busy,
-    is_turn_busy,
-)
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
     parse_switch_mode_body,
 )
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
-from flow_sdk.builtin.process_lifecycle import (
-    ProcessStatus,
-    backend_restart_requested,
-    is_recoverable_worker_interruption,
-)
+from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.core.flow.streaming.response_handler import StreamingResponseHandler
@@ -150,15 +147,21 @@ _PENDING_INPUT_CHUNK_BYTES = 256 * 1024
 
 
 def _transcript_has_after(path, needle: bytes, offset: int) -> bool:
-    """``needle`` occurs in the file at or after byte ``offset`` (read forward in chunks)."""
+    """A ``tool_result`` line carrying ``needle`` occurs at or after byte ``offset``.
+
+    Only an answer counts: Claude Code also repeats a call's ``tool_use_id`` on bookkeeping lines
+    (``data-flow-records``) written while the question is still open.
+    """
     try:
         with path.open("rb") as fh:
             fh.seek(max(0, offset))
             carry = b""
             while chunk := fh.read(_PENDING_INPUT_CHUNK_BYTES):
-                if needle in carry + chunk:
+                lines = (carry + chunk).split(b"\n")
+                carry = lines.pop()  # a partial last line waits for the next chunk
+                if any(needle in line and b'"tool_result"' in line for line in lines):
                     return True
-                carry = chunk[-len(needle) :]
+            return needle in carry and b'"tool_result"' in carry
     except OSError:
         pass
     return False
@@ -427,6 +430,28 @@ def register_prompt_worker(process_id: str, worker: Any) -> None:
         raise RuntimeError(f"prompt worker already registered for process {process_id}")
     _PROMPT_WORKERS[process_id] = worker
     _PROMPT_ADMISSIONS.pop(process_id, None)
+
+
+#: The pollers of terminal turns a prompt stream waits on; open until the turn ends.
+_PTY_PROMPT_TURNS: set[asyncio.Task] = set()
+
+
+def stop_prompt_workers() -> int:
+    """Shutdown: end every headless worker's session now (TERM). Its turn runner then writes the turn
+    down as interrupted, and the prompt stream it fed closes — so a server stop does not wait for a
+    turn to finish. A terminal turn's poller is cancelled, which closes its stream; the boot reconcile
+    writes that turn down. Signals and thread-safe scheduling only: safe from a signal handler."""
+    for task in list(_PTY_PROMPT_TURNS):
+        task.get_loop().call_soon_threadsafe(task.cancel)
+    stopped = 0
+    for process_id in list(_PROMPT_WORKERS):
+        if (pid := prompt_worker_pid(process_id)) is not None:
+            try:
+                os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                stopped += 1
+            except OSError:
+                pass
+    return stopped
 
 
 def prompt_worker_pid(process_id: str) -> int | None:
@@ -745,11 +770,7 @@ def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
 
     status_enum = proc.fetch_worker_status()
     if status_enum is None:
-        try:
-            lifecycle = ProcessStatus(proc.status)
-        except ValueError:
-            lifecycle = ProcessStatus.STOPPED
-        status_enum = WorkerStatus.ERROR if lifecycle == ProcessStatus.FAILED else WorkerStatus.IDLE
+        status_enum = WorkerStatus.ERROR if ss.family(proc.status) == "error" else WorkerStatus.IDLE
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
@@ -874,7 +895,16 @@ class AgenticProcess(Entity):
     cli_config: dict[str, Any] = APIField(default_factory=dict)
     workdir: str | None = APIField(default=None)
     favorite_index: int | None = APIField(default=None)
-    status: str = APIField(default=ProcessStatus.NEW.value)
+    #: The one session status, a dot path (``session_status``). Saved; changed only by a ``StatusEvent``.
+    status: str = APIField(default=ss.READY)
+    #: The person reviewed the current status: it no longer counts as "needs you". Cleared on every status change.
+    dismissed: bool = APIField(default=False)
+    #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
+    #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
+    needs_you: bool = APIField(default=False)
+    #: Who the worker is (``worker_identity``): ``{pid, sid, started_at, of}`` while one runs, written only by
+    #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
+    worker_proc: dict | None = APIField(default=None)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -981,9 +1011,10 @@ class AgenticProcess(Entity):
     # last_active_at moved to base Entity (epoch-ms, tab-management.md Part 3).
     naming_state: SessionNameState | None = APIField(default=None)
 
-    @classmethod
-    def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:
-        """Only the naming transaction may change an initialized naming state, and
+    def preserved_fields_on_save(self, current_data: dict) -> tuple[str, ...]:
+        """``status`` / ``dismissed`` / ``needs_you`` keep their stored value unless THIS instance moved
+        them (``_project_status``): a save holding a copy read before a turn ended cannot write the
+        old status back. Only the naming transaction may change an initialized naming state, and
         only the client's own ``update`` may change ``last_mode`` — a server save
         holds an instance loaded before the user switched modes (``switch-mode`` →
         ``exit()`` wrote the old mode back). ``last_active_at`` is written only by
@@ -994,7 +1025,138 @@ class AgenticProcess(Entity):
         stamped = ("last_active_at",) if current_data.get("last_active_at") is not None else ()
         info = get_current_request_info()
         client_update = info is not None and info.action == "update"
-        return (*naming, *stamped) if client_update else (*naming, *stamped, "last_mode")
+        written = self.__dict__.pop("_status_written", False)
+        projected = () if written or not current_data else _STATUS_FIELDS
+        projected = (*projected, "worker_proc") if current_data else projected  # one writer: worker_identity
+        return (*projected, *naming, *stamped) if client_update else (*projected, *naming, *stamped, "last_mode")
+
+    # ── Status: one writer ────────────────────────────────────────────────────
+
+    def _needs_you(self, status: str, dismissed: bool) -> bool:
+        # A background session (no tab, never shown) is nobody's to answer.
+        return (not dismissed and ss.needs_you(status) and bool(self.visible)
+                and self.process_type not in _NOT_A_PERSONS_SESSION)
+
+    def _project_status(self, status: str, dismissed: bool) -> None:
+        """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
+        self.status, self.dismissed = status, dismissed
+        self.needs_you = self._needs_you(status, dismissed)
+        object.__setattr__(self, "_status_written", True)
+
+    def apply_status(self, event: StatusEvent, **facts) -> bool:
+        """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
+
+        Use ``transition`` when no save follows: it writes the one field and notifies.
+        """
+        nxt = ss.next_status(self.status, event, pty_mode=bool(self.pty_mode), **facts)
+        if nxt == self.status:
+            return False
+        self._project_status(nxt, False)
+        return True
+
+    async def transition(self, event: StatusEvent, *, notify: bool = True, **facts) -> bool:
+        """Move the SAVED status by *event*: one-field compare-and-set, then notify. True when it changed.
+
+        The stored row decides, not this copy: a watcher and an action often hold different
+        instances of one process, and a whole-row save from either would write a stale status.
+        A row not saved yet is moved in memory; its first save carries the status.
+        """
+        for _attempt in range(3):  # a lost race re-reads and re-decides; never a wait
+            current = self.status
+            nxt = ss.next_status(current, event, pty_mode=bool(self.pty_mode), **facts)
+            if nxt == current:
+                return False
+            _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
+            if swapped:
+                self._project_status(nxt, False)
+                await self._db.update_existing_data_fields(
+                    self.id, self.type, {"dismissed": False, "needs_you": self.needs_you}
+                )
+                if notify:
+                    await self.notify_updated()
+                return True
+            stored = await type(self).get_by_id(self.id)
+            if stored is None:
+                return self.apply_status(event, **facts)
+            if stored.status == current:
+                return False
+            self._project_status(stored.status, stored.dismissed)
+        return False
+
+    async def follow_worker(self, worker_status: "WorkerStatus | None" = None, *, ended: bool = False) -> bool:
+        """Worker status -> status: the ONE place what the worker shows moves the session's status.
+
+        Called where a turn can change: its start, each transcript flush, its end. ``ended`` is the
+        runner saying its turn is over — a tail still reading mid-turn then means it was cut short.
+        """
+        raw = worker_status if worker_status is not None else self.fetch_worker_status()
+        # A question outranks every sign of a turn in flight: the prompt that asked it still holds
+        # its lock while the worker waits for the answer.
+        if raw is WorkerStatus.PENDING_USER:
+            return await self.transition(self._asked_event(), notify=False)
+        if not ended and is_turn_busy(self, raw):
+            return await self.transition(StatusEvent.TURN_STARTED, notify=False)
+        if raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
+            return await self.transition(
+                StatusEvent.TURN_ENDED,
+                notify=False,
+                goal_met=self._goal_met(),
+                background_work=raw is WorkerStatus.BACKGROUND_WORK,
+                fresh_turn=self._turn_ran_unseen(),
+            )
+        if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
+            reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
+        # A turn the runner ended that the tail does not call finished was cut short — also one whose
+        # worker died before writing any transcript at all.
+        if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
+            return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False)
+        return False
+
+    def _turn_ran_unseen(self) -> bool:
+        """A terminal turn started and ended between two flushes: the status still reads ``ready`` but
+        the live worker wrote a finished turn. A tail older than this worker is a previous worker's."""
+        from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker  # noqa: PLC0415
+
+        return bool(self.pty_mode) and self.status == ss.READY and not _tail_predates_worker(self) and bool(
+            (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        )
+
+    def _asked_event(self) -> StatusEvent:
+        asked = (self.pending_user_input() or {}).get("tool_name")
+        return StatusEvent.PLAN_PRESENTED if asked == "ExitPlanMode" else StatusEvent.QUESTION_ASKED
+
+    def _turn_error_reason(self, worker_status: "WorkerStatus | None") -> str:
+        """Why the last turn failed, as the driver names it (``error.turn.<reason>``); "" when it cannot say."""
+        name = getattr(self.driver, "turn_error_reason", None)
+        detail = self._worker_status_detail(worker_status) if name else None
+        return name(detail.text) if detail else ""
+
+    async def set_dismissed(self, dismissed: bool = True) -> bool:
+        """The person reviewed this status (or took that back). True when the flag changed."""
+        if self.dismissed == dismissed:
+            return False
+        self._project_status(self.status, dismissed)
+        await self._db.update_existing_data_fields(
+            self.id, self.type, {"dismissed": dismissed, "needs_you": self.needs_you}
+        )
+        await self.notify_updated()
+        return True
+
+    async def on_activated(self) -> None:
+        """Opening a session is looking at its finished result: it leaves "Needs you".
+        A question or an error still waits for an answer, so it stays."""
+        stored = await AgenticProcess.get_by_id(self.id)
+        if stored is not None and ss.is_unreviewed(stored.status):
+            await stored.set_dismissed(True)
+
+    @action.post(action_name="dismiss")
+    async def http_dismiss(self) -> ApiSuccessResponse:
+        """The person reviewed this session: it leaves the "Needs you" menu. Its status is unchanged."""
+        if self.hub_route:
+            return await self._relay_json("dismiss", body={}, refresh=False)
+        await self.set_dismissed(True)
+        return ApiSuccessResponse(data={"status": self.status, "dismissed": self.dismissed})
 
     auto_rename: bool = APIField(
         default=True,
@@ -1497,16 +1659,22 @@ class AgenticProcess(Entity):
         # singleton when it is genuinely gone. Never returns None by default.
         return await ComputeNode.get_local()
 
-    def latch_launch_failure(
-        self, error: LaunchError, *, phase="spawn", evidence="", facts=None, status=ProcessStatus.FAILED.value
-    ) -> None:
+    def latch_launch_failure(self, error: LaunchError, *, phase="spawn", evidence="", facts=None, latch=True) -> None:
+        """Record why the session cannot run; its status becomes ``error.<code>``. ``latch=False`` is a
+        launch prompt still on screen: the status says so, but nothing stops the worker being answered."""
         self.launch_failure = error.wire(phase, evidence=evidence, facts=facts)
-        if status:  # the latch (start_failure stays for old clients); no status = a prompt shown, not latched
-            self.status, self.start_failure = status, error.detail or str(error.code)
+        code = str(error.code)
+        if code == "cli_crashed":
+            self.apply_status(StatusEvent.CRASHED)
+        else:
+            self.apply_status(StatusEvent.LAUNCH_FAILED, code=code)
+        if latch:  # start_failure stays for old clients
+            self.start_failure = error.detail or code
 
-    def clear_launch_failure(self) -> None:
+    def clear_launch_failure(self, *, worker_alive: bool = False) -> None:
         self.start_failure = self.launch_failure = None
         self._clear_pending_input(launch=True)
+        self.apply_status(StatusEvent.LAUNCH_CLEARED, worker_alive=worker_alive)
 
     def _clear_pending_input(self, *, launch: bool = False) -> None:  # a hook's question, or a launch prompt's
         if PENDING_USER_INPUT_KEY in (self.context_data or {}) and bool(self.launch_blocked()) == launch:
@@ -1542,13 +1710,15 @@ class AgenticProcess(Entity):
         if verdict in BLOCKING_CODES:
             folder = screen.trust_prompt_folder(text) or proc.workdir if verdict == "folder_not_trusted" else None
             error = LaunchError.of(verdict, "Waiting on a launch prompt", self.driver.name)
-            proc.latch_launch_failure(error, phase="blocked", evidence=text, facts={"folder": folder}, status=None)
+            proc.latch_launch_failure(error, phase="blocked", evidence=text, facts={"folder": folder}, latch=False)
             proc.context_data = {
                 **proc.context_data,
                 PENDING_USER_INPUT_KEY: {"kind": "launch_blocked", "code": verdict},
             }
         elif not proc.start_failure:
             proc.launch_failure = None
+            # The prompt left the screen: the worker is at its composer.
+            proc.apply_status(StatusEvent.LAUNCH_CLEARED, worker_alive=True)
         await proc.save()
 
     async def _latched_failure_recovered(self) -> bool:
@@ -1822,14 +1992,7 @@ class AgenticProcess(Entity):
             if shell is not None and not await shell.ensure_live_compute_node_binding():
                 return ApiFailResponse(message=f"Compute node not found for linked shell {shell.id}")
 
-            if (
-                self.status
-                in (
-                    ProcessStatus.STARTING.value,
-                    ProcessStatus.RUNNING.value,
-                )
-                and self.shell_id
-            ):
+            if (self.status == ss.STARTING or ss.worker_up(self.status)) and self.shell_id:
                 # Reattach gate: both the PTY session AND the worker PID must be
                 # alive. ``has_attachable_pty()`` only proves the pseudo-terminal
                 # is registered on the compute node — it accepts a PTY whose
@@ -1837,8 +2000,7 @@ class AgenticProcess(Entity):
                 # ``worker_alive()`` (psutil-based PID + cmdline match) is what
                 # prevents the "empty terminal after refresh" symptom.
                 if shell is not None and await shell.has_attachable_pty() and await shell.worker_alive():
-                    if self.status != ProcessStatus.RUNNING.value:
-                        self.status = ProcessStatus.RUNNING.value
+                    if self.apply_status(StatusEvent.WORKER_UP):
                         reattach_changed = True
                     if reattach_changed:
                         await self.save()
@@ -1929,7 +2091,7 @@ class AgenticProcess(Entity):
             shell = await self._get_or_create_shell()
             launch_shell = shell
             self.shell_id = shell.id
-            self.status = ProcessStatus.STARTING.value
+            self.apply_status(StatusEvent.START_REQUESTED)
             if self.driver.name in (WorkerType.CODEX.value, WorkerType.COPILOT.value):
                 self._record_worker_started_at(datetime.now(timezone.utc).isoformat())
             # Save STARTING + shell_id before launching the worker so a
@@ -2051,6 +2213,7 @@ class AgenticProcess(Entity):
 
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
+                await worker_identity.record(self, execution_info.pid)
                 if shell is not None and self.driver.launch_screen is not None:
                     _LAUNCH_WATCHES.add(
                         task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
@@ -2063,7 +2226,7 @@ class AgenticProcess(Entity):
             # are handled by _on_pty_exit on real worker process death.
             # No 1 Hz polling task needed any more.
 
-            self.status = ProcessStatus.RUNNING.value
+            self.apply_status(StatusEvent.WORKER_UP)
             # Capture snapshot of the freshly-launched config and clear the
             # restart-required flag — the live worker now matches saved state.
             # Build the payload once so snapshot and hash can't diverge.
@@ -2119,7 +2282,7 @@ class AgenticProcess(Entity):
                 from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
                 cleanup(self)
-            self.status = ProcessStatus.FAILED.value
+            self.apply_status(StatusEvent.LAUNCH_FAILED, code="cancelled")
             await self.save()
             self._requeue_undelivered(launched_head)
             raise
@@ -2157,7 +2320,6 @@ class AgenticProcess(Entity):
             self.sidecar_shell_id = previous_sidecar_shell_id
             self.visible = previous_visible
             self.pty_mode = previous_pty_mode
-            self.status = ProcessStatus.FAILED.value
             # Latch normal launch failures: the UI surfaces them and
             # open()/auto-recovery stops retrying a spawn that can't succeed.
             # For an explicit Retry that fails before launch after clearing an
@@ -2165,7 +2327,7 @@ class AgenticProcess(Entity):
             # does not immediately block subsequent attempts.
             verdict = LaunchError.classify(e, self.driver.name)
             if retry and cleared_start_failure:
-                self.clear_launch_failure()
+                self.apply_status(StatusEvent.LAUNCH_FAILED, code=str(verdict.code))
             else:
                 self.latch_launch_failure(verdict, evidence=str(e))
             await self.save()
@@ -2203,8 +2365,9 @@ class AgenticProcess(Entity):
             from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
             cleanup(self)
-            # Headless: a finished turn leaves nothing to kill, but the process still ends STOPPED.
-            self.status = ProcessStatus.STOPPED.value
+            # Headless: a finished turn leaves nothing to kill, but an exit still closes the session.
+            self.apply_status(StatusEvent.EXIT_REQUESTED)
+            self.apply_status(StatusEvent.WORKER_EXITED)
             await self.save()
             # No PTY exit callback follows for a headless worker, so this arm
             # is its self-exit: release its per-process state here.
@@ -2221,7 +2384,7 @@ class AgenticProcess(Entity):
             # Clear sidecar but NOT shell_id — shell entity stays alive for restart.
             self.context_data = {**self.context_data, "_shell_exit_pending": True}
             self.sidecar_shell_id = None
-            self.status = ProcessStatus.STOPPING.value
+            self.apply_status(StatusEvent.EXIT_REQUESTED)
             await self.save()
 
             if shell:
@@ -2234,7 +2397,7 @@ class AgenticProcess(Entity):
 
             cleanup(self)
 
-            self.status = ProcessStatus.STOPPED.value
+            self.apply_status(StatusEvent.WORKER_EXITED)
             self.context_data = {k: v for k, v in self.context_data.items() if k != "_shell_exit_pending"}
             await self.save()
             logger.info(
@@ -2254,7 +2417,7 @@ class AgenticProcess(Entity):
 
         except Exception as e:
             logger.exception(f"AgenticProcess {self.id} exit error: {e}")
-            self.status = ProcessStatus.FAILED.value
+            self.apply_status(StatusEvent.CRASHED)
             await self.save()
             return ApiFailResponse(message=str(e))
 
@@ -2394,8 +2557,6 @@ class AgenticProcess(Entity):
             await self.driver.launch_screen.apply_launch_fix(fix, folder)
         blocked = self.launch_blocked()
         self.clear_launch_failure()
-        if not self.pty_mode and self.status == ProcessStatus.FAILED.value:
-            self.status = ProcessStatus.STOPPED.value
         await self.save()
         if not self.pty_mode:
             return ApiSuccessResponse(data={"fix": fix, "relaunched": False})
@@ -2669,7 +2830,7 @@ class AgenticProcess(Entity):
                     logger.debug("wait() status observer failed", exc_info=True)
             if is_turn_over(worker_status) and not is_turn_busy(self, worker_status):
                 return
-            if self.status == ProcessStatus.FAILED.value:
+            if ss.is_session_error(self.status):
                 return
             if deadline and time.monotonic() > deadline:
                 raise TimeoutError(f"Process did not reach terminal state within {timeout}s")
@@ -2748,11 +2909,11 @@ class AgenticProcess(Entity):
         "lost first prompt" bug). So the drain withholds cold-start from PTY
         (``pty_mode``) processes.
         """
+        if ss.family(self.status) == "waiting":
+            return False  # the agent asked: a queued prompt is held, never sent as the answer
         if is_ready_for_input(self, worker_status=worker_status):
             return True
-        if worker_status == WorkerStatus.PENDING_USER:
-            return True
-        return not self.pty_mode and not getattr(self, "_turn_in_flight", False) and is_process_startable(self.status)
+        return not self.pty_mode and not getattr(self, "_turn_in_flight", False) and ss.is_startable(self.status)
 
     def _schedule_queue_drain(self, source: str) -> None:
         """Fire-and-forget a drain attempt; never block the caller."""
@@ -2789,6 +2950,7 @@ class AgenticProcess(Entity):
         """
         object.__setattr__(self, "_turn_in_flight", False)
         try:
+            await self.follow_worker(ended=True)  # how the turn ended, onto the saved status
             await self.notify_updated()
         except Exception:
             logger.exception("%s: terminal notify_updated failed", log_prefix)
@@ -2859,7 +3021,7 @@ class AgenticProcess(Entity):
                 return
             # One transcript tail-read per drain check, shared by the readiness
             # gate and the not-ready log line.
-            resolved = self.fetch_worker_status() if self.status == ProcessStatus.RUNNING.value else None
+            resolved = self.fetch_worker_status() if ss.worker_up(self.status) else None
             if not self._queue_ready(resolved):
                 q.log(
                     "drain_check",
@@ -4459,7 +4621,7 @@ class AgenticProcess(Entity):
         if _turn_permission_mode is not None and _turn_permission_mode not in _VALID_PERMISSION_MODES:
             return ApiFailResponse(message=f"invalid permission_mode: {_turn_permission_mode!r}")
 
-        if self.status in (ProcessStatus.STOPPING.value, ProcessStatus.FAILED.value):
+        if self.status == ss.CLOSING or ss.is_session_error(self.status):
             return ApiFailResponse(
                 message=f"process not sendable (status={self.status})",
                 status_code=409,
@@ -4481,7 +4643,7 @@ class AgenticProcess(Entity):
         #   pty_mode=False → print-mode worker; FlowData from its stream-json
         #                    stdout (the body below).
         # For print mode we don't use ``is_ready_for_input``: it requires
-        # ProcessStatus.RUNNING + an IDLE worker, which makes sense for PTY but
+        # a live session + an IDLE worker, which makes sense for PTY but
         # not here — print-mode processes have no persistent worker between
         # turns, so the only contention is the per-process lock above.
         if self.pty_mode:
@@ -4568,9 +4730,8 @@ class AgenticProcess(Entity):
                 # The lock spans the turn, not the process: a worker parked on
                 # background work between turns holds none (see ``worker_turns``).
                 await turns.begin(announce=False)
-                # Kick off lifecycle transition so observers see RUNNING.
-                if self.status != ProcessStatus.RUNNING.value:
-                    self.status = ProcessStatus.RUNNING.value
+                # The turn is admitted: the status says so before the worker writes anything.
+                if self.apply_status(StatusEvent.TURN_STARTED):
                     try:
                         await self.save()
                     except Exception:
@@ -4582,6 +4743,8 @@ class AgenticProcess(Entity):
                         # the turn over a transient race.
                         logger.warning("prompt: lifecycle save failed", exc_info=True)
 
+                # Who the worker is goes on the row the moment it spawns (worker_identity).
+                worker.on_spawn = functools.partial(worker_identity.record, self)
                 async for fd in worker.execute(prompt=composed_prompt, context=context):
                     # Persist session_id on first capture so subsequent turns
                     # resume. Do this BEFORE forwarding the frame: the worker
@@ -4625,6 +4788,7 @@ class AgenticProcess(Entity):
                 turns.release_lock()
                 turns.discard()
                 unregister_prompt_worker(self.id, worker)
+                await worker_identity.forget(self, worker)
                 # Shared turn-end tail (broadcast, reindex, default-name stamp,
                 # queue drain) — every exit lands here: complete, crash, AND
                 # cancel-prompt kill, so the UI flips Stop→Send without polling
@@ -5230,6 +5394,10 @@ class AgenticProcess(Entity):
                                         # copy. Its arrival also confirms
                                         # submission to the nudge loop.
                                         if entry.kind is EntryKind.USER_MESSAGE:
+                                            if not user_turn_landed.is_set():
+                                                # The worker took the prompt: the turn is in flight now,
+                                                # not when its next line lands (a running tool writes none).
+                                                await self.transition(StatusEvent.TURN_STARTED)
                                             user_turn_landed.set()
                                             # Framework-injected (isMeta) user lines — skill
                                             # bodies, command expansions — are not the client's
@@ -5364,11 +5532,16 @@ class AgenticProcess(Entity):
                 # "toggle never re-enabled" wedge at running/complete). Best-effort
                 # so a client-disconnect cancellation can't mask the teardown.
                 try:
+                    # The lock is gone: how the turn ended is read now (a failed turn's tail was
+                    # masked by the lock while it was held), then broadcast.
+                    await self.follow_worker()
                     await self.notify_updated()
                 except Exception:
                     logger.debug("prompt-pty: post-turn notify_updated failed", exc_info=True)
 
         turn_task = asyncio.create_task(_run_turn())
+        _PTY_PROMPT_TURNS.add(turn_task)  # a server stop ends these streams (``stop_prompt_workers``)
+        turn_task.add_done_callback(_PTY_PROMPT_TURNS.discard)
 
         async def _stream_body():
             try:
@@ -6168,6 +6341,8 @@ class AgenticProcess(Entity):
             pending["offset"] = 0
         self.context_data = {**(self.context_data or {}), PENDING_USER_INPUT_KEY: pending}
         await self.save()
+        # The hook is the moment it asks: the status says so now, not at the next transcript flush.
+        await self.transition(self._asked_event())
 
     async def _note_background_tasks(self, raw: dict) -> None:
         """Record the background work a ``Stop`` hook says is still running.
@@ -6220,8 +6395,9 @@ class AgenticProcess(Entity):
             return None
         path = self.transcript_path
         if path is not None:
-            if _transcript_has_after(
-                path, f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
+            needle, offset = f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
+            if transcript_cache.settled_read(
+                path, ("answered", needle, offset), lambda: _transcript_has_after(path, needle, offset)
             ):
                 return None
         return {k: v for k, v in pending.items() if k != "offset"}
@@ -6845,7 +7021,7 @@ class AgenticProcess(Entity):
         if (
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()
-            and self.status == ProcessStatus.RUNNING.value
+            and ss.worker_up(self.status)
             and self.last_started_hash
         ):
             # Compare against a hash RECOMPUTED from the persisted snapshot,
@@ -7086,7 +7262,7 @@ class AgenticProcess(Entity):
         return ApiSuccessResponse(
             data={
                 "restart_required": self.restart_required,
-                "running": self.status == ProcessStatus.RUNNING.value,
+                "running": bool(self.shell_id) and ss.worker_up(self.status),
                 "worker_type": current.get("generic", {}).get("worker_type"),
                 "loaded": loaded,
                 "current": current,
@@ -7312,7 +7488,10 @@ class AgenticProcess(Entity):
         """Adopt the hub's descriptor; True when something changed. Real fields
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
-        for name in ("status", "session_id", "last_active_at"):
+        if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
+            self._project_status(ss.from_remote(descriptor["status"]), self.dismissed)  # the worker's machine decided it
+            changed = True
+        for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
                 setattr(self, name, descriptor[name])
                 changed = True
@@ -7437,13 +7616,14 @@ class AgenticProcess(Entity):
         data[PENDING_USER_INPUT_KEY] = self.pending_user_input()
         data["goal_met"] = self._goal_met()
         data["status"] = self.status
-        busy = is_turn_busy(self, computed)
+        data["dismissed"] = self.dismissed
+        busy = ss.is_working(self.status)
         data["busy"] = busy
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
         data["background_work"] = prompt_worker_parked(self.id)
         data["ready_for_input"] = (
-            is_ready_from_busy(self.status, busy, pty_mode=self.pty_mode, session_id=self.session_id)
+            ss.accepts_prompt(self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id))
             and not self.launch_blocked()
         )
         data["queue"] = self._queue_state()
@@ -7505,9 +7685,7 @@ class AgenticProcess(Entity):
                 return WorkerStatus(raw) if raw else None
             except ValueError:
                 return None
-        if self.status == ProcessStatus.NEW.value:
-            return None
-        if self.status == ProcessStatus.FAILED.value:
+        if ss.is_session_error(self.status):
             return WorkerStatus.ERROR
         t0 = time.monotonic()
         discovered = transcript_cache.terminal_status(self, self._discover_status_from_transcript)
@@ -7527,7 +7705,7 @@ class AgenticProcess(Entity):
         # waiting on the user, not working (see ``pending_user_input``).
         if discovered is not WorkerStatus.ERROR and self.pending_user_input() is not None:
             return WorkerStatus.PENDING_USER
-        if self.status == ProcessStatus.STOPPED.value:
+        if self.status in (ss.CLOSING, ss.CLOSED):
             return discovered if discovered and is_worker_terminal(discovered) else None
         # The turn ended, the work it launched did not: the session is not done.
         if discovered is WorkerStatus.COMPLETE and self.background_tasks():
@@ -7554,7 +7732,7 @@ class AgenticProcess(Entity):
             from flow_sdk.transcript_analyzer.worker_status import tail_status_detail
 
             path = transcript_cache.transcript_path(self)
-            return tail_status_detail(path) if path else None
+            return transcript_cache.settled_read(path, "detail", lambda: tail_status_detail(path)) if path else None
         except Exception:
             logger.debug("worker_status_detail lookup failed", exc_info=True)
             return None
@@ -7595,10 +7773,10 @@ class AgenticProcess(Entity):
             # resolves to ``ready`` unless a turn is in flight).
             if not (self.session_id or self.shell_id):
                 return None
-            if self.status == ProcessStatus.STARTING.value:
+            if self.status == ss.STARTING:
                 return WorkerStatus.INITIALIZING
             return None
-        return self.driver.tail_status(path)
+        return transcript_cache.settled_read(path, "status", lambda: self.driver.tail_status(path))
 
     @action.all(action_name="status")
     async def get_status(self):
@@ -7613,26 +7791,22 @@ class AgenticProcess(Entity):
                 await self.save(notify=True)  # the status payload IS the projection
             return relayed
         worker_status = self.fetch_worker_status()
-        busy = is_turn_busy(self, worker_status)
         return ApiSuccessResponse(
             data={
                 "status": self.status,
-                "busy": busy,
+                "dismissed": self.dismissed,
+                "busy": ss.is_working(self.status),
                 "worker_status": str(worker_status) if worker_status else None,
-                "ready_for_input": is_ready_from_busy(
-                    self.status, busy, pty_mode=self.pty_mode, session_id=self.session_id
+                "ready_for_input": ss.accepts_prompt(
+                    self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id)
                 ),
             }
         )
 
     @property
     def is_idle(self) -> bool:
-        """True when not in a running lifecycle state (NEW/STOPPED/FAILED)."""
-        return self.status in {
-            ProcessStatus.NEW.value,
-            ProcessStatus.STOPPED.value,
-            ProcessStatus.FAILED.value,
-        }
+        """True when the session has no worker and none is coming up or going down."""
+        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""
@@ -8002,7 +8176,7 @@ class AgenticProcess(Entity):
 
         try:
             shell_id = self.shell_id
-            self.status = ProcessStatus.STOPPING.value
+            self.apply_status(StatusEvent.EXIT_REQUESTED)
             self.visible = False
             await self.save()
 
@@ -8019,7 +8193,7 @@ class AgenticProcess(Entity):
             cleanup(self)
 
             self.sidecar_shell_id = None
-            self.status = ProcessStatus.STOPPED.value
+            self.apply_status(StatusEvent.WORKER_EXITED)
             await self.save()
 
             # Soft-close this process's terminal Tab(s). close() is a full
@@ -8037,7 +8211,7 @@ class AgenticProcess(Entity):
 
         except Exception as e:
             logger.exception(f"AgenticProcess {self.id} close error: {e}")
-            self.status = ProcessStatus.FAILED.value
+            self.apply_status(StatusEvent.CRASHED)
             await self.save()
             return False
 
@@ -8103,7 +8277,7 @@ class AgenticProcess(Entity):
         """
         from datetime import datetime, timedelta, timezone
 
-        if self.status != ProcessStatus.STOPPING.value:
+        if self.status != ss.CLOSING:
             return False
         updated = self.updated_date
         if updated and isinstance(updated, str):
@@ -8128,7 +8302,7 @@ class AgenticProcess(Entity):
                 alive = False
         if has_pty or alive:
             return False
-        self.status = ProcessStatus.STOPPED.value
+        self.apply_status(StatusEvent.WORKER_EXITED)
         await self.save()
         return True
 
@@ -8234,7 +8408,7 @@ class AgenticProcess(Entity):
         if self.hub_route:
             # No PTY, no PID, no shell on this machine. ``ready`` keys on the
             # projected lifecycle so the SDK's relaunch loop leaves the row alone.
-            alive = self.status in (ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value)
+            alive = self.status == ss.STARTING or ss.worker_up(self.status)
             return ApiSuccessResponse(
                 data={
                     "process_id": self.id,
@@ -8269,7 +8443,7 @@ class AgenticProcess(Entity):
         return ApiSuccessResponse(
             data={
                 "id": self.id,
-                "status": ProcessStatus.STOPPED.value,
+                "status": self.status,
                 "terminated": True,
             }
         )
@@ -8432,7 +8606,7 @@ class AgenticProcess(Entity):
         a turn costs one tail read per event until its start is out. The end
         edge stays with the flush.
         """
-        if not self.pty_mode or self.status != ProcessStatus.RUNNING.value:
+        if not self.pty_mode or not ss.worker_up(self.status):
             return
         previous = self._last_broadcast_key
         if previous is not None and previous.busy:
@@ -8440,6 +8614,7 @@ class AgenticProcess(Entity):
         current = self.fetch_worker_status()
         if not is_turn_busy(self, current):
             return
+        await self.transition(StatusEvent.TURN_STARTED, notify=False)
         self._last_broadcast_key = _BroadcastKey(self.status, True, str(current) if current is not None else None)
         await self.notify_updated()
 
@@ -8695,7 +8870,11 @@ class AgenticProcess(Entity):
                 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry  # noqa: PLC0415
 
                 await transcript_streamer_registry.notify_change(Path(path))
-        return self._current_transcript()
+            return streamer.transcript
+        if path is None:
+            return None
+        # No streamer (a restored session before its first delta): parse the whole file off the loop.
+        return await asyncio.to_thread(self._load_transcript)
 
     def _collect_touched_from_transcript_tail(self) -> list[str]:
         """Files this turn wrote/edited, read from the transcript tail.
@@ -8824,7 +9003,7 @@ class AgenticProcess(Entity):
             # processing below is gated on RUNNING.
             if durable is not None:
                 await self._apply_transcript_names(durable, entries)
-            if durable is None or durable.status != ProcessStatus.RUNNING.value or durable.pty_mode != self.pty_mode:
+            if durable is None or not ss.worker_up(durable.status) or durable.pty_mode != self.pty_mode:
                 # Deliberately WITHOUT draining: entries buffered before the
                 # process reached RUNNING stay queued for the next flush. They
                 # used to die here with the instance that held them.
@@ -8832,7 +9011,7 @@ class AgenticProcess(Entity):
                 # it, or a late change to its file (the watcher delivering the
                 # worker's last lines after the exit, the startup catch-up walk)
                 # buffers entries nothing will ever drain.
-                if durable is None or durable.status in (ProcessStatus.STOPPED.value, ProcessStatus.FAILED.value):
+                if durable is None or durable.status == ss.CLOSED or ss.is_session_error(durable.status):
                     _release_process_transcript_state(self)
                 return
 
@@ -8857,7 +9036,9 @@ class AgenticProcess(Entity):
             # edges), and a raw worker move (thinking→tool_call) must broadcast even
             # while busy stays true so the mid-turn indicator advances. ``status``
             # is in the key too so a lifecycle flip (running→stopped) still fires.
-            current_busy = is_turn_busy(self, current)
+            # The worker's state moves the saved status here, and only here for a terminal turn.
+            await self.follow_worker(current)
+            current_busy = ss.is_working(self.status)
             worker_key = str(current) if current is not None else None
             key = _BroadcastKey(self.status, current_busy, worker_key)
             # Process-scoped (see the property), so it survives the per-event
@@ -9138,7 +9319,7 @@ class AgenticProcess(Entity):
             # the normal whole-entity save path is an intentional upsert and
             # would otherwise resurrect the stale RUNNING snapshot.
             durable = await AgenticProcess.get_by_id(str(self.id))
-            if durable is None or durable.status != self.status:
+            if durable is None or _session_ended(durable.status):
                 return
             persisted, updated = await self._db.update_existing_data_field(
                 str(self.id),
@@ -9153,7 +9334,7 @@ class AgenticProcess(Entity):
             # Close/delete can still win immediately after the atomic patch.
             # Suppress stale progress events once lifecycle ownership changed.
             durable = await AgenticProcess.get_by_id(str(self.id))
-            if durable is None or durable.status != self.status:
+            if durable is None or _session_ended(durable.status):
                 return
             # Unified-bus dual-publish AFTER the persist (a law-5 subscriber
             # fetching on receipt reads the post-write row).
@@ -9322,8 +9503,8 @@ class AgenticProcess(Entity):
                         # explicit instead of re-saving a stale STOPPING row.
                         proc.context_data = {k: v for k, v in proc.context_data.items() if k != "_shell_exit_pending"}
                         proc.sidecar_shell_id = None
-                        if proc.status == ProcessStatus.STOPPING.value:
-                            proc.status = ProcessStatus.STOPPED.value
+                        if proc.status == ss.CLOSING:
+                            proc.apply_status(StatusEvent.WORKER_EXITED)
                         await proc.save()
                         _release_after_armed_flush(proc)
                         return
@@ -9341,12 +9522,13 @@ class AgenticProcess(Entity):
                         )
                         return
                     if is_recoverable_worker_interruption(exit_code):
-                        # TERM/KILL/HUP are external interruptions. Keep the
-                        # live state intact so the watched-session recovery
-                        # owner can respawn it. Explicit exit() is handled by
-                        # the `_shell_exit_pending` branch above.
+                        # The worker is gone, so is any turn it ran: end what it left behind (a tool
+                        # outlives its killed parent) and write the turn down. A watched tab still
+                        # respawns it; START_REQUESTED / WORKER_UP keep ``ready.interrupted``.
+                        await worker_identity.end(proc)
+                        await proc.transition(StatusEvent.TURN_INTERRUPTED)
                         logger.info(
-                            "AgenticProcess %s: worker interrupted by signal %s; preserving %s for recovery",
+                            "AgenticProcess %s: worker interrupted by signal %s; %s, left for recovery",
                             agentic_process_id,
                             -exit_code,
                             proc.status,
@@ -9369,8 +9551,8 @@ class AgenticProcess(Entity):
                             agentic_process_id,
                             proc.start_failure,
                         )
-                    elif proc.status == ProcessStatus.STARTING.value or (
-                        proc.status == ProcessStatus.RUNNING.value and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
+                    elif proc.status == ss.STARTING or (
+                        ss.worker_up(proc.status) and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
                     ):
                         # Failed start — either the worker died before the spawn
                         # completed, or it exited within the instant-exit window.
@@ -9385,12 +9567,8 @@ class AgenticProcess(Entity):
                             agentic_process_id,
                             proc.start_failure,
                         )
-                    elif proc.status not in {
-                        ProcessStatus.STOPPING.value,
-                        ProcessStatus.STOPPED.value,
-                        ProcessStatus.FAILED.value,
-                    }:
-                        proc.status = ProcessStatus.STOPPED.value
+                    else:
+                        proc.apply_status(StatusEvent.WORKER_EXITED)
                     # Record WHAT the worker exited with, not just that it did.
                     # This was `None` for every worker-driven process, so the
                     # only terminal signal was `status` — inferred from a
@@ -9412,6 +9590,20 @@ class AgenticProcess(Entity):
             asyncio.run_coroutine_threadsafe(_update_state(), main_loop)
 
         return _on_pty_exit
+
+
+#: The saved status and the two flags written with it (``_project_status``).
+_STATUS_FIELDS = ("status", "dismissed", "needs_you")
+#: Sessions no person chats with: their results arrive elsewhere (a run, a conversation message, a wizard).
+#: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
+_NOT_A_PERSONS_SESSION = frozenset(
+    {ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION}
+)
+
+
+def _session_ended(status: str | None) -> bool:
+    """Closed or down: progress about it would be stale. A turn moving the status is not an end."""
+    return status in (ss.CLOSING, ss.CLOSED) or ss.is_session_error(status)
 
 
 async def _latch_crash(proc: "AgenticProcess", detail: str) -> None:  # evidence: the end of its terminal output

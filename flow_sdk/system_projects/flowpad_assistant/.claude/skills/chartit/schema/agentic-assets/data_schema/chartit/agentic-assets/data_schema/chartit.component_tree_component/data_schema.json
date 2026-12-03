@@ -1,0 +1,14 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "id": {"shape": "string", "description": "Unique id; other components name it in `contains`."},
+    "label": {"shape": "string", "description": "The card's name: short. Detail goes in `note`."},
+    "kind": {"shape": "?enum:value|store|spec|driver|runtime|project", "description": "What it is; sets the colour of the card's bar."},
+    "properties": {"shape": "?[string]", "description": "Its primitive fields, each `name: type`."},
+    "contains": {"shape": "?[string]", "description": "The ids of the components it is made of. None: a building block (level 1)."},
+    "ref": {"shape": "?string", "description": "Another chart (by name, any format) this component comes from: drawn as Open ↗."},
+    "status": {"shape": "?enum:broken|duplicate", "description": "broken (Breaks) or duplicate (Twice: a job done in two places). None: fine. Needs `where`."},
+    "where": {"shape": "?[string]", "description": "The places a Breaks or Twice is about: each a project path `path[:line]` or an http(s) URL. The mark links to the first; the tooltip and Table list all."},
+    "note": {"shape": "?string", "description": "Shown on hover and in the Table view; cite file:line here."}
+  }
+}

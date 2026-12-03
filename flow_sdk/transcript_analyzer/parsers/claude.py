@@ -88,6 +88,11 @@ _META_TYPES = frozenset(
         "file-history-delta",
         "frame-link",
         "tools-used",
+        # Claude 2.1.33x data tracking, written after the turn ended: unclassified,
+        # a finished turn read UNKNOWN (then INACTIVE) instead of COMPLETE.
+        "data-flow-records",
+        "data-flow-incomplete",
+        "derived-from",
     }
 )
 

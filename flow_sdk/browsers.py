@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from flow_sdk.core.browser_drivers import hide_browser, open_browser, rename_browser
+from flow_sdk.core.browser_drivers import hide_browser, open_browser, rename_browser, reset_browser, setup_url
 from flow_sdk.core.browser_drivers import report_error as report_browser_error
 from flow_sdk.schema.data_spec.browser_driver_spec import (
     BrowserConnection,
@@ -31,7 +31,7 @@ from flow_sdk.schema.data_spec.browser_driver_spec import (
 
 __all__ = [
     "BrowserConnection", "BrowserScope", "BrowserSetup", "BrowserSpec", "BrowserStatus", "BrowserTransportSpec",
-    "browser_id_of", "get_browser", "hide_browser", "list_browsers", "open_browser", "rename_browser", "report_browser_error",
+    "browser_id_of", "get_browser", "hide_browser", "list_browsers", "open_browser", "rename_browser", "report_browser_error", "reset_browser", "setup_url",
 ]
 
 

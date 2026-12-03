@@ -21,8 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 def set_api_key(api_key: str) -> None:
-    """Store the API key in the system keyring."""
-    save_credentials(UserHubCredentials(api_key=api_key))
+    """Store the API key as this instance's sign-in, for the hub this instance points at."""
+    from flow_sdk.cloud_client.transport.hub_http import hub_base_url  # noqa: PLC0415
+
+    save_credentials(UserHubCredentials(api_key=api_key, hub=hub_base_url()))
 
 
 def get_api_key() -> str | None:

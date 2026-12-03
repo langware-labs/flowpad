@@ -8,6 +8,7 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser select <browser>           give this session a browser (applies at its next launch)
     flow browser default <browser>          set the project's default on this computer
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
+    flow browser verify                     the page that tells which browser a tab is really in
 
 A browser is named by its id (``chrome:Profile 1``). Each has ``transports``, the ways it is
 reached, the best first; a transport's ``status`` is one word: ``live``, ``idle``, ``failed``
@@ -130,3 +131,13 @@ def browser_error(
     process: ProcessOpt = None,
 ) -> None:
     _do(process, "browser-error", {"browser": browser, "message": message})
+
+
+@browser_app.command("verify", help="Print this session's browser id and the page that tells which browser a tab is in: open `whoami_url` in your own tab; its `browser_id` must equal `expected`, else run `flow browser error`.")
+def verify_browser(process: ProcessOpt = None) -> None:
+    from flow_sdk.cli.auth.cloud_urls import wrap_url_auth_gate  # noqa: PLC0415
+    from flow_sdk.core.browser_drivers import SETUP_PATH  # noqa: PLC0415
+
+    base = f"http://127.0.0.1:{discover_port()}"
+    status = _status(process)
+    ok({"expected": status.get("effective_browser") or "", "whoami_url": wrap_url_auth_gate(f"{base}{SETUP_PATH}/whoami", base)})

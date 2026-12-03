@@ -54,6 +54,7 @@ import {
   type FsDragItem,
 } from '@src/components/browseable-tree/adapters/fsFolderRoot';
 import { useExplorerComputeNode } from '@src/components/explorer-view/useExplorerComputeNode';
+import { useFilesAnchor } from '@src/components/assets/useFilesAnchor';
 import {
   markdownFolderRoot,
 } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
@@ -138,10 +139,7 @@ export function useAssetsModel() {
   const { typeId: fsTypeId, locatorTypeId: fsLocatorTypeId } = useExplorerComputeNode();
   // The SCOPED project's mount (not the ambient active project's) — the Files
   // root anchors at the project the tree is showing.
-  const filesAnchor = useMemo(() => {
-    if (!scopeProject) return '';
-    return normalizeRel(scopeProject.fs_storage_mount_path || scopeProject.name || '');
-  }, [scopeProject]);
+  const filesAnchor = useFilesAnchor(scopeProject);
 
   const [assetFilter] = useState<AssetFilter>(() => ({ ...DEFAULT_ASSET_FILTER }));
 

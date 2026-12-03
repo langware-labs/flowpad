@@ -5,7 +5,7 @@
  */
 
 import { AgenticProcess, Shell } from '@sdk';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -53,7 +53,7 @@ export function DebugMenu({
   const [showCommandStatus, setShowCommandStatus] = useState(false);
 
   // CLI flags can only be changed while the process is live.
-  const canToggle = isProcessRunning(process.status);
+  const canToggle = hasWorker(process);
   const cliCapabilities = getWorkerCliCapabilities(process.worker_type);
   const _cliOpts = process.cliOptions;
   const currentChrome = cliCapabilities.chrome && _cliOpts.chrome;

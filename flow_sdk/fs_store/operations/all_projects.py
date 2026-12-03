@@ -48,6 +48,9 @@ class ProjectInfo:
 # scan, NO writes — so the UI's repeated scoped requests don't re-read all rows.
 _PROJECTS_CACHE: list | None = None
 
+#: Folders already refused for a taken name, with the message: logged once, not on every listing.
+_REFUSED_FOLDERS: set[tuple[str, str]] = set()
+
 
 def invalidate_projects_cache() -> None:
     """Drop the cached Project list. Called when a project is materialized; the
@@ -357,8 +360,12 @@ async def join_projects(
             try:
                 await _materialize(info, include_temp=include_temp)
             except DuplicateProjectNameError as exc:
-                # Refused loudly: the folder stays unindexed until it (or the other project) is renamed.
-                logging.error("get_all_projects: skip materialize %s: %s", info.cwd, exc)
+                # Refused loudly ONCE: the folder stays unindexed until it (or the other project) is
+                # renamed, and every later listing would otherwise repeat the same error.
+                said = (info.cwd, str(exc))
+                level = logging.DEBUG if said in _REFUSED_FOLDERS else logging.ERROR
+                _REFUSED_FOLDERS.add(said)
+                logging.log(level, "get_all_projects: skip materialize %s: %s", info.cwd, exc)
             except Exception as exc:  # noqa: BLE001
                 logging.warning("get_all_projects: skip materialize %s: %s", info.cwd, exc)
 

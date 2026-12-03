@@ -11,7 +11,7 @@ import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatDay } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { Check, MoreHorizontal } from 'lucide-react';
+import { Check, Globe, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
@@ -153,16 +153,54 @@ function StateNote({ transport, status }: { transport: IBrowserTransport; status
     case 'idle':
       return <Trans>ready</Trans>;
     case 'failed':
-      return transport.error ? <>{transport.error}</> : <Trans>failed</Trans>;
+      return <ErrorChip message={transport.error} />;
     case 'needs_setup':
+      if (transport.needs === 'name') return <Trans>setup required</Trans>;
       return transport.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
     default:
       return <Trans>not for this worker</Trans>;
   }
 }
 
+const stopEvent = (e: React.SyntheticEvent) => e.stopPropagation();
+
+/** A failing browser's chip: one word in the row; the whole error opens in a card, headed by
+ *  its code when the message starts with one (`BROWSER_DID_NOT_START: ...`). */
+function ErrorChip({ message = '' }: { message?: string }) {
+  const match = /^([A-Z][A-Z_]+): (.*)$/s.exec(message);
+  const [code, detail] = match ? [match[1], match[2]] : ['', message];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={stopEvent}
+          onKeyDown={stopEvent}
+          className="rounded border border-red-500/60 bg-red-500/10 px-1.5 text-[10px] text-foreground"
+          data-testid="browser-error-chip"
+        >
+          <Trans>error</Trans>
+        </span>
+      </PopoverTrigger>
+      <PopoverContent side="right" className="w-72 p-3 text-xs" data-testid="browser-error-card">
+        <div className="font-semibold">{code || <Trans>failed</Trans>}</div>
+        {detail && <div className="mt-1 break-words text-muted-foreground">{detail}</div>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
 const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
+const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
+
+/** The row's one button, by what its browser still needs: the person's name for it, then what
+ *  its driver installs, then nothing. */
+function rowAction(first: IBrowserTransport | undefined): 'setup' | 'install' | 'open' {
+  if (first?.needs === 'name') return 'setup';
+  return first?.setup === 'needs_setup' && first.install_url ? 'install' : 'open';
+}
 
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */
@@ -173,7 +211,13 @@ function BrowserRow({
   onRename,
   onHide,
   onOpen,
+  onSetUp,
+  onReset,
 }: {
+  /** Forget all this computer knows about it, so it is set up again from scratch. */
+  onReset: () => void;
+  /** Start setting the browser up: open it for the person, and ask what to call it. */
+  onSetUp: () => void;
   browser: IBrowser;
   selected: boolean;
   onSelect: () => void;
@@ -189,6 +233,7 @@ function BrowserRow({
   const [first, ...others] = browser.transports;
   const status = first?.status ?? 'unsupported';
   const used = formatDay(browser.last_used);
+  const action = rowAction(first);
   return (
     <Row
       testId={testId}
@@ -230,11 +275,17 @@ function BrowserRow({
           </button>
         ) : (
           <>
-            {first?.setup === 'needs_setup' && first.install_url ? (
+            {action === 'setup' && (
+              <button type="button" className={primaryBtn} data-testid={`${testId}-setup`} onClick={onSetUp}>
+                <Trans>Set up</Trans>
+              </button>
+            )}
+            {action === 'install' && (
               <a className={smallBtn} href={first.install_url} target="_blank" rel="noreferrer" data-testid={`${testId}-install`}>
                 <Trans>Install</Trans>
               </a>
-            ) : (
+            )}
+            {action === 'open' && (
               <button type="button" className={smallBtn} data-testid={`${testId}-open`} onClick={onOpen}>
                 <Trans>Open</Trans>
               </button>
@@ -245,15 +296,21 @@ function BrowserRow({
                   <MoreHorizontal className="h-3.5 w-3.5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem data-testid={`${testId}-rename`} onSelect={rename.startEditing}>
-                  <Trans>Rename</Trans>
-                </DropdownMenuItem>
+              {/* Closing must not hand focus back to the button: Rename puts it in the name field. */}
+              <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                {action !== 'setup' && (
+                  <DropdownMenuItem data-testid={`${testId}-rename`} onSelect={rename.startEditing}>
+                    <Trans>Rename</Trans>
+                  </DropdownMenuItem>
+                )}
                 {!selected && (
                   <DropdownMenuItem data-testid={`${testId}-hide`} onSelect={() => onHide(true)}>
                     <Trans>Hide</Trans>
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem data-testid={`${testId}-reset`} onSelect={onReset}>
+                  <Trans>Reset setup</Trans>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>
@@ -269,9 +326,12 @@ function BrowserRow({
 export function BrowserChip() {
   const { t } = useLingui();
   const { project, processId, status, refresh } = useBrowserStatus();
+  const { navigation } = useDockNavigation();
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
+  // Why the last Open / Set up did not open a window, shown until the next one.
+  const [failure, setFailure] = useState('');
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
@@ -282,8 +342,22 @@ export function BrowserChip() {
     await (session && processId ? project.selectBrowser(processId, browser) : project.setBrowser(browser));
     await refresh();
   };
+  const openSetup = async (browser: string) => {
+    setFailure('');
+    try {
+      // Flowpad's own browser answers with its setup page, shown in a Flowpad tab.
+      const { url } = await project.openBrowser(browser, true);
+      if (url) {
+        setOpen(false);
+        navigation.openDock(DockPointer.forWebUrl(url));
+      }
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    }
+  };
   const label = inUse?.name ?? status.effective;
-  const Icon = lucideByName(inUse?.icon);
+  // No matching browser (or one without an icon): still a browser glyph, never the generic document.
+  const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
   const why = status.requested
     ? t`${status.requested} is not for this worker`
     : status.source === 'pick'
@@ -340,6 +414,11 @@ export function BrowserChip() {
             {why}
           </span>
         </div>
+        {failure && (
+          <div className="border-t border-red-500/60 bg-red-500/10 px-3 py-1.5 text-[11px]" role="alert" data-testid="browser-open-failed">
+            {failure}
+          </div>
+        )}
         {unplaced && (
           <div className="border-t px-3 py-1.5 text-[11px] text-green-600 dark:text-green-400" data-testid="browser-unplaced">
             <Trans>The {unplaced.kind} is connected. Which profile it is on is not known.</Trans>
@@ -358,7 +437,11 @@ export function BrowserChip() {
                 await refresh();
               }}
               onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
-              onOpen={() => void project.openBrowser(b.id).then(refresh)}
+              // The setup page opens inside that browser: it names it there and marks it with its id;
+              // the list's own poll picks up the name.
+              onOpen={() => void openSetup(b.id)}
+              onSetUp={() => void openSetup(b.id)}
+              onReset={() => void project.resetBrowser(b.id).then(refresh)}
             />
           ))}
         {processId && status.source === 'session' && (

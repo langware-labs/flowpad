@@ -25,12 +25,13 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS
 from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
 from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
+from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -62,8 +63,9 @@ async def _idle_pty_process() -> tuple[AgenticProcess, Path]:
                                           "content": [{"type": "text", "text": "done"}]}},
     )
     ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = True
+    live_worker(ap)
     await ap.save(notify=False)
     return ap, path
 

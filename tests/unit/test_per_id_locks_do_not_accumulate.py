@@ -27,6 +27,7 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.stream_inbox._locks import any_keyed_lock_held, keyed_lock_held, keyed_loop_lock, new_registry
+from tests.utils.session_status import set_status
 
 SDK = Path(__file__).resolve().parents[2] / "flow_sdk"
 
@@ -100,14 +101,14 @@ async def test_held_reads_true_and_never_mints():
 async def _fake_perform_open(self, instruction, visible, retry=False):
     # The stand-in ``tests/unit/test_agentic_open_concurrency.py`` uses; the lock
     # around it (``start_pty``) is the real code.
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.responses.response import ApiSuccessResponse
 
-    if self.status == ProcessStatus.RUNNING.value and self.shell_id:
+    if self.status == ss.READY and self.shell_id:
         return ApiSuccessResponse(data={"mode": "reattach", "shell_id": self.shell_id})
     await asyncio.sleep(0)
     self.shell_id = str(uuid.uuid4())
-    self.status = ProcessStatus.RUNNING.value
+    set_status(self, ss.READY)
     await self.save()
     return ApiSuccessResponse(data={"mode": "spawn", "shell_id": self.shell_id})
 
@@ -116,14 +117,14 @@ async def test_agentic_process_lifecycle_leaves_no_lock_behind():
     """save (the serializer's busy read), status, open, drain, close: 0 / 0 / 0 after each."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process import agentic_process as ap
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process import session_status as ss
 
     def census():
         return live_locks(ap._PROMPT_LOCKS, ap._OPEN_LOCKS, ap._QUEUE_LOCKS)
 
     procs = []
     for _ in range(2):
-        proc = AgenticProcess(id=str(uuid.uuid4()), status=ProcessStatus.STOPPED.value, visible=False, pty_mode=False)
+        proc = AgenticProcess(id=str(uuid.uuid4()), status=ss.CLOSED, visible=False, pty_mode=False)
         await proc.save()  # serializer -> is_turn_busy -> prompt_lock_locked: the read that used to insert
         procs.append(proc)
     assert census() == (0, 0, 0)

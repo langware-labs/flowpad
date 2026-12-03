@@ -1,21 +1,13 @@
-"""Predicates over the two-axis (ProcessStatus, WorkerStatus) model, plus the
-derived ``WorkerMode`` (Interactive / CLI).
+"""Turn EVIDENCE, and the derived ``WorkerMode`` (Interactive / CLI).
 
-Central place for the two questions the whole system gates on:
+The session's status is saved (``session_status``); "is a turn in flight" for every
+reader is ``is_working(process.status)``. :func:`is_turn_busy` is the evidence that
+status is written FROM (``AgenticProcess.follow_worker``): the prompt lock, the worker
+registry, a terminal's mid-turn transcript tail. Only the status writer and the
+admission guards (``switch-mode`` / ``restart`` 409, the prompt gate) read it — a
+guard must see a turn admitted a moment ago, before its status write lands.
 
-  - **"is a turn in flight?"** → :func:`is_turn_busy`. The single source of truth
-    for the ``busy`` boolean. It is serialized as its own ``busy`` field (never
-    folded into ``status``), and feeds the ``switch-mode`` / ``restart`` 409 guard
-    and every frontend input/toggle gate.
-  - **"which worker flavour is running?"** → :func:`get_worker_mode`.
-
-``busy`` is a function of process state (lock + in-flight + worker activity),
-NOT of any single stored field, so callers never recombine lifecycle + worker
-state by hand.
-
-See ``process_lifecycle.py`` (ProcessStatus) and ``worker_status.py``
-(WorkerStatus) for the canonical enum definitions, and
-``docs/agent/agentic_process_statuses.md`` for the model overview.
+See ``docs/agent/agentic_process_statuses.md``.
 """
 
 from __future__ import annotations
@@ -23,15 +15,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flow_sdk._compat import StrEnum
-from flow_sdk.builtin.process_lifecycle import (
-    ProcessStatus,
-)
-from flow_sdk.builtin.process_lifecycle import (
-    is_running as is_process_running,
-)
-from flow_sdk.builtin.process_lifecycle import (
-    is_startable as is_process_startable,
-)
 from flow_sdk.transcript_analyzer.worker_status import (
     WorkerStatus,
 )
@@ -48,10 +31,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "is_turn_busy",
-    "is_ready_from_busy",
     "is_ready_for_input",
-    "is_process_running",
-    "is_process_startable",
     "is_worker_running",
     "is_worker_terminal",
     "WorkerMode",
@@ -169,7 +149,17 @@ def is_turn_busy(
     if get_worker_mode(process) is not WorkerMode.INTERACTIVE:
         return False
     resolved = worker_status if worker_status is not None else process.fetch_worker_status()
-    return resolved in _BUSY_WORKER_STATUSES and not _tail_predates_worker(process)
+    if resolved not in _BUSY_WORKER_STATUSES or _tail_predates_worker(process):
+        return False
+    # A mid-turn tail counts only while the worker that writes it is alive: a killed worker's last
+    # line (a tool result) reads mid-turn forever, and a restart must not take it for a turn.
+    return bool(getattr(process, "remote", False)) or _worker_alive(process)
+
+
+def _worker_alive(process: "AgenticProcess") -> bool:
+    from flow_sdk.builtin.agentic_process import worker_identity  # noqa: PLC0415
+
+    return worker_identity.alive(getattr(process, "worker_proc", None))
 
 
 def _tail_predates_worker(process: "AgenticProcess") -> bool:
@@ -240,65 +230,14 @@ def _pid_alive(pid: int) -> bool:
     return pid_alive(pid)
 
 
-def is_ready_from_busy(
-    status: str,
-    busy: bool,
-    *,
-    pty_mode: bool | None = None,
-    session_id: str | None = None,
-) -> bool:
-    """Combine the two orthogonal axes into "can send now": no turn is in flight
-    (``not busy``) and the worker is either fully up (``status == RUNNING``), a
-    fresh headless process, OR a **headless-idle** session (see below). Callers
-    that have already computed ``busy`` (the serializer, ``get_status``) pass it
-    here to avoid re-probing ``is_turn_busy``; ``is_ready_for_input`` computes
-    ``busy`` for callers that only hold the process.
-
-    Fresh-headless readiness (``pty_mode is False`` + ``status == NEW``): no
-    persistent worker or session exists before the first turn, but both the first
-    print-mode prompt and an interactive-mode switch are accepted immediately.
-
-    Headless-idle readiness (``pty_mode is False`` + a live ``session_id`` +
-    ``status == STOPPED``): the CLI transport runs a fresh ``claude -p`` worker
-    PER TURN, so between turns a headless session legitimately has no running
-    worker and sits at ``STOPPED`` — yet its ``session_id`` is preserved and it
-    is fully ready to accept the next prompt (and to toggle chat⇄terminal back).
-    Without this branch the chat⇄terminal toggle wedged permanently off once a
-    session went headless-idle (RCA debug_log.md #12a: ``_enter_cli_mode`` →
-    ``exit()`` → STOPPED). ``pty_mode``/``session_id`` default to ``None`` so the
-    branch is opt-in — callers that don't pass them keep the pure RUNNING-literal
-    behaviour. This is a readiness *projection* only; it does not touch the
-    ``is_turn_busy`` gate (``busy`` still short-circuits to not-ready first).
-    """
-    if busy:
-        return False
-    if status == ProcessStatus.RUNNING.value:
-        return True
-    if status == ProcessStatus.NEW.value and pty_mode is False:
-        return True
-    return status == ProcessStatus.STOPPED.value and pty_mode is False and bool(session_id)
-
-
 def is_ready_for_input(
     process: "AgenticProcess",
     worker_status: WorkerStatus | None = None,
 ) -> bool:
-    """True when a caller can send a new user prompt to the worker.
+    """A new prompt can be sent now: the saved status takes one (``session_status.accepts_prompt``)
+    and no turn was admitted since it was written."""
+    from flow_sdk.builtin.agentic_process.session_status import accepts_prompt  # noqa: PLC0415
 
-    Contract (also enforced by the vitest / pytest truth-table tests):
-
-        is_ready_for_input(p)  ⇔  not is_turn_busy(p) and (
-            p.status == RUNNING
-            or (p.status == NEW and not p.pty_mode)  # fresh headless
-            or (p.status == STOPPED and not p.pty_mode and p.session_id)  # headless-idle
-        )
-
-    The ``worker_status`` argument is optional — pass a pre-resolved value to avoid
-    a second tail-read.
-    """
-    return is_ready_from_busy(
-        process.status,
-        is_turn_busy(process, worker_status),
-        pty_mode=process.pty_mode,
-        session_id=process.session_id,
-    )
+    return accepts_prompt(
+        process.status, pty_mode=bool(process.pty_mode), has_session=bool(process.session_id)
+    ) and not is_turn_busy(process, worker_status)

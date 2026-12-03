@@ -12,7 +12,7 @@ export function fakeProcess(opts: { busy?: boolean; frames?: FlowData[]; workerS
   return {
     id: 'p-1',
     session_id: 's-1',
-    status: 'running',
+    status: busy ? 'working' : 'ready',
     busy,
     workerStatus: workerStatus ?? undefined,
     isPrompting: false,

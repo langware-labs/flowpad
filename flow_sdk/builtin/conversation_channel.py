@@ -79,7 +79,7 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
     if key == AUTOMATIONS.name:
         return AUTOMATIONS
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415 — builtin must not import drivers at load
-    from flow_sdk.sources.protocols import Reacting, actions_of  # noqa: PLC0415
+    from flow_sdk.sources.protocols import InviteAnswering, Reacting, actions_of  # noqa: PLC0415
 
     driver = (DataDriver.loaded(provider) if provider else None) or DataDriver.loaded(key)
     cls = getattr(driver, "cls", None)
@@ -94,6 +94,7 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         replies=bool(getattr(cls, "replies", False)),
         quotes=bool(getattr(cls, "quotes", False)),
         reacts=isinstance(cls, type) and issubclass(cls, Reacting),
+        answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
         actions=list(actions_of(cls)),
     )
 

@@ -282,7 +282,7 @@ class TurnEngine:
     async def find_process(self, session: str):
         """The session's process on this placement — the newest one not failed — or None."""
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
 
         existing = await AgenticProcess.local_rows(
             {
@@ -290,7 +290,7 @@ class TurnEngine:
                 "order_by": {"created_date": "desc"},
             }
         )
-        return next((p for p in existing if str(getattr(p, "status", "")) != ProcessStatus.FAILED.value), None)
+        return next((p for p in existing if not is_session_error(str(getattr(p, "status", "")))), None)
 
     async def _current_model(self) -> Optional[str]:
         """The model this placement runs the agent on now: its deployment's override, else the definition's."""
@@ -498,7 +498,7 @@ async def _settle(ap) -> None:
         _PROMPT_TASKS,
         prompt_worker_parked,
     )
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import is_working  # noqa: PLC0415
 
     if getattr(ap, "pty_mode", False) or getattr(ap, "hub_route", False) or getattr(ap, "shell_id", None):
         return
@@ -512,10 +512,9 @@ async def _settle(ap) -> None:
         task = _PROMPT_TASKS.get(pid)
         if task is not None and task is not asyncio.current_task():
             await asyncio.gather(task, return_exceptions=True)
-        if getattr(ap, "status", None) != ProcessStatus.RUNNING.value or prompt_worker_parked(pid):
+        if not is_working(getattr(ap, "status", None)) or prompt_worker_parked(pid):
             return
-        ap.status = ProcessStatus.STOPPED.value
-        await ap.save()
+        await ap.follow_worker(ended=True)  # the turn is over: its result becomes the status
     except Exception:  # noqa: BLE001 — a stale status does not undo the answer
         logger.warning("agent turn: could not settle process %s", pid, exc_info=True)
 

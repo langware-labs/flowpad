@@ -15,7 +15,9 @@ export type LwEdit =
   /** Add a statement at the end of the list. */
   | { kind: 'add'; text: string }
   /** Remove a statement, with its issues and files. A block keeps at least one. */
-  | { kind: 'delete'; statement: number };
+  | { kind: 'delete'; statement: number }
+  /** Move a statement, with its issues and files, from index `from` to index `to` (dragged on the card). */
+  | { kind: 'move'; from: number; to: number };
 
 /**
  * Apply `edit` to the block's source.
@@ -33,6 +35,12 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
   if (edit.kind === 'add') {
     // A statement added on the card is the owner's: `stated`.
     statements.add(doc.createNode({ text: edit.text, basis: 'stated' }));
+  } else if (edit.kind === 'move') {
+    const items = statements.items;
+    const { from, to } = edit;
+    if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return source;
+    const [moved] = items.splice(from, 1);
+    items.splice(to, 0, moved);
   } else if (edit.kind === 'delete') {
     // An empty list is not a block; the last statement goes with the block (Code tab, `flow tag drop`).
     if (statements.items.length < 2 || !statements.delete(edit.statement)) return source;

@@ -10,6 +10,7 @@ agent's worker as the agent. The ledger then refuses whatever that principal may
 * ``GET  /api/v1/tasks/<id>``                  one task and its log
 * ``POST /api/v1/tasks/<id>/<event>``          start · note · ask · reply · done · fail · cancel
 * ``POST /api/v1/tasks/<id>/keep``             promote a delegated task into its project (a ``task.md``, in git)
+* ``POST /api/v1/task-status``                 a person task's status by hand (``flow task status``)
 * ``POST /api/v1/conversations/<id>/reply``    say something to the person, on their channel
 """
 
@@ -121,6 +122,25 @@ async def keep_task(task_id: str, request: Request):
     except ledger.TaskLedgerError as exc:
         return ApiFailResponse(message=str(exc))
     return ApiSuccessResponse(data={**ledger.summary(task), "asset_ref": task.asset_ref or ""})
+
+
+@router.post("/task-status")
+async def set_task_status(request: Request):
+    """A person task's (a help request's) status, set by hand: ``{status, task_id | conversation_id}``."""
+    from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, set_status  # noqa: PLC0415
+
+    body = await _body(request)
+    try:
+        task = await set_status(
+            status=str(body.get("status") or ""),
+            task_id=str(body.get("task_id") or ""),
+            conversation_id=str(body.get("conversation_id") or ""),
+        )
+    except HelpTaskStatusError as exc:
+        return ApiFailResponse(message=str(exc))
+    return ApiSuccessResponse(
+        data={"id": task.id, "title": task.title, "status": str(task.status), "origin_conversation": task.origin_conversation}
+    )
 
 
 @router.post("/tasks/{task_id}/{verb}")

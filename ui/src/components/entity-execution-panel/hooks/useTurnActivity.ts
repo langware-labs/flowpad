@@ -1,4 +1,4 @@
-import { AgenticProcess, TypeId, WorkerStatus, isBusy, type FlowData } from '@sdk';
+import { AgenticProcess, TypeId, WorkerStatus, isWorking, type FlowData } from '@sdk';
 import { useEffect, useMemo, useState } from 'react';
 import { useEntity } from '@src/hooks/entity-hooks';
 
@@ -51,7 +51,7 @@ export interface TurnActivity {
  *     (InteractiveTerminal: `propProcess` vs `useEntity`), and only the cached
  *     one gets WS broadcasts. Both headless AND PTY turns now broadcast their
  *     status live (the backend removed the INITIALIZING pin), so the reactive
- *     entity's `busy` boolean (via `isBusy`) is the single running signal — no
+ *     entity's `busy` boolean (via `isWorking`) is the single running signal — no
  *     flowDataStream derivation needed.
  *
  * A short trailing hold ({@link HOLD_MS}) smooths transient gaps so the indicator
@@ -83,7 +83,7 @@ export function useTurnActivity(process: AgenticProcess | null): TurnActivity {
 
   const reflectedStatus = reflected?.workerStatus as WorkerStatus | undefined;
   const status = reflectedStatus ?? null;
-  const running = prompting || (!!reflected && isBusy(reflected));
+  const running = prompting || (!!reflected && isWorking(reflected.status));
 
   const [active, setActive] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);

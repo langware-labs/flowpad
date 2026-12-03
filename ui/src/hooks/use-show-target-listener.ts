@@ -1,6 +1,7 @@
 import type { ShowPlacement, ShowTarget } from '@sdk';
-import { AgenticProcess, dataManager, TypeId, type IEntity } from '@sdk';
+import { AgenticProcess, dataManager, fsStore, TypeId, type IEntity } from '@sdk';
 import { useEntityOps } from '@sdk/react/hooks';
+import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { dockForDisplayTarget } from '@src/navigation/display-target-pointer';
 import { presentDockTab } from '@src/navigation/present-dock-tab';
 
@@ -111,6 +112,9 @@ export function useShowTargetListener(): void {
       // A process not open as a host has no pane at all and mints every kind.
       const slot = showTabSlot(target, placement);
       if (!slot) return;
+      // A live show means "ready", and a rewrite on disk fires no FS event: bump the file's
+      // revision so an open viewer (the HTML preview keys its frame on it) reloads.
+      if (live && target.path && !target.is_dir) fsStore.getState().invalidate(LOCAL_COMPUTE_NODE, target.path, 'content');
       const key = JSON.stringify(target);
       const previous = handledRef.current.get(processId);
       if (previous?.key === key) {

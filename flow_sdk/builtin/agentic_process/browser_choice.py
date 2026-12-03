@@ -127,10 +127,13 @@ def set_browser_pick(project_id: Any, name: str) -> None:
 
 
 def known_browser(name: object) -> str:
-    """``name`` as a choice holds it, when it is "" or names a driver or a browser. ``ValueError`` otherwise."""
+    """``name`` as a choice holds it, when it is "" or names a driver or a browser the person set up.
+    ``ValueError`` otherwise."""
     value = str(name or "").strip()
     if value and not browser_drivers.driver_of(value):
         raise ValueError(f"browser {value!r} is not a browser (`flow browser list`) or one of {', '.join(browser_drivers.names())}")
+    if browser_drivers.needs_name(value):
+        raise ValueError(f"browser {value!r} is not set up yet: the user sets it up in the footer's browser menu")
     return browser_drivers.choice_of(value)
 
 

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Conversation, normalizeEmail, QueryRequest, Task, TaskKind } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
-import { byNewestTask, isOpenTask } from '@src/components/task-bar/task-utils';
+import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
 import { useMyEmail } from '@src/hooks/use-my-email';
 
 export interface VibeTaskRow {
@@ -51,26 +51,49 @@ export function vibeTaskRows(
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
 
+/** A help task whose last word was the person it is assigned to: it waits for the other side. */
+export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
+  return task.status === TaskStatus.WAITING_REPLY;
+}
+
 /**
- * The Vibe "Ask for help" button's state: every help task I opened from Vibe in this project that is
- * still open, each with its conversation's unread count. Live: a new reply, a read, or the helper
- * closing the task repaints it.
+ * Which open requests wait on ME — what the button counts and the "Asked of you" tab lists:
+ * - asked of me, unless I replied and it waits for them (`waiting_reply`);
+ * - asked by me, when the helper's last word is theirs (it waits on me) or they wrote and I have not read it;
+ * - a desk ticket of mine with an unread reply.
+ * Everything open, both ways, is the "Open tasks" tab.
  */
-export function useMyVibeTasks(projectId: string | null): {
+export function splitHelpRows<T extends { unread: number }>(
+  rows: VibeTaskRow[],
+  incoming: VibeTaskRow[],
+  tickets: T[],
+): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[]; tickets: T[] } {
+  return {
+    incoming: incoming.filter((row) => needsMe(row, 'incoming')),
+    outgoing: rows.filter((row) => needsMe(row, 'outgoing')),
+    tickets: tickets.filter((row) => row.unread > 0),
+  };
+}
+
+/** One request waits on me: asked of me and not waiting for their reply; asked by me and they spoke last. */
+export function needsMe(row: VibeTaskRow, direction: 'incoming' | 'outgoing'): boolean {
+  return direction === 'incoming' ? !isWaitingForReply(row.task) : isWaitingForReply(row.task) || row.unread > 0;
+}
+
+// Every project and none: a request does not follow the project on screen.
+const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
+
+/**
+ * The "Ask for help" button's state: every open help task I opened or was asked, in any project or
+ * none, each with its conversation's unread count. Live: a new reply, a read, or the helper closing
+ * the task repaints it.
+ */
+export function useMyVibeTasks(): {
   rows: VibeTaskRow[];
   incoming: VibeTaskRow[];
   unread: number;
 } {
-  const taskRequest = useMemo(
-    () =>
-      new QueryRequest({
-        type: Task.type,
-        name: `vibeHelpTasks:${projectId ?? 'none'}`,
-        query: { kind: TaskKind.VIBE, project_id: projectId || '__none__' },
-      }),
-    [projectId],
-  );
-  const { data: tasks = [] } = useEntitiesQuery<Task>(taskRequest, { enabled: !!projectId });
+  const { data: tasks = [] } = useEntitiesQuery<Task>(VIBE_HELP_TASKS);
   const myEmail = useMyEmail();
 
   const open = useMemo(() => openHelpTasks(tasks, myEmail), [tasks, myEmail]);

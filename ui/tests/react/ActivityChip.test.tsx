@@ -1,8 +1,8 @@
 /**
  * The footer chip as the one "what is happening" surface.
  *
- * Drives the activity store through its real ingestion point and the pending-actions store
- * through its real WS-op callback, so the chip's own composition is what is under test:
+ * Drives the activity store through its real ingestion point (the running-sessions query is
+ * mocked empty), so the chip's own composition is what is under test:
  * one count covering agents and activities, rows that read correctly, and the three
  * display rules that were user-visible defects in the mechanism this replaces.
  */
@@ -10,13 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-let captured: ((typeId: unknown, op: string, data: unknown) => void) | null = null;
-vi.mock('@sdk/react/hooks', () => ({
-  subscribeToEntityOps: (_t: string, cb: (t: unknown, op: string, d: unknown) => void) => {
-    captured = cb;
-    return () => {};
-  },
-}));
+// No session runs in these cases: the chip's running-sessions query answers empty.
+vi.mock('@sdk/react/hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
 vi.mock('@sdk/websocket', () => ({ connectionManager: { on: () => {} } }));
 vi.mock('@sdk/activity', async () => {
   const actual = await vi.importActual<typeof import('@sdk/activity')>('@sdk/activity');
@@ -33,7 +28,6 @@ import type { ActivityProgressSpec } from '@sdk/activity';
 import { setViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
 import { __resetHostedAppsStoreForTest } from '@src/store/hosted-apps-store';
-import { __resetTrackersForTest } from '@src/store/pending-actions-store';
 import { PendingActionsChip } from '@src/components/footer/PendingActionsChip';
 
 function spec(over: Partial<ActivityProgressSpec> = {}): ActivityProgressSpec {
@@ -71,12 +65,10 @@ async function openPopover() {
 describe('footer chip — activities', () => {
   let hosted: HostedApp[] = [];
   beforeEach(() => {
-    captured = null;
     hosted = [];
     vi.spyOn(WebApp, 'hosted').mockImplementation(() => Promise.resolve(hosted));
     __resetActivityStoreForTest();
     __resetHostedAppsStoreForTest();
-    __resetTrackersForTest();
     setViewMode(ViewMode.Advanced);
   });
 
@@ -115,7 +107,6 @@ describe('footer chip — activities', () => {
 
   afterEach(() => {
     __resetActivityStoreForTest();
-    __resetTrackersForTest();
   });
 
   it('stays hidden when nothing is happening', () => {
