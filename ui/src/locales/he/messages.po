@@ -7280,6 +7280,10 @@ msgstr "בחירת מקור"
 msgid "Choose a task from the sidebar to view details"
 msgstr "בחרו משימה מסרגל הצד כדי להציג פרטים"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Choose a team member"
+msgstr "בחרו חבר צוות"
+
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "Choose a token source…"
 msgstr "בחרו מקור טוקנים…"
@@ -34514,6 +34518,10 @@ msgstr "הצוות נוצר"
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "team default"
 msgstr "ברירת מחדל של הצוות"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Team member"
+msgstr "חבר צוות"
 
 #: src/components/organization/org-detail-panel.tsx
 #: src/components/organization/tabs/shared.tsx

@@ -116,6 +116,8 @@ export type DeskSetup = {
   side: HelpDeskAgentSide;
   /** The desk has its team agent already: launching the support agent ends the wizard instead of going on to it. */
   hasTeamAgent: boolean;
+  /** The account emails of the desk's team. */
+  teamEmails: string[];
   /** After every Launch, also a failed one: a launch can fail after the agent was made, so the desk is read again. */
   onSettled: () => void;
   onDone: () => void;
@@ -621,6 +623,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
           choice={choice}
           change={changeChoice}
           deskName={desk.name}
+          teamEmails={desk.teamEmails}
           launching={launching}
           onBack={() => setStep('instructions')}
           onLaunch={() => void launchDeskAgent()}

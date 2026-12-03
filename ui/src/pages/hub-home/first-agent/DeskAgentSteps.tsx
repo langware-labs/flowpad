@@ -9,7 +9,6 @@ import { FileUp, Loader2 } from 'lucide-react';
 import { readText } from '@src/components/credentials/FileValueInput';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
-import { Input } from '@src/components/ui/input';
 import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import { cn } from '@src/lib/utils';
@@ -139,10 +138,19 @@ export function DeskLaunchStep({
   choice,
   change,
   deskName,
+  teamEmails,
   launching,
   onBack,
   onLaunch,
-}: ChoiceProps & { deskName: string; launching: boolean; onBack: () => void; onLaunch: () => void }) {
+}: ChoiceProps & {
+  deskName: string;
+  /** The account emails of the desk's team: the only addresses the hub takes for the report. */
+  teamEmails: string[];
+  launching: boolean;
+  onBack: () => void;
+  onLaunch: () => void;
+}) {
+  const { t } = useLingui();
   const customer = choice.side === HelpDeskAgentSide.CUSTOMER;
   const auto = choice.permissions === HelpDeskAgentPermissions.AUTO;
   const needsAddress = !customer && choice.email && !choice.teamEmail.trim();
@@ -188,14 +196,20 @@ export function DeskLaunchStep({
         </span>
       </label>
       {!customer && choice.email && (
-        <Input
-          type="email"
-          className="ml-6 max-w-sm"
+        <select
+          className="ml-6 h-9 max-w-sm rounded-md border border-border bg-background px-2 text-sm"
           value={choice.teamEmail}
           onChange={(e) => change({ teamEmail: e.target.value })}
-          placeholder="you@your-team.com"
+          aria-label={t`Team member`}
           data-testid="desk-agent-team-email"
-        />
+        >
+          <option value="">{t`Choose a team member`}</option>
+          {teamEmails.map((email) => (
+            <option key={email} value={email}>
+              {email}
+            </option>
+          ))}
+        </select>
       )}
       {customer ? (
         <p className="text-xs text-muted-foreground" data-testid="desk-agent-limits">
