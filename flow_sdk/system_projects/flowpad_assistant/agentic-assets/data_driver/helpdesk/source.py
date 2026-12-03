@@ -48,6 +48,7 @@ from flow_sdk.sources.hub_conversations import (
 )
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
+from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG as ARRIVED_TAG
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
 CHANNEL = "helpdesk"
@@ -92,6 +93,9 @@ class HelpdeskSource(HubConversationSource):
     answers_once = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: A Flowpad conversation message arriving here (the hub sends a ticket's to the desk's staff and agents) says
+    #: "pull now".
+    bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
     #: The hub lets only the desk's support agent send a guest message, and an agent's pickup is no person attending.
     speaks_as_agent = True
     #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
@@ -231,6 +235,10 @@ class HelpdeskSource(HubConversationSource):
         if not requester or not sender or sender == requester:
             return item
         return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
+
+    @classmethod
+    def wants(cls, tag: str, data: dict) -> bool:
+        return tag == ARRIVED_TAG
 
     @classmethod
     def team_author(cls, data: Any) -> bool:

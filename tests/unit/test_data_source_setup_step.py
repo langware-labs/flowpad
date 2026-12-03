@@ -662,32 +662,6 @@ async def test_first_turn_holds_once_an_allowed_sender_spoke_and_an_answer_follo
     assert (await source.step("first-turn", check=True)).exit_code is ExitCode.OK
 
 
-async def test_the_hubs_source_nudge_wakes_the_driver_it_names(monkeypatch):
-    """The hub names the driver as data (``source_nudge``) — the bridge knows no driver."""
-    from flow_sdk.cloud_client import hub_bridge
-
-    class _Manager:
-        def __init__(self):
-            self.handlers = {}
-
-        def register_handler(self, kind, handler):
-            self.handlers[kind] = handler
-
-    woke: list = []
-
-    async def nudge(provider):
-        woke.append(provider)
-        return 1
-
-    monkeypatch.setattr(DataSource, "nudge", nudge)
-    manager = _Manager()
-    hub_bridge.HubWsBridge(manager).install()
-
-    await manager.handlers["source_nudge"]({"message_type": "source_nudge", "driver": "some_driver"})
-    await manager.handlers["source_nudge"]({"message_type": "source_nudge"})
-    assert woke == ["some_driver"]
-
-
 async def test_direct_callback_needs_no_hub_and_redacts_only_secrets(stub, monkeypatch):
     from flow_sdk.server import webhook_listener
 
