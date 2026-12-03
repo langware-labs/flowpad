@@ -65,7 +65,9 @@ agent speaks to the hub under its own Identity wherever it runs.** On a computer
 (`speaks_as_agent`) and the `flow` commands its process runs name the agent on each request
 (`Flowpad-Acting-Agent`); the hub allows that to a person who administers the agent and treats the request as the
 agent's. So it alone posts guest messages, and its pickup is no person attending. A steer is never pushed to a
-machine: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, runs it and reports the status. The
+machine: the hub holds it (`agent/<id>/steers`) and the agent's loop pulls it, runs it and reports the status. When
+a person handles the ticket, the turn's reply is not sent to the customer: it reaches the team as a draft guest
+message (`draft`) with a copy button, and the steer reports `held`. The
 support agent is held to an allow list (`permission_mode` `dontAsk`): `flow conversation guest|close|solved` on the
 ticket it works, and reading that ticket's files.
 
