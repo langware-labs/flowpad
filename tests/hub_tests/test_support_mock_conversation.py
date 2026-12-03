@@ -288,7 +288,8 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
         )
 
     # The desk acknowledges, then asks; the customer answers every question; a teammate steers once the team has
-    # something to react to; the first desk message that is no question is the fix.
+    # something to react to; the fix is the teammate's, so only a desk message after the steer can be it (a question
+    # of the agent's own may name the same words).
     seen_desk, answers, steered, fix = 0, iter(CUSTOMER_ANSWERS), False, None
     while True:
         words = await next_desk_message(seen_desk)
@@ -296,7 +297,7 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
             break
         seen_desk = len(words)
         last = words[-1]
-        if seen_desk > 1 and any(w.lower() in last.lower() for w in FIX_WORDS):
+        if steered and any(w.lower() in last.lower() for w in FIX_WORDS):
             fix = last
             break
         if not steered and len(await team_texts()) >= 2:
