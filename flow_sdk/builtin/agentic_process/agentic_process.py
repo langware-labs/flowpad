@@ -107,6 +107,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     running_background_tasks,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
+from flow_sdk.utils.process_tree import CAN_KILLPG
 
 if TYPE_CHECKING:
     from starlette.responses import JSONResponse
@@ -447,7 +448,7 @@ def stop_prompt_workers() -> int:
     for process_id in list(_PROMPT_WORKERS):
         if (pid := prompt_worker_pid(process_id)) is not None:
             try:
-                if hasattr(os, "killpg"):
+                if CAN_KILLPG:
                     os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
                 else:
                     os.kill(pid, signal.SIGTERM)  # Windows: no process groups; this ends the worker

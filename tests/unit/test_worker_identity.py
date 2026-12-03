@@ -72,7 +72,8 @@ async def test_without_sessions_as_on_windows_a_worker_is_known_and_ended_by_its
         assert worker_identity.kill_session(ident) >= 1  # found by its marker (macOS hides a system sleep's env)
         assert worker.wait(timeout=5) is not None
     finally:
-        psutil.Process(tool).kill() if not _gone(tool) else None
+        if not _gone(tool):
+            psutil.Process(tool).kill()
 
 
 def test_a_reused_pid_is_not_the_worker_and_is_never_touched() -> None:
