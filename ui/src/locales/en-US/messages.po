@@ -8893,6 +8893,11 @@ msgstr "Converted to an Excalidraw board"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 #: src/components/ui/media-lightbox.tsx
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Conversation created, but the task could not be linked to it."
+msgstr "Conversation created, but the task could not be linked to it."
+
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/components/webapp-viewer.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
@@ -9496,6 +9501,10 @@ msgstr "Could not deny"
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Could not deploy"
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Could not create the task."
+msgstr "Could not create the task."
+
 msgstr "Could not deploy"
 
 #: src/components/conversation/useConversationSession.ts
@@ -10919,6 +10928,10 @@ msgstr "Creating..."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Create task"
+msgstr "Create task"
+
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
@@ -25705,6 +25718,10 @@ msgid "parallel limit"
 msgstr "parallel limit"
 
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Owner:"
+msgstr "Owner:"
+
 msgid "parameter"
 msgstr "parameter"
 
