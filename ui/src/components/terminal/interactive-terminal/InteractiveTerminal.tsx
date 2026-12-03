@@ -121,7 +121,7 @@ import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 // signal an image paste delivers to the PTY, which the CLI reads the system
 // clipboard on. Re-emitted after annotation so the CLI inlines the annotated image.
 const bracketedPaste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite } from './terminalConfig';
+import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite, terminalScrollback } from './terminalConfig';
 import { retireXterm } from './retire-xterm';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
@@ -938,7 +938,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         perfLog('xterm initializeTerminal (active)');
       }
 
-      const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: 50000 });
+      const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: terminalScrollback() });
 
       const fit = new FitAddon();
       term.loadAddon(fit);

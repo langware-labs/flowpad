@@ -20,6 +20,7 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import { apiClient } from '@sdk';
 import { base64ToBytes } from '@sdk/services/shell/ptyConnection.js';
+import { terminalScrollback } from './terminalConfig';
 
 // `@xterm/addon-serialize` types `activate()` against `@xterm/xterm`'s Terminal,
 // so loading it into an `@xterm/headless` one does not type-check — even though
@@ -84,8 +85,6 @@ export async function fetchPtyStream(shellId: string): Promise<FramedPtyStream |
   }
 }
 
-const REPLAY_SCROLLBACK = 50000; // matches the visible terminal's scrollback
-
 /**
  * Replay a framed stream through a headless xterm at the recorded sizes and
  * serialize the resulting state. Returns null for empty/legacy-sized streams
@@ -106,10 +105,12 @@ export async function replayPtyStream(stream: FramedPtyStream): Promise<ReplayRe
   // recording starts at the header's.
   let cols = checkpoint?.cols ?? (stream.cols as number);
   let rows = checkpoint?.rows ?? (stream.rows as number);
+  // The visible terminal's own scrollback, so the replay matches it.
+  const scrollback = terminalScrollback();
   const term = new HeadlessTerminal({
     cols,
     rows,
-    scrollback: REPLAY_SCROLLBACK,
+    scrollback,
     allowProposedApi: true,
   });
   const serializeAddon = new SerializeAddon();
@@ -175,7 +176,7 @@ export async function replayPtyStream(stream: FramedPtyStream): Promise<ReplayRe
     }
     flushPendingOutput();
     await flush;
-    const serialized = serializeAddon.serialize({ scrollback: REPLAY_SCROLLBACK }) + mouseEncoding;
+    const serialized = serializeAddon.serialize({ scrollback }) + mouseEncoding;
     return { serialized, lastSeq, cols, rows };
   } finally {
     term.dispose();
