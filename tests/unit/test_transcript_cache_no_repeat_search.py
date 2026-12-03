@@ -211,8 +211,7 @@ async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_warm_up_fills_the_caches_a_send_reads(decoys, searches, monkeypatch):
-    """After a restart the caches are empty; the startup warm-up reads every process's transcript once in the
-    background, so the first send reads none (8.5 s cold vs 0.6 s warm on prod data, 2026-12-03)."""
+    """After a restart the caches are empty; the startup warm-up fills them, so the first send reads no transcript."""
     import os
     import time
 

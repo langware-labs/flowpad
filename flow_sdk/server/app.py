@@ -97,6 +97,10 @@ from .routes import (
 )
 
 
+#: Holds the background warm-up task, so it is not garbage-collected while it runs.
+_WARM_TASKS: set = set()
+
+
 async def _on_server_startup():
     """Write server.json for discovery by hooks/CLI and start cron scheduler."""
     from flow_sdk import context
@@ -289,14 +293,13 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  PTY recovery: failed to start ({_e})")
 
-    # Warm the transcript caches a restart emptied, so the first send of the session list is not a cold read of
-    # every transcript on the loop. Background, newest first; a request never waits for it.
+    # The transcript caches a restart emptied: filled in the background so the first send is not a cold read.
     try:
         import asyncio as _asyncio_warm
 
         from flow_sdk.builtin.agentic_process import transcript_cache
 
-        _asyncio_warm.create_task(transcript_cache.warm(), name="transcript-cache-warm")
+        _WARM_TASKS.add(_asyncio_warm.create_task(transcript_cache.warm(), name="transcript-cache-warm"))
         print("  Transcript cache warm-up: started (background)")
     except Exception as _e:  # noqa: BLE001
         print(f"  Transcript cache warm-up: failed to start ({_e})")

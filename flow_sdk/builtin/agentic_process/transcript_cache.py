@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
 
@@ -129,17 +130,10 @@ _WARM_PAGE = 50
 
 
 def _warm_page(processes: list) -> int:
-    """The reads a send makes for each process -- in a thread, so the same cache keys fill off the loop."""
     warmed = 0
     for process in processes:
-        if process.hub_route:
-            continue
         try:
-            status = process.fetch_worker_status()
-            process._goal_met()
-            process.pending_user_input()
-            if status == WorkerStatus.ERROR:
-                process._worker_status_detail(status)
+            process.warm_transcript_reads()
             warmed += 1
         except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
             _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
@@ -147,22 +141,20 @@ def _warm_page(processes: list) -> int:
 
 
 async def warm() -> int:
-    """Fill the caches in the background after startup, newest process first: a restart empties them, and the
-    first full send then read every transcript on the loop (8.5 s cold vs 0.6 s warm on 2,814 processes).
-    Purely an early read -- every use still checks its file, so correctness is unchanged."""
+    """Fill the caches a restart emptied, in the background, newest process first: the reads run in a thread,
+    and every use still checks its file, so a warm entry is never a wrong one."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    started, offset, warmed = time.monotonic(), 0, 0
-    while True:
+    started, warmed = time.monotonic(), 0
+    rows = await AgenticProcess.get_all_rows(())
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    ids = [r["id"] for r in sorted(rows, key=lambda r: r["updated_date"] or oldest, reverse=True)]
+    for n in range(0, len(ids), _WARM_PAGE):
         page = await AgenticProcess.get_all(
-            QueryFilter(match={}, order_by=[{"updated_date": "desc"}], limit=_WARM_PAGE, offset=offset)
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids[n : n + _WARM_PAGE]]))
         )
-        if not page:
-            break
         warmed += await asyncio.to_thread(_warm_page, page)
-        offset += len(page)
-        await asyncio.sleep(0)  # let requests run between pages
     _logger.info("transcript cache warmed n=%d ms=%.0f", warmed, (time.monotonic() - started) * 1000)
     return warmed
 

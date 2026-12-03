@@ -7729,6 +7729,16 @@ class AgenticProcess(Entity):
             return WorkerStatus.BACKGROUND_WORK
         return discovered
 
+    def warm_transcript_reads(self) -> None:
+        """The transcript reads a send makes, made now so their caches are warm (``transcript_cache.warm``).
+        Kept beside those reads so the warm-up cannot drift from what a send asks for."""
+        if self.hub_route:
+            return
+        status = self.fetch_worker_status()
+        self._goal_met()
+        self.pending_user_input()
+        self._worker_status_detail(status)
+
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""
         check = getattr(self.driver, "goal_met", None)
