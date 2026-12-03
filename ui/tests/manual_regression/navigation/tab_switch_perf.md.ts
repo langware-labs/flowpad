@@ -370,7 +370,8 @@ test('warm tab switches: content visible within budget', async ({ page }) => {
   await navigateTo(page, `shell/shell-${a.shellId}`, `/shell/shell-${a.shellId}`);
 
   const terminalChip = `[data-testid="tab-shell|agentic_process-${a.processId}"]`;
-  const reportChip = '[data-testid^="tab-"]:has-text("report.md")';
+  // By address, not label: opened by path, the report's tab moves to its record's id and reads "report".
+  const reportChip = '[data-testid^="tab-"][data-testid*="/editor/markdown/"]';
   const shellChip = `[data-testid="tab-shell|shell-${a.shellId}"]`;
 
   const terminal: number[] = [];
