@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import type { HelpOrigin, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, TypeId } from '@sdk';
+import { useEntity } from '@sdk/react/hooks';
+import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { NavBadge } from '@src/components/ui/nav-badge';
@@ -112,6 +114,7 @@ export function AskForHelpButton({
           {needsMe(row, direction) ? t`Needs you` : statusLabel(TaskStatus.WAITING_REPLY)}
         </Badge>
       )}
+      {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
     </button>
   );
@@ -200,5 +203,20 @@ export function AskForHelpButton({
         />
       )}
     </>
+  );
+}
+
+/**
+ * A request row's context worker: the conversation header's own launcher, on the task's conversation —
+ * a session that starts with that conversation as its context, or Open once it has one.
+ */
+function TaskContextWorker({ conversationId, task }: { conversationId: string; task: VibeTaskRow['task'] }) {
+  const typeId = useMemo(() => new TypeId(Conversation.type, conversationId), [conversationId]);
+  const { data: conversation } = useEntity<Conversation>(typeId);
+  return (
+    // The row navigates on click; the launcher is its own action.
+    <span className="shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} />
+    </span>
   );
 }
