@@ -129,6 +129,21 @@ class Task(Entity):
         self.origin_conversation = conversation_id
         self.add_shared_context_entities(TypeId(type="conversation", id=conversation_id))
 
+    def remove_shared_context_entities(self, *type_ids) -> bool:
+        """Taking the task's conversation out of its shared context unlinks it: the link and the entry
+        are one fact, and the next save would otherwise put the entry back from the link."""
+        held = self._context_holds_link()
+        changed = super().remove_shared_context_entities(*type_ids)
+        if held and not self._context_holds_link():
+            self.origin_conversation = None
+        return changed
+
+    def _context_holds_link(self) -> bool:
+        linked = self.origin_conversation
+        return bool(linked) and any(
+            r.type == "conversation" and str(r.id) == linked for r in self.shared_context_entities or []
+        )
+
     async def after_own_hub_update(self, before: "Task") -> None:
         """An edit made here but held by the hub (an assignee's move) is still a local change: its history."""
         from flow_sdk.builtin import task_changes  # noqa: PLC0415
