@@ -3908,13 +3908,17 @@ class Entity(DBEntity):
         """Return the sidecar data dict for a typeid, or None if not present.
         Checks both shared and private sidecars (private wins on collision —
         consistent with the read-time precedence of explicit private storage).
+
+        The entry's ``context_via`` stamp is left out: it is the context's own bookkeeping (read from the raw
+        sidecar by the context mirror), not the caller's data. Returned, every stored entry differed from the
+        same data built fresh and no entry looked empty (2026-12-03).
         """
         key = str(typeid)
         priv = self.private_context_entity_data or {}
-        if key in priv:
-            return priv[key]
-        shared = self.shared_context_entity_data or {}
-        return shared.get(key)
+        data = priv[key] if key in priv else (self.shared_context_entity_data or {}).get(key)
+        if not isinstance(data, dict):
+            return data
+        return {k: v for k, v in data.items() if k != CONTEXT_VIA_KEY}
 
     def _bucket_view(self, bucket: Literal["shared", "private", "both"]) -> List[TypeId]:
         if bucket == "shared":
