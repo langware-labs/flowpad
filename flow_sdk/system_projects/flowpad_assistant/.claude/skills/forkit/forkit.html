@@ -89,7 +89,7 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
-const TEMPLATE = 'Lets focus on issue #{identifier}';
+const TEMPLATE = 'Lets review issue #{identifier}';
 const TPL_KEY = `forkit.template.${CFG.run}`;
 const DONE_KEY = `forkit.done.${CFG.run}`;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
