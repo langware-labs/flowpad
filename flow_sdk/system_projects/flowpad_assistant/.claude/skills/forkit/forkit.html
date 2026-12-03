@@ -89,7 +89,7 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
-const TEMPLATE = 'lets focus on issue {identifier}';
+const TEMPLATE = 'Lets focus on issue #{identifier}';
 const TPL_KEY = `forkit.template.${CFG.run}`;
 const DONE_KEY = `forkit.done.${CFG.run}`;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -124,13 +124,14 @@ async function startFork(row, message) {
   state.busy.add(row.key);
   render();
   try {
-    const made = await post(`/graph/agentic_process/${row.input.root}/fork`, { visible: false });
+    // From the run's snapshot: every fork starts at the root's answer to "List the issues to handle".
+    const made = await post(`/graph/agentic_process/${row.input.root}/fork`,
+      { visible: false, ...(CFG.snapshot ? { from_session: CFG.snapshot } : {}) });
     if (!made?.id) throw new Error('the fork returned no process id');
-    // The first message goes in the fork's queue BEFORE anything opens it: whoever starts the worker first (this
-    // page, its terminal frame, a Flowpad tab) boots it with the queue head. An `/open {instruction}` that loses
-    // that race is answered "success" and the message is silently dropped.
-    await send(made.id, message);
-    await post(`/graph/agentic_process/${made.id}/open`, {});
+    // ONE starter, carrying the first message as the launch prompt. Queueing it and opening separately let the
+    // queue drain, this open and the terminal frame all start the fork; the loser's prompt was dropped by the
+    // reattach (prod 2026-12-03). The frame mounts only after this returns, and only attaches.
+    await post(`/graph/agentic_process/${made.id}/open`, { instruction: message });
     await state.ds.put(row.key, { input: { ...row.input, process_id: made.id } }, { expected: row.version });
   } catch (e) {
     fail(`Could not fork #${row.input.id}: ${e?.message || e}`);

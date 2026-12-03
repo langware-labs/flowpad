@@ -2,8 +2,12 @@
 
 Usage: "$FLOWPAD_PYTHON" -I forkit.py <issues.json>
 
-issues.json: {"root": "<agentic_process id>", "title": "...", "slug"?: "...",
+issues.json: {"root": "<agentic_process id>", "title": "...", "slug"?: "...", "at_prompt"?: "...",
               "issues": [{"id": "60", "title": "...", "desc"?: "...", "prompt"?: "..."}]}
+
+- Every fork starts from the same point: the root's answer to its LAST prompt ``at_prompt`` (default
+  "List the issues to handle"). The root's transcript up to the end of that answer is copied into a snapshot
+  session, and each fork resumes the snapshot -- whatever the root says afterwards (Claude roots).
 
 - Rows are ``forkit.issue`` (a kind Flowpad ships), in the ``issues`` dataset of the forkit project at ``$FORKIT_HOME``
   (default ``<workspace root>/forkit``); key ``<slug>--<issue id>``.
@@ -17,11 +21,13 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 DM_CTL = SKILL.parent / "data-management" / "scripts" / "dm_ctl.py"
 KIND = "forkit.issue"
+LIST_PROMPT = "List the issues to handle"
 
 
 def out(**data) -> None:
@@ -75,6 +81,35 @@ def ensure_project(home: Path) -> None:
         fail(f"indexing the issues dataset failed: {indexed.get('error') or indexed}")
 
 
+def _prompt(line: str) -> str | None:
+    """The text a person typed, when ``line`` is a real user prompt (not a tool result or a meta row)."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return None
+    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
+        return None
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+        return " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return None
+
+
+def snapshot(transcript: Path, at_prompt: str) -> str:
+    """Copy ``transcript`` up to the end of its answer to the LAST ``at_prompt`` into a new session; its id."""
+    lines = transcript.read_text().splitlines(keepends=True)
+    want = at_prompt.strip().lower()
+    asked = [i for i, line in enumerate(lines) if (_prompt(line) or "").strip().lower() == want]
+    if not asked:
+        fail(f'the root has not answered "{at_prompt}" yet: ask it that first, then run forkit')
+    end = next((i for i in range(asked[-1] + 1, len(lines)) if _prompt(lines[i]) is not None), len(lines))
+    session = str(uuid.uuid4())
+    (transcript.parent / f"{session}.jsonl").write_text("".join(lines[:end]))
+    return session
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         fail("usage: forkit.py <issues.json>")
@@ -94,6 +129,14 @@ def main() -> None:
         fail(f"root {root} is not an agentic process with a session to fork")
     if proc.get("hub_route"):
         fail(f"root {root} runs on another machine (hub_route); open forkit on the machine that runs it")
+
+    snap = None
+    if str(proc.get("worker_type") or "").startswith("claude"):
+        from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path  # noqa: PLC0415
+        transcript = find_claude_session_path(proc["session_id"], proc.get("workdir"))
+        if transcript is None:
+            fail(f"no transcript found for root {root}")
+        snap = snapshot(transcript, spec.get("at_prompt") or LIST_PROMPT)
 
     # NOT under ~/.flow: that is Flowpad's own state, never a project, so a restart would drop the forkit kind.
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
@@ -121,10 +164,11 @@ def main() -> None:
 
     found = dm("ds-find", "--", KIND).get("datasets") or []
     mine = next((d for d in found if Path(str(d.get("asset_ref") or "")).resolve() == dataset), None)
-    config = {"run": slug, "title": title, "root": root, "kind": KIND, "dataset": (mine or (found or [{}])[0]).get("id")}
+    config = {"run": slug, "title": title, "root": root, "snapshot": snap, "kind": KIND,
+              "dataset": (mine or (found or [{}])[0]).get("id")}
     page = home / (f"{slug}.html" if slug.startswith("forkit") else f"forkit-{slug}.html")
     page.write_text((SKILL / "forkit.html").read_text().replace("/*FORKIT_CONFIG*/{}", json.dumps(config)))
-    out(slug=slug, issues=len(issues), page=str(page))
+    out(slug=slug, issues=len(issues), page=str(page), snapshot=snap)
 
 
 if __name__ == "__main__":

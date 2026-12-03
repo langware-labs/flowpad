@@ -13,15 +13,18 @@ description: Works a list of issues in parallel — one fork of a root session p
 # forkit — one fork per issue, one screen to work them
 
 The root session already knows the issues (it found them). forkit forks it once per issue, so every fork
-starts with that whole context and one instruction: work this issue only. The list and each issue's status are
+starts with that whole context and one instruction: work this issue only. Every fork starts from the SAME point:
+the root's answer to "List the issues to handle" — forkit snapshots the root's transcript there, so what the root
+says afterwards never leaks into a fork. The list and each issue's status are
 data (`forkit.issue` rows), so the app, another window or an agent all see the same state.
 
 ## Behaviour
 
 - Picking an issue starts nothing. The centre shows the fork's **first message** and **Start fork**. The message
-  comes from the run's template in the header — default `lets focus on issue {identifier}`, editable there — and
-  can still be edited per issue before Start. On Start the fork is made (`agentic_process/<root>/fork`, the message into
-  its queue with `/enqueue`, then `/open`) and goes straight to work on that issue. Two clicks never make two forks.
+  comes from the run's template in the header — default `Lets focus on issue #{identifier}`, editable there — and
+  can still be edited per issue before Start. On Start the fork is made from the snapshot
+  (`agentic_process/<root>/fork {from_session}`) and started by ONE call that carries the message as its launch
+  prompt (`/open {instruction}`); the terminal frame mounts after that and only attaches. Two clicks never make two forks.
 - **✓ Done** closes the fork (`/close`) and marks the issue done. With the header's optional **done message** set
   (e.g. `commit your work and summarize`), Done sends it to the fork instead, marks the issue done at once
   (`finishing…`), and closes the fork when it has finished that turn. **↺ Open** returns it to the list: a fork
@@ -32,6 +35,9 @@ data (`forkit.issue` rows), so the app, another window or an agent all see the s
 
 ## Run it
 
+0. The root's LAST turn before forkit must answer **"List the issues to handle"**: that prompt (from the person, or
+   sent to the root as its own turn) and the root's answer listing the issues. forkit cuts the snapshot at the end of
+   that answer and refuses to run without one. A different prompt can be named with `"at_prompt"` in issues.json.
 1. Write `issues.json` (in your scratch folder):
    ```json
    {"root": "<agentic_process id>", "title": "pentest 2026-11-20",
