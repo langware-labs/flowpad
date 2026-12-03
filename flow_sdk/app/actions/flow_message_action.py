@@ -2617,47 +2617,56 @@ async def handle_stream_inbox_bulk_update(
     someone_typeid: str,
     *,
     allowed_flow_message_ids: frozenset[str] | None = None,
+    flow_message_ids: list[str] | None = None,
 ) -> ApiResponse:
-    """Apply is_read / is_archived patch to all FlowMessages."""
-    from flow_sdk.db.drivers.query import QueryFilter
-
-    flt = QueryFilter(type=BuiltinEntityType.FLOW_MESSAGE.value)
-    messages = await FlowMessage.get_all(flt)
+    """Apply is_read / is_archived patch to the FlowMessages named by ``flow_message_ids``
+    (all when None), within ``allowed_flow_message_ids`` — one query, and only changed rows saved."""
+    ids = None if flow_message_ids is None else set(flow_message_ids)
     if allowed_flow_message_ids is not None:
-        messages = [message for message in messages if message.id in allowed_flow_message_ids]
+        ids = set(allowed_flow_message_ids) if ids is None else ids & allowed_flow_message_ids
+    if ids is not None and not ids:
+        return ApiSuccessResponse(data={"updated": 0})
+    flt: dict = {"type": BuiltinEntityType.FLOW_MESSAGE.value}
+    if ids is not None:
+        flt["match"] = {"op": "$IN", "operands": ["id", list(ids)]}
+    messages = await FlowMessage.get_all(flt)
     count = 0
     marked = []
     for fm in messages:
         changed = False
-        if "is_read" in patch:
-            if bool(fm.is_read) != bool(patch["is_read"]):
-                marked.append(fm)
+        if "is_read" in patch and bool(fm.is_read) != bool(patch["is_read"]):
             fm.is_read = bool(patch["is_read"])
+            marked.append(fm)
             changed = True
-        if "is_archived" in patch:
+        if "is_archived" in patch and bool(fm.is_archived) != bool(patch["is_archived"]):
             fm.is_archived = bool(patch["is_archived"])
             changed = True
         if changed:
             await fm.save(someone_typeid)
             count += 1
-    stream_inbox.touch("stream-inbox-bulk-update")
-    write_back(marked)
+    if count:
+        stream_inbox.touch("stream-inbox-bulk-update")
+        write_back(marked)
     return ApiSuccessResponse(data={"updated": count})
 
 
 @action.post(action_name="stream-inbox-bulk-update", types=None)
 async def stream_inbox_bulk_update() -> ApiResponse:
-    """Bulk update is_read / is_archived across all FlowMessages."""
+    """Bulk update is_read / is_archived across the given ``flow_message_ids``, or all FlowMessages."""
     try:
         request_info = get_current_request_info()
         if not request_info or not request_info.someone_typeid:
             return ApiFailResponse(message="Authentication required")
         patch = await request_info.get_post_data() or {}
         scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
+        ids = patch.pop("flow_message_ids", None)
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)):
+            return ApiFailResponse(message="flow_message_ids must be a list of strings", status_code=400)
         return await handle_stream_inbox_bulk_update(
             patch,
             request_info.someone_typeid,
             allowed_flow_message_ids=scope.flow_message_ids,
+            flow_message_ids=ids,
         )
     except AgentStreamInboxScopeError as e:
         return ApiFailResponse(message=str(e), status_code=e.status_code)
