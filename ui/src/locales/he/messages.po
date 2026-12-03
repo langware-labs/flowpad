@@ -6795,8 +6795,8 @@ msgstr "שרשרת"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Chain session"
-msgstr "שרשור סשן"
+msgid "Forward session"
+msgstr "העברת סשן"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -7320,8 +7320,8 @@ msgid "Choose where this project keeps its git repository."
 msgstr "בחרו היכן הפרויקט הזה ישמור את מאגר ה-git שלו."
 
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Choose where this review runs and which worker handles it."
-msgstr "בחרו היכן הסקירה רצה ואיזה עובד מטפל בה."
+msgid "Choose the project this session is forwarded to and which worker handles it."
+msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
 
 #: src/components/assets/ProjectPickerModal.tsx
 msgid "Choose which projects to filter by. Sorted by latest activity."
@@ -15550,6 +15550,7 @@ msgstr "הפורמטים לא ידועים"
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
 msgid "Forward"
 msgstr "העבירו"
 
@@ -24391,8 +24392,8 @@ msgid "Open a project to work on this note."
 msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-msgid "Open a session on another project that reviews this one"
-msgstr "פתיחת סשן בפרויקט אחר שיסקור את הסשן הזה"
+msgid "Forward this session to a new session on another project"
+msgstr "העברת הסשן הזה לסשן חדש בפרויקט אחר"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Open a session on this machine"
@@ -33475,10 +33476,6 @@ msgstr "הפעלה או הפעלה מחדש"
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Start over"
 msgstr "התחילו מחדש"
-
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Start review"
-msgstr "התחלת סקירה"
 
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Start room"
