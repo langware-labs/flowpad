@@ -459,6 +459,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                 name,
                 side: settingUp,
                 hasTeamAgent: agents.some((a) => a.side === HelpDeskAgentSide.TEAM),
+                teamEmails: staff.flatMap((member) => (member.user_id && member.email ? [member.email] : [])),
                 onSettled: () => void load(),
                 onDone: () => setSettingUp(null),
               }

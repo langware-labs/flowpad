@@ -15,7 +15,8 @@ const DESK = 'd0d0d0d0-0000-4000-8000-000000000001';
 const launched = () => vi.mocked(createHelpDeskAgent).mock.calls.map(([agent]) => agent);
 
 function open({ side = HelpDeskAgentSide.CUSTOMER, hasTeamAgent = false } = {}) {
-  const desk = { id: DESK, name: 'Acme Support', side, hasTeamAgent, onSettled: vi.fn(), onDone: vi.fn() };
+  const teamEmails = ['team@acme.test'];
+  const desk = { id: DESK, name: 'Acme Support', side, hasTeamAgent, teamEmails, onSettled: vi.fn(), onDone: vi.fn() };
   render(<FirstAgentCard desk={desk} />);
   return desk;
 }
@@ -52,7 +53,7 @@ describe('FirstAgentCard on a help desk', () => {
     expect(screen.getByText('Where does it talk to the team?')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('desk-agent-email'));
     expect(screen.getByTestId('desk-agent-launch')).toBeDisabled();
-    fireEvent.change(screen.getByTestId('desk-agent-team-email'), { target: { value: ' team@acme.test ' } });
+    fireEvent.change(screen.getByTestId('desk-agent-team-email'), { target: { value: 'team@acme.test' } });
     fireEvent.click(screen.getByTestId('desk-agent-auto-mode'));
     await launch(1);
 

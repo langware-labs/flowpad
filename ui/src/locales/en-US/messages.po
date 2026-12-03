@@ -7280,6 +7280,10 @@ msgstr "Choose a source"
 msgid "Choose a task from the sidebar to view details"
 msgstr "Choose a task from the sidebar to view details"
 
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Choose a team member"
+msgstr "Choose a team member"
+
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "Choose a token source…"
 msgstr "Choose a token source…"
@@ -34514,6 +34518,10 @@ msgstr "Team created"
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "team default"
 msgstr "team default"
+
+#: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
+msgid "Team member"
+msgstr "Team member"
 
 #: src/components/organization/org-detail-panel.tsx
 #: src/components/organization/tabs/shared.tsx
