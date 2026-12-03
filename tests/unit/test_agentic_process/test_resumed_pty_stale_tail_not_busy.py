@@ -157,9 +157,11 @@ async def test_a_dead_workers_mid_turn_tail_never_reads_working(initialize_test_
 async def test_a_turn_the_cli_ends_on_its_limit_reads_error_turn_limit(initialize_test_db) -> None:
     """The CLI's own limit sentence ends the turn: the status names the reason, the worker stays usable."""
     ap, path = await _resumed_pty_over_interrupted_turn()
-    live_worker(ap)
     later = datetime.now(timezone.utc) + timedelta(seconds=1)
     _append(path, ap.session_id, later, {"type": "user", "message": {"role": "user", "content": "go on"}})
+    # The live worker wrote it: a coarse filesystem clock can stamp a write a hair BEFORE the
+    # recorded launch, which reads as the previous worker's tail.
+    os.utime(path, (later.timestamp(), later.timestamp()))
     await ap.follow_worker()
     assert ap.status == ss.WORKING
     _append(
