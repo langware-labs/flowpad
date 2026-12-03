@@ -190,7 +190,8 @@ def test_settled_transcript_is_read_once_until_it_changes(decoys, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch):
+@pytest.mark.parametrize("read", ["open", "run_result"])
+async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch, read):
     """No streamer (a restored session before its first delta) means a whole-file parse: in a thread."""
     import threading
 
@@ -203,8 +204,13 @@ async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, 
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(AgenticProcess, "_load_transcript", recording)
-    transcript = await proc._caught_up_transcript()
-    assert transcript is not None and threads
+    if read == "open":
+        assert await proc._caught_up_transcript() is not None
+    else:  # a run's answer (compute steps, agent serve, process I/O) reads through the same path
+        from flow_sdk.builtin.agentic_process.agentic_process import build_run_result
+
+        await build_run_result(proc)
+    assert threads
     assert threading.get_ident() not in threads
 
 

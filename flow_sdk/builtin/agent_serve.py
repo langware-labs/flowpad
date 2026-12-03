@@ -371,7 +371,7 @@ class TurnEngine:
             _last_turn_assistant_text,
             conversation_turn_lock,
         )
-        from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import build_run_result  # noqa: PLC0415
         from flow_sdk.builtin.deployment import AgentUnavailable  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
@@ -472,7 +472,7 @@ class TurnEngine:
                 return
             # How the WORKER ended, read the one way AgenticProcess.run reads it:
             # an error or an interrupt is NOT_YET, whatever text it left behind.
-            answer = _build_run_result(ap).model_copy(update={"text": text or ""})
+            answer = (await build_run_result(ap)).model_copy(update={"text": text or ""})
             started = turns_of(ap).get(turn.key)
             if answer.ok:
                 answer = answer.model_copy(update={"detail": "The turn was answered."})

@@ -748,7 +748,7 @@ async def _index_session_on_close(session_id: str, display_name: str | None = No
         logger.debug("[AgenticProcess] failed to index session %s on close", session_id, exc_info=True)
 
 
-def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
+async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
     """The process's last turn as an answer, read after ``wait()`` settles.
 
     ``executor`` names the process; the session, the models and the token use
@@ -757,9 +757,9 @@ def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
     """
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
-    # The reply of the turn that just ended, off the transcript — the streamer's
-    # copy when there is one. (The session record's ``last_assistant_text`` is
-    # never filled on the headless path, so reading it answered "".)
+    # The reply of the turn that just ended, off the transcript: the streamer's copy, else a parse in a thread
+    # (a headless run has no streamer, and the whole-file parse froze the loop). The session record's
+    # ``last_assistant_text`` is never filled on the headless path, so reading it answered "".
     text = ""
     error_reason = ""
     try:
@@ -768,7 +768,7 @@ def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
             _last_turn_error_text,
         )
 
-        transcript = proc._current_transcript()
+        transcript = await proc._caught_up_transcript()
         entries = transcript.entries if transcript is not None else []
         text = _last_turn_assistant_text(entries)
         error_reason = _last_turn_error_text(entries)
@@ -1546,7 +1546,7 @@ class AgenticProcess(Entity):
                 )
             await proc.send(instruction)
             await proc.wait()
-            return await finish_io(proc, _build_run_result(proc), spec)
+            return await finish_io(proc, await build_run_result(proc), spec)
         finally:
             await proc.exit()
 
