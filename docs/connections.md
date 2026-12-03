@@ -10,9 +10,42 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 12
+version: 13
 ---
 # Connections, credentials and scopes
+
+```statements
+tag: connections.scopes
+depends_on:
+  - connections.connector
+statements:
+  - text: A connector declares the scopes it supports.
+    basis: stated
+    issues:
+      - 'A connector''s scopes are written in five places with nothing checking they agree: the Google console, the hub''s SCOPE_GROUPS (hub repository), the desktop LocalOAuthProvider scopes and optional_scopes (flow_sdk/core/oauth/provider_registry.py:310), driver permissions and credential oauth variables; tests/unit/test_connector_scopes_declared.py now checks the desktop side only.'
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
+      - flow_sdk/core/oauth/hub_providers.py
+  - text: A data source declares the connection and the scopes it requires.
+    basis: stated
+    issues:
+      - A driver declares it two ways, auth.connector with permissions or a credential's oauth way (flow_sdk/schema/data_spec/data_driver_spec.py:108), and requirements_of_source reads only the first (flow_sdk/builtin/readiness.py:94).
+    about:
+      - flow_sdk/schema/data_spec/data_driver_spec.py
+      - flow_sdk/builtin/readiness.py
+  - text: A connection is reused when it matches.
+    basis: stated
+    issues:
+      - Reuse is tried only when no extra scopes are needed (flow_sdk/app/actions/oauth_action.py:429); a grant that already covers the extra scopes still asks for consent again.
+      - 'A match ignores the account: tokens are keyed by user and credential name only (flow_sdk/request_context/methods.py:291), so a second Gmail account reuses and then overwrites the first.'
+    about:
+      - flow_sdk/app/actions/oauth_action.py
+      - flow_sdk/core/oauth/provider_registry.py
+requirements:
+  - text: Each connector's scopes are declared once per group and a test checks every driver and credential against them, the hub catalogue included.
+  - text: Connect reuses a held grant whenever it already covers the requested scopes, extra ones included.
+  - text: A connection is keyed by provider, group and account, so two accounts of one provider live side by side.
+```
 
 > ```statements
 > tag: connections.source
@@ -101,39 +134,6 @@ requirements:
   - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
   - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
   - text: The Connections list shows one row per provider and group with its granted scopes.
-```
-
-```statements
-tag: connections.scopes
-depends_on:
-  - connections.connector
-statements:
-  - text: A connector declares the scopes it supports.
-    basis: stated
-    issues:
-      - 'A connector''s scopes are written in five places with nothing checking they agree: the Google console, the hub''s SCOPE_GROUPS (hub repository), the desktop LocalOAuthProvider scopes and optional_scopes (flow_sdk/core/oauth/provider_registry.py:310), driver permissions and credential oauth variables; tests/unit/test_connector_scopes_declared.py now checks the desktop side only.'
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
-      - flow_sdk/core/oauth/hub_providers.py
-  - text: A data source declares the connection and the scopes it requires.
-    basis: stated
-    issues:
-      - A driver declares it two ways, auth.connector with permissions or a credential's oauth way (flow_sdk/schema/data_spec/data_driver_spec.py:108), and requirements_of_source reads only the first (flow_sdk/builtin/readiness.py:94).
-    about:
-      - flow_sdk/schema/data_spec/data_driver_spec.py
-      - flow_sdk/builtin/readiness.py
-  - text: A connection is reused when it matches.
-    basis: stated
-    issues:
-      - Reuse is tried only when no extra scopes are needed (flow_sdk/app/actions/oauth_action.py:429); a grant that already covers the extra scopes still asks for consent again.
-      - 'A match ignores the account: tokens are keyed by user and credential name only (flow_sdk/request_context/methods.py:291), so a second Gmail account reuses and then overwrites the first.'
-    about:
-      - flow_sdk/app/actions/oauth_action.py
-      - flow_sdk/core/oauth/provider_registry.py
-requirements:
-  - text: Each connector's scopes are declared once per group and a test checks every driver and credential against them, the hub catalogue included.
-  - text: Connect reuses a held grant whenever it already covers the requested scopes, extra ones included.
-  - text: A connection is keyed by provider, group and account, so two accounts of one provider live side by side.
 ```
 
 ```statements
