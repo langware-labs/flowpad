@@ -170,13 +170,14 @@ async def load_project_mounts() -> tuple[tuple[str, str], ...]:
     )
 
     try:
-        projects = await Project.get_all()
+        # Two stored fields, not every project built: this runs on every tab list.
+        projects = await Project.get_all_rows(["fs_storage_mount_path", "cwd"])
     except Exception:
         return ()
     mounts: list[tuple[str, str]] = []
     for proj in projects or []:
-        mount = proj.fs_storage_mount_path or getattr(proj, "cwd", None)
-        if not mount or not proj.id:
+        mount = proj.get("fs_storage_mount_path") or proj.get("cwd")
+        if not mount or not proj.get("id"):
             continue
         # Ownership gate, NOT the worker-cwd/delete gate: a shipped system
         # project is undeletable but perfectly ownable, and excluding it here
@@ -184,7 +185,7 @@ async def load_project_mounts() -> tuple[tuple[str, str], ...]:
         if not is_valid_project_mount(mount, include_temp=True):
             continue
         try:
-            mounts.append((canonical_posix_path(str(mount)).rstrip("/"), str(proj.id)))
+            mounts.append((canonical_posix_path(str(mount)).rstrip("/"), str(proj["id"])))
         except OSError:
             continue
     mounts.sort(key=lambda m: len(m[0]), reverse=True)
