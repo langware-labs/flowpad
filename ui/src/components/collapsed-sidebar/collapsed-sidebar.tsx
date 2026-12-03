@@ -88,7 +88,7 @@ export type RailEntry = {
 function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
   const { unread: unreadCount } = useStreamInboxManager();
-  const needsYou: AgenticProcess[] = []; void useNeedsYouSessions; // CI PROBE (to be reverted)
+  const needsYou = useNeedsYouSessions();
   const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
