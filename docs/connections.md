@@ -10,91 +10,36 @@ tags:
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
   how data sources ask for credentials and scopes.
-version: 13
+version: 15
 ---
 # Connections, credentials and scopes
 
-```statements
-tag: connections.scopes
-depends_on:
-  - connections.connector
-statements:
-  - text: A connector declares the scopes it supports.
-    basis: stated
-    issues:
-      - 'A connector''s scopes are written in five places with nothing checking they agree: the Google console, the hub''s SCOPE_GROUPS (hub repository), the desktop LocalOAuthProvider scopes and optional_scopes (flow_sdk/core/oauth/provider_registry.py:310), driver permissions and credential oauth variables; tests/unit/test_connector_scopes_declared.py now checks the desktop side only.'
-    about:
-      - flow_sdk/core/oauth/provider_registry.py
-      - flow_sdk/core/oauth/hub_providers.py
-  - text: A data source declares the connection and the scopes it requires.
-    basis: stated
-    issues:
-      - A driver declares it two ways, auth.connector with permissions or a credential's oauth way (flow_sdk/schema/data_spec/data_driver_spec.py:108), and requirements_of_source reads only the first (flow_sdk/builtin/readiness.py:94).
-    about:
-      - flow_sdk/schema/data_spec/data_driver_spec.py
-      - flow_sdk/builtin/readiness.py
-  - text: A connection is reused when it matches.
-    basis: stated
-    issues:
-      - Reuse is tried only when no extra scopes are needed (flow_sdk/app/actions/oauth_action.py:429); a grant that already covers the extra scopes still asks for consent again.
-      - 'A match ignores the account: tokens are keyed by user and credential name only (flow_sdk/request_context/methods.py:291), so a second Gmail account reuses and then overwrites the first.'
-    about:
-      - flow_sdk/app/actions/oauth_action.py
-      - flow_sdk/core/oauth/provider_registry.py
-requirements:
-  - text: Each connector's scopes are declared once per group and a test checks every driver and credential against them, the hub catalogue included.
-  - text: Connect reuses a held grant whenever it already covers the requested scopes, extra ones included.
-  - text: A connection is keyed by provider, group and account, so two accounts of one provider live side by side.
-```
-
-> ```statements
-> tag: connections.source
-> depends_on:
->   - connections.connector
-> statements:
->   - text: A message channel, like any other data source, may ask for credentials and scopes.
->     basis: stated
->     issues:
->       - 'A driver says it needs a connection two ways, auth.connector with permissions or auth.credential with an oauth way, and each is read by different code: requirements, Verify, the sign-in title and the Connect button read only auth.connector (flow_sdk/builtin/readiness.py:94, flow_sdk/builtin/data_source.py:2755).'
->       - On create a source declares its connection only when it has a project and only for auth.connector (_declare_connections, flow_sdk/builtin/data_source.py:1374); an auth.credential source declares nothing, so a Gmail source saved for Me never finds its Google sign-in and asks for an app password (flow_sdk/ingest/credentials.py:62).
->       - 'A source saved for Me has no setup: setup_action refuses with NO_SETUP_PROJECT (flow_sdk/builtin/data_source.py:1933).'
->       - A setup need (SetupNeedSpec) carries only text, so it cannot say which connection, group and scopes to connect.
->       - The scopes a source needs are computed three ways (DataSource.connections, requirements_of_source, wanted_scopes._scopes_of) and coverage is checked five ways, two of them without the group (flow_sdk/builtin/project_setup.py:956, flow_sdk/core/connections/specs.py:78).
->     about:
->       - flow_sdk/builtin/data_source.py
->       - flow_sdk/ingest/credentials.py
->       - flow_sdk/builtin/readiness.py
->       - flow_sdk/core/oauth/wanted_scopes.py
-> requirements:
->   - text: A driver names one credential; a connector-only driver ships a credential whose single way is an oauth sign-in (provider, group, scopes from its permissions), replacing auth.connector.
->   - text: 'On create a source declares its credential in its own scope: its project when it has one, the user scope otherwise.'
->   - text: 'A source without a project runs its own setup: its credential ways, with Connect for a sign-in way, then Verify.'
->   - text: A setup need carries the connection reference (provider, group, scopes) so any screen can offer Connect.
->   - text: One function answers which scopes a source needs and one answers whether a grant covers them, both by group.
-> ```
->
 > Statements by the owner. Do not edit without the owner's approval.
 
 ```statements
-tag: connections.project
+tag: connections.source
 depends_on:
   - connections.connector
 statements:
-  - text: A project may optionally declare the OAuth connection it needs; setup suggests it.
+  - text: A message channel, like any other data source, may ask for credentials and scopes.
     basis: stated
     issues:
-      - is_derived (flow_sdk/builtin/project_setup.py:371) treats every oauth credential as installed for a need, so one the project authored is listed only while a source or agent also needs it.
-      - A kind oauth credential has no group (flow_sdk/schema/data_spec/credential_spec.py), so a project cannot declare a Gmail connection apart from Drive.
-      - Setup keys a connection by provider alone (connection:{provider}, flow_sdk/core/setup/derive.py:429), and its step runs flow connections connect with no group or scopes (flow_sdk/builtin/project_setup.py:561).
-      - Setup drops any requirement that is not required (flow_sdk/core/setup/derive.py:142), so an optional connection is never suggested.
+      - 'A driver says it needs a connection two ways, auth.connector with permissions or auth.credential with an oauth way, and each is read by different code: requirements, Verify, the sign-in title and the Connect button read only auth.connector (flow_sdk/builtin/readiness.py:94, flow_sdk/builtin/data_source.py:2755).'
+      - On create a source declares its connection only when it has a project and only for auth.connector (_declare_connections, flow_sdk/builtin/data_source.py:1374); an auth.credential source declares nothing, so a Gmail source saved for Me never finds its Google sign-in and asks for an app password (flow_sdk/ingest/credentials.py:62).
+      - 'A source saved for Me has no setup: setup_action refuses with NO_SETUP_PROJECT (flow_sdk/builtin/data_source.py:1933).'
+      - A setup need (SetupNeedSpec) carries only text, so it cannot say which connection, group and scopes to connect.
+      - The scopes a source needs are computed three ways (DataSource.connections, requirements_of_source, wanted_scopes._scopes_of) and coverage is checked five ways, two of them without the group (flow_sdk/builtin/project_setup.py:956, flow_sdk/core/connections/specs.py:78).
     about:
-      - flow_sdk/builtin/project_setup.py
-      - flow_sdk/schema/data_spec/credential_spec.py
-      - flow_sdk/core/setup/derive.py
+      - flow_sdk/builtin/data_source.py
+      - flow_sdk/ingest/credentials.py
+      - flow_sdk/builtin/readiness.py
+      - flow_sdk/core/oauth/wanted_scopes.py
 requirements:
-  - text: A kind oauth credential carries a group, and one the project authored (derived false) is its own root in setup.
-  - text: Setup keys a connection by provider and group and connects with both and the declared scopes.
-  - text: Setup lists an optional declared connection as a suggestion that can be skipped.
+  - text: A driver names one credential; a connector-only driver ships a credential whose single way is an oauth sign-in (provider, group, scopes from its permissions), replacing auth.connector.
+  - text: 'On create a source declares its credential in its own scope: its project when it has one, the user scope otherwise.'
+  - text: 'A source without a project runs its own setup: its credential ways, with Connect for a sign-in way, then Verify.'
+  - text: A setup need carries the connection reference (provider, group, scopes) so any screen can offer Connect.
+  - text: One function answers which scopes a source needs and one answers whether a grant covers them, both by group.
 ```
 
 ```statements
@@ -134,6 +79,61 @@ requirements:
   - text: Rename the hub connector googledrive to google, keeping the googledrive callback, token names and routes as aliases for older desktops.
   - text: 'Connect takes provider, group and scopes from every surface: the Connections screen, the CLI (--group, --scope), the SDK Connection.connect and a credential''s sign-in way.'
   - text: The Connections list shows one row per provider and group with its granted scopes.
+```
+
+```statements
+tag: connections.scopes
+depends_on:
+  - connections.connector
+statements:
+  - text: A connector declares the scopes it supports.
+    basis: stated
+    issues:
+      - 'A connector''s scopes are written in five places with nothing checking they agree: the Google console, the hub''s SCOPE_GROUPS (hub repository), the desktop LocalOAuthProvider scopes and optional_scopes (flow_sdk/core/oauth/provider_registry.py:310), driver permissions and credential oauth variables; tests/unit/test_connector_scopes_declared.py now checks the desktop side only.'
+    about:
+      - flow_sdk/core/oauth/provider_registry.py
+      - flow_sdk/core/oauth/hub_providers.py
+  - text: A data source declares the connection and the scopes it requires.
+    basis: stated
+    issues:
+      - A driver declares it two ways, auth.connector with permissions or a credential's oauth way (flow_sdk/schema/data_spec/data_driver_spec.py:108), and requirements_of_source reads only the first (flow_sdk/builtin/readiness.py:94).
+    about:
+      - flow_sdk/schema/data_spec/data_driver_spec.py
+      - flow_sdk/builtin/readiness.py
+  - text: A connection is reused when it matches.
+    basis: stated
+    issues:
+      - Reuse is tried only when no extra scopes are needed (flow_sdk/app/actions/oauth_action.py:429); a grant that already covers the extra scopes still asks for consent again.
+      - 'A match ignores the account: tokens are keyed by user and credential name only (flow_sdk/request_context/methods.py:291), so a second Gmail account reuses and then overwrites the first.'
+    about:
+      - flow_sdk/app/actions/oauth_action.py
+      - flow_sdk/core/oauth/provider_registry.py
+requirements:
+  - text: Each connector's scopes are declared once per group and a test checks every driver and credential against them, the hub catalogue included.
+  - text: Connect reuses a held grant whenever it already covers the requested scopes, extra ones included.
+  - text: A connection is keyed by provider, group and account, so two accounts of one provider live side by side.
+```
+
+```statements
+tag: connections.project
+depends_on:
+  - connections.connector
+statements:
+  - text: A project may optionally declare the OAuth connection it needs; setup suggests it.
+    basis: stated
+    issues:
+      - is_derived (flow_sdk/builtin/project_setup.py:371) treats every oauth credential as installed for a need, so one the project authored is listed only while a source or agent also needs it.
+      - A kind oauth credential has no group (flow_sdk/schema/data_spec/credential_spec.py), so a project cannot declare a Gmail connection apart from Drive.
+      - Setup keys a connection by provider alone (connection:{provider}, flow_sdk/core/setup/derive.py:429), and its step runs flow connections connect with no group or scopes (flow_sdk/builtin/project_setup.py:561).
+      - Setup drops any requirement that is not required (flow_sdk/core/setup/derive.py:142), so an optional connection is never suggested.
+    about:
+      - flow_sdk/builtin/project_setup.py
+      - flow_sdk/schema/data_spec/credential_spec.py
+      - flow_sdk/core/setup/derive.py
+requirements:
+  - text: A kind oauth credential carries a group, and one the project authored (derived false) is its own root in setup.
+  - text: Setup keys a connection by provider and group and connects with both and the declared scopes.
+  - text: Setup lists an optional declared connection as a suggestion that can be skipped.
 ```
 
 ```statements
