@@ -1,4 +1,5 @@
 import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
@@ -53,6 +54,8 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
   // materialize a persisted dock. Views render directly from the DockPointer.
   if (isHubOnly()) return false;
   if (!dock.tabHash) return false;
+  // A framed view (forkit's terminal) runs a tab of its own page, never a saved one (embedded-tab.ts).
+  if (isEmbeddedView(dock)) return false;
   if (dock.viewType === ViewType.AGENTIC_PROCESS) return false;
   return !(dock.viewType === ViewType.SHELL && dock.pointer === 'new_terminal');
 }

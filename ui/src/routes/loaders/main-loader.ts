@@ -20,6 +20,7 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation';
 import { assetDocumentAtOwner } from '@src/navigation/asset-document-owner';
 import { pageRedirectUrl } from '@src/navigation/supported-pages';
+import { isEmbeddedView, setEmbeddedTab } from '@src/tabs/embedded-tab';
 import { setupTabAndAdopt } from '@src/tabs/tab-content-lifecycle';
 import { ViewType } from '@src/types/ViewType';
 import { TimeIt } from '@src/utils/timeit';
@@ -288,6 +289,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       }
     }
     let setupHandled = false;
+    // A framed view (forkit's terminal) saves no tab (shouldMaterializeDock) and no launch place: it runs a
+    // tab of its own page.
+    const embedded = !!dockForSetup && isEmbeddedView(dockForSetup);
+    if (embedded && dockForSetup) setEmbeddedTab(dockForSetup);
 
     const runSetup = async (setupContent: () => Promise<string>) => {
       setupHandled = true;
@@ -335,7 +340,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
     }
 
     // The place a launch reopens — unless this load rendered an error.
-    if (dockForSetup && !getDockLoadError(dockForSetup)) {
+    if (dockForSetup && !embedded && !getDockLoadError(dockForSetup)) {
       rememberLastPlace(dockForSetup, `${requestUrl.pathname}${requestUrl.search}`);
     }
 
