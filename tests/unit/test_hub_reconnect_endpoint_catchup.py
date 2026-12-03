@@ -77,3 +77,25 @@ async def test_a_failing_endpoint_reread_does_not_raise(env, monkeypatch) -> Non
 
     monkeypatch.setattr("flow_sdk.instance_settings.llm_endpoint.fetch_hub_llm_endpoints", _boom)
     await _catch_up_after_reconnect()
+
+
+async def test_a_reconnect_pulls_the_sources_fed_by_arriving_messages(env, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG
+
+    def driver(provider, topic):
+        return SimpleNamespace(provider=provider, cls=SimpleNamespace(bus_topics=(topic,)))
+
+    nudged: list[str] = []
+
+    async def _nudge(provider):
+        nudged.append(provider)
+
+    monkeypatch.setattr(
+        "flow_sdk.ingest.bus_sources.bus_fed_drivers",
+        lambda: [driver("fed-by-messages", CONVERSATION_MESSAGE_TAG), driver("fed-by-tasks", "task.*")],
+    )
+    monkeypatch.setattr("flow_sdk.builtin.data_source.DataSource.nudge", _nudge)
+    await _catch_up_after_reconnect()
+    assert nudged == ["fed-by-messages"]

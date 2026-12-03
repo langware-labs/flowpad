@@ -289,6 +289,10 @@ class HelpdeskConfig(BaseModel):
     #: A ticket its desk marked solved closes by itself this many days later, unless somebody writes in it first.
     #: ``0`` turns it off.
     auto_close_days: int = Field(default=7, ge=0, le=365)
+    #: The support agent's address when customers may open tickets by email; where the internal agent's notes are
+    #: emailed. Set on the hub (its ``helpdesk_email`` action), which reads the mail and sends it.
+    email_address: Optional[str] = None
+    team_email: Optional[str] = None
 
 
 # Roles a project invite may carry. The hub's ``can_assign`` is the authority
@@ -874,7 +878,8 @@ class Project(SetupSkippable, Entity):
                 uses = [u for u in (browser_choice.last_browser_use(p, unnamed=launch.kind) for p in paths) if u]
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
             return last_use, browsers.list_browsers(
-                worker_type, include_hidden=True, in_use=launch.kind, chosen=launch.chosen, last_use=last_use)
+                worker_type, include_hidden=True, in_use=launch.kind, chosen=launch.chosen, last_use=last_use
+            )
 
         last_use, rows = await asyncio.to_thread(_probe)
         # The one browser in use: the profile that was chosen, else the first the session's driver
@@ -912,7 +917,9 @@ class Project(SetupSkippable, Entity):
         if process is None:
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
-            chosen = await asyncio.to_thread(browser_choice.known_browser, browser)  # it reads this machine's saved names
+            chosen = await asyncio.to_thread(
+                browser_choice.known_browser, browser
+            )  # it reads this machine's saved names
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         if browser_choice.keep_choice(process, chosen):
@@ -998,7 +1005,11 @@ class Project(SetupSkippable, Entity):
         """The refusal for a value that names no browser (a driver's name names several)."""
         from flow_sdk.browsers import browser_id_of  # noqa: PLC0415
 
-        return None if browser_id_of(browser) else ApiFailResponse(message=f"{browser!r} is not a browser (`flow browser list`)", status_code=400)
+        return (
+            None
+            if browser_id_of(browser)
+            else ApiFailResponse(message=f"{browser!r} is not a browser (`flow browser list`)", status_code=400)
+        )
 
     async def _reindex_manifest(self) -> None:
         """Re-index ``project_manifest.json`` after a field write. The row is the
@@ -2113,7 +2124,10 @@ class Project(SetupSkippable, Entity):
             return
         try:
             await HubProxy.call(
-                "POST", BuiltinEntityType.PROJECT, str(self.id), "git_origin",
+                "POST",
+                BuiltinEntityType.PROJECT,
+                str(self.id),
+                "git_origin",
                 payload={"git_origin": self.origin.model_dump(mode="json")},
             )
         except HubError as exc:

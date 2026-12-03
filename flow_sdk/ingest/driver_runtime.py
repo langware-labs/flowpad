@@ -995,6 +995,11 @@ class DriverRuntime:
         async with source:
             await source.report_steer(message_id, status)  # type: ignore[attr-defined]
 
+    async def hand_to_team(self, row: Any, conversation: str, text: str) -> None:
+        source = await self.open(row)
+        async with source:
+            await source.hand_to_team(conversation, text)  # type: ignore[attr-defined]
+
     async def attended(self, row: Any, conversation: str) -> bool:
         """Whether a person is handling ``conversation`` (the thread key the channel gave it) now (live read)."""
         if not issubclass(self.cls, MessageSource):
@@ -1016,7 +1021,9 @@ class DriverRuntime:
             await source.mark_read(target, read)  # type: ignore[attr-defined]
         return True
 
-    async def answer_invite(self, row: Any, target: CloudOrigin, ics: str, subject: str, organizer: str) -> Optional[str]:
+    async def answer_invite(
+        self, row: Any, target: CloudOrigin, ics: str, subject: str, organizer: str
+    ) -> Optional[str]:
         """Send the invite reply ``ics`` for the message ``target`` and record it as ours, like a sent
         message; answers that record's ``SourceItem`` id. A channel that cannot raises ``Unsupported``."""
         if not issubclass(self.cls, InviteAnswering):

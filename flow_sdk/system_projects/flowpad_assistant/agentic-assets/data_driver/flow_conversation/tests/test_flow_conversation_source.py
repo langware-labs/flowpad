@@ -65,14 +65,15 @@ async def _keys(source: FlowConversationSource) -> list[str]:
         return [item.origin.key async for item in source.iterate()]
 
 
-def _guest(status: str) -> dict:
-    return {"kind": FlowMessageKind.GUEST_MESSAGE, "guest_message": {"id": "gm", "status": status}}
+def _guest(status: str, **ref) -> dict:
+    return {"kind": FlowMessageKind.GUEST_MESSAGE, "guest_message": {"id": "gm", "status": status, **ref}}
 
 
-async def test_only_a_guest_message_that_passed_screening_calls_the_agent(desk):
+async def test_only_a_guest_message_that_passed_screening_and_is_no_draft_calls_the_agent(desk):
     team = await _team(desk)
     passed = await _message(team, "Her invoices page is empty.", sender=SUPPORT_AGENT, **_guest("passed"))
     await _message(team, "", sender=SUPPORT_AGENT, **_guest("pending"))
+    await _message(team, "Could you send a screenshot?", sender=SUPPORT_AGENT, **_guest("passed", draft=True))
     for status in ("held", "rejected"):  # the hub never fills their text in, but even if one were here it is not listed
         await _message(team, "must never reach a turn", sender=SUPPORT_AGENT, **_guest(status))
 

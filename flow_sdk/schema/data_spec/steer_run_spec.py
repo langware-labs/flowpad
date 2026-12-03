@@ -8,9 +8,11 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 
 
 class SteerStatus(StrEnum):
-    """How a steer ended on the machine: the turn ran, another held the session, it failed, or the unattended cap held it."""
+    """How a steer ended on the machine: the turn ran, its reply was held back for the team because a person handles the
+    ticket, another turn held the session, it failed, or the unattended cap held it."""
 
     RAN = "ran"
+    HELD = "held"
     BUSY = "busy"
     FAILED = "failed"
     CAPPED = "capped"
