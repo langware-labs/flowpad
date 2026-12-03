@@ -160,6 +160,10 @@ async def test_visible_query_over_mixed_kinds() -> None:
     # "mixed kinds" query tests membership, not orphan reaping.
     live_shell = Shell(id=str(uuid.uuid4()))
     await live_shell.save()
+    # Start from an empty strip, so the desktop tab cap closes none of these.
+    for stale in await Tab.get_all({"visible": True}):
+        stale.visible = False
+        await stale.save()
     opened = [
         await ensure_tab(f"dock/shell#{tag}", target_type="shell", target_id=live_shell.id),
         await ensure_tab(f"editor/markdown#{tag}", target_type="markdown", target_id=f"md-{tag}"),

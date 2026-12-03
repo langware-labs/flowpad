@@ -922,6 +922,27 @@ async def ensure_tab(pointer: str, **options: Any) -> Tab:
     return tab
 
 
+#: Most top-level tabs the Desktop strip (tabs with no project) keeps open.
+MAX_DESKTOP_TABS = 7
+
+#: A close of these tears down a running session, so the cap never closes them.
+_CAP_PROTECTED_TARGET_TYPES = frozenset({EntityType.SHELL, EntityType.AGENTIC_PROCESS})
+
+
+async def _enforce_desktop_cap(keep: Tab) -> None:
+    """Keep the Desktop strip at ``MAX_DESKTOP_TABS``: close its least recently used
+    tabs, never ``keep`` (the one just opened) and never a terminal/agent session."""
+    if keep.project_id is not None or keep.parent_tab_id is not None:
+        return
+    desktop = [t for t in await _visible_tabs_sorted() if t.project_id is None and t.parent_tab_id is None]
+    excess = len(desktop) - MAX_DESKTOP_TABS
+    if excess <= 0:
+        return
+    closable = [t for t in desktop if t.id != keep.id and t.target_type not in _CAP_PROTECTED_TARGET_TYPES]
+    for tab in sorted(closable, key=lambda t: t.last_active_at or 0)[:excess]:
+        await tab.close()
+
+
 async def ensure_tab_created(
     pointer: str,
     *,
@@ -1121,6 +1142,8 @@ async def ensure_tab_created(
         if left_host and existing.pointer == pointer:
             await _carry_children_out(existing)
         await existing.reconcile_target_name()
+        if reopened:
+            await _enforce_desktop_cap(existing)
         return existing, False
     # Fresh create: place the new tab in the GLOBAL order — immediately after the
     # opener. ``after_tab_id`` is the explicit opener when given; otherwise the
@@ -1162,6 +1185,7 @@ async def ensure_tab_created(
     await _persist_global_order(new_order, {t.id: t for t in visible})
     await tab.save()
     await tab.reconcile_target_name()
+    await _enforce_desktop_cap(tab)
     return tab, True
 
 
