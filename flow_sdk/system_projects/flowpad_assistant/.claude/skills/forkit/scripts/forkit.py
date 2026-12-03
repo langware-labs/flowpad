@@ -101,7 +101,7 @@ def snapshot(transcript: Path, at_prompt: str) -> str:
     """Copy ``transcript`` up to the end of its answer to the LAST ``at_prompt`` into a new session; its id."""
     lines = transcript.read_text().splitlines(keepends=True)
     want = at_prompt.strip().lower()
-    asked = [i for i, line in enumerate(lines) if (_prompt(line) or "").strip().lower() == want]
+    asked = [i for i, line in enumerate(lines) if want in (_prompt(line) or "").lower()]
     if not asked:
         fail(f'the root has not answered "{at_prompt}" yet: ask it that first, then run forkit')
     end = next((i for i in range(asked[-1] + 1, len(lines)) if _prompt(lines[i]) is not None), len(lines))
@@ -137,6 +137,13 @@ def main() -> None:
         if transcript is None:
             fail(f"no transcript found for root {root}")
         snap = snapshot(transcript, spec.get("at_prompt") or LIST_PROMPT)
+        # The snapshot as a session of its own (hidden, closed): the forks fork IT through the ordinary fork action.
+        made = lc.graph_post("agentic_process", {
+            "type": "agentic_process", "name": f"forkit snapshot · {title}", "session_id": snap,
+            "workdir": proc.get("workdir"), "worker_type": proc.get("worker_type"), "project_id": proc.get("project_id"),
+            "cli_config": proc.get("cli_config"), "pty_mode": proc.get("pty_mode", True), "visible": False,
+            "status": "closed"})
+        root = (made or {}).get("id") or fail("could not register the snapshot session")
 
     # NOT under ~/.flow: that is Flowpad's own state, never a project, so a restart would drop the forkit kind.
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415

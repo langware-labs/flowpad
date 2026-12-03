@@ -2771,8 +2771,6 @@ class AgenticProcess(Entity):
         Uses the parent provider's native fork command.
         Returns the new AgenticProcess entity data so the caller can open it.
         `visible` (bool, default False) controls whether the new process appears in the tabs view.
-        `from_session` (optional) forks a snapshot of this session instead of its live state: a copy of the
-        transcript cut at a chosen point (forkit cuts it at the answer to "List the issues to handle").
         """
         try:
             request_info = get_current_request_info()
@@ -2780,14 +2778,9 @@ class AgenticProcess(Entity):
             visible = bool((body or {}).get("visible", False))
             owner = request_info.someone_typeid if request_info else None
 
-            from flow_sdk.api.api_types.identifier import is_valid_uuid  # noqa: PLC0415
-
-            from_session = str((body or {}).get("from_session") or "")
-            if from_session and not is_valid_uuid(from_session):
-                return ApiFailResponse(message=f"from_session {from_session!r} is not a session id")
             # The fork establishes its own name from its prompt/provider evidence.
             new_proc = AgenticProcess.fork(
-                session_id=from_session or self.session_id,
+                session_id=self.session_id,
                 workdir=self.workdir,
                 worker_type=self.worker_type,
                 cli_config=self.cli_config,
