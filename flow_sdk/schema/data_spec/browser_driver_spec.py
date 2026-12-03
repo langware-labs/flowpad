@@ -112,7 +112,8 @@ class BrowserTransportSpec(DataSpec):
     #: The driver folder that provides it.
     driver: str
     setup: BrowserSetup = BrowserSetup.READY
-    #: What is missing when ``setup`` is ``needs_setup``: ``app`` (the browser) or ``extension``.
+    #: What is missing when ``setup`` is ``needs_setup``: ``name`` (the person has not set this
+    #: browser up yet), ``app`` (the browser itself) or ``extension``.
     needs: str = ""
     install_url: str = ""
     connection: BrowserConnection = BrowserConnection.IDLE
@@ -208,6 +209,8 @@ class BrowserDriverSpec(AssetDocumentSpec):
     #: one is the default.
     apps: list[str] = Field(default_factory=list)
     probe: BrowserProbe = BrowserProbe.CDP
+    #: Its setup page opens as a Flowpad tab, not in the driver's own window.
+    setup_in_flowpad: bool = False
     #: What a person can configure (the editor's form); values are kept per machine.
     config_fields: list[ConfigFieldSpec] = Field(default_factory=list)
     defaults: dict[str, str] = Field(default_factory=dict)

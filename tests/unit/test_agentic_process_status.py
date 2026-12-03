@@ -1,7 +1,7 @@
 """Unit tests for the two-axis status model on AgenticProcess.
 
 Covers:
-- ``ProcessStatus`` (lifecycle) + ``WorkerStatus`` (worker) enum definitions
+- ``WorkerStatus`` (the worker's raw state) enum definitions
 - set literals (running/terminal) matching the shared fixture
 - ``is_ready_for_input`` predicate truth-table
 - ``_tail_status`` mapping for every canonical WorkerStatus value + UNKNOWN fallback
@@ -21,12 +21,11 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus, WorkerStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess, WorkerStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.status_predicates import (
     WorkerMode,
     get_worker_mode,
-    is_ready_for_input,
-    is_ready_from_busy,
 )
 from flow_sdk.transcript_analyzer.worker_status import (
     _IGNORED_TYPES,
@@ -35,6 +34,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     _TERMINAL_STATUSES,
     _tail_status,
 )
+from tests.utils.session_status import live_worker, set_status
 
 FIXTURE_PATH = Path(__file__).parent.parent.parent / "test_fixtures" / "status_sets.json"
 
@@ -81,38 +81,6 @@ def test_busy_worker_set_matches_spec(status_fixture):
     assert _BUSY_WORKER_STATUSES == expected
 
 
-def test_process_running_wire_set_matches_spec(status_fixture):
-    """``process_lifecycle.is_running`` must accept exactly the fixture
-    ``process_running_wire`` literal (``{starting, running, stopping}``). Since
-    busy/ready are no longer projected into ``status``, the wire live set equals
-    the stored live set. Py side of the TS ``isProcessRunning`` parity test."""
-    from flow_sdk.builtin.process_lifecycle import is_running as is_process_running
-
-    expected = {ProcessStatus(v) for v in status_fixture["process_running_wire"]}
-    actual = {s for s in ProcessStatus if is_process_running(s)}
-    assert actual == expected
-
-
-def test_process_stored_running_values(status_fixture):
-    """The stored-FSM live values now EQUAL the wire live set — there is no
-    ready/busy projection that adds wire-only values."""
-    stored = {ProcessStatus(v) for v in status_fixture["process_stored_running"]}
-    wire = {ProcessStatus(v) for v in status_fixture["process_running_wire"]}
-    assert stored == wire
-    assert not hasattr(ProcessStatus, "READY") and not hasattr(ProcessStatus, "BUSY")
-
-
-def test_process_startable_set_matches_spec(status_fixture):
-    """``process_lifecycle.is_startable`` must accept exactly the fixture
-    ``process_startable`` literal (``{new, stopped, failed}``) — the py side of
-    the TS ``process_startable fixture matches isProcessStartable`` parity test."""
-    from flow_sdk.builtin.process_lifecycle import is_startable as is_process_startable
-
-    expected = {ProcessStatus(v) for v in status_fixture["process_startable"]}
-    actual = {s for s in ProcessStatus if is_process_startable(s)}
-    assert actual == expected
-
-
 # ── classify_execution_mode truth table ──────────────────────────────────────
 
 
@@ -153,28 +121,6 @@ def test_classify_execution_mode_hidden_live_pty_is_interactive():
         classify_execution_mode(status="running", worker_status=None, pty_mode=True, pid_alive=False)
         == ExecutionMode.ERROR
     )
-
-
-# ── ProcessStatus enum shape ─────────────────────────────────────────────────
-
-
-def test_process_status_values():
-    assert ProcessStatus.NEW.value == "new"
-    assert ProcessStatus.STARTING.value == "starting"
-    assert ProcessStatus.RUNNING.value == "running"
-    assert ProcessStatus.STOPPING.value == "stopping"
-    assert ProcessStatus.STOPPED.value == "stopped"
-    assert ProcessStatus.FAILED.value == "failed"
-    # busy/ready are no longer status values — turn-in-flight is a separate
-    # ``busy`` boolean (``is_turn_busy``).
-    assert not hasattr(ProcessStatus, "READY")
-    assert not hasattr(ProcessStatus, "BUSY")
-
-
-def test_process_status_no_live():
-    """``LIVE`` was renamed to ``RUNNING`` — the old name must not resolve."""
-    with pytest.raises(AttributeError):
-        _ = ProcessStatus.LIVE  # type: ignore[attr-defined]
 
 
 # ── WorkerStatus enum shape ──────────────────────────────────────────────────
@@ -284,6 +230,25 @@ def test_tail_status_a_refused_turn_ends_as_error(tmp_path: Path):
         ],
     )
     assert _tail_status(f) == WorkerStatus.ERROR
+
+
+def test_tail_status_data_tracking_lines_after_a_finished_turn_read_complete(tmp_path: Path):
+    """Claude 2.1.33x closes a turn with data-tracking lines, with the ``end_turn`` already out of the first tail
+    window. Taken as the last entry they stopped the read there and the turn read UNKNOWN."""
+    sid = "40be0539-9fc3-487a-99aa-9799c0121758"
+    f = tmp_path / f"{sid}.jsonl"
+    _write_jsonl(
+        f,
+        [
+            *_answered_turn(),
+            *({"type": "cost-state", "sessionId": sid, "pad": "x" * 1200} for _ in range(4)),
+            {"type": "data-flow-records", "v": 1, "sessionId": sid, "records": []},
+            {"type": "derived-from", "v": 1, "sessionId": sid, "sessions": []},
+            {"type": "data-flow-incomplete", "v": 1, "sessionId": sid, "codes": [9, 18]},
+            {"type": "cost-state", "sessionId": sid},
+        ],
+    )
+    assert _tail_status(f) == WorkerStatus.COMPLETE
 
 
 def _task_notification(status: str, summary: str) -> dict:
@@ -1049,7 +1014,7 @@ class _FakeProcess:
 
     def __init__(
         self,
-        status: ProcessStatus,
+        status: str,
         worker: WorkerStatus | None = None,
         session_id: str | None = None,
         turn_in_flight: bool = False,
@@ -1059,7 +1024,7 @@ class _FakeProcess:
         # (unlocked) per-process lock and never a lock a prior case left held.
         _FakeProcess._counter += 1
         self.id = f"fake-proc-{_FakeProcess._counter}"
-        self.status = status.value
+        set_status(self, status)
         self._worker = worker
         self.session_id = session_id
         self._turn_in_flight = turn_in_flight
@@ -1067,134 +1032,10 @@ class _FakeProcess:
         # (pty_mode=True) only — default True so the worker-status truth-table
         # rows exercise it; CLI-mode rows pass pty_mode=False explicitly.
         self.pty_mode = pty_mode
+        live_worker(self)  # a live terminal worker writes the tail; a dead one's tail counts for nothing
 
     def fetch_worker_status(self) -> WorkerStatus | None:
         return self._worker
-
-
-@pytest.mark.parametrize(
-    "process_status,worker_status,expected",
-    [
-        # Ready states when RUNNING and no turn in flight
-        (ProcessStatus.RUNNING, WorkerStatus.IDLE, True),
-        (ProcessStatus.RUNNING, WorkerStatus.COMPLETE, True),
-        (ProcessStatus.RUNNING, WorkerStatus.INTERRUPTED, True),
-        # PENDING_USER (worker asked a question) — the user CAN respond → ready.
-        (ProcessStatus.RUNNING, WorkerStatus.PENDING_USER, True),
-        # Fail-open error/stale states — re-promptable, so ready (the exact error
-        # still shows via the raw worker_status label / the ExecutionMode chip).
-        (ProcessStatus.RUNNING, WorkerStatus.API_ERROR, True),
-        (ProcessStatus.RUNNING, WorkerStatus.API_TIMEOUT, True),
-        (ProcessStatus.RUNNING, WorkerStatus.ERROR, True),
-        (ProcessStatus.RUNNING, WorkerStatus.INACTIVE, True),
-        (ProcessStatus.RUNNING, WorkerStatus.UNKNOWN, True),
-        # Busy — a turn is genuinely in flight (worker mid-turn).
-        (ProcessStatus.RUNNING, WorkerStatus.THINKING, False),
-        (ProcessStatus.RUNNING, WorkerStatus.WORKING, False),
-        (ProcessStatus.RUNNING, WorkerStatus.TOOL_CALL, False),
-        (ProcessStatus.RUNNING, WorkerStatus.TOOL_RUNNING, False),
-        (ProcessStatus.RUNNING, WorkerStatus.INITIALIZING, False),
-        # Non-RUNNING PTY lifecycle states are not ready.
-        (ProcessStatus.NEW, WorkerStatus.IDLE, False),
-        (ProcessStatus.STARTING, WorkerStatus.IDLE, False),
-        (ProcessStatus.STOPPING, WorkerStatus.COMPLETE, False),
-        (ProcessStatus.STOPPED, WorkerStatus.COMPLETE, False),
-        (ProcessStatus.FAILED, WorkerStatus.ERROR, False),
-    ],
-)
-def test_is_ready_for_input_truth_table(process_status, worker_status, expected):
-    proc = _FakeProcess(process_status, worker_status)
-    assert is_ready_for_input(proc, worker_status) is expected
-
-
-@pytest.mark.parametrize(
-    "process_status,pty_mode,session_id,turn_in_flight,expected,label",
-    [
-        # Headless-idle: CLI transport, STOPPED between per-turn workers, session
-        # preserved → READY (the fix for RCA #12a — toggle re-enables).
-        (ProcessStatus.STOPPED, False, "sess-abc", False, True, "headless-idle STOPPED+session → ready"),
-        # Fresh headless: before the first turn there is no session or worker, but
-        # prompt and switch-mode both accept the process immediately.
-        (ProcessStatus.NEW, False, None, False, True, "fresh headless NEW → ready"),
-        (ProcessStatus.NEW, False, None, True, False, "fresh headless NEW but busy → not ready"),
-        # Headless STOPPED but NO session yet (never prompted) → not ready.
-        (ProcessStatus.STOPPED, False, None, False, False, "headless STOPPED no session → not ready"),
-        # Interactive (PTY) transport STOPPED → not headless-idle (needs a live
-        # PID); stays not-ready as before, even with a preserved session.
-        (ProcessStatus.STOPPED, True, "sess-abc", False, False, "PTY STOPPED+session → not ready"),
-        # Headless-idle signature but a turn is in flight → busy short-circuits.
-        (ProcessStatus.STOPPED, False, "sess-abc", True, False, "headless STOPPED but busy → not ready"),
-        # Other non-running lifecycle states never qualify even for CLI+session.
-        (ProcessStatus.NEW, True, None, False, False, "fresh PTY NEW → not ready"),
-        (ProcessStatus.FAILED, False, "sess-abc", False, False, "headless FAILED+session → not ready"),
-        # RUNNING CLI session is ready regardless of the headless-idle branch.
-        (ProcessStatus.RUNNING, False, "sess-abc", False, True, "CLI RUNNING → ready"),
-    ],
-)
-def test_is_ready_for_input_headless_states(process_status, pty_mode, session_id, turn_in_flight, expected, label):
-    """Headless readiness: a CLI-transport (pty_mode False) session with a
-    NEW process or a live session_id at STOPPED is ready-for-input, so the
-    chat⇄terminal toggle works before and between headless turns. busy still
-    gates first; PTY-transport and other lifecycle states do NOT qualify.
-    Mirror of the TS isReadyForInput headless branches."""
-    proc = _FakeProcess(
-        process_status,
-        WorkerStatus.COMPLETE,
-        session_id=session_id,
-        turn_in_flight=turn_in_flight,
-        pty_mode=pty_mode,
-    )
-    assert is_ready_for_input(proc, WorkerStatus.COMPLETE) is expected, label
-
-
-def test_ready_for_input_contract_cases(status_fixture):
-    """Cross-language contract: ``is_ready_from_busy`` must produce ``expected``
-    for every row of ``ready_for_input_cases`` in the shared fixture — the same
-    rows the TS ``isReadyForInput`` vitest iterates. Covers the RUNNING baseline,
-    the fresh-headless (NEW + CLI) branch, and the headless-idle branch, so the
-    two language predicates cannot silently diverge."""
-    cases = status_fixture["ready_for_input_cases"]
-    assert cases, "fixture must carry the shared ready-for-input truth table"
-    for case in cases:
-        actual = is_ready_from_busy(
-            case["status"],
-            case["busy"],
-            pty_mode=case["pty_mode"],
-            session_id=case["session_id"],
-        )
-        assert actual is case["expected"], case["label"]
-
-
-@pytest.mark.parametrize(
-    "process_status,worker_status,expected_busy",
-    [
-        (ProcessStatus.RUNNING, WorkerStatus.IDLE, False),
-        (ProcessStatus.RUNNING, WorkerStatus.PENDING_USER, False),
-        (ProcessStatus.RUNNING, WorkerStatus.API_ERROR, False),
-        (ProcessStatus.RUNNING, WorkerStatus.THINKING, True),
-        (ProcessStatus.RUNNING, WorkerStatus.INITIALIZING, True),
-        # Non-running lifecycle → never busy (no turn can be in flight).
-        (ProcessStatus.STARTING, WorkerStatus.INITIALIZING, False),
-        (ProcessStatus.STOPPED, WorkerStatus.COMPLETE, False),
-        (ProcessStatus.FAILED, WorkerStatus.ERROR, False),
-    ],
-)
-def test_busy_is_orthogonal_to_status(process_status, worker_status, expected_busy):
-    """``busy`` is a separate boolean (``is_turn_busy``), never folded into
-    ``status``. The lifecycle value is emitted verbatim — ``running`` stays
-    ``running`` — and ``busy`` carries the turn-in-flight signal alongside it.
-
-    Note: a mid-turn worker status on a non-RUNNING FSM value can't happen in
-    practice; here we only assert the RUNNING rows drive ``busy`` and that the
-    status value is never mutated into ready/busy."""
-    from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
-
-    proc = _FakeProcess(process_status, worker_status)
-    # status is emitted verbatim — never projected to a ready/busy literal.
-    assert proc.status == process_status.value
-    assert proc.status not in ("ready", "busy")
-    if process_status is ProcessStatus.RUNNING:
-        assert is_turn_busy(proc, worker_status) is expected_busy
 
 
 def test_is_turn_busy_signal_priority():
@@ -1206,7 +1047,7 @@ def test_is_turn_busy_signal_priority():
 
     # (1) No lock, no turn, a ready worker → NOT busy (the held-lock case is
     #     covered separately in the async test below, which needs a running loop).
-    p_ready = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.COMPLETE)
+    p_ready = _FakeProcess(ss.READY, WorkerStatus.COMPLETE)
     assert is_turn_busy(p_ready, WorkerStatus.COMPLETE) is False
 
     # (2) The process-global worker registry survives object rehydration: a
@@ -1218,13 +1059,13 @@ def test_is_turn_busy_signal_priority():
         ap_mod._PROMPT_WORKERS.pop(p_ready.id, None)
 
     # (3) _turn_in_flight → busy regardless of worker status.
-    p_turn = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.COMPLETE, turn_in_flight=True)
+    p_turn = _FakeProcess(ss.READY, WorkerStatus.COMPLETE, turn_in_flight=True)
     assert is_turn_busy(p_turn, WorkerStatus.COMPLETE) is True
 
     # (4) A mid-turn worker status → busy with no lock / no turn flag —
     #     INTERACTIVE (PTY) transport only. A native-xterm turn holds no lock,
     #     so the transcript tail is its only busy signal.
-    p_worker = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.THINKING)
+    p_worker = _FakeProcess(ss.READY, WorkerStatus.THINKING)
     assert is_turn_busy(p_worker, WorkerStatus.THINKING) is True
 
     # (4-gated) CLI mode (pty_mode=False): every real turn has a registered
@@ -1233,13 +1074,18 @@ def test_is_turn_busy_signal_priority():
     #     crashed print-mode CLI that never wrote its terminal entry) → NOT
     #     busy. Counting it pinned ``busy`` True forever after cancel-prompt
     #     ("can't stop the conversation").
-    p_dead_cli = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.THINKING, pty_mode=False)
+    # (4-dead) The same tail with its terminal worker gone (killed mid-turn) → NOT busy.
+    p_dead_pty = _FakeProcess(ss.READY, WorkerStatus.THINKING)
+    p_dead_pty.worker_proc = None
+    assert is_turn_busy(p_dead_pty, WorkerStatus.THINKING) is False
+
+    p_dead_cli = _FakeProcess(ss.READY, WorkerStatus.THINKING, pty_mode=False)
     assert is_turn_busy(p_dead_cli, WorkerStatus.THINKING) is False
-    p_live_cli = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.THINKING, pty_mode=False, turn_in_flight=True)
+    p_live_cli = _FakeProcess(ss.READY, WorkerStatus.THINKING, pty_mode=False, turn_in_flight=True)
     assert is_turn_busy(p_live_cli, WorkerStatus.THINKING) is True
 
     # api_error is re-promptable → NOT busy (maps to a ready process status).
-    p_api = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.API_ERROR)
+    p_api = _FakeProcess(ss.READY, WorkerStatus.API_ERROR)
     assert is_turn_busy(p_api, WorkerStatus.API_ERROR) is False
 
 
@@ -1252,27 +1098,11 @@ async def test_is_turn_busy_held_prompt_lock():
     from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
     from flow_sdk.stream_inbox._locks import keyed_loop_lock
 
-    proc = _FakeProcess(ProcessStatus.RUNNING, WorkerStatus.COMPLETE)
+    proc = _FakeProcess(ss.READY, WorkerStatus.COMPLETE)
     async with keyed_loop_lock(ap_mod._PROMPT_LOCKS, proc.id):
         assert is_turn_busy(proc, WorkerStatus.COMPLETE) is True
     # Released → back to ready.
     assert is_turn_busy(proc, WorkerStatus.COMPLETE) is False
-
-
-def test_is_ready_for_input_none_worker_turn_in_flight(tmp_path):
-    """No transcript yet AND a turn is genuinely in flight → worker is busy.
-    (Readiness gates on ``_turn_in_flight``, not ``session_id`` presence — the
-    driver mints a session_id eagerly, so it can't mean "busy".)"""
-    proc = _FakeProcess(ProcessStatus.RUNNING, None, session_id="sess-123", turn_in_flight=True)
-    assert is_ready_for_input(proc) is False
-
-
-def test_is_ready_for_input_none_worker_no_turn_is_ready():
-    """No transcript yet AND no turn in flight → spawned-and-idle, ready for the
-    first prompt — even with a session_id already assigned. Regression: this used
-    to read busy forever, pinning new sessions on the 'Initializing' spinner."""
-    assert is_ready_for_input(_FakeProcess(ProcessStatus.RUNNING, None, session_id="sess-123")) is True
-    assert is_ready_for_input(_FakeProcess(ProcessStatus.RUNNING, None, session_id=None)) is True
 
 
 # ── WorkerMode derivation ────────────────────────────────────────────────────
@@ -1324,108 +1154,7 @@ def test_waiting_for_prompt_property_removed():
 # ── Lifecycle transitions via public surface ─────────────────────────────────
 
 
-def test_process_default_status_is_new():
-    proc = AgenticProcess()
-    assert proc.status == ProcessStatus.NEW.value
-
-
-def test_process_can_transition_to_running():
-    """Writing ``ProcessStatus.RUNNING.value`` is the canonical "worker alive" mark."""
-    proc = AgenticProcess()
-    proc.status = ProcessStatus.RUNNING.value
-    assert proc.status == "running"
-
-
-def test_process_failed_terminal_state():
-    proc = AgenticProcess()
-    proc.status = ProcessStatus.FAILED.value
-    assert proc.is_idle  # FAILED is one of the idle-lifecycle states
-
-
-# ── Serializer injection branch (worker_status / busy / ready_for_input) ──────
-#
-# ``worker_status``, ``busy`` and ``ready_for_input`` are NOT stored — they are
-# derived onto the wire payload each serialize by ``api_json_serializer`` (the
-# live ``model_dump`` path). ``status`` is the lifecycle FSM emitted VERBATIM
-# (``running`` and all — no projection); ``busy`` = ``is_turn_busy(self,
-# computed)``; ``ready_for_input`` = ``is_process_running(status) and not busy``.
-# These tests pin that branch directly, driven only by a monkeypatched
-# ``fetch_worker_status`` (no server, no transcript).
-
-
-@pytest.mark.parametrize(
-    "computed,exp_worker_status,exp_busy,exp_ready",
-    [
-        # Ready worker states → status stays running, busy False, ready True.
-        (WorkerStatus.COMPLETE, "complete", False, True),
-        (WorkerStatus.IDLE, "idle", False, True),
-        (WorkerStatus.INTERRUPTED, "interrupted", False, True),
-        # Fail-open: error/stale worker states are re-promptable → not busy,
-        # but the raw worker_status is surfaced verbatim ("what we found").
-        (WorkerStatus.ERROR, "error", False, True),
-        # Busy worker states → busy True, not ready.
-        (WorkerStatus.THINKING, "thinking", True, False),
-        (WorkerStatus.TOOL_RUNNING, "tool_running", True, False),
-        (WorkerStatus.INITIALIZING, "initializing", True, False),
-        # Undiscovered transcript → worker_status is NULL (never coerced to a
-        # placeholder); not busy (spawned-and-idle, no turn in flight).
-        (None, None, False, True),
-    ],
-)
-def test_api_json_serializer_emits_status_busy_axes(monkeypatch, computed, exp_worker_status, exp_busy, exp_ready):
-    """The live serializer emits the lifecycle ``status`` VERBATIM (``running``),
-    surfaces the raw nullable ``worker_status``, and derives the orthogonal
-    ``busy`` boolean + ``ready_for_input`` — all on the RUNNING process payload.
-    The two axes never mix: ``status`` is always ``running`` here."""
-    proc = AgenticProcess()
-    proc.status = ProcessStatus.RUNNING.value
-    monkeypatch.setattr(AgenticProcess, "fetch_worker_status", lambda self: computed)
-
-    payload = proc.model_dump(mode="json")
-    assert payload["worker_status"] == exp_worker_status
-    assert payload["status"] == "running"
-    assert payload["busy"] is exp_busy
-    assert payload["ready_for_input"] is exp_ready
-
-
-def test_api_json_serializer_ready_false_when_not_running(monkeypatch):
-    """A COMPLETE worker on a non-RUNNING container is never ready or busy, and its
-    wire status passes through as the stored lifecycle value."""
-    proc = AgenticProcess()
-    proc.status = ProcessStatus.STOPPED.value
-    monkeypatch.setattr(AgenticProcess, "fetch_worker_status", lambda self: WorkerStatus.COMPLETE)
-
-    payload = proc.model_dump(mode="json")
-    assert payload["worker_status"] == "complete"
-    assert payload["status"] == "stopped"
-    assert payload["busy"] is False
-    assert payload["ready_for_input"] is False
-
-
-@pytest.mark.parametrize(
-    "lifecycle,expected",
-    [
-        (ProcessStatus.NEW.value, None),
-        (ProcessStatus.STOPPED.value, None),
-        (ProcessStatus.FAILED.value, WorkerStatus.ERROR),
-    ],
-)
-def test_fetch_worker_status_terminal_lifecycle_overrides_transcript(monkeypatch, lifecycle, expected):
-    """Terminal process lifecycle wins over a stale transcript tail.
-
-    A cancelled/stopped process can leave the JSONL ending at an unmatched tool
-    call; the wire payload must not keep reporting that as a live busy worker.
-    """
-    proc = AgenticProcess()
-    proc.status = lifecycle
-    monkeypatch.setattr(
-        AgenticProcess,
-        "_discover_status_from_transcript",
-        lambda self: WorkerStatus.TOOL_RUNNING,
-    )
-
-    assert proc.fetch_worker_status() == expected
-
+# ── fetch_worker_status: the raw worker state behind a closed session ──────────
 
 @pytest.mark.parametrize(
     "terminal",
@@ -1441,7 +1170,7 @@ def test_fetch_worker_status_stopped_preserves_terminal_transcript(monkeypatch, 
     """A headless CLI process sits at STOPPED between turns, but its terminal
     transcript status is still the user-visible outcome of the last turn."""
     proc = AgenticProcess()
-    proc.status = ProcessStatus.STOPPED.value
+    set_status(proc, ss.CLOSED)
     monkeypatch.setattr(
         AgenticProcess,
         "_discover_status_from_transcript",
@@ -1451,27 +1180,12 @@ def test_fetch_worker_status_stopped_preserves_terminal_transcript(monkeypatch, 
     assert proc.fetch_worker_status() == terminal
 
 
-def test_api_json_serializer_always_emits_raw_running(monkeypatch):
-    """Regression (inverted from the old projection model): the wire ``status`` of
-    a RUNNING process is ALWAYS the raw ``running`` — turn-in-flight lives in the
-    separate ``busy`` boolean, never folded into ``status``."""
-    for computed in (WorkerStatus.IDLE, WorkerStatus.THINKING, None):
-        proc = AgenticProcess()
-        proc.status = ProcessStatus.RUNNING.value
-        monkeypatch.setattr(AgenticProcess, "fetch_worker_status", lambda self, c=computed: c)
-        payload = proc.model_dump(mode="json")
-        assert payload["status"] == "running"
-        assert payload["status"] not in ("ready", "busy")
-        # busy tracks the worker: mid-turn (thinking) → True, else False.
-        assert payload["busy"] is (computed == WorkerStatus.THINKING)
-
-
 def test_api_json_serializer_skip_context_suppresses_injection(monkeypatch):
     """The ``skip_api_serializer`` context short-circuits the projection — the
     computed fields are NOT injected (used by the internal persistence dump that
     must not pay the tail-read cost)."""
     proc = AgenticProcess()
-    proc.status = ProcessStatus.RUNNING.value
+    set_status(proc, ss.READY)
     monkeypatch.setattr(AgenticProcess, "fetch_worker_status", lambda self: WorkerStatus.COMPLETE)
 
     payload = proc.model_dump(mode="json", context={"skip_api_serializer": True})

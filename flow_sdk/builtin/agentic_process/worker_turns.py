@@ -31,6 +31,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
     from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -103,6 +105,10 @@ class WorkerTurns:
             await self.lock.acquire()
             self._holds_lock = True
         object.__setattr__(self.process, "_turn_in_flight", True)
+        try:
+            await self.process.transition(StatusEvent.TURN_STARTED, notify=False)
+        except Exception:
+            logger.exception("%s: turn-start status write failed", self.log_prefix)
         if announce:
             try:
                 await self.process.notify_updated()

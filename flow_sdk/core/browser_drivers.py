@@ -113,9 +113,10 @@ def choice_of(browser: object) -> str:
     return value if value in _registry() else browser_id_of(value) or value
 
 
-def open_browser(browser: str) -> None:
+def open_browser(browser: str, url: str = "") -> None:
     """Bring a browser's window up for the person: a profile of Flowpad's own (started when it is
-    not running), or the real profile's. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
+    not running), or the real profile's — on ``url`` when given. Raises ``AgentBrowserError`` /
+    ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
     from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
 
@@ -124,9 +125,29 @@ def open_browser(browser: str) -> None:
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.ensure_running(driver=spec.name)
+        agent_browser.show_window(driver=spec.name, url=url)
     else:
-        open_profile(app, profile)
+        open_profile(app, profile, url)
+
+
+#: The browser setup page (``server/routes/browser_profiles.py``); ``/whoami`` under it reads its mark.
+SETUP_PATH = "/api/v1/browser-setup"
+
+
+def setup_url(browser: str, project: str) -> str:
+    """The setup page of ``browser`` on this instance, entered through the local gate so a browser
+    that never opened Flowpad reaches it. It names the browser through ``project`` (the SDK's
+    rename is a project action), prefilled with its current name."""
+    from urllib.parse import urlencode  # noqa: PLC0415
+
+    from flow_sdk.cli.auth.cloud_urls import _desktop_base_url, wrap_url_auth_gate  # noqa: PLC0415
+
+    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({'browser': browser, 'project': project, 'name': name_of(browser)})}")
+
+
+def name_of(browser: str) -> str:
+    """The name the person gave ``browser`` on this machine, "" when none — one preferences read."""
+    return str(_browser_prefs()[0].get(browser_id_of(browser), "") or "")
 
 
 # ── workers ────────────────────────────────────────────────────────────────
@@ -299,6 +320,15 @@ def transport_of(
 _BEST = {BrowserConnection.LIVE: 0, BrowserConnection.IDLE: 1, BrowserConnection.FAILED: 2}
 
 
+def app_icon(app: str) -> str:
+    """The icon of a browser APP (``chrome``, ``canary``, ``edge``…): what a row and the footer
+    chip draw. A browser is shown as the browser it is, never as the driver that reaches it."""
+    from flow_sdk.core.browser_profiles import app_def  # noqa: PLC0415
+
+    found = app_def(app)
+    return "chrome" if found is not None and found.kind == "chromium" else "globe"
+
+
 def _managed_profile(driver: str, profile: str = "") -> str:
     """The profile of a browser Flowpad owns. Named after the driver: two managed drivers on
     "default" are two folders. :func:`driver_of` reads the driver back off it."""
@@ -337,13 +367,49 @@ def _set_browser_pref(key: str, browser: str, value: Any) -> None:
 
 
 def rename_browser(browser: str, name: str) -> None:
-    """What a person calls the browser on this machine; "" goes back to its profile's name."""
+    """What a person calls the browser on this machine. For a browser of their own the name is
+    also what sets it up (:func:`needs_name`), so it cannot be cleared (``ValueError``); "" on one
+    of Flowpad's goes back to its title."""
+    if not name.strip() and not owned_by_flowpad(browser):
+        raise ValueError("a browser needs a name")
     _set_browser_pref(PREF_NAMES, browser, name.strip())
+
+
+def owned_by_flowpad(browser: object) -> bool:
+    """The browser is a profile of Flowpad's own (a managed driver's window), not the person's."""
+    spec = get(driver_of(browser))
+    return spec is not None and spec.managed
+
+
+def setup_in_flowpad(browser: object) -> bool:
+    """The browser's setup page opens as a Flowpad tab (its driver says so), not in its window."""
+    spec = get(driver_of(browser))
+    return spec is not None and spec.setup_in_flowpad
+
+
+def needs_name(browser: object) -> bool:
+    """A browser of the person's own that they have not named yet. Flowpad cannot tell their
+    profiles apart (the browser's own list of names is not readable everywhere), so each is set
+    up by hand: the person opens it, sees which one it is, and names it. Until then it is not offered."""
+    value = browser_id_of(browser)
+    return bool(value) and _unnamed(value, _browser_prefs()[0])
+
+
+def _unnamed(browser: str, names: Mapping[str, Any]) -> bool:
+    """The one rule behind :func:`needs_name`, for a caller that already read the saved names."""
+    return not owned_by_flowpad(browser) and not names.get(browser)
 
 
 def hide_browser(browser: str, hidden: bool) -> None:
     """Take the browser off this machine's list (or put it back). The browser itself is untouched."""
     _set_browser_pref(PREF_HIDDEN, browser, hidden)
+
+
+def reset_browser(browser: str) -> None:
+    """Forget everything this machine keeps about the browser (its name, hidden, its last error):
+    a browser of the person's own is back to needing setup. The browser itself is untouched."""
+    for key in _BROWSER_PREFS:
+        _set_browser_pref(key, browser, None)
 
 
 def report_error(browser: str, message: str) -> None:
@@ -359,7 +425,8 @@ def list_browsers(
 ) -> list[BrowserSpec]:
     """Every browser a session of ``worker`` could be given on this machine, one per profile: the
     list a person sees in the footer menu and an agent reads with ``flow browser list``. A browser
-    the person hid stays in it, marked ``hidden``.
+    the person hid stays in it, marked ``hidden``. A browser of the person's own they have not
+    named needs setup (``needs: name``), whatever else is true of it.
 
     A driver that rides the worker's extension reaches each real browser profile (``scan``:
     :func:`browser_profiles.scan_extension`); a managed driver reaches its own window, on the
@@ -384,15 +451,15 @@ def list_browsers(
             for one in found:
                 profile = one.profile
                 add(BrowserSpec(
-                    app=one.browser_id, profile=profile.id, name=profile.name, icon=spec.icon,
+                    app=one.browser_id, profile=profile.id, name=profile.name, icon=app_icon(one.browser_id),
                     created=profile.created, last_used=profile.last_used,
                     transports=[transport_of(spec.name, worker, has_switch=has_switch, installed=one.installed, last_use=last_use, alone=alone)],
                 ))
             continue
-        folder = agent_browser.profile_dir(spec.name)
+        folder, app = agent_browser.profile_dir(spec.name), agent_browser.app_for(spec.name)
         add(BrowserSpec(
-            app=agent_browser.app_for(spec.name), profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
-            owner="flowpad", name=spec.title or spec.name, icon=spec.icon, **folder_times(folder, folder / "Default" / "History"),
+            app=app, profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
+            owner="flowpad", name=spec.title or spec.name, icon=app_icon(app), **folder_times(folder, folder / "Default" / "History"),
             transports=[transport_of(spec.name, worker, has_switch=has_switch)],
         ))
 
@@ -401,6 +468,9 @@ def list_browsers(
         failure = errors.get(row.id) or {}
         over = worked_on in (row.id, *(t.driver for t in row.transports)) and worked_at > str(failure.get("at") or "")
         transports = list(row.transports)
+        if _unnamed(row.id, names):
+            # Not named by the person yet: nothing else about it matters until they set it up.
+            transports = [t.model_copy(update={"setup": BrowserSetup.NEEDS_SETUP, "needs": "name", "install_url": ""}) for t in transports]
         failing = next((i for i, t in enumerate(transports) if t.usable), None)
         if failure.get("message") and failing is not None and not over:
             transports[failing] = transports[failing].model_copy(update={"connection": BrowserConnection.FAILED, "error": str(failure["message"])})

@@ -37,7 +37,6 @@ from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.utils.serialization import now_epoch_ms
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
         AgentOptions,
         WorkerExecutionInfo,
@@ -45,6 +44,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
     from flow_sdk.builtin.faas.pty_session import Pty
     from flow_sdk.fs_store.type_id import TypeId
+    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
 logger = logging.getLogger(__name__)
 
@@ -1564,11 +1564,11 @@ class Shell(Entity):
         if self.agentic_process_id:
             try:
                 from flow_sdk.builtin.agentic_process import AgenticProcess
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 owner = await AgenticProcess.get_by_id(self.agentic_process_id)
                 if owner is not None and owner.shell_id == self.id:
-                    owner.status = ProcessStatus.STOPPING.value
+                    owner.apply_status(StatusEvent.EXIT_REQUESTED)
                     owner.context_data = {
                         **owner.context_data,
                         "_shell_exit_pending": True,
@@ -1604,7 +1604,7 @@ class Shell(Entity):
         # read cannot race the PTY reader thread's on_exit callback.
         if owner is not None:
             try:
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 latest_owner = await type(owner).get_by_id(owner.id)
                 if latest_owner is not None and latest_owner.shell_id == self.id:
@@ -1612,7 +1612,7 @@ class Shell(Entity):
                         key: value for key, value in latest_owner.context_data.items() if key != "_shell_exit_pending"
                     }
                     latest_owner.sidecar_shell_id = None
-                    latest_owner.status = ProcessStatus.STOPPED.value
+                    latest_owner.apply_status(StatusEvent.WORKER_EXITED)
                     latest_owner.visible = False
                     await latest_owner.save()
             except Exception as e:

@@ -1,7 +1,6 @@
-import { AgenticProcess, WorkerStatus } from '@sdk';
+import { AgenticProcess, SessionStatus, sessionStatusLabel, WORKER_STATUS_LABEL, WorkerStatus } from '@sdk';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DotPulse } from '@src/components/dot-pulse';
-import { getStatusLabel } from '@src/components/agentic-progress/shared/status-indicator';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
 import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
@@ -112,13 +111,11 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
   // cannot be describing THIS turn — the previous turn's terminal one ("Complete" under a live
   // pulse), or none at all (a turn another process runs, e.g. a local deployment's loop, reports
   // nothing here, and the lifecycle fallback read the process at rest: "Idle") — reads Working
-  // (`getDisplayStatus`) until the worker says something that can be true right now.
-  const label = getStatusLabel({
-    status: process.status,
-    busy: true,
-    workerStatus,
-    session_id: process.session_id,
-  });
+  // until the worker says something that can be true right now.
+  const label =
+    workerStatus && !isTerminalStatus(workerStatus as WorkerStatus)
+      ? WORKER_STATUS_LABEL[workerStatus as WorkerStatus]
+      : sessionStatusLabel(SessionStatus.WORKING);
   const elapsed = startedAt != null ? formatClock(now - startedAt) : null;
   const ActivityIcon = activity?.icon;
 

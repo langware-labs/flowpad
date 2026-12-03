@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, ClassVar
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+    worker_spawned,
     STREAM_JSON_LINE_LIMIT_BYTES,
     AgenticContext,
     AgenticWorker,
@@ -198,6 +199,7 @@ class JsonlTeeStreamWorker(AgenticWorker):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_JSON_LINE_LIMIT_BYTES,
+                start_new_session=True,  # its own OS session, apart from the backend's (worker_identity)
             )
         except Exception as exc:
             logger.exception("%s: spawn failed", name)
@@ -208,6 +210,7 @@ class JsonlTeeStreamWorker(AgenticWorker):
             for fd in self._converter.convert_event(event):
                 yield fd
             raise WorkerSpawnError(self.vendor, str(event["message"])) from exc
+        await worker_spawned(self, self._proc)
 
         if self._interrupted:
             # A Stop that landed while the process was still spawning found nothing to terminate: honour it now,

@@ -665,6 +665,10 @@ def is_hidden_project(cwd: str | Path, system_flag: bool = False) -> bool:
     hardcoded literal. Hidden projects are still revealable via the "Show
     system projects" preference, which flips the ``system`` filter off.
     """
+    if not str(cwd or "").strip():
+        # No folder (a shared project not set up here yet): there is no place to judge it by. An empty
+        # path resolves to the process's working directory, which on the desktop IS the agent mount root.
+        return system_flag
     return system_flag or is_system_project_path(cwd) or is_agent_mount_root(cwd) or is_helpdesk_portal_path(cwd)
 
 

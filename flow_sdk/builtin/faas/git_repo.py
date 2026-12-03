@@ -1397,7 +1397,7 @@ class GitRepo:
         return present, missing
 
     # ------------------------------------------------------------------
-    # Greedy "non-tech" push: stage → commit → fetch + rebase → push
+    # Greedy "non-tech" push: stage → commit → fetch + bring the remote in → push
     # ------------------------------------------------------------------
 
     async def push(self, paths: list[str] | None = None, message: str | None = None) -> GitPushResult:
@@ -1498,20 +1498,33 @@ class GitRepo:
         return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg,
                              conflicted=conflicted, sha=sha)
 
+    async def _bring_in(self, upstream: str) -> CliResult | None:
+        """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
+
+        Nothing new on the remote is no sync at all. Unpushed history that holds
+        a merge is merged, never rebased: a rebase drops the merge and replays
+        the commits under it, so the conflicts it settled come back one by one.
+        """
+        if (await self._git("merge-base", "--is-ancestor", upstream, "HEAD")).ok:
+            return None
+        if (await self._git("rev-list", "--merges", "--max-count=1", f"{upstream}..HEAD")).stdout.strip():
+            return await self._git("merge", "--autostash", "--no-edit", upstream, env=await self._fallback_identity())
+        return await self._git("rebase", "--autostash", upstream)
+
     async def _sync_and_push(self, branch: str, has_upstream: bool, *, scoped: bool) -> tuple[PushKind, str, list[str]]:
-        """Rebase onto the remote (so the push fast-forwards), then push —
+        """Bring the remote in (so the push fast-forwards), then push —
         never forced. ``scoped``: the rest of the tree may be dirty, so the
         autostash may have something to put back."""
         # --autostash: a scoped push leaves the rest of the tree dirty.
         if has_upstream:
-            # Fetch into the tracking ref and rebase onto IT — never ``git pull``,
+            # Fetch into the tracking ref and sync with IT — never ``git pull``,
             # which reads the shared FETCH_HEAD file: any other fetch in this
             # .git at that moment makes it fail ("Cannot rebase onto multiple
             # branches").
             tracking = f"refs/remotes/origin/{branch}"
             synced = await self._git("fetch", "origin", f"+refs/heads/{branch}:{tracking}")
             if synced.ok:
-                synced = await self._git("rebase", "--autostash", tracking)
+                synced = await self._bring_in(tracking) or synced
             if not synced.ok and "couldn't find remote ref" not in _said(synced):
                 return await self._sync_failure(synced, "Could not sync with the remote")
             # Only a scoped push leaves anything for the autostash to put back.
@@ -1567,9 +1580,9 @@ class GitRepo:
         return await self.get_status()
 
     async def pull(self, branch: str | None = None) -> GitPullResult:
-        """Bring the upstream's commits in: fetch, then ``rebase --autostash``.
+        """Bring the upstream's commits in: fetch, then rebase (or merge, see ``_bring_in``).
 
-        Uncommitted work is stashed around the rebase and put back, so a pull
+        Uncommitted work is stashed around the sync and put back, so a pull
         never asks the user to commit first. A conflict is left in place for
         the resolve agent, exactly as ``push`` leaves one.
 
@@ -1596,11 +1609,11 @@ class GitRepo:
                 ok=False, kind="no_remote", branch=current, message="No upstream is configured for this branch"
             )
         before = (await self._git("rev-parse", "HEAD")).stdout.strip()
-        # Fetch, then rebase onto the upstream ref — not ``git pull``, which
+        # Fetch, then sync with the upstream ref — not ``git pull``, which
         # reads the shared FETCH_HEAD (see ``_sync_and_push``).
         pulled = await self._git("fetch")
         if pulled.ok:
-            pulled = await self._git("rebase", "--autostash", "@{upstream}")
+            pulled = await self._bring_in("@{upstream}") or pulled
         if not pulled.ok:
             kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed")
             return GitPullResult(ok=False, kind=kind, branch=current, message=msg, conflicted=conflicted)

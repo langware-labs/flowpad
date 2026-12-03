@@ -1,0 +1,15 @@
+{
+  "title": "What an order is made of",
+  "levels": ["Building blocks", "Lines", "The order"],
+  "kinds": {"value": "Value", "store": "Store", "spec": "Record", "runtime": "Service"},
+  "components": [
+    {"id": "money", "label": "Money", "kind": "value", "properties": ["amount: decimal", "currency: ISO 4217"]},
+    {"id": "sku", "label": "Product", "kind": "spec", "properties": ["sku: string", "name: string"], "ref": "product-catalog",
+     "note": "A product is its own chart: variants, prices and stock"},
+    {"id": "address", "label": "Address", "kind": "value", "properties": ["street: string", "city: string", "country: ISO 3166"]},
+    {"id": "line", "label": "Order line", "kind": "spec", "contains": ["sku", "money"], "properties": ["quantity: int"]},
+    {"id": "payment", "label": "Payment", "kind": "runtime", "contains": ["money"], "properties": ["provider: string", "status: enum"],
+     "status": "broken", "where": ["https://docs.stripe.com/declines"], "note": "A declined card leaves the order open with no retry"},
+    {"id": "order", "label": "Order", "kind": "spec", "contains": ["line", "address", "payment"], "properties": ["id: uuid", "placed_at: datetime"]}
+  ]
+}

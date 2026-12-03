@@ -211,6 +211,25 @@ def headless_parent_model(cli_cfg: dict, env: Mapping[str, str]) -> str | None:
     return cli_cfg.get("model") or (None if env.get("ANTHROPIC_MODEL") else "sonnet")
 
 
+
+
+#: Claude Code's own sentence for a failed turn -> the reason in ``error.turn.<reason>``. Newest wording first.
+_TURN_ERROR_SENTENCES = (
+    ("not logged in", "signed_out"),
+    ("please run /login", "signed_out"),
+    ("invalid api key", "signed_out"),
+    ("session limit", "limit"),
+    ("usage limit", "limit"),
+    ("rate limit", "limit"),
+    ("credit balance", "limit"),
+)
+
+
+def claude_turn_error_reason(detail: str) -> str:
+    """``""`` when the sentence names no known cause: the status is then plain ``error.turn``."""
+    text = (detail or "").lower()
+    return next((reason for needle, reason in _TURN_ERROR_SENTENCES if needle in text), "")
+
 class ClaudeDriver:
     """Vendor glue for Claude Code. Implements the ``WorkerDriver`` Protocol."""
 
@@ -524,10 +543,9 @@ class ClaudeDriver:
         await api_auth.stamp_api_model(context, process)
 
         # Lifecycle: flip to RUNNING before launching the worker.
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
-        if process.status != ProcessStatus.RUNNING.value:
-            process.status = ProcessStatus.RUNNING.value
+        if process.apply_status(StatusEvent.TURN_STARTED):
             try:
                 await process.save()
             except Exception:
@@ -692,6 +710,10 @@ class ClaudeDriver:
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         """Map the tail of the Claude JSONL to a WorkerStatus."""
         return _tail_status(transcript_path)
+
+    def turn_error_reason(self, detail: str) -> str:
+        """Why a turn failed, from Claude Code's own sentence (``session_status.TURN_ERROR_REASONS``)."""
+        return claude_turn_error_reason(detail)
 
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""

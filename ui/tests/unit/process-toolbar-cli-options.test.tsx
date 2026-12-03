@@ -17,7 +17,7 @@
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { dataManager, ProcessStatus, type AgenticProcess, type Shell } from '@sdk';
+import { dataManager, SessionStatus, type AgenticProcess, type Shell } from '@sdk';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +60,8 @@ function makeProcess(workerType: string): AgenticProcess {
   return {
     id: 'f3b2a4c1-6d5e-4f7a-8b9c-0d1e2f3a4b5c',
     typeId: `agentic_process:${workerType}-toolbar-test`,
-    status: ProcessStatus.RUNNING,
+    status: SessionStatus.READY,
+    pty_mode: true,
     workerStatus: undefined,
     restart_required: false,
     session_id: SESSION_ID,
@@ -262,7 +263,7 @@ describe('ProcessToolbar — one bar for every surface', () => {
     expect(button.getAttribute('data-attention')).toBe('false');
     expect(button.disabled).toBe(false);
     cleanup();
-    renderToolbar('claude', { ...makeProcess('claude'), status: ProcessStatus.STOPPED } as AgenticProcess, false);
+    renderToolbar('claude', { ...makeProcess('claude'), status: SessionStatus.CLOSED } as AgenticProcess, false);
     expect((screen.getByTestId('process-toolbar-restart-button') as HTMLButtonElement).disabled).toBe(true);
   });
 

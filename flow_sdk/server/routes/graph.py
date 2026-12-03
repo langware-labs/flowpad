@@ -427,6 +427,26 @@ async def fill_self_cls_param_if_needed(args, first_param, request_info):
         args[first_param.name] = get_entity_model_from_registry(request_info.direct_resource_type)
 
 
+class _SurrogateSafeJSONResponse(JSONResponse):
+    """A JSON response that still answers when stored text holds half an emoji (a lone surrogate).
+
+    UTF-8 cannot encode a lone surrogate, so one such string made every read that returned it a 500
+    (2026-12-01). The common case is untouched; only a body that fails to encode is rendered again
+    with each lone surrogate replaced by U+FFFD.
+    """
+
+    def render(self, content) -> bytes:
+        try:
+            return super().render(content)
+        except UnicodeEncodeError:
+            import json
+
+            from flow_sdk.utils.text import strip_lone_surrogates
+
+            text = json.dumps(content, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":"))
+            return strip_lone_surrogates(text).encode("utf-8")
+
+
 def _rendered_once(result: ApiResponse, sub_response: Response) -> JSONResponse:
     """``result`` as the JSON response FastAPI would have built, encoded ONCE.
 
@@ -446,7 +466,7 @@ def _rendered_once(result: ApiResponse, sub_response: Response) -> JSONResponse:
     way (status first, then ``headers.raw.extend``) -- a handler that set a status code or
     a cookie on ``response`` still has it.
     """
-    out = JSONResponse(content=result.model_dump(), status_code=sub_response.status_code or 200)
+    out = _SurrogateSafeJSONResponse(content=result.model_dump(), status_code=sub_response.status_code or 200)
     out.headers.raw.extend(sub_response.headers.raw)
     return out
 

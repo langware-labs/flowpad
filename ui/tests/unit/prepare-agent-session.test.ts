@@ -62,6 +62,7 @@ beforeEach(async () => {
   mocks.query.mockResolvedValue([]);
   mocks.getById.mockResolvedValue({
     id: PROCESS_ID,
+    status: 'ready',
     watch: mocks.watch,
     drainQueue: mocks.drainQueue,
     on: () => () => undefined,

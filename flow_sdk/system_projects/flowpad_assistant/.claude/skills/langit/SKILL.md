@@ -31,7 +31,7 @@ and needs no running Flowpad.
 
 | Thing | What it is | Fields |
 |---|---|---|
-| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated` or `proven`), `issues` (optional), `about` (optional) |
+| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated`, `proven` or `proposed`), `issues` (optional), `about` (optional) |
 | **Requirement** | Implementation: what must be built | `text` |
 | **Block** | A fenced YAML `statements` block | `tag`, `depends_on` (tags), `statements`, `requirements` (optional) |
 | **Doc** | A plain doc anywhere in the project's docs, holding several blocks | frontmatter `tags`, `depends_on` (optional) |
@@ -41,7 +41,9 @@ and needs no running Flowpad.
 - `about` lists the files a statement is about: `"flow_sdk/utils/machine_id.py"` or `"flow_sdk/utils/machine_id.py:29"`, relative to the project root.
 - A tag of **another project** is written with its namespace: `--<package>--.<tag>`. Tags of this project are written bare.
 - Requirements are the `requirements` list of the statements block they implement. There is no requirements block.
-- `basis: stated` = the owner said it. `basis: proven` = a test or a proven root cause shows it.
+- `basis: stated` = the owner said it (green). `basis: proven` = a test or a proven root cause shows it.
+  `basis: proposed` = offered for the owner to accept (blue): it becomes `stated` when the owner accepts it,
+  and is dropped when the owner rejects it. Never treat a proposed statement as decided.
 
 ````
 ```statements
@@ -125,7 +127,12 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 
 ## Rules
 
-- **Only the owner's statements go in a `statements` block.** Your findings are issues and requirements; your ideas go in the reply, never in the doc.
+- **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
+  A statement of your own goes in only when the owner asks for proposals, as `basis: proposed`; never mark
+  your own statement `stated`.
+- **Record every statement the owner gave.** Before writing, re-read the conversation for statements already
+  given (numbered lists, corrections, constraints such as "do not touch X") and record each one — a statement
+  left in the chat is lost.
 - **A statement is not a question.** Do not ask the owner to justify it. Ask only when you cannot tell what it means.
 - **Keep the reply short.** No recap of earlier statements, no restating the method.
 - **Prose around the blocks is the owner's.** Do not rewrite it.

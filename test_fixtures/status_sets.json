@@ -1,77 +1,23 @@
 {
-  "_note": "Canonical source of truth for the status set literals shared by Python and TS. Python (flow_sdk/builtin/worker_status.py + flow_sdk/builtin/agentic_process/status_predicates.py + flow_sdk/builtin/process_lifecycle.py) and TS (ts_sdk/src/process/agentic-types.ts) must equal these byte-for-byte. Contract tests on both sides load this file and assert set equality; editing one side without the other breaks both.",
-  "worker_running": [
-    "working",
-    "thinking",
-    "tool_call",
-    "tool_running",
-    "api_error"
-  ],
-  "worker_busy": [
-    "initializing",
-    "working",
-    "thinking",
-    "tool_call",
-    "tool_running"
-  ],
-  "worker_terminal": [
-    "complete",
-    "error",
-    "interrupted",
-    "inactive",
-    "api_timeout"
-  ],
-  "worker_execution_error": [
-    "error",
-    "api_timeout",
-    "inactive"
-  ],
-  "process_stored_running": [
-    "starting",
-    "running",
-    "stopping"
-  ],
-  "_note_process_running_wire": "Since busy/ready are no longer projected into status, the wire live-set equals the stored live-set: `running` is emitted verbatim and turn-in-flight is the separate `busy` boolean.",
-  "process_running_wire": [
-    "starting",
-    "running",
-    "stopping"
-  ],
-  "process_startable": [
-    "new",
-    "stopped",
-    "failed"
-  ],
-  "_note_ready_for_input": "Cross-language truth table for the ready-for-input projection: Python is_ready_from_busy(status, busy, pty_mode=..., session_id=...) and TS isReadyForInput({status, busy, pty_mode, session_id}) must both produce `expected` for every row. Covers the RUNNING baseline, the fresh-headless branch (NEW + CLI transport), and the headless-idle branch (STOPPED + CLI transport + session).",
-  "ready_for_input_cases": [
-    {"status": "running", "busy": false, "pty_mode": true, "session_id": null, "expected": true, "label": "RUNNING PTY, no turn in flight -> ready"},
-    {"status": "running", "busy": true, "pty_mode": true, "session_id": null, "expected": false, "label": "RUNNING but busy -> not ready"},
-    {"status": "running", "busy": false, "pty_mode": false, "session_id": "sess-abc", "expected": true, "label": "RUNNING CLI -> ready"},
-    {"status": "new", "busy": false, "pty_mode": false, "session_id": null, "expected": true, "label": "fresh headless NEW -> ready"},
-    {"status": "new", "busy": true, "pty_mode": false, "session_id": null, "expected": false, "label": "fresh headless NEW but busy -> not ready"},
-    {"status": "new", "busy": false, "pty_mode": true, "session_id": null, "expected": false, "label": "fresh PTY NEW -> not ready"},
-    {"status": "stopped", "busy": false, "pty_mode": false, "session_id": "sess-abc", "expected": true, "label": "headless-idle STOPPED + session -> ready"},
-    {"status": "stopped", "busy": false, "pty_mode": false, "session_id": null, "expected": false, "label": "headless STOPPED, never prompted -> not ready"},
-    {"status": "stopped", "busy": false, "pty_mode": true, "session_id": "sess-abc", "expected": false, "label": "PTY STOPPED + session -> not ready"},
-    {"status": "stopped", "busy": true, "pty_mode": false, "session_id": "sess-abc", "expected": false, "label": "headless-idle signature but busy -> not ready"},
-    {"status": "starting", "busy": false, "pty_mode": false, "session_id": "sess-abc", "expected": false, "label": "STARTING is never ready"},
-    {"status": "stopping", "busy": false, "pty_mode": false, "session_id": "sess-abc", "expected": false, "label": "STOPPING is never ready"},
-    {"status": "failed", "busy": false, "pty_mode": false, "session_id": "sess-abc", "expected": false, "label": "FAILED is never ready"}
-  ],
+  "_note": "Canonical source of truth for the WORKER status set literals shared by Python (flow_sdk/transcript_analyzer/worker_status.py, status_predicates.py) and TS (ts_sdk/src/process/agentic-types.ts), plus the transport-switch gate table. The session status itself has its own table: session_status_cases.json.",
+  "worker_running": ["working", "thinking", "tool_call", "tool_running", "api_error"],
+  "worker_busy": ["initializing", "working", "thinking", "tool_call", "tool_running"],
+  "worker_terminal": ["complete", "error", "interrupted", "inactive", "api_timeout"],
+  "worker_execution_error": ["error", "api_timeout", "inactive"],
   "_note_transport_switch": "Cross-language truth table for the chat/vibe<->terminal transport switch gate (FLOWPAD-2105). TS surfaceTransportGate(process, viewMode) (ui/src/components/terminal/interactive-terminal/use-process-surface.ts) must produce {needs_switch, route, blocked} for every row; it is read by BOTH the reconcile effect and the footer ViewToggle's greyed-out state, so the control can never offer a switch the effect would refuse - nor refuse one the server would have honoured. The client mirrors the SERVER PER ROUTE and invents no policy of its own: blocked == backend_refuses on every row. The asymmetry is real - only ->cli goes through the guarded switch-mode action; ->terminal routes through start()/open, which has NO mid-turn guard, so a mid-turn ->terminal is accepted by both sides. If a guard is ever added to open, flip backend_refuses AND blocked on those rows together.",
   "transport_switch_cases": [
-    {"label": "headless + chat: transport already matches -> no call, never gated", "status": "running", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "standard", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
-    {"label": "headless MID-TURN + vibe: chat<->vibe moves no worker -> never gated", "status": "running", "busy": true, "pty_mode": false, "session_id": "s1", "view_mode": "vibe", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
-    {"label": "PTY MID-TURN + terminal: already on the PTY -> never gated", "status": "running", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "advanced", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
-    {"label": "PTY MID-TURN + dev: dev is a terminal surface too -> never gated", "status": "running", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "dev", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
-    {"label": "->terminal at idle: spawn the PTY via switch-mode {interactive}", "status": "running", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
-    {"label": "->terminal MID-TURN: switch-mode 409s in BOTH directions, so the client refuses too - one route, one guard, no asymmetry left to mirror", "status": "running", "busy": true, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
-    {"label": "->terminal on a FAILED session: not busy -> allowed; the interactive branch carries retry=True, which is how it is revived", "status": "failed", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
-    {"label": "->terminal on a fresh headless NEW process: not busy -> allowed", "status": "new", "busy": false, "pty_mode": false, "session_id": null, "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
-    {"label": "->chat at idle: switch-mode {cli} kills the PTY and clears pty_mode", "status": "running", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
-    {"label": "->chat MID-TURN: client refuses, and switch-mode would 409", "status": "running", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
-    {"label": "->vibe MID-TURN: same refusal on the vibe surface", "status": "running", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "vibe", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
-    {"label": "->chat on a PTY the user ended with /exit (STOPPED): neither busy nor ready, and the session that most needs the switch", "status": "stopped", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
-    {"label": "->vibe on a FAILED PTY: not busy -> allowed, so pty_mode cannot latch on a dead session", "status": "failed", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "vibe", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false}
+    {"label": "headless + chat: transport already matches -> no call, never gated", "status": "ready", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "standard", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
+    {"label": "headless MID-TURN + vibe: chat<->vibe moves no worker -> never gated", "status": "working", "busy": true, "pty_mode": false, "session_id": "s1", "view_mode": "vibe", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
+    {"label": "PTY MID-TURN + terminal: already on the PTY -> never gated", "status": "working", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "advanced", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
+    {"label": "PTY MID-TURN + dev: dev is a terminal surface too -> never gated", "status": "working", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "dev", "needs_switch": false, "blocked": false, "backend_route": null, "backend_refuses": false},
+    {"label": "->terminal at idle: spawn the PTY via switch-mode {interactive}", "status": "ready", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
+    {"label": "->terminal MID-TURN: switch-mode 409s in BOTH directions, so the client refuses too - one route, one guard, no asymmetry left to mirror", "status": "working", "busy": true, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
+    {"label": "->terminal on a error.crashed session: not busy -> allowed; the interactive branch carries retry=True, which is how it is revived", "status": "error.crashed", "busy": false, "pty_mode": false, "session_id": "s1", "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
+    {"label": "->terminal on a fresh headless ready process: not busy -> allowed", "status": "ready", "busy": false, "pty_mode": false, "session_id": null, "view_mode": "advanced", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
+    {"label": "->chat at idle: switch-mode {cli} kills the PTY and clears pty_mode", "status": "ready", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
+    {"label": "->chat MID-TURN: client refuses, and switch-mode would 409", "status": "working", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
+    {"label": "->vibe MID-TURN: same refusal on the vibe surface", "status": "working", "busy": true, "pty_mode": true, "session_id": "s1", "view_mode": "vibe", "needs_switch": true, "blocked": true, "backend_route": "switch-mode", "backend_refuses": true},
+    {"label": "->chat on a PTY the user ended with /exit (closed): neither busy nor ready, and the session that most needs the switch", "status": "closed", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "standard", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false},
+    {"label": "->vibe on a error.crashed PTY: not busy -> allowed, so pty_mode cannot latch on a dead session", "status": "error.crashed", "busy": false, "pty_mode": true, "session_id": "s1", "view_mode": "vibe", "needs_switch": true, "blocked": false, "backend_route": "switch-mode", "backend_refuses": false}
   ]
 }

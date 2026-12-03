@@ -6,6 +6,7 @@ reply to a known message keeps the exchange one thread on the recipient's side; 
 """
 from __future__ import annotations
 
+from email.message import EmailMessage, Message
 from typing import Optional
 
 from flow_sdk.sources.values.items import EmailMessageData, UserProfile
@@ -38,3 +39,16 @@ class EmailAddressing:
 
 
 __all__ = ["EmailAddressing"]
+
+
+def calendar_part(message: Message) -> Optional[bytes]:
+    """The bytes of a message's first ``text/calendar`` part (an invite rides inline, beside its
+    text and html, where an attachment walk never looks), or None."""
+    part = next((p for p in message.walk() if p.get_content_type() == "text/calendar"), None)
+    payload = part.get_payload(decode=True) if part is not None else None
+    return payload if isinstance(payload, bytes) and payload else None
+
+
+def add_calendar_reply(message: EmailMessage, ics: str) -> None:
+    """Carry an iTIP ``METHOD:REPLY`` body as the ``text/calendar`` alternative calendar servers act on."""
+    message.add_alternative(ics, subtype="calendar", params={"method": "REPLY"})

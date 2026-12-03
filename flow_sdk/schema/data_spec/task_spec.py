@@ -25,6 +25,9 @@ class TaskStatus(StrEnum):
     INPUT_REQUIRED = "input_required"
     FAILED = "failed"
     CANCELED = "canceled"
+    #: A person's help task whose last word is theirs: they replied and wait for the other side. Set by a
+    #: message they send in the task's conversation, cleared by the other side's next message.
+    WAITING_REPLY = "waiting_reply"
 
 
 #: Where each status sits on the three-bucket board every task surface shows.
@@ -34,6 +37,7 @@ STATUS_FAMILY = {
     TaskStatus.IN_PROGRESS: TaskStatus.IN_PROGRESS,
     TaskStatus.WORKING: TaskStatus.IN_PROGRESS,
     TaskStatus.INPUT_REQUIRED: TaskStatus.IN_PROGRESS,
+    TaskStatus.WAITING_REPLY: TaskStatus.IN_PROGRESS,
     TaskStatus.DONE: TaskStatus.DONE,
     TaskStatus.FAILED: TaskStatus.DONE,
     TaskStatus.CANCELED: TaskStatus.DONE,

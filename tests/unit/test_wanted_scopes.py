@@ -57,3 +57,13 @@ async def test_the_google_drivers_read_through_the_drive_group():
     assert await group_for_source(str(drive.id)) == "drive"
     assert await group_for_source(str(bucket.id)) == "drive"
     assert await group_for_source("") == ""
+
+
+async def test_a_microsoft_source_asks_for_its_own_reading_scopes_and_never_another_drivers():
+    """Microsoft's own set is only the sign-in: Teams' channel scopes do not exist for a personal
+    account, so an Outlook connect asking for them would be refused outright."""
+    mailbox = await _saved("outlook", read_only=True, config={"address": "me@outlook.test"})
+    channel = await _saved("teams", config={"channel": "T1/19:c@thread.tacv2"})
+    assert await scopes_for_source("microsoft", str(mailbox.id)) == ["Mail.ReadWrite"]  # read-only: no send
+    teams = await scopes_for_source("microsoft", str(channel.id))
+    assert "ChannelMessage.Read.All" in teams and not {"Mail.ReadWrite", "Mail.Send"} & set(teams)

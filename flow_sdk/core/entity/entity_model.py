@@ -239,6 +239,20 @@ def _declared_fields(cls: type) -> frozenset[str]:
     )
 
 
+#: GET-time refreshes that failed, by (type, id) → the source token they failed on. Without it a refresh that
+#: fails the same way (a copied project folder claiming a taken name, 2026-12-01) re-ran with a full
+#: traceback on every poll of the record; it is retried once the source changes.
+_FAILED_REFRESH: dict[tuple[str, str], str] = {}
+
+
+def _refresh_token(record) -> str:
+    """What a refresh was attempted on: the source's freshness token plus where it lives."""
+    try:
+        return f"{record.record_hash}|{record._path_digest()}"
+    except Exception:  # noqa: BLE001 — no token means "always retry", the old behaviour
+        return ""
+
+
 @dataclass
 class PathQueryOptions:
     """Filter options for ``Entity.assets_by_path``.
@@ -1534,6 +1548,9 @@ class Entity(DBEntity):
         await self._fts_write(entry)
         return True
 
+    async def on_activated(self) -> None:
+        """Called after the person opened this entity (``activate``). Types override; default does nothing."""
+
     async def get_record(self) -> "FSRecord | None":
         """Return the fs-record associated with this entity, or None if none exists."""
         from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415 — lazy
@@ -1811,14 +1828,21 @@ class Entity(DBEntity):
             record.ensure_asset_ref()
             if not record.index_required:
                 return False
+            key = (self.get_type(), str(self.id))
+            token = _refresh_token(record)
+            if token and _FAILED_REFRESH.get(key) == token:
+                return False  # failed on exactly this source already: retried once the source changes
             try:
                 if not await self._reparse_asset(record):
                     await record.sync_to_db()
                 record.write_hash()
+                _FAILED_REFRESH.pop(key, None)
             except Exception:
+                if token:
+                    _FAILED_REFRESH[key] = token
                 logging.getLogger(__name__).warning(
                     "[record-sync] refresh of %s/%s failed; the DB row still reflects "
-                    "the previous index of the asset",
+                    "the previous index of the asset (not retried until the asset changes)",
                     self.get_type(),
                     self.id,
                     exc_info=True,
@@ -4410,7 +4434,8 @@ async def _http_activate(self: Entity):
         # cannot emit first and then be followed by this older full-row update.
         # The payload is the freshly persisted row, never stale ``self``.
         await _publish_server_managed_field_update(self, persisted, "last_active_at")
-        return ApiSuccessResponse(data={"last_active_at": stamped_at})
+    await self.on_activated()
+    return ApiSuccessResponse(data={"last_active_at": stamped_at})
 
 
 _action_registry.register(

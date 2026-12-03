@@ -263,6 +263,8 @@ async def _on_server_startup():
     # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
     # bootstrap is already clean). Visible PTYs are handled by the recovery
     # watchdog below, not here.
+    # The saved session status moves to its new words before anything reads it.
+    await _boot_lift("migration_2026_12_session_status", "Session status")
     try:
         from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
 

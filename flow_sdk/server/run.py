@@ -248,8 +248,23 @@ def main():
     # Before uvicorn starts anything, so nothing spawns with the launch PATH. The lifespan's
     # capability sweep reads the login shell again later; that one is a refresh, not this.
     _adopt_terminal_path(terminal_path)
+    _stop_turns_on_exit()
     uvicorn.run(target, **uvicorn_kwargs)
     _release_singleton_lock()
+
+
+def _stop_turns_on_exit() -> None:
+    """On SIGTERM/SIGINT end the running chat turns first: uvicorn's graceful stop waits for every open
+    response, and a turn's prompt stream stays open until the turn ends (minutes)."""
+    original = uvicorn.Server.handle_exit
+
+    def handle_exit(self, sig, frame):
+        from flow_sdk.builtin.agentic_process.agentic_process import stop_prompt_workers
+
+        stop_prompt_workers()
+        original(self, sig, frame)
+
+    uvicorn.Server.handle_exit = handle_exit
 
 
 if __name__ == "__main__":

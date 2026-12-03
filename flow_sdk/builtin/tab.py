@@ -1002,6 +1002,10 @@ async def ensure_tab_created(
     # second row with the same identity.
     if existing is None:
         existing = await Tab.get_one({"id": tid})
+    # One document, one tab (``_fold_path_tabs``). A tab already on the strip folded when it opened.
+    if existing is None or not existing.visible:
+        slot = await _fold_path_tabs(pointer, target)
+        after_tab_id = after_tab_id or slot
     if existing is not None:
         dirty = False
         # A row whose IDENTITY is stable while its TARGET moves — the vibe
@@ -1202,6 +1206,46 @@ async def _move_block(visible: list[Tab], moving: list[str], after_id: str | Non
     order = [t.id for t in visible if t.id not in moving]
     at = order.index(after_id) + 1 if after_id in order else 0
     await _persist_global_order(order[:at] + moving + order[at:], {t.id: t for t in visible})
+
+
+async def _fold_path_tabs(pointer: str, target: "Entity | None") -> str | None:
+    """Hide the visible tabs that address *target*'s file by path, in the same view as the
+    id-addressed *pointer*, and hand their children to it. Returns the tab that preceded the
+    first one — the slot the id tab takes unless an opener places it — or None when nothing
+    was folded.
+
+    `flow show file` answers a path while a file has no record and an id once it has one
+    (opening the path tab is what creates the record), so both spellings reach here for
+    one document."""
+    asset_ref = getattr(target, "asset_ref", None)
+    view_type, sub = _pointer_target(pointer)
+    head, marker, _ = sub.partition("editor/")
+    if not asset_ref or not marker or "/typeid/" not in sub:
+        return None
+    # A tab nested in a workspace (``…|@<host>``) is that workspace's own: fold within one host only.
+    host = _pointer_to_hash(pointer).partition("|@")[2]
+
+    def same_document(tab: Tab) -> bool:
+        if asset_ref not in (tab.pointer or ""):
+            return False
+        tab_view, tab_sub = _pointer_target(tab.pointer)
+        return (
+            tab_view == view_type
+            and tab_sub.startswith(f"{head}editor/")
+            and _pointer_machine_path(tab_view, tab_sub) == asset_ref
+            and _pointer_to_hash(tab.pointer).partition("|@")[2] == host
+        )
+
+    visible = await _visible_in_order()
+    folded = [t for t in visible if same_document(t)]
+    if not folded:
+        return None
+    first = visible.index(folded[0])
+    for tab in folded:
+        tab.visible = False
+        await tab.save()
+    await _reparent_children({tab.id: tab_id_for(pointer) for tab in folded})
+    return visible[first - 1].id if first else None
 
 
 async def _place_reopened(tab: Tab, after_tab_id: str | None, *, revive: bool = True) -> None:
@@ -1429,7 +1473,9 @@ async def _populate_tab_statuses(
             tab.status = await _resolve_status(tab, target)
         else:
             tab.status = None
-        tab.is_disabled = tab.status == "closing"
+        # Only a shell being closed disables its tab. A session's own "closing" (its worker
+        # stopping) leaves the session open to read, so its tab stays live.
+        tab.is_disabled = tab.status == "closing" and tab.target_type == EntityType.SHELL.value
 
 
 async def _load_remote_targets(

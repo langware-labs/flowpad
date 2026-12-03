@@ -32,7 +32,7 @@ import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
 import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
-import { applyProjectToConversation, applyProjectToTask, persistRemoteToLocalMapping } from './apply-project-choice';
+import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
@@ -63,17 +63,9 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
       setSaving(true);
       try {
         const project = await ensureProject(picked.path, { select: false });
-        const selectedProjectId = project.id ?? null;
-        const existingProjectId = task?.project_id ?? conversation.project_id ?? null;
-
-        const result = task?.id
-          ? await applyProjectToTask(task.id, project)
-          : await applyProjectToConversation(conversation.id, project);
-        if (!result.saved && (!selectedProjectId || existingProjectId !== selectedProjectId)) {
+        if (!(await rememberProject({ task, conversation }, project))) {
           throw new Error('Project selection did not persist');
         }
-
-        await persistRemoteToLocalMapping(conversation.remote_project_id, project.id);
         await selectProjectContext(project);
         notify.success({ title: t`Conversation project set`, message: project.displayName });
       } catch (err) {
@@ -83,17 +75,7 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
         setSaving(false);
       }
     },
-    [
-      conversation.id,
-      conversation.project_id,
-      conversation.remote_project_id,
-      ensureProject,
-      projectItems,
-      saving,
-      t,
-      task?.id,
-      task?.project_id,
-    ],
+    [conversation, ensureProject, projectItems, saving, t, task],
   );
 
   return (

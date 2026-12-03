@@ -808,6 +808,9 @@ def auth_hub_login(
     except Exception as e:
         typer.echo(f"✗ Login failed: {e}", err=True)
         raise typer.Exit(1)
+    from flow_sdk.cli.commands._common import tell_backend_of_sign_in
+
+    tell_backend_of_sign_in()
     typer.echo(f"✓ Signed in as {user_info.get('email') or user_info.get('id') or 'unknown'}")
 
 

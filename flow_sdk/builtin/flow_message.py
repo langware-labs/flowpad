@@ -294,6 +294,7 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
     # (``process_call_spec``): the value IS the header ``prompt_preview``, never a row.
     # ``message_form`` / ``form_answers`` likewise: a form on a message and its answers (``message_form_spec``).
     # ``prompt_run_summary`` likewise: what a prompt request's run did, on its reply (``prompt_run_summary_spec``).
+    # ``git_repo``: a hub-hosted repository lives on the hub only; a desktop reaches it by cloning.
     {
         "conversation",
         "flow_message",
@@ -306,6 +307,7 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
         "message_form",
         "form_answers",
         "prompt_run_summary",
+        "git_repo",
     }
 )
 
@@ -964,6 +966,9 @@ class FlowMessage(Entity):
     # (``stream_inbox.reactions``). PRIVATE like ``envelope``: re-derived here, so a hub refresh
     # never blanks it, and never sent where the hub would drop it.
     reactions: list[MessageReaction] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    # Our answer to the calendar invite this channel message carries — projected from ``SourceItem.rsvp``
+    # (``stream_inbox.invites``). PRIVATE like ``reactions``.
+    rsvp: str = APIField(default="", sharing=Sharing.PRIVATE)
     # What the channel message did (approved, merged) — projected from ``MessageData.mark``. PRIVATE
     # like ``envelope``: re-derived here, so a hub refresh never blanks it.
     mark: Optional[MessageMarkSpec] = APIField(None, sharing=Sharing.PRIVATE)

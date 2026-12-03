@@ -1,14 +1,19 @@
 import asyncio
 import time
+
 import pytest
+
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess, register_prompt_task
+from tests.utils.session_status import set_status
+
 
 @pytest.mark.asyncio
 async def test_wait_wakes_when_local_turn_finishes():
     process = AgenticProcess(worker_type='claude_code', pty_mode=False)
     async def finish():
         await asyncio.sleep(0)
-        process.status = 'failed'
+        set_status(process, ss.ERROR_CRASHED)
     task = asyncio.create_task(finish())
     register_prompt_task(str(process.id), task)
     started = time.monotonic()

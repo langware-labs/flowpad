@@ -568,6 +568,25 @@ async def flow_message_react() -> ApiResponse:
     return ApiSuccessResponse(data={"reactions": [r.model_dump(mode="json") for r in reactions]})
 
 
+@action.post(action_name="answer_invite", types=["flow_message"])
+async def flow_message_answer_invite() -> ApiResponse:
+    """``POST /graph/flow_message/<id>/answer_invite`` ``{answer}`` — answer the calendar invite a channel
+    message carries: ``accepted``, ``declined`` or ``tentative``. Synchronous, so the channel's refusal
+    reaches the person who clicked. Answers ``{rsvp}``."""
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.invites import answer_invite  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="answer_invite: target message typeid required")
+    body = await request_info.get_post_data() or {}
+    try:
+        await answer_invite(request_info.target_entity_typeid.id, str(body.get("answer") or "").strip().lower())
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={})
+
+
 @action.post(action_name="act", types=["conversation"])
 async def conversation_act() -> ApiResponse:
     """``POST /graph/conversation/<id>/act`` ``{action, text?}`` — run one of the channel's actions

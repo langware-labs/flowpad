@@ -11,8 +11,10 @@ import {
   dataContext,
   FlowDataSource,
   fsStore,
-  isProcessEnded,
-  isProcessRunning,
+  hasWorker,
+  isEnded,
+  SessionStatus,
+  statusFamily,
   PrefKey,
   Shell,
   shellQuote,
@@ -186,6 +188,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // back under the startup gate.
   const { data: subscribedProcess } = useEntity<AgenticProcess>(suppliedProcess?.typeId ?? null);
   const process = subscribedProcess ?? suppliedProcess;
+  // A result that lands while the person is looking at this session is seen: it never enters
+  // the "Needs you" menu. Only an outcome, never a question or an error — those still need an act.
+  const reviewable = statusFamily(process?.status) === 'ready' && process?.status !== SessionStatus.READY;
+  useEffect(() => {
+    if (active && reviewable && process?.needs_you && document.visibilityState === 'visible') void process.dismiss();
+  }, [active, reviewable, process, process?.needs_you]);
   const { navigation, currentDock } = useDockNavigation();
   const { resolvedTheme } = useTheme();
   // Skin layer: the view mode's SURFACE decides which pane shows (the session's
@@ -285,7 +293,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   showSimpleChatRef.current = showSimpleChat;
   // Keep shellRef in sync so callbacks and hooks that capture shellRef still work.
   shellRef.current = shell;
-  const processIsActive = process?.status ? isProcessRunning(process.status) : false;
+  const processIsActive = process ? hasWorker(process) : false;
   // The process ended (stopped / failed): no PTY to follow until it runs again, so the view gives
   // back what a live session holds — its watch, its output subscription, the shell's chunk window.
   // A plain shell (no process) and a process that has not started are not "ended".
@@ -293,7 +301,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // watched after it ends, by design: "stopped" is a chat's resting state, and the watch is what
   // carries another window's status change and the watcher-only progress stream. A watch on an
   // ended process costs nothing — pushes are event-driven and nothing flows for it.
-  const processEnded = !!process?.status && isProcessEnded(process.status);
+  const processEnded = !!process?.status && isEnded(process.status);
 
   // Live failed-to-start latch → banner. The loader only classifies a latched
   // process on navigation; when the worker dies instantly while this tab is

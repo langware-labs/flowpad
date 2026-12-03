@@ -12,6 +12,9 @@ import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } fr
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
 
+/** How a calendar invite is answered. */
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
 /** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
 export enum GuestMessageStatus {
   /** Waiting for the screening to answer; the text is not readable. */
@@ -518,6 +521,8 @@ export interface IFlowMessage extends IEntity {
   source_item_id?: string | null;
   /** Who reacted with what on a channel message — projection-owned. */
   reactions?: IMessageReaction[];
+  /** Our answer to the calendar invite this message carries: accepted / declined / tentative, '' when none. */
+  rsvp?: string;
   /** What the channel message did (approved, merged) — projection-owned; null when it only says something. */
   mark?: IMessageMark | null;
 }
@@ -653,6 +658,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
+  rsvp?: string;
   mark?: IMessageMark | null;
   static type: string = 'flow_message';
 
@@ -817,7 +823,17 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
+    this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */
+  async answerInvite(answer: InviteAnswer): Promise<void> {
+    if (!this.id) throw new Error('answerInvite requires this.id');
+    const action = new ActionInfo('answer_invite', FlowMessage.type, this.id, 'POST');
+    action.bodyParameters = { answer };
+    await dataManager.callAction<unknown, unknown>(action);
+    this.rsvp = answer;
   }
 
   /**

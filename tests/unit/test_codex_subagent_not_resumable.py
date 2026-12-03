@@ -34,10 +34,10 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import find_latest_codex_session_jsonl
 from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.fs_store.indexer.functions.codex_sessions import get_codex_session
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
@@ -156,7 +156,7 @@ def _running_codex(started_at: str = B_LAUNCH, **kwargs):
         worker_type=WorkerType.CODEX,
         workdir=CWD,
         visible=True,
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         context_data={AgenticProcessContextKey.WORKER_STARTED_AT.value: started_at},
         **kwargs,
     )

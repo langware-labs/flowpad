@@ -432,6 +432,33 @@ class AgenticProcessContextKey(StrEnum):
     WORKER_STARTED_AT = "_worker_started_at"
 
 
+#: How often a worker's exit is looked for once it may hold no pipe open.
+_EXIT_WATCH_SECONDS = 0.2
+
+
+async def worker_spawned(worker: Any, proc: "asyncio.subprocess.Process") -> None:
+    """Right after a stream worker's CLI started, before it wrote anything.
+
+    * Its output ends when it exits: a tool it left running can hold the pipe open, and a read
+      waiting for EOF then never returns — the turn would stay ``working`` with no worker.
+    * Who it is goes on the row now (``worker.on_spawn``, set by the turn runner), so a worker that
+      dies before its first line is still found.
+    """
+
+    async def _eof_on_exit() -> None:
+        # Not ``proc.wait()``: before Python 3.12 it returns only once every pipe closed — the very
+        # thing a leftover tool prevents. The child watcher sets ``returncode`` at the exit itself.
+        while proc.returncode is None:
+            await asyncio.sleep(_EXIT_WATCH_SECONDS)
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None and not stream.at_eof():
+                stream.feed_eof()
+
+    worker._exit_watch = asyncio.create_task(_eof_on_exit())
+    if (on_spawn := getattr(worker, "on_spawn", None)) is not None:
+        await on_spawn(proc.pid)
+
+
 def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str, str]:
     """Stamp the standard worker environment — the ONE chokepoint every spawn
     path (PTY, driver headless, inline print-mode turn) calls.
@@ -483,6 +510,11 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
     from flow_sdk.utils.environment import WORKER_ENV  # noqa: PLC0415
 
     env[WORKER_ENV] = "1"
+    # Whose worker this is, inherited by every tool it runs, even one in its own OS session: what
+    # ``worker_identity.kill_session`` finds a dead worker's leftover tools by.
+    from flow_sdk.builtin.agentic_process.worker_identity import MARKER_ENV  # noqa: PLC0415
+
+    env[MARKER_ENV] = process.id
     env["FLOWPAD_PYTHON"] = sys.executable
     # The FlowCall run this worker serves (``runner._agent`` / a process call stamp it on
     # ``context_data``): its own `flow op run` calls join that run, under the call that spawned it.

@@ -115,7 +115,7 @@ def _serialize_twice(processes, searches) -> tuple[int, int]:
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 @pytest.mark.parametrize("worker", ALL_WORKERS, ids=lambda w: w.value)
 def test_stopped_process_is_searched_at_most_once(worker, decoys, searches):
-    first, second = _serialize_twice([_with_transcript(worker, decoys, "stopped")], searches)
+    first, second = _serialize_twice([_with_transcript(worker, decoys, "closed")], searches)
     assert first >= 1, "the first serialization must actually resolve the transcript"
     assert second == 0, f"{worker.value}: re-serializing an unchanged stopped process searched {second} times"
 
@@ -123,7 +123,7 @@ def test_stopped_process_is_searched_at_most_once(worker, decoys, searches):
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 @pytest.mark.parametrize("worker", [WorkerType.CLAUDE_CODE, WorkerType.CODEX], ids=lambda w: w.value)
 def test_stopped_process_without_transcript_is_searched_at_most_once(worker, decoys, searches):
-    _, second = _serialize_twice([process(worker, "stopped", session_id=str(uuid.uuid4()))], searches)
+    _, second = _serialize_twice([process(worker, "closed", session_id=str(uuid.uuid4()))], searches)
     assert second == 0, f"{worker.value}: a known-missing transcript was searched for {second} more times"
 
 
@@ -132,17 +132,17 @@ def test_stopped_process_without_transcript_is_searched_at_most_once(worker, dec
 def test_running_process_with_final_transcript_is_searched_at_most_once(worker, decoys, searches):
     # Claude's session file and Codex's session-id rollout are the worker's own
     # final record: a live turn appends to them, it never moves them.
-    _, second = _serialize_twice([_with_transcript(worker, decoys, "running")], searches)
+    _, second = _serialize_twice([_with_transcript(worker, decoys, "ready")], searches)
     assert second == 0, f"{worker.value}: a live process with a final transcript searched {second} more times"
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_list_of_stopped_processes_is_searched_once(decoys, searches):
     processes = [
-        _with_transcript(worker, decoys, "stopped")
+        _with_transcript(worker, decoys, "closed")
         for _ in range(50)
         for worker in (WorkerType.CLAUDE_CODE, WorkerType.CODEX)
-    ] + [process(WorkerType.CLAUDE_CODE, "stopped", session_id=str(uuid.uuid4())) for _ in range(100)]
+    ] + [process(WorkerType.CLAUDE_CODE, "closed", session_id=str(uuid.uuid4())) for _ in range(100)]
     first, second = _serialize_twice(processes, searches)
     assert first >= len(processes)
     assert second == 0, f"re-serializing a 200-process list searched {second} times"
@@ -155,10 +155,54 @@ def test_stopped_process_reads_its_transcript_tail_once(decoys, monkeypatch):
     from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
 
     reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
-    stopped = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "stopped")
-    running = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "running")
+    stopped = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed")
+    running = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
     assert view(stopped) == view(stopped)
     assert len(reads) == 1
     reads.clear()
     view(running), view(running)
     assert len(reads) == 2
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+def test_settled_transcript_is_read_once_until_it_changes(decoys, monkeypatch):
+    """A not-closed session (``ready``) whose transcript nobody wrote to for 10 minutes reads the same on
+    every send: read once, and again only when it grows (RCA 2026-12-02: 8s per full send of the process list)."""
+    import os
+    import time
+
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+
+    reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
+    proc = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
+    path = next(decoys.claude_repo.glob(f"{proc.session_id}.jsonl"))
+    old = time.time() - 3600
+    os.utime(path, (old, old))
+    first = view(proc)
+    assert view(proc) == view(proc) == first
+    assert len(reads) == 1
+    with path.open("a") as f:
+        f.write(path.read_text().splitlines()[0] + "\n")
+    os.utime(path, (old, old))
+    view(proc)
+    assert len(reads) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch):
+    """No streamer (a restored session before its first delta) means a whole-file parse: in a thread."""
+    import threading
+
+    proc = _with_transcript(WorkerType.CLAUDE_CODE, decoys, "ready")
+    threads: list[int] = []
+    real = AgenticProcess._load_transcript
+
+    def recording(self, *args, **kwargs):
+        threads.append(threading.get_ident())
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(AgenticProcess, "_load_transcript", recording)
+    transcript = await proc._caught_up_transcript()
+    assert transcript is not None and threads
+    assert threading.get_ident() not in threads

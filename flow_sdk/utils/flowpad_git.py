@@ -10,11 +10,13 @@ and prints the current hub key. Nothing is stored: signed out = no answer.
         helper =                                   # resets GCM / osxkeychain for this host only
         helper = !"<python>" -m flow_sdk.utils.flowpad_git
 
-The hub takes HTTP Basic with the key as the password, so any git version works.
+The hub takes HTTP Basic with an API key as the password, so any git version works. A password
+sign-in holds a session token instead, which the hub takes as Bearer only: git >= 2.46 carries it.
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import sys
@@ -23,6 +25,13 @@ from urllib.parse import urlsplit
 from flow_sdk.utils.git_usable import git_usable
 
 USERNAME = "flowpad"
+#: What git (>= 2.46) sends when it can carry a non-Basic credential, and what a helper echoes to use one.
+AUTHTYPE = "capability[]=authtype"
+
+
+def _is_session_token(credential: str) -> bool:
+    """A password sign-in holds a JWT, not an API key. The hub takes it as Bearer only."""
+    return credential.startswith("eyJ") and credential.count(".") == 2
 
 
 def get_flowpad_credentials() -> dict[str, str] | None:
@@ -31,6 +40,40 @@ def get_flowpad_credentials() -> dict[str, str] | None:
 
     key = resolve_hub_api_key(require_live=True)
     return {"username": USERNAME, "password": key} if key else None
+
+
+#: The first git whose credential helpers can hand over a non-Basic credential (``authtype``).
+BEARER_GIT = (2, 46)
+
+
+@functools.lru_cache(maxsize=1)
+def _git_version() -> tuple[int, int] | None:
+    """``(major, minor)`` of the git on PATH; None when it cannot be read. Looked up at most once."""
+    if not git_usable():
+        return None
+    try:
+        out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=30, check=False).stdout
+        major, minor = out.split()[2].split(".")[:2]
+        return int(major), int(minor)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def git_sign_in_blocker() -> str | None:
+    """Why plain git cannot carry the live sign-in, or None when it can (or there is no sign-in).
+
+    A password sign-in is a session token, which the hub takes as Bearer only; a git older than
+    2.46 cannot send one, so the helper answers it nothing and plain git asks for a username."""
+    creds = get_flowpad_credentials()
+    if not creds or not _is_session_token(creds["password"]):
+        return None
+    version = _git_version()
+    if version is None or version >= BEARER_GIT:
+        return None
+    return (
+        f"git {version[0]}.{version[1]} cannot carry this sign-in: update git to "
+        f"{BEARER_GIT[0]}.{BEARER_GIT[1]} or newer"
+    )
 
 
 def hub_git_origin() -> str | None:
@@ -108,14 +151,19 @@ def main(argv: list[str]) -> int:
         argv = argv[:i] + argv[i + 2 :]
     if not argv or argv[-1] != "get":
         return 0
-    sys.stdin.read()  # the request; the answer does not depend on it (the config scopes the host)
+    request = sys.stdin.read().splitlines()  # the config scopes the host; only git's capabilities matter here
     creds = None
     try:
         creds = get_flowpad_credentials()
     except Exception:  # noqa: BLE001 — signed out or unreadable store: no answer, git reports it
         creds = None
-    if creds:
+    if not creds:
+        return 0
+    if not _is_session_token(creds["password"]):
         sys.stdout.write(f"username={creds['username']}\npassword={creds['password']}\n")
+    elif AUTHTYPE in request:
+        sys.stdout.write(f"{AUTHTYPE}\nauthtype=Bearer\ncredential={creds['password']}\n")
+    # else: a git too old to send Bearer (< 2.46). No answer beats a Basic password the hub refuses.
     return 0
 
 

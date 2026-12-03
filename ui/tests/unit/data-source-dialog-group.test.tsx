@@ -165,42 +165,9 @@ describe('a driver group', () => {
 });
 
 
-it('edits public access while preserving the restricted sender list', async () => {
-  hoisted.specs = [spec({ name: 'chat-policy', config: {
-    allowed_senders: { type: FieldType.LINES, label: 'Allowed senders' },
-  } } as never)];
-  const source = new DataSource({ name: 'Chat', provider: 'chat-policy', allowed_senders: ['15550001111'], open_to_all: true });
-  const save = vi.spyOn(source, 'save').mockResolvedValue(undefined as never);
-  vi.spyOn(source, 'markEdit').mockImplementation(() => undefined);
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
-  const senders = screen.getByLabelText('Allowed senders');
-  expect(senders).toBeDisabled();
-  expect(senders).toHaveValue('15550001111');
-  fireEvent.click(screen.getByLabelText('Open to all'));
-  expect(senders).toBeEnabled();
-  expect(senders).toHaveValue('15550001111');
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(source.open_to_all).toBe(false);
-  expect(source.allowed_senders).toEqual(['15550001111']);
-  expect(source.config).not.toHaveProperty('open_to_all');
-});
-
-it('offers public access on a channel that answers, though its driver declares no sender list', async () => {
+it('offers no "Open to all" in the form', () => {
   hoisted.specs = [spec({ name: 'bot' })];
   const source = new DataSource({ name: 'Bot', provider: 'bot' });
-  const save = vi.spyOn(source, 'save').mockResolvedValue(undefined as never);
-  vi.spyOn(source, 'markEdit').mockImplementation(() => undefined);
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
-  fireEvent.click(screen.getByLabelText('Open to all'));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(source.open_to_all).toBe(true);
-});
-
-it('offers no public access on a source that only reads', () => {
-  hoisted.specs = [spec({ name: 'feed', sends: false })];
-  const source = new DataSource({ name: 'Feed', provider: 'feed' });
   render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
   expect(screen.queryByLabelText('Open to all')).toBeNull();
 });

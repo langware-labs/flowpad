@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { isBusy, WorkerMode, type AgenticProcess } from '@sdk';
+import { isWorking, WorkerMode, type AgenticProcess } from '@sdk';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useViewMode, viewModePtyMode, ViewMode } from '@src/contexts/view-mode-context';
 import { notify } from '@src/notifications/notify';
@@ -110,7 +110,7 @@ export function surfaceTransportGate(
   const wantPty = viewModePtyMode(viewMode);
   const ptyMode = !(process.isHeadless ?? false);
   if (wantPty === ptyMode) return { needsSwitch: false, route: null, blocked: false };
-  return { needsSwitch: true, route: 'switch-mode', blocked: isBusy(process) };
+  return { needsSwitch: true, route: 'switch-mode', blocked: isWorking(process.status) };
 }
 
 /**
@@ -176,10 +176,10 @@ export function useProcessSurface({
   });
   const live = liveProcess ?? process ?? null;
   const ptyMode = !(live?.isHeadless ?? false);
-  // `busy`, NOT `!isReadyForInput` — they are not complements (a FAILED session
+  // `isWorking`, NOT `!acceptsPrompt` — they are not complements (a FAILED session
   // and an `/exit`-ed PTY are neither); see `surfaceTransportGate`. Read here so
   // the effect RE-RUNS when it flips, which is what retries a decline at idle.
-  const turnInFlight = isBusy(live ?? {});
+  const turnInFlight = isWorking((live ?? {}).status);
   // The transcript's latest entry. A short turn can flip `busy` true→false
   // inside one render, so a switch held back for background work also retries
   // on every new entry — the task-notification that ends the work is one.

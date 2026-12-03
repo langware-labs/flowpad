@@ -18,7 +18,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 import { ContentReviewDialog } from './asset-review/ContentReviewDialog';
-import { CardLine, DetailsList, DetailsToggle } from './StatusCard';
+import { DiagnosisSummary } from './DiagnosisSummary';
+import { CardLine } from './StatusCard';
 import { useHelpRequestDiagnosis } from './use-help-request-diagnosis';
 
 type State = HelpRequestDiagnosis['state'];
@@ -41,7 +42,6 @@ export function DiagnosisCard({ conversationId, isMine }: { conversationId: stri
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [state, reload] = useHelpRequestDiagnosis(conversationId);
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [held, setHeld] = useState<HelpContextItem[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
@@ -88,45 +88,32 @@ export function DiagnosisCard({ conversationId, isMine }: { conversationId: stri
     ok: t`No problem found`,
     done: t`Done`,
   };
-  const rootCause = d ? d.title || d.summary : running ? t`Looking into it…` : t`The diagnosis could not run.`;
-  const bug = d?.bug ? [d.bug.package, d.bug.version].filter(Boolean).join(' ') + (d.bug.suspected ? `\n${d.bug.suspected}` : '') : '';
-  const env = d?.environment;
-  const rows: [string, React.ReactNode][] = [
-    [t`Request`, state.request],
-    [t`What happened`, d?.symptoms || d?.summary],
-    [t`Root cause`, d?.rca],
-    [d?.status === 'fixed' ? t`What was done` : t`Suggested fix`, d?.fix],
-    [t`Whose it is`, d ? (d.cause_asset ? `${d.cause} — ${d.cause_asset}` : d.cause) : ''],
-    [t`Suspected bug`, bug],
-    [t`Also noticed`, (d?.findings ?? []).map((f) => f.title).join('\n')],
-    [t`Environment`, env ? [env.os, env.app_version && `Flowpad ${env.app_version}`, env.instance].filter(Boolean).join(' · ') : ''],
-    [
-      t`Context`,
-      held.length > 0 && (
-        <span className="flex items-center gap-2" data-testid="help-request-not-shared">
-          {t`Not shared`}
-          {!isPrivate && (
-            <button
-              type="button"
-              className="rounded-md border border-input bg-background px-2 py-0.5 font-medium text-foreground shadow-sm hover:bg-accent"
-              onClick={share}
-              disabled={busy === 'share'}
-              data-testid="help-request-share"
-            >
-              {busy === 'share' ? t`Sharing…` : t`Share`}
-            </button>
-          )}
+  const contextRow: [string, React.ReactNode] = [
+    t`Context`,
+    held.length > 0 && (
+      <span className="flex items-center gap-2" data-testid="help-request-not-shared">
+        {t`Not shared`}
+        {!isPrivate && (
           <button
             type="button"
-            className="text-primary underline-offset-2 hover:underline"
-            onClick={() => setReviewOpen(true)}
-            data-testid="help-request-open"
+            className="rounded-md border border-input bg-background px-2 py-0.5 font-medium text-foreground shadow-sm hover:bg-accent"
+            onClick={share}
+            disabled={busy === 'share'}
+            data-testid="help-request-share"
           >
-            {t`Open`}
+            {busy === 'share' ? t`Sharing…` : t`Share`}
           </button>
-        </span>
-      ),
-    ],
+        )}
+        <button
+          type="button"
+          className="text-primary underline-offset-2 hover:underline"
+          onClick={() => setReviewOpen(true)}
+          data-testid="help-request-open"
+        >
+          {t`Open`}
+        </button>
+      </span>
+    ),
   ];
   const done = async () => {
     await archiveConversation({ conversation_id: conversationId });
@@ -154,28 +141,28 @@ export function DiagnosisCard({ conversationId, isMine }: { conversationId: stri
 
   return (
     <div className="flex flex-col gap-1 text-sm" data-testid="diagnosis-card" data-state={s}>
-      <div className="space-y-1 break-words">
-        <CardLine name={t`Status`}>
-          <Badge variant={TONE[s]} className="gap-1" data-testid="diagnosis-status">
-            {running && <Loader2 className="h-3 w-3 animate-spin" />}
-            {label[s]}
-          </Badge>
-        </CardLine>
-        <CardLine name={t`Issue`}>{state.issue || state.request.split('\n')[0]}</CardLine>
-        <CardLine name={t`Root cause`}>{rootCause}</CardLine>
-      </div>
-      <div className="flex items-center gap-2">
-        <DetailsToggle open={open} onToggle={() => setOpen((v) => !v)} testId="diagnosis-details-toggle" />
-        {state.worker_process_id && (
-          <OpenSessionButton
-            onOpen={() => void navigation.openShellProcess(state.worker_process_id)}
-            title={t`Open the diagnosis worker`}
-            name={state.worker_process_name}
-            testIdPrefix="diagnosis"
-          />
-        )}
-      </div>
-      {open && <DetailsList rows={rows} testId="diagnosis-details" />}
+      <DiagnosisSummary
+        state={state}
+        lead={
+          <CardLine name={t`Status`}>
+            <Badge variant={TONE[s]} className="gap-1" data-testid="diagnosis-status">
+              {running && <Loader2 className="h-3 w-3 animate-spin" />}
+              {label[s]}
+            </Badge>
+          </CardLine>
+        }
+        beside={
+          state.worker_process_id && (
+            <OpenSessionButton
+              onOpen={() => void navigation.openShellProcess(state.worker_process_id)}
+              title={t`Open the diagnosis worker`}
+              name={state.worker_process_name}
+              testIdPrefix="diagnosis"
+            />
+          )
+        }
+        moreRows={[contextRow]}
+      />
       {actions.length > 0 && (
         <div className="mt-1 flex items-center gap-1.5">
           {actions.map((a) => (

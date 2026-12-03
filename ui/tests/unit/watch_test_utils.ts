@@ -1,5 +1,5 @@
 /** Shared harness for the watch-count tests: the real store, one seeded process, counted POSTs. */
-import { AgenticProcess, apiClient, dataManager, ProcessStatus, TypeId } from '@sdk';
+import { AgenticProcess, apiClient, dataManager, SessionStatus, TypeId } from '@sdk';
 import { vi } from 'vitest';
 
 interface StoreInternals {
@@ -26,7 +26,7 @@ export function watchedProcess(processId: string) {
     /** Holders of the watch on the process, as the store counts them. */
     count: () => store.watches.get(typeId) ?? 0,
     /** Put the process in the store as a loaded entity. */
-    seedProcess: (status = ProcessStatus.RUNNING): AgenticProcess => {
+    seedProcess: (status = SessionStatus.READY): AgenticProcess => {
       const ref = store.getRef(typeId);
       const proc = new AgenticProcess({ id: processId, status });
       ref.entity = proc;

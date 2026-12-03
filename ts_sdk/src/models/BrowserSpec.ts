@@ -33,7 +33,7 @@ export interface IBrowserTransport {
   /** The browser driver that provides it. */
   driver: string;
   setup: BrowserSetup;
-  /** What is missing when `setup` is `needs_setup`: `app` or `extension`. */
+  /** What is missing when `setup` is `needs_setup`: `name` (the person has not set it up), `app` or `extension`. */
   needs: string;
   install_url: string;
   connection: BrowserConnection;

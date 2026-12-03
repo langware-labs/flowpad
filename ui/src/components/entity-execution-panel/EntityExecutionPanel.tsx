@@ -2,7 +2,7 @@ import {
   AgenticProcess,
   ComputeNode,
   FlowElementTypes,
-  isBusy,
+  isWorking,
   ProcessKind,
   type StatusBearingProcess,
   TypeId,
@@ -674,7 +674,7 @@ export function EntityExecutionPanel({
       // Mid-turn sends ENQUEUE instead of racing a second turn: the backend
       // owns the queue and auto-drains it as the worker frees up (the composer
       // stays usable while busy; the queue chip shows the pending count).
-      const turnBusy = !!activeProcess && isBusy(activeProcess);
+      const turnBusy = !!activeProcess && isWorking(activeProcess.status);
       if (!mustCreateNew && activeProcess && (turnBusy || sending)) {
         try {
           await activeProcess.enqueue(await compose(activeProcess.id));
@@ -889,12 +889,12 @@ export function EntityExecutionPanel({
   const indicatorProcess: StatusBearingProcess | null = activeProcess;
 
   // The backend's turn-in-flight `busy` boolean (serialized alongside
-  // `status`; read via `isBusy`) drives the Stop button and routes mid-turn
+  // `status`; read via `isWorking`) drives the Stop button and routes mid-turn
   // sends to the queue. The composer itself stays USABLE while busy — typing
   // + Enter enqueues (handleSend's turn-busy branch) instead of being locked
   // out, so the only hard gates are having a target at all and the host's own
   // `composerDisabled` (a session swap in flight — see the prop's docs).
-  const busy = !!indicatorProcess && isBusy(indicatorProcess);
+  const busy = !!indicatorProcess && isWorking(indicatorProcess.status);
   const sendDisabled = !targetStr || composerDisabled;
   const modelSettingsNode = modelSelectSlot?.({
     value: effectiveModel,

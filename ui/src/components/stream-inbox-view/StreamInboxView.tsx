@@ -42,8 +42,8 @@ import {
   leaveConversation,
   unarchiveConversation,
   conversationRowMessageIds,
-  isProcessFailed,
-  isProcessLive,
+  isSessionError,
+  isWorking,
   type AgenticProcess,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
@@ -706,9 +706,9 @@ export const ConversationListRow = memo(function ConversationListRow({
             className={cn(
               'me-1 inline-flex items-center',
               COMPACT,
-              isProcessLive(automationMark.status)
+              isWorking(automationMark.status) || automationMark.status === 'starting'
                 ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : isProcessFailed(automationMark.status)
+                : isSessionError(automationMark.status)
                   ? 'border-dashed border-border text-muted-foreground'
                   : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
             )}
@@ -1628,7 +1628,7 @@ export function StreamInboxView({
   );
   const leadingMarks = (
     <>
-      <TagFilterButton tags={tagFilters} matches={hitIds.length} />
+      {desktopStreamInbox && <TagFilterButton tags={tagFilters} matches={hitIds.length} />}
       {invitesChip}
     </>
   );

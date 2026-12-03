@@ -606,14 +606,19 @@ cmd_restart_backend() {
   ef=$(grep -oE '"env_file": *"[^"]+"' "$reg" | sed -E 's/.*"env_file": *"([^"]+)".*/\1/' || true)
   [ -n "$be_port" ] && [ -f "$ef" ] || die "registry for '$name' lacks backend_port/env_file"
   dir="$(instance_dir "$name")"
-  if [ -n "$be_pid" ]; then
-    kill -TERM -- "-$be_pid" 2>/dev/null || kill -TERM "$be_pid" 2>/dev/null || true
-    local i
-    for i in $(seq 1 30); do kill -0 "$be_pid" 2>/dev/null || break; sleep 1; done
-  fi
+  # The registry pid is the launcher's wrapper; the server is whoever listens on the port. Wait for
+  # BOTH to exit: a new backend started while the old one still holds the singleton lock is refused.
   local pids; pids=$(lsof -nP -tiTCP:"$be_port" -sTCP:LISTEN 2>/dev/null || true)
+  [ -n "$be_pid" ] && { kill -TERM -- "-$be_pid" 2>/dev/null || kill -TERM "$be_pid" 2>/dev/null || true; }
   # shellcheck disable=SC2086
   [ -n "$pids" ] && kill -TERM $pids 2>/dev/null || true
+  local i p alive
+  for i in $(seq 1 30); do
+    alive=0
+    for p in $be_pid $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ "$alive" = 0 ] && break
+    sleep 1
+  done
   local be_log="$dir/launcher-backend.log" new_pid
   new_pid=$(spawn_detached "$be_log" bash -c "
     set -a; source '$ef'; set +a

@@ -152,7 +152,7 @@ async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str) -> "Age
     in this ``workdir`` (so the receive hook + manual click share one process per
     conversation — no proliferation), else construct a fresh one."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import is_session_error
 
     existing = await AgenticProcess.local_rows({"target_typeid_str": target_typeid_str})
     # Only a process in THIS folder: an AP's workdir is frozen once it has a
@@ -161,7 +161,7 @@ async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str) -> "Age
     candidates = [
         p
         for p in existing
-        if str(getattr(p, "status", "")) != ProcessStatus.FAILED.value and getattr(p, "workdir", None) == workdir
+        if not is_session_error(str(getattr(p, "status", ""))) and getattr(p, "workdir", None) == workdir
     ]
     candidates.sort(key=lambda p: str(getattr(p, "created_date", "") or ""), reverse=True)
     if candidates:

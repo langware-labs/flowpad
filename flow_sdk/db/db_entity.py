@@ -868,9 +868,9 @@ class DBEntity(DBBaseRecord):
         return _all
 
     @classmethod
-    async def get_all_rows(cls) -> list[dict]:
+    async def get_all_rows(cls, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of this type as stored fields, without building entities (see the driver)."""
-        return await cls._db.get_all_rows(cls.get_type())
+        return await cls._db.get_all_rows(cls.get_type(), fields)
 
     @property
     def is_private(self) -> bool | None:

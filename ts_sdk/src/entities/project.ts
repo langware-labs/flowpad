@@ -1276,9 +1276,9 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up on this computer. */
-  async openBrowser(browser: string): Promise<{ browser: string; opened: boolean }> {
-    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser });
+  /** Bring a browser's window up; with `setup`, on its setup page (names it, marks it with its id). */
+  async openBrowser(browser: string, setup = false) {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */
@@ -1289,6 +1289,11 @@ export class Project extends APIEntity<Project> {
   /** Take a browser off this computer's list, or put it back. Nothing is uninstalled. */
   async hideBrowser(browser: string, hidden: boolean): Promise<{ browser: string; hidden: boolean }> {
     return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
+  }
+
+  /** Forget all this computer knows about a browser: it is set up again from scratch. */
+  async resetBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-reset', { browser });
   }
 
   /** The project's browser, what is available, and — for a session — what it resolves to

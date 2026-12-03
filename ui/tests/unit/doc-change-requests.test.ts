@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Schema } from '@milkdown/prose/model';
-import { ProcessStatus, WorkerStatus } from '@sdk';
+import { SessionStatus } from '@sdk';
 import { resolveChangeMark } from '@src/components/milkdown-editor/plugins/change-marks';
 import { unsentChanges, useDocChangesStore } from '@src/components/assets/editor/changes/use-doc-changes-store';
 import {
@@ -101,12 +101,12 @@ describe('the change list', () => {
 });
 
 describe('sentTurnOutcome — when to ask the server', () => {
-  const idleDone = { busy: false, status: ProcessStatus.RUNNING, worker_status: WorkerStatus.COMPLETE, queue: null };
+  const idleDone = { busy: false, status: SessionStatus.READY_DONE as string, worker_status: null, queue: null };
 
   it('a launched worker settles once it reports a final status', () => {
     expect(sentTurnOutcome(idleDone, { fresh: true })).toBe('settle');
-    expect(sentTurnOutcome({ ...idleDone, worker_status: WorkerStatus.INTERRUPTED }, { fresh: true })).toBe('settle');
-    expect(sentTurnOutcome({ ...idleDone, worker_status: null }, { fresh: true })).toBe('running');
+    expect(sentTurnOutcome({ ...idleDone, status: SessionStatus.READY_INTERRUPTED }, { fresh: true })).toBe('settle');
+    expect(sentTurnOutcome({ ...idleDone, status: SessionStatus.READY }, { fresh: true })).toBe('running');
   });
 
   it('a reused worker idle from its PREVIOUS turn waits until seen busy', () => {
@@ -114,30 +114,31 @@ describe('sentTurnOutcome — when to ask the server', () => {
     expect(sentTurnOutcome(idleDone, { fresh: false, started: true })).toBe('settle');
   });
 
-  it('busy, or a non-empty queue, is still running', () => {
-    expect(sentTurnOutcome({ ...idleDone, busy: true }, { fresh: true })).toBe('running');
+  it('working, or a non-empty queue, is still running', () => {
+    expect(sentTurnOutcome({ ...idleDone, status: SessionStatus.WORKING }, { fresh: true })).toBe('running');
     const queue = { enabled: true, entries: [{}] } as unknown as typeof idleDone.queue;
     expect(sentTurnOutcome({ ...idleDone, queue }, { started: true })).toBe('running');
   });
 
   it('a failed process failed outright', () => {
-    expect(sentTurnOutcome({ ...idleDone, status: ProcessStatus.FAILED }, {})).toBe('failed');
+    expect(sentTurnOutcome({ ...idleDone, status: SessionStatus.ERROR_CRASHED }, {})).toBe('failed');
   });
 });
 
 describe('settleVerdict — the server read decides', () => {
-  const idle = { busy: false, status: ProcessStatus.RUNNING, queue: { entries: [] } };
-  it('only complete is done', () => {
-    expect(settleVerdict({ ...idle, worker_status: WorkerStatus.COMPLETE })).toBe('done');
+  const idle = { queue: { entries: [] } };
+  it('only a finished result is done', () => {
+    expect(settleVerdict({ ...idle, status: SessionStatus.READY_DONE })).toBe('done');
+    expect(settleVerdict({ ...idle, status: SessionStatus.READY_GOAL })).toBe('done');
   });
-  it('interrupted, error, or a turn with no verdict ("working" — a model refusal) did not finish', () => {
-    expect(settleVerdict({ ...idle, worker_status: WorkerStatus.INTERRUPTED })).toBe('failed');
-    expect(settleVerdict({ ...idle, worker_status: WorkerStatus.ERROR })).toBe('failed');
-    expect(settleVerdict({ ...idle, worker_status: 'working' })).toBe('failed');
+  it('interrupted, a failed turn, or a turn with no verdict did not finish', () => {
+    expect(settleVerdict({ ...idle, status: SessionStatus.READY_INTERRUPTED })).toBe('failed');
+    expect(settleVerdict({ ...idle, status: 'error.turn' })).toBe('failed');
+    expect(settleVerdict({ ...idle, status: SessionStatus.READY })).toBe('failed');
   });
-  it('still busy or queued is not settled', () => {
-    expect(settleVerdict({ ...idle, busy: true, worker_status: WorkerStatus.COMPLETE })).toBe('running');
-    expect(settleVerdict({ ...idle, queue: { entries: [{}] }, worker_status: WorkerStatus.COMPLETE })).toBe('running');
+  it('still working or queued is not settled', () => {
+    expect(settleVerdict({ ...idle, status: SessionStatus.WORKING })).toBe('running');
+    expect(settleVerdict({ queue: { entries: [{}] }, status: SessionStatus.READY_DONE })).toBe('running');
   });
 });
 

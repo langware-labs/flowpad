@@ -29,7 +29,6 @@ TAG = "loop_stall"
 POLL_S = 0.5
 STALL_S = 2.0
 REPEAT_S = 5.0
-_STACK_FRAMES = 25
 
 _last_stamp = time.monotonic()
 _thread: threading.Thread | None = None
@@ -44,7 +43,8 @@ def _loop_stack(thread_id: int) -> str:
     frame = sys._current_frames().get(thread_id)
     if frame is None:
         return "<loop thread has no frame>"
-    return "".join(traceback.format_stack(frame, limit=_STACK_FRAMES)).rstrip()
+    # The whole stack: a ``limit`` keeps the outermost frames and cut the blocking call off.
+    return "".join(traceback.format_stack(frame)).rstrip()
 
 
 def _say(message: str, *args: object) -> None:

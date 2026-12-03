@@ -1,7 +1,8 @@
 import {
-  getDisplayStatus,
-  ProcessStatus,
-  PROCESS_STATUS_LABEL,
+  isSessionError,
+  isTurnError,
+  sessionStatusLabel,
+  statusFamily,
   type StatusBearingProcess,
   WorkerStatus,
   WORKER_STATUS_LABEL,
@@ -12,6 +13,11 @@ import {
   Check,
   CircleHelp,
   Circle,
+  CircleCheck,
+  ClipboardList,
+  MessageCircleQuestion,
+  PowerOff,
+  SquareCheckBig,
   Clock,
   Hourglass,
   Loader2,
@@ -23,13 +29,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 
-interface StatusIndicatorProps {
-  status: ProcessStatus;
-  showLabel?: boolean;
-  size?: 'sm' | 'md' | 'lg';
-  className?: string;
-}
-
 interface StatusConfig {
   icon: LucideIcon;
   color: string;
@@ -38,62 +37,55 @@ interface StatusConfig {
   animate?: boolean;
 }
 
-/**
- * Config for each ProcessStatus — app/user-level lifecycle.
- *
- * Canonical source of truth for status display. Every surface that shows
- * "this process is running / starting / complete / …" resolves here.
- */
-export const processStatusConfig: Record<ProcessStatus, StatusConfig> = {
-  [ProcessStatus.NEW]: {
-    icon: Circle,
-    color: 'text-gray-400',
-    bgColor: 'bg-gray-100 dark:bg-gray-800',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.NEW],
-  },
-  [ProcessStatus.STARTING]: {
-    icon: Loader2,
-    color: 'text-blue-500',
-    bgColor: 'bg-blue-100 dark:bg-blue-900/30',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.STARTING],
-    animate: true,
-  },
-  // Live container. Turn-in-flight is the separate ``busy`` boolean (rendered via
-  // the fine-grained workerStatus config while working); the bare RUNNING state
-  // is the idle-at-prompt look. Reads as "Idle".
-  [ProcessStatus.RUNNING]: {
-    icon: Circle,
-    color: 'text-gray-400',
-    bgColor: 'bg-gray-100 dark:bg-gray-800',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.RUNNING],
-  },
-  [ProcessStatus.STOPPING]: {
-    icon: Loader2,
-    color: 'text-yellow-500',
-    bgColor: 'bg-yellow-100 dark:bg-yellow-900/30',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.STOPPING],
-    animate: true,
-  },
-  [ProcessStatus.STOPPED]: {
-    icon: Check,
-    color: 'text-green-500',
-    bgColor: 'bg-green-100 dark:bg-green-900/30',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.STOPPED],
-  },
-  [ProcessStatus.FAILED]: {
-    icon: AlertCircle,
-    color: 'text-red-500',
-    bgColor: 'bg-red-100 dark:bg-red-900/30',
-    label: PROCESS_STATUS_LABEL[ProcessStatus.FAILED],
-  },
+const GREY = { color: 'text-gray-400', bgColor: 'bg-gray-100 dark:bg-gray-800' };
+const GREEN = { color: 'text-green-500', bgColor: 'bg-green-100 dark:bg-green-900/30' };
+const RED = { color: 'text-red-500', bgColor: 'bg-red-100 dark:bg-red-900/30' };
+const SKY = { color: 'text-sky-500', bgColor: 'bg-sky-100 dark:bg-sky-900/30' };
+const AMBER = { color: 'text-amber-500', bgColor: 'bg-amber-100 dark:bg-amber-900/30' };
+const BLUE = { color: 'text-blue-500', bgColor: 'bg-blue-100 dark:bg-blue-900/30' };
+
+/** Icon and colour per session status; a status not listed takes its family's. */
+const SESSION_STATUS_LOOK: Record<string, Omit<StatusConfig, 'label'>> = {
+  starting: { icon: Loader2, ...BLUE, animate: true },
+  working: { icon: Loader2, ...GREEN, color: 'text-emerald-500', animate: true },
+  'waiting.question': { icon: MessageCircleQuestion, ...SKY },
+  'waiting.plan': { icon: ClipboardList, ...SKY },
+  waiting: { icon: MessageCircle, ...SKY },
+  ready: { icon: Circle, ...GREY },
+  'ready.done': { icon: Check, ...GREEN },
+  'ready.goal': { icon: SquareCheckBig, ...GREEN },
+  'ready.interrupted': { icon: Square, ...AMBER },
+  'ready.background': { icon: Loader2, ...GREEN, color: 'text-emerald-500', animate: true },
+  'error.crashed': { icon: AlertCircle, ...RED },
+  error: { icon: AlertCircle, ...RED },
+  closing: { icon: Loader2, ...GREY, animate: true },
+  closed: { icon: PowerOff, ...GREY },
 };
+/** A result the person reviewed (``dismissed``): the strong green check. */
+const REVIEWED_LOOK: Omit<StatusConfig, 'label'> = { icon: CircleCheck, ...GREEN, color: 'text-emerald-500' };
+
+/**
+ * The look of a session status — THE one table every status mark resolves through (chat rows, the
+ * composer, the "Needs you" menu, the transcript header). The backend owns the value; this owns how it reads.
+ */
+export function sessionStatusConfig(status: string | null | undefined, opts: { dismissed?: boolean | null } = {}): StatusConfig {
+  const s = status || 'closed';
+  const reviewed = opts.dismissed && statusFamily(s) === 'ready' && s !== 'ready';
+  const look = reviewed
+    ? REVIEWED_LOOK
+    : (SESSION_STATUS_LOOK[s] ??
+      (isTurnError(s) || isSessionError(s) ? SESSION_STATUS_LOOK.error : undefined) ??
+      SESSION_STATUS_LOOK[statusFamily(s)] ??
+      SESSION_STATUS_LOOK.closed);
+  return { ...look, label: sessionStatusLabel(s, opts) };
+}
 
 /**
  * Config for each WorkerStatus — expert-level state of the worker inside the process.
  *
  * Rendered by surfaces that want the fine-grained "Thinking / Using tool / …"
  * signal (interactive terminal, live workflow, session analysis). Falls back to
- * ``processStatusConfig`` on any surface that doesn't care.
+ * ``sessionStatusConfig`` on any surface that does not need the raw worker state.
  */
 export const workerStatusConfig: Record<WorkerStatus, StatusConfig> = {
   [WorkerStatus.INITIALIZING]: {
@@ -196,54 +188,11 @@ export const workerStatusConfig: Record<WorkerStatus, StatusConfig> = {
   },
 };
 
-/** Icon config for a compact status gutter (a list row). Every row shows its worker status;
- *  a missing or unrecognised status reads as Unknown. A stalled model call reads as an error there —
- *  the gutter has one error mark. */
-export function compactWorkerStatusConfig(v: unknown): StatusConfig {
-  if (!isWorkerStatus(v)) return workerStatusConfig[WorkerStatus.UNKNOWN];
-  if (v === WorkerStatus.API_TIMEOUT) return { ...workerStatusConfig[WorkerStatus.ERROR], label: workerStatusConfig[v].label };
-  return workerStatusConfig[v];
-}
+type StatusProcess = StatusBearingProcess & { dismissed?: boolean | null };
 
-function isWorkerStatus(v: unknown): v is WorkerStatus {
-  return (
-    typeof v === 'string' &&
-    (Object.values(WorkerStatus) as string[]).includes(v as string)
-  );
-}
-
-function isProcessStatus(v: unknown): v is ProcessStatus {
-  return (
-    typeof v === 'string' &&
-    (Object.values(ProcessStatus) as string[]).includes(v as string)
-  );
-}
-
-function resolveConfig(value: ProcessStatus | WorkerStatus): StatusConfig {
-  if (isWorkerStatus(value)) return workerStatusConfig[value];
-  if (isProcessStatus(value)) return processStatusConfig[value];
-  return processStatusConfig[ProcessStatus.NEW];
-}
-
-/** Label for the display status of a process (worker when LIVE, lifecycle otherwise). */
-export function getStatusLabel(p: StatusBearingProcess): string {
-  const display = getDisplayStatus(p);
-  if (!display) return processStatusConfig[ProcessStatus.NEW].label;
-  return resolveConfig(display).label;
-}
-
-/** Tailwind color class for the display status of a process. */
-export function getStatusColor(p: StatusBearingProcess): string {
-  const display = getDisplayStatus(p);
-  if (!display) return processStatusConfig[ProcessStatus.NEW].color;
-  return resolveConfig(display).color;
-}
-
-/** Icon component for the display status of a process. */
-export function getStatusIcon(p: StatusBearingProcess): LucideIcon {
-  const display = getDisplayStatus(p);
-  if (!display) return processStatusConfig[ProcessStatus.NEW].icon;
-  return resolveConfig(display).icon;
+/** Label for a process's session status. */
+export function getStatusLabel(p: StatusProcess): string {
+  return sessionStatusConfig(p.status, p).label;
 }
 
 const sizeConfig = {
@@ -252,45 +201,16 @@ const sizeConfig = {
   lg: { icon: 'h-5 w-5', text: 'text-base', gap: 'gap-2' },
 };
 
-export function StatusIndicator({ status, showLabel = false, size = 'md', className }: StatusIndicatorProps) {
-  const config = processStatusConfig[status] ?? processStatusConfig[ProcessStatus.NEW];
-  const sizes = sizeConfig[size];
-  const Icon = config.icon;
-
-  return (
-    <div className={cn('flex items-center', sizes.gap, className)}>
-      <Icon className={cn(sizes.icon, config.color, config.animate && 'animate-spin')} />
-      {showLabel && <span className={cn(sizes.text, config.color, 'font-medium')}>{config.label}</span>}
-    </div>
-  );
-}
-
-export function StatusBadge({ status, className }: { status: ProcessStatus; className?: string }) {
-  const config = processStatusConfig[status] ?? processStatusConfig[ProcessStatus.NEW];
-  const Icon = config.icon;
-
-  return (
-    <div className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5', config.bgColor, className)}>
-      <Icon className={cn('h-3.5 w-3.5', config.color, config.animate && 'animate-spin')} />
-      <span className={cn('text-xs font-medium', config.color)}>{config.label}</span>
-    </div>
-  );
-}
-
-/**
- * Unified indicator that picks the right config based on ``getDisplayStatus``.
- * Accepts any ``StatusBearingProcess`` (class or plain object).
- */
+/** A process's status mark (and label), from its saved session status. */
 interface ProcessStatusIndicatorProps {
-  process: StatusBearingProcess;
+  process: StatusProcess;
   showLabel?: boolean;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
 export function ProcessStatusIndicator({ process, showLabel = false, size = 'md', className }: ProcessStatusIndicatorProps) {
-  const display = getDisplayStatus(process);
-  const config = display ? resolveConfig(display) : processStatusConfig[ProcessStatus.NEW];
+  const config = sessionStatusConfig(process.status, process);
   const sizes = sizeConfig[size];
   const Icon = config.icon;
 

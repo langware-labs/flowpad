@@ -126,6 +126,8 @@ include = ["flow_sdk*"]
     "system_projects/**/.claude/skills/*/template*/**/.*",
     "system_projects/**/.claude/skills/*/template*/**/.*/**/*",
     "server/static/**/*",
+    # Plain SDK pages the backend serves itself (the browser setup page).
+    "server/pages/**/*",
     # Builtin asset editors (SDK apps declared through TypeMetadata.editors).
     "assets/editors/**/*",
     # Type icons addressed by path from TypeInfo.icon — see server/icons/README.
