@@ -71,10 +71,10 @@ def _bodies(thread) -> list[str]:
 
 
 async def _task_it(client, text: str) -> Task:
-    """What ``Task.fromMessage`` posts: a plain task, mine, its first line the title, pointing back at the message."""
+    """A plain task, mine, its first line the title. Not tied to a conversation: one that is lives in that
+    conversation and has no thread here (``lives_in_conversation``)."""
     resp = await client.post(f"{GRAPH}/task", json={
         "type": "task", "title": text.splitlines()[0], "description": text, "assignee": ME, "reporter": ME,
-        "origin_conversation": f"conv-{mint_uuid()[:8]}", "origin_message": f"msg-{mint_uuid()[:8]}",
     })
     assert resp.status_code == 200, resp.text
     return await Task.get_one({"id": resp.json()["data"]["id"]})
