@@ -7,7 +7,8 @@ against a hand-built entry; this proves it against what the vendor binaries
 actually emit, on all three harnesses.
 
 No backend is required and none is started. The CLI call itself will fail
-(exit 5, nothing listening) — that is irrelevant here and deliberately so: what
+(exit 2, no process scope: the worker is cut off from the session that runs
+pytest) — that is irrelevant here and deliberately so: what
 is under test is the *transcript*, i.e. that the shell invocation is captured,
 parsed, and derived into an artifact chip. Decoupling it from a live server is
 what keeps this a fast, hermetic cross-worker check rather than an E2E.
@@ -23,6 +24,7 @@ subprocesses get the sandbox HOME and every turn fails "not logged in".
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -87,6 +89,12 @@ def _run_turn(worker: str, options, tmp_path: Path) -> str:
     binary = shutil.which(argv[0])
     assert binary is not None, f"{worker}: {argv[0]} vanished between skip-check and spawn"
 
+    # tests/conftest.py already strips the calling session's execution scope, so
+    # `flow artifact` cannot land on it. The empty FLOW_HOME keeps the call off
+    # any running instance (and out of its CLI log) even if the model adds
+    # --process itself.
+    env = {**os.environ, "FLOW_HOME": str(tmp_path / "flow_home")}
+
     try:
         result = subprocess.run(
             [binary, *argv[1:]],
@@ -94,6 +102,7 @@ def _run_turn(worker: str, options, tmp_path: Path) -> str:
             capture_output=True,
             text=True,
             cwd=str(workdir),
+            env=env,
             timeout=_TURN_GUARD_SECONDS,
         )
     except subprocess.TimeoutExpired:
