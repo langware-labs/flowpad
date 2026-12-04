@@ -27,14 +27,19 @@ def _flat_pricing(
     base_out: float,
     cached_in: float | None = None,
 ) -> ModelPricing:
-    """Flat per-MTok input/output, with an optional flat cached-input rate."""
-    items: list[ItemPrice] = []
-    if cached_in is not None:
-        items.append(ItemPrice({"io": "input", "cache": "read"}, cached_in / _M))
-    items.extend([
-        ItemPrice({"io": "input", "cache": "none"}, base_in / _M),
+    """Flat per-MTok input/output, with an optional flat cached-input rate.
+
+    The rows follow the dims the opencode parser emits: ``reasoning`` is billed as output (opencode
+    reports the answer and its reasoning apart), ``cache_read`` at the cached rate, or as input where
+    the provider has none.
+    """
+    items = [
+        ItemPrice({"io": "input"}, base_in / _M),
         ItemPrice({"io": "output"}, base_out / _M),
-    ])
+        ItemPrice({"io": "reasoning"}, base_out / _M),
+        ItemPrice({"io": "cache_read"}, (base_in if cached_in is None else cached_in) / _M),
+        ItemPrice({"io": "cache_write"}, base_in / _M),
+    ]
     return ModelPricing(model=model, items=tuple(items))
 
 
