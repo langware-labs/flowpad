@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, Project, SessionStatus, statusFamily, tabManager } from '@sdk';
+import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, Project, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -17,7 +17,6 @@ import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 
 /** The menu is dense: the shared small button, one row tall. */
 const COMPACT = 'h-6 px-2';
-const LINK = 'text-xs text-muted-foreground hover:text-foreground';
 
 /** Most urgent first: a question, then a session that is down, a failed turn, then finished results. */
 function rank(status: string): number {
@@ -85,10 +84,6 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   };
   const send = (text: string) => void process.prompt(text);
   const dismiss = () => void process.dismiss();
-  const close = () => {
-    void process.dismiss();
-    void tabManager.closeTarget(process.typeId);
-  };
 
   const actions: React.ReactNode[] = [];
   if (status === SessionStatus.WAITING_QUESTION && chat) {
@@ -179,18 +174,16 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           />
         )}
         {!canReply && <span className="flex-1" />}
-        <button
-          type="button"
-          className={LINK}
+        <Button
+          variant="outline"
+          size="sm"
+          className={COMPACT}
           title={t`Mark it seen: it leaves this list; the session stays as it is`}
           onClick={dismiss}
           data-testid="needs-you-dismiss"
         >
           {t`Dismiss`}
-        </button>
-        <button type="button" className={LINK} title={t`Mark it seen and close its tab; it stays in your chats`} onClick={close}>
-          {t`Close`}
-        </button>
+        </Button>
       </div>
     </div>
   );

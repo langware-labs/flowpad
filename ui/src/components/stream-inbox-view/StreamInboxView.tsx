@@ -1378,7 +1378,7 @@ export function StreamInboxView({
   const handleBulkMarkRead = useCallback(
     async (isRead: boolean) => {
       const ids = selectedConvs.map(latestMessageId).filter((id): id is string => !!id);
-      await Promise.all(ids.map((id) => updateMessage(id, { is_read: isRead }, agentId)));
+      if (ids.length) await bulkUpdateMessages({ is_read: isRead }, agentId, ids);
       clearSelection();
       void refetch();
     },

@@ -524,7 +524,7 @@ class PromptProcessActionHandler(TriggerActionHandler):
             from flow_sdk.builtin.reply_callbacks import reply_text  # noqa: PLC0415
 
             text = f"{text} {await reply_text(trigger, event)}".strip()
-        return await process.deliver_when_idle(text, source="trigger")
+        return await process.deliver_when_idle(text, source="trigger", trigger=trigger)
 
 
 _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {

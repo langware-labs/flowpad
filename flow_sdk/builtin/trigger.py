@@ -1505,6 +1505,19 @@ class Trigger(ProjectedFields, Entity):
             return ApiFailResponse(message=str(exc), status_code=422)
         return ApiSuccessResponse(data=started.model_dump(mode="json"))
 
+    @core_action.post(action_name="run-now")
+    async def run_now_action(self, request: Request) -> ApiResponse:
+        """
+        POST /api/v1/graph/trigger/{id}/run-now — *Run now* on a *Missed trigger* card.
+
+        A real run, forced: the session it calls back may hold a detached worker (one with no
+        terminal attached), which made it miss; that worker is ended first, then the rule runs.
+        """
+        process = await self.target_process()
+        ended = await process.end_detached() if process is not None else False
+        await run_schedule_fire(self, None, is_test=False)
+        return ApiSuccessResponse(data={"ended_detached": ended})
+
     @core_action.all(action_name="run-existing")
     async def run_existing_action(self, request: Request) -> ApiResponse:
         """

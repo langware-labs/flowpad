@@ -59,6 +59,23 @@ async def test_a_killed_workers_orphaned_tool_is_ended_with_its_session() -> Non
     assert _gone(tool)
 
 
+@pytest.mark.asyncio
+async def test_without_sessions_as_on_windows_a_worker_is_known_and_ended_by_its_marker(monkeypatch) -> None:
+    monkeypatch.delattr(os, "getsid")  # Windows has no os.getsid; starting Claude raised on it (0.2.287)
+    worker, tool = _spawn_worker()
+    process = SimpleNamespace(id="p1", worker_proc=None)
+    await worker_identity.record(process, worker.pid)
+    ident = process.worker_proc
+    assert ident and ident["sid"] is None and worker_identity.alive(ident)
+
+    try:
+        assert worker_identity.kill_session(ident) >= 1  # found by its marker (macOS hides a system sleep's env)
+        assert worker.wait(timeout=5) is not None
+    finally:
+        if not _gone(tool):
+            psutil.Process(tool).kill()
+
+
 def test_a_reused_pid_is_not_the_worker_and_is_never_touched() -> None:
     stranger = subprocess.Popen(["sleep", "60"], start_new_session=True)
     try:

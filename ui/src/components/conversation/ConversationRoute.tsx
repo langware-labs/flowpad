@@ -27,6 +27,7 @@ import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
+import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMembersLine } from './ConversationMembersLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
@@ -287,6 +288,7 @@ export function ConversationRoute() {
         />
         {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
         {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+        {conversationId && <HelpTurnChip conversationId={conversationId} />}
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>

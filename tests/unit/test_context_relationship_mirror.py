@@ -158,5 +158,7 @@ async def test_each_entry_records_how_it_came_to_be():
 
     rows = await _out(conv)
     assert (rows[(str(shared), "shared")].via, rows[(str(detected), "private")].via) == ("user", "dynamic")
-    assert conv.get_context_entry_data(detected) == {"path": "/x.md", "context_via": "dynamic"}
+    # The origin is recorded in the sidecar; the entry's data, as callers read it, is only theirs.
+    assert conv.private_context_entity_data[str(detected)]["context_via"] == "dynamic"
+    assert conv.get_context_entry_data(detected) == {"path": "/x.md"}
     assert (await _out(proc))[(str(conv.typeid), "target")].via == "static"

@@ -9,14 +9,20 @@ import { useParentTask } from '@src/hooks/use-parent-task';
 import { useTaskConversation } from '@src/hooks/use-task-conversation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ActionInfo, dataManager, FSRef, Task } from '@sdk';
+import { ActionInfo, dataManager, FSRef, Task, TaskKind } from '@sdk';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Archive, ArrowLeft, FileText, User as UserIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnalyzeStatusButton } from './AnalyzeStatusButton';
 import { DelegationBlock } from './DelegationBlock';
-import { AskedByChip, HelpTaskContextSection, OpenConversationButton, RequestFiles } from './HelpTaskContext';
+import {
+  AskedByChip,
+  DiscussInConversation,
+  HelpTaskContextSection,
+  OpenConversationButton,
+  RequestFiles,
+} from './HelpTaskContext';
 import { MemberTasksSection } from './MemberTasksSection';
 import { OwnerButton } from './OwnerButton';
 import { ParentTaskBlock } from './ParentTaskBlock';
@@ -86,8 +92,9 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   const parentId = task?.parent_id || null;
 
   const parent = useParentTask(parentId);
-  // Set for a help task only: the request it came from is shown on the page.
-  const { conversationId: helpConversationId, message: helpMessage } = useTaskConversation(task);
+  // The conversation the task lives in (any task); a help task also shows the request it came from.
+  const { conversationId, message: helpMessage } = useTaskConversation(task);
+  const helpConversationId = task?.kind === TaskKind.VIBE ? conversationId : null;
 
   const [title, setTitle] = useState(task?.title ?? '');
   useEffect(() => setTitle(task?.title ?? ''), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -423,12 +430,10 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
         <div className="shrink-0">
           <TaskAttachments task={task} save={save} />
         </div>
-        {/* A help task's thread is its conversation: no second place to write. */}
-        {!helpConversationId && (
-          <div className="shrink-0 px-6 py-4">
-            <TaskComments task={task} />
-          </div>
-        )}
+        {/* A task that lives in a conversation is discussed there: no second place to write. */}
+        <div className="shrink-0 px-6 py-4">
+          {conversationId ? <DiscussInConversation conversationId={conversationId} /> : <TaskComments task={task} />}
+        </div>
       </div>
     </div>
   );

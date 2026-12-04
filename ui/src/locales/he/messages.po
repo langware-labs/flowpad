@@ -169,6 +169,10 @@ msgstr ", {failedCount} נדחו"
 msgid ", last seen on {lastSeen}"
 msgstr ", נראה לאחרונה ב-{lastSeen}"
 
+#: src/components/help/help-request.tsx
+msgid "? Need info"
+msgstr "? צריך מידע"
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "…"
 msgstr "…"
@@ -1347,6 +1351,10 @@ msgstr "התשובות של {answererName} — עודכנו"
 #~ msgid "{applied} applied · no automation started"
 #~ msgstr ""
 
+#: src/components/help/help-request.tsx
+msgid "{asker} asked you for help"
+msgstr "{asker} ביקש/ה ממך עזרה"
+
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
 msgstr ""
@@ -1800,6 +1808,15 @@ msgstr "{n} דולגו: לא הופעלו, לא נגישות או לא זמינ�
 #: src/pages/hub-home/machines-bulk.ts
 msgid "{n} skipped: unavailable."
 msgstr "{n} דולגו: לא זמינות."
+
+#: src/components/help/help-request.tsx
+msgid "{name} asks you to check the fix"
+msgstr "{name} מבקש/ת שתבדוק/י את התיקון"
+
+#. placeholder {0}: open.form.title
+#: src/components/help/help-request.tsx
+msgid "{name} asks: {0}"
+msgstr "{name} שואל/ת: {0}"
 
 #: src/components/agents/AgentAvatar.tsx
 msgid "{name} avatar"
@@ -2477,6 +2494,20 @@ msgstr "▶ #{seq} הורץ מחדש בתור {shortId}"
 msgid "▶ replayed as {shortId}"
 msgstr "▶ הורץ מחדש בתור {shortId}"
 
+#: src/components/help/help-request.tsx
+msgid "● Your turn"
+msgstr "● התור שלך"
+
+#. placeholder {0}: forMe.length
+#: src/components/help/help-request.tsx
+msgid "☑ {0} tasks for you"
+msgstr "☑ {0} משימות בשבילך"
+
+#. placeholder {0}: forMe[0].title
+#: src/components/help/help-request.tsx
+msgid "☑ 1 task for you · {0}"
+msgstr "☑ משימה אחת בשבילך · {0}"
+
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "⚠ missing"
 msgstr "⚠ חסר"
@@ -2501,6 +2532,14 @@ msgstr "✓ {who} סגר/ה את הפנייה"
 msgid "✓ {who} closed this ticket · {time}"
 msgstr "✓ {who} סגר/ה את הפנייה · {time}"
 
+#: src/components/help/help-request.tsx
+msgid "✓ Fixed — ask {asker} to check"
+msgstr "✓ תוקן — לבקש מ{asker} לבדוק"
+
+#: src/components/help/help-request.tsx
+msgid "✓ Request done"
+msgstr "✓ הבקשה הושלמה"
+
 #: src/components/conversation/SessionCard.tsx
 msgid "✓ Update sent to {guest}"
 msgstr "✓ העדכון נשלח אל {guest}"
@@ -2508,6 +2547,10 @@ msgstr "✓ העדכון נשלח אל {guest}"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "✓ Webhook set at Meta for you — Meta now sends this number's messages here. Removing the channel removes it from Meta too."
 msgstr "✓ ה-webhook הוגדר עבורך ב-Meta — מעכשיו Meta שולחת את ההודעות של המספר הזה לכאן. הסרת הערוץ מסירה אותו גם מ-Meta."
+
+#: src/components/help/help-request.tsx
+msgid "✓ Works"
+msgstr "✓ עובד"
 
 #: src/components/assets/editor/agent-trace/simple/SimpleSessionReport.tsx
 msgid "🎉 No problems found — nothing needs your attention."
@@ -5217,6 +5260,7 @@ msgstr "ערכים"
 msgid "Artifacts created during flow execution will appear here"
 msgstr "קבצים שנוצרו במהלך הפעלת התהליך יופיעו כאן"
 
+#: src/components/help/help-request.tsx
 #: src/components/settings-view/settings-utils.ts
 #: src/types/ViewType.ts
 msgid "Ask"
@@ -6580,6 +6624,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/help/AskForHelpDialog.tsx
+#: src/components/help/help-request.tsx
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-manager/TriggerForm.tsx
@@ -6816,11 +6861,6 @@ msgstr "שרשרת"
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 msgid "Chain"
 msgstr "שרשרת"
-
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Chain session"
-msgstr "שרשור סשן"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -7339,6 +7379,10 @@ msgstr "בחירת נקודת הקצה של LLM שהמשתמשים צורכים 
 msgid "Choose the project it loads, and any asset packages to bring with it."
 msgstr "יש לבחור את הפרויקט שייטען, וכן חבילות נכסים נוספות לצירוף אליו."
 
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Choose the project this session is forwarded to and which worker handles it."
+msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
+
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where <0>{path}</0> keeps its git repository."
 msgstr "בחרו היכן <0>{path}</0> ישמור את מאגר ה-git שלו."
@@ -7346,10 +7390,6 @@ msgstr "בחרו היכן <0>{path}</0> ישמור את מאגר ה-git שלו."
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where this project keeps its git repository."
 msgstr "בחרו היכן הפרויקט הזה ישמור את מאגר ה-git שלו."
-
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Choose where this review runs and which worker handles it."
-msgstr "בחרו היכן הסקירה רצה ואיזה עובד מטפל בה."
 
 #: src/components/assets/ProjectPickerModal.tsx
 msgid "Choose which projects to filter by. Sorted by latest activity."
@@ -7821,13 +7861,13 @@ msgstr "משבוט…"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
+#: src/components/help/help-request.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/inbound/RouteCheck.tsx
@@ -8000,6 +8040,10 @@ msgstr "סגורה · ההצטרפות הושלמה"
 #: src/components/conversation/IssueReplyLine.tsx
 msgid "Closed after {took}"
 msgstr "נסגר אחרי {took}"
+
+#: src/components/help/help-request.tsx
+msgid "Closed this request."
+msgstr "סגרתי את הבקשה."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -8871,6 +8915,10 @@ msgstr "קביעת רמת מאמץ החשיבה"
 msgid "Conversation"
 msgstr "שיחה"
 
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Conversation created, but the task could not be linked to it."
+msgstr "השיחה נוצרה, אבל לא ניתן היה לקשר אליה את המשימה."
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Conversation deleted"
@@ -9480,6 +9528,10 @@ msgstr "לא ניתן ליצור את שרת ה-MCP"
 #: src/components/conversation/task-it.tsx
 msgid "Could not create the task"
 msgstr "לא ניתן ליצור את המשימה"
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Could not create the task."
+msgstr "לא ניתן היה ליצור את המשימה."
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Could not create the workspace"
@@ -10264,6 +10316,8 @@ msgid "Could not save to the project"
 msgstr "לא ניתן היה לשמור בפרויקט"
 
 #: src/components/conversation/asset-review/use-open-git-share.ts
+#: src/components/help/help-request.tsx
+#: src/components/help/help-request.tsx
 #: src/notifications/commands.ts
 msgid "Could not send"
 msgstr "לא ניתן לשלוח"
@@ -10901,6 +10955,10 @@ msgstr "יצירת בקשה"
 #: src/components/hooks-manager/HookForm.tsx
 msgid "Create SubAgent Hook"
 msgstr "יצירת SubAgent Hook"
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Create task"
+msgstr "צור משימה"
 
 #: src/components/hooks-manager/TriggerForm.tsx
 msgid "Create Trigger"
@@ -12631,6 +12689,11 @@ msgstr "מסמכים"
 #: src/components/milkdown-editor/EditorWithSidePanel.tsx
 msgid "Documents that link here"
 msgstr "מסמכים המקשרים לכאן"
+
+#: src/components/help/help-request.tsx
+#: src/components/help/help-request.tsx
+msgid "Does it work now?"
+msgstr "זה עובד עכשיו?"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Does not look right"
@@ -14591,6 +14654,8 @@ msgid "Failed to send draft"
 msgstr "נכשל לשלוח טיוטה"
 
 #: src/components/conversation/MessageComposer.tsx
+#: src/components/help/help-request.tsx
+#: src/components/help/help-request.tsx
 msgid "Failed to send reply."
 msgstr "נכשל לשלוח תשובה."
 
@@ -15179,6 +15244,10 @@ msgstr "תקנו את התצורה — פרטי גישה או הגדרות — �
 msgid "Fixed"
 msgstr "תוקן"
 
+#: src/components/help/help-request.tsx
+msgid "Fixed — please check that it works now."
+msgstr "תוקן — בדוק/י בבקשה שזה עובד עכשיו."
+
 #: src/components/llm-endpoints/SourcePicker.tsx
 msgid "Fixed once created, and you must be able to administer it — this endpoint spends its budget."
 msgstr "קבוע לאחר היצירה, ועליכם להיות מורשים לנהל אותה — נקודת הקצה הזו משתמשת בתקציב שלה."
@@ -15577,9 +15646,19 @@ msgstr "הפורמטים לא ידועים"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
 msgstr "העבירו"
+
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Forward session"
+msgstr "העברת סשן"
+
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+msgid "Forward this session to a new session on another project"
+msgstr "העברת הסשן הזה לסשן חדש בפרויקט אחר"
 
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Forward to worker"
@@ -19906,8 +19985,8 @@ msgid "mark it as read"
 msgstr "סימון ההודעה כנקראה"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Mark it seen and close its tab; it stays in your chats"
-msgstr ""
+#~ msgid "Mark it seen and close its tab; it stays in your chats"
+#~ msgstr ""
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Mark it seen: it leaves this list; the session stays as it is"
@@ -20248,6 +20327,10 @@ msgstr "קוד Mermaid"
 msgid "Message"
 msgstr "הודעה"
 
+#: src/components/assets/editor/task/HelpTaskContext.tsx
+msgid "Message about this task →"
+msgstr "לכתוב על המשימה בשיחה ←"
+
 #: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Message actions"
@@ -20436,6 +20519,10 @@ msgstr "שנותבו בטעות"
 #: src/components/inbound/RouteCheck.tsx
 msgid "Misroutes ×{0}: the place answered 404 — that channel is not there any more. Pick another destination."
 msgstr "ניתובים שגויים ×{0}: המקום החזיר 404 — הערוץ הזה כבר לא קיים. בחרו יעד אחר."
+
+#: src/components/nano-app/AppStatusChip.tsx
+msgid "Missed"
+msgstr ""
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -24430,10 +24517,6 @@ msgstr "יש לפתוח פרויקט כדי לשלוח את התגובות הא�
 msgid "Open a project to work on this note."
 msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
 
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-msgid "Open a session on another project that reviews this one"
-msgstr "פתיחת סשן בפרויקט אחר שיסקור את הסשן הזה"
-
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Open a session on this machine"
 msgstr "פתיחת סשן במחשב הזה"
@@ -25690,6 +25773,10 @@ msgstr "הבעלים ומנהלי הפרויקט יכולים להגדיר ער�
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "owner default"
 msgstr "ברירת המחדל של הבעלים"
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Owner:"
+msgstr "אחראי:"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Owner: {assigned}"
@@ -33524,10 +33611,6 @@ msgstr "הפעלה או הפעלה מחדש"
 msgid "Start over"
 msgstr "התחילו מחדש"
 
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Start review"
-msgstr "התחלת סקירה"
-
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Start room"
 msgstr "התחילו חדר"
@@ -33817,6 +33900,10 @@ msgstr "שלבים בוצעו"
 #: src/components/llm-endpoints/ChainTree.tsx
 msgid "sticky for you"
 msgstr "קבוע עבורכם"
+
+#: src/components/help/help-request.tsx
+msgid "Still happening"
+msgstr "עדיין קורה"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Still loading this project — try again in a moment."
@@ -35857,6 +35944,10 @@ msgstr ""
 msgid "This can take up to a minute if it was asleep."
 msgstr "זה עשוי להימשך עד דקה אם ה-Sandbox היה במצב שינה."
 
+#: src/components/conversation/MessageComposer.tsx
+msgid "This channel doesn't take files — it was not added. Send text instead."
+msgstr "הערוץ הזה לא מקבל קבצים — הקובץ לא נוסף. שלח/י טקסט במקום."
+
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "This channel is already added"
@@ -36583,6 +36674,10 @@ msgstr "המשימה הזו"
 #: src/components/conversation/task-it.tsx
 msgid "This task is already shared"
 msgstr "המשימה הזו כבר משותפת"
+
+#: src/components/assets/editor/task/HelpTaskContext.tsx
+msgid "This task is discussed in its conversation"
+msgstr "על המשימה הזו מדברים בשיחה שלה"
 
 #: src/components/conversation/task-it.tsx
 msgid "This task is local on this machine"
@@ -38552,6 +38647,11 @@ msgstr "נראה"
 msgid "Visitor"
 msgstr "מבקר"
 
+#. placeholder {0}: nameFromEmail(other)
+#: src/components/help/help-request.tsx
+msgid "Waiting for {0}"
+msgstr "ממתין ל{0}"
+
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Waiting for {hostName} to approve the live session…"
 msgstr "ממתין לאישור של {hostName} לסשן זמן האמת…"
@@ -38814,6 +38914,10 @@ msgstr "מה השתנה? ההודעה תישלח לנמענים שלהלן…"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "What do you need help with?"
 msgstr "עם מה אתם צריכים עזרה?"
+
+#: src/components/help/help-request.tsx
+msgid "What do you need to know?"
+msgstr "מה צריך לדעת?"
 
 #: src/components/top-nav-bar/AddressAskField.tsx
 #: src/components/top-nav-bar/AddressField.tsx

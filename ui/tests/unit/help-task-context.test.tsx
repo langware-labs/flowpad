@@ -51,10 +51,10 @@ describe("a help task's conversation", () => {
     expect(result.current.conversationId).toBe('conv-2');
   });
 
-  it('is none for a task nothing links to one, and for a task that is not a help task', () => {
+  it('is none for a task nothing links to one; any task made in a conversation lives there', () => {
     expect(renderHook(() => useTaskConversation(helpTask())).result.current.conversationId).toBeNull();
     const standard = helpTask({ kind: 'standard', origin_conversation: 'conv-1' });
-    expect(renderHook(() => useTaskConversation(standard)).result.current.conversationId).toBeNull();
+    expect(renderHook(() => useTaskConversation(standard)).result.current.conversationId).toBe('conv-1');
   });
 });
 

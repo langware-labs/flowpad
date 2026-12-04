@@ -102,6 +102,16 @@ async def test_get_all_rows_reads_only_the_named_fields(driver):
         assert row == {**{f: whole.get(f) for f in fields}, "id": whole["id"], "updated_date": whole["updated_date"]}
 
 
+async def test_field_values_reads_one_field_in_sql(driver):
+    """Distinct values of one stored field, filtered in SQL -- no entity built; a filter SQL cannot run is refused."""
+    t = await _seed(driver)
+    like = ExpressionNode(op=QueryOp.LIKE, operands=["body", "a"])
+    assert await driver.field_values([t], "body", like) == ["a"]
+    assert sorted(await driver.field_values([t], "body")) == ["a", "b", "c"]
+    with pytest.raises(ValueError):
+        await driver.field_values([t], "body", _prop_in("x", "recipients"))
+
+
 class TestDottedPaths:
     @pytest.mark.asyncio
     async def test_dotted_filter_in_sql(self, driver):

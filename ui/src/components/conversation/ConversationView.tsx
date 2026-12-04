@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
 import { GuestMessageLine } from './GuestMessageLine';
 import { SteerLine } from './SteerLine';
+import { HelpRequestBar } from '@src/components/help/help-request';
 import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
 import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
@@ -1668,40 +1669,43 @@ export function ConversationView({
               onAskNew={() => requestUiAction('ask-for-help-dialog')}
             />
           ) : (
-            <MessageComposer
-              // One composer per conversation and thread: each holds its own draft.
-              key={threadId ?? ''}
-              draftThread={threadId ?? null}
-              onRestoreReply={(id) => {
-                const answered = messagesById.get(id);
-                if (answered) setReplyTo(answered);
-              }}
-              conversationId={conversationId}
-              onSent={() => void refetch()}
-              // A source-backed conversation replies into its channel, not the hub.
-              channel={channel}
-              onChannelSent={(text) => {
-                setNotSent(null);
-                setSendingText(text);
-              }}
-              mentionable={embed?.mentionable ?? participants}
-              viewerId={cloudUserId}
-              placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
-              disabled={!!lockedText}
-              onSend={sendItAgain}
-              agentId={agentId ?? undefined}
-              sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-              onStartLiveSession={() => void startLiveSession()}
-              channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-              replyTo={
-                replyTo
-                  ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                  : null
-              }
-              onClearReply={() => setReplyTo(null)}
-              threadTarget={threadTarget}
-              onTaskIt={handleTaskIt}
-            />
+            <>
+              <HelpRequestBar conversationId={conversationId} />
+              <MessageComposer
+                // One composer per conversation and thread: each holds its own draft.
+                key={threadId ?? ''}
+                draftThread={threadId ?? null}
+                onRestoreReply={(id) => {
+                  const answered = messagesById.get(id);
+                  if (answered) setReplyTo(answered);
+                }}
+                conversationId={conversationId}
+                onSent={() => void refetch()}
+                // A source-backed conversation replies into its channel, not the hub.
+                channel={channel}
+                onChannelSent={(text) => {
+                  setNotSent(null);
+                  setSendingText(text);
+                }}
+                mentionable={embed?.mentionable ?? participants}
+                viewerId={cloudUserId}
+                placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
+                disabled={!!lockedText}
+                onSend={sendItAgain}
+                agentId={agentId ?? undefined}
+                sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+                onStartLiveSession={() => void startLiveSession()}
+                channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+                replyTo={
+                  replyTo
+                    ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+                    : null
+                }
+                onClearReply={() => setReplyTo(null)}
+                threadTarget={threadTarget}
+                onTaskIt={handleTaskIt}
+              />
+            </>
           )}
         </div>
       )}

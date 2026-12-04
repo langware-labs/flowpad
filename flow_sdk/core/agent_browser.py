@@ -129,11 +129,16 @@ def _bring_to_front(port: int, url: str = "") -> None:
     found = _window_process(port)
     if found is None:
         raise AgentBrowserError(f"WINDOW_NOT_SHOWN: no browser found serving port {port}")
-    exe, folder, _ = found
+    exe, folder, pid = found
     os_name = current_os()
     # macOS opens the app bundle, not the program inside it.
     app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
     start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}", *([url] if url else [])], os_name))
+    if os_name == "mac":
+        # macOS hands that launch to the running window without activating it: raise that very
+        # process (never the app by name — the person's own Chrome may be the same app).
+        start_detached_process(["osascript", "-l", "JavaScript", "-e",
+                                f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(3)'])
 
 
 def show_window(instance: str | None = None, driver: str = browser_drivers.DEFAULT, url: str = "") -> AgentBrowserStatus:

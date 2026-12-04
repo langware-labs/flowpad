@@ -4,6 +4,7 @@ import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
 import { useMyEmail } from '@src/hooks/use-my-email';
+import { taskConversationId } from '@src/hooks/use-task-conversation';
 
 export interface VibeTaskRow {
   task: Task;
@@ -45,7 +46,7 @@ export function vibeTaskRows(
 ): { rows: VibeTaskRow[]; unread: number } {
   const unreadById = new Map(conversations.map((c) => [c.id, c.unread_count ?? 0]));
   const rows = open.map((task) => {
-    const conversationId = task.origin_conversation || null;
+    const conversationId = taskConversationId(task);
     return { task, conversationId, unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0 };
   });
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
@@ -59,7 +60,7 @@ export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
 /**
  * Which open requests wait on ME — what the button counts and the "Asked of you" tab lists:
  * - asked of me, unless I replied and it waits for them (`waiting_reply`);
- * - asked by me, when the helper's last word is theirs (it waits on me) or they wrote and I have not read it;
+ * - asked by me, when the helper asked me to check the fix or asked a question (`waiting_reply`);
  * - a desk ticket of mine with an unread reply.
  * Everything open, both ways, is the "Open tasks" tab.
  */
@@ -75,9 +76,10 @@ export function splitHelpRows<T extends { unread: number }>(
   };
 }
 
-/** One request waits on me: asked of me and not waiting for their reply; asked by me and they spoke last. */
+/** One request waits on me: asked of me and it is the helper's turn; asked by me and the helper handed it
+ *  back (Fixed / a question). A message alone is not a turn — it is the unread count, not the badge. */
 export function needsMe(row: VibeTaskRow, direction: 'incoming' | 'outgoing'): boolean {
-  return direction === 'incoming' ? !isWaitingForReply(row.task) : isWaitingForReply(row.task) || row.unread > 0;
+  return direction === 'incoming' ? !isWaitingForReply(row.task) : isWaitingForReply(row.task);
 }
 
 // Every project and none: a request does not follow the project on screen.

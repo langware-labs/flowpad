@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from functools import lru_cache
 from typing import Any
@@ -126,7 +127,8 @@ async def resolve_hub_credential(request: httpx.Request | None = None) -> str | 
     from flow_sdk.cli.auth.credentials import load_credentials  # lazy: cli imports cloud_client
     from flow_sdk.cli.auth.hub_login import is_logged_in  # noqa: PLC0415
 
-    creds = load_credentials()
+    # Off the loop: a stalled disk under the login file froze every request behind one hub call.
+    creds = await asyncio.to_thread(load_credentials)
     if not creds:
         if is_logged_in():
             await invalidate_hub_login("credentials_missing")

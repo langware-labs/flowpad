@@ -360,3 +360,6 @@ id_ed25519.*
 secrets.json
 .claude/settings.local.json
 
+
+# docit fetch — scenario data (people's messages), never committed
+notes/

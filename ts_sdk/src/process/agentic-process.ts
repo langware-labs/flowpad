@@ -347,6 +347,11 @@ export interface IAgenticProcess extends IEntity {
    * holds a process; ``stopBackground()`` ends it.
    */
   readonly background_work?: boolean;
+  /**
+   * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing
+   * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.
+   */
+  readonly detached?: boolean;
   /** Null on the wire when the backend has no transcript to derive one from. */
   readonly worker_status?: WorkerStatus | null;
   session_id?: string | null;

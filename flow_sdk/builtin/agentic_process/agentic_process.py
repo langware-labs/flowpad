@@ -107,6 +107,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     running_background_tasks,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
+from flow_sdk.utils.process_tree import CAN_KILLPG
 
 if TYPE_CHECKING:
     from starlette.responses import JSONResponse
@@ -133,6 +134,9 @@ SHOW_TAG = "flow_show"
 # reference to running tasks, so without a strong ref here they could be
 # garbage-collected mid-flight. Tasks remove themselves on completion.
 _DETACHED_TASKS: set["asyncio.Task"] = set()
+
+#: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
+DETACHED_REASON = "Detached process"
 
 # Grace period before a detached self-restart tears down the worker, giving the
 # HTTP response time to flush back to the (about-to-die) caller.
@@ -447,7 +451,10 @@ def stop_prompt_workers() -> int:
     for process_id in list(_PROMPT_WORKERS):
         if (pid := prompt_worker_pid(process_id)) is not None:
             try:
-                os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                if CAN_KILLPG:
+                    os.killpg(pid, signal.SIGTERM)  # pgid == pid: workers start in their own session
+                else:
+                    os.kill(pid, signal.SIGTERM)  # Windows: no process groups; this ends the worker
                 stopped += 1
             except OSError:
                 pass
@@ -741,7 +748,7 @@ async def _index_session_on_close(session_id: str, display_name: str | None = No
         logger.debug("[AgenticProcess] failed to index session %s on close", session_id, exc_info=True)
 
 
-def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
+async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
     """The process's last turn as an answer, read after ``wait()`` settles.
 
     ``executor`` names the process; the session, the models and the token use
@@ -750,9 +757,9 @@ def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
     """
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
-    # The reply of the turn that just ended, off the transcript — the streamer's
-    # copy when there is one. (The session record's ``last_assistant_text`` is
-    # never filled on the headless path, so reading it answered "".)
+    # The reply of the turn that just ended, off the transcript: the streamer's copy, else a parse in a thread
+    # (a headless run has no streamer, and the whole-file parse froze the loop). The session record's
+    # ``last_assistant_text`` is never filled on the headless path, so reading it answered "".
     text = ""
     error_reason = ""
     try:
@@ -761,7 +768,7 @@ def _build_run_result(proc: "AgenticProcess") -> "PromptResult":
             _last_turn_error_text,
         )
 
-        transcript = proc._current_transcript()
+        transcript = await proc._caught_up_transcript()
         entries = transcript.entries if transcript is not None else []
         text = _last_turn_assistant_text(entries)
         error_reason = _last_turn_error_text(entries)
@@ -905,6 +912,9 @@ class AgenticProcess(Entity):
     #: Who the worker is (``worker_identity``): ``{pid, sid, started_at, of}`` while one runs, written only by
     #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
     worker_proc: dict | None = APIField(default=None)
+    #: A worker still runs this session with no terminal attached (``Shell.detached_workers``): not dead,
+    #: so nothing may relaunch beside it. Refreshed by ``is_detached``.
+    detached: bool = APIField(default=False)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -1536,7 +1546,7 @@ class AgenticProcess(Entity):
                 )
             await proc.send(instruction)
             await proc.wait()
-            return await finish_io(proc, _build_run_result(proc), spec)
+            return await finish_io(proc, await build_run_result(proc), spec)
         finally:
             await proc.exit()
 
@@ -3091,7 +3101,7 @@ class AgenticProcess(Entity):
         self._schedule_queue_drain("enqueue")
         return entry
 
-    async def deliver_when_idle(self, prompt: str, *, source: str) -> "PromptResult":
+    async def deliver_when_idle(self, prompt: str, *, source: str, trigger: Any = None) -> "PromptResult":
         """Hand *prompt* to this session whatever it is doing: bring its tab back, queue the prompt
         (the queue injects it at the next idle edge), and start the session when it is stopped.
 
@@ -3102,6 +3112,13 @@ class AgenticProcess(Entity):
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         executor = str(self.typeid)
+        if source == "trigger" and trigger is not None and await self.is_detached():
+            # A worker still runs this session with no terminal: a trigger does not end it on its own.
+            # The run is missed, said in the rule's Automations conversation with Run now (which does).
+            from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415
+
+            await report_missed(trigger, DETACHED_REASON, due=getattr(trigger, "next_run", None))
+            return PromptResult.not_yet(DETACHED_REASON, ran=False, executor=executor)
         if await reopen_process_tab(self) and not self.visible:
             self.visible = True
             await self.save()
@@ -7712,6 +7729,16 @@ class AgenticProcess(Entity):
             return WorkerStatus.BACKGROUND_WORK
         return discovered
 
+    def warm_transcript_reads(self) -> None:
+        """The transcript reads a send makes, made now so their caches are warm (``transcript_cache.warm``).
+        Kept beside those reads so the warm-up cannot drift from what a send asks for."""
+        if self.hub_route:
+            return
+        status = self.fetch_worker_status()
+        self._goal_met()
+        self.pending_user_input()
+        self._worker_status_detail(status)
+
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""
         check = getattr(self.driver, "goal_met", None)
@@ -7807,6 +7834,28 @@ class AgenticProcess(Entity):
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
         return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
+
+    async def is_detached(self) -> bool:
+        """Whether this session's worker runs with no terminal attached; keeps ``detached`` current."""
+        shell = await self.shell()
+        found = shell is not None and await shell.is_detached()
+        await self._set_detached(found)
+        return found
+
+    async def _set_detached(self, value: bool) -> None:
+        if self.detached != value:
+            self.detached = value
+            await self.save()
+            await self.notify_updated()
+
+    async def end_detached(self) -> bool:
+        """End a detached worker (Run now on a missed trigger). True when one was running."""
+        shell = await self.shell()
+        if shell is None or not await shell.is_detached():
+            return False
+        await shell.terminate_worker()
+        await self._set_detached(False)
+        return True
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""

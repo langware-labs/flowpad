@@ -134,15 +134,22 @@ def open_browser(browser: str, url: str = "") -> None:
 SETUP_PATH = "/api/v1/browser-setup"
 
 
-def setup_url(browser: str, project: str) -> str:
-    """The setup page of ``browser`` on this instance, entered through the local gate so a browser
-    that never opened Flowpad reaches it. It names the browser through ``project`` (the SDK's
-    rename is a project action), prefilled with its current name."""
+def setup_url(browser: str, project: str, *, in_flowpad: bool = False) -> str:
+    """The setup page of ``browser`` on this instance. It names the browser through ``project`` (the
+    SDK's rename is a project action), prefilled with its current name. In a browser window it is
+    entered through the local gate, so a browser that never opened Flowpad reaches it; ``in_flowpad``
+    (a Flowpad tab, a cross-site frame the gate's cookie never reaches) carries a page state key."""
     from urllib.parse import urlencode  # noqa: PLC0415
 
     from flow_sdk.cli.auth.cloud_urls import _desktop_base_url, wrap_url_auth_gate  # noqa: PLC0415
 
-    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({'browser': browser, 'project': project, 'name': name_of(browser)})}")
+    query = {"browser": browser, "project": project, "name": name_of(browser)}
+    if in_flowpad:
+        from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
+        from flow_sdk.server import page_state  # noqa: PLC0415
+
+        return f"{_desktop_base_url()}{SETUP_PATH}?{urlencode({**query, page_state.QUERY: page_state.mint(PageState(title=browser))})}"
+    return wrap_url_auth_gate(f"{_desktop_base_url()}{SETUP_PATH}?{urlencode(query)}")
 
 
 def name_of(browser: str) -> str:

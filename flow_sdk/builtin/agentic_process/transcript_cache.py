@@ -14,7 +14,10 @@ Module-level, not on the entity: each request re-hydrates processes from the DB.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
 
@@ -120,6 +123,40 @@ def settled_read(path: Path, what: Hashable, read: Callable[[], T]) -> T:
     if what not in results:
         results[what] = read()
     return results[what]
+
+
+_logger = logging.getLogger(__name__)
+_WARM_PAGE = 50
+
+
+def _warm_page(processes: list) -> int:
+    warmed = 0
+    for process in processes:
+        try:
+            process.warm_transcript_reads()
+            warmed += 1
+        except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
+            _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
+    return warmed
+
+
+async def warm() -> int:
+    """Fill the caches a restart emptied, in the background, newest process first: the reads run in a thread,
+    and every use still checks its file, so a warm entry is never a wrong one."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+    started, warmed = time.monotonic(), 0
+    rows = await AgenticProcess.get_all_rows(())
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    ids = [r["id"] for r in sorted(rows, key=lambda r: r["updated_date"] or oldest, reverse=True)]
+    for n in range(0, len(ids), _WARM_PAGE):
+        page = await AgenticProcess.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids[n : n + _WARM_PAGE]]))
+        )
+        warmed += await asyncio.to_thread(_warm_page, page)
+    _logger.info("transcript cache warmed n=%d ms=%.0f", warmed, (time.monotonic() - started) * 1000)
+    return warmed
 
 
 def clear() -> None:

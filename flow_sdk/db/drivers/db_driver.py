@@ -427,6 +427,11 @@ class DBDriver(Generic[RecordType]):
         """
         raise NotImplementedError("get_all is not implemented")
 
+    async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
+        """The distinct values of one stored ``field`` across ``entity_types``, filtered by ``match`` in the
+        store; no entity is built. For a scan that needs one field of many rows."""
+        raise NotImplementedError("field_values is not implemented")
+
     async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
         without building an entity per row. For read paths that scan a whole type and need a

@@ -89,6 +89,13 @@ references an entity. The `curl` steps below are for what the CLI does not cover
 (`asset_references` beside files, `prompt_files`, `thread_root_id`) — the same `add_message`
 endpoint the UI uses.
 
+**A task for the person ("message X and open a task for them"):** add `--task "<task title>"` to
+`flow conversation send` or `flow conversation new`. The task goes to the person the message goes
+to, the message carries it, and the conversation becomes the task's conversation; the message text
+is the task's description. With several people in the conversation, name the owner:
+`--task-owner <email or name>`. The answer carries `task_id`. Never `flow task create` for a
+person: that one hands work to an agent.
+
 ## Step 0 — resolve the backend port
 
 The backend is instance-scoped. Read the port from the instance's `server.json`:

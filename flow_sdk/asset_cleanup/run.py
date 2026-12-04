@@ -61,7 +61,7 @@ class AssetCleanupResult:
 def transcript_reply(jsonl_path: Path) -> tuple[str, list[str]]:
     """(last assistant text, models seen) from a Claude JSONL transcript.
 
-    The answer's ``text`` is empty on the headless path — ``_build_run_result``
+    The answer's ``text`` is empty on the headless path — ``build_run_result``
     reads ``record.last_assistant_text``, which no extractor produces — so the
     reply and the models are recovered from the transcript directly.
     """

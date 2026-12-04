@@ -1,6 +1,6 @@
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ConversationParticipant, hasRemoteParticipant } from '@sdk';
+import { ConversationParticipant, hasRemoteParticipant, Task } from '@sdk';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
@@ -24,6 +24,8 @@ import { errorMessage } from '@src/lib/error-message';
 import { Check, ChevronDown, Loader2, MessageSquarePlus, Pencil, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Textarea } from '@src/components/ui/textarea';
+import { Checkbox } from '@src/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
 
 /**
  * A special destination in place of the participant picker -- e.g. "IT · <agent> deployments". The dialog is
@@ -63,7 +65,8 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
   const [destBusy, setDestBusy] = useState(false);
   const [destError, setDestError] = useState<string | null>(null);
   const busy = sending || destBusy;
-  const error = destination ? destError : sendError;
+  const [taskError, setTaskError] = useState<string | null>(null);
+  const error = destination ? destError : (sendError ?? taskError);
 
   const [projectId, setProjectId] = useState<string>('');
   const [projectOpen, setProjectOpen] = useState(false);
@@ -78,6 +81,9 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
   const [callPrompt, setCallPrompt] = useState<string | null>(null);
   const [senderName, setSenderName] = useState('');
   const [editingName, setEditingName] = useState(false);
+  // "Create task": the conversation becomes the task's conversation, the task goes to `owner`.
+  const [createTask, setCreateTask] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState('');
 
   // Reset the draft ONLY on the closed→open transition. Depending on the
   // ``projects`` array here wiped the form mid-typing: every project-row
@@ -94,6 +100,9 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
       setAssetRefs([]);
       setCallPrompt(null);
       setEditingName(false);
+      setCreateTask(false);
+      setTaskError(null);
+      setOwnerEmail('');
       setDestError(null);
       setProjectId(ctx.project?.id ?? projects[0]?.id ?? '');
       resetDraft();
@@ -116,6 +125,10 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
   }, [cloudUser?.email, cloudUser?.name, localUser?.name]);
 
   const isRemote = hasRemoteParticipant(participants);
+  // Who can own the task: the participants with an email (a team or an agent has none).
+  const ownerOptions = participants.filter((p): p is ConversationParticipant & { email: string } => !!p.email);
+  const owner = ownerOptions.find((p) => p.email === ownerEmail) ?? ownerOptions[0] ?? null;
+  const willCreateTask = createTask && owner !== null;
   const projectName = projects.find((p) => p.id === projectId)?.displayName ?? null;
   const participantTitle = useAutoTitle(open, participants, projectName);
   const autofillTitle = destination?.title ?? participantTitle;
@@ -151,17 +164,42 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
         title: effectiveTitle,
       },
     };
-    const payload: ConversationSendPayload = {
+    // "Create task": the task goes to its owner first, so the opening message can carry it (the
+    // chip is how the receiver's side finds it); then this conversation becomes its conversation.
+    let task: Task | null = null;
+    if (willCreateTask && owner) {
+      setTaskError(null);
+      try {
+        task = await Task.createWithFreeTitle(
+          { title: effectiveTitle, description: initialMessage.trim() || undefined },
+          selectedProject?.typeId ? [selectedProject.typeId] : [],
+        );
+        await task.assign(owner, { notify: false });
+      } catch (e) {
+        setTaskError(errorMessage(e, t`Could not create the task.`));
+        return;
+      }
+    }
+    const draft: ConversationSendPayload = {
       text: initialMessage.trim(),
       files: files.length > 0 ? files : undefined,
       assetReferences: assetRefs.length > 0 ? assetRefs.map((a) => a.typeid) : undefined,
       callPrompt: callPrompt?.trim() || undefined,
     };
+    const payload = task ? task.carriedBy(draft) : draft;
     const conversationId = await send(target, payload);
-    if (conversationId) {
-      navigation.openDockOnThisPage(DockPointer.forConversation(conversationId));
-      onClose();
+    if (!conversationId) return;
+    navigation.openDockOnThisPage(DockPointer.forConversation(conversationId));
+    if (task) {
+      try {
+        await task.linkConversation(conversationId);
+      } catch (e) {
+        // Sent, and the message carries the task; only this machine's link to it is missing.
+        setTaskError(errorMessage(e, t`Conversation created, but the task could not be linked to it.`));
+        return;
+      }
     }
+    onClose();
   };
 
   return (
@@ -373,17 +411,48 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
                   <Trans>Attachments</Trans>
                 </label>
                 {!destination && (
-                  <AttachMenu
-                    assetRefs={assetRefs}
-                    onAssetRefsChange={setAssetRefs}
-                    onFilesPicked={addFiles}
-                    disabled={busy}
-                    hideAssetList
-                    // A prompt runs on another participant's machine — only a remote conversation has one.
-                    onPromptPicked={isRemote && callPrompt === null ? () => setCallPrompt('') : undefined}
-                  />
+                  <div className="flex items-center gap-2">
+                    <label
+                      className={cn('inline-flex items-center gap-1.5 text-xs text-foreground', !owner && 'opacity-50')}
+                      data-testid="create-task-checkbox"
+                    >
+                      <Checkbox
+                        className="h-3.5 w-3.5"
+                        checked={willCreateTask}
+                        onCheckedChange={(v) => setCreateTask(v === true)}
+                        disabled={busy || !owner}
+                      />
+                      <Trans>Create task</Trans>
+                    </label>
+                    <AttachMenu
+                      assetRefs={assetRefs}
+                      onAssetRefsChange={setAssetRefs}
+                      onFilesPicked={addFiles}
+                      disabled={busy}
+                      hideAssetList
+                      // A prompt runs on another participant's machine — only a remote conversation has one.
+                      onPromptPicked={isRemote && callPrompt === null ? () => setCallPrompt('') : undefined}
+                    />
+                  </div>
                 )}
               </div>
+              {!destination && willCreateTask && owner && ownerOptions.length > 1 && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Trans>Owner:</Trans>
+                  <Select value={owner.email} onValueChange={setOwnerEmail} disabled={busy}>
+                    <SelectTrigger className="h-7 w-auto gap-2 text-xs" data-testid="task-owner-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ownerOptions.map((p) => (
+                        <SelectItem key={p.email} value={p.email} className="text-xs">
+                          {p.name || p.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               {/* Asset chips render below the label row, not inside it: inside a
                 flex row the chip list sizes to its content (min-width:auto),
                 so a long asset label pushes the row past the dialog edge

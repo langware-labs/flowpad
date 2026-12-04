@@ -20,6 +20,7 @@ import { sendReply, sendToChannel } from '@sdk/entities/notifications';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import { cn } from '@src/lib/utils';
+import { errorMessage } from '@src/lib/error-message';
 import { AssetManagerPopover } from '@src/components/asset-manager/AssetManagerPopover';
 import {
   DropdownMenu,
@@ -562,7 +563,7 @@ export function MessageComposer({
       if (!channel) onSent?.();
     } catch (err: unknown) {
       console.error('[MessageComposer] send failed', err);
-      setError(err instanceof Error ? err.message : t`Failed to send reply.`);
+      setError(errorMessage(err, t`Failed to send reply.`)); // the server's reason, not axios' status line
       if (isDraftMode) notify.error({ title: t`Failed to send draft` });
     } finally {
       setSending(false);
@@ -650,6 +651,10 @@ export function MessageComposer({
 
   // Attachments travel as a message body only the desktop packs; the hub page sends text.
   const canAttach = !isHubOnly();
+  // A channel that takes no files (Tasks, Telegram…) says so the moment a file is dropped or pasted,
+  // instead of sending and failing.
+  const refusesFiles = !!channel && !channelAcceptsFiles;
+  const refuseFiles = () => setError(t`This channel doesn't take files — it was not added. Send text instead.`);
 
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -659,7 +664,9 @@ export function MessageComposer({
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    if (!isDisabled && canAttach) void addFiles(e.dataTransfer.files);
+    if (isDisabled || !canAttach || e.dataTransfer.files.length === 0) return;
+    if (refusesFiles) refuseFiles();
+    else void addFiles(e.dataTransfer.files);
   };
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -668,6 +675,10 @@ export function MessageComposer({
     if (pastedImages.length === 0) return;
 
     e.preventDefault();
+    if (refusesFiles) {
+      refuseFiles(); // the text that came with it is left for the person to paste as text
+      return;
+    }
 
     // Capture everything off the (pooled) event synchronously — the annotator
     // popup is awaited below and `e` is unusable after the first await. Text

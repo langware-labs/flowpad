@@ -21,14 +21,14 @@ describe('splitHelpRows', () => {
     expect(s.incoming).toHaveLength(1);
   });
 
-  it('a request I asked waits on me when the helper replied last, or wrote and I did not read', () => {
+  it('a request I asked waits on me only when the helper handed it back — an unread chat message is not a turn', () => {
     const mine = [
       row('quiet', TaskStatus.TO_DO),
-      row('helper-replied', TaskStatus.WAITING_REPLY),
+      row('check-the-fix', TaskStatus.WAITING_REPLY),
       row('unread', TaskStatus.IN_PROGRESS, 2),
     ];
     const s = splitHelpRows(mine, [], []);
-    expect(s.outgoing.map((r) => r.task.id)).toEqual(['helper-replied', 'unread']);
+    expect(s.outgoing.map((r) => r.task.id)).toEqual(['check-the-fix']);
   });
 
   it('a desk ticket counts only with an unread reply', () => {

@@ -41,14 +41,18 @@ const APP_SANDBOX =
 const APP_ALLOW =
   'accelerometer; autoplay; camera; encrypted-media; fullscreen; geolocation; gyroscope; microphone; midi; clipboard-read; clipboard-write; payment; usb; xr-spatial-tracking; screen-wake-lock; magnetometer; gamepad; picture-in-picture; display-capture';
 
-/** The highest z-index among an element's ancestors: the level its top stacking context paints at. */
+/**
+ * The level the frame's portal paints at: one above the highest z-index among the slot's
+ * ancestors. Equal would tie, and a tie goes to DOM order — a dialog re-opened over a reused
+ * portal is newer, so it painted over the frame and the preview came up blank.
+ */
 function stackLevelOf(el: HTMLElement): string {
   let level = 0;
   for (let e: HTMLElement | null = el; e; e = e.parentElement) {
     const z = parseInt(getComputedStyle(e).zIndex, 10);
     if (!Number.isNaN(z)) level = Math.max(level, z);
   }
-  return level ? String(level) : '';
+  return level ? String(level + 1) : '';
 }
 
 // Global iframe registry that keeps iframes in fixed DOM locations

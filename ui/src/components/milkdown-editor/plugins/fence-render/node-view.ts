@@ -12,7 +12,6 @@
  */
 
 import { DOMSerializer, type Node as PMNode } from '@milkdown/prose/model';
-import { NodeSelection } from '@milkdown/prose/state';
 import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from '@milkdown/prose/view';
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
@@ -138,6 +137,34 @@ function pinOnScreen(scroller: Element, target: HTMLElement, top: number, editor
   };
   RELEASE_ON.forEach((type) => window.addEventListener(type, release, true));
   unpin = release;
+}
+
+const EDGE = 64;
+
+/** While dragging near the scroller's top or bottom edge, scroll toward it — faster the closer. dragover repeats while the pointer rests. */
+function edgeScroll(scroller: Element | null, clientY: number): void {
+  if (!scroller) return;
+  const box = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+  const fromTop = clientY - box.top;
+  const fromBottom = box.bottom - clientY;
+  if (fromTop < EDGE) scroller.scrollBy(0, -Math.ceil((EDGE - fromTop) / 3));
+  else if (fromBottom < EDGE) scroller.scrollBy(0, Math.ceil((EDGE - fromBottom) / 3));
+}
+
+/** The gap between top-level blocks nearest `clientY`: its document position and its height on screen. */
+function dropGap(view: EditorView, clientY: number): { pos: number; y: number } {
+  let pos = 0;
+  let last = { pos: 0, y: view.dom.getBoundingClientRect().top };
+  for (let i = 0; i < view.state.doc.childCount; i++) {
+    const child = view.state.doc.child(i);
+    const box = (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect();
+    if (box) {
+      if (clientY < box.top + box.height / 2) return { pos, y: box.top };
+      last = { pos: pos + child.nodeSize, y: box.bottom };
+    }
+    pos += child.nodeSize;
+  }
+  return last;
 }
 
 class FenceRenderNodeView implements NodeView {
@@ -365,18 +392,62 @@ class FenceRenderNodeView implements NodeView {
   }
 
   /**
-   * Hand the whole block to ProseMirror's own drag: select it and mark the drag
-   * as a move, so a drop anywhere in the document inserts it there and removes it here.
+   * Drag the whole block between the document's top-level blocks. The drop is ours,
+   * not ProseMirror's: the other blocks' chrome swallows drag events, and a drop by
+   * coordinates could land inside a quote or a list. A line marks where it will go.
    */
   private startDrag(event: DragEvent): void {
     const at = this.placed();
     if (!at || !event.dataTransfer) return;
-    const selection = NodeSelection.create(this.view.state.doc, at.pos);
-    this.view.dispatch(this.view.state.tr.setSelection(selection));
-    this.view.dragging = { slice: selection.content(), move: true };
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', at.node.textContent);
     event.dataTransfer.setDragImage(this.dom, 16, 16);
+
+    const editor = this.view.dom;
+    const scroller = scrollParent(editor);
+    const marker = el('div', 'fence-render-drop-marker');
+    const box = editor.getBoundingClientRect(); // a drag moves up and down; the editor's sides stay put
+    marker.style.left = `${box.left}px`;
+    marker.style.width = `${box.width}px`;
+    document.body.appendChild(marker);
+    let target: number | null = null;
+
+    const over = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      edgeScroll(scroller, e.clientY);
+      const gap = dropGap(this.view, e.clientY);
+      target = gap.pos;
+      marker.style.top = `${gap.y - 1}px`;
+    };
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (target != null) this.moveTo(target);
+      end();
+    };
+    const end = () => {
+      marker.remove();
+      editor.removeEventListener('dragover', over, true);
+      editor.removeEventListener('drop', drop, true);
+      window.removeEventListener('dragend', end, true);
+    };
+    editor.addEventListener('dragover', over, true);
+    editor.addEventListener('drop', drop, true);
+    window.addEventListener('dragend', end, true);
+  }
+
+  /** Move the block to `target`, a position between two top-level blocks. */
+  /** Move the block to the gap at `target`; returns where it now starts, or null when it did not move. */
+  private moveTo(target: number): number | null {
+    const at = this.placed();
+    if (!at) return null;
+    const end = at.pos + at.node.nodeSize;
+    if (target >= at.pos && target <= end) return null; // dropped onto itself
+    const to = target > at.pos ? target - at.node.nodeSize : target;
+    this.view.dispatch(this.view.state.tr.delete(at.pos, end).insert(to, at.node));
+    return to;
   }
 
   /** This block's place in the document, while it is still this block. */
@@ -398,10 +469,10 @@ class FenceRenderNodeView implements NodeView {
     const parent = $pos.parent;
     if (index + step < 0 || index + step >= parent.childCount) return;
     const neighbour = parent.child(index + step);
-    // Removing the block shifts what follows it back by its size; above, the neighbour starts where we insert.
-    const to = step < 0 ? at.pos - neighbour.nodeSize : at.pos + neighbour.nodeSize;
+    const gap = step < 0 ? at.pos - neighbour.nodeSize : at.pos + at.node.nodeSize + neighbour.nodeSize;
     const before = this.dom.querySelector(`[data-step="${step}"]`)?.getBoundingClientRect().top;
-    this.view.dispatch(state.tr.delete(at.pos, at.pos + at.node.nodeSize).insert(to, at.node));
+    const to = this.moveTo(gap);
+    if (to == null) return;
     // The moved block is drawn anew: scroll so its arrow lands under the pointer again, so the next click moves it again.
     const arrow = (this.view.nodeDOM(to) as HTMLElement | null)?.querySelector<HTMLElement>(`[data-step="${step}"]`);
     if (!arrow || before == null) return;
