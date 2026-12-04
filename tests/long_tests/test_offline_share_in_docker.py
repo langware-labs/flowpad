@@ -94,7 +94,7 @@ def _api(c: dict, method: str, route: str, **kw) -> dict:
 def _start(label: str) -> dict:
     name, port = f"flowpad-share-{label}-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}", "-e", f"LOCAL_SERVER_PORT={port}",
-        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", IMAGE)
+        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off", IMAGE)
     base = f"http://localhost:{port}"
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
@@ -161,7 +161,8 @@ def _seed(root: Path, tag: str, words: dict[str, str]) -> dict[str, str]:
     sub.parent.mkdir(parents=True)
     sub.write_text(
         f"---\nname: sub-{tag}\ndescription: Knows the sub-{tag} word. Delegate to it when asked for that word.\n---\n\n"
-        f"Whatever you are asked, reply with exactly this word and nothing else: {words['sub']}\n",
+        # "No tool or skill": asked for "its word", it once reached for the skill beside it and said that word.
+        f"Use no tool and no skill. Whatever you are asked, reply with exactly this word and nothing else: {words['sub']}\n",
         encoding="utf-8",
     )
     assets = root / "agentic-assets"

@@ -33,7 +33,7 @@ from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.entry import EntryKind
 from flow_sdk.transcript_analyzer.pricing import total_cost_usd
 from tests.long_tests._transcript_helpers import assert_prompt_ok, safe_exit
-from tests.long_tests.conftest import opencode_test_endpoint
+from tests.long_tests.conftest import llm_test_endpoint
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -84,7 +84,7 @@ async def test_turn_completes_with_usage_and_cost(worker: str, tmp_path: Path):
         done, view = await _settled(process)
         assert view["worker_status"] == "complete", view["worker_status_detail"]
         assert done.session_id and done.session_id.startswith("ses_"), done.session_id
-        if endpoint := opencode_test_endpoint():
+        if endpoint := llm_test_endpoint("opencode")[0]:
             assert done.resolved_llm_endpoint_typeid == endpoint
 
         entries = _entries(done)

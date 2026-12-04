@@ -1139,6 +1139,27 @@ async def may_speak_in(agent, conversation_id: str) -> bool:
     return source is None or await may_speak(agent, source, str(conversation_id))
 
 
+async def channel_send_refusal(conversation_id: str) -> Optional[str]:
+    """What an agent's ``flow conversation send`` is answered in a conversation on a data source's channel (WhatsApp,
+    email ...): that command writes Flowpad's own chat, so the person would get nothing -- and, counted as the
+    agent's answer, it would keep the turn's own text from going out too. ``None`` where ``send`` does reach the
+    person: Flowpad's own chat, and a conversation the hub mirrors (a help desk ticket)."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport  # noqa: PLC0415
+
+    conversation = await Conversation.get_by_id(str(conversation_id or ""))
+    if (
+        conversation is None
+        or conversation.remote
+        or conversation.channel_spec.transport != ChannelTransport.SOURCE
+    ):
+        return None
+    return (
+        f"not sent: this conversation is on {conversation.channel or 'a channel'}, which `send` does not reach. "
+        f'Answer the person with: flow conversation reply {conversation_id} "<text>"'
+    )
+
+
 def _said_mark(conversation_id: str):
     from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
 

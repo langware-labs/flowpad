@@ -6,7 +6,7 @@ the claude harness is funded by an OpenRouter key through the product's own two 
 device-funded one cannot be mistaken for it. The WhatsApp provider is the driver's own ``Double``
 hosted INSIDE the container (``tests/e2e/channel_doubles.py --channels whatsapp --no-plant``), and the
 driver's own API root (``GRAPH_API_BASE``) points at it — what ``point_driver_at`` does in the unit
-tests, done to the driver's file so every process in the container sees it; the
+tests, done to the driver's file before the backend starts so every process in the container sees it; the
 agent is set up by the snippet ALONE (§1 + §2 for variant A, §1 + §3 for variant B, assembled into
 one script). A customer writes in through the webhook; the backend's runner (A) or the script's loop
 (B) spawns the agent; the reply leaves through the channel.
@@ -32,6 +32,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE = os.environ.get("FLOWPAD_DOCKER_IMAGE", "flowpad-backend:snippet-test")
+#: The container's backend starts once this file exists (``container``).
+DRIVER_POINTED = "/tmp/driver-pointed"
 pytestmark = [pytest.mark.timeout(900)]  # a fresh container's first model turn; do not increase without approval
 
 
@@ -89,9 +91,14 @@ def container(tmp_path_factory):
     _sh("docker", "build", "-f", "docker/Dockerfile.flow-backend", "-t", IMAGE, ".", cwd=REPO)
     name, port = f"flowpad-snippet-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}", "-e", f"LOCAL_SERVER_PORT={port}",
-        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", IMAGE)
+        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off", IMAGE,
+        "sh", "-c", f"while [ ! -f {DRIVER_POINTED} ]; do sleep 0.2; done; exec python -m flow_sdk.server.run")
     try:
         base = f"http://localhost:{port}"
+        # The backend loads its drivers once, when it starts — and it sends too (an agent's
+        # ``flow conversation reply``). So the double is up and the driver points at it first.
+        channel = _start_whatsapp_double({"name": name, "port": port})
+        _exec(name, f"touch {DRIVER_POINTED}")
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             try:
@@ -102,7 +109,7 @@ def container(tmp_path_factory):
             time.sleep(1)
         else:
             pytest.fail(f"backend in {name} did not come up:\n{_sh('docker', 'logs', name, check=False).stderr[-2000:]}")
-        yield {"name": name, "base": base, "port": port, "key": key}
+        yield {"name": name, "base": base, "port": port, "key": key, "channel": channel}
     finally:
         if not os.environ.get("FLOWPAD_SNIPPET_KEEP"):
             _sh("docker", "rm", "-f", name, check=False)
@@ -166,7 +173,7 @@ def _control(c: dict, method: str, route: str, body: dict | None = None) -> str:
 @pytest.fixture(scope="module")
 def rig(container):
     _fund_claude_with_openrouter(container)
-    return {**container, "channel": _start_whatsapp_double(container), "credential_declared": False}
+    return {**container, "credential_declared": False}
 
 
 @pytest.mark.parametrize("variant", ["A", "B"])
@@ -203,7 +210,7 @@ def test_the_snippet_alone_puts_an_agent_on_whatsapp_and_it_answers(rig, variant
     else:
         pytest.fail(f"the snippet made no {'active ' if variant == 'A' else ''}source:\n{_exec(c['name'], 'tail -30 /tmp/agent.log')}")
     order = f"ZX-{uuid.uuid4().hex[:5].upper()}"
-    delivered = json.loads(_control(c, "POST", "/deliver", {"channel": "whatsapp", "text": f"Hello, my order {order} arrived with a cracked screen. What should I do?"}))
+    delivered = json.loads(_control(c, "POST", "/deliver", {"channel": "whatsapp", "text": f"Hello, my order {order} arrived with a cracked screen. What should I do? Quote my order number in your answer."}))
     assert delivered.get("webhook_status") == 200, delivered
 
     # A real model turn: the reply names the order and is not the question echoed back.

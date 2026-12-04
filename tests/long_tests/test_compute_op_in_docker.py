@@ -79,7 +79,8 @@ def container():
 
     name, port = f"flowpad-op-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}",
-        "-e", f"LOCAL_SERVER_PORT={port}", "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", IMAGE)
+        "-e", f"LOCAL_SERVER_PORT={port}", "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False",
+        "-e", "FLOWPAD_COOKIE_GATE=off", IMAGE)
     try:
         base = f"http://localhost:{port}"
         deadline = time.monotonic() + 120

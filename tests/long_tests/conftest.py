@@ -588,51 +588,28 @@ async def _fund_opencode_rows(request, _real_home_for_cli_subprocess_tests):
     yield
 
 
-def opencode_test_endpoint() -> str:
-    """The public hub ``LLMEndpoint`` opencode rows spend instead of an OpenRouter key, or ``""``.
+def llm_test_endpoint(worker: str) -> tuple[str, str]:
+    """``(typeid, model)`` of the public hub ``LLMEndpoint`` a login-less ``worker`` spends, or ``("", "")``.
 
-    ``OPENCODE_TEST_LLM_ENDPOINT=llm_endpoint-<uuid>`` with ``FLOWPAD_HUB_URL`` naming a LOCAL hub:
-    how the worker requirements are proven over a chosen root (a Vertex one, say).
-    ``OPENCODE_TEST_LLM_MODEL`` names the model every size resolves to (default ``z-ai/glm-5.2``).
+    The long tests' default budget (``_llm_default``). ``OPENCODE_TEST_LLM_ENDPOINT`` (with
+    ``OPENCODE_TEST_LLM_MODEL``) names another one on the local hub for opencode -- how its
+    requirements are proven over a chosen root.
     """
-    from urllib.parse import urlparse
+    from tests.long_tests import _llm_default
 
-    from flow_sdk.utils.networking import is_loopback
-
-    typeid = (os.environ.get("OPENCODE_TEST_LLM_ENDPOINT") or "").strip()
-    return typeid if typeid and is_loopback(urlparse(os.environ.get("FLOWPAD_HUB_URL") or "").hostname) else ""
-
-
-async def _bind_opencode_to_the_test_endpoint(typeid: str) -> None:
-    """Fund opencode the way ``flow llm user use <id>`` does on a box that never signed in."""
-    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import (
-        HubEndpointBindError,
-        select_llm_source,
-    )
-    from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
-
-    model = os.environ.get("OPENCODE_TEST_LLM_MODEL", "z-ai/glm-5.2")
-    try:
-        await select_llm_source(
-            {
-                "harness": "opencode",
-                "kind": LLMSourceKind.ENDPOINT.value,
-                "endpoint_typeid": typeid,
-                "public": True,
-                "hub_origin": os.environ["FLOWPAD_HUB_URL"].rstrip("/"),
-                # A signed-out box cannot list a public budget's sizes: say them here.
-                "tiers": dict.fromkeys(("sm", "md", "lg"), model),
-                "default_model": model,
-            }
-        )
-    except HubEndpointBindError as exc:
-        pytest.skip(f"opencode: cannot bind the test endpoint ({exc})")
+    model = _llm_default.model_for(worker)
+    chosen = (os.environ.get("OPENCODE_TEST_LLM_ENDPOINT") or "").strip() if worker == "opencode" else ""
+    if chosen and _llm_default.hub_url():
+        return chosen, os.environ.get("OPENCODE_TEST_LLM_MODEL") or model
+    typeid = _llm_default.default_endpoint(model)
+    return (typeid, model) if typeid else ("", "")
 
 
 async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bool = False) -> None:
     """A harness with no account of its own (``ApiAuthSpec.has_device_login`` False) cannot ride
-    this machine's vendor logins like the others do: give it a stored provider key through the
-    product's own store, or SKIP — an unfunded worker is an environment gap, not a failure."""
+    this machine's vendor logins like the others do: bind it to the long tests' default budget
+    (``llm_test_endpoint``), else give it a stored provider key through the product's own store, or
+    SKIP -- an unfunded worker is an environment gap, not a failure."""
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
     from flow_sdk.builtin.capability import Capability
@@ -641,8 +618,15 @@ async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bo
     spec = driver_api_auth_spec(worker)
     if spec is None or (spec.has_device_login and not even_with_device_login):
         return
-    if worker == "opencode" and (typeid := opencode_test_endpoint()):
-        await _bind_opencode_to_the_test_endpoint(typeid)
+    typeid, model = llm_test_endpoint(worker)
+    if typeid:
+        from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import HubEndpointBindError
+        from tests.long_tests import _llm_default
+
+        try:
+            await _llm_default.bind(worker, typeid, model)
+        except HubEndpointBindError as exc:
+            pytest.skip(f"{worker}: cannot bind the test endpoint ({exc})")
         return
     key = _openrouter_key()
     if not key:

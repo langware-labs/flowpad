@@ -221,7 +221,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const end = Date.now() + SWITCH_BUDGET_MS;
     for (;;) {
       const t = await readToggle().catch(() => null);
-      if (t?.present && t.ptyMode !== null && inst!.sdk.isReadyForInput(proc)) return;
+      if (t?.present && t.ptyMode !== null && inst!.sdk.acceptsPrompt(proc)) return;
       if (Date.now() > end) {
         throw new Error(
           `toggle never became ready — toggle=${JSON.stringify(t)} ` +
@@ -274,7 +274,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
       const surfaceOk = targetPty
         ? browserPty === true && proc.pty_mode === true
         : browserPty === false && proc.pty_mode === false;
-      if (surfaceOk && urlMode === expectedMode && inst!.sdk.isReadyForInput(proc)) return;
+      if (surfaceOk && urlMode === expectedMode && inst!.sdk.acceptsPrompt(proc)) return;
       await page!.page.waitForTimeout(150);
     }
     const uiState = await page!.page.evaluate(() => ({
@@ -369,7 +369,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
         if (domSession) expect(domSession, 'DOM worker-session matches backend').toBe(sessionId);
 
         // 3) STATUS is idle on the authoritative watched process.
-        const statusIdle = inst!.sdk.isReadyForInput(proc);
+        const statusIdle = inst!.sdk.acceptsPrompt(proc);
 
         // 4) SKIN follows transport: headless ⇒ chat pane; PTY ⇒ a mounted xterm.
         //    Checking only that chat is hidden is insufficient: a mode round trip

@@ -37,7 +37,7 @@ import {
   WorkerModelTier,
   apiClient,
   dataContext,
-  isReadyForInput,
+  acceptsPrompt,
 } from '@sdk';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -145,7 +145,7 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
         async () => {
           const row: any = await apiClient.get(entityUrl).catch(() => null);
           expect(row?.pty_mode, 'switched to the PTY transport').toBe(true);
-          expect(isReadyForInput(row), `PTY ready (status=${row?.status} worker=${row?.worker_status})`).toBe(true);
+          expect(acceptsPrompt(row), `PTY ready (status=${row?.status} worker=${row?.worker_status})`).toBe(true);
         },
         { timeout: BOOT_MS, interval: 1_000 },
       );

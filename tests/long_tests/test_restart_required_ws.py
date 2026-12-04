@@ -405,14 +405,14 @@ def test_not_running_gate_blocks_flip(worker_type: str):
 
         async def _create() -> str:
             from flow_sdk.builtin.agentic_process import AgenticProcess
-            proc = AgenticProcess(id=str(uuid.uuid4()), worker_type=worker_type)
+            proc = AgenticProcess(id=str(uuid.uuid4()), worker_type=worker_type, status=ss.CLOSED)
             await proc.save()
             return proc.id
 
         proc_id = asyncio.run(_create())
 
-        # status defaults to "new"; explicitly seed last_started_hash so the
-        # only thing keeping the flag at False is the RUNNING gate.
+        # No worker is up (``closed``); explicitly seed last_started_hash so the
+        # only thing keeping the flag at False is the ``worker_up`` gate.
         resp = tc.put(
             f"/api/v1/graph/agentic_process/{proc_id}",
             json={"last_started_hash": "STALE_HASH"},
@@ -429,7 +429,7 @@ def test_not_running_gate_blocks_flip(worker_type: str):
             )
             assert resp.status_code == 200
 
-            # Tracked-field mutation. status is NEW so the gate blocks the flip.
+            # Tracked-field mutation. No worker is up, so the gate blocks the flip.
             resp = tc.put(
                 f"/api/v1/graph/agentic_process/{proc_id}",
                 json={"cli_config": {"model": "restart-gate-model"}},

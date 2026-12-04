@@ -245,6 +245,7 @@ def test_tail_status_data_tracking_lines_after_a_finished_turn_read_complete(tmp
             {"type": "data-flow-records", "v": 1, "sessionId": sid, "records": []},
             {"type": "derived-from", "v": 1, "sessionId": sid, "sessions": []},
             {"type": "data-flow-incomplete", "v": 1, "sessionId": sid, "codes": [9, 18]},
+            {"type": "api-request-route", "provider": "customEndpoint", "credential": "token", "sessionId": sid},
             {"type": "cost-state", "sessionId": sid},
         ],
     )

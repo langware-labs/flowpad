@@ -176,6 +176,29 @@ describe('AgenticProcess.output terminal delivery', () => {
     }
   });
 
+  it('settles a PTY turn the backend reports late: worker status first, the saved status alone after, never working', async () => {
+    const process = new WireUpdateProcess({
+      id: '00000000-0000-4000-8000-0000000000e8',
+      pty_mode: true,
+      busy: false,
+      status: SessionStatus.READY,
+      worker_status: WorkerStatus.INITIALIZING,
+    });
+    const callAction = vi.spyOn(dataManager, 'callAction').mockResolvedValue({} as never);
+
+    try {
+      await process.executeInstruction('write a file', { sync: false });
+      process.applyWireUpdate({ worker_status: WorkerStatus.COMPLETE });
+      expect(process.completed).toBe(false);
+      process.applyWireUpdate({ status: SessionStatus.READY_DONE });
+
+      expect(process.completed).toBe(true);
+      expect(process.error).toBeNull();
+    } finally {
+      callAction.mockRestore();
+    }
+  });
+
   it.each(['error.turn', 'error.turn.timeout'])(
     'settles a live PTY %s terminal transition as an error',
     (status) => {

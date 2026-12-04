@@ -123,6 +123,36 @@ async def test_flush_broadcasts_on_status_transition(initialize_test_db, monkeyp
     assert ap._last_broadcast_key == ("ready.done", False, "complete")
 
 
+@pytest.mark.long  # ~1.4s each: the flush's 1s debounce
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("prompted", "statuses"), [("2999-01-01T00:00:00Z", ["working", "ready.done"]), ("2000-01-01T00:00:00Z", [])])
+async def test_a_terminal_turn_that_ran_between_two_looks_is_broadcast_start_and_end(
+    initialize_test_db, monkeypatch, prompted, statuses
+) -> None:
+    """The session file arrives late and whole: a second turn's prompt and its end in one flush.
+    The resting status would go ``ready.done`` -> ``ready.done`` and no client would see the turn.
+    A prompt older than the last look is history (a re-delivered file), not a turn."""
+    from flow_sdk.transcript_analyzer.entries.user_message import UserMessageEntry
+
+    ap = await _make_ap(WorkerStatus.COMPLETE, monkeypatch)
+    ap.pty_mode = True
+    set_status(ap, ss.READY_DONE)
+    await ap.save(notify=False)
+    object.__setattr__(ap, "_last_broadcast_key", ("ready.done", False, "complete"))
+    seen: list[str] = []
+
+    async def _record(self):
+        seen.append(self.status)
+
+    monkeypatch.setattr(type(ap), "notify_updated", _record, raising=False)
+    prompt = UserMessageEntry(text="now open it", id="u1", session_id=ap.session_id, timestamp=prompted, worker="claude")
+
+    await ap.on_transcript_change(Path("/tmp/x.jsonl"), [prompt])
+    await _flush_task(ap)
+
+    assert seen == statuses
+
+
 @pytest.mark.long  # 1.03s
 @pytest.mark.asyncio
 async def test_flush_broadcasts_on_wire_flip_same_worker(initialize_test_db, monkeypatch) -> None:

@@ -3841,9 +3841,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // `state_change` listeners (ProcessToolbar, useProcessState, useActiveTerminals)
     // would re-render at the broadcast frequency even when nothing changed.
     let statusEnteredFailed = false;
+    let statusChanged = false;
     if (data.status && data.status !== this.status) {
       const oldStatus = this.status;
       this.status = data.status as string;
+      statusChanged = true;
       statusEnteredFailed = isSessionError(this.status);
       this.emit('state_change', {
         field: 'status',
@@ -3915,7 +3917,10 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if (
       this._turnOutcome !== 'complete' &&
       this._turnOutcome !== 'error' &&
-      (wasBusy || workerStatusChanged) &&
+      // The saved status entering a needs-you state is an edge of its own: a turn the backend
+      // learns of late goes ``ready`` → ``ready.done`` without ever being ``working``, and its
+      // worker status arrives in an earlier frame.
+      (wasBusy || workerStatusChanged || statusChanged) &&
       needsYou(this.status)
     ) {
       const error = this.completionError();

@@ -562,6 +562,10 @@ _TAIL_RAN_SHELL: dict[str, bool] = {}
 # Cleared alongside ``_LAST_BROADCAST_KEYS`` when the process goes away.
 _PENDING_ENTRIES: dict[str, list] = {}
 _DEBOUNCE_TASKS: dict[str, asyncio.Task] = {}
+# When each process's transcript was last looked at (a flush), from server start on: a prompt
+# written after it belongs to a turn nobody has been told about yet; an older one is history.
+_SERVER_STARTED_AT = datetime.now(timezone.utc)
+_LAST_TRANSCRIPT_LOOK: dict[str, datetime] = {}
 
 
 def _release_process_transcript_state(process: "AgenticProcess") -> None:
@@ -590,6 +594,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     key = str(process.id)
     process._last_broadcast_key = None  # setter drops the row
     _PENDING_ENTRIES.pop(key, None)
+    _LAST_TRANSCRIPT_LOOK.pop(key, None)
     _REINDEX_WATERMARKS.pop(key, None)
     _TAIL_RAN_SHELL.pop(key, None)
     _TRANSCRIPT_SIZE_AT_PROMPT.pop(key, None)
@@ -8663,9 +8668,7 @@ class AgenticProcess(Entity):
         current = self.fetch_worker_status()
         if not is_turn_busy(self, current):
             return
-        await self.transition(StatusEvent.TURN_STARTED, notify=False)
-        self._last_broadcast_key = _BroadcastKey(self.status, True, str(current) if current is not None else None)
-        await self.notify_updated()
+        await self._broadcast_turn_started(current)
 
     async def _apply_transcript_names(self, durable: "AgenticProcess", entries: list) -> None:
         from .naming.runtime import apply_transcript_names
@@ -8677,6 +8680,41 @@ class AgenticProcess(Entity):
 
     async def _process_transcript_entries(self, entries: list) -> None:
         """Per-flush entry side effects: live reindex + plan/file events.
+    async def _announce_turn_that_ran_unseen(self, entries: list, current: "WorkerStatus | None") -> None:
+        """A terminal turn that started AND ended since the last look: broadcast its start now.
+
+        The session file can arrive seconds late and all at once (measured ~13s on macOS), so the
+        leading edge in :meth:`_broadcast_pty_turn_start` already reads a finished tail and sends
+        nothing. On a session resting after an earlier turn the end then moves nothing either
+        (``ready.done`` -> ``ready.done``), and a client waiting for this turn waits forever.
+        """
+        from flow_sdk.transcript_analyzer.entry import EntryKind  # noqa: PLC0415
+
+        key = str(self.id)
+        last_look = _LAST_TRANSCRIPT_LOOK.get(key, _SERVER_STARTED_AT)
+        _LAST_TRANSCRIPT_LOOK[key] = datetime.now(timezone.utc)
+        if not self.pty_mode or ss.is_working(self.status):
+            return
+
+        def prompted_since_last_look(entry: Any) -> bool:
+            if entry.kind is not EntryKind.USER_MESSAGE or getattr(entry, "is_meta", False):
+                return False
+            try:
+                return datetime.fromisoformat(str(entry.timestamp)) > last_look
+            except ValueError:
+                return False
+
+        # The entry scan first: most flushes carry no prompt, and the busy check reads far more.
+        if not any(prompted_since_last_look(entry) for entry in entries) or is_turn_busy(self, current):
+            return
+        await self._broadcast_turn_started(current)
+
+    async def _broadcast_turn_started(self, current: "WorkerStatus | None") -> None:
+        """Move to working and tell every client, recording that the start edge is out."""
+        await self.transition(StatusEvent.TURN_STARTED, notify=False)
+        self._last_broadcast_key = _BroadcastKey(self.status, True, str(current) if current is not None else None)
+        await self.notify_updated()
+
 
         Extracted from :meth:`_flush_transcript_change` so unit tests can drive
         the loop without manipulating the AP's lifecycle ``status`` field.
@@ -9117,6 +9155,7 @@ class AgenticProcess(Entity):
                     logger.debug(
                         "AgenticProcess %s: _on_timeout failed",
                         self.id,
+            await self._announce_turn_that_ran_unseen(entries, current)
                         exc_info=True,
                     )
 
