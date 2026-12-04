@@ -197,6 +197,7 @@ _REAL_HOME_TEST_MODULES = frozenset(
         "test_clean_claude_pty_stress",
         "test_cli_driver_binary_smoke",
         "test_process_mcp_multi_vendor",
+        "test_opencode_worker_requirements",
         "test_process_typed_io_live",
         "test_transcript_cache_live_parity",
         "test_markdown_index",
@@ -587,6 +588,47 @@ async def _fund_opencode_rows(request, _real_home_for_cli_subprocess_tests):
     yield
 
 
+def opencode_test_endpoint() -> str:
+    """The public hub ``LLMEndpoint`` opencode rows spend instead of an OpenRouter key, or ``""``.
+
+    ``OPENCODE_TEST_LLM_ENDPOINT=llm_endpoint-<uuid>`` with ``FLOWPAD_HUB_URL`` naming a LOCAL hub:
+    how the worker requirements are proven over a chosen root (a Vertex one, say).
+    ``OPENCODE_TEST_LLM_MODEL`` names the model every size resolves to (default ``z-ai/glm-5.2``).
+    """
+    from urllib.parse import urlparse
+
+    from flow_sdk.utils.networking import is_loopback
+
+    typeid = (os.environ.get("OPENCODE_TEST_LLM_ENDPOINT") or "").strip()
+    return typeid if typeid and is_loopback(urlparse(os.environ.get("FLOWPAD_HUB_URL") or "").hostname) else ""
+
+
+async def _bind_opencode_to_the_test_endpoint(typeid: str) -> None:
+    """Fund opencode the way ``flow llm user use <id>`` does on a box that never signed in."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import (
+        HubEndpointBindError,
+        select_llm_source,
+    )
+    from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
+
+    model = os.environ.get("OPENCODE_TEST_LLM_MODEL", "z-ai/glm-5.2")
+    try:
+        await select_llm_source(
+            {
+                "harness": "opencode",
+                "kind": LLMSourceKind.ENDPOINT.value,
+                "endpoint_typeid": typeid,
+                "public": True,
+                "hub_origin": os.environ["FLOWPAD_HUB_URL"].rstrip("/"),
+                # A signed-out box cannot list a public budget's sizes: say them here.
+                "tiers": dict.fromkeys(("sm", "md", "lg"), model),
+                "default_model": model,
+            }
+        )
+    except HubEndpointBindError as exc:
+        pytest.skip(f"opencode: cannot bind the test endpoint ({exc})")
+
+
 async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bool = False) -> None:
     """A harness with no account of its own (``ApiAuthSpec.has_device_login`` False) cannot ride
     this machine's vendor logins like the others do: give it a stored provider key through the
@@ -598,6 +640,9 @@ async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bo
 
     spec = driver_api_auth_spec(worker)
     if spec is None or (spec.has_device_login and not even_with_device_login):
+        return
+    if worker == "opencode" and (typeid := opencode_test_endpoint()):
+        await _bind_opencode_to_the_test_endpoint(typeid)
         return
     key = _openrouter_key()
     if not key:

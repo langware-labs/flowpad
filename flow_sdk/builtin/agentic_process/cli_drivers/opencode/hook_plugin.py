@@ -83,9 +83,21 @@ export const FlowpadHooks = async ({{ $ }}) => {{
 
   const hooks = {{}};
 
+  // The canonical fields every harness reports (`session_id`, and the prompt on a
+  // prompt hook) are lifted out of opencode's own shapes here; `raw` keeps the rest.
   for (const [hookName, eventName] of Object.entries(NAMED)) {{
-    hooks[hookName] = async (input) => {{
-      await report(eventName, {{ cwd: process.cwd(), raw: input ?? null }});
+    hooks[hookName] = async (input, output) => {{
+      const prompt = (output?.parts ?? [])
+        .filter((part) => part?.type === "text" && !part?.synthetic)
+        .map((part) => part.text)
+        .join("");
+      await report(eventName, {{
+        cwd: process.cwd(),
+        session_id: input?.sessionID ?? null,
+        // The prompt is piped in with a closing newline that is not the user's.
+        prompt: prompt.replace(/\\n$/, ""),
+        raw: input ?? null,
+      }});
     }};
   }}
 
@@ -95,7 +107,9 @@ export const FlowpadHooks = async ({{ $ }}) => {{
     hooks.event = async ({{ event }}) => {{
       const eventName = BUS[event?.type];
       if (!eventName) return;
-      await report(eventName, {{ cwd: process.cwd(), raw: event ?? null }});
+      const session = event?.properties?.info?.id ?? event?.properties?.sessionID ?? null;
+      // `session.created` fires once, for a session that did not exist: a startup.
+      await report(eventName, {{ cwd: process.cwd(), session_id: session, source: "startup", raw: event ?? null }});
     }};
   }}
 
