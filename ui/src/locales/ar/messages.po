@@ -6862,6 +6862,11 @@ msgstr "سلسلة"
 msgid "Chain"
 msgstr "السلسلة"
 
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Forward session"
+msgstr "تحويل الجلسة"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -7379,10 +7384,6 @@ msgstr "اختيار نقطة نهاية LLM التي يستهلكها المس�
 msgid "Choose the project it loads, and any asset packages to bring with it."
 msgstr "تحديد المشروع الذي سيتم تحميله، وأي حزم أصول لإرفاقها معه."
 
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Choose the project this session is forwarded to and which worker handles it."
-msgstr "اختيار المشروع الذي تُحوَّل إليه هذه الجلسة وبيئة التنفيذ التي تتولاها."
-
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where <0>{path}</0> keeps its git repository."
 msgstr "اختر أين يحتفظ <0>{path}</0> بمستودع git الخاص به."
@@ -7390,6 +7391,10 @@ msgstr "اختر أين يحتفظ <0>{path}</0> بمستودع git الخاص �
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where this project keeps its git repository."
 msgstr "اختر أين يحتفظ هذا المشروع بمستودع git الخاص به."
+
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Choose the project this session is forwarded to and which worker handles it."
+msgstr "اختيار المشروع الذي تُحوَّل إليه هذه الجلسة وبيئة التنفيذ التي تتولاها."
 
 #: src/components/assets/ProjectPickerModal.tsx
 msgid "Choose which projects to filter by. Sorted by latest activity."
@@ -7861,6 +7866,7 @@ msgstr "جارِ الاستنساخ…"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -8914,6 +8920,7 @@ msgstr "التحكم في مستوى جهد الاستدلال"
 #: src/types/ViewType.ts
 msgid "Conversation"
 msgstr "محادثة"
+
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Conversation created, but the task could not be linked to it."
@@ -15646,19 +15653,10 @@ msgstr "الصيغ غير معروفة"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
 msgid "Forward"
 msgstr "إرسال"
-
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Forward session"
-msgstr "تحويل الجلسة"
-
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-msgid "Forward this session to a new session on another project"
-msgstr "تحويل هذه الجلسة إلى جلسة جديدة في مشروع آخر"
 
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Forward to worker"
@@ -19985,8 +19983,8 @@ msgid "mark it as read"
 msgstr "تعليمها كمقروءة"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#~ msgid "Mark it seen and close its tab; it stays in your chats"
-#~ msgstr ""
+msgid "Mark it seen and close its tab; it stays in your chats"
+msgstr ""
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Mark it seen: it leaves this list; the session stays as it is"
@@ -24516,6 +24514,10 @@ msgstr "يجب فتح مشروع لإرسال هذه التعليقات."
 #: src/components/notes/useNoteWorker.ts
 msgid "Open a project to work on this note."
 msgstr "يُرجى فتح مشروع للعمل على هذه الملاحظة."
+
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+msgid "Forward this session to a new session on another project"
+msgstr "تحويل هذه الجلسة إلى جلسة جديدة في مشروع آخر"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Open a session on this machine"
@@ -38647,7 +38649,7 @@ msgstr "مرئي"
 msgid "Visitor"
 msgstr "زائر"
 
-#. placeholder {0}: nameFromEmail(other)
+#. placeholder {0}: nameOf(other)
 #: src/components/help/help-request.tsx
 msgid "Waiting for {0}"
 msgstr ""
