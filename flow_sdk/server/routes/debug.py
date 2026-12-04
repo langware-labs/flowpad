@@ -64,7 +64,7 @@ async def debug_trigger_callbacks():
     """List registered Python callbacks usable as `ActionType.CALLBACK` targets.
 
     The triggers UI reads this to surface a human-readable `meaning` for the
-    callback wired into a FSOp trigger (e.g. `builtin_transcript_streamer_route`).
+    callback wired into a FSOp trigger (e.g. `builtin_toplog_filter_apply`).
 
     Standard ``ApiResponse`` envelope (consumed via the SDK ``apiClient``,
     which unwraps ``data``)::

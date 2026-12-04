@@ -183,7 +183,12 @@ fails safe.
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any
-transcript change (PTY **and** headless — the FSOp streamer watches both). It:
+transcript change (PTY **and** headless). A change is found by looking at the file, never
+from an OS file event: the fast scan (`agentic_process/transcript_scan.py`) stats every session
+that has a worker every 5 s against the size and mtime last consumed, and the full scan
+(`transcript_streamer/catch_up.full_scan`) does the same for every transcript on the machine
+once a minute. A status can therefore trail its transcript by up to ~6 s; a question or a plan
+does not, since its hook moves the status at once. The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
