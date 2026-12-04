@@ -154,3 +154,16 @@ def test_usage_entry_to_dict_carries_cost_usd():
         **base,
     )
     assert cumulative.to_dict()["cost_usd"] == 0.0
+
+
+def test_opencode_prices_gemini_4_neon_at_its_own_rates():
+    """A Neon session is not costed at the GLM default (it was, as an unknown model)."""
+    from flow_sdk.transcript_analyzer.pricing.opencode import GEMINI_4_NEON, GLM_5_2, pricing_for
+
+    assert pricing_for("openrouter/google/gemini-4-neon") is GEMINI_4_NEON
+    assert pricing_for("google/gemini-4-neon") is GEMINI_4_NEON
+    assert pricing_for("openrouter/no-such/model") is GLM_5_2
+    rates = {tuple(sorted(item.dims.items())): item.per_unit_usd * 1_000_000 for item in GEMINI_4_NEON.items}
+    assert rates[(("cache", "none"), ("io", "input"))] == pytest.approx(3.0)
+    assert rates[(("io", "output"),)] == pytest.approx(15.0)
+    assert rates[(("cache", "read"), ("io", "input"))] == pytest.approx(0.15)

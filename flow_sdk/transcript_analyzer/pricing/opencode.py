@@ -44,6 +44,9 @@ GLM_5 = _flat_pricing("z-ai/glm-5", 1.10, 3.50)
 GLM_4_7 = _flat_pricing("z-ai/glm-4.7", 0.60, 2.00)
 GLM_4_7_FLASH = _flat_pricing("z-ai/glm-4.7-flash", 0.10, 0.40)
 GLM_4_6 = _flat_pricing("z-ai/glm-4.6", 0.40, 1.75)
+# Vertex global endpoint, 2026-11 -- the rates the hub meters these models at.
+GEMINI_4_NEON = _flat_pricing("google/gemini-4-neon", 3.00, 15.00, cached_in=0.15)
+GEMINI_4_CARBON = _flat_pricing("google/gemini-4-carbon", 2.00, 10.00, cached_in=0.10)
 
 OPENCODE_PRICING: dict[str, ModelPricing] = {
     "z-ai/glm-5.2": GLM_5_2,
@@ -52,6 +55,8 @@ OPENCODE_PRICING: dict[str, ModelPricing] = {
     "z-ai/glm-4.7-flash": GLM_4_7_FLASH,
     "z-ai/glm-4.7": GLM_4_7,
     "z-ai/glm-4.6": GLM_4_6,
+    "google/gemini-4-neon": GEMINI_4_NEON,
+    "google/gemini-4-carbon": GEMINI_4_CARBON,
 }
 
 # The tier map's mid model — what an unqualified opencode run resolves to.
