@@ -48,7 +48,7 @@ import { useTheme } from 'next-themes';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationGutter } from './AnnotationGutter';
 import { SurfaceSwitchWaitNotice } from './SurfaceSwitchWaitNotice';
-import { useSurfaceSwitchWait } from './use-process-surface';
+import { useSessionPane } from './use-session-pane';
 import { ColumnHeaderBar } from './ColumnHeaderBar';
 import { PaneBar } from './PaneBar';
 import { PaneSelectorBar } from './PaneSelectorBar';
@@ -61,7 +61,6 @@ import { FrozenWhenHidden } from './FrozenWhenHidden';
 import { SimpleChatPane } from './SimpleChatPane';
 
 import { useIsAdvanced } from '@src/components/view-mode';
-import { useSessionSurface } from '@src/contexts/view-mode-context';
 import { PtySyncProvider, usePtySyncSession } from './PtySyncContext';
 import { TerminalRuntimeErrorBanner } from './TerminalRuntimeErrorBanner';
 import {
@@ -121,7 +120,12 @@ import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 // signal an image paste delivers to the PTY, which the CLI reads the system
 // clipboard on. Re-emitted after annotation so the CLI inlines the annotated image.
 const bracketedPaste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite, terminalScrollback } from './terminalConfig';
+import {
+  XTERM_BASE_OPTIONS,
+  applyRtlGridContract,
+  registerOsc52ClipboardWrite,
+  terminalScrollback,
+} from './terminalConfig';
 import { retireXterm } from './retire-xterm';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
@@ -196,52 +200,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [active, reviewable, process, process?.needs_you]);
   const { navigation, currentDock } = useDockNavigation();
   const { resolvedTheme } = useTheme();
-  // Skin layer: the view mode's SURFACE decides which pane shows (the session's
-  // own switch is the selector). The xterm stays mounted underneath the chat
-  // overlay (same session, same PTY — see SimpleChatPane), so switching is
-  // instant and never resets the terminal. Embedded terminals (chat side panel)
-  // and shell-only tabs (no AgenticProcess) always keep the xterm.
+  // Which pane shows is decided in `useSessionPane`. Embedded terminals (chat side
+  // panel) and shell-only tabs (no AgenticProcess) always keep the xterm.
   const isAdvanced = useIsAdvanced();
-  // Only the `chat` surface forces the pane. `vibe` renders VibeWorkspace, not
-  // this component, so reaching here in vibe means the surfaces disagree (a
-  // popped-out window, a mode-less process URL) — fall through to the process's
-  // own transport via `isHeadless` below rather than pinning the pane, which
-  // would put a chat over the live PTY of any task-runner process.
-  const surface = useSessionSurface();
-  const wantChat = surface === 'chat';
-  // Headless (`pty_mode === false`): there is no PTY/xterm to skin — the chat
-  // pane is the ONLY view. Force it on regardless of the surface, and (in the
-  // render) skip mounting the xterm container entirely so no PtySync attach is
-  // attempted for a process that has no shell.
-  const isHeadless = !embedded && !!process && process.isHeadless;
-  // Chat and the terminal are mutually exclusive: a chat surface over a live PTY
-  // is only ever a switch on its way. When that switch has to WAIT (the agent is
-  // mid-turn, or background work still runs in the PTY) the terminal stays on
-  // screen with a line saying why, instead of a chat whose questions and
-  // prompts would land in a terminal nobody sees.
-  const switchWait = useSurfaceSwitchWait(process?.id);
-  const showSimpleChat = wantChat ? !embedded && !!process && !switchWait : isHeadless;
-  // The chat pane is a full render of the transcript (a 600-row chat ≈ 4 s). The surface
-  // is GLOBAL — one view mode for the whole app — so every pooled panel, shown or not,
-  // used to mount its pane when the mode flipped to chat and unmount it on the way back:
-  // 11 s with three long chats pooled, on every switch between a chat tab and a terminal
-  // tab (FLOWPAD-2193). A panel now mounts its pane the first time it is SHOWN as chat and
-  // keeps it: when the surface moves on the pane is hidden, not rebuilt, so a flip is a
-  // visibility change. `chatMounted` only ever goes true.
-  //
-  // Also not for a panel that is merely LEFT: on a switch the surface follows the NEW url
-  // at once while the pool still lists the OLD panel as shown, and that panel's own mode
-  // reconcile can flap its transport for a commit — either looked like "active in chat"
-  // and mounted a 1373-row pane on the wrong tab. `active` drops on the next commit, which
-  // cancels this frame.
-  const [chatMounted, setChatMounted] = useState(false);
-  const wantsChatMount = !chatMounted && showSimpleChat && active && !!process;
-  useEffect(() => {
-    if (!wantsChatMount) return;
-    const frame = requestAnimationFrame(() => setChatMounted(true));
-    return () => cancelAnimationFrame(frame);
-  }, [wantsChatMount]);
-  const mountChatPane = chatMounted && !!process;
+  const { isHeadless, showSimpleChat, mountChatPane } = useSessionPane(process, { embedded: !!embedded, active });
   const targetTimestamp = currentDock?.transcriptTimestamp ?? undefined;
 
   const canUseDOM = typeof window !== 'undefined' && typeof document !== 'undefined';

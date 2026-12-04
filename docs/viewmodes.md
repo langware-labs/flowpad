@@ -87,6 +87,11 @@ Both sides are one backend mutation driven by view mode — the mapping is
 mode selector rather than a skin. It replaced a second `chat mode` preference
 that drifted out of sync with this one; one enum, one preference, one control.
 
+Which pane one session tab draws — chat or terminal — is the pure `sessionPane(...)`
+in `ui/src/navigation/session-pane.ts`, decided from the surface, the
+session's transport and a waiting switch. `useSessionPane` is the hook a terminal
+panel reads it through.
+
 Chat and vibe can *render* either transport — they bind to the session's
 transport-independent stream — but `pty_mode` is the session's **durable
 transport intent**, and for a while nothing in `ui/src` ever wrote it back. That
