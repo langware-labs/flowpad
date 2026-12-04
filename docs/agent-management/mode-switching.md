@@ -62,9 +62,15 @@ The current code routes on `pty_mode`:
   the one mode preference, selected in the one control: the footer `ViewToggle`.
   Mount it wherever a session is on screen (`InteractiveTerminal`, and both vibe
   workspaces, which have no terminal) and the transport follows the mode however
-  it changed. The "mode this process was last reconciled to" is keyed by process
-  id at module scope, not per mount: vibe⇄terminal swaps which component renders,
-  so a per-mount ref would lose the previous mode on exactly that transition.
+  it changed. The hook only REPORTS — the mode on screen and the transport the
+  session is on (`observeTransport`). Whether that means a switch, a wait or
+  nothing is decided in the SDK, `ts_sdk/src/process/transport/`:
+  `transport-machine.ts` is the pure decision (`step`, and `transportGate`, the
+  one "can it switch now" predicate), `transport-controller.ts` runs it and keeps
+  one state per process id. The state lives there, not in a component:
+  vibe⇄terminal swaps which component renders, so a per-mount ref would lose the
+  previous mode — and a switch still in flight — on exactly that transition. One
+  switch runs at a time per process, however many components show it.
 
 **Every pick is URL-first.** Selecting a mode only navigates (`?viewMode=`); the
 mounted URL is the single writer, adopting it via `useDockViewModeOverrideSync`.
@@ -148,11 +154,11 @@ above:
   permanently strand a PTY the user ended from the xterm (`/exit` → STOPPED:
   neither busy nor ready) on `pty_mode=true`, and would grey Terminal on a
   FAILED session — the very click that revives it.
-- Declines leave `lastReconciledMode` **unrecorded**, so the effect retries the
-  moment the worker goes idle instead of stranding the session. If the user has
-  gone back to a terminal mode by then, `previous === viewMode` makes the retry a
-  no-op — which is what keeps a refused kill from landing on a terminal the user
-  has returned to.
+- Declines leave the request **unanswered** (the machine's `settledKey` does not
+  move), so it is retried the moment the worker goes idle instead of stranding
+  the session. If the user has gone back to a terminal mode by then, the key is
+  the one already answered and the retry is a no-op — which is what keeps a
+  refused kill from landing on a terminal the user has returned to.
 - Re-enables the control **immediately** once the transport switch resolves, then
   fires `process.loadHistory({ force: true })` in the **background** to pull in
   turns the *other* mode produced. History reconcile is deliberately not awaited

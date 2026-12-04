@@ -71,7 +71,8 @@ BIDIRECTIONAL (FLOWPAD-2105): a **terminal** surface *requires* an interactive
 PTY (`viewModePtyMode`), so selecting Terminal switches the live worker to
 `WorkerMode.Interactive`; selecting **Chat or Vibe** switches it back to
 `WorkerMode.CLI`
-(`ui/src/components/terminal/interactive-terminal/use-process-surface.ts`).
+(`ui/src/components/terminal/interactive-terminal/use-process-surface.ts`
+reports the mode; the decision is the SDK's, `ts_sdk/src/process/transport/`).
 Both directions reach the backend through the **same** action, `switch-mode`:
 `→Interactive` spawns the PTY and returns the same open payload the `open`
 action does, so the client still does its live attach off the response, while
