@@ -253,7 +253,7 @@ def _untracked_in_checkout() -> set[str]:
 
 
 def _target_env() -> dict[str, str | None]:
-    return {key: os.environ.get(key) for key in sorted(_ENV_LOCAL_EXCLUDED)}
+    return {key: os.environ.get(key) for key in _ENV_LOCAL_EXCLUDED}
 
 
 def pytest_sessionstart(session):
@@ -269,9 +269,8 @@ def pytest_collection_finish(session):
     moved = {key: (before[key], now) for key, now in _target_env().items() if now != before[key]}
     if moved:
         raise pytest.UsageError(
-            "Collecting the tests changed which instance / database this run targets: "
-            + ", ".join(f"{key} {old!r} -> {new!r}" for key, (old, new) in moved.items())
-            + ". A test module set it at import; set FLOWPAD_SKIP_DOTENV=true around that import."
+            f"A test module's import changed what this run targets, as {{name: (before, after)}}: {moved}. "
+            "Import it with FLOWPAD_SKIP_DOTENV=true."
         )
     _TEST_CWD.mkdir(parents=True, exist_ok=True)
     os.chdir(_TEST_CWD)

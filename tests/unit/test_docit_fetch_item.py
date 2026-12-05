@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
@@ -14,15 +15,8 @@ fetch_item = importlib.util.module_from_spec(_spec)
 sys.modules["fetch_item"] = fetch_item   # pydantic resolves the annotations through it
 # The script loads `.env.local` over the environment at import (it runs standalone, against the
 # developer's instance). Inside a test run that would re-target every test collected with it.
-_skip_dotenv = os.environ.get("FLOWPAD_SKIP_DOTENV")
-os.environ["FLOWPAD_SKIP_DOTENV"] = "true"
-try:
+with mock.patch.dict(os.environ, FLOWPAD_SKIP_DOTENV="true"):
     _spec.loader.exec_module(fetch_item)
-finally:
-    if _skip_dotenv is None:
-        del os.environ["FLOWPAD_SKIP_DOTENV"]
-    else:
-        os.environ["FLOWPAD_SKIP_DOTENV"] = _skip_dotenv
 
 
 def _run(root: Path, item: dict) -> Path:
