@@ -22,27 +22,24 @@ tag: profiles.participants
 statements:
   - text: Participants of a conversation are shown in the same format in every conversation.
     basis: stated
-    issues:
-      - ui/src/components/conversation/ConversationMembersLine.tsx shows a Flowpad conversation's members as name and email, while ui/src/components/conversation/ChannelParticipants.tsx shows a channel conversation as a channel chip and its raw addresses.
     about:
-      - ui/src/components/conversation/ConversationMembersLine.tsx
-      - ui/src/components/conversation/ChannelParticipants.tsx
+      - ui/src/components/conversation/ParticipantsLine.tsx
+      - ui/src/hooks/use-participants.ts
   - text: A message channel conversation supports participants on every channel, when relevant.
     basis: stated
-    issues:
-      - flow_sdk/builtin/conversation.py:219 keeps a channel conversation's people as `address`, a list of plain strings with no name.
     about:
-      - flow_sdk/builtin/conversation.py:219
+      - flow_sdk/builtin/conversation.py
+      - flow_sdk/stream_inbox/projection.py
   - text: A participant is a profile of a user, like the hub profile; it is stored locally and potentially synced with the cloud.
     basis: stated
     issues:
-      - flow_sdk/builtin/flow_message.py:761 keeps a channel message's sender and recipients as values on the message; no stored profile is linked to a channel participant.
+      - flow_sdk/builtin/conversation.py keeps `participants` as channel, address and name values; a participant is matched to a stored contact by a lookup on its profile (`User.find_by_profile`), and a participant the user never added has no stored profile.
     about:
-      - flow_sdk/builtin/flow_message.py:761
-      - flow_sdk/sources/values/items.py:139
+      - flow_sdk/builtin/conversation.py
+      - flow_sdk/schema/data_spec/contact_profile_spec.py
+      - flow_sdk/builtin/user.py
 requirements:
-  - text: One participants component draws every conversation's participants, replacing ConversationMembersLine and ChannelParticipants in ui/src/components/conversation.
-  - text: A conversation keeps its participants as entries that can each name a stored profile, and `Conversation.address` is read from them (flow_sdk/builtin/conversation.py).
+  - text: Decide whether a participant the user never added gets a stored profile row, given that profiles are added only by the user (profiles.local).
 ```
 
 ```statements
@@ -74,36 +71,26 @@ statements:
   - text: All of the user's profiles are saved locally.
     basis: stated
     issues:
-      - flow_sdk/builtin/user.py:376 `upsert_contact` saves nobody who has neither an email nor a hub id, so a profile known only by a channel id cannot be saved.
-      - flow_sdk/sources/values/items.py:139 `UserProfile` is a value carried on a message; no local row holds a profile on a provider.
       - No code in flow_sdk, ts_sdk/src or ui/src reads the hub's `profiles` action, so the user's own linked cloud profiles are not saved locally.
     about:
-      - flow_sdk/builtin/user.py:354
-      - flow_sdk/sources/values/items.py:139
+      - flow_sdk/builtin/user.py
+      - flow_sdk/schema/data_spec/contact_profile_spec.py
   - text: 'A profile has local fields that let the user manage contacts, for example trusted: bool. The user may allow automations to run only for approved users, to avoid prompt injection from outsiders.'
     basis: stated
-    issues:
-      - flow_sdk/builtin/user.py:128 `User` has no `trusted` field and no other field for managing a contact.
-      - The only sender approval is `allowed_senders`, a list of addresses on one data source read by an agent's serve loop (flow_sdk/builtin/agent_serve.py:702); it is not a field of a profile.
-      - flow_sdk/stream_inbox/message_tags.py:167 `scoped_rules` chooses the automations of a message by tag, target and scope only, with no condition on who sent it.
     about:
-      - flow_sdk/builtin/user.py:128
-      - flow_sdk/builtin/agent_serve.py:702
-      - flow_sdk/stream_inbox/message_tags.py:167
+      - flow_sdk/builtin/user.py
+      - flow_sdk/stream_inbox/trust.py
   - text: We never download the profiles of a channel and connect them locally. Profiles are added explicitly by the user, and marked trusted by the user.
     basis: stated
     issues:
-      - flow_sdk/app/actions/flow_message_action.py:137 `_learn_address_book` saves every member of a conversation roster as a contact when a conversation is created, received, shared or accepted, without the user adding them.
-      - flow_sdk/app/actions/address_book_action.py:50 `scan_address_book` saves the people of every known roster in one pass.
+      - flow_sdk/app/actions/flow_message_action.py `_learn_address_book` still saves every member of a Flowpad conversation roster as a contact (untrusted, with no profile) when a conversation is created, received, shared or accepted, without the user adding them.
+      - flow_sdk/app/actions/address_book_action.py `scan_address_book` still saves the people of known rosters when a contact's conversations are listed; the user-facing scan action and its Refresh button are gone.
     about:
-      - flow_sdk/app/actions/flow_message_action.py:137
-      - flow_sdk/app/actions/address_book_action.py:50
+      - flow_sdk/app/actions/flow_message_action.py
+      - flow_sdk/app/actions/address_book_action.py
 requirements:
-  - text: A profile is a stored local row keyed by its provider and the provider's id, so a person with no email and no hub id can be saved (flow_sdk/builtin/user.py).
   - text: The user's own linked cloud profiles are read from the hub and saved locally.
-  - text: The local profile gets user-managed fields, starting with `trusted`, that never leave the machine.
-  - text: An automation can be limited to messages from approved profiles (flow_sdk/stream_inbox/message_tags.py `scoped_rules`).
-  - text: '`_learn_address_book` and `scan_address_book` stop saving people on their own: a person becomes a profile only by the user''s action (flow_sdk/app/actions/flow_message_action.py, flow_sdk/app/actions/address_book_action.py).'
+  - text: '`_learn_address_book` and `scan_address_book` stop saving people on their own; the roster names a conversation needs are read from the roster, not from contact rows (flow_sdk/builtin/conversation.py reads contacts as an identity cache today).'
 ```
 
 ```statements
@@ -134,18 +121,20 @@ statements:
   - text: A message received from an untrusted profile never goes through automation or processing; the user has to approve the profile first. This includes the classification of messages. This is supported at the message channel API level.
     basis: stated
     issues:
-      - flow_sdk/stream_inbox/message_tags.py `enroll` queues classification for every incoming message that is not from the user or their own agent, whoever sent it.
-      - flow_sdk/schema/data_spec/message_processing_spec.py `classification_runs` defaults to true, so a classification on arrival starts the automations of the tags it adds, with no check of the sender.
-      - flow_sdk/schema/data_spec/message_sender_spec.py `MessageSender` carries a kind, an id, a channel and an address, and nothing that says whether the sender is trusted, so the message channel API cannot refuse an untrusted sender.
+      - The verdict is stored on the message as `message_processing.classification = blocked` (flow_sdk/stream_inbox/message_tags.py `enroll`), not carried by `MessageSender`; a consumer that reads a message without its processing state does not see it.
     about:
       - flow_sdk/stream_inbox/message_tags.py
+      - flow_sdk/stream_inbox/trust.py
       - flow_sdk/schema/data_spec/message_processing_spec.py
-      - flow_sdk/schema/data_spec/message_sender_spec.py
+      - flow_sdk/builtin/user.py
   - text: There is no exception for untrusted messages.
     basis: stated
+    issues:
+      - flow_sdk/stream_inbox/message_tags.py `enroll` does not hold a message on a channel an agent answers (`trust.answered_by_agent`), following profiles.scope; the user can also release one held message with Run once (`trust.release`) without trusting its sender.
+    about:
+      - flow_sdk/stream_inbox/trust.py
 requirements:
-  - text: The message channel API (flow_sdk/sources and the stream inbox projection) carries one trust verdict with every inbound message, read from the sender's local profile, and every consumer reads that one field.
-  - text: '`enroll` leaves a message from an untrusted profile unprocessed, with no classification and no automation, and enrolls it when the user approves the profile (flow_sdk/stream_inbox/message_tags.py).'
+  - text: Decide whether Run once, and the channels an agent answers, are allowed by "no exception", or must go.
 ```
 
 ```statements

@@ -42,7 +42,8 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId }: ContactsDi
   const [query, setQuery] = useState('');
   const [detailFor, setDetailFor] = useState<User | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
-  const { contacts, refetch } = useContacts(excludeUserId, open);
+  const [adding, setAdding] = useState(false);
+  const { contacts } = useContacts(excludeUserId, open);
   const { groups } = useContactsGroups(open);
   // The agents this person may add to a conversation: read only while their tab shows.
   const { agents } = useAgentSuggestions(open && tab === 'agents');
@@ -82,7 +83,13 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId }: ContactsDi
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md" data-testid="contacts-dialog">
           <DialogHeader>
-            <ContactsTitle refetch={refetch} testId="contacts" />
+            <ContactsTitle
+              onAdd={() => {
+                setTab('people');
+                setAdding(true);
+              }}
+              testId="contacts"
+            />
           </DialogHeader>
 
           <SegmentedControl
@@ -144,7 +151,12 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId }: ContactsDi
               </Button>
             </>
           ) : tab === 'people' ? (
-            <ContactRows contacts={people} testId="contacts" onOpen={setDetailFor} />
+            <ContactRows
+              contacts={people}
+              testId="contacts"
+              onOpen={setDetailFor}
+              onAddClose={adding ? () => setAdding(false) : undefined}
+            />
           ) : tab === 'agents' ? (
             <ContactListBox empty={<Trans>No agents you can add to a conversation yet.</Trans>}>
               {shownAgents.map((agent) => (

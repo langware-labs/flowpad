@@ -583,6 +583,11 @@ export function MessageBubble({
                 onEditName={!isBot && onEditName ? startEdit : undefined}
                 onDelete={onDeleteMessage ? () => setConfirmingDelete(true) : undefined}
                 deleteLocalCopyOnly={deleteLocalCopyOnly}
+                blocked={
+                  flowMessage?.automationBlocked
+                    ? { onRunOnce: () => void flowMessage.runOnce(), onRunAlways: () => void flowMessage.runAlways() }
+                    : undefined
+                }
               />
             </span>
           )}

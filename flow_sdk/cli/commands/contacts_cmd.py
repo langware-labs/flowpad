@@ -43,7 +43,7 @@ def _me(port: int) -> Optional[str]:
 
 
 def load_contacts(port: int) -> list[dict]:
-    """Every known person, one entry each: ``{id, name, email, user_id}``."""
+    """Every known person, one entry each: ``{id, name, email, user_id, trusted}``."""
     from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
 
     rows = get_graph_json(graph_url(port, "user"), on_error=_on_error) or []
@@ -54,7 +54,10 @@ def load_contacts(port: int) -> list[dict]:
             continue
         email = normalize_email(u.get("email"))
         key = u.get("user_id") or email or u.get("id")
-        c = merged.setdefault(key, {"id": u.get("id"), "name": None, "email": None, "user_id": u.get("user_id")})
+        c = merged.setdefault(
+            key, {"id": u.get("id"), "name": None, "email": None, "user_id": u.get("user_id"), "trusted": False}
+        )
+        c["trusted"] = c["trusted"] or bool(u.get("trusted"))
         c["name"] = c["name"] or u.get("name")
         c["email"] = c["email"] or email
     return list(merged.values())

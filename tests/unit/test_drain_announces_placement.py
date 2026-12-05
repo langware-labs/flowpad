@@ -45,6 +45,10 @@ def announced(monkeypatch):
 
 
 async def test_the_drain_announces_an_inbound_message_it_places(announced):
+    from flow_sdk.builtin.user import User
+
+    # The sender is somebody the person trusts: a stranger's message is held, and a held one is not announced.
+    await (await User.upsert_contact(email="someone@example.com")).set_trusted(True)
     with scripted_provider("drain-announce", projected=True) as script:
         script.push(*_messages(2))
         box = StreamInbox(f"{mint_uuid()}@drain", provider="drain-announce")

@@ -167,4 +167,19 @@ describe('message ⋮ menu', () => {
     openMenu();
     expect(screen.getByTestId('message-forwarded-marker')).toBeTruthy();
   });
+
+  it('a message held for its untrusted sender offers Run once and Run always, first in the menu', () => {
+    const blocked = { onRunOnce: vi.fn(), onRunAlways: vi.fn() };
+    render(<MessageActionsMenu flowMessageId="m-1" blocked={blocked} />);
+    openMenu();
+    expect(screen.getByTestId('automation-blocked').textContent).toBe('Automation blocked');
+    const items = screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'));
+    expect(items.slice(0, 2)).toEqual(['message-run-once', 'message-run-always']);
+    fireEvent.click(screen.getByTestId('message-run-once'));
+    expect(blocked.onRunOnce).toHaveBeenCalledOnce();
+    cleanup();
+    render(<MessageActionsMenu flowMessageId="m-1" />);
+    openMenu();
+    expect(screen.queryByTestId('automation-blocked')).toBeNull();
+  });
 });

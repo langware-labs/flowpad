@@ -3,6 +3,7 @@ import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { TypeId } from '../models/TypeId';
 import { ChannelTransport, type IChannelSpec } from '../models/ChannelSpec';
+import type { IContactProfile } from '../models/ContactProfile';
 import { DockPointerData } from '../models/DockPointer';
 import { ConnectionManager, DataOp } from '../websocket';
 import { Callable } from '../types';
@@ -197,6 +198,10 @@ export interface IConversation extends IEntity {
   /** Who a channel conversation is with (a phone number, an email address, a chat id) — set when it
    *  starts; private to this machine. */
   address?: string[];
+  /** The same people as `address`, each with the name the channel gave. */
+  participants?: IContactProfile[];
+  /** Senders with a message held for the user's approval — the StreamInbox row's "N untrusted". */
+  untrusted_count?: number;
   /** When the conversation's first message was sent or received. */
   started_at?: string | Date | null;
   /** When it ended: a call hung up, or a thread retired by its channel's timeout. */
@@ -272,6 +277,8 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   /** Someone other than the person answers this channel (an Agent / a deployment); `false` = their own channel. */
   channel_answered?: boolean | null;
   address?: string[];
+  participants?: IContactProfile[];
+  untrusted_count?: number;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
@@ -309,6 +316,8 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.channel_source_id = entity.channel_source_id ?? null;
     this.channel_answered = entity.channel_answered ?? null;
     this.address = entity.address ?? [];
+    this.participants = entity.participants ?? [];
+    this.untrusted_count = entity.untrusted_count ?? 0;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];

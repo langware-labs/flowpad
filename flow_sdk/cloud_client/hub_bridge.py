@@ -760,7 +760,9 @@ class HubWsBridge:
 
                     # Announce it to message automations — after the row landed, so the
                     # rule's subject reads it. Our own echoes are refused by the subject.
-                    if not _is_session_traffic(payload):
+                    from flow_sdk.stream_inbox.trust import held
+
+                    if not _is_session_traffic(payload) and not held(materialized):   # a held message is announced on its release
                         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
 
                         emit_conversation_message_tag(fm_id, conversation_id)
@@ -1011,7 +1013,13 @@ class HubWsBridge:
                 # only exists here from now on): announce it the way an arriving message is, so a source waiting on
                 # arrivals lists it.
                 guest_ref = data.get("guest_message")
-                if isinstance(guest_ref, dict) and guest_ref.get("status") == GuestMessageStatus.PASSED:
+                from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+                if (
+                    isinstance(guest_ref, dict)
+                    and guest_ref.get("status") == GuestMessageStatus.PASSED
+                    and not held(existing)   # a held message is announced on its release
+                ):
                     from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
 
                     emit_conversation_message_tag(
