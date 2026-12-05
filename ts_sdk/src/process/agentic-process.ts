@@ -584,6 +584,22 @@ function headlessOutput(ptyMode: boolean): { outputFormat?: 'stream-json' } {
   return ptyMode ? {} : { outputFormat: 'stream-json' };
 }
 
+/** What `AgenticProcess.start` takes. */
+type StartOptions = {
+  instruction?: string;
+  visible?: boolean;
+  ptyTimeout?: number;
+  /** Initial PTY dimensions. Authoritative resize is issued by the
+   * InteractiveTerminal once xterm has fitted; this seed exists so the
+   * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
+  cols?: number;
+  rows?: number;
+  /** Explicit user retry of a failed-to-start process: clears the
+   * server-side `start_failure` latch before launching. Without it the
+   * backend refuses to respawn a latched process. */
+  retry?: boolean;
+};
+
 // Deliberately no `implements IAgenticProcess`: that interface is the WIRE
 // shape, and this class stores the four `*_folder` fields hydrated (`FSRef`,
 // parsed from the wire's `FSRefJson`). Every other member is still checked
@@ -3251,23 +3267,33 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * @param options - Optional instruction to execute
    * @returns Shell session ID and session ID
    */
-  async start(
-    options?: {
-      instruction?: string;
-      visible?: boolean;
-      ptyTimeout?: number;
-      /** Initial PTY dimensions. Authoritative resize is issued by the
-       * InteractiveTerminal once xterm has fitted; this seed exists so the
-       * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
-      cols?: number;
-      rows?: number;
-      /** Explicit user retry of a failed-to-start process: clears the
-       * server-side `start_failure` latch before launching. Without it the
-       * backend refuses to respawn a latched process. */
-      retry?: boolean;
-    },
-    hooks?: { beforeAttach?: () => void },
-  ): Promise<boolean> {
+  /**
+   * `open` and `switch-mode` are the two calls that start or end this session's
+   * worker. They run ONE AT A TIME, in the order asked: an `open` sent while a
+   * switch was still in flight (a Retry, a second panel) started a worker beside
+   * the one being ended. A call that is alone runs at once; each keeps its own
+   * result, and a failed one does not hold up the next.
+   */
+  private lifecycleTail: Promise<void> | null = null;
+
+  private inLifecycleOrder<T>(call: () => Promise<T>): Promise<T> {
+    const result = this.lifecycleTail ? this.lifecycleTail.then(call) : call();
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.lifecycleTail = settled;
+    void settled.then(() => {
+      if (this.lifecycleTail === settled) this.lifecycleTail = null;
+    });
+    return result;
+  }
+
+  start(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
+    return this.inLifecycleOrder(() => this.startNow(options, hooks));
+  }
+
+  private async startNow(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
     // No client-side STOPPING guard. The server's ``open`` action runs
     // ``reap_if_orphaned()`` at entry: if the row is stuck in STOPPING with
     // a dead worker, it's reset to STOPPED and the start proceeds normally.
@@ -3446,7 +3472,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Only pre/post work differs: Interactive attaches via {@link adoptOpenPayload}
    * and emits `restarted`; CLI must NOT (it would re-attach a dead PTY).
    */
-  async switchMode(mode: WorkerMode): Promise<void> {
+  switchMode(mode: WorkerMode): Promise<void> {
+    return this.inLifecycleOrder(() => this.switchModeNow(mode));
+  }
+
+  private async switchModeNow(mode: WorkerMode): Promise<void> {
     const wantPty = mode === WorkerMode.Interactive;
     const shell = !wantPty && this.shell_id ? Shell.getByIdFromCache(this.shell_id) : null;
     const shellStatus = shell?.status;
