@@ -70,14 +70,18 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
 - **I6 — a runtime lives as long as its tab.** `TerminalPool`, mounted once in
   `RootLayout`, renders every terminal panel ever shown through a portal into a
   container it owns. All containers share one stack, full size, that sits in the
-  slot shown last — a `TerminalSlot`, which a layout places for the tab it names
-  (`TabbedTerminal` for the tab the URL names, a workspace's `WorkspaceSessionPane` for
-  its session); a tab switch only flips which panel is visible
+  slot shown last — a `TerminalSlot`, which `TabbedTerminal` places for the tab
+  the URL names; a tab switch only flips which panel is visible
   and moves nothing, so no panel is re-laid-out and every scroll offset stays. A
   change of layout moves the stack whole, once (to the new slot, or to a
   full-size parking when no slot is on screen), and the pool puts scroll offsets
   back — it never unmounts a live terminal, so nothing re-opens, re-streams or
-  replays. A panel goes when its tab closes. (Moving single panels into a 0×0
+  replays. A workspace's session pane (`WorkspaceSessionPane`) is an ADOPT slot:
+  it takes its own session's container and never the stack — the pane is about a
+  third of the page, and the stack following it would lay every other pooled
+  terminal and chat out at that width. The adopted panel is active on the
+  workspace's own address and on every child's (`workspacePanelKey`), and bare
+  (no toolbar, bottom bar or side drawer). A panel goes when its tab closes. (Moving single panels into a 0×0
   parking re-laid-out a long chat at zero width on every switch away: 7–15 s on
   prod 0.2.179, FLOWPAD-2193.)
 
@@ -122,7 +126,7 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
 | I2 (step 2) | `ui/tests/unit/dock-loader/canonicalize.test.ts` |
 | I5 | `ui/tests/unit/dock-loader/dock-layout.test.ts` |
 | I7 | `ui/tests/unit/dock-loader/loader-redirect.test.ts` — a real `createBrowserRouter` with `redirectHistoryStrategy` on jsdom history, for a loader using `redirect()` and one using `replace()`: a click that redirects is one new entry and Back returns to where it was clicked, a replacing navigation stays a replace, a cold load that redirects leaves no extra entry |
-| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it), `ui/tests/unit/session-layouts-random.test.tsx` (a seeded walk over layouts: one runtime per session, one active panel, a shown panel sits in its slot, no transport switch from a layout change) |
+| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it), `ui/tests/unit/session-layouts-random.test.tsx` (a seeded walk over a session's tab, its workspace on its own address, on a document tab and beside a terminal tab: one runtime per session, exactly the panels on screen active, a shown panel sits in its pane, the stack never enters a workspace pane, no transport switch from a layout change), `ui/tests/unit/terminal-pool-adopt.test.ts` (a workspace pane takes its own panel and never the stack) |
 | All, in a browser | `ui/tests/manual_regression/navigation/` — `every_place_renders` (real entities, every mode), `terminal_round_trips` (a live terminal → every kind of place → back) and `chat_round_trips` (a long chat keeps its node and scroll position across a tab switch and a layout change) |
 | Speed | `ui/tests/manual_regression/navigation/tab_switch_perf.md.ts` — budgets on a production build (below), including leaving and returning to a long chat |
 

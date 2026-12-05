@@ -4,6 +4,7 @@ import {
   INITIAL_TRANSPORT_STATE as INITIAL,
   step,
   transportGate,
+  withAsk,
   type TransportEffect,
   type TransportInput,
   type TransportState,
@@ -99,6 +100,68 @@ describe('transport machine — one rule per case', () => {
     });
   });
 
+  it('a screen that states no transport never switches, whatever the session is doing', () => {
+    for (const actual of [PTY, CHAT]) {
+      for (const working of [false, true]) {
+        for (const held of [false, true]) {
+          const first = see(INITIAL, { mode: null, key: 'workspace', actual, working, held });
+          expect(first.effects, `first sight ${actual}`).toEqual([]);
+          // …nor when it follows a screen that stated the OTHER transport and was answered.
+          const other = actual === PTY ? CHAT : PTY;
+          const answered = see(INITIAL, { mode: other, key: 'tab', actual: other }).state;
+          const moved = see(answered, { mode: null, key: 'workspace', actual, working, held });
+          expect(moved.effects.filter((effect) => effect.type === 'switch'), `after a tab ${actual}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('it still reloads a chat transcript once, after the turn', () => {
+    const onChatTab = see(INITIAL, { ...toChat, actual: CHAT }).state;
+    const midTurn = see(onChatTab, { mode: null, key: 'workspace', actual: CHAT, working: true });
+    expect(midTurn.effects).toEqual([]);
+    const idle = see(midTurn.state, { mode: null, key: 'workspace', actual: CHAT });
+    expect(idle.effects).toEqual([RELOAD]);
+    expect(see(idle.state, { mode: null, key: 'workspace', actual: CHAT }).effects).toEqual([]);
+  });
+
+  it('a switch still in flight when the screen stops stating a transport lands and is not followed', () => {
+    const asked = see(settled, toChat);
+    const inWorkspace = see(asked.state, { mode: null, key: 'workspace' });
+    expect(inWorkspace.effects).toEqual([]);
+    // One reload for the landing — not a second one for the screen's own key.
+    expect(step(inWorkspace.state, { type: 'switched' })).toMatchObject({
+      state: { settledKey: 'workspace', inFlight: null, wait: null },
+      effects: [RELOAD],
+    });
+  });
+
+  it('a wait ends when the screen returns to the request already answered', () => {
+    const waiting = see(settled, { ...toChat, working: true });
+    expect(waiting.state.wait).toBe('busy');
+    expect(see(waiting.state, { working: true }).state.wait).toBeNull();
+  });
+
+  it('a pick on a screen that states none is a request under its own key', () => {
+    const screen = input({ mode: null, key: 'workspace' });
+    expect(withAsk(screen, null)).toBe(screen);
+    expect(withAsk(screen, { mode: CHAT, key: 'ask#1' })).toEqual({ ...screen, mode: CHAT, key: 'ask#1' });
+    // A screen that states a transport is not overridden by an old pick.
+    expect(withAsk(input(), { mode: CHAT, key: 'ask#1' })).toEqual(input());
+
+    const inWorkspace = see(settled, { mode: null, key: 'workspace' }).state;
+    const pick = (state: TransportState, ask: { mode: WorkerMode; key: string }, actual: WorkerMode) =>
+      step(state, { type: 'input', input: withAsk({ ...screen, actual }, ask) });
+    const first = pick(inWorkspace, { mode: CHAT, key: 'ask#1' }, PTY);
+    expect(first.effects).toEqual([SWITCH(CHAT)]);
+    const onChat = step(first.state, { type: 'switched' }).state;
+    // Answered once: the screen stands on that pick and it is not repeated…
+    expect(pick(onChat, { mode: CHAT, key: 'ask#1' }, CHAT).effects).toEqual([]);
+    expect(pick(onChat, { mode: CHAT, key: 'ask#1' }, PTY).effects).toEqual([]);
+    // …and a second pick in the same visit is answered too.
+    expect(pick(onChat, { mode: PTY, key: 'ask#2' }, CHAT).effects).toEqual([SWITCH(PTY)]);
+  });
+
   it('the gate refuses a switch only while a turn is in flight', () => {
     expect(transportGate(PTY, true, PTY)).toEqual({ needsSwitch: false, route: null, blocked: false });
     expect(transportGate(PTY, false, CHAT)).toEqual({ needsSwitch: true, route: 'switch-mode', blocked: false });
@@ -106,8 +169,8 @@ describe('transport machine — one rule per case', () => {
   });
 });
 
-const SCREENS: Array<[string, WorkerMode]> = [
-  ['vibe', CHAT],
+const SCREENS: Array<[string, WorkerMode | null]> = [
+  ['workspace', null],
   ['chat', CHAT],
   ['terminal', PTY],
 ];
@@ -119,6 +182,8 @@ function runSeed(seed: number): void {
   let state = INITIAL;
   let world = input({ actual: pick([PTY, CHAT]) });
   let shown = true;
+  // The latest pick made where the screen states none — kept as the controller keeps it.
+  let ask: { mode: WorkerMode; key: string } | null = null;
   const at = (what: string) => `seed ${seed}: ${what}`;
 
   let running = 0;
@@ -131,12 +196,14 @@ function runSeed(seed: number): void {
         expect(++running, at('a second switch while one is in flight')).toBe(1);
         expect(state.input?.working || state.input?.held, at('a switch mid-turn or while held')).toBe(false);
         expect(effect.mode, at('a switch to the transport it is on')).not.toBe(state.input?.actual);
+        // A switch is always somebody's request: a stated transport, or a pick.
+        expect(state.input?.mode, at('a switch nobody asked for')).toBe(effect.mode);
       } else if (event.type === 'input') {
-        expect(event.input, at('a transcript reload mid-turn')).toMatchObject({ mode: CHAT, working: false });
+        expect(event.input, at('a transcript reload mid-turn')).toMatchObject({ actual: CHAT, working: false });
       }
     }
   };
-  const report = () => shown && apply({ type: 'input', input: world });
+  const report = () => shown && apply({ type: 'input', input: withAsk(world, ask) });
   const settleFlight = (outcome: 'switched' | 'refused_background' | 'failed') => {
     if (!state.inFlight) return;
     if (outcome === 'switched') world = { ...world, actual: state.inFlight.mode };
@@ -145,16 +212,22 @@ function runSeed(seed: number): void {
 
   for (let i = 0; i < 60; i++) {
     const roll = random();
-    if (roll < 0.25) {
+    if (roll < 0.2) {
       const [key, mode] = pick(SCREENS);
       world = { ...world, key, mode };
+      if (mode !== null) ask = null;
+    } else if (roll < 0.27) {
+      if (world.mode === null) ask = { mode: pick([PTY, CHAT]), key: `ask#${i}` };
     } else if (roll < 0.4) world = { ...world, working: !world.working };
     else if (roll < 0.5) world = { ...world, held: !world.held };
     else if (roll < 0.55) world = { ...world, actual: pick([PTY, CHAT]) };
     else if (roll < 0.85) settleFlight(pick(['switched', 'switched', 'refused_background', 'failed']));
     else if (roll < 0.93) {
       shown = !shown;
-      if (!shown) apply({ type: 'release' });
+      if (!shown) {
+        apply({ type: 'release' });
+        ask = null;
+      }
     }
     report();
   }
@@ -163,6 +236,7 @@ function runSeed(seed: number): void {
   settleFlight('switched');
   shown = true;
   const wanted = world.actual === PTY ? CHAT : PTY;
+  ask = null;
   world = { ...world, key: 'last', mode: wanted, working: false, held: false };
   for (let i = 0; i < 4; i++) {
     report();
@@ -199,5 +273,32 @@ describe('transport machine — random lives', () => {
       }
     }
     expect(switches).toBe(1);
+  });
+
+  it('a workspace beside a terminal tab never switches the session; one pick switches it once', () => {
+    let actual: WorkerMode = PTY;
+    let switches = 0;
+    const windows: Array<{ state: TransportState; screen: TransportInput; ask: { mode: WorkerMode; key: string } | null }> = [
+      { state: INITIAL, screen: input({ mode: null, key: 'workspace' }), ask: null },
+      { state: INITIAL, screen: input({ mode: PTY, key: 'terminal' }), ask: null },
+    ];
+    const round = () => {
+      for (const win of windows) {
+        const seen = step(win.state, { type: 'input', input: withAsk({ ...win.screen, actual }, win.ask) });
+        win.state = seen.state;
+        const asked = seen.effects.find((effect) => effect.type === 'switch');
+        if (asked?.type !== 'switch') continue;
+        switches++;
+        actual = asked.mode;
+        win.state = step(win.state, { type: 'switched' }).state;
+      }
+    };
+    for (let i = 0; i < 10; i++) round();
+    expect(switches).toBe(0);
+
+    windows[0].ask = { mode: CHAT, key: 'ask#1' };
+    for (let i = 0; i < 10; i++) round();
+    expect(switches).toBe(1);
+    expect(actual).toBe(CHAT);
   });
 });

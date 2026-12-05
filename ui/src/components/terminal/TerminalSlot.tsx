@@ -10,8 +10,12 @@ import { terminalPool } from './terminal-pool';
  * container of the tab it is asked for (`tabKey`, a tab's `tabHash`; empty shows
  * nothing). Unmounting it gives the container back; the runtime keeps running.
  * It fills its parent, which must be positioned.
+ *
+ * `adopt`: a pane that shows this ONE panel and is not a terminal body (a
+ * workspace's session pane) — it takes the panel's container and leaves the
+ * pool's stack where it is (`terminalPool.adopt`).
  */
-export function TerminalSlot({ tabKey }: { tabKey: string }) {
+export function TerminalSlot({ tabKey, adopt = false }: { tabKey: string; adopt?: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [slot] = useState(() => Symbol('terminal-slot'));
 
@@ -27,9 +31,10 @@ export function TerminalSlot({ tabKey }: { tabKey: string }) {
       ['tab_switch', 'process_load', 'pty', 'agentic_process.load'],
       `terminal_flip ${sinceTabSwitch()} mode=${warm ? 'warm' : 'cold'} key=${tabKey}`,
     );
-    terminalPool.show(slot, tabKey, host);
+    if (adopt) terminalPool.adopt(slot, tabKey, host);
+    else terminalPool.show(slot, tabKey, host);
     return () => terminalPool.hide(slot);
-  }, [slot, tabKey]);
+  }, [slot, tabKey, adopt]);
 
   // No React children, so React never reconciles against the adopted node.
   return <div ref={hostRef} className="absolute inset-0" data-testid="terminal-slot" />;

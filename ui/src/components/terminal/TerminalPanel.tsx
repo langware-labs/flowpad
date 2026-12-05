@@ -190,7 +190,11 @@ const ShellStartFailedState: React.FC<{ message: string; onRetry: () => void }> 
 const TerminalPanelBody: React.FC<{
   tab: Tab;
   isActive: boolean;
-}> = ({ tab, isActive }) => {
+  /** Shown as a workspace's session pane: the terminal only (`InteractiveTerminal`'s `bare`). */
+  bare?: boolean;
+  /** This panel takes the automatic focus (`panelTakesFocus`). */
+  autoFocus?: boolean;
+}> = ({ tab, isActive, bare = false, autoFocus = true }) => {
   const isProcess = tab.target_type === AgenticProcess.type;
   const targetId = tab.target_id ?? '';
   const { data: activeProcess } = useEntity<AgenticProcess>(
@@ -361,6 +365,7 @@ const TerminalPanelBody: React.FC<{
       data-worker-session-id={isProcess ? (activeProcess?.session_id ?? '') : undefined}
       data-pty-mode={isProcess ? String(activeProcess?.pty_mode ?? '') : undefined}
       data-active={isActive ? 'true' : 'false'}
+      data-bare={bare ? 'true' : undefined}
       className="absolute inset-0 min-h-0 overflow-hidden"
       style={isActive ? { zIndex: 1 } : { visibility: 'hidden', zIndex: 0 }}
     >
@@ -376,13 +381,15 @@ const TerminalPanelBody: React.FC<{
       ) : !isProcess && shellStartError ? (
         <ShellStartFailedState message={shellStartError} onRetry={() => setShellStartAttempt((n) => n + 1)} />
       ) : transportShellId || (isProcess && activeProcess?.isHeadless) ? (
-        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer}>
+        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer} hosted={bare}>
           <InteractiveTerminal
             sessionId={transportShellId}
             className="h-full"
             active={isActive}
             process={isProcess ? (activeProcess ?? undefined) : undefined}
             onTitleChange={handleTitleChange}
+            bare={bare}
+            autoFocus={autoFocus}
           />
         </SessionPaneViewMode>
       ) : isProcess && !activeProcess ? null /* process entity still hydrating */ : (

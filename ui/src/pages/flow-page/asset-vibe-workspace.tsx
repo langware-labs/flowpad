@@ -219,7 +219,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
           {chatBeside ? (
             session ? (
               <WorkspaceSessionPane
-                pane="chat"
+                process={process}
                 tabKey={session.processDock.tabHash}
                 chat={<VibeChatPane process={process} workContext={workContext} />}
               />
@@ -246,7 +246,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
               <WorkspaceChildStrip
                 processTab={session.processTab}
                 processDock={session.processDock}
-                trailing={process && <SessionAnchor process={process} />}
+                trailing={process && <SessionAnchor process={process} workspace />}
               />
             )}
           </div>

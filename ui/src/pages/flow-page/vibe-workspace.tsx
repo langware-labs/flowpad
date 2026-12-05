@@ -367,7 +367,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
       <ResizablePanel defaultSize={36} minSize={24} maxSize={55}>
         {activeProcess && (
           <WorkspaceSessionPane
-            pane="chat"
+            process={activeProcess}
             tabKey={session.processDock.tabHash}
             chat={
               <VibeChatPane
@@ -387,7 +387,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
           <WorkspaceChildStrip
             processTab={session.processTab}
             processDock={session.processDock}
-            trailing={activeProcess && <SessionAnchor process={activeProcess} />}
+            trailing={activeProcess && <SessionAnchor process={activeProcess} workspace />}
           />
           <div className="min-h-0 flex-1">
             {/* On the display URL: the agent-driven pin. On a child URL: the

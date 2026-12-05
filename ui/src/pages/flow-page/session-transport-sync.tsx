@@ -1,25 +1,27 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { AgenticProcess, TypeId } from '@sdk';
-import { useIsVibe } from '@src/contexts/view-mode-context';
+import { AgenticProcess, TypeId, WorkerMode } from '@sdk';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { resolveDockLayout } from '@src/navigation/dock-layout';
+import { useIsVibeOnlySession } from '@src/hooks/use-launching-agent';
 import { onScreenSession } from '@src/navigation/on-screen-session';
-import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { activePanels, subscribeActivePanels } from '@src/components/terminal/active-panels';
 import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
-import { useVibeWorkspaceSession } from './use-vibe-workspace-session';
+import { useDockLayout } from './use-dock-layout';
 
 /**
- * Keeps the transport of the session on screen aligned with the view mode — the
- * ONE caller of `useProcessSurface`, mounted once above every layout. Which
- * session that is, is `onScreenSession`; the layouts themselves report nothing.
+ * Keeps the transport of the session on screen aligned with what the screen
+ * states — the ONE caller of `useProcessSurface`, mounted once above every
+ * layout. Which session that is, is `onScreenSession`; the layouts themselves
+ * report nothing.
+ *
+ * A tab states its view mode's transport. A workspace states none: it shows the
+ * session on whichever it is on, and Chat / Terminal are picked inside it. The
+ * exception is a vibe-only agent's session — it has no switch to come back with,
+ * so its workspace still states the chat. Which of the two it is, is known before
+ * the first report: a request is answered once, so a guess could not be corrected.
  */
 export function SessionTransportSync(): null {
-  const dock = useCurrentDock();
-  const isVibe = useIsVibe();
-  const vibeSession = useVibeWorkspaceSession();
+  const { dock, layout, vibeSession } = useDockLayout();
   const panels = useSyncExternalStore(subscribeActivePanels, activePanels);
-  const { layout } = resolveDockLayout({ dock, isVibe, hasVibeSession: !!vibeSession });
   const session = onScreenSession({
     dock,
     layout,
@@ -29,6 +31,13 @@ export function SessionTransportSync(): null {
   const processId = session?.processId ?? null;
   const typeId = useMemo(() => (processId ? new TypeId(AgenticProcess.type, processId) : null), [processId]);
   const { data: process } = useEntity<AgenticProcess>(typeId, { enabled: !!typeId });
-  useProcessSurface({ process: process ?? null, canSwitch: !session?.held, subscribeToProcess: false });
+  const inWorkspace = !!session?.workspace;
+  const chatOnly = useIsVibeOnlySession(inWorkspace ? process : null);
+  useProcessSurface({
+    process: inWorkspace && chatOnly === undefined ? null : (process ?? null),
+    canSwitch: !session?.held,
+    subscribeToProcess: false,
+    workspace: inWorkspace ? (chatOnly ? WorkerMode.CLI : null) : undefined,
+  });
   return null;
 }

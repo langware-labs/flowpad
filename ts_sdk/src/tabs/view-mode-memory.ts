@@ -101,14 +101,39 @@ export class ViewModeMemory {
   }
 }
 
+/** Targets with a save out, and the newest mode each was shown in since. */
+const saving = new WeakMap<ModeMemoryTarget, string>();
+
 // The equality guard is what keeps a restored mode from costing a save: the mode
 // a target was opened in comes straight back round as the value to record.
+//
+// One save at a time per target, and the newest mode wins. A save answers with the
+// entity as it was saved, so the answer to an OLDER save writes the older mode back
+// over a newer one stamped meanwhile — shown in Vibe and straight back in the
+// terminal, the session then reopened in Vibe. The newest mode is put back when a
+// save lands, and saved if it is not the one that save carried.
 function stamp(target: ModeMemoryTarget | null | undefined, mode: string): void {
-  if (!target || target.last_mode === mode) return;
-  target.last_mode = mode;
-  void target.save().catch((err: unknown) => {
-    console.warn('[view-mode-memory] failed to record last_mode', err);
-  });
+  if (!target) return;
+  if (saving.has(target)) {
+    saving.set(target, mode);
+    target.last_mode = mode;
+    return;
+  }
+  if (target.last_mode === mode) return;
+  const send = (sent: string): void => {
+    saving.set(target, sent);
+    target.last_mode = sent;
+    void target
+      .save()
+      .catch((err: unknown) => console.warn('[view-mode-memory] failed to record last_mode', err))
+      .finally(() => {
+        const newest = saving.get(target) ?? sent;
+        saving.delete(target);
+        if (newest !== sent) send(newest);
+        else target.last_mode = sent;
+      });
+  };
+  send(mode);
 }
 
 export const viewModeMemory = new ViewModeMemory();

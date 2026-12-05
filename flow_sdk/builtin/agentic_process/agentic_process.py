@@ -145,6 +145,8 @@ _SELF_RESTART_GRACE_S = 0.5
 #: ``switch-mode`` 409 message when background work still runs in the PTY. The
 #: frontend matches it to wait for the work instead of reporting a failure.
 BACKGROUND_TASKS_RUNNING = "background tasks are running"
+# A recovery that found the session moved to the chat transport while it was deciding.
+NOT_ON_PTY_TRANSPORT = "the session is not on a PTY"
 
 #: Chunk size for scanning a transcript forward for a pending question's answer.
 _PENDING_INPUT_CHUNK_BYTES = 256 * 1024
@@ -1817,8 +1819,13 @@ class AgenticProcess(Entity):
         retry: bool = False,
         session_id_override: str | None = None,
         terminal_theme: str | None = None,
+        recovering: bool = False,
     ) -> ApiSuccessResponse | ApiFailResponse:
         """Spawn (or reattach to) this AgenticProcess's PTY worker.
+
+        ``recovering=True`` is the recovery watchdog bringing a dead PTY back: it
+        saw the session on a PTY BEFORE taking the lock, so the row read under the
+        lock decides — a switch to chat that ended the PTY meanwhile is not undone.
 
         ``retry=True`` marks an explicit user retry: it clears a
         ``start_failure`` latch before launching. Without it, a latched
@@ -1858,6 +1865,8 @@ class AgenticProcess(Entity):
                 fresh = await AgenticProcess.get_by_id(self.id)
             if fresh is None:
                 return ApiFailResponse(message=f"Process not found: {self.id}")
+            if recovering and not fresh.pty_mode:
+                return ApiFailResponse(message=NOT_ON_PTY_TRANSPORT, status_code=409)
             if session_id_override:
                 fresh.session_id = session_id_override
             # Same reason as ``session_id_override``: this arrived on the request,
@@ -2448,16 +2457,27 @@ class AgenticProcess(Entity):
         (exit+start) must keep it True — so the reset lives here, the explicit
         mode-switch. The mid-turn guard is enforced by the caller
         (:meth:`switch_mode`) so two workers never share the transcript.
+
+        Ending the PTY and saving the new transport are one step under the
+        per-process ``_OPEN_LOCKS`` lock, the one every PTY start takes: between
+        the two the row still says PTY over a dead worker, which is exactly what
+        the recovery watchdog brings back.
         """
-        if self.shell_id and await self.is_running():
+        async with keyed_loop_lock(_OPEN_LOCKS, str(self.id)):
+            return await self._end_pty_for_cli()
+
+    async def _end_pty_for_cli(self) -> ApiSuccessResponse | ApiFailResponse:
+        if self.shell_id:
             try:
-                exit_result = await self.exit()
+                exit_result = await self.exit() if await self.is_running() else None
             except Exception as e:
                 # Switching to chat: a PTY that's already dead IS the desired end
-                # state. exit() can raise (e.g. "PTY session is not alive") when the
-                # worker died mid-session (a Ctrl-C, a crashed TUI) — that must not
-                # 500 the switch. Treat it as already-exited and continue headless.
-                logger.info("switch→cli: exit() ignored, PTY already gone: %s", e)
+                # state. Asking whether the worker runs, and exit() itself, both
+                # raise (e.g. "PTY session is not alive") when the worker died
+                # mid-session or ended on its own and took the PTY along (a Ctrl-C,
+                # a crashed TUI, an `exit`) — that must not 500 the switch. Treat
+                # it as already-exited and continue headless.
+                logger.info("switch→cli: nothing to exit, PTY already gone: %s", e)
                 exit_result = None
             if isinstance(exit_result, ApiFailResponse) and "No active shell" not in exit_result.message:
                 return exit_result

@@ -1,9 +1,13 @@
 /**
- * Returning to Vibe from the terminal must show the turn the terminal produced.
+ * Returning to the chat from the terminal must show the turn the terminal produced.
  *
  * Reported symptom: start a session in Vibe, send a message; switch to the
- * terminal and send another there; come back to Vibe — the terminal's message
+ * terminal and send another there; come back to the chat — the terminal's message
  * and its answer are simply not in the chat, and stay missing.
+ *
+ * Vibe is a layout: coming back to it keeps the session on its terminal (the
+ * workspace's left pane). The chat returns when Chat is picked there — a request
+ * to the session — and that is the moment the transcript is reconciled.
  *
  * The surfaces are two TRANSPORTS of one session (same session_id, one
  * transcript). Vibe renders `flowDataStream`, which is fed by `prompt()` for a
@@ -12,10 +16,10 @@
  * only thing that can recover it is a transcript reconcile
  * (`loadHistory({ force: true })`) when the surface comes back.
  *
- * Entry point is the real one: `useProcessSurface` (mounted by `vibe-workspace`
- * at the session, and by `TabbedTerminal` for the terminal) driven by a real
- * `?viewMode=` dock URL — the only thing the footer ViewToggle does on a dock
- * route is navigate to the same pointer with the new mode. The rendered node is
+ * Entry point is the real one: `useProcessSurface` (mounted once above every
+ * layout, `SessionTransportSync`) reporting what the screen states — the Terminal
+ * tab's `?viewMode=` dock URL, or a workspace, which states none — and the pick
+ * the session's switch makes there (`askSessionTransport`). The rendered node is
  * what the Vibe chat pane renders: `useAgenticProcessStream` items, plus the
  * mount-time `loadHistory()` the panel issues.
  *
@@ -34,6 +38,7 @@ import {
   AgenticProcess,
   ComputeNode,
   GRAPH_API_PREFIX,
+  WorkerMode,
   WorkerModelTier,
   apiClient,
   dataContext,
@@ -41,7 +46,10 @@ import {
 } from '@sdk';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
+import {
+  askSessionTransport,
+  useProcessSurface,
+} from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -51,12 +59,13 @@ const TURN_MS = 90_000;
 const RECONCILE_MS = 20_000;
 
 /**
- * The Vibe session surface, reduced to the two things that decide what the user
- * sees: the transport reconciler `vibe-workspace` mounts around the session, and
- * the stream + mount-time history load `EntityExecutionPanel` renders it from.
+ * The session's surface, reduced to the two things that decide what the user
+ * sees: the transport report made for the session on screen (`workspace`: the
+ * Vibe workspace, which states no transport), and the stream + mount-time
+ * history load `EntityExecutionPanel` renders the chat from.
  */
-function VibeSurface({ process }: { process: AgenticProcess | null }) {
-  useProcessSurface({ process });
+function VibeSurface({ process, workspace }: { process: AgenticProcess | null; workspace: boolean }) {
+  useProcessSurface({ process, workspace: workspace ? null : undefined });
   const items = useAgenticProcessStream(process);
   useEffect(() => {
     void process?.loadHistory().catch(() => undefined);
@@ -109,7 +118,7 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
         render(
           <MemoryRouter initialEntries={[`/dock/shell/agentic_process-${ap!.id}?viewMode=${mode}`]}>
             <Routes>
-              <Route path="/dock/:viewType/*" element={<VibeSurface process={ap} />} />
+              <Route path="/dock/:viewType/*" element={<VibeSurface process={ap} workspace={mode === 'vibe'} />} />
             </Routes>
           </MemoryRouter>,
         );
@@ -194,16 +203,17 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
       expect(await inTranscript(TERM_TOKEN), 'the terminal turn was submitted, not left in the composer').toBe(true);
       await vi.waitFor(() => transcriptHas(TERM_TOKEN), { timeout: TURN_MS, interval: 2_000 });
 
-      // ── 4. Back to Vibe.
+      // ── 4. Back to Vibe. It is a layout: the session stays on its terminal.
       termView.unmount();
       openAt('vibe');
       await act(async () => {});
+      expect(((await apiClient.get(entityUrl)) as any)?.pty_mode, 'Vibe keeps the PTY').toBe(true);
 
-      // The transport comes back with it (FLOWPAD-2105). `pty_mode` is the
-      // DURABLE intent, so leaving it true here would latch this session onto a
-      // PTY for good — reloads included. Backend ground truth again, and the
-      // proof that the reconciler ran the →CLI direction: nothing else in the
-      // app writes `pty_mode` back to false.
+      // ── 5. Pick Chat inside the workspace (the session switch's Chat segment).
+      //      Backend ground truth again, and the proof that the request ran the
+      //      →CLI direction: nothing else in the app writes `pty_mode` back to
+      //      false — so a session is never latched onto a PTY (FLOWPAD-2105).
+      act(() => askSessionTransport(ap!.id, WorkerMode.CLI));
       await vi.waitFor(
         async () => {
           const row: any = await apiClient.get(entityUrl).catch(() => null);

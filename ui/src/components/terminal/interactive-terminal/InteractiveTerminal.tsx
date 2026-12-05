@@ -154,6 +154,13 @@ interface InteractiveTerminalProps {
   onClose?: () => void;
   /** Called whenever the worker session ID changes (or becomes null). */
   onWorkerSessionId?: (sessionId: string | null) => void;
+  /** Shown as a workspace's session pane (the pool's adopt slot): the terminal only. Always the
+   *  xterm — the workspace picks chat or terminal one level up — with no toolbar, bottom bar or
+   *  side drawer. The error banner and the switch-wait notice stay. */
+  bare?: boolean;
+  /** Take the automatic focus on init and on activation. False for a panel that is on screen
+   *  beside the one the URL names (`panelTakesFocus`); a click focuses it as always. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -173,9 +180,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   embedded,
   onClose,
   onWorkerSessionId,
+  bare = false,
+  autoFocus = true,
 }) => {
   // _flow is used only in the React.memo comparator below
   void _flow;
+  // Read through a ref: the init effect below outlives the render that created it.
+  const autoFocusRef = useRef(autoFocus);
+  autoFocusRef.current = autoFocus;
 
   const { t } = useLingui();
   const { agenticProcessTypeId, agenticProcess: contextProcess } = useContext();
@@ -203,7 +215,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Which pane shows is decided in `useSessionPane`. Embedded terminals (chat side
   // panel) and shell-only tabs (no AgenticProcess) always keep the xterm.
   const isAdvanced = useIsAdvanced();
-  const { isHeadless, showSimpleChat, mountChatPane } = useSessionPane(process, { embedded: !!embedded, active });
+  const { isHeadless, showSimpleChat, mountChatPane } = useSessionPane(process, {
+    embedded: !!embedded || bare,
+    active,
+  });
   const targetTimestamp = currentDock?.transcriptTimestamp ?? undefined;
 
   const canUseDOM = typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -1001,7 +1016,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               perfLog('setTerminalReady(true) (active)');
             }
             setTerminalReady(true);
-            focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
+            if (autoFocusRef.current) focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
 
             requestAnimationFrame(() => {
               if (!disposed) {
@@ -1478,7 +1493,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         fitAndSync();
         if (!targetTimestamp) term.scrollToBottom();
         term.refresh(0, Math.max(0, term.rows - 1));
-        focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
+        if (autoFocusRef.current) focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
         // Warm = this panel already replayed its history; the refresh above is
         // the whole switch. A panel still attaching logs its cold `ready` later.
         if (shellReadyRef.current && !showSimpleChatRef.current && toplog.isOn('tab_switch') && claimTabSwitchReady()) {
@@ -1489,6 +1504,21 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       }
     });
   }, [active, terminalReady, sessionId, fitAndSync, targetTimestamp]);
+
+  // Placed in another layout (its tab ⇄ a workspace pane) while it stays the
+  // terminal on screen: the control that moved it went with the layout it was in,
+  // which would leave the keyboard on nothing. Focus only — the scroll position
+  // is the reader's, and the size follows the container by itself.
+  const placedBareRef = useRef(bare);
+  useEffect(() => {
+    if (placedBareRef.current === bare) return; // an activation is the effect above's
+    placedBareRef.current = bare;
+    if (!active || !terminalReady || !autoFocusRef.current) return;
+    const frame = requestAnimationFrame(() =>
+      focusTerminalUnlessEditingElsewhere(terminalRef.current, xtermContainerRef.current),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [bare, active, terminalReady]);
 
   // Re-assert this view's geometry to the backend PTY. Needed because the same
   // PTY can be attached in another tab with a different container size; whoever
@@ -1680,7 +1710,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     <ChatPlanModeProvider process={process}>
       <div className={`relative flex h-full flex-col ${className}`} onDragOver={(e) => e.preventDefault()}>
         {/* Top bar — ProcessToolbar (Claude pane) or PaneBar (Shell pane) */}
-        {process && activePane === 'claude' && (
+        {process && activePane === 'claude' && !bare && (
           <FrozenWhenHidden active={active}>
             <ProcessToolbar
               process={process}
@@ -1869,7 +1899,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               </div>
 
               {/* Side window (non-Shell tabs) */}
-              {sideWindowTabs.length > 0 && activeSideTab && (
+              {!bare && sideWindowTabs.length > 0 && activeSideTab && (
                 <TabbedSideDrawer<SideTabId>
                   open
                   width="w-80"
@@ -1897,7 +1927,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           </div>
         </PtySyncProvider>
 
-        {process && (
+        {process && !bare && (
           <FrozenWhenHidden active={active}>
             <TerminalBottomRibbon
               fileCount={fileCount}
@@ -1943,6 +1973,8 @@ export default React.memo(InteractiveTerminal, (prevProps, nextProps) => {
     processIdSame &&
     prevProps.className === nextProps.className &&
     prevProps.active === nextProps.active &&
+    prevProps.bare === nextProps.bare &&
+    prevProps.autoFocus === nextProps.autoFocus &&
     prevProps.process?.id === nextProps.process?.id
   );
 });
