@@ -371,18 +371,24 @@ const PinnedViewModeContext = createContext<ViewMode | null>(null);
 export function SessionPaneViewMode({
   active,
   pointer,
+  hosted = false,
   children,
 }: {
   active: boolean;
   pointer: string | null | undefined;
+  /** The pane is a workspace's session pane: it is in the Vibe layout on the workspace's own
+   *  address and on every child's, so neither the address's mode nor the one it was last shown
+   *  in as a tab applies. */
+  hosted?: boolean;
   children: ReactNode;
 }) {
   const live = useLiveViewMode(false);
   const here = useCurrentDock();
-  const onScreen = active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
+  const onScreen =
+    !hosted && active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
   const shown = useRef<ViewMode | null>(null);
   if (onScreen) shown.current = live;
-  const mode = onScreen ? live : (shown.current ?? live);
+  const mode = hosted ? ViewMode.Vibe : onScreen ? live : (shown.current ?? live);
   // `data-pane-view` pins the pane's TEXT METRICS (styles/index.css) to its own
   // mode: the document's skin follows the place on screen, and a hidden pane
   // whose font followed it reflowed — and lost the reader's scroll position.

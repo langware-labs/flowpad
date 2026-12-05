@@ -18,6 +18,9 @@ class FakeStatusMixin:
     status = "ready"
     pty_mode = False
 
+    async def settle_ended_turn(self) -> None:
+        await self.notify_updated()
+
     def apply_status(self, event, **facts) -> bool:
         nxt = next_status(self.status, event, pty_mode=bool(self.pty_mode), **facts)
         changed, self.status = nxt != self.status, nxt

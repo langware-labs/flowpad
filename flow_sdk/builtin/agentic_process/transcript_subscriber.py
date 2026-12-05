@@ -3,8 +3,8 @@ matching :class:`AgenticProcess`.
 
 This is the upper-layer adapter that ties the lower-layer streamer (no entity
 knowledge) to AP-aware logic. Loaded during ``load_entities()`` (AP package
-import time), so the subscriber is registered well before the FSOp watcher
-fires its first event.
+import time), so the subscriber is registered well before the first transcript scan
+runs.
 
 The dispatch contract:
     - Streamer calls every registered subscriber with
@@ -107,5 +107,5 @@ async def _adopt_unstamped_session(
 
 
 # Register at module load. The AP package's __init__ imports this submodule
-# so the subscriber is in place before the FSOp watcher dispatches anything.
+# so the subscriber is in place before a transcript scan dispatches anything.
 transcript_streamer_registry.subscribe("agentic_process", _route_to_ap)

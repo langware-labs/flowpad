@@ -18,6 +18,7 @@ from flow_sdk.builtin.visitor import Visitor
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile, fold_address
 
 char_set = string.ascii_lowercase + string.digits
 
@@ -154,6 +155,12 @@ class User(Entity):
     # Credentials never leave this machine. They were bare pydantic defaults —
     # no policy at all — which resolved to SHARED, i.e. they would have ridden a
     # User share to the hub.
+    #: How this contact is reached on each channel. The user adds them; nothing is copied from a channel.
+    #: PRIVATE: third parties' addresses, a fact of this machine.
+    profiles: list[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The user trusts this contact: their messages may be classified and may start automations.
+    #: PRIVATE and set only by the user (``set_trusted``); nobody starts trusted.
+    trusted: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     salt_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     hashed_password_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     _unique: ClassVar[list[str]] = ["email"]
@@ -330,6 +337,93 @@ class User(Entity):
         return None
 
     @classmethod
+    async def find_by_profile(cls, channel: str, address: str) -> "User | None":
+        """The contact holding ``address`` on ``channel`` — the lookup on a profile's natural key."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        folded = fold_address(address)
+        if not channel or not folded:
+            return None
+        # LIKE narrows the scan to rows naming the address; ``is_same`` decides.
+        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["profiles", f"%{folded}%"])))
+        return next((row for row in rows or [] if row.has_profile(channel, folded)), None)
+
+    def has_profile(self, channel: str, address: str) -> bool:
+        return any(p.is_same(channel, address) for p in self.profiles)
+
+    def is_sender(self, sender) -> bool:
+        """Whether this contact is who ``sender`` names — ``find_for_sender``'s rule, on a row already in hand."""
+        from flow_sdk.schema.data_spec.message_sender_spec import SenderKind  # noqa: PLC0415
+
+        if sender is None:
+            return False
+        if sender.kind is SenderKind.USER:
+            return bool(sender.id) and sender.id in (self.user_id, str(self.id))
+        if sender.kind is not SenderKind.EXTERNAL or not sender.address:
+            return False
+        return self.has_profile(sender.channel, sender.address) or (
+            "@" in sender.address and bool(self.email) and self.email == normalize_email(sender.address))
+
+    @classmethod
+    async def contact_for_sender(cls, sender, name: str | None = None) -> "User | None":
+        """The contact who wrote a message, added to the address book when new; None when it names nobody."""
+        from flow_sdk.schema.data_spec.message_sender_spec import SenderKind  # noqa: PLC0415
+
+        contact = await cls.find_for_sender(sender)
+        if contact is not None or sender is None:
+            return contact
+        if sender.kind is SenderKind.EXTERNAL and sender.address:
+            return await cls.upsert_contact(name=name, profile=ContactProfile(
+                channel=sender.channel, address=sender.address, name=name or None))
+        if sender.kind is SenderKind.USER and sender.id:
+            return await cls.upsert_contact(user_id=sender.id, name=name)
+        return None
+
+    @classmethod
+    async def find_for_sender(cls, sender) -> "User | None":
+        """The contact who wrote a message, from its typed ``MessageSender``; None for an agent or a stranger.
+        A person is matched by hub id; somebody on a channel by a profile, or by their email."""
+        from flow_sdk.schema.data_spec.message_sender_spec import SenderKind  # noqa: PLC0415
+
+        if sender is None:
+            return None
+        if sender.kind is SenderKind.USER:
+            return await cls.get_by_identity(user_id=sender.id)
+        if sender.kind is SenderKind.EXTERNAL:
+            found = await cls.find_by_profile(sender.channel, sender.address)
+            if found is None and "@" in sender.address:
+                found = await cls.get_by_identity(email=sender.address)
+            return found
+        return None
+
+    @classmethod
+    async def sender_trusted(cls, sender) -> bool:
+        """THE trust verdict on a message's sender: a contact the user marked trusted. Every consumer asks here."""
+        contact = await cls.find_for_sender(sender)
+        return bool(contact is not None and contact.trusted)
+
+    async def add_profile(self, channel: str, address: str, name: str | None = None) -> "User":
+        """The user adds a way to reach this contact. Idempotent on ``(channel, address)``."""
+        channel, address = (channel or "").strip(), (address or "").strip()
+        if not channel or not address:
+            raise ValueError("A profile needs a channel and an address.")
+        if self.has_profile(channel, address):
+            return self
+        self.profiles = [*self.profiles, ContactProfile(channel=channel, address=address, name=(name or "").strip() or None)]
+        return await self.save()
+
+    async def set_trusted(self, trusted: bool) -> "User":
+        """The user trusts this contact, or stops. Trusting lets the messages held from them run."""
+        if self.trusted != bool(trusted):
+            self.trusted = bool(trusted)
+            await self.save()
+        if self.trusted:
+            from flow_sdk.stream_inbox.trust import release_contact  # noqa: PLC0415
+
+            await release_contact(self)
+        return self
+
+    @classmethod
     async def _same_person_rows(cls, user_id: str | None, email: str | None) -> list["User"]:
         """Every address-book row that is this person, the one to keep first.
 
@@ -359,6 +453,7 @@ class User(Entity):
         name: str | None = None,
         picture: str | None = None,
         remote: bool = False,
+        profile: ContactProfile | None = None,
     ) -> "User | None":
         """The single writer into the address book.
 
@@ -373,10 +468,15 @@ class User(Entity):
         user_id = (user_id or "").strip() or None
         name = (name or "").strip() or None
         picture = (picture or "").strip() or None
-        if not email and not user_id:
+        if not email and not user_id and profile is None:
             return None
+        if profile is not None and not email and "@" in profile.address:
+            email = normalize_email(profile.address)
 
         rows = await cls._same_person_rows(user_id, email)
+        if not rows and profile is not None:
+            held = await cls.find_by_profile(profile.channel, profile.address)
+            rows = [held] if held is not None else []
         if rows:
             existing = rows[0]
             # A second row is the same person only when it holds the same hub id
@@ -407,6 +507,9 @@ class User(Entity):
                 changed = True
             for row in duplicates:
                 await row.delete()
+            if profile is not None and not existing.has_profile(profile.channel, profile.address):
+                existing.profiles = [*existing.profiles, profile]
+                changed = True
             if changed:
                 return await existing.save()
             return existing
@@ -420,6 +523,7 @@ class User(Entity):
             name=name,
             picture=picture,
             remote=remote,
+            profiles=[profile] if profile is not None else [],
         )
         await contact.save()
         return contact

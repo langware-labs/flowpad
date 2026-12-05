@@ -1447,6 +1447,10 @@ msgstr "{count} rows"
 msgid "{count} team {0} · not shown to {asker}"
 msgstr "{count} team {0} · not shown to {asker}"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "{count} untrusted"
+msgstr "{count} untrusted"
+
 #: src/components/machine-overview/machine-overview.tsx
 msgid "{cpuCount} cores"
 msgstr "{cpuCount} cores"
@@ -2344,9 +2348,17 @@ msgstr "+ Add"
 #~ msgid "+ Add browser"
 #~ msgstr "+ Add browser"
 
+#: src/components/contact-picker/ContactRows.tsx
+msgid "+ Add contact"
+msgstr "+ Add contact"
+
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
 #~ msgstr "+ Add note"
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "+ Add profile"
+msgstr "+ Add profile"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 #: src/components/inbound/InboundView.tsx
@@ -3855,6 +3867,7 @@ msgstr "Additional plugin marketplace URLs"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Address"
@@ -5784,6 +5797,10 @@ msgstr "automatic"
 msgid "Automation"
 msgstr "Automation"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Automation blocked"
+msgstr "Automation blocked"
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Automation created"
 msgstr "Automation created"
@@ -5807,6 +5824,18 @@ msgstr "Automations"
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Automations — what your automations report"
 msgstr "Automations — what your automations report"
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "automations are blocked"
+msgstr "automations are blocked"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Automations are blocked: {count} untrusted senders"
+msgstr "Automations are blocked: {count} untrusted senders"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Automations run only on trusted contacts"
+msgstr "Automations run only on trusted contacts"
 
 #: src/components/automations/BusView.tsx
 #: src/components/automations/BusView.tsx
@@ -6603,6 +6632,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/CreateContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -6996,6 +7026,7 @@ msgstr "Changes queued on this doc"
 #~ msgstr "Changes saved"
 
 #: src/components/asset-counters/channel-project-counters.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -13336,6 +13367,7 @@ msgid "Element"
 msgstr "Element"
 
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -19989,8 +20021,8 @@ msgstr "mark it as read"
 #~ msgstr "Mark it seen and close its tab; it stays in your chats"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Mark it seen: it leaves this list; the session stays as it is"
-msgstr "Mark it seen: it leaves this list; the session stays as it is"
+#~ msgid "Mark it seen: it leaves this list; the session stays as it is"
+#~ msgstr "Mark it seen: it leaves this list; the session stays as it is"
 
 #: src/components/assets/editor/task/AnalyzeStatusButton.tsx
 msgid "Mark this task as Done?"
@@ -20275,8 +20307,8 @@ msgid "Members of the vault"
 msgstr "Members of the vault"
 
 #: src/components/conversation/ConversationMembersLine.tsx
-msgid "Members:"
-msgstr "Members:"
+#~ msgid "Members:"
+#~ msgstr "Members:"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/metrics-chart.tsx
@@ -20879,6 +20911,7 @@ msgstr "name"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/mcp/McpViewer.tsx
 #: src/components/assets/editor/wizard/WizardForm.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectPreview.tsx
 #: src/components/conversation/SecureSendDialog.tsx
@@ -23567,6 +23600,10 @@ msgstr "Not tested yet"
 msgid "not triggered"
 msgstr "not triggered"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Not trusted: automations are blocked"
+msgstr "Not trusted: automations are blocked"
+
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "Not updated"
 msgstr "Not updated"
@@ -25900,6 +25937,10 @@ msgstr "Participants"
 msgid "Participants ({participantCount})"
 msgstr "Participants ({participantCount})"
 
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Participants:"
+msgstr "Participants:"
+
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "pass"
 msgstr "pass"
@@ -28155,7 +28196,6 @@ msgstr "Refill the LLM budget of {0} machines?"
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/code-editor/AssetCompareView.tsx
-#: src/components/contact-picker/ContactRows.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
@@ -28921,7 +28961,6 @@ msgid "Reply:"
 msgstr "Reply:"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Reply…"
 msgstr "Reply…"
 
@@ -29815,6 +29854,10 @@ msgstr "Run again"
 msgid "Run again with this event"
 msgstr "Run again with this event"
 
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run always"
+msgstr "Run always"
+
 #: src/components/automations/automation-words.ts
 msgid "run an agent"
 msgstr "run an agent"
@@ -29934,9 +29977,17 @@ msgstr "Run on existing · {0}"
 msgid "Run on this computer"
 msgstr "Run on this computer"
 
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run on this message only; the sender stays untrusted"
+msgstr "Run on this message only; the sender stays untrusted"
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Run on this one"
 msgstr "Run on this one"
+
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run once"
+msgstr "Run once"
 
 #: src/components/automations/TestPanel.tsx
 msgid "Run once now"
@@ -30021,6 +30072,14 @@ msgstr "Run this credential's test"
 #: src/components/collaboration/useApproveLiveSession.tsx
 msgid "Run this live session in which project?"
 msgstr "Run this live session in which project?"
+
+#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
+msgid "Run this session as"
+msgstr "Run this session as"
+
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run, and trust this sender from now on"
+msgstr "Run, and trust this sender from now on"
 
 #: src/pages/hub-home/ConnectMachineDialog.tsx
 msgid "Run:"
@@ -30302,6 +30361,7 @@ msgstr "Sandbox upgraded"
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -30437,6 +30497,10 @@ msgstr "Saved for"
 msgid "Saved in this project's folder: it goes into git and to everyone who sets the project up."
 msgstr "Saved in this project's folder: it goes into git and to everyone who sets the project up."
 
+#: src/components/contact-picker/AddProfileRow.tsx
+msgid "Saved on this machine only"
+msgstr "Saved on this machine only"
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Saved to My project"
 msgstr "Saved to My project"
@@ -30510,8 +30574,8 @@ msgid "Scan & index complete — {0} records found"
 msgstr "Scan & index complete — {0} records found"
 
 #: src/components/contact-picker/ContactRows.tsx
-msgid "Scan conversations for new contacts"
-msgstr "Scan conversations for new contacts"
+#~ msgid "Scan conversations for new contacts"
+#~ msgstr "Scan conversations for new contacts"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Scan failed."
@@ -31339,8 +31403,8 @@ msgid "Send securely"
 msgstr "Send securely"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Send the agent a message; Enter sends"
-msgstr "Send the agent a message; Enter sends"
+#~ msgid "Send the agent a message; Enter sends"
+#~ msgstr "Send the agent a message; Enter sends"
 
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
@@ -32523,8 +32587,8 @@ msgid "Show the raw record"
 msgstr "Show the raw record"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-msgid "Show this session as"
-msgstr "Show this session as"
+#~ msgid "Show this session as"
+#~ msgstr "Show this session as"
 
 #: src/components/graph-workflows/canvas/nodes.tsx
 msgid "show this station's runs"
@@ -37334,6 +37398,16 @@ msgstr "triggered"
 msgid "Triggers"
 msgstr "Triggers"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Trust"
+msgstr "Trust"
+
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/trust-marks.tsx
+msgid "Trusted"
+msgstr "Trusted"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Try"
 msgstr "Try"
@@ -37755,6 +37829,10 @@ msgstr "Untitled session"
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Untitled task"
 msgstr "Untitled task"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "untrusted"
+msgstr "untrusted"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Unused"
@@ -39700,6 +39778,7 @@ msgid "yesterday {hhmm}"
 msgstr "yesterday {hhmm}"
 
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/conversation/ParticipantsLine.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/footer/HostedAppRow.tsx
 msgid "you"

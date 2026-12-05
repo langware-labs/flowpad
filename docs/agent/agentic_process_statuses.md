@@ -183,7 +183,12 @@ fails safe.
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any
-transcript change (PTY **and** headless — the FSOp streamer watches both). It:
+transcript change (PTY **and** headless). A change is found by looking at the file, never
+from an OS file event: the fast scan (`agentic_process/transcript_scan.py`) stats every session
+that has a worker every 5 s against the size and mtime last consumed, and the full scan
+(`transcript_streamer/catch_up.full_scan`) does the same for every transcript on the machine
+once a minute. A status can therefore trail its transcript by up to ~6 s; a question or a plan
+does not, since its hook moves the status at once. The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
@@ -229,3 +234,20 @@ a no-op and `notify_updated` never fired.
 
 Python contract tests: `tests/unit/test_agentic_process_status.py`. TS:
 `ui/tests/unit/agentic-status.test.ts`.
+
+## 8. Recap — what a session that needs its person says
+
+While a session is in "Needs you" it carries a **recap**: a `session.recap` value
+(`flow_sdk/schema/data_spec/recap_spec.py`) with one status line and at most three
+suggestions. Four parts, each usable alone:
+
+| part | where | what it does |
+|---|---|---|
+| run | `builtin/agentic_process/recap_run.py` — `write_recap(process)` | Digests the END of the transcript (`transcript_analyzer/recap.py`, no model, any worker) and has the shipped `recap` agent (small model, one reply) write the value. The agent runs in `<instance>/recap-runs` — outside every project — and its row, records and transcript are deleted when it answered. |
+| trigger | `builtin/agentic_process/recap_trigger.py` | `_project_status` — the one place `needs_you` is decided — calls `note(...)`. Needs you → one run per session (at most `MAX_RUNS` at once); no longer needs you (a prompt, a dismiss, a new turn) → the run is cancelled and the stored recap cleared. A result is stored only if the session still needs its person in the same status. Off until the server starts it; at startup it also recaps what already waits. |
+| storage | `AgenticProcess.recap` | Written only by the trigger (one field, then `notify_updated`); a whole-row save keeps the stored value. |
+| display | `ui/src/components/session-recap/SessionRecap.tsx` | `RecapSummary` and `RecapSuggestions`, placed by the surface that shows them. The "Needs you" menu is the first. |
+
+A suggestion is a fast prompt: `label` is the button, `description` is the message sent
+to the session when it is clicked. In the menu a click dismisses the item and sends it.
+`flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.

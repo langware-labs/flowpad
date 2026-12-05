@@ -75,6 +75,7 @@ vi.mock('@src/pages/flow-page/use-vibe-workspace-session', async (orig) => ({
 }));
 vi.mock('@src/components/terminal/interactive-terminal/use-process-surface', () => ({
   useProcessSurface: ({ process }: { process: AgenticProcess | null }) => process,
+  useTransportSwitching: () => null,
 }));
 vi.mock('@src/hooks/use-agentic-process-stream', () => ({ useAgenticProcessStream: () => [] }));
 vi.mock('@src/hooks/flow-hooks', () => ({
@@ -148,6 +149,7 @@ function Harness() {
 function makeProcess(id: string, overrides: Record<string, unknown> = {}): AgenticProcess {
   const proc = new AgenticProcess({
     id,
+    pty_mode: false,
     project_id: PROJECT_ID,
     target_typeid_str: `project-${PROJECT_ID}`,
     ...overrides,

@@ -371,6 +371,7 @@ async def conversation_add_message() -> ApiResponse:
         )
     from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
         REPLY_MODE_REFUSAL,
+        channel_send_refusal,
         deployed_agent_of,
         may_speak_in,
         note_agent_said,
@@ -380,6 +381,10 @@ async def conversation_add_message() -> ApiResponse:
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    if agent is not None and not (body.get("is_draft") or body.get("private")):
+        wrong_command = await channel_send_refusal(body["conversation_id"])
+        if wrong_command:
+            return ApiFailResponse(message=wrong_command, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,

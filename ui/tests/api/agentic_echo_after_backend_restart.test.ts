@@ -55,7 +55,8 @@ function restartBackendOnly(): void {
     set -e
     PID=$(python3 -c "import json;print(json.load(open('${LAUNCHER}'))['backend_pid'])")
     kill -TERM "$PID" 2>/dev/null || true
-    for i in $(seq 1 30); do curl -s -o /dev/null --max-time 1 http://localhost:${PORT}/api/v1/health/status || break; sleep 0.5; done
+    # Gone, not just deaf: a backend still shutting down holds the instance's lock, and the new one exits on it.
+    for i in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
     set -a; source '${ENV_FILE}'; set +a
     cd '${REPO_ROOT}'
     nohup uv run -m flow_sdk.server.run >> '${BACKEND_LOG}' 2>&1 &

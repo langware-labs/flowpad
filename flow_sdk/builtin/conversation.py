@@ -13,6 +13,7 @@ from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
@@ -100,7 +101,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count"}
 )
 
 
@@ -217,6 +218,8 @@ class Conversation(ProjectedFields, Entity):
     # message time: a call ends on hang-up, a chat when its source's thread timeout retires it; an
     # email topic or a Slack thread stays open. PRIVATE: third parties' addresses, facts of this machine.
     address: List[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The same people as ``address``, each with the name the channel gave: what the participants line draws.
+    participants: List[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
     started_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
@@ -233,6 +236,8 @@ class Conversation(ProjectedFields, Entity):
     # Files attached across the conversation's messages — the StreamInbox row's paperclip. Projected
     # with ``message_count``, so the row shows it without loading a single message.
     attachment_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Senders with a message held for the user's approval (``stream_inbox.trust``) — the row's "N untrusted".
+    untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer

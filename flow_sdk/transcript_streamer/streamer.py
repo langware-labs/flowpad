@@ -1,7 +1,7 @@
 """TranscriptStreamer — per-session delta streamer over a single transcript JSONL.
 
 Composes ``AgentTranscriptFile`` (which owns the parser + fold logic + offset
-state) with an ``asyncio.Lock`` to serialize concurrent FSOp fire notifications.
+state) with an ``asyncio.Lock`` to serialize concurrent change notifications.
 Pure orchestration: never touches ``parser.feed``, never iterates lines, never
 folds. All parsing lives on ``AgentTranscriptFile.parse_delta``.
 """

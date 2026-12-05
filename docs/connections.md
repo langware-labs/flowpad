@@ -6,6 +6,7 @@ tags:
 - connections.connector
 - connections.project
 - connections.source
+- connections.credential
 - connections.scopes
 - connections.modules
 description: How a person connects a provider, how projects declare connections, and
@@ -56,12 +57,78 @@ statements:
       - flow_sdk/ingest/credentials.py
       - flow_sdk/builtin/readiness.py
       - flow_sdk/core/oauth/wanted_scopes.py
+  - text: A data source may declare its own Credentials, and its driver may declare Credentials.
+    basis: stated
+    issues:
+      - Only the driver declares, and only one (AuthSpec.credential, flow_sdk/schema/data_spec/data_driver_spec.py:108); a data source cannot add its own.
+      - Flowpad asks for a source's Credential only through a project's setup, so a source saved for Me is never asked and a Gmail source falls back to the app password (setup_action refuses with NO_SETUP_PROJECT, flow_sdk/builtin/data_source.py:1933).
+  - text: A Credential spec may be declared inside another entity's spec, as a sub-spec, as well as on its own as a Credential asset.
+    basis: stated
+    issues:
+      - A Credential exists only as an asset folder (agentic-assets/credential/<name>/credential.json); a driver names it and cannot declare one inline.
+  - text: 'A data source or its driver may declare a dependency on a connection: "I need Gmail", whichever account.'
+    basis: stated
+    issues:
+      - A driver's auth also accepts env or secrets beside credential and connector, and only one of them at a time (flow_sdk/schema/data_spec/data_driver_spec.py:108).
+  - text: A Credential never holds a value; the values are stored where the source runs.
+    basis: stated
+  - text: A Credential may offer several sign-in methods; any one satisfied is enough.
+    basis: stated
+    issues:
+      - The code calls a sign-in method a way (CredentialVarSpec.way, CredentialSpec.ways in flow_sdk/schema/data_spec/credential_spec.py).
+  - text: A driver's Credential may declare several sign-in methods and mark one as recommended; setup offers the recommended one first.
+    basis: stated
+    issues:
+      - A Credential has no recommended mark; the order of its ways is the order of its variables.
+  - text: A sign-in method is either values the person gives (an app password, a token) or a connection with its provider, group and scopes.
+    basis: stated
+    issues:
+      - A connection is written as a variable of kind oauth that holds no value (GMAIL_SIGNIN in the gmail credential), and its Connect button is disabled (ui/src/components/credentials-view/CredentialView.tsx).
 requirements:
   - text: A driver names one credential; a connector-only driver ships a credential whose single way is an oauth sign-in (provider, group, scopes from its permissions), replacing auth.connector.
   - text: 'On create a source declares its credential in its own scope: its project when it has one, the user scope otherwise.'
   - text: 'A source without a project runs its own setup: its credential ways, with Connect for a sign-in way, then Verify.'
   - text: A setup need carries the connection reference (provider, group, scopes) so any screen can offer Connect.
   - text: One function answers which scopes a source needs and one answers whether a grant covers them, both by group.
+```
+
+```statements
+tag: connections.credential
+depends_on:
+  - connections.source
+  - connections.connector
+statements:
+  - text: 'A Credential variable is something the person enters directly as input or indirectly as oauth login: an address, a password, a token.'
+    basis: stated
+  - text: Every variable is uniquely identified by its var name.
+    basis: stated
+  - text: A Credential defines its variables; a connector may fill one.
+    basis: stated
+  - text: A Credential with no sign-in methods is satisfied by its MUST variables; MUST and OPTIONAL are the only requirement marks.
+    basis: proposed
+    issues:
+      - A third mark, ONE_OF, groups variables into alternatives (CredentialVarSpec.required, flow_sdk/schema/data_spec/credential_spec.py:59).
+  - text: A Credential's sign-in methods are listed by the Credential itself, each with its own label.
+    basis: proposed
+    issues:
+      - A method is rebuilt from variables tagged with a way name (CredentialVarSpec.way, ways() in flow_sdk/schema/data_spec/credential_status_spec.py).
+  - text: 'A sign-in method supplies Credential variables: the person types them in, or a connector fills them through a login.'
+    basis: proposed
+  - text: One function answers which sign-in method of a Credential is satisfied, and runtime, setup, readiness and the credential view all use it.
+    basis: proposed
+    issues:
+      - Ways are read separately in flow_sdk/ingest/credentials.py, flow_sdk/builtin/credential_status.py, flow_sdk/builtin/project_setup.py and ts_sdk/src/entities/credential.ts.
+  - text: The credential view shows one card per sign-in method, and a connection method has a working Connect button.
+    basis: proposed
+    issues:
+      - The sign-in variable's Connect button is disabled (ui/src/components/credentials-view/CredentialView.tsx).
+  - text: A Credential has one shape; a file in any other shape is refused with an error naming the fields to use.
+    basis: proposed
+    about:
+      - flow_sdk/schema/data_spec/credential_spec.py
+      - flow_sdk/schema/data_spec/credential_status_spec.py
+      - flow_sdk/ingest/credentials.py
+      - ui/src/components/credentials-view/CredentialView.tsx
 ```
 
 ```statements
@@ -85,6 +152,14 @@ statements:
     about:
       - flow_sdk/core/oauth/hub_oauth.py
       - flow_sdk/app/actions/oauth_action.py
+  - text: 'A connection is not a secret: its token lives in the hub''s connection store, and a Credential only points to it.'
+    basis: stated
+    issues:
+      - A connection sign-in method is written as a credential variable (GMAIL_SIGNIN, kind oauth), as if it held a value (flow_sdk/schema/data_spec/credential_spec.py).
+  - text: I can connect two accounts of the same provider at once.
+    basis: stated
+    issues:
+      - Tokens are keyed by user and credential name only (flow_sdk/request_context/methods.py:291), so a second account replaces the first.
   - text: Connections never touch the Auth0 login.
     basis: stated
     about:

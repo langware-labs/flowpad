@@ -157,6 +157,46 @@ describe('useEntityBreadcrumbs', () => {
     expect(result.current.crumbs[2].label).toBe('index.html');
   });
 
+  it('a session, then a file in its display: the session is never named twice, not for one frame', async () => {
+    const SESSION = new TypeId('agentic_process', '66666666-6666-4666-8666-666666666666');
+    const resolve = vi.spyOn(Tab, 'resolveDockTarget').mockImplementation((d) =>
+      Promise.resolve({
+        targetTypeId: (d as { targetTypeId: TypeId | null }).targetTypeId,
+        target: null,
+        projectId: null,
+      } as never),
+    );
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null as never);
+    vi.spyOn(ancestors, 'resolveAncestorChain').mockResolvedValue([]);
+    const session = { pointer: SESSION.toString(), tabHash: 'tab-1', targetTypeId: SESSION, viewType: 'vibe', options: {} };
+    const hosted = {
+      pointer: 'vfs/compute_node-@local/course/index.html',
+      tabHash: 'tab-1',
+      targetTypeId: null,
+      viewType: 'editor',
+      options: {},
+      hostProcessId: SESSION.toString(),
+      resourceVfsPath: { filename: 'index.html', machinePath: '/course/index.html' },
+    };
+    const frames: string[][] = [];
+    const { rerender } = renderHook(
+      ({ dock }) => {
+        const { crumbs } = useEntityBreadcrumbs(dock as never);
+        frames.push(crumbs.map((c) => c.key));
+        return crumbs;
+      },
+      { initialProps: { dock: session as unknown } },
+    );
+    // The session's own address has resolved the session as its target.
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+
+    rerender({ dock: hosted });
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
+
+    for (const keys of frames) expect(new Set(keys).size, keys.join(' › ')).toBe(keys.length);
+  });
+
   it('addresses a live session as conversation › live session', async () => {
     const SESSION = new TypeId('remote_worker_session', '99999999-9999-4999-8999-999999999999');
     const CONV_ID = 'aaaaaaaa-0000-4000-8000-00000000000a';

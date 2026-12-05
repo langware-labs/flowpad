@@ -1,44 +1,51 @@
 import type { ReactNode } from 'react';
-import { BookUser, IdCard, Loader2, RefreshCw } from 'lucide-react';
+import { BookUser, IdCard } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { User } from '@sdk';
+import { User } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { DialogTitle } from '@src/components/ui/dialog';
-import { participantFromContact, participantKey, useAddressBookScan } from './use-contacts';
+import { channelLabel } from '@src/components/conversation/channel-attribution';
+import { TrustedCheck } from '@src/components/conversation/trust-marks';
+import { AddProfileRow } from './AddProfileRow';
+import { participantFromContact, participantKey } from './use-contacts';
 import { personName } from '@src/components/conversation/participant-display';
 
-/** The Contacts dialog title, with the address-book scan behind Refresh. */
-export function ContactsTitle({ refetch, testId }: { refetch: () => void; testId: string }) {
-  const { t } = useLingui();
-  const { refreshing, refresh } = useAddressBookScan(refetch);
+/** The Contacts dialog title, with "+ Add contact": the only way a person gets into the address book. */
+export function ContactsTitle({ onAdd, testId }: { onAdd: () => void; testId: string }) {
   return (
-    <DialogTitle className="flex items-center justify-between gap-2">
+    <DialogTitle className="flex items-center justify-between gap-2 pe-6">
       <span className="flex items-center gap-2">
         <BookUser className="h-4 w-4 text-primary" />
         <Trans>Contacts</Trans>
       </span>
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
-        className="h-7 gap-1.5 px-2 text-xs"
-        onClick={() => void refresh()}
-        disabled={refreshing}
-        data-testid={`${testId}-refresh`}
-        title={t`Scan conversations for new contacts`}
+        className="h-7 rounded-md px-2 text-xs"
+        onClick={onAdd}
+        data-testid={`${testId}-add`}
       >
-        {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-        <Trans>Refresh</Trans>
+        <Trans>+ Add contact</Trans>
       </Button>
     </DialogTitle>
   );
 }
 
-/** The bordered, scrolling list both address-book lists sit in. */
-export function ContactListBox({ empty, children }: { empty: ReactNode; children: ReactNode[] }) {
+/** The bordered, scrolling list both address-book lists sit in. `first` is a row above the list (an add form). */
+export function ContactListBox({
+  empty,
+  first,
+  children,
+}: {
+  empty: ReactNode;
+  first?: ReactNode;
+  children: ReactNode[];
+}) {
   return (
     <div className="max-h-72 overflow-y-auto rounded-md border border-border">
+      {first}
       {children.length === 0 ? (
         <p className="px-3 py-4 text-center text-xs text-muted-foreground">{empty}</p>
       ) : (
@@ -55,13 +62,30 @@ interface ContactRowsProps {
   onOpen: (u: User) => void;
   /** Given: each row gets a checkbox (the picker). Left out: rows only open (the manager). */
   selection?: { keys: Set<string>; onToggle: (u: User) => void };
+  /** Given while "+ Add contact" is open: closes its inline row. */
+  onAddClose?: () => void;
 }
 
 /** The address book's person list — shared by the picker and the Contacts manager. */
-export function ContactRows({ contacts, testId, onOpen, selection }: ContactRowsProps) {
+export function ContactRows({ contacts, testId, onOpen, selection, onAddClose }: ContactRowsProps) {
   const { t } = useLingui();
   return (
-    <ContactListBox empty={<Trans>No contacts found.</Trans>}>
+    <ContactListBox
+      empty={<Trans>No contacts found.</Trans>}
+      first={
+        onAddClose && (
+          <AddProfileRow
+            withName
+            testId={`${testId}-add-row`}
+            onCancel={onAddClose}
+            onSave={async (draft) => {
+              await User.addContact(draft.channel ? draft : { name: draft.name, email: draft.address });
+              onAddClose();
+            }}
+          />
+        )
+      }
+    >
       {contacts.map((u) => {
         // Rule 1: a contact known only by hub user_id (no email) still
         // belongs in the book — flag it so it reads as intentional.
@@ -90,6 +114,12 @@ export function ContactRows({ contacts, testId, onOpen, selection }: ContactRows
                 <IdCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t`Known by user id only`} />
               )}
               {u.name && u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}
+              {!u.email && u.profiles[0] && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {channelLabel(u.profiles[0].channel)} · {u.profiles[0].address}
+                </span>
+              )}
+              {u.trusted && <TrustedCheck />}
             </button>
           </div>
         );

@@ -22,6 +22,7 @@ let entityEventListener:
   | null = null;
 const process = new AgenticProcess({
   id: '5e11aaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  pty_mode: false,
   target_typeid_str: 'compute_node-@local/workspace/src/app.ts',
 });
 vi.spyOn(process, 'on').mockImplementation(
