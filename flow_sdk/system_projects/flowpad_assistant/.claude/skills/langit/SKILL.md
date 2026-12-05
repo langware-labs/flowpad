@@ -130,6 +130,11 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 - **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
   A statement of your own goes in only when the owner asks for proposals, as `basis: proposed`; never mark
   your own statement `stated`.
+- **No edit to a statements doc without the owner's explicit approval of that edit.** Adding, rewording,
+  moving or deleting a statement, an issue or a requirement — yours or a reword the owner asked for — is
+  first shown in the chat as the exact text, and written only after the owner says yes to it. "Make it
+  clear" or "fix it" asks for a new wording to show, not for a write. A proposal approved for discussion is
+  not approved for the doc.
 - **Record every statement the owner gave.** Before writing, re-read the conversation for statements already
   given (numbered lists, corrections, constraints such as "do not touch X") and record each one — a statement
   left in the chat is lost.
