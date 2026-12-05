@@ -31,6 +31,7 @@ import {
   useVibeWorkspaceSessionHost,
 } from './use-vibe-workspace-session';
 import { VibeChatPane } from './vibe-chat-pane';
+import { WorkspaceSessionPane } from './workspace-session-pane';
 import {
   displayAnnotationContextForDock,
   displayAnnotationContextForPath,
@@ -365,10 +366,16 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
     <ResizablePanelGroup direction="horizontal" className="h-full w-full">
       <ResizablePanel defaultSize={36} minSize={24} maxSize={55}>
         {activeProcess && (
-          <VibeChatPane
-            process={activeProcess}
-            newSessionPending={newSessionPending}
-            onNewSessionPendingChange={setNewSessionPending}
+          <WorkspaceSessionPane
+            pane="chat"
+            tabKey={session.processDock.tabHash}
+            chat={
+              <VibeChatPane
+                process={activeProcess}
+                newSessionPending={newSessionPending}
+                onNewSessionPendingChange={setNewSessionPending}
+              />
+            }
           />
         )}
       </ResizablePanel>

@@ -4,7 +4,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTerminalTabs } from '@src/tabs/use-tab-manager';
 import { Fragment, memo, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { terminalPool, type TerminalPoolSnapshot } from './terminal-pool';
+import { isPanelActive, terminalPool, type TerminalPoolSnapshot } from './terminal-pool';
 import { TerminalPanel } from './TerminalPanel';
 
 /**
@@ -82,7 +82,7 @@ function PooledPanels({ snapshot }: { snapshot: TerminalPoolSnapshot }) {
                 />
               )}
               {createPortal(
-                <TerminalPanel tab={tab} isActive={snapshot.shown.has(key) && key === urlKey} />,
+                <TerminalPanel tab={tab} isActive={isPanelActive(key, snapshot.shown, urlKey)} />,
                 terminalPool.container(key),
               )}
             </Fragment>

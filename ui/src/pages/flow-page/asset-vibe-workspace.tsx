@@ -12,6 +12,7 @@ import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { WorkspaceChildStrip } from './workspace-child-strip';
 import { VibeChatPane } from './vibe-chat-pane';
+import { WorkspaceSessionPane } from './workspace-session-pane';
 import { VibeNoProcessPane } from './vibe-no-process-pane';
 import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
@@ -216,7 +217,15 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
           ].join(' ')}
         >
           {chatBeside ? (
-            session ? <VibeChatPane process={process} workContext={workContext} /> : <VibeNoProcessPane />
+            session ? (
+              <WorkspaceSessionPane
+                pane="chat"
+                tabKey={session.processDock.tabHash}
+                chat={<VibeChatPane process={process} workContext={workContext} />}
+              />
+            ) : (
+              <VibeNoProcessPane />
+            )
           ) : null}
         </div>
       </ResizablePanel>

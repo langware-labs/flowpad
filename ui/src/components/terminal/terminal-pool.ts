@@ -33,6 +33,15 @@ import type { AppDisplayViewerProps } from '@src/pages/flow-page/app-display-vie
 
 type Listener = () => void;
 
+/**
+ * A pooled panel is the ACTIVE one — drawn, focused, running its reconciles —
+ * while a slot shows it AND the URL names it. Both: on a switch the slot of the
+ * tab being left still shows it for a commit after the URL has moved on.
+ */
+export function isPanelActive(key: string, shown: ReadonlySet<string>, urlKey: string): boolean {
+  return shown.has(key) && key === urlKey;
+}
+
 export interface RuntimePoolSnapshot<P = undefined> {
   /** Keys the pool holds a runtime for: shown at least once and not given back since. */
   readonly mounted: ReadonlySet<string>;

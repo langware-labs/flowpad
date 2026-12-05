@@ -8,6 +8,7 @@ import {
   type TransportInput,
   type TransportState,
 } from '@sdk/process/transport/transport-machine';
+import { seededRandom } from '../utils/seeded-random';
 
 const PTY = WorkerMode.Interactive;
 const CHAT = WorkerMode.CLI;
@@ -105,17 +106,6 @@ describe('transport machine — one rule per case', () => {
   });
 });
 
-/** mulberry32: a seeded generator, so a failing run replays from its seed. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), a | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const SCREENS: Array<[string, WorkerMode]> = [
   ['vibe', CHAT],
   ['chat', CHAT],
@@ -124,7 +114,7 @@ const SCREENS: Array<[string, WorkerMode]> = [
 
 /** One random life of a session: the screen, the worker and the server all move. */
 function runSeed(seed: number): void {
-  const random = seeded(seed);
+  const random = seededRandom(seed);
   const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)];
   let state = INITIAL;
   let world = input({ actual: pick([PTY, CHAT]) });
