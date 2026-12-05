@@ -6,11 +6,12 @@ port that really is taken. So the block is proven here rather than against fakes
 — the fast tier (``tests/unit/test_compute_op_runner.py``) already pins the state
 machine in milliseconds, and this pins that the machine is right about reality.
 
-The agent op is **Claude Code + OpenRouter + GLM 5.3**: funded through the
-product's own two routes (``lm_keys`` → ``llm-endpoint/select``) and pinned with
-``Capability.model_map``, so a device-funded login cannot be mistaken for it.
+The agent op is **Claude Code on the long tests' default budget** (``_llm_default``: a Vertex
+endpoint on the local hub), chosen through the product's own ``llm-endpoint/select`` route, so a
+device-funded login cannot be mistaken for it. With no default configured it falls back to
+OpenRouter + GLM 5.3 (``lm_keys`` → ``llm-endpoint/select``, pinned with ``Capability.model_map``).
 
-Needs docker and ``OPENROUTER_API_KEY`` (env or ``.env.local``); skips otherwise.
+Needs docker and either of the two; skips otherwise.
 Rebuild the image after changing SDK code: ``FLOWPAD_OP_REBUILD=1``.
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ from pathlib import Path
 
 import httpx
 import pytest
+
+from tests.long_tests import _llm_default
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE = os.environ.get("FLOWPAD_DOCKER_IMAGE", "flowpad-backend:compute-op-test")
@@ -64,9 +67,8 @@ def _exec(name: str, script: str, *, check: bool = False) -> subprocess.Complete
 def container():
     if shutil.which("docker") is None or _sh("docker", "info", check=False).returncode != 0:
         pytest.skip("docker is not available")
-    key = _openrouter_key()
-    if not key:
-        pytest.skip("OPENROUTER_API_KEY is not set (env or .env.local)")
+    if not (_llm_default.default_endpoint(_llm_default.model_for("claude")) or _openrouter_key()):
+        pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
 
     missing = _sh("docker", "image", "inspect", IMAGE, check=False).returncode != 0
     if missing or os.environ.get("FLOWPAD_OP_REBUILD"):
@@ -111,6 +113,8 @@ def container():
 def funded(container):
     """Claude Code, funded by OpenRouter, pinned to GLM 5.3 — the product's own routes."""
     base, name = container["base"], container["name"]
+    if _llm_default.fund_box(base, "claude"):  # the long tests' default budget; the key path is the fallback
+        return container
     keyed = httpx.post(f"{base}/api/v1/graph/compute_node/@local/lm_keys",
                        json={"provider": "openrouter", "key": _openrouter_key()}, timeout=60)
     assert keyed.status_code == 200 and (keyed.json().get("data") or {}).get("valid") is True, keyed.text[:300]
@@ -318,7 +322,7 @@ def test_a_wizard_sequences_ops_into_one_activity_tree(funded):
 
     assert [s["id"] for s in run["steps"]] == steps
     # The cli op for cowsay does NOT reach the goal (on_fail: continue); the agent
-    # op after it does — so the run as a whole is not ok, but the goal holds.
+    # op after it does — the goal holds, which is what the run answers for.
     assert run["steps"][-1]["ok"] is True, run
     # ONE tree: a child per step under a single root, not four roots.
     assert run["children"] == steps, run

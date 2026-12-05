@@ -5,8 +5,8 @@ or harness still names it itself, at its own call site.
 
 * **Token source**: a public ``LLMEndpoint`` on the LOCAL hub at ``FLOWPAD_HUB_URL``, over a Vertex
   root. It is created once per run and reused by every test in the process.
-* **Model**: ``google/gemini-4-neon`` -- every size resolves to it. ``FAST_MODEL`` is for a worker
-  whose rows are budgeted for a quick answer (a neon call takes ~5 s through the hub).
+* **Model**: ``google/gemini-4-neon`` -- every size resolves to it. Two workers need another model
+  on the same root (``_MODEL_BY_WORKER``): opencode a fast one, Claude Code one of its own family.
 
 The machine's own values live in the untracked ``.env.test.local`` at the repo root (or the
 environment, which wins):
@@ -42,9 +42,12 @@ def _setting(name: str, default: str = "") -> str:
 
 DEFAULT_MODEL = _setting("FLOWPAD_TEST_LLM_MODEL", "google/gemini-4-neon")
 FAST_MODEL = _setting("FLOWPAD_TEST_LLM_FAST_MODEL", "google/gemini-3.5-flash-lite")
+#: Claude Code cannot make a tool call on a Gemini model through the hub: Vertex refuses the
+#: follow-up request (400, no thought signature). On the same Vertex root it runs its own family.
+CLAUDE_MODEL = _setting("FLOWPAD_TEST_LLM_CLAUDE_MODEL", "anthropic/claude-haiku-5.5")
 #: Workers the default model is not enough for. opencode's rows are budgeted for a fast model
 #: (10 s a turn, two calls each).
-_MODEL_BY_WORKER = {"opencode": FAST_MODEL}
+_MODEL_BY_WORKER = {"opencode": FAST_MODEL, "claude": CLAUDE_MODEL}
 #: Budgets already created in this run, by model.
 _ENDPOINTS: dict[str, str] = {}
 
@@ -119,3 +122,48 @@ async def bind(worker: str, typeid: str, model: str) -> None:
         }
     )
 
+
+
+def local_endpoint():
+    """The same Vertex root as an ``LLMEndpoint`` of this process, with no hub in between; ``None`` when not configured.
+
+    For a test that calls a model directly (a prompt op, a completion) rather than through a worker.
+    """
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+
+    base_url, sa_json = _setting("FLOWPAD_TEST_VERTEX_BASE_URL"), _setting("FLOWPAD_TEST_VERTEX_SA_JSON")
+    if not (base_url and sa_json and Path(sa_json).is_file()):
+        return None
+    return LLMEndpoint(provider="vertex", api_key=Path(sa_json).read_text(), base_url=base_url, tiers=_sizes(DEFAULT_MODEL))
+
+
+def fund_box(base: str, harness: str) -> bool:
+    """Fund ``harness`` on the docker box whose backend answers at ``base``; ``False`` when not configured.
+
+    The box's own route, the one ``flow llm user use <id>`` calls. A box reaches this machine's
+    hub as ``host.docker.internal``.
+    """
+    import httpx
+
+    from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
+
+    model = model_for(harness)
+    typeid = default_endpoint(model)
+    if not typeid:
+        return False
+    hub = urlparse(hub_url())
+    done = httpx.post(
+        f"{base}/api/v1/graph/compute_node/@local/llm-endpoint/select",
+        json={
+            "harness": harness,
+            "kind": LLMSourceKind.ENDPOINT.value,
+            "endpoint_typeid": typeid,
+            "public": True,
+            "hub_origin": f"{hub.scheme}://host.docker.internal:{hub.port}",
+            "tiers": _sizes(model),
+            "default_model": model,
+        },
+        timeout=60,
+    )
+    assert done.status_code == 200, done.text[:400]
+    return True

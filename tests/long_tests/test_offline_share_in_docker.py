@@ -26,14 +26,13 @@ containing it cannot come from the prompt.
   data_driver + credential   a renamed copy of a shipped driver loads on B (no ``load_error``); the
              credential is declared
 
-Needs docker and ``OPENROUTER_API_KEY`` (env or ``.env.local``); skips otherwise.
+Needs docker and the long tests' LLM default (``_llm_default``) or ``OPENROUTER_API_KEY``; skips otherwise.
 ``FLOWPAD_OP_KEEP=1`` keeps both containers for inspection.
 """
 from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -44,6 +43,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.long_tests import _llm_default
 from tests.long_tests.conftest import _openrouter_key
 
 REPO = Path(__file__).resolve().parents[2]
@@ -113,9 +113,9 @@ def _start(label: str) -> dict:
 def machines():
     if shutil.which("docker") is None or _sh("docker", "info", check=False).returncode != 0:
         pytest.skip("docker is not available")
-    key = _openrouter_key()
-    if not key:
-        pytest.skip("OPENROUTER_API_KEY is not set (env or .env.local)")
+    # No key in the fixture's value: pytest prints it on every failure of a test that uses it.
+    if not (_openrouter_key() or _llm_default.default_endpoint(_llm_default.model_for("claude"))):
+        pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
     # Always build: the image must be THIS tree (layer cache keeps a no-change rebuild quick).
     _sh("docker", "build", "-f", "docker/Dockerfile.flow-backend", "-t", IMAGE, ".", cwd=REPO)
     started: list[dict] = []
@@ -124,7 +124,6 @@ def machines():
         started.append(a)
         b = _start("b")
         started.append(b)
-        b["key"] = key
         yield a, b
     finally:
         if not os.environ.get("FLOWPAD_OP_KEEP"):
@@ -272,9 +271,13 @@ def _index(c: dict, path: str) -> None:
 
 
 def _fund(c: dict) -> None:
-    """B's own LLM endpoint: the product's two routes, then haiku for every tier."""
+    """B's own LLM source: the long tests' default budget; without one, an OpenRouter key through
+    the product's two routes, then haiku for every tier."""
+    if _llm_default.fund_box(c["base"], "claude"):
+        c["model"] = _llm_default.model_for("claude")
+        return
     r = httpx.post(f"{c['base']}/api/v1/graph/compute_node/@local/lm_keys",
-                   json={"provider": "openrouter", "key": c["key"]}, timeout=60)
+                   json={"provider": "openrouter", "key": _openrouter_key()}, timeout=60)
     assert r.status_code == 200 and (r.json().get("data") or {}).get("valid") is True, r.text[:300]
     _api(c, "POST", "graph/compute_node/@local/llm-endpoint/select",
          json={"harness": "claude", "kind": "api_key", "provider": "openrouter"})
@@ -346,7 +349,7 @@ def _turn(c: dict, process_id: str) -> dict:
 def _claude(c: dict, project_id: str, instruction: str) -> dict:
     proc = _api(c, "POST", "graph/agentic_process", json={
         "worker_type": "claude_code", "pty_mode": False, "workdir": RECEIVER, "project_id": project_id,
-        "name": "offline-share-alive", "cli_config": {"model": "anthropic/claude-haiku-4.5"},
+        "name": "offline-share-alive", "cli_config": {"model": c.get("model", "anthropic/claude-haiku-4.5")},
     })
     _api(c, "POST", f"graph/agentic_process/{proc['id']}/execute", json={"instruction": instruction})
     return _turn(c, proc["id"])
