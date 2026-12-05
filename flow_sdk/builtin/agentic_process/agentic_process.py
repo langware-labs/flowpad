@@ -916,6 +916,9 @@ class AgenticProcess(Entity):
     #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
     #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
     needs_you: bool = APIField(default=False)
+    #: Where the session stands and what its person could do next (a ``session.recap`` value), while it
+    #: needs them. Written and cleared only by ``recap_trigger``.
+    recap: dict | None = APIField(default=None)
     #: Who the worker is (``worker_identity``): ``{pid, sid, started_at, of}`` while one runs, written only by
     #: ``worker_identity.record``. Lets a restart or an exit tell a live worker from a dead or reused pid.
     worker_proc: dict | None = APIField(default=None)
@@ -1044,7 +1047,8 @@ class AgenticProcess(Entity):
         client_update = info is not None and info.action == "update"
         written = self.__dict__.pop("_status_written", False)
         projected = () if written or not current_data else _STATUS_FIELDS
-        projected = (*projected, "worker_proc") if current_data else projected  # one writer: worker_identity
+        # One writer each: worker_identity, recap_trigger.
+        projected = (*projected, "worker_proc", "recap") if current_data else projected
         return (*projected, *naming, *stamped) if client_update else (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
@@ -1056,9 +1060,15 @@ class AgenticProcess(Entity):
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
+        before, needed_you = self.status, self.needs_you
         self.status, self.dismissed = status, dismissed
         self.needs_you = self._needs_you(status, dismissed)
         object.__setattr__(self, "_status_written", True)
+        if (status, self.needs_you) != (before, needed_you):
+            from flow_sdk.builtin.agentic_process import recap_trigger  # noqa: PLC0415 -- cycle
+
+            recap_trigger.note(str(self.id), status, self.needs_you, needed_you=needed_you,
+                               launch_failure=self.launch_failure)
 
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
@@ -1083,12 +1093,16 @@ class AgenticProcess(Entity):
             nxt = ss.next_status(current, event, pty_mode=bool(self.pty_mode), **facts)
             if nxt == current:
                 return False
-            _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
+            # One transaction: two transitions that interleave between the status and its
+            # ``needs_you`` left a finished session out of the list (done, not needing anyone).
+            async with self._db.write_transaction():
+                _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
+                if swapped:
+                    await self._db.update_existing_data_fields(
+                        self.id, self.type, {"dismissed": False, "needs_you": self._needs_you(nxt, False)}
+                    )
             if swapped:
-                self._project_status(nxt, False)
-                await self._db.update_existing_data_fields(
-                    self.id, self.type, {"dismissed": False, "needs_you": self.needs_you}
-                )
+                self._project_status(nxt, False)  # after the commit: what it starts must not join this transaction
                 if notify:
                     await self.notify_updated()
                 return True
@@ -2968,6 +2982,19 @@ class AgenticProcess(Entity):
             return  # no running loop (sync context) — nothing to drain into
         task.add_done_callback(lambda t: self._log_drain_task_exc(t, source))
 
+    async def settle_ended_turn(self) -> None:
+        """Once a headless turn's task no longer counts as a turn in flight: look at the worker again.
+
+        A transcript flush that landed while the task was still closing read the finished turn as
+        running and put the saved status back to working — and no later event looks again, so the
+        session stayed "working" with no worker. The stored row is followed, not this instance:
+        this one still holds the status it wrote itself.
+        """
+        stored = await type(self).get_by_id(self.id)
+        if stored is not None:
+            await stored.follow_worker()
+        await (stored or self).notify_updated()
+
     async def end_headless_turn(self, log_prefix: str) -> None:
         """Shared tail of every headless turn's ``_run_turn`` finally — both the
         driver background turns and the ``_http_prompt`` streaming (UI chat)
@@ -3454,6 +3481,22 @@ class AgenticProcess(Entity):
 
         rows = await Artifact.get_all({"generated_by": str(self.typeid)})
         return ApiSuccessResponse(data={"artifacts": [row.model_dump(mode="json") for row in rows]})
+
+    @action.get(action_name="recap")
+    async def _recap_action(self) -> ApiSuccessResponse | ApiFailResponse:
+        """GET /graph/agentic_process/<id>/recap — where this session stands and what could come next.
+
+        A ``session.recap`` value: the end of the transcript, digested with no model (any
+        worker), then written up in ONE reply by the shipped ``recap`` agent on the small
+        model tier — so it runs on whatever funds this box's workers.
+        """
+        from flow_sdk.builtin.agentic_process.recap_run import NoRecap, write_recap  # noqa: PLC0415
+
+        try:
+            recap = await write_recap(self)
+        except NoRecap as why:
+            return ApiFailResponse(message=str(why), status_code=502)
+        return ApiSuccessResponse(data=recap.model_dump(mode="json"))
 
     @action.post(action_name="session-transcript")
     async def _http_session_transcript(self) -> ApiSuccessResponse | ApiFailResponse:
@@ -4839,7 +4882,7 @@ class AgenticProcess(Entity):
 
         try:
             turn_task = asyncio.create_task(_run_turn())
-            register_prompt_task(self.id, turn_task, on_done=self.notify_updated)
+            register_prompt_task(self.id, turn_task, on_done=self.settle_ended_turn)
         except BaseException:
             turns.discard()
             unregister_prompt_worker(self.id, worker)

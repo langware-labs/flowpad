@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, Project, SessionStatus, statusFamily } from '@sdk';
+import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
+import type { SessionRecapSuggestion } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
+import { ProjectChip } from '@src/components/project/ProjectChip';
+import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/SessionRecap';
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 
 /**
  * "Needs you": every session waiting for its person, from every project (the backend's `needs_you`
- * flag), most urgent first. Each item is its status, title and project, then the actions that status
- * allows. Renders and calls actions only — what a session needs is decided by the backend.
+ * flag), most urgent first. Each item is its project, status and title, its recap (once the backend
+ * wrote one), then the actions that status allows and the recap's suggestions. Renders and calls
+ * actions only — what a session needs, and its recap, are decided by the backend.
  */
 
 /** The menu is dense: the shared small button, one row tall. */
@@ -34,24 +38,6 @@ export function sortNeedsYou(sessions: AgenticProcess[]): AgenticProcess[] {
     .map(({ p }) => p);
 }
 
-/** A project keeps one tint everywhere in the menu: picked from its id, light and dark readable. */
-const PROJECT_TINTS = [
-  'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  'border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300',
-  'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  'border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300',
-  'border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
-  'border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300',
-];
-
-function projectTint(id: string): string {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PROJECT_TINTS[h % PROJECT_TINTS.length];
-}
-
 type Question = { question?: string; header?: string; options?: { label: string }[] };
 
 function detail(p: AgenticProcess): string {
@@ -68,14 +54,12 @@ function detail(p: AgenticProcess): string {
 function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: () => void }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const [reply, setReply] = useState('');
   const status = process.status;
   const look = sessionStatusConfig(status);
   const Icon = look.icon;
   const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
   const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
   const chat = !process.pty_mode;
-  const project = process.project_id ? Project.getByIdFromCache<Project>(process.project_id) : null;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
 
   const open = () => {
@@ -84,6 +68,13 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   };
   const send = (text: string) => void process.prompt(text);
   const dismiss = () => void process.dismiss();
+  /** A suggestion is a fast prompt: it is sent, and the item leaves the list at once. */
+  const pick = async (suggestion: SessionRecapSuggestion) => {
+    // A crashed session takes no prompt until it is started again; if that fails the item stays.
+    if (status === SessionStatus.ERROR_CRASHED) await process.restart();
+    await process.dismiss();
+    await process.promptOrEnqueue(suggestion.description);
+  };
 
   const actions: React.ReactNode[] = [];
   if (status === SessionStatus.WAITING_QUESTION && chat) {
@@ -125,12 +116,17 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
       </Button>,
     );
   }
+  // A suggestion that only repeats an answer already offered as a button adds nothing.
+  const offered = new Set((status === SessionStatus.WAITING_QUESTION && chat ? (question?.options ?? []) : []).map((o) => o.label.toLowerCase()));
+  const recap = process.recap;
+  const suggestions = (recap?.suggestions ?? []).filter((s) => !offered.has(s.label.toLowerCase()));
   const what = detail(process);
-  const canReply = (statusFamily(status) === 'waiting' && chat) || statusFamily(status) === 'ready';
 
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 text-[13px]">
+        <ProjectChip projectId={process.project_id} className="h-5 shrink-0 px-1.5" />
+        <span className="shrink-0 text-[11px] font-medium text-foreground">{formatTimeAgoShort(process.updated_date)}</span>
         <button
           type="button"
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-start"
@@ -139,52 +135,34 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           data-testid="needs-you-open"
         >
           <span className="flex shrink-0" title={workerTip} data-testid="needs-you-worker-status">
-            <Icon className={cn('h-3 w-3', look.color, look.animate && 'animate-spin')} />
+            <Icon className={cn('h-3.5 w-3.5', look.color, look.animate && 'animate-spin')} />
           </span>
           <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
           <span className="min-w-0 truncate font-medium text-primary hover:underline">
             {process.displayName || process.name}
           </span>
         </button>
-        {project && (
-          <span
-            className={cn('inline-flex shrink-0 items-center rounded-full border px-1.5 text-[10px] font-medium', projectTint(project.id))}
-          >
-            {project.getDisplayName?.() ?? project.name}
-          </span>
-        )}
-        <span className="shrink-0 text-[10px] font-medium text-foreground">{formatTimeAgoShort(process.updated_date)}</span>
-      </div>
-      {what && <div className="mt-1 truncate text-muted-foreground" style={{ paddingInlineStart: 18 }}>{what}</div>}
-      <div className="mt-1.5 flex items-center gap-2" style={{ paddingInlineStart: 18 }}>
-        {actions}
-        {canReply && (
-          <input
-            className="h-6 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-xs placeholder:text-muted-foreground"
-            placeholder={t`Reply…`}
-            title={t`Send the agent a message; Enter sends`}
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && reply.trim()) {
-                send(reply.trim());
-                setReply('');
-              }
-            }}
-          />
-        )}
-        {!canReply && <span className="flex-1" />}
-        <Button
-          variant="outline"
-          size="sm"
-          className={COMPACT}
-          title={t`Mark it seen: it leaves this list; the session stays as it is`}
+        <button
+          type="button"
+          className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+          title={t`Dismiss`}
           onClick={dismiss}
           data-testid="needs-you-dismiss"
         >
-          {t`Dismiss`}
-        </Button>
+          <X className="h-3.5 w-3.5" />
+        </button>
       </div>
+      {recap ? (
+        <RecapSummary summary={recap.summary} className="mt-1.5" />
+      ) : (
+        what && <div className="mt-1 truncate text-muted-foreground">{what}</div>
+      )}
+      {actions.length + suggestions.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {actions}
+          <RecapSuggestions suggestions={suggestions} onPick={(s) => void pick(s)} buttonClassName={COMPACT} />
+        </div>
+      )}
     </div>
   );
 }
@@ -193,7 +171,7 @@ export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[];
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
   return (
-    <div className="flex max-h-[70vh] w-[440px] flex-col" data-testid="needs-you-menu">
+    <div className="flex max-h-[70vh] w-[640px] flex-col" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
         <span className="text-muted-foreground">{t`${sorted.length} · all projects`}</span>

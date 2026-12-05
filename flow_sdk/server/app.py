@@ -744,6 +744,9 @@ async def _start_transcript_streamer() -> None:
         )
         await transcript_streamer_registry.start_idle_sweeper()
         transcript_scan.start()
+        from flow_sdk.builtin.agentic_process import recap_trigger
+
+        await recap_trigger.start()
         print("  Transcript streamer: started")
     except Exception:
         logging.getLogger(__name__).exception("Transcript streamer: failed to start")
@@ -903,6 +906,9 @@ async def _shutdown_extras():
 
         await transcript_scan.stop()
         await stop_full_scan()
+        from flow_sdk.builtin.agentic_process import recap_trigger
+
+        await recap_trigger.stop()
     except Exception:
         pass
 

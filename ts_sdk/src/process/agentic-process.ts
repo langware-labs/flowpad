@@ -321,6 +321,18 @@ export interface LaunchFailureValue {
   facts?: { folder?: string; provider?: string; key_hint?: string; source_name?: string };
 }
 
+/** One suggested next step of a `session.recap`: `label` is a button's text, `description` the prompt it sends. */
+export interface SessionRecapSuggestion {
+  label: string;
+  description: string;
+}
+
+/** A `session.recap` value: one status line and at most three suggestions. */
+export interface SessionRecap {
+  summary: string;
+  suggestions?: SessionRecapSuggestion[];
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
@@ -339,6 +351,8 @@ export interface IAgenticProcess extends IEntity {
   readonly dismissed?: boolean;
   /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
   readonly needs_you?: boolean;
+  /** Where the session stands and what could come next, while it needs its person. */
+  readonly recap?: SessionRecap | null;
   /** ``status === working`` — kept on the wire for older readers. */
   readonly busy?: boolean;
   /**
@@ -1181,6 +1195,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   dismissed?: boolean;
   /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
   needs_you?: boolean;
+  /** Where the session stands and what could come next (a `session.recap` value), while it needs its person. */
+  recap?: SessionRecap | null;
 
   get workerStatus(): WorkerStatus | undefined {
     return this._workerStatus;
@@ -1848,6 +1864,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this.statusReport = parseStatusReport(entity.status_report) ?? null;
     }
     this.queue = entity.queue ?? null;
+    // Declared fields are reset by their own (empty) initializers after ``super`` landed the payload,
+    // so each one the UI reads from a first load is set here — only when the payload carries it.
+    const wire = entity as Partial<AgenticProcess>;
+    if ('recap' in wire) this.recap = wire.recap ?? null;
+    if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
+    if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
   }
 
   // NOTE: project_id projection moved server-side. The base Python
@@ -3462,7 +3484,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   async restart(): Promise<void> {
     if (this.shell_id) await this.stop();
     // Same order as `switchMode`: the terminal's forced attach is the one `start` joins.
-    await this.start(undefined, { beforeAttach: () => this.emit('restarted', { process: this }) });
+    // A person asked for it, so it is a retry: a worker that died on arrival is refused a plain start.
+    await this.start({ retry: true }, { beforeAttach: () => this.emit('restarted', { process: this }) });
   }
 
   /**

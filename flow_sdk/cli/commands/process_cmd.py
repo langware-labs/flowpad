@@ -34,6 +34,11 @@ Set a one-time callback into THIS session: at that time the session is started i
 and, once idle, receives the prompt. ``flow process schedules`` lists the ones still waiting;
 ``flow process unschedule <id>`` removes one.
 
+``flow process recap [--process <id>] [--json]``
+
+Where a session stands — one line — and up to three suggested next steps, written by a
+small fast model from the end of the session's transcript (any worker).
+
 ``flow process`` is the home for future lifecycle siblings (``stop``,
 ``status``).
 """
@@ -294,6 +299,22 @@ def list_scheduled(
     process_id = _resolve_process_id(process)
     url = _graph_url(_discover_port(), f"agentic_process/{process_id}/scheduled-prompts")
     _ok({"process_id": process_id, "scheduled": _get_graph_json(url, on_error=_action_failed)})
+
+
+@process_app.command("recap", help="Where a session stands, and up to 3 suggested next steps.")
+def recap(
+    process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the session.recap value as JSON.")] = False,
+) -> None:
+    process_id = _resolve_process_id(process)
+    url = _graph_url(_discover_port(), f"agentic_process/{process_id}/recap")
+    value = _get_graph_json(url, on_error=_action_failed)
+    if as_json:
+        _ok(value)
+        return
+    typer.echo(value["summary"])
+    for number, step in enumerate(value.get("suggestions") or [], start=1):
+        typer.echo(f"{number}. {step['label']} — {step['description']}")
 
 
 @process_app.command("unschedule", help="End a callback now (its runs stay in Automations).")

@@ -149,6 +149,7 @@ _SUPPLEMENTAL_CONSTRUCTOR_KWARGS: dict[str, dict] = {
         "disallowed_tools": ["Bash(git checkout:*)"],
         "allowed_tools": ["Read"],
         "ignore_user_instructions": True,
+        "ignore_user_mcp_servers": True,
     },
     "codex": {"bypass_hook_trust": True, "fork_session_id": "src"},
     "copilot": {
