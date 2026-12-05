@@ -55,7 +55,7 @@ async def enroll(message) -> None:
     else:
         from flow_sdk.stream_inbox.trust import answered_by_agent
 
-        # A person's own inbox: nothing runs on a message until its sender is trusted. No exceptions.
+        # A person's own channel: nothing runs on a message until its sender is trusted.
         if not await User.sender_trusted(sender) and not await answered_by_agent(message):
             message.message_processing = MessageProcessing(classification=BLOCKED)
             return

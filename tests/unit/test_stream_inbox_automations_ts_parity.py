@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.schema.data_spec.automation_spec import AutomationRun, AutomationSummary
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -34,6 +36,7 @@ def _ts_fields(path: Path, name: str) -> set[str]:
     [
         (AutomationRun, _REPO / "ts_sdk/src/entities/automation-types.ts", "AutomationRun"),
         (AutomationSummary, _REPO / "ts_sdk/src/entities/automation-types.ts", "AutomationSummary"),
+        (ContactProfile, _REPO / "ts_sdk/src/models/ContactProfile.ts", "IContactProfile"),
     ],
 )
 def test_every_python_field_is_declared_in_typescript(spec, path, interface):
@@ -57,3 +60,10 @@ def test_flowcall_exit_codes_are_mirrored():
     body = re.search(r"export const ExitCode = \{(.*?)\}", text, re.DOTALL).group(1)
     declared = {name: int(value) for name, value in re.findall(r"(\w+): (\d+)", body)}
     assert declared == {code.name: int(code) for code in ExitCode}
+
+
+def test_message_classification_states_are_mirrored():
+    """`blocked` (a message held for its untrusted sender) included: the UI offers Run once on that state."""
+    text = (_REPO / "ts_sdk/src/entities/flow-message.ts").read_text()
+    body = re.search(r"export interface MessageProcessing \{.*?classification: ([^;]+);", text, re.DOTALL).group(1)
+    assert set(re.findall(r"'(\w+)'", body)) == set(MessageProcessing.model_fields["classification"].annotation.__args__)
