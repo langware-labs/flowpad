@@ -1067,6 +1067,12 @@ class AgenticProcess(Entity):
         if (status, self.needs_you) != (before, needed_you):
             from flow_sdk.builtin.agentic_process import recap_trigger  # noqa: PLC0415 -- cycle
 
+            toplog.log(
+                "needs_you",
+                "status process=%s %s->%s needs_you %s->%s dismissed=%s visible=%s type=%s",
+                self.id, before, status, needed_you, self.needs_you, dismissed, bool(self.visible), self.process_type,
+            )
+
             recap_trigger.note(str(self.id), status, self.needs_you, needed_you=needed_you,
                                launch_failure=self.launch_failure)
 
@@ -1165,6 +1171,8 @@ class AgenticProcess(Entity):
 
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""
+        toplog.log("needs_you", "dismiss process=%s dismissed=%s changed=%s status=%s",
+                   self.id, dismissed, self.dismissed != dismissed, self.status)
         if self.dismissed == dismissed:
             return False
         self._project_status(self.status, dismissed)

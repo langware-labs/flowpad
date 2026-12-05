@@ -1,6 +1,7 @@
+import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
+import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import type { SessionRecapSuggestion } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
@@ -62,12 +63,19 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const chat = !process.pty_mode;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
 
-  const open = () => {
-    onDone();
-    void openAgenticProcess(process.id, navigation, process.pty_mode === true);
+  /** toplog `needs_you`: every click on an item, and its outcome when it fails. */
+  const trace = (what: string, run: () => Promise<unknown>) => {
+    const id = String(process.id).slice(0, 8);
+    toplog.log('needs_you', `click ${what} process=${id} status=${status}`);
+    void run().catch((err) => toplog.log('needs_you', `click ${what} failed process=${id} err=${String(err)}`));
   };
-  const send = (text: string) => void process.prompt(text);
-  const dismiss = () => void process.dismiss();
+  const open = () =>
+    trace('open', () => {
+      onDone();
+      return openAgenticProcess(process.id, navigation, process.pty_mode === true);
+    });
+  const send = (text: string) => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
+  const dismiss = () => trace('dismiss', () => process.dismiss());
   /** A suggestion is a fast prompt: it is sent, and the item leaves the list at once. */
   const pick = async (suggestion: SessionRecapSuggestion) => {
     // A crashed session takes no prompt until it is started again; if that fails the item stays.
@@ -105,7 +113,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
     );
   } else if (status === SessionStatus.ERROR_CRASHED) {
     actions.push(
-      <Button key="restart" size="sm" className={COMPACT} title={t`Start the session again; its conversation is kept`} onClick={() => void process.restart()}>
+      <Button key="restart" size="sm" className={COMPACT} title={t`Start the session again; its conversation is kept`} onClick={() => trace('restart', () => process.restart())}>
         {t`Restart`}
       </Button>,
     );
@@ -160,7 +168,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
       {actions.length + suggestions.length > 0 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {actions}
-          <RecapSuggestions suggestions={suggestions} onPick={(s) => void pick(s)} buttonClassName={COMPACT} />
+          <RecapSuggestions suggestions={suggestions} onPick={(s) => trace(`suggestion "${s.label}"`, () => pick(s))} buttonClassName={COMPACT} />
         </div>
       )}
     </div>
@@ -170,6 +178,11 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
 export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[]; onDone: () => void }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
+  useEffect(() => {
+    if (!toplog.isOn('needs_you')) return;
+    toplog.log('needs_you', `menu opened count=${sorted.length} order=[${sorted.map((p) => `${String(p.id).slice(0, 8)}:${p.status}${p.recap ? '' : ':no-recap'}`).join(' ')}]`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
+  }, []);
   return (
     <div className="flex max-h-[70vh] w-[640px] flex-col" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">

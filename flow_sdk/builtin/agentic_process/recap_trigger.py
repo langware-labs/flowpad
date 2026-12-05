@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
+from flow_sdk import toplog
 from flow_sdk.builtin.agentic_process.recap_run import NoRecap, forget_agent, runs_root, write_recap
 from flow_sdk.request_context.detached import create_detached_task
 
@@ -34,15 +36,18 @@ def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, lau
     held = _RUNS.get(process_id)
     if needs_you:
         if held is not None and held[0] == status:
+            toplog.log("needs_you", "recap already running process=%s status=%s", process_id, status)
             return
         if held is not None:
             held[1].cancel()
+        toplog.log("needs_you", "recap scheduled process=%s status=%s running=%d", process_id, status, len(_RUNS))
         _RUNS[process_id] = (status, create_detached_task(_run(process_id, status, launch_failure), name=f"recap-{process_id[:8]}"))
         return
     if held is not None:
         held[1].cancel()
         _RUNS.pop(process_id, None)
     if held is not None or needed_you:
+        toplog.log("needs_you", "recap clear process=%s status=%s cancelled_run=%s", process_id, status, held is not None)
         task = create_detached_task(_store(process_id, None), name=f"recap-clear-{process_id[:8]}")
         _CLEARS.add(task)
         task.add_done_callback(_CLEARS.discard)
@@ -54,9 +59,14 @@ async def _store(process_id: str, recap: dict | None, *, for_status: str | None 
 
     stored = await AgenticProcess.get_by_id(process_id)
     if stored is None or stored.recap == recap:
+        toplog.log("needs_you", "recap store skip process=%s reason=%s", process_id, "gone" if stored is None else "unchanged")
         return False
     if recap is not None and not (stored.needs_you and stored.status == for_status):
+        toplog.log("needs_you", "recap store dropped (stale) process=%s for=%s now=%s needs_you=%s",
+                   process_id, for_status, stored.status, stored.needs_you)
         return False
+    if recap is None:
+        toplog.log("needs_you", "recap cleared process=%s", process_id)
     await stored._db.update_existing_data_fields(stored.id, stored.type, {"recap": recap})
     stored.recap = recap
     await stored.notify_updated()
@@ -69,16 +79,27 @@ async def _run(process_id: str, status: str, launch_failure: dict | None) -> Non
     global _slots
     if _slots is None:
         _slots = asyncio.Semaphore(MAX_RUNS)
+    t0 = time.monotonic()
     try:
         async with _slots:
+            toplog.log("needs_you", "recap run start process=%s status=%s slot_wait_ms=%.0f",
+                       process_id, status, (time.monotonic() - t0) * 1000)
             process = await AgenticProcess.get_by_id(process_id)
             if process is None or process.hub_route:
+                toplog.log("needs_you", "recap run skip process=%s reason=%s", process_id, "gone" if process is None else "hub_route")
                 return
             recap = await write_recap(process, status=status, launch_failure=launch_failure)
+        toplog.log("needs_you", "recap written process=%s ms=%.0f suggestions=%d",
+                   process_id, (time.monotonic() - t0) * 1000, len(recap.suggestions or []))
         await _store(process_id, recap.model_dump(mode="json"), for_status=status)
+    except asyncio.CancelledError:
+        toplog.log("needs_you", "recap run cancelled process=%s status=%s", process_id, status)
+        raise
     except NoRecap as why:
+        toplog.log("needs_you", "recap none process=%s why=%s", process_id, why)
         _log.info("no recap for session %s: %s", process_id, why)
-    except Exception:
+    except Exception as err:
+        toplog.log("needs_you", "recap failed process=%s err=%r", process_id, err)
         _log.exception("the recap of session %s failed", process_id)
     finally:
         if _RUNS.get(process_id, (None, None))[1] is asyncio.current_task():
@@ -96,6 +117,8 @@ async def start() -> None:
         await forget_agent(str(left.typeid))
     _on = True
     rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(needs_you=True)))
+    if toplog.is_on("needs_you"):
+        toplog.log("needs_you", "recap trigger on: needs_you=%d without_recap=%d", len(rows), sum(1 for r in rows if not r.recap))
     for row in rows:
         if not row.recap:
             note(str(row.id), row.status, True, needed_you=True)
