@@ -148,6 +148,19 @@ async def test_the_agent_that_wrote_a_recap_is_deleted_and_never_listed_under_th
         return "## Last user request\nrun the tests"
 
     monkeypatch.setattr(proc, "_read_transcript", digest)
+
+    # Funded by a stored key, not Claude's own sign-in: no agent runs, nothing is spent.
+    from flow_sdk.builtin.agentic_process.cli_drivers import llm_source
+
+    async def funded_by(kind):
+        return SimpleNamespace(endpoint=SimpleNamespace(kind=kind))
+
+    monkeypatch.setattr(llm_source, "resolve_box_llm_endpoint", lambda _w: funded_by("api_key"))
+    with pytest.raises(recap_run.NoRecap):
+        await recap_run.write_recap(proc)
+    assert not seen
+    monkeypatch.setattr(llm_source, "resolve_box_llm_endpoint", lambda _w: funded_by("device"))
+
     assert (await recap_run.write_recap(proc)).summary == "Tests pass."
     assert len(forgotten) == 1
     assert seen["workdir"] == tmp_path / "recap-runs" and not seen.get("target_typeid_str")

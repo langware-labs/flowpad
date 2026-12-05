@@ -59,6 +59,17 @@ async def _digest(process: "AgenticProcess") -> str:
     return recap_digest(transcript) if transcript is not None else ""
 
 
+async def _require_harness_login() -> None:
+    """A recap is spent on Claude's own sign-in, never on a stored key or a hub budget: the person
+    never asked for it, and a key it gets refused on is latched as rejected for every session."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import resolve_box_llm_endpoint  # noqa: PLC0415
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+
+    funded = await resolve_box_llm_endpoint("claude_code")
+    if funded is None or funded.endpoint.kind != LLMEndpointKind.DEVICE:
+        raise NoRecap("Claude is not signed in on this machine, so no recap is written.")
+
+
 async def forget_agent(executor: str) -> None:
     """Delete the agent's row, records and transcript — and the folder its harness kept the transcript in."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415 -- cycle
@@ -89,6 +100,7 @@ async def write_recap(process: "AgenticProcess", *, status: str = "", launch_fai
     failure = _failure(process, status, launch_failure)
     if not digest and not failure:
         raise NoRecap("This session has no transcript to recap yet.")
+    await _require_harness_login()
     # One folder of this instance for every run: outside every project, and the agent opens no file in it.
     workdir = runs_root()
     workdir.mkdir(parents=True, exist_ok=True)
