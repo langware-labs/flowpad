@@ -77,13 +77,8 @@ export function observeTransport(processId: string, input: TransportInput, host:
   dispatch(processId, { type: 'input', input });
 }
 
-/**
- * `host` stopped showing the session: a switch that lands now is not followed by
- * another. A no-op when a newer observer already took over (a layout change
- * mounts the next one before the previous one lets go).
- */
-export function releaseTransport(processId: string, host: TransportHost): void {
-  if (hosts.get(processId) !== host) return;
+/** Nothing shows the session any more: a switch that lands now is not followed by another. */
+export function releaseTransport(processId: string): void {
   hosts.delete(processId);
   dispatch(processId, { type: 'release' });
 }

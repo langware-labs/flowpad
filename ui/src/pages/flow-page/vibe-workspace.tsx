@@ -21,7 +21,6 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications/notify';
 import { tagAttrs } from '@src/tags/tag-attrs';
 import { WorkspaceChildStrip } from './workspace-child-strip';
-import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { launchVibeSessionForProject } from './use-start-vibe-session';
@@ -92,20 +91,15 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // Bind by the workspace session id. The same hook also owns parent
   // registration/materialization for process and child presentations.
   const activeProcess = useVibeWorkspaceSessionHost(session);
-  // Vibe has no InteractiveTerminal, so this is where the session's transport is
-  // kept aligned with the view mode while the workspace is on screen. It also
-  // hands back the reactive entity, so this component needs no subscription of
-  // its own.
-  const persistedProcess = useProcessSurface({ process: activeProcess });
 
   const streamItems = useAgenticProcessStream(activeProcess);
   const focus = useVibeFocus(streamItems);
   // Memoized for the same reason the chrome does it: a fresh `[]` fallback each
   // render would invalidate every memo that reads the stack.
-  const displayStack = useMemo(() => persistedProcess?.displayStack ?? [], [persistedProcess]);
+  const displayStack = useMemo(() => activeProcess?.displayStack ?? [], [activeProcess]);
   // A session opened as an Agent shows that agent's own starters; any other session the
   // generic ones. Resolved to strings once: each is the chip's label, key and prompt alike.
-  const launchingAgent = useLaunchingAgent(persistedProcess);
+  const launchingAgent = useLaunchingAgent(activeProcess);
   const starterPrompts = useMemo(
     () =>
       launchingAgent?.starter_prompts?.length
@@ -394,7 +388,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
             {session.onProcessUrl ? (
               displayEl
             ) : (
-              <DisplayChrome process={persistedProcess ?? activeProcess} latestShown={latestShown}>
+              <DisplayChrome process={activeProcess} latestShown={latestShown}>
                 {/* A re-show AND a turn end that may have written (the gated
                     `refreshStamp`) both mean "what is shown may have changed
                     behind the same address" — see `contentEpoch`. */}

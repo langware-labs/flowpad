@@ -60,9 +60,16 @@ The current code routes on `pty_mode`:
 - **UI caller:** `useProcessSurface`
   (`interactive-terminal/use-process-surface.ts`), driven by the **View mode** —
   the one mode preference, selected in the one control: the footer `ViewToggle`.
-  Mount it wherever a session is on screen (`InteractiveTerminal`, and both vibe
-  workspaces, which have no terminal) and the transport follows the mode however
-  it changed. The hook only REPORTS — the mode on screen and the transport the
+  `open` and `switch-mode` for one session are sent one at a time, in the order
+  asked (`AgenticProcess.inLifecycleOrder`): a Retry's `open` waits for a switch
+  still in flight, and the reverse.
+  It has ONE caller, `SessionTransportSync` (`ui/src/pages/flow-page/session-transport-sync.tsx`), mounted once above every layout
+  (`router.tsx`, beside the terminal pool). Which session it reports is the pure
+  `onScreenSession` (`ui/src/navigation/on-screen-session.ts`): a workspace's
+  host session, or the session tab whose terminal panel is the active one — held
+  while that panel is still starting it (`active-panels.ts`). Layouts report
+  nothing, so two of them can never ask for the same session at once. The hook
+  only REPORTS — the mode on screen and the transport the
   session is on (`observeTransport`). Whether that means a switch, a wait or
   nothing is decided in the SDK, `ts_sdk/src/process/transport/`:
   `transport-machine.ts` is the pure decision (`step`, and `transportGate`, the

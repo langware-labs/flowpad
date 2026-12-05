@@ -5,6 +5,7 @@ import DeveloperLayout from '@src/components/developer-layout/developer-layout';
 import { FloatingChatWindow } from '@src/components/floating-chat';
 import { WizardHost } from '@src/components/wizard/WizardHost';
 import { TerminalPool } from '@src/components/terminal/TerminalPool';
+import { SessionTransportSync } from '@src/pages/flow-page/session-transport-sync';
 import { AppPool } from '@src/components/app-pool/AppPool';
 import { HooksView } from '@src/components/hooks-view/hooks-view';
 import { SessionsView } from '@src/components/sessions-view/sessions-view';
@@ -120,6 +121,7 @@ function RootLayout() {
           tab — a layout swap moves a terminal, it never rebuilds one
           (docs/navigation/dock-loading.md, I6). */}
       <TerminalPool />
+      <SessionTransportSync />
       <AppPool />
     </App>
   );

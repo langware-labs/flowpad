@@ -9,7 +9,7 @@ import { AlertTriangle, LoaderCircle, PlayCircle, RefreshCw } from 'lucide-react
 import React, { useEffect, useRef, useState } from 'react';
 import InteractiveTerminal from './interactive-terminal';
 import { SessionPaneViewMode } from '@src/contexts/view-mode-context';
-import { useProcessSurface } from './interactive-terminal/use-process-surface';
+import { showPanel } from './active-panels';
 import { retryFailedStart, TerminalRuntimeErrorBanner } from './interactive-terminal/TerminalRuntimeErrorBanner';
 import { estimateCols, estimateRows } from './interactive-terminal/terminalConfig';
 import { allowRename, cleanTitle, isProgramIdentityTitle } from './rename-rules';
@@ -193,7 +193,7 @@ const TerminalPanelBody: React.FC<{
 }> = ({ tab, isActive }) => {
   const isProcess = tab.target_type === AgenticProcess.type;
   const targetId = tab.target_id ?? '';
-  const { data: process } = useEntity<AgenticProcess>(
+  const { data: activeProcess } = useEntity<AgenticProcess>(
     isProcess && targetId ? new TypeId(AgenticProcess.type, targetId) : null,
   );
   // Watched: the backend revives only terminals a UI has open (pty_recovery
@@ -202,16 +202,14 @@ const TerminalPanelBody: React.FC<{
     watch: true,
   });
   const [runtimeStatus, setRuntimeStatus] = useState<ProcessRuntimeStatus>('idle');
-  // Transport reconciliation belongs to the always-mounted panel, not the
-  // InteractiveTerminal child hidden by the startup gate. This records the
-  // opening mode during `/open`, retains any URL mode change made meanwhile,
-  // and performs it only after the startup mutation is ready.
-  const reconciledProcess = useProcessSurface({
-    process: isActive ? process : null,
-    canSwitch: runtimeStatus === 'ready',
-    subscribeToProcess: false,
-  });
-  const activeProcess = reconciledProcess ?? process;
+  // The session's transport follows the view mode from ONE place above every
+  // layout (`SessionTransportSync`). This panel only says that it is the one
+  // showing the session, and whether its own `/open` is done: a mode change
+  // made meanwhile is kept and acted on once startup is ready.
+  const runtimeReady = runtimeStatus === 'ready';
+  useEffect(() => {
+    if (isActive && isProcess && targetId) return showPanel(targetId, runtimeReady);
+  }, [isActive, isProcess, targetId, runtimeReady]);
   const transportShellId = isProcess ? (activeProcess?.shell_id ?? '') : targetId;
   const processRef = useRef(activeProcess);
   processRef.current = activeProcess;

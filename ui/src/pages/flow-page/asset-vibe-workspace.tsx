@@ -11,7 +11,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { WorkspaceChildStrip } from './workspace-child-strip';
-import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { VibeChatPane } from './vibe-chat-pane';
 import { VibeNoProcessPane } from './vibe-no-process-pane';
 import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
@@ -54,12 +53,6 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // silently matches no tab and the URL-carried host does nothing.
   hostProcessIdRef.current = session?.processDock.pointer ?? null;
   projectIdRef.current = project?.id ?? null;
-  // Vibe has no InteractiveTerminal, so this is where the session's transport
-  // is kept aligned with the view mode while the workspace is on screen. It also
-  // hands back the REACTIVE entity — which is what the display chrome reads for
-  // the history stack, so the popover stays in step with `context_data` broadcasts
-  // instead of whatever `context_data` happened to be when the session resolved.
-  const persistedProcess = useProcessSurface({ process });
 
   const resolvedAsset = dataContext.activeEntity as {
     typeId?: TypeId | null;
@@ -255,7 +248,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
             {/* Unconditional: ContentPanel's ancestry must not change across a
                 mode toggle, or the dirty editor beneath it remounts and loses its
                 buffer. The chrome hides itself instead. */}
-            <DisplayChrome process={persistedProcess ?? process} latestShown={latestShown} active={chatBeside && !!session}>
+            <DisplayChrome process={process} latestShown={latestShown} active={chatBeside && !!session}>
               <ContentPanel minimalChrome={chatBeside} contentEpoch={showNonce} />
             </DisplayChrome>
           </div>

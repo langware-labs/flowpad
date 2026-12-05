@@ -23,7 +23,7 @@ export {
 
 interface UseProcessSurfaceOptions {
   process?: AgenticProcess | null;
-  /** Whether a lifecycle mutation may start now. The always-mounted panel
+  /** Whether a lifecycle mutation may start now. The session's terminal panel
    *  keeps this false while its own `/open` is in flight: a mode change made
    *  meanwhile stays unanswered, then is acted on when startup is ready. */
   canSwitch?: boolean;
@@ -124,7 +124,7 @@ export function useProcessSurface({
       },
       host,
     );
-    return () => releaseTransport(processId, host);
+    return () => releaseTransport(processId);
   }, [viewMode, live, ptyMode, turnInFlight, transcriptEntry, backgroundWork, canSwitch]);
 
   return live;
