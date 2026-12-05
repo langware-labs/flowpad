@@ -1447,6 +1447,10 @@ msgstr "{count} שורות"
 msgid "{count} team {0} · not shown to {asker}"
 msgstr "{count} {0} של הצוות · לא מוצג ל-{asker}"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "{count} untrusted"
+msgstr ""
+
 #: src/components/machine-overview/machine-overview.tsx
 msgid "{cpuCount} cores"
 msgstr "{cpuCount} ליבות"
@@ -2344,9 +2348,17 @@ msgstr "+ הוסף"
 #~ msgid "+ Add browser"
 #~ msgstr "+ הוספת דפדפן"
 
+#: src/components/contact-picker/ContactRows.tsx
+msgid "+ Add contact"
+msgstr ""
+
 #: src/components/tabs/TabStrip.tsx
 #~ msgid "+ Add note"
 #~ msgstr ""
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "+ Add profile"
+msgstr ""
 
 #: src/components/graph-view/ui/AccessTab.tsx
 #: src/components/inbound/InboundView.tsx
@@ -3855,6 +3867,7 @@ msgstr "כתובות URL נוספות לשוק התוספים"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Address"
@@ -5784,6 +5797,10 @@ msgstr "אוטומטי"
 msgid "Automation"
 msgstr "אוטומציה"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Automation blocked"
+msgstr ""
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Automation created"
 msgstr "האוטומציה נוצרה"
@@ -5807,6 +5824,18 @@ msgstr "אוטומציות"
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Automations — what your automations report"
 msgstr "אוטומציות — מה שהאוטומציות שלכם מדווחות"
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "automations are blocked"
+msgstr ""
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Automations are blocked: {count} untrusted senders"
+msgstr ""
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Automations run only on trusted contacts"
+msgstr ""
 
 #: src/components/automations/BusView.tsx
 #: src/components/automations/BusView.tsx
@@ -6603,6 +6632,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/CreateContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -6862,11 +6892,6 @@ msgstr "שרשרת"
 msgid "Chain"
 msgstr "שרשרת"
 
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Forward session"
-msgstr "העברת סשן"
-
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -7001,6 +7026,7 @@ msgstr "שינויים בתור במסמך הזה"
 #~ msgstr ""
 
 #: src/components/asset-counters/channel-project-counters.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -7384,6 +7410,10 @@ msgstr "בחירת נקודת הקצה של LLM שהמשתמשים צורכים 
 msgid "Choose the project it loads, and any asset packages to bring with it."
 msgstr "יש לבחור את הפרויקט שייטען, וכן חבילות נכסים נוספות לצירוף אליו."
 
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Choose the project this session is forwarded to and which worker handles it."
+msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
+
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where <0>{path}</0> keeps its git repository."
 msgstr "בחרו היכן <0>{path}</0> ישמור את מאגר ה-git שלו."
@@ -7391,10 +7421,6 @@ msgstr "בחרו היכן <0>{path}</0> ישמור את מאגר ה-git שלו."
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where this project keeps its git repository."
 msgstr "בחרו היכן הפרויקט הזה ישמור את מאגר ה-git שלו."
-
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
-msgid "Choose the project this session is forwarded to and which worker handles it."
-msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
 
 #: src/components/assets/ProjectPickerModal.tsx
 msgid "Choose which projects to filter by. Sorted by latest activity."
@@ -7866,7 +7892,6 @@ msgstr "משבוט…"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -8920,7 +8945,6 @@ msgstr "קביעת רמת מאמץ החשיבה"
 #: src/types/ViewType.ts
 msgid "Conversation"
 msgstr "שיחה"
-
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Conversation created, but the task could not be linked to it."
@@ -13343,6 +13367,7 @@ msgid "Element"
 msgstr "רכיב"
 
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -15653,10 +15678,19 @@ msgstr "הפורמטים לא ידועים"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
-#: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
+#: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
 msgstr "העבירו"
+
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+#: src/components/terminal/interactive-terminal/useChainSession.tsx
+msgid "Forward session"
+msgstr "העברת סשן"
+
+#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
+msgid "Forward this session to a new session on another project"
+msgstr "העברת הסשן הזה לסשן חדש בפרויקט אחר"
 
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Forward to worker"
@@ -19983,12 +20017,12 @@ msgid "mark it as read"
 msgstr "סימון ההודעה כנקראה"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Mark it seen and close its tab; it stays in your chats"
-msgstr ""
+#~ msgid "Mark it seen and close its tab; it stays in your chats"
+#~ msgstr ""
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Mark it seen: it leaves this list; the session stays as it is"
-msgstr ""
+#~ msgid "Mark it seen: it leaves this list; the session stays as it is"
+#~ msgstr ""
 
 #: src/components/assets/editor/task/AnalyzeStatusButton.tsx
 msgid "Mark this task as Done?"
@@ -20273,8 +20307,8 @@ msgid "Members of the vault"
 msgstr "חברי הכספת"
 
 #: src/components/conversation/ConversationMembersLine.tsx
-msgid "Members:"
-msgstr "חברים:"
+#~ msgid "Members:"
+#~ msgstr "חברים:"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/metrics-chart.tsx
@@ -20877,6 +20911,7 @@ msgstr "שם"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/mcp/McpViewer.tsx
 #: src/components/assets/editor/wizard/WizardForm.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectPreview.tsx
 #: src/components/conversation/SecureSendDialog.tsx
@@ -23565,6 +23600,10 @@ msgstr "טרם נבדק"
 msgid "not triggered"
 msgstr "לא הופעל"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Not trusted: automations are blocked"
+msgstr ""
+
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "Not updated"
 msgstr "לא עודכן"
@@ -24514,10 +24553,6 @@ msgstr "יש לפתוח פרויקט כדי לשלוח את התגובות הא�
 #: src/components/notes/useNoteWorker.ts
 msgid "Open a project to work on this note."
 msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
-
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
-msgid "Forward this session to a new session on another project"
-msgstr "העברת הסשן הזה לסשן חדש בפרויקט אחר"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Open a session on this machine"
@@ -25901,6 +25936,10 @@ msgstr "משתתפים"
 #: src/components/conversation/ConversationParticipants.tsx
 msgid "Participants ({participantCount})"
 msgstr "משתתפים ({participantCount})"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Participants:"
+msgstr ""
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "pass"
@@ -28157,7 +28196,6 @@ msgstr "למלא מחדש את תקציב ה-LLM של {0} מכונות?"
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/code-editor/AssetCompareView.tsx
-#: src/components/contact-picker/ContactRows.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 #: src/components/display-toolbar/WebappDisplayToolbar.tsx
@@ -28923,7 +28961,6 @@ msgid "Reply:"
 msgstr ""
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Reply…"
 msgstr "תשובה…"
 
@@ -29817,6 +29854,10 @@ msgstr "להריץ שוב"
 msgid "Run again with this event"
 msgstr "הריצו שוב עם האירוע הזה"
 
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run always"
+msgstr ""
+
 #: src/components/automations/automation-words.ts
 msgid "run an agent"
 msgstr "הרצת סוכן"
@@ -29936,9 +29977,17 @@ msgstr ""
 msgid "Run on this computer"
 msgstr "הרצה במחשב זה"
 
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run on this message only; the sender stays untrusted"
+msgstr ""
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Run on this one"
 msgstr "הריצו על זו"
+
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run once"
+msgstr ""
 
 #: src/components/automations/TestPanel.tsx
 msgid "Run once now"
@@ -30023,6 +30072,14 @@ msgstr "הרצת הבדיקה של פרטי הגישה האלה"
 #: src/components/collaboration/useApproveLiveSession.tsx
 msgid "Run this live session in which project?"
 msgstr "באיזה פרויקט להריץ את סשן זמן האמת הזה?"
+
+#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
+msgid "Run this session as"
+msgstr ""
+
+#: src/components/conversation/MessageActionsMenu.tsx
+msgid "Run, and trust this sender from now on"
+msgstr ""
 
 #: src/pages/hub-home/ConnectMachineDialog.tsx
 msgid "Run:"
@@ -30304,6 +30361,7 @@ msgstr "ארגז החול שודרג"
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -30439,6 +30497,10 @@ msgstr "נשמר עבור"
 msgid "Saved in this project's folder: it goes into git and to everyone who sets the project up."
 msgstr "נשמר בתיקיית הפרויקט: הוא נכנס ל-git ומגיע לכל מי שמגדיר את הפרויקט."
 
+#: src/components/contact-picker/AddProfileRow.tsx
+msgid "Saved on this machine only"
+msgstr ""
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Saved to My project"
 msgstr "נשמר ב-My project"
@@ -30512,8 +30574,8 @@ msgid "Scan & index complete — {0} records found"
 msgstr "סריקה ואינדקס הושלמו — {0} רשומות נמצאו"
 
 #: src/components/contact-picker/ContactRows.tsx
-msgid "Scan conversations for new contacts"
-msgstr "סריקת שיחות למציאת אנשי קשר חדשים"
+#~ msgid "Scan conversations for new contacts"
+#~ msgstr "סריקת שיחות למציאת אנשי קשר חדשים"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Scan failed."
@@ -31341,8 +31403,8 @@ msgid "Send securely"
 msgstr "שליחה מאובטחת"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Send the agent a message; Enter sends"
-msgstr ""
+#~ msgid "Send the agent a message; Enter sends"
+#~ msgstr ""
 
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
@@ -32525,8 +32587,8 @@ msgid "Show the raw record"
 msgstr "הציגו את הרשומה הגולמית"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-msgid "Show this session as"
-msgstr "הצגת הסשן הזה כ-"
+#~ msgid "Show this session as"
+#~ msgstr "הצגת הסשן הזה כ-"
 
 #: src/components/graph-workflows/canvas/nodes.tsx
 msgid "show this station's runs"
@@ -37336,6 +37398,16 @@ msgstr "הופעל"
 msgid "Triggers"
 msgstr "טריגרים"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Trust"
+msgstr ""
+
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/trust-marks.tsx
+msgid "Trusted"
+msgstr ""
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Try"
 msgstr "ניסיון"
@@ -37757,6 +37829,10 @@ msgstr "סשן ללא כותרת"
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Untitled task"
 msgstr "משימה ללא כותרת"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "untrusted"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Unused"
@@ -38649,7 +38725,7 @@ msgstr "נראה"
 msgid "Visitor"
 msgstr "מבקר"
 
-#. placeholder {0}: nameOf(other)
+#. placeholder {0}: nameFromEmail(other)
 #: src/components/help/help-request.tsx
 msgid "Waiting for {0}"
 msgstr "ממתין ל{0}"
@@ -39702,6 +39778,7 @@ msgid "yesterday {hhmm}"
 msgstr "אתמול {hhmm}"
 
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/conversation/ParticipantsLine.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/footer/HostedAppRow.tsx
 msgid "you"
