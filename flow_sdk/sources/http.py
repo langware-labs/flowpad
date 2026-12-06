@@ -58,7 +58,7 @@ def error_for_status(
     a source over a rate limit. ``reason`` is the service's own words, always said; ``hint`` (where to
     look: the address, the key) only for a status the caller can fix -- a rate limit or a failing
     service is not its doing."""
-    limited = is_rate_limit(status, headers)
+    limited = is_rate_limit(status, headers, reason)
     if limited:
         hint = "the service is limiting how fast we call it; the next pass tries again"
     elif status >= 500:
@@ -75,9 +75,26 @@ def error_for_status(
     return Rejected(detail, origin=origin)
 
 
-def is_rate_limit(status: int, headers: Optional[Mapping[str, str]] = None) -> bool:
-    """A 429, or a 403 whose headers say "slow down"."""
-    return status == 429 or (status == 403 and rate_limited(headers))
+def is_rate_limit(status: int, headers: Optional[Mapping[str, str]] = None, reason: str = "") -> bool:
+    """A 429, or a 403 that says it is a rate limit — in its headers or in its words (a service's
+    secondary limit does not always carry the headers)."""
+    return status == 429 or (status == 403 and (rate_limited(headers) or "rate limit" in reason.lower()))
+
+
+def reason_of(response: httpx.Response) -> str:
+    """The service's own words for a failure: a JSON body's ``message``, else the start of the body."""
+    if "json" not in response.headers.get("content-type", ""):
+        return response.content[:200].decode(errors="replace").strip()
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    return str(body.get("message") or "")[:200] if isinstance(body, dict) else ""
+
+
+def error_for_response(response: httpx.Response, hint: str = "", *, origin: Optional[CloudOrigin] = None) -> SourceError:
+    """:func:`error_for_status` for a read response, in the service's own words."""
+    return error_for_status(response.status_code, hint, reason=reason_of(response), origin=origin, headers=response.headers)
 
 
 async def request(
@@ -102,11 +119,11 @@ async def request(
             raise SourceUnavailable(f"{method} {url}: {exc}", origin=origin) from exc
         if response.status_code < 400 or response.status_code in ok_statuses:
             return response
-        if waited < rate_limit_retries and is_rate_limit(response.status_code, response.headers):
+        if waited < rate_limit_retries and is_rate_limit(response.status_code, response.headers, reason_of(response)):
             waited += 1
             await asyncio.sleep(rate_limit_wait(response.headers))
             continue
-        raise error_for_status(response.status_code, hint, origin=origin, headers=response.headers)
+        raise error_for_response(response, hint, origin=origin)
 
 
 def rate_limit_wait(headers: Mapping[str, str]) -> float:
@@ -147,7 +164,8 @@ async def stream(
     try:
         async with http.stream("GET", url, headers=headers) as response:
             if response.status_code >= 400:
-                raise error_for_status(response.status_code, hint, origin=origin, headers=response.headers)
+                await response.aread()
+                raise error_for_response(response, hint, origin=origin)
             yield response.aiter_bytes(chunk_size)
     except httpx.HTTPError as exc:
         raise SourceUnavailable(f"GET {shown}: {str(exc).replace(redact, '<redacted>') if redact else exc}", origin=origin) from exc

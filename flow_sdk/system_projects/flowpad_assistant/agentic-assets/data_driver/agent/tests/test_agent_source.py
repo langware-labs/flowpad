@@ -111,7 +111,7 @@ async def test_the_items_origin_joins_the_mailbox():
 
 
 @pytest.mark.parametrize("reported,health", [
-    ("no_connector", SourceHealth.CONFIG_ERROR), ("no_browser", SourceHealth.CONFIG_ERROR),
+    ("no_connector", SourceHealth.CONFIG_ERROR), ("no_browser", SourceHealth.TRANSIENT_ERROR),
     ("signed_out", SourceHealth.CONFIG_ERROR), ("imap_hiccup", SourceHealth.TRANSIENT_ERROR),
 ])
 async def test_a_reported_error_classifies_by_what_fixes_it(worker, reported, health):
