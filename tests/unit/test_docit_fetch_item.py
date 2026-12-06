@@ -9,7 +9,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
-    "fetch_item", REPO / ".claude/skills/docit/scripts/fetch_item.py"
+    "fetch_item", REPO / "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit/scripts/fetch_item.py"
 )
 fetch_item = importlib.util.module_from_spec(_spec)
 sys.modules["fetch_item"] = fetch_item   # pydantic resolves the annotations through it

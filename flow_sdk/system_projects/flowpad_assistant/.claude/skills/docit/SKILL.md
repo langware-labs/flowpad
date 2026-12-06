@@ -49,10 +49,10 @@ write `./index` / `./fetch`.
 | ----------------- | ---- |
 | the no-LLM staleness report `index fast` prints | `scripts/docs_index_report.py` (this skill) |
 | the writer that places a fetched item and renders its `item.md` | `scripts/fetch_item.py` (this skill) |
-| the rebuild plan — stale files + post-order stale folders, as JSON | `flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/plan.py` (repo) |
-| the rebuild protocol, prompts and IndexMdJson schema `index full` obeys | `flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/` (repo) |
-| navigate the resulting chain instead of grepping | the `docs-browse` skill (repo) |
+| the rebuild plan — stale files + post-order stale folders, as JSON | `../markdown_index/plan.py` (sibling skill) |
+| the rebuild protocol, prompts and IndexMdJson schema `index full` obeys | `../markdown_index/` (sibling skill) |
+| navigate the resulting chain instead of grepping | the `docs-browse` skill (sibling skill) |
 
-(Canonical location of this skill is `.claude/skills/docit/`, including its
-`modes/` and `scripts/`. The `.agents/` and `.github/` copies carry only this
-`SKILL.md` — read the mode files from the canonical path.)
+(This skill ships with Flowpad in the `flowpad_assistant` system project, so it is
+available in every project. `<this skill>` is this folder; its `modes/` and
+`scripts/` sit beside this file.)
