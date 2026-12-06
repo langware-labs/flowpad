@@ -3,7 +3,7 @@ id: 82c86394-2fe6-45ff-818f-901e447bedce
 name: message-formatter
 description: >-
   Shapes every message you send for the user so the receiver gets it fast and acts on it
-  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp or Telegram text. Use it
+  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp, Telegram or LinkedIn text. Use it
   before every `flow conversation send/new/reply` and every channel send whose wording is
   yours: one line saying what they need to do, decide or know; a short summary only when
   needed; then just the details they need to act. Drops filler, never repeats the
@@ -169,6 +169,10 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
 - **Slack** — mrkdwn: `*bold*` one-liner, `-` bullets, links as `<url|text>`.
 - **WhatsApp and Telegram** — `*bold*` one-liner, plain line breaks, `-` bullets. No headings,
   no tables, no Markdown links (paste the URL).
+- **LinkedIn** — plain text only: no markup at all, line breaks and `-` bullets, pasted URLs.
+
+Where it goes is not decided here: a send on a named channel (LinkedIn, WhatsApp, Gmail, Slack …)
+goes out through the `channels` skill, with the text written here.
 
 ## Examples
 
