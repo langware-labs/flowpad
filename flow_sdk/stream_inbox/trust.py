@@ -92,4 +92,20 @@ async def release_contact(contact) -> None:
         await recount_untrusted(conversation_id)
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "recount_untrusted", "release", "release_contact"]
+async def trust_senders(conversation_id: str) -> None:
+    """The user trusts everyone a message of this conversation is held from: each becomes a trusted
+    contact (added when new), and everything held from them runs."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    seen = set()
+    for message in await _blocked_messages(str(conversation_id)):
+        sender = message.sender.wire_id if message.sender is not None else ""
+        if not sender or sender in seen:
+            continue
+        seen.add(sender)
+        contact = await User.contact_for_sender(message.sender, message.sender_name)
+        if contact is not None:
+            await contact.set_trusted(True)
+
+
+__all__ = ["BLOCKED", "answered_by_agent", "held", "recount_untrusted", "release", "release_contact", "trust_senders"]

@@ -687,7 +687,13 @@ export const ConversationListRow = memo(function ConversationListRow({
             the kind chip — that is for the requester's side, where no source
             exists — and still wears its state chip (waiting / picked / closed). */}
         <CategoryChips facets={attribution ? { ...facets, kind: 'direct' } : facets} className="me-1" />
-        {!!conv.untrusted_count && <UntrustedBadge count={conv.untrusted_count} className="me-2 align-middle" />}
+        {!!conv.untrusted_count && (
+          <UntrustedBadge
+            count={conv.untrusted_count}
+            className="me-2 align-middle"
+            onTrust={() => conv.trustSenders()}
+          />
+        )}
         {teamNoteCount !== null && (
           <span
             className="me-1 inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400"

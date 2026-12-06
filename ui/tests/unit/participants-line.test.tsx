@@ -20,6 +20,7 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => ({
 }));
 
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
+import { UntrustedBadge } from '@src/components/conversation/trust-marks';
 
 const channelConversation = () =>
   new Conversation({
@@ -97,5 +98,21 @@ describe('ParticipantsLine', () => {
     expect(people()).toHaveLength(2);
     expect(screen.queryByTestId('untrusted-badge')).toBeNull();
     expect(screen.queryByTestId('trust-button')).toBeNull();
+  });
+
+  it('an untrusted chip with a Trust: pressing it trusts, and never opens the row it sits in', async () => {
+    const onTrust = vi.fn().mockResolvedValue(undefined);
+    const onRow = vi.fn();
+    render(
+      <div onClick={onRow}>
+        <UntrustedBadge count={1} onTrust={onTrust} />
+      </div>,
+    );
+
+    expect(screen.getByTestId('untrusted-badge').tagName).toBe('SPAN');
+    fireEvent.click(screen.getByTestId('trust-button'));
+
+    await waitFor(() => expect(onTrust).toHaveBeenCalledTimes(1));
+    expect(onRow).not.toHaveBeenCalled();
   });
 });

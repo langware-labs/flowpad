@@ -5111,6 +5111,15 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
     return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
 
 
+@action.post(action_name="trust-senders", types=["conversation"])
+async def conversation_trust_senders(self: Conversation) -> ApiResponse:
+    """The user trusts every sender this conversation holds a message from."""
+    from flow_sdk.stream_inbox.trust import trust_senders
+
+    await trust_senders(str(self.id))
+    return ApiSuccessResponse(data=await Conversation.get_by_id(str(self.id)) or self)
+
+
 @action.post(action_name="apply-classification", types=["flow_message"])
 async def message_apply_classification(self: FlowMessage) -> ApiResponse:
     """A person makes a dry run's answer this message's classification. Its automations start only

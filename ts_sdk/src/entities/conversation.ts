@@ -394,6 +394,13 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     await dataManager.callAction(new ActionInfo('index-plan-sessions', Conversation.type, this.id, 'POST'));
   }
 
+  /** Trust every sender this conversation holds a message from (added to the contacts when new):
+   *  what was held from them runs. */
+  async trustSenders(): Promise<void> {
+    if (!this.id) throw new Error('trustSenders requires this.id');
+    await dataManager.callAction(new ActionInfo('trust-senders', Conversation.type, this.id, 'POST'));
+  }
+
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with
    *  the channel's own words. */
   async act(action: string, text = ''): Promise<{ ok: boolean; item_id?: string | null } | undefined> {
