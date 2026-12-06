@@ -118,7 +118,7 @@ import {
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
-import { UntrustedBadge } from '@src/components/conversation/trust-marks';
+import { TrustChip } from '@src/components/conversation/trust-marks';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -688,11 +688,10 @@ export const ConversationListRow = memo(function ConversationListRow({
             exists — and still wears its state chip (waiting / picked / closed). */}
         <CategoryChips facets={attribution ? { ...facets, kind: 'direct' } : facets} className="me-1" />
         {!!conv.untrusted_count && (
-          <UntrustedBadge
-            count={conv.untrusted_count}
-            className="me-2 align-middle"
-            onTrust={() => conv.trustSenders()}
-          />
+          // Pressing Trust is not opening the row.
+          <span onClick={(e) => e.stopPropagation()}>
+            <TrustChip count={conv.untrusted_count} className="me-2 align-middle" onTrust={() => conv.trustSenders()} />
+          </span>
         )}
         {teamNoteCount !== null && (
           <span

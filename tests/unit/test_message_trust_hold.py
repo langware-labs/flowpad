@@ -78,7 +78,7 @@ async def test_trusting_a_conversations_senders_releases_all_of_them_and_no_one_
     held = [await arrive(conversation_id, a), await arrive(conversation_id, a), await arrive(conversation_id, b)]
     other = await arrive(elsewhere, outsider)
 
-    await trust.trust_senders(conversation_id)
+    await User.trust_senders(await trust.held_senders(conversation_id))
 
     assert {str(m.id) for m in held} <= set(woken) and str(other.id) not in woken
     assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 0

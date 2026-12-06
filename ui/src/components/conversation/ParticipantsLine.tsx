@@ -2,7 +2,7 @@ import { Trans } from '@lingui/react/macro';
 import { dataContext, type Conversation, type TypeId } from '@sdk';
 import { useParticipants, useTrust } from '@src/hooks/use-participants';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
-import { TrustButton, TrustedCheck, UntrustedBadge } from './trust-marks';
+import { TrustChip, TrustedCheck } from './trust-marks';
 
 /**
  * Who a conversation is with, one line, the same on every channel: name, address, and the user's
@@ -38,10 +38,7 @@ export function ParticipantsLine({ conversation, typeId }: { conversation: Conve
           ) : !showTrust ? null : p.trusted ? (
             <TrustedCheck />
           ) : (
-            <>
-              <UntrustedBadge />
-              <TrustButton onTrust={() => trust(p)} />
-            </>
+            <TrustChip onTrust={() => trust(p)} />
           )}
         </span>
       ))}

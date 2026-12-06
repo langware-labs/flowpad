@@ -418,10 +418,29 @@ class User(Entity):
             self.trusted = bool(trusted)
             await self.save()
         if self.trusted:
-            from flow_sdk.stream_inbox.trust import release_contact  # noqa: PLC0415
+            from flow_sdk.stream_inbox.trust import release_contacts  # noqa: PLC0415
 
-            await release_contact(self)
+            await release_contacts([self])
         return self
+
+    @classmethod
+    async def trust_senders(cls, senders: list[tuple]) -> list["User"]:
+        """The user trusts whoever wrote under each (sender, name): each becomes a trusted contact (added
+        when new), and everything held from them runs. Answers the contacts; a sender naming nobody is skipped."""
+        from flow_sdk.stream_inbox.trust import release_contacts  # noqa: PLC0415
+
+        contacts = []
+        for sender, name in senders:
+            contact = await cls.contact_for_sender(sender, name)
+            if contact is None:
+                continue
+            if not contact.trusted:
+                contact.trusted = True
+                await contact.save()
+            contacts.append(contact)
+        if contacts:
+            await release_contacts(contacts)
+        return contacts
 
     @classmethod
     async def _same_person_rows(cls, user_id: str | None, email: str | None) -> list["User"]:

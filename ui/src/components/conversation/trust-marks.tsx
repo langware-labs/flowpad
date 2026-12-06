@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { badgeVariants } from '@src/components/ui/badge';
 import { cn } from '@src/lib/utils';
 
-// A label, not a control: tinted and outlined, so it never reads as something to press.
-const YELLOW =
-  'inline-flex shrink-0 cursor-default items-center whitespace-nowrap rounded-full border border-yellow-400/50 bg-yellow-400/10 font-medium text-yellow-600 dark:text-yellow-400';
+// A label, not a control: the app's warning tone, as a pill.
+const YELLOW = cn(
+  badgeVariants({ variant: 'warning' }),
+  'shrink-0 cursor-default whitespace-nowrap rounded-full font-medium',
+);
 
 /** A trusted contact's mark: the green check, wherever a person is listed. */
 export function TrustedCheck({ className }: { className?: string }) {
@@ -20,38 +23,55 @@ export function TrustedCheck({ className }: { className?: string }) {
   );
 }
 
-/** "untrusted", a yellow chip: automations do not run on this person's messages. With `onTrust`,
- *  hovering the chip turns it into the green Trust button. */
-export function UntrustedBadge({
+/** "untrusted", a yellow chip: automations do not run on this person's messages. */
+export function UntrustedBadge({ count, className }: { count?: number; className?: string }) {
+  const { t } = useLingui();
+  const [size, title, label] =
+    count == null
+      ? ['px-1.5 py-0 text-[10px]', t`Not trusted: automations are blocked`, <Trans>untrusted</Trans>]
+      : [
+          'px-2 py-0.5 text-xs',
+          t`Automations are blocked: ${count} untrusted senders`,
+          <Trans>{count} untrusted</Trans>,
+        ];
+  return (
+    <span className={cn(YELLOW, size, className)} title={title} data-testid="untrusted-badge">
+      {label}
+    </span>
+  );
+}
+
+/** The untrusted chip the user can act on: pointing at it (or tabbing to it) turns it into the green Trust. */
+export function TrustChip({
   count,
   className,
   onTrust,
 }: {
   count?: number;
   className?: string;
-  onTrust?: () => Promise<void>;
+  onTrust: () => Promise<void>;
 }) {
   const { t } = useLingui();
-  if (onTrust) {
-    return (
-      <span className={cn('group/untrusted relative inline-flex shrink-0', className)}>
-        <UntrustedBadge count={count} className="group-hover/untrusted:invisible" />
-        <TrustButton
-          onTrust={onTrust}
-          className="absolute inset-0 hidden justify-center group-hover/untrusted:inline-flex"
-        />
-      </span>
-    );
-  }
+  const [busy, setBusy] = useState(false);
   return (
-    <span
-      className={cn(YELLOW, count == null ? 'px-1.5 text-[10px]' : 'px-2 py-0.5 text-xs', className)}
-      title={
-        count == null ? t`Not trusted: automations are blocked` : t`Automations are blocked: ${count} untrusted senders`
-      }
-      data-testid="untrusted-badge"
-    >
-      {count == null ? <Trans>untrusted</Trans> : <Trans>{count} untrusted</Trans>}
+    <span className={cn('group/untrusted relative inline-flex shrink-0', className)}>
+      <UntrustedBadge
+        count={count}
+        className="group-focus-within/untrusted:invisible group-hover/untrusted:invisible"
+      />
+      <button
+        type="button"
+        className="absolute inset-0 inline-flex items-center justify-center rounded bg-emerald-600 text-[10px] font-semibold text-white opacity-0 hover:bg-emerald-500 focus-visible:opacity-100 disabled:opacity-50 group-hover/untrusted:opacity-100"
+        title={t`Automations run only on trusted contacts`}
+        disabled={busy}
+        data-testid="trust-button"
+        onClick={() => {
+          setBusy(true);
+          void onTrust().finally(() => setBusy(false));
+        }}
+      >
+        <Trans>Trust</Trans>
+      </button>
     </span>
   );
 }
@@ -59,35 +79,8 @@ export function UntrustedBadge({
 /** "Automation blocked", the label over a held message's Run once / Run always. */
 export function AutomationBlockedLabel() {
   return (
-    <span className={cn(YELLOW, 'px-1 text-[10px]')} data-testid="automation-blocked">
+    <span className={cn(YELLOW, 'px-1.5 py-0 text-[10px]')} data-testid="automation-blocked">
       <Trans>Automation blocked</Trans>
     </span>
-  );
-}
-
-/** The green "Trust": beside an untrusted person, or over an untrusted chip on hover. */
-export function TrustButton({ onTrust, className }: { onTrust: () => Promise<void>; className?: string }) {
-  const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className={cn(
-        'inline-flex shrink-0 items-center rounded bg-emerald-600 px-1.5 text-[10px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50',
-        className,
-      )}
-      title={t`Automations run only on trusted contacts`}
-      disabled={busy}
-      data-testid="trust-button"
-      onClick={(e) => {
-        // Inside a list row: pressing Trust is not opening the row.
-        e.stopPropagation();
-        e.preventDefault();
-        setBusy(true);
-        void onTrust().finally(() => setBusy(false));
-      }}
-    >
-      <Trans>Trust</Trans>
-    </button>
   );
 }

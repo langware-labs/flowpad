@@ -20,7 +20,6 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => ({
 }));
 
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
-import { UntrustedBadge } from '@src/components/conversation/trust-marks';
 
 const channelConversation = () =>
   new Conversation({
@@ -57,6 +56,12 @@ describe('ParticipantsLine', () => {
     expect(within(gadi).getByTestId('untrusted-badge')).toBeTruthy();
     expect(within(dana).getByTestId('trusted-check')).toBeTruthy();
     expect(within(dana).queryByTestId('trust-button')).toBeNull();
+
+    // One control: Trust takes the chip's place on hover, never beside it.
+    expect(within(gadi).getByTestId('trust-button').parentElement).toBe(
+      within(gadi).getByTestId('untrusted-badge').parentElement,
+    );
+    expect(within(gadi).getByTestId('trust-button').className).toContain('absolute');
 
     fireEvent.click(within(gadi).getByTestId('trust-button'));
     await waitFor(() =>
@@ -98,21 +103,5 @@ describe('ParticipantsLine', () => {
     expect(people()).toHaveLength(2);
     expect(screen.queryByTestId('untrusted-badge')).toBeNull();
     expect(screen.queryByTestId('trust-button')).toBeNull();
-  });
-
-  it('an untrusted chip with a Trust: pressing it trusts, and never opens the row it sits in', async () => {
-    const onTrust = vi.fn().mockResolvedValue(undefined);
-    const onRow = vi.fn();
-    render(
-      <div onClick={onRow}>
-        <UntrustedBadge count={1} onTrust={onTrust} />
-      </div>,
-    );
-
-    expect(screen.getByTestId('untrusted-badge').tagName).toBe('SPAN');
-    fireEvent.click(screen.getByTestId('trust-button'));
-
-    await waitFor(() => expect(onTrust).toHaveBeenCalledTimes(1));
-    expect(onRow).not.toHaveBeenCalled();
   });
 });

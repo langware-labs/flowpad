@@ -3,7 +3,7 @@
 A message whose sender the user has not trusted is stamped ``classification="blocked"`` on arrival
 (``message_tags.enroll``): it is not classified, queues no automation, and its arrival is not announced
 to rules. Only the user lifts it — for one message (:func:`release`, "Run once") or by trusting the
-contact (``User.set_trusted`` → :func:`release_contact`, "Run always").
+contact (``User.set_trusted`` → :func:`release_contacts`, "Run always").
 
 Desktop only: a message on a channel an Agent answers is never held; the agent's own gate decides.
 """
@@ -42,6 +42,11 @@ async def _blocked_messages(conversation_id: str | None = None) -> list:
     return [m for m in await FlowMessage.get_all(QueryFilter(match=match), hydrate=False) or [] if held(m)]
 
 
+def _sender_key(message) -> str:
+    """Who wrote a message, as one key: what makes two held messages the same sender."""
+    return message.sender.wire_id if message.sender is not None else str(message.sender_id or "")
+
+
 async def recount_untrusted(conversation_id: str) -> None:
     """Stamp ``Conversation.untrusted_count``: the distinct senders with a held message in it."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
@@ -49,8 +54,7 @@ async def recount_untrusted(conversation_id: str) -> None:
 
     if not conversation_id:
         return
-    senders = {m.sender.wire_id if m.sender is not None else str(m.sender_id or "")
-               for m in await _blocked_messages(str(conversation_id))}
+    senders = {_sender_key(m) for m in await _blocked_messages(str(conversation_id))}
     conversation = await Conversation.get_by_id(str(conversation_id))
     if conversation is not None and int(conversation.untrusted_count or 0) != len(senders):
         conversation._set_projection("untrusted_count", len(senders), PROJECTION_SENTINEL)
@@ -82,30 +86,23 @@ async def release(message_id: str, *, recount: bool = True):
     return message
 
 
-async def release_contact(contact) -> None:
-    """Release every held message ``contact`` wrote."""
+async def release_contacts(contacts: list) -> None:
+    """Release every held message these contacts wrote: one read of the held messages for all of them."""
     conversations = set()
     for message in await _blocked_messages():
-        if contact.is_sender(message.sender) and await release(str(message.id), recount=False) is not None:
+        if any(c.is_sender(message.sender) for c in contacts) and await release(str(message.id), recount=False) is not None:
             conversations.add(str(message.conversation_id or ""))
     for conversation_id in conversations:
         await recount_untrusted(conversation_id)
 
 
-async def trust_senders(conversation_id: str) -> None:
-    """The user trusts everyone a message of this conversation is held from: each becomes a trusted
-    contact (added when new), and everything held from them runs."""
-    from flow_sdk.builtin.user import User  # noqa: PLC0415
-
-    seen = set()
+async def held_senders(conversation_id: str) -> list[tuple]:
+    """Everyone a message of this conversation is held from, once each: (sender, the name they wrote under)."""
+    senders = {}
     for message in await _blocked_messages(str(conversation_id)):
-        sender = message.sender.wire_id if message.sender is not None else ""
-        if not sender or sender in seen:
-            continue
-        seen.add(sender)
-        contact = await User.contact_for_sender(message.sender, message.sender_name)
-        if contact is not None:
-            await contact.set_trusted(True)
+        if message.sender is not None:
+            senders.setdefault(_sender_key(message), (message.sender, message.sender_name))
+    return list(senders.values())
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "recount_untrusted", "release", "release_contact", "trust_senders"]
+__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "recount_untrusted", "release", "release_contacts"]

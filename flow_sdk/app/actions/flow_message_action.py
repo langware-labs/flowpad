@@ -5104,20 +5104,19 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
     every message held from them runs."""
     from flow_sdk.builtin.user import User
 
-    contact = await User.contact_for_sender(self.sender, self.sender_name)
-    if contact is None:
+    if not await User.trust_senders([(self.sender, self.sender_name)]):
         return ApiFailResponse(message="This message names no sender to trust.", status_code=400)
-    await contact.set_trusted(True)
     return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
 
 
 @action.post(action_name="trust-senders", types=["conversation"])
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
-    from flow_sdk.stream_inbox.trust import trust_senders
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders
 
-    await trust_senders(str(self.id))
-    return ApiSuccessResponse(data=await Conversation.get_by_id(str(self.id)) or self)
+    await User.trust_senders(await held_senders(str(self.id)))
+    return ApiSuccessResponse(data=None)
 
 
 @action.post(action_name="apply-classification", types=["flow_message"])
