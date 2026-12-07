@@ -12,9 +12,19 @@
   machine accepted, and opens remote control for the hours asked; 400 ``the fingerprint check failed`` or
   ``this request expired, turn on again``
 - ``POST lock    {}``               -> ``Status`` — off at once; always allowed
+- ``POST device-request``           -> ``{request_id, url, node_typeid, expires_at}`` — a ten-minute request and the
+  hub page a phone opens (a code to scan) to offer itself as a device of this machine
+- ``POST device-approve {device_id}`` -> ``Status`` — puts a waiting device on the list, and accepts the passkey it
+  made through the same request; 404 for no such device waiting
+- ``POST device-deny    {device_id}`` -> ``Status``
+- ``POST device-remove  {device_id}`` -> ``Status`` — the last allowed device going closes the window
+
+The device routes are this machine's own: a device gets on the list only here, by a person at the machine. What the
+hub relays (``rc_device_offer`` on the worker socket) can only leave a device waiting.
 
 ``Status = {available, reason, on, open_until, hours, last_off, hours_options, node_typeid, machine_name, keys,
-request}``; ``reason`` is ``signed_out``, ``private`` or ``identity`` when a person is not signed in to a hub here,
+request, locked_node, devices, device_request}``; ``devices`` is ``[{device_id, label, code, state, added_at}]``,
+``state`` ``approved`` or ``pending``; ``reason`` is ``signed_out``, ``private`` or ``identity`` when a person is not signed in to a hub here,
 and then nothing can be added or turned on. ``on`` is true only until ``open_until``.
 
 Called by this machine's own UI, behind the cookie gate like every local route. After a change of ``on`` or of
@@ -25,17 +35,15 @@ The window running out is such a change: every route records it first, and a tas
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import platform
 from datetime import datetime
-from typing import Any, Optional
+from typing import Callable, Optional
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from flow_sdk.core.compute import access_key_verify, access_keys, hub_node
+from flow_sdk.core.compute import access_keys, hub_node, remote_control_ops
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
 logger = logging.getLogger(__name__)
@@ -47,9 +55,6 @@ PRIVATE = "private"
 IDENTITY = "identity"
 
 MACHINES_PAGE = "/dock/hub/machines"
-
-CHECK_FAILED = "the fingerprint check failed"
-REQUEST_EXPIRED = "this request expired, turn on again"
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -89,16 +94,11 @@ def unavailable_reason() -> Optional[str]:
 
 
 def _status(state: dict, reason: Optional[str]) -> dict:
-    return access_keys.status_view(
-        state,
-        reason=reason,
-        hostname=platform.node().split(".")[0] or "my-machine",
-        now=access_keys.utc_now(),
-    )
+    return access_keys.status_view(state, reason=reason, now=access_keys.utc_now())
 
 
 def _switch(state: dict) -> tuple[bool, int]:
-    return access_keys.is_on(state, access_keys.utc_now()), access_keys.accepted_count(state)
+    return remote_control_ops.switch(state, access_keys.utc_now())
 
 
 async def _push_state(state: dict, hub: hub_node.HubCalls | None = None) -> None:
@@ -211,29 +211,23 @@ async def _ensure_node() -> str:
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
-    node = await hub_node.ensure_node_strict(hub_node.machine_id(), get_instance_settings().port)
+    node = await hub_node.ensure_node_strict(hub_node.machine_id(), get_instance_settings().port, locked=True)
     node_typeid = type_id_str(EntityType.COMPUTE_NODE.value, str(node["id"]))
-    access_keys.set_node(node_typeid, str(node.get("name") or "") or None)
+    # A node set up from here is a Remote control node: locked, and served by this app (never by ``flow connect``).
+    access_keys.set_node(node_typeid, str(node.get("name") or "") or None, locked=True)
+    _serve_node()
     return node_typeid
 
 
-def _assertion(value: Any) -> dict | None:
-    """The assertion as an object: given as one, as its JSON text, or as base64url of that text (the address form)."""
-    if isinstance(value, dict):
-        return value
-    if not isinstance(value, str) or not value:
-        return None
-    text = value.strip()
+def _serve_node() -> None:
+    """Start this app's worker for the node (``server/remote_control_worker``). Best effort: setup stands without
+    it, and the next start of the app starts it."""
     try:
-        if not text.startswith("{"):
-            raw = access_key_verify.base64url_bytes(text)
-            if raw is None:
-                return None
-            text = raw.decode("utf-8")
-        parsed = json.loads(text)
-    except ValueError:  # not UTF-8, or not JSON
-        return None
-    return parsed if isinstance(parsed, dict) else None
+        from flow_sdk.server import remote_control_worker  # noqa: PLC0415
+
+        remote_control_worker.start_if_needed()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("remote control: could not start the machine's hub connection: %s", e)
 
 
 def _unavailable(reason: str) -> JSONResponse:
@@ -252,8 +246,9 @@ async def status():
     return _ok(_status(await _expire(), unavailable_reason()))
 
 
-@router.post("/request")
-async def request_key():
+async def _setup_link(param: str, make: Callable[[], dict]) -> JSONResponse:
+    """A request made here and the hub page that answers it: ``{url, request_id, node_typeid, expires_at}``.
+    Registers this machine as a hub node first when it is not one yet."""
     await _expire()
     reason = unavailable_reason()
     if reason is not None:
@@ -265,8 +260,8 @@ async def request_key():
         node_typeid = await _ensure_node()
     except Exception as e:  # noqa: BLE001 — the hub's reason is the answer; nothing was stored
         return _hub_failed("could not register this machine on the hub", e)
-    made = access_keys.new_request()
-    query = urlencode({"access-key-request": made["id"], "node": node_typeid})
+    made = make()
+    query = urlencode({param: made["id"], "node": node_typeid})
     return _ok(
         {
             "url": f"{web[0]}{MACHINES_PAGE}?{query}",
@@ -277,27 +272,51 @@ async def request_key():
     )
 
 
+@router.post("/request")
+async def request_key():
+    return await _setup_link("access-key-request", access_keys.new_request)
+
+
+class _HubKeysUnread(Exception):
+    """The person's access keys could not be read from the hub; ``response`` is the route's answer."""
+
+    def __init__(self, response: JSONResponse) -> None:
+        super().__init__("the hub's access keys could not be read")
+        self.response = response
+
+
+async def _apply_hub_keys(user: dict) -> dict:
+    """Read the person's keys from the hub and apply the accept rule. Answers the new state; raises
+    :class:`_HubKeysUnread` (the store left as it was) when the hub did not answer them."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
+
+    try:
+        answer = await HubProxy.call("GET", BuiltinEntityType.USER, str(user["id"]), "access_keys")
+    except Exception as e:  # noqa: BLE001 — the store is left as it was
+        raise _HubKeysUnread(_hub_failed("could not read your access keys from the hub", e)) from e
+    hub_keys = answer.get("keys") if isinstance(answer, dict) else None
+    if not isinstance(hub_keys, list):
+        raise _HubKeysUnread(_fail(502, "the hub did not answer a list of access keys"))
+    state = access_keys.read_state()  # read again: the hub call was awaited, the store may have moved
+    return access_keys.apply_hub_keys(hub_keys, state["node_typeid"], access_keys.utc_now())
+
+
 @router.post("/refresh")
 async def refresh():
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-    from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
 
     state = await _expire()
     reason = unavailable_reason()
     user = get_user() if reason is None else None
     if not user:
         return _ok(_status(state, reason or SIGNED_OUT))
+    before = _switch(state)
     try:
-        answer = await HubProxy.call("GET", BuiltinEntityType.USER, str(user["id"]), "access_keys")
-    except Exception as e:  # noqa: BLE001 — the store is left as it was
-        return _hub_failed("could not read your access keys from the hub", e)
-    hub_keys = answer.get("keys") if isinstance(answer, dict) else None
-    if not isinstance(hub_keys, list):
-        return _fail(502, "the hub did not answer a list of access keys")
-    before = access_keys.read_state()  # read again: the hub call was awaited, the store may have moved
-    after = access_keys.apply_hub_keys(hub_keys, before["node_typeid"], access_keys.utc_now())
-    return await _changed(_switch(before), after)
+        after = await _apply_hub_keys(user)
+    except _HubKeysUnread as e:
+        return e.response
+    return await _changed(before, after)
 
 
 @router.post("/allow")
@@ -358,36 +377,14 @@ async def turn_on(request: Request):
 
 @router.post("/confirm")
 async def confirm(request: Request):
-    assertion = _assertion((await _body(request)).get("assertion"))
+    assertion = (await _body(request)).get("assertion")
     state = await _expire()
-    if assertion is None:
-        logger.warning("remote control: confirm refused: the assertion is not a JSON object")
-        return _fail(400, CHECK_FAILED)
-    now = access_keys.utc_now()
-    challenges = access_keys.live_challenges(state, now)
-    if not challenges:
-        return _fail(400, REQUEST_EXPIRED)
-    key = state["keys"].get(str(assertion.get("id") or ""))
-    if not key or key.get("state") != access_keys.ACCEPTED:
-        logger.warning("remote control: confirm refused: the key that answered is not accepted on this machine")
-        return _fail(400, CHECK_FAILED)
-    web = hub_web_origin()
-    if web is None:
-        return _unavailable(PRIVATE)
-    before = _switch(state)
     try:
-        challenge, sign_count = access_key_verify.verify_passkey_assertion(
-            key, assertion, challenges=challenges, rp_id=web[2], origins=[web[1]]
-        )
-        after = access_keys.open_with(challenge, now, credential_id=key["credential_id"], sign_count=sign_count)
-    except access_key_verify.AssertionRefused as e:  # the reason stays in the log, never in the answer
-        logger.warning("remote control: confirm refused (rp id %s, origin %s): %s", web[2], web[1], e)
-        return _fail(400, REQUEST_EXPIRED if e.reason == access_key_verify.NO_LIVE_CHALLENGE else CHECK_FAILED)
-    except access_keys.ChallengeGone:
-        return _fail(400, REQUEST_EXPIRED)
-    except access_keys.NoAcceptedKey as e:
-        logger.warning("remote control: confirm refused: %s", e)
-        return _fail(400, CHECK_FAILED)
+        before, after = remote_control_ops.unlock(assertion, state, web=hub_web_origin(), now=access_keys.utc_now())
+    except remote_control_ops.NoHub:
+        return _unavailable(PRIVATE)
+    except remote_control_ops.Refused as e:
+        return _fail(e.status, e.message)
     return await _changed(before, after)
 
 
@@ -395,3 +392,60 @@ async def confirm(request: Request):
 async def lock():
     before = _switch(await _expire())
     return await _changed(before, access_keys.lock(access_keys.utc_now()))
+
+
+# ── devices: added only here, at the machine ─────────────────────────────
+
+
+async def _device_id(request: Request) -> str | None:
+    device_id = (await _body(request)).get("device_id")
+    return device_id if isinstance(device_id, str) and device_id else None
+
+
+@router.post("/device-request")
+async def device_request():
+    return await _setup_link("device-request", access_keys.new_device_request)
+
+
+@router.post("/device-approve")
+async def device_approve(request: Request):
+    from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
+
+    device_id = await _device_id(request)
+    if device_id is None:
+        return _fail(400, "device_id is required")
+    before = _switch(await _expire())
+    reason = unavailable_reason()
+    if reason is not None:
+        return _unavailable(reason)
+    after = access_keys.approve_device(device_id)
+    if after is None:
+        return _fail(404, "no such device waiting to be approved")
+    user = get_user()
+    if user:  # the passkey the device made with it: listed by the hub, accepted by the request just approved
+        try:
+            after = await _apply_hub_keys(user)
+        except _HubKeysUnread:  # the device is on the list; the key comes with the next refresh
+            pass
+    return await _changed(before, after)
+
+
+async def _device_change(request: Request, change: Callable[[str], dict | None], missing: str) -> JSONResponse:
+    device_id = await _device_id(request)
+    if device_id is None:
+        return _fail(400, "device_id is required")
+    before = _switch(await _expire())
+    after = change(device_id)
+    if after is None:
+        return _fail(404, missing)
+    return await _changed(before, after)
+
+
+@router.post("/device-deny")
+async def device_deny(request: Request):
+    return await _device_change(request, access_keys.deny_device, "no such device waiting to be approved")
+
+
+@router.post("/device-remove")
+async def device_remove(request: Request):
+    return await _device_change(request, access_keys.remove_device, "no such device on this machine")

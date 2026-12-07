@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, ClassVar, FrozenSet, List, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
 
@@ -81,6 +81,8 @@ class ConversationKind(StrEnum):
     MONITORING = "monitoring"
     #: A help-desk ticket's private team conversation: the desk's staff and its agents. Stamped by the hub.
     HELPDESK_TEAM = "helpdesk_team"
+    #: The owner of a connected machine talking to the assistant on it. Stamped by the hub.
+    REMOTE_CONTROL = "remote_control"
 
 
 class ConversationStatus(StrEnum):
@@ -333,6 +335,18 @@ class Conversation(ProjectedFields, Entity):
     picked_up_by: List[str] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
+
+    @classmethod
+    async def mirror_from_hub(
+        cls, hub_row: dict, someone_typeid: Optional[str] = None, **kwargs: Any
+    ) -> Optional["Entity"]:
+        """As every type, except the hub's copy of a Remote control conversation on a machine that is
+        remote-controlled: that machine writes its own (``core/compute/remote_control_mirror``)."""
+        from flow_sdk.core.compute.remote_control_mirror import note_hub_row  # noqa: PLC0415
+
+        if not (hub_row or {}).get("deleted_at") and await note_hub_row(hub_row or {}):
+            return None
+        return await super().mirror_from_hub(hub_row, someone_typeid, **kwargs)
 
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
         """A conversation that lands here from the hub starts at the hub's clock and in the local

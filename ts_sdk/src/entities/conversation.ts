@@ -133,6 +133,8 @@ export enum ConversationKind {
   IT = 'it',
   /** A project's Monitoring channel: one hub message per Issue, kept current by the hub. */
   MONITORING = 'monitoring',
+  /** A person's own machine, driven from another device: the conversation with the assistant on it. */
+  REMOTE_CONTROL = 'remote_control',
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationStatus``. Only these two
@@ -155,6 +157,19 @@ export function isItKind(kind?: ConversationKind | string | null): boolean {
 /** True when `kind` denotes a project's Monitoring channel (the hub's issue messages). */
 export function isMonitoringKind(kind?: ConversationKind | string | null): boolean {
   return kind === ConversationKind.MONITORING;
+}
+
+/** True when `kind` denotes a machine's Remote control conversation. */
+export function isRemoteControlKind(kind?: ConversationKind | string | null): boolean {
+  return kind === ConversationKind.REMOTE_CONTROL;
+}
+
+/**
+ * A Remote control conversation's title as it is shown: the hub names it `Remote control · <node name>` and a
+ * connected machine's node name starts with "@"; the name is shown without it. Any other title is returned as is.
+ */
+export function remoteControlTitle(title: string | null | undefined): string {
+  return (title ?? '').replace(/^(.* · )@/, '$1');
 }
 
 /** True when `kind` denotes a helpdesk ticket. */

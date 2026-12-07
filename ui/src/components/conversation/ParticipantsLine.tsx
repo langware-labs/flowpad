@@ -65,7 +65,7 @@ export function ParticipantsLine({ conversation, typeId }: { conversation: Conve
       )}
       {participants.map((p) => {
         // Somebody on an outside channel can be attached to a project; a Flowpad member is its member.
-        const outside = showTrust && conversation.isChannel && !p.isSelf;
+        const outside = showTrust && conversation.isChannel && !p.isSelf && !p.system;
         const name = <span className="truncate font-medium text-foreground">{p.name}</span>;
         return (
           <span key={p.key} className="inline-flex min-w-0 items-center gap-1" data-testid="participant">
@@ -104,7 +104,7 @@ export function ParticipantsLine({ conversation, typeId }: { conversation: Conve
               <span className="text-[10px] text-muted-foreground">
                 <Trans>you</Trans>
               </span>
-            ) : !showTrust ? null : p.trusted ? (
+            ) : !showTrust || p.system ? null : p.trusted ? (
               <TrustedCheck />
             ) : (
               <TrustChip onTrust={() => trust(p)} />

@@ -43,12 +43,21 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 }));
 // The panel itself is `remote-control-panel.test.tsx`; here only where it is mounted and what the row says.
 const rc = vi.hoisted(() => ({
-  status: { available: true, on: false } as { available: boolean; on: boolean; open_until?: string } | null,
+  status: { available: true, on: false } as {
+    available: boolean;
+    on: boolean;
+    open_until?: string;
+    devices?: { state: string }[];
+  } | null,
+  busy: false,
   reload: vi.fn(() => Promise.resolve()),
   confirm: vi.fn(() => Promise.resolve()),
+  lock: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@src/components/remote-control/RemoteControlPanel', () => ({
   useRemoteControl: () => rc,
+  isArmed: (status: { on: boolean; locked_node?: boolean; devices?: { state: string }[] }) =>
+    status.on || ((status.devices ?? []).some((d) => d.state === 'approved') && status.locked_node !== false),
   RemoteControlTimeLeft: ({ until }: { until: string }) => <span>{until}</span>,
   RemoteControlPanel: () => <div data-testid="remote-control-section" />,
 }));
@@ -169,6 +178,13 @@ describe('TopBarMoreMenu', () => {
     expect((await screen.findByTestId('top-nav-more-remote-control')).textContent).toBe('Remote controlon');
     on.unmount();
 
+    // A device may unlock it, and nobody has: on, and locked.
+    rc.status = { available: true, on: false, devices: [{ state: 'approved' }] };
+    const locked = bar({ targetTypeId: null, dock: PLAIN_DOCK });
+    await userEvent.click(screen.getByTestId('top-nav-more'));
+    expect((await screen.findByTestId('top-nav-more-remote-control')).textContent).toBe('Remote controlon · locked');
+    locked.unmount();
+
     // Not read yet, or not available on this machine: the row says nothing rather than guess.
     rc.status = null;
     bar({ targetTypeId: null, dock: PLAIN_DOCK });
@@ -229,18 +245,23 @@ describe('TopBarMoreMenu', () => {
     expect(rc.confirm).toHaveBeenCalledTimes(1);
   });
 
-  it('while on, the glowing icon is in the bar, says the time left, and opens the panel', async () => {
+  it('while open, the bar carries the chip: "Being controlled", the time left and Lock now', async () => {
     bar({ targetTypeId: null, dock: PLAIN_DOCK });
     expect(screen.queryByTestId('top-nav-remote-control')).toBeNull();
     cleanup();
 
     rc.status = { available: true, on: true, open_until: '2026-11-21T11:00:00Z' };
     bar({ targetTypeId: null, dock: PLAIN_DOCK });
-    const icon = screen.getByTestId('top-nav-remote-control');
-    await userEvent.hover(icon);
-    const tips = await screen.findAllByTestId('top-nav-remote-control-tooltip');
-    expect(tips[0].textContent).toContain('Remote control is on · 2026-11-21T11:00:00Z');
-    await userEvent.click(icon);
+    const chip = screen.getByTestId('top-nav-remote-control');
+    expect(chip.textContent).toBe('Being controlled · 2026-11-21T11:00:00ZLock now');
+    // The glow reaches outside the chip: it keeps its distance from the next icon.
+    expect(chip.className).toContain('me-2');
+
+    await userEvent.click(screen.getByTestId('top-nav-remote-control-lock'));
+    expect(rc.lock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('top-nav-remote-control-panel')).toBeNull();
+
+    await userEvent.click(screen.getByTestId('top-nav-remote-control-open'));
     expect(await screen.findByTestId('top-nav-remote-control-panel')).toBeTruthy();
   });
 });

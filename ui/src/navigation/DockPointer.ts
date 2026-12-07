@@ -352,6 +352,15 @@ export const CAPABILITY_PARAM = 'capability';
 export const ACCESS_KEY_REQUEST_PARAM = 'access-key-request';
 
 /**
+ * URL query-param key carrying a machine's request for a new DEVICE onto the hub's Machines page
+ * (`/dock/hub/machines?device-request=<id>&node=<compute_node typeid>`). The machine mints the id
+ * (it lives 10 minutes) and shows that URL as a code; the phone that scans it offers itself to the
+ * machine with the id, and waits there for Approve. Travels with {@link NODE_PARAM}. Rides in
+ * `options` and is excluded from `tabHash`. Pairs with `DockPointer.deviceRequest`.
+ */
+export const DEVICE_REQUEST_PARAM = 'device-request';
+
+/**
  * URL query-param key asking the app to open the Remote control panel — the one that drops from
  * the top bar's menu (`TopBarMoreMenu`) — on arrival: `remote-control=open`, on any dock
  * (`/dock/assets?remote-control=open` is what the hub's "Open Flowpad" hands over). The menu
@@ -852,6 +861,16 @@ export class DockPointer implements IDockPointer {
    */
   get accessKeyRequest(): { id: string; node: string } | null {
     const id = this.options?.[ACCESS_KEY_REQUEST_PARAM];
+    const node = this.options?.[NODE_PARAM];
+    return id && node ? { id, node } : null;
+  }
+
+  /**
+   * The device request this dock carries — its id and the machine (a compute_node typeid) that
+   * shows the code — or null. Both or nothing. See {@link DEVICE_REQUEST_PARAM}.
+   */
+  get deviceRequest(): { id: string; node: string } | null {
+    const id = this.options?.[DEVICE_REQUEST_PARAM];
     const node = this.options?.[NODE_PARAM];
     return id && node ? { id, node } : null;
   }
