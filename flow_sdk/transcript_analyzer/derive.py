@@ -45,6 +45,7 @@ _FLOW_VERBS = frozenset(
         "asset",
         "auth",
         "browser",
+        "channels",
         "compat",
         "dep",
         "git",
