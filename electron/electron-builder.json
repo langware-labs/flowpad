@@ -106,6 +106,10 @@
       {
         "from": "../flow_sdk/rust/target/release/flow-rs",
         "to": "flow-rs/flow-rs"
+      },
+      {
+        "from": "../LICENSES.chromium.html",
+        "to": "LICENSES.chromium.html"
       }
     ],
     "target": [
