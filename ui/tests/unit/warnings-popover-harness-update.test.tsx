@@ -78,7 +78,7 @@ it('Install starts a background session that carries the update, and the card sh
   const run = Object.assign(Object.create(AgenticProcess.prototype), {
     id: 'run-1',
     name: 'Codex update',
-    status: 'running',
+    status: 'waiting.question',
     worker_status: 'pending_user',
     pty_mode: false,
     session_id: 's1',

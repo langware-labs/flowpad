@@ -26,6 +26,7 @@ import pytest
 from flow_sdk.transcript_streamer import catch_up as catch_up_mod
 from flow_sdk.transcript_streamer.catch_up import catch_up_via_child, child_env
 from tests.unit.test_transcript_streamer.test_catch_up import _write_session, walk_registry  # noqa: F401
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -113,9 +114,6 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
     file it reported gets its cursor row from the record, and the files it
     never reached go through the in-process loop — every file ends up
     consumed, nothing is retained."""
-    from flow_sdk.server import app as app_mod
-    from flow_sdk.server.routes.bootstrap import first_bootstrap_served
-
     reg, settings = walk_registry
     dispatched: list[Path] = []
 
@@ -123,7 +121,6 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
         dispatched.append(path)
 
     reg.subscribe("probe", probe)
-    first_bootstrap_served.set()
     paths = []
     for i in range(3):
         sid = f"4911111{i}-1111-4111-8111-111111111111"
@@ -134,7 +131,7 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
 
     monkeypatch.setattr(catch_up_mod, "CHILD_MODULE", TRUNCATING_CHILD)
     catch_up_mod.reset_child_availability()
-    await app_mod._transcript_catch_up_walk()
+    await catch_up_mod.full_scan()
 
     assert all(not reg.needs_catch_up(p) for p in paths)
     # The child-handled file never dispatches (nobody owns it); the other two did.
@@ -150,7 +147,7 @@ async def test_owned_and_adoptable_files_take_the_live_path(walk_registry) -> No
     ``registry.catch_up`` (dispatched, the claimed one retained); a session
     nobody owns only gets its cursor row and is never dispatched."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.flowpad_types.enums import WorkerType
 
     reg, settings = walk_registry
@@ -173,7 +170,7 @@ async def test_owned_and_adoptable_files_take_the_live_path(walk_registry) -> No
     reg.subscribe("probe", probe)
     owner = AgenticProcess(id=str(uuid.uuid4()), session_id=owned_sid, worker_type=WorkerType.CLAUDE_CODE)
     adopter = AgenticProcess(id=str(uuid.uuid4()), worker_type=WorkerType.CODEX)
-    adopter.status = ProcessStatus.RUNNING.value
+    set_status(adopter, ss.READY)
     await owner.save(notify=False)
     await adopter.save(notify=False)
     before = len(reg)

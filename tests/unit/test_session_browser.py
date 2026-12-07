@@ -170,6 +170,18 @@ def test_agent_browser_adds_to_user_servers_without_strict():
     assert "--mcp-config" in flags and "--strict-mcp-config" not in flags and "--chrome" not in flags
 
 
+@pytest.mark.parametrize(("cli_config", "strict"), [({}, False), ({"ignore_user_mcp_servers": True}, True)])
+def test_a_process_may_run_without_the_owners_mcp_servers(cli_config, strict):
+    """The browser's server alone adds to the owner's servers; a process that asked for its own set replaces them."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agentic_process.process_assets import ProcessAssets
+
+    process = SimpleNamespace(driver=get_driver("claude"), resolved_mcp_servers=lambda: [], cli_config=cli_config)
+    runtime = ProcessAssets._mcp_runtime(SimpleNamespace(process=process), bc.BrowserLaunch(worker="claude"))
+    assert runtime.mcp_config_json and runtime.strict is strict
+
+
 def test_extension_is_chrome_flag_only():
     flags = _flags(chrome=True)
     assert "--chrome" in flags and "--mcp-config" not in flags
@@ -297,17 +309,26 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
 
     scan = bp.scan_extension("ext-id")
     rows = lambda **k: {b.id: b for b in bd.list_browsers("claude", has_switch=True, scan=scan, **k)}  # noqa: E731
-    assert {i: (b.name, b.owner, [(t.kind, t.driver, t.status) for t in b.transports], b.pickable) for i, b in rows().items()} == {
-        "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("cdp", "agent", "idle")], True),
-        "chrome:chrome_debug-default": ("Chrome debug", "flowpad", [("cdp", "chrome_debug", "idle")], True),
-        "chrome:Default": ("Home", "user", [("extension", "extension", "needs_setup")], False),
-        "chrome:Profile 2": ("Work", "user", [("extension", "extension", "idle")], True),
-    }
+    assert {b.icon for b in rows().values()} == {"chrome"}, "a browser is drawn as the browser app it is, never as its driver"
+    shape = lambda: {i: (b.name, b.owner, [(t.driver, t.status, t.needs) for t in b.transports], b.pickable) for i, b in rows().items()}  # noqa: E731
+    assert shape() == {
+        "chrome:agent-default": ("Flowpad integrated browser", "flowpad", [("agent", "idle", "")], True),
+        "chrome:chrome_debug-default": ("Chrome debug", "flowpad", [("chrome_debug", "idle", "")], True),
+        "chrome:Default": ("Home", "user", [("extension", "needs_setup", "name")], False),
+        "chrome:Profile 2": ("Work", "user", [("extension", "needs_setup", "name")], False),
+    }, "a browser of the person's own is set up by hand: until they name it, it is not offered"
+    work = "chrome:Profile 2"
+    assert bd.needs_name(work) and not bd.needs_name("chrome:agent-default") and not bd.needs_name("extension")
+    with pytest.raises(ValueError, match="not set up"):
+        bc.known_browser(work)
 
     # What this machine keeps about a browser: the person's own name for it, a reported failure,
     # and that it is hidden. What was saved under the old kind id is the same browser's.
-    work = "chrome:Profile 2"
     saved[bd.PREF_NAMES] = {"chrome.extension.name.Profile 2": "LinkedIn"}
+    bd.rename_browser("chrome:Default", "Home PC")
+    assert (shape()[work][2:], shape()["chrome:Default"][2:]) == (([("extension", "idle", "")], True), ([("extension", "needs_setup", "extension")], False)), \
+        "named: what is left is what its driver needs"
+    assert bc.known_browser(work) == work
     saved[bd.PREF_HIDDEN] = {"chrome.extension.name.Default": True}
     bd.report_error(work, "signed out")
     bd.report_error("chrome:Default", "ignored: nothing to fail there")
@@ -326,6 +347,9 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     from flow_sdk import browsers
 
     assert work not in {b.id for b in browsers.list_browsers()} and browsers.get_browser(work).hidden, "hidden: off the list, still known"
+    bd.report_error(work, "signed out")
+    bd.reset_browser(work)
+    assert (shape()[work][2:], rows()[work].hidden) == (([("extension", "needs_setup", "name")], False), False), "reset: set up again from scratch"
 
 
 def test_last_browser_use_opencode_and_deepagents(tmp_path):
@@ -413,3 +437,18 @@ def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
     replies, _ = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {"jsonrpc": "2.0", "id": 5, "method": "ping"}], ensure)
     assert replies[1]["result"]["isError"] and "NO_BROWSER" in replies[1]["result"]["content"][0]["text"]
     assert replies[2] == {"jsonrpc": "2.0", "id": 5, "result": {}}  # still serving
+
+
+def test_a_browser_that_relaunched_itself_is_still_up(tmp_path, monkeypatch):
+    """Chrome's update restart keeps the port and profile under a new pid: status follows it, so
+    Open brings that window forward instead of failing to start a second one on the same profile."""
+    monkeypatch.setattr(ab, "_driver_dir", lambda instance=None, driver="agent": tmp_path)
+    profile = ab.profile_dir("agent")
+    (tmp_path / "state.json").write_text(json.dumps({"mode": "agent", "browser": "chrome", "pid": 111, "port": 5555}))
+    monkeypatch.setattr(ab, "pid_is_alive", lambda pid: pid == 222)
+    monkeypatch.setattr(ab, "cdp_up", lambda port: port == 5555)
+    monkeypatch.setattr(ab, "_fixed_port", lambda driver: None)
+    monkeypatch.setattr(ab, "_window_process", lambda port: ("chrome", str(profile), 222))
+
+    assert ab.status(driver="agent") == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
+    assert json.loads((tmp_path / "state.json").read_text())["pid"] == 222

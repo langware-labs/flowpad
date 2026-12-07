@@ -14,7 +14,7 @@ Two claims, weakest to strongest:
 2. The BUILTIN path needs no one to choose it: with no harness installed, a capability install
    resolves to the bootstrap worker on its own (``resolve_builtin_worker_type``).
 
-Needs docker and ``OPENROUTER_API_KEY`` (env or ``.env.local``); skips otherwise.
+Needs docker and the long tests' LLM default (``_llm_default``) or ``OPENROUTER_API_KEY``; skips otherwise.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.long_tests import _llm_default
 from tests.long_tests.conftest import _openrouter_key
 
 REPO = Path(__file__).resolve().parents[2]
@@ -60,15 +61,15 @@ def _py(name: str, script: str) -> str:
 def container():
     if shutil.which("docker") is None or _sh("docker", "info", check=False).returncode != 0:
         pytest.skip("docker is not available")
-    key = _openrouter_key()
-    if not key:
-        pytest.skip("OPENROUTER_API_KEY is not set (env or .env.local)")
+    # No key in the fixture's value: pytest prints it on every failure of a test that uses it.
+    if not (_openrouter_key() or _llm_default.default_endpoint(_llm_default.model_for("deepagents"))):
+        pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
     if os.environ.get("FLOWPAD_BARE_DOCKER_REBUILD") or _sh("docker", "image", "inspect", IMAGE, check=False).returncode != 0:
         build = _sh("docker", "build", "-f", "docker/Dockerfile.bare", "-t", IMAGE, ".", cwd=REPO, check=False)
         assert build.returncode == 0, f"image build failed:\n{build.stdout[-1500:]}\n{build.stderr[-3000:]}"
     name, port = f"flowpad-bare-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}", "-e", f"LOCAL_SERVER_PORT={port}",
-        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", IMAGE)
+        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off", IMAGE)
     try:
         base = f"http://localhost:{port}"
         deadline = time.monotonic() + 120
@@ -81,16 +82,21 @@ def container():
             time.sleep(1)
         else:
             pytest.fail(f"backend in {name} did not come up:\n{_sh('docker', 'logs', name, check=False).stderr[-2500:]}")
-        yield {"name": name, "base": base, "port": port, "key": key}
+        yield {"name": name, "base": base, "port": port}
     finally:
         _sh("docker", "rm", "-f", name, check=False)
 
 
 @pytest.fixture(scope="module")
 def funded(container):
-    """The product's own two routes, then GLM 5.3 for every tier (``Capability.model_map``)."""
+    """The long tests' default budget; without one, an OpenRouter key through the product's own two
+    routes, then GLM 5.3 for every tier (``Capability.model_map``). ``c["llm"]`` says which."""
     c = container
-    r = httpx.post(f"{c['base']}/api/v1/graph/compute_node/@local/lm_keys", json={"provider": "openrouter", "key": c["key"]}, timeout=60)
+    if _llm_default.fund_box(c["base"], "deepagents"):
+        c["llm"] = {"model": _llm_default.model_for("deepagents"), "provider": "flowpad", "source": "hub endpoint"}
+        return c
+    c["llm"] = {"model": MODEL, "provider": "openrouter", "source": "OpenRouter key"}
+    r = httpx.post(f"{c['base']}/api/v1/graph/compute_node/@local/lm_keys", json={"provider": "openrouter", "key": _openrouter_key()}, timeout=60)
     assert r.status_code == 200 and (r.json().get("data") or {}).get("valid") is True, r.text[:300]
     r = httpx.post(f"{c['base']}/api/v1/graph/compute_node/@local/llm-endpoint/select",
                    json={"harness": "deepagents", "kind": "api_key", "provider": "openrouter"}, timeout=60)
@@ -158,7 +164,7 @@ asyncio.run(main())
 ''')
     result = json.loads(next(line for line in out.splitlines() if line.startswith("RESULT "))[7:])
     assert "deepagents" in result["worker_type"].lower()
-    assert result["model"] == MODEL, "the turn must have run on GLM 5.3 through the stored OpenRouter endpoint"
+    assert result["model"] == c["llm"]["model"], "the turn must have run on the model of the source it was given"
     assert "execute" in result["tools"], f"no real shell tool call: {result['types']}"
     assert token in result["text"], f"the answer did not come from the file: {result['text'][:300]}"
     assert result["types"][-1] == "result" and result["is_error"] is False
@@ -196,8 +202,8 @@ watching and nobody will answer a question.
    a. Make FlowPad notice the install: GET /api/v1/graph/capability?include_system=true, find the
       row whose kind is "harness.claude.cli", then POST /api/v1/graph/capability/<its id>/test and
       confirm it now reports available.
-   b. Fund it from this box's LLM endpoint: `flow llm list` shows the sources; make the OpenRouter
-      key source the claude harness's funding with `flow llm user use <row number> claude`.
+   b. Fund it from this box's LLM endpoint: `flow llm list` shows the sources; make the {source}
+      source the claude harness's funding with `flow llm user use <row number> claude`.
 
 3. LAUNCH a FlowPad agentic process that runs on the claude worker, as proof the install works:
        POST /api/v1/graph/agentic_process
@@ -220,7 +226,7 @@ def test_the_builtin_worker_installs_claude_funds_it_and_launches_a_claude_proce
     token = f"BOOT-{uuid.uuid4().hex[:8].upper()}"
     assert _sh("docker", "exec", c["name"], "sh", "-c", "command -v claude; true").stdout.strip() == "", "claude must start ABSENT"
 
-    instruction = BOOTSTRAP_INSTRUCTION.format(port=c["port"], model=MODEL, token=token)
+    instruction = BOOTSTRAP_INSTRUCTION.format(port=c["port"], token=token, **{k: c["llm"][k] for k in ("model", "source")})
     _sh("docker", "exec", "-i", c["name"], "sh", "-c", "cat > /tmp/bootstrap_instruction.txt", input=instruction)
     out = _py(c["name"], '''
 import asyncio, json, tempfile
@@ -274,10 +280,10 @@ asyncio.run(main())
 ''')
     result = json.loads(next(line for line in proof.splitlines() if line.startswith("PROOF "))[6:])
     assert result["installed"] is True, "FlowPad's own install gate does not see claude"
-    assert (result["auth_mode"], result["api_provider"]) == ("api", "openrouter"), f"claude is not funded by the endpoint: {result}"
+    assert (result["auth_mode"], result["api_provider"]) == ("api", c["llm"]["provider"]), f"claude is not funded by the endpoint: {result}"
     answered = [p for p in result["claude_processes"] if p["has_token"]]
     assert answered, f"no claude-worker ASSISTANT message carries the token — the install did not yield a working worker: {result}"
     # It ran as the real claude CLI (its transcript lives under ~/.claude) on the endpoint's model.
     assert "/.claude/" in answered[0]["transcript"], answered
-    assert MODEL in answered[0]["models"], f"claude did not run on the endpoint's model: {answered}"
+    assert c["llm"]["model"] in answered[0]["models"], f"claude did not run on the endpoint's model: {answered}"
     print(f"claude worker answered on {answered[0]['models']} — transcript {answered[0]['transcript']}")

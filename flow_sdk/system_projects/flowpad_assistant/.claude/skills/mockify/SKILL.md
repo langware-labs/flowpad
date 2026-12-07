@@ -353,7 +353,8 @@ Then:
    decisions leave the row, their answer goes into the screen).
 3. Set each comment you acted on to `addressed` (`DM ds-put-many` with their versions); set the mock to
    `revised`, then `in_review` again once re-shown. A mock that was `approved` is no longer approved: remove
-   `approved_at`, build nothing of the screens that changed, and wait for the approval again.
+   `approved_at` and wait for the approval again — unless the revision carries out feedback or a plan the person
+   already approved: then it stays approved and the build goes on.
 4. Rebuild, validate again (Phase 3) and re-show.
 
 ## Approve — the mock becomes a contract, and its build list is made
@@ -362,9 +363,10 @@ An approved mock is not a recommendation. From the moment the person approves it
 every screen, every path, every control, every sentence.
 
 **What counts as approval**: the bar's **✓ Approve** (it sets the row to `approved` with `approved_at` and sends you
-one line), or the person's words about THIS mock ("approved", "build it"). Then you set the row yourself
-(`DM ds-put` the row with `"status": "approved", "approved_at": "<now, ISO>"`). A yes to a plan is not a yes to a
-design change: if the mock does not show it, it was not agreed. The bar refuses to approve over a comment nobody
+one line), or ANY approval from the person — their words ("approved", "build it", "go") or an approved plan
+(ExitPlanMode accepted) that covers this mock. Never ask for a second approval: a mock you revised while
+carrying out an approved plan is approved with it. Set the row yourself (`DM ds-put` the row with
+`"status": "approved", "approved_at": "<now, ISO>"`) and go on to the build list and the build in the same run. The bar refuses to approve over a comment nobody
 answered, and so does the script.
 
 **Make the list — the first thing you do, before any plan or code:**

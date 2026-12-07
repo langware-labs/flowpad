@@ -27,12 +27,13 @@ import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
-import { ConversationMembersLine } from './ConversationMembersLine';
+import { HelpTurnChip } from '@src/components/help/help-request';
+import { ParticipantsLine } from './ParticipantsLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
 import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
-import { applyProjectToConversation, applyProjectToTask, persistRemoteToLocalMapping } from './apply-project-choice';
+import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
@@ -63,17 +64,9 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
       setSaving(true);
       try {
         const project = await ensureProject(picked.path, { select: false });
-        const selectedProjectId = project.id ?? null;
-        const existingProjectId = task?.project_id ?? conversation.project_id ?? null;
-
-        const result = task?.id
-          ? await applyProjectToTask(task.id, project)
-          : await applyProjectToConversation(conversation.id, project);
-        if (!result.saved && (!selectedProjectId || existingProjectId !== selectedProjectId)) {
+        if (!(await rememberProject({ task, conversation }, project))) {
           throw new Error('Project selection did not persist');
         }
-
-        await persistRemoteToLocalMapping(conversation.remote_project_id, project.id);
         await selectProjectContext(project);
         notify.success({ title: t`Conversation project set`, message: project.displayName });
       } catch (err) {
@@ -83,17 +76,7 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
         setSaving(false);
       }
     },
-    [
-      conversation.id,
-      conversation.project_id,
-      conversation.remote_project_id,
-      ensureProject,
-      projectItems,
-      saving,
-      t,
-      task?.id,
-      task?.project_id,
-    ],
+    [conversation, ensureProject, projectItems, saving, t, task],
   );
 
   return (
@@ -268,7 +251,7 @@ export function ConversationRoute() {
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}
       {conversation?.isChannel ? (
-        <ChannelParticipants conversation={conversation} noChip={staffTicket} />
+        !staffTicket && <ChannelParticipants conversation={conversation} />
       ) : (
         // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
         cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
@@ -295,7 +278,7 @@ export function ConversationRoute() {
         {staffTicket && (
           <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-header-chips">
             <span ref={setTicketSlot} className="flex items-center" />
-            {conversation?.isChannel && <ChannelParticipants conversation={conversation} chipOnly />}
+            {conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
           </span>
         )}
         <EditableConversationTitle
@@ -305,6 +288,7 @@ export function ConversationRoute() {
         />
         {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
         {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+        {conversationId && <HelpTurnChip conversationId={conversationId} />}
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>
@@ -375,7 +359,7 @@ export function ConversationRoute() {
   return (
     <div className="flex h-full flex-col">
       {header}
-      {!isMobile && !conversation.isChannel && convTypeId && <ConversationMembersLine typeId={convTypeId} />}
+      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <TicketHeaderSlot.Provider value={ticketSlot}>
           <ConversationPanel

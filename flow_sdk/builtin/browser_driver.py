@@ -33,6 +33,7 @@ class BrowserDriver(Entity):
     managed: bool = APIField(default=False)
     apps: list[str] = APIField(default_factory=list)
     probe: BrowserProbe = APIField(default=BrowserProbe.CDP)
+    setup_in_flowpad: bool = APIField(default=False)
     config_fields: list[ConfigFieldSpec] = APIField(default_factory=list)
     defaults: dict[str, str] = APIField(default_factory=dict)
     tool_prefixes: list[str] = APIField(default_factory=list)
@@ -111,7 +112,7 @@ class BrowserDriver(Entity):
             return ApiFailResponse(message="change must be open or close", status_code=400)
         try:
             if change == "open":
-                await asyncio.to_thread(agent_browser.ensure_running, None, self.name or "")
+                await asyncio.to_thread(agent_browser.show_window, None, self.name or "")
             else:
                 await asyncio.to_thread(agent_browser.stop, None, self.name or "")
         except agent_browser.AgentBrowserError as exc:

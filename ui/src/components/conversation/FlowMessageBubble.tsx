@@ -1,4 +1,5 @@
 import { InviteCard, inviteFromMessage } from '@src/components/conversation/InviteCard';
+import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import { automationLineage, automationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { openableValue } from './ConversationAutomationChip';
@@ -58,6 +59,7 @@ import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
 import { ContextEntityChip, EntityChip, iconForEntity } from './EntityChip';
+import { GitRepoChip } from './GitRepoChip';
 import { CredentialValueLock } from './CredentialValueLock';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { chipStateFor } from './useMessageAttachments';
@@ -263,7 +265,7 @@ interface FlowMessageBubbleProps {
   /** What the conversation's channel can do (`ChannelSpec` traits) — gates Reply and React.
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
-  channelTraits?: { quotes?: boolean; reacts?: boolean; native?: boolean } | null;
+  channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
   /** Start a rule on messages like this one (the quick ⚡ and the ⋮ item). Channel messages only. */
   onAutomate?: (fm: FlowMessage) => void;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
@@ -746,6 +748,9 @@ export function FlowMessageBubble({
                 // The whole message's attachments — the review modal lists them
                 // all on the left, with the clicked chip pinned + selected.
                 siblingAttachments={reviewAttachments}
+                carried={
+                  fm.attachment?.find((a) => String(a.data ?? '') === `${typeId.type}-${typeId.id}`)?.prompt_preview
+                }
               />
             ))}
           </div>
@@ -944,6 +949,11 @@ export function FlowMessageBubble({
       ]
     : undefined;
 
+  // A calendar file (an invite) the message carries: shown as its event, answerable where the channel allows.
+  const calendarFile = (fm.attachment ?? [])
+    .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
+    .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
+
   return (
     <>
       {showEmailHeaders && fm.envelope && (
@@ -1044,6 +1054,9 @@ export function FlowMessageBubble({
             mine={isCurrentUser}
           />
         </div>
+      )}
+      {calendarFile && (
+        <CalendarInviteCard fm={fm} file={calendarFile} canAnswer={!!channelTraits?.answersInvites && !!fm.origin} />
       )}
       <ShareReplyCard fm={fm} isMine={isCurrentUser} onForward={canForward ? () => setForwardOpen(true) : undefined} />
       {lifecycle && <MessageLifecycle lifecycle={lifecycle} />}
@@ -1300,6 +1313,7 @@ export function MessageEntityChip({
   forceShow,
   attachment,
   siblingAttachments,
+  carried,
 }: {
   typeId: TypeId;
   conversationId: string;
@@ -1307,6 +1321,8 @@ export function MessageEntityChip({
   forceShow: boolean;
   attachment?: MessageAttachment;
   siblingAttachments?: MessageAttachment[];
+  /** The value riding this attachment's header (`prompt_preview`), when it carries one. */
+  carried?: string | null;
 }) {
   const { navigation } = useDockNavigation();
   const isAdvanced = useIsAdvanced();
@@ -1317,7 +1333,8 @@ export function MessageEntityChip({
 
   // Installed here, the asset may answer to its own id (a webapp or a document is keyed on its path).
   const hereTypeId = (attachment?.installed && attachment.localTypeId) || typeId;
-  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId);
+  // A hub-hosted repository has no row here to fetch (the request can only fail).
+  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId, { enabled: typeId.type !== 'git_repo' });
   // A project the message staged (its bundle carried it) is an ordinary
   // attachment chip below. A project reference with no staged attachment — an
   // invite sent before projects rode the bundle — keeps the project chip,
@@ -1333,6 +1350,8 @@ export function MessageEntityChip({
       />
     );
   }
+  // A hub-hosted repository has no row on any desktop: everything the chip shows rides the attachment.
+  if (typeId.type === 'git_repo') return <GitRepoChip typeId={typeId} preview={carried} />;
   const state = chipStateFor(!!data, attachment, forceShow);
   if (state === 'hidden') return null;
   // Git-link chip: a git dependency folder shared through push-notify. The chip

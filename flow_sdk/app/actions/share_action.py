@@ -371,6 +371,7 @@ async def conversation_add_message() -> ApiResponse:
         )
     from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
         REPLY_MODE_REFUSAL,
+        channel_send_refusal,
         deployed_agent_of,
         may_speak_in,
         note_agent_said,
@@ -380,6 +381,10 @@ async def conversation_add_message() -> ApiResponse:
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    if agent is not None and not (body.get("is_draft") or body.get("private")):
+        wrong_command = await channel_send_refusal(body["conversation_id"])
+        if wrong_command:
+            return ApiFailResponse(message=wrong_command, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,
@@ -566,6 +571,25 @@ async def flow_message_react() -> ApiResponse:
     except (SourceError, ValueError, LookupError) as exc:
         return channel_refusal(exc)
     return ApiSuccessResponse(data={"reactions": [r.model_dump(mode="json") for r in reactions]})
+
+
+@action.post(action_name="answer_invite", types=["flow_message"])
+async def flow_message_answer_invite() -> ApiResponse:
+    """``POST /graph/flow_message/<id>/answer_invite`` ``{answer}`` — answer the calendar invite a channel
+    message carries: ``accepted``, ``declined`` or ``tentative``. Synchronous, so the channel's refusal
+    reaches the person who clicked. Answers ``{rsvp}``."""
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.invites import answer_invite  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="answer_invite: target message typeid required")
+    body = await request_info.get_post_data() or {}
+    try:
+        await answer_invite(request_info.target_entity_typeid.id, str(body.get("answer") or "").strip().lower())
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={})
 
 
 @action.post(action_name="act", types=["conversation"])

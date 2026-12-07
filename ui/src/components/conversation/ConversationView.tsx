@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
 import { GuestMessageLine } from './GuestMessageLine';
 import { SteerLine } from './SteerLine';
+import { HelpRequestBar } from '@src/components/help/help-request';
 import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
 import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
@@ -133,6 +134,7 @@ import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
 import { detachMessageFromSession, useConversationSession } from './useConversationSession';
 import { applyProjectToConversation } from './apply-project-choice';
+import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 interface ConversationViewProps {
@@ -140,8 +142,9 @@ interface ConversationViewProps {
   /** Optional. Task-bound conversations (inbound .flowmsg) pass it; project-scoped do not. */
   task?: ITask | null;
   senderName?: string;
-  /** Wraps any action that needs a `cwd`/project. Provided by the parent (SharedTaskView / TaskDetailPanel). */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions (from `ConversationPanel`). Without it a session starts in
+   *  the saved project, else the scratch folder, and Implement plan needs a task already filed. */
+  project?: ConversationProject;
   /** Currently-selected message ids. Multiple entries when the selection
    *  came from clicking a context entity that's attached to more than one
    *  message — every one of those bubbles should light up together. */
@@ -211,7 +214,7 @@ const NO_DRAFTS: FlowMessage[] = [];
 export function ConversationView({
   conversationId,
   task,
-  ensureMapped,
+  project,
   selectedMessageIds,
   onSelectMessage,
   onMostRecentMessageChange,
@@ -491,7 +494,7 @@ export function ConversationView({
   );
   const { launch: launchWorker, conversationProcess } = useConversationSession({
     conversation: conversation ?? null,
-    ensureMapped,
+    project,
     buildPrompt: buildStatusPrompt,
   });
   // Launching a worker is desktop work: on a phone no message (bubble or its menu) offers it.
@@ -515,7 +518,7 @@ export function ConversationView({
     conversationId,
     conversation,
     pointers,
-    ensureMapped,
+    project,
   });
 
   // View Plan opens the spec's `.md` in the Milkdown dock — read-write,
@@ -558,6 +561,7 @@ export function ConversationView({
     ? {
         quotes: !!channelSpec.quotes,
         reacts: !!channelSpec.reacts,
+        answersInvites: !!channelSpec.answers_invites,
         native: channelSpec.transport === ChannelTransport.Flowpad,
       }
     : null;
@@ -824,7 +828,10 @@ export function ConversationView({
         item.kind !== ConversationItemKind.POINTER ||
         !fm ||
         fm.kind === FlowMessageKind.SESSION_EVENT ||
-        fm.kind === FlowMessageKind.SEALED_NOTE
+        fm.kind === FlowMessageKind.SEALED_NOTE ||
+        // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
+        fm.kind === FlowMessageKind.STEER ||
+        fm.kind === FlowMessageKind.GUEST_MESSAGE
       ) {
         prev = null;
         continue;
@@ -950,12 +957,23 @@ export function ConversationView({
             guestMessage={fm.guest_message}
             conversationId={conversationId}
             senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
             text={fm.text ?? ''}
+            timestamp={item.timestamp}
           />
         );
       }
       if (fm?.kind === FlowMessageKind.STEER && fm.steer) {
-        return <SteerLine key={item.key} steer={fm.steer} senderName={fm.sender_name ?? ''} text={fm.text ?? ''} />;
+        return (
+          <SteerLine
+            key={item.key}
+            steer={fm.steer}
+            senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
+            text={fm.text ?? ''}
+            timestamp={item.timestamp}
+          />
+        );
       }
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
       // that arrived without its kind is removed on the next sync — never shown meanwhile.
@@ -1651,40 +1669,43 @@ export function ConversationView({
               onAskNew={() => requestUiAction('ask-for-help-dialog')}
             />
           ) : (
-            <MessageComposer
-              // One composer per conversation and thread: each holds its own draft.
-              key={threadId ?? ''}
-              draftThread={threadId ?? null}
-              onRestoreReply={(id) => {
-                const answered = messagesById.get(id);
-                if (answered) setReplyTo(answered);
-              }}
-              conversationId={conversationId}
-              onSent={() => void refetch()}
-              // A source-backed conversation replies into its channel, not the hub.
-              channel={channel}
-              onChannelSent={(text) => {
-                setNotSent(null);
-                setSendingText(text);
-              }}
-              mentionable={embed?.mentionable ?? participants}
-              viewerId={cloudUserId}
-              placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
-              disabled={!!lockedText}
-              onSend={sendItAgain}
-              agentId={agentId ?? undefined}
-              sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-              onStartLiveSession={() => void startLiveSession()}
-              channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-              replyTo={
-                replyTo
-                  ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                  : null
-              }
-              onClearReply={() => setReplyTo(null)}
-              threadTarget={threadTarget}
-              onTaskIt={handleTaskIt}
-            />
+            <>
+              <HelpRequestBar conversationId={conversationId} />
+              <MessageComposer
+                // One composer per conversation and thread: each holds its own draft.
+                key={threadId ?? ''}
+                draftThread={threadId ?? null}
+                onRestoreReply={(id) => {
+                  const answered = messagesById.get(id);
+                  if (answered) setReplyTo(answered);
+                }}
+                conversationId={conversationId}
+                onSent={() => void refetch()}
+                // A source-backed conversation replies into its channel, not the hub.
+                channel={channel}
+                onChannelSent={(text) => {
+                  setNotSent(null);
+                  setSendingText(text);
+                }}
+                mentionable={embed?.mentionable ?? participants}
+                viewerId={cloudUserId}
+                placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
+                disabled={!!lockedText}
+                onSend={sendItAgain}
+                agentId={agentId ?? undefined}
+                sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+                onStartLiveSession={() => void startLiveSession()}
+                channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+                replyTo={
+                  replyTo
+                    ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+                    : null
+                }
+                onClearReply={() => setReplyTo(null)}
+                threadTarget={threadTarget}
+                onTaskIt={handleTaskIt}
+              />
+            </>
           )}
         </div>
       )}

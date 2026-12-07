@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
-from typing import AsyncIterator, Awaitable, Callable, Generic, List, Optional, Tuple
+from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, Generic, List, Optional, Sequence, Tuple
 
 from pydantic import BaseModel
 
@@ -17,6 +17,9 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.entity_factory import type_registry as _entity_registry
 from flow_sdk.settings import is_desktop
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
 
 #: The id of the row being created that its writer proved absent inside the current writer
 #: transaction (``Entity.mirror_batch``). A driver may skip what only an existing row needs — the
@@ -424,11 +427,28 @@ class DBDriver(Generic[RecordType]):
         """
         raise NotImplementedError("get_all is not implemented")
 
-    async def get_all_rows(self, entity_type: str) -> list[dict]:
+    async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
+        """The distinct values of one stored ``field`` across ``entity_types``, filtered by ``match`` in the
+        store; no entity is built. For a scan that needs one field of many rows."""
+        raise NotImplementedError("field_values is not implemented")
+
+    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
         without building an entity per row. For read paths that scan a whole type and need a
-        few fields: building the entities is what costs (Pydantic, FsRef resolution)."""
+        few fields: building the entities is what costs (Pydantic, FsRef resolution).
+        ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")
+
+    async def fts_upsert(
+        self,
+        entry: "FtsEntry | list[FtsEntry]",
+        batch_size: int = 500,
+        *,
+        skip_delete: bool = False,
+    ) -> None:
+        """Insert or replace full-text-search rows. A driver without a search index keeps this
+        no-op, so callers write search rows without asking whether the driver has an index.
+        ``skip_delete`` leaves out the delete of the rows' previous entries (for rows proven new)."""
 
     async def get_peers(
         self,

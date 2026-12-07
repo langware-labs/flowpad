@@ -300,7 +300,6 @@ class HubWsBridge:
 
         # A desktop webhook's delivery (the hub's public URL for this laptop): replayed here, then acked.
         self.manager.register_handler("webhook_delivery", webhook_relay.on_delivery)
-        self.manager.register_handler("source_nudge", self._on_source_nudge)
         self.manager.register_handler("open_message", self._on_open_message)
         self._installed = True
 
@@ -348,15 +347,6 @@ class HubWsBridge:
 
         url = f"http://localhost:{get_instance_settings().ui_port}/dock/home?{urlencode(link.to_query())}"
         await asyncio.to_thread(webbrowser.open, url)
-
-    async def _on_source_nudge(self, message: dict) -> None:
-        """The hub holds something new for a driver's sources here (a message waiting for them): poll
-        them now instead of on the next cadence tick. Names the DRIVER as data, so no driver is known here."""
-        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-
-        driver = str(message.get("driver") or "")
-        if driver:
-            await DataSource.nudge(driver)
 
     async def _on_oauth_msg(self, message: dict) -> None:
         """The hub says a grant it runs ended: finish the matching flow here too.
@@ -770,7 +760,9 @@ class HubWsBridge:
 
                     # Announce it to message automations — after the row landed, so the
                     # rule's subject reads it. Our own echoes are refused by the subject.
-                    if not _is_session_traffic(payload):
+                    from flow_sdk.stream_inbox.trust import held
+
+                    if not _is_session_traffic(payload) and not held(materialized):   # a held message is announced on its release
                         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
 
                         emit_conversation_message_tag(fm_id, conversation_id)
@@ -1021,7 +1013,13 @@ class HubWsBridge:
                 # only exists here from now on): announce it the way an arriving message is, so a source waiting on
                 # arrivals lists it.
                 guest_ref = data.get("guest_message")
-                if isinstance(guest_ref, dict) and guest_ref.get("status") == GuestMessageStatus.PASSED:
+                from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+                if (
+                    isinstance(guest_ref, dict)
+                    and guest_ref.get("status") == GuestMessageStatus.PASSED
+                    and not held(existing)   # a held message is announced on its release
+                ):
                     from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
 
                     emit_conversation_message_tag(

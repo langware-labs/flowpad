@@ -34,15 +34,23 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
+
+if TYPE_CHECKING:
+    import asyncio
+    import weakref
+
+    from flow_sdk.tags.envelope import FlowEvent
 
 logger = logging.getLogger(__name__)
 
@@ -535,17 +543,22 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
         conversation.started_at, changed = when, True
     room = _room_of(item)
     if room:
-        who = [room]
+        who = [(room, "")]
     elif not ours:
-        who = [str(item.author_external_id).strip()] if (item.author_external_id or "").strip() else []
+        address = str(item.author_external_id or "").strip()
+        who = [(address, display_name_of(item.author_display or "", ""))] if address else []
     elif not conversation.address:
-        who = [addr for _name, addr in getaddresses(list(item.recipients or [])) if addr]
+        who = [(addr, name) for name, addr in getaddresses(list(item.recipients or [])) if addr]
     else:
         who = []
     known = {_fold(a) for a in conversation.address or []}
-    joined = [w for w in who if _fold(w) not in known]
+    joined = [(w, name) for w, name in who if _fold(w) not in known]
     if joined:
-        conversation.address = [*(conversation.address or []), *joined]
+        from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile  # noqa: PLC0415
+
+        conversation.address = [*(conversation.address or []), *(w for w, _name in joined)]
+        conversation.participants = [*conversation.participants, *(
+            ContactProfile(channel=conversation.channel, address=w, name=name.strip() or None) for w, name in joined)]
         changed = True
     return changed
 
@@ -643,6 +656,15 @@ async def _placed_message(item):
     return await FlowMessage.get_one({"id": hinted} if hinted else {"source_item_id": str(item.id)})
 
 
+def message_file_path(fm_id: str, rel: str) -> Path:
+    """Where a message row keeps one of its FILE attachments (``data/<name>``) on disk."""
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
+
+    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
+    return Path(storage.get_storage_path(rel))
+
+
 def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     """The files a channel message carried, as the message row's FILE attachments — the bytes the
     runtime staged, hard-linked into the row's own storage (``data/<name>``) so they are served the
@@ -650,11 +672,9 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     disk: a surface shows it as not downloaded rather than pretending it never existed. ``have`` is
     the row's current FILE list: when it already names these files, nothing on disk is touched."""
     from flow_sdk.builtin.flow_message import FILE_VFS_PREFIX, Attachment, AttachmentType  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.ingest.driver_runtime import link_or_copy  # noqa: PLC0415
     from flow_sdk.sources.files import safe_name  # noqa: PLC0415
     from flow_sdk.sources.values.items import MessageFileData  # noqa: PLC0415
-    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
 
     files = [
         f.data
@@ -673,10 +693,9 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
         names.append(f"{FILE_VFS_PREFIX}{name}")
     if have is not None and names == have:
         return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
-    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
     for f, rel in zip(files, names):
         if f.path and Path(f.path).is_file():
-            link_or_copy(Path(f.path), Path(storage.get_storage_path(rel)))
+            link_or_copy(Path(f.path), message_file_path(fm_id, rel))
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
 
 
@@ -760,6 +779,9 @@ async def _place_message(
         if list(existing_fm.reactions or []) != list(getattr(item, "reactions", None) or []):
             existing_fm.reactions = list(getattr(item, "reactions", None) or [])
             dirty = True
+        if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
+            existing_fm.rsvp = rsvp
+            dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
         if refs and [str(r) for r in (existing_fm.shared_context_entities or [])] != [str(r) for r in refs]:
@@ -801,6 +823,7 @@ async def _place_message(
         "mark": m.model_dump(mode="json") if (m := _mark_of(item, source)) else None,
         "attachment": [a.model_dump(mode="json") for a in _message_files(item, fm_id)],
         "reactions": [r.model_dump(mode="json") for r in (getattr(item, "reactions", None) or [])],
+        "rsvp": str(getattr(item, "rsvp", "") or ""),
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }
@@ -822,7 +845,7 @@ async def _place_message(
 
     # `bundle_ts` becomes the conversation pointer's timestamp, which is what
     # orders the feed — so a backfill lands in message time, not arrival order.
-    await materialize_flow_message(
+    placed = await materialize_flow_message(
         payload,
         conversation_id,
         someone_typeid=None,
@@ -840,7 +863,9 @@ async def _place_message(
         await _heal_replies_to(item, fm_id, notify=notify)
     if recount:
         await recompute_thread_projection(thread_id, thread=thread, notify=notify)
-    if announce and first_placement:
+    from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+    if announce and first_placement and not held(placed):   # a held message is announced on its release
         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_projected_tag  # noqa: PLC0415
 
         emit_projected_tag(item)
@@ -891,10 +916,7 @@ def _fold(value: str) -> str:
     own mail, which is the exact failure `_sender_for` exists to prevent. Non-
     email handles (a Slack user id) fall through its passthrough unchanged.
     """
-    from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
-
-    text = (value or "").strip()
-    return normalize_email(text) or text.lower()
+    return fold_address(value)
 
 
 def display_name_of(raw: str, address: str) -> str:
@@ -1275,12 +1297,45 @@ def start_stream_inbox_projection() -> None:
     logger.info("[stream-inbox] projection armed (item + reconcile lanes)")
 
 
-async def _on_item(event) -> None:
+#: The longest a burst holds back the unread recount: past it the recount runs even with items still in flight,
+#: so a steady stream, or a count that never returns to 0, cannot leave the badge stale.
+_ITEM_BURST_TTL_S = 3.0
+
+
+@dataclass
+class _ItemBurst:
+    """One event loop's ``_on_item`` burst: how many items are mid-projection, and whether any was projected."""
+
+    in_flight: int = 0
+    dirty: bool = False
+    #: The TTL timer, armed by the burst's first projected item; it runs ``_flush_item_burst`` at the TTL.
+    ttl: asyncio.TimerHandle | None = None
+
+
+#: Per loop: the in-flight ``_on_item`` burst, so ``_touch()`` runs once when it drains, not once per item.
+_item_bursts: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _ItemBurst] = new_registry()
+
+
+def _flush_item_burst(burst: _ItemBurst) -> None:
+    """The burst's one unread recount: when it drains, or when its TTL fires first. Starts the next window."""
+    if burst.ttl is not None:
+        burst.ttl.cancel()
+        burst.ttl = None
+    if burst.dirty:
+        burst.dirty = False
+        _touch()
+
+
+async def _on_item(event: FlowEvent) -> None:
+    import asyncio  # noqa: PLC0415
+
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
     entity_id = str((event.data or {}).get("entity_id") or "")
     if not entity_id:
         return
+    burst = _item_bursts.setdefault(asyncio.get_running_loop(), _ItemBurst())
+    burst.in_flight += 1
     try:
         item = await SourceItem.get_one({"id": entity_id})
         if item is None:
@@ -1294,9 +1349,15 @@ async def _on_item(event) -> None:
         # `emit_item_tag` returns early on `unchanged`.
         first_placement = event.tag.rsplit(".", 1)[-1] == "created"
         await project_source_item(item, announce=first_placement, item_changed=not first_placement)
-        _touch()
+        burst.dirty = True
+        if burst.ttl is None:
+            burst.ttl = asyncio.get_running_loop().call_later(_ITEM_BURST_TTL_S, _flush_item_burst, burst)
     except Exception:  # noqa: BLE001 — never fail the ingest that triggered us
         logger.exception("[stream-inbox] projection failed for source_item %s", entity_id)
+    finally:
+        burst.in_flight -= 1
+        if burst.in_flight == 0:
+            _flush_item_burst(burst)
 
 
 #: Per loop: source id → "a sync completed while its sweep was running".

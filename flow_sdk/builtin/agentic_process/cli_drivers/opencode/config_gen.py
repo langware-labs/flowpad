@@ -80,6 +80,13 @@ def build_config(
         # OpenCode chooses a catalog default (currently Gemini Flash) on the same budget.
         config["small_model"] = bound_model
         config["agent"] = {"title": {"model": bound_model}}
+        # A redirected provider serves whatever the endpoint allows, but OpenCode only accepts a
+        # model its catalog lists -- and a machine with no cached catalog does not list a new one
+        # ("Model not found"). Declaring the bound model makes it valid everywhere.
+        name, _, model_id = bound_model.partition("/")
+        if model_id and name in config.get("provider", {}):
+            redirected = config["provider"][name] = dict(config["provider"][name])
+            redirected["models"] = {model_id: {}, **redirected.get("models", {})}
     return config
 
 

@@ -12,8 +12,8 @@ import {
   QueryFilter,
   QueryRequest,
   TypeId,
-  isProcessFailed,
-  isProcessLive,
+  isSessionError,
+  isWorking,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
 import { SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
@@ -41,8 +41,8 @@ export type AutomationState = 'working' | 'done' | 'failed';
 
 export function automationState(process: AgenticProcess): AutomationState {
   const status = String(process.status ?? '');
-  if (isProcessFailed(status)) return 'failed';
-  return isProcessLive(status) && process.busy ? 'working' : 'done';
+  if (isSessionError(status)) return 'failed';
+  return isWorking(status) ? 'working' : 'done';
 }
 
 /** What the session handed back — its declared output, kept as `<output>/<kind>.value.json` (`output_value`,

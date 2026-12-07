@@ -154,16 +154,34 @@ async def post_app_message(automation: AutomationRef, html: str, value: Any, *,
 async def post_failure(automation: AutomationRef, error: str) -> Optional[str]:
     """A real run failed: say so in the automation's conversation -- once per streak. A rule that keeps
     failing the same way has already said it, so its newest message is left to stand."""
+    result = AutomationResult.of("failed", f"{automation.name or 'The automation'} could not run.", {"Error": error})
+    return await _post_once(automation, result)
+
+
+async def _post_once(automation: AutomationRef, result: AutomationResult) -> Optional[str]:
+    """Post ``result`` unless the conversation's newest message already says exactly that: a rule that keeps
+    failing (or missing) the same way has said it once, and that message is left to stand."""
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     conv = await automation_conversation(automation, (await get_or_create_local_user()).typeid)
     newest = conv.latest_message_ref()  # one row read, however long the conversation is
     last = await FlowMessage.get_by_id(newest.id) if newest else None
-    result = AutomationResult.of("failed", f"{automation.name or 'The automation'} could not run.", {"Error": error})
     if last is not None and last.card() == as_card(result):
         return None
     return await post_automation_result(automation, result, conversation=conv)
+
+
+async def report_missed(trigger: Any, reason: str, *, due: Any = None) -> Optional[str]:
+    """A rule's run did not happen: post *Missed trigger* with the reason and Run now into its Automations
+    conversation. Once per streak, like ``post_failure``."""
+    from flow_sdk.schema.data_spec.automation_spec import AutomationResultAction  # noqa: PLC0415
+
+    when = due.isoformat(timespec="minutes") if hasattr(due, "isoformat") else None
+    result = AutomationResult.of("missed", "Missed trigger", {"Reason": reason, "Automation": trigger.name, "Due": when})
+    result = result.model_copy(update={"actions": [
+        AutomationResultAction(label="Run now", path=f"/api/v1/graph/trigger/{trigger.id}/run-now")]})
+    return await _post_once(AutomationRef(trigger_id=str(trigger.id), name=trigger.name or ""), result)
 
 
 async def report_run(trigger: Any, execution: Any) -> Optional[str]:

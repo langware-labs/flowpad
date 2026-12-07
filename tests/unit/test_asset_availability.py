@@ -148,13 +148,13 @@ async def test_inventory_resolves_inherited_assistant_setting(tmp_path, monkeypa
 
 @pytest.mark.asyncio
 async def test_live_inventory_uses_launch_mounts_and_worker_without_mutating_process(tmp_path):
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.asset_availability import inventory_process_view
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
 
     old_dir, new_dir = str(tmp_path / "loaded"), str(tmp_path / "pending")
     process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", workdir=str(tmp_path),
                              additional_dirs=[old_dir], load_flowpad_assistant=False, pty_mode=True,
-                             shell_id=mint_uuid(), status=ProcessStatus.RUNNING.value)
+                             shell_id=mint_uuid(), status=ss.READY)
     process.last_started_snapshot = process._restart_snapshot_payload()
     process.worker_type = "codex"
     process.__dict__.pop("driver", None)

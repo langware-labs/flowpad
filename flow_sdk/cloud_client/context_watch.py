@@ -37,6 +37,32 @@ class BrowserContextWatch:
         self._refcount: dict[str, int] = {}
         # keys with a retry already scheduled, so a burst of failures schedules one each
         self._retrying: set[str] = set()
+        # connection_id -> the latest snapshot not yet reconciled (a newer one replaces it)
+        self._pending: dict[str, dict] = {}
+        # connection_id -> its one reconcile task
+        self._workers: dict[str, asyncio.Task] = {}
+
+    def submit(self, connection_id: str, context: dict) -> None:
+        """Reconcile ``context`` in the background, never blocking the WS lane (terminals share it). A snapshot is
+        the whole context, so one task per connection reconciles only the newest, in order."""
+        self._pending[connection_id] = context
+        if connection_id not in self._workers:
+            from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+            self._workers[connection_id] = create_detached_task(
+                self._drain(connection_id), name=f"context-watch:{connection_id}"
+            )
+
+    async def _drain(self, connection_id: str) -> None:
+        try:
+            while connection_id in self._pending:
+                context = self._pending.pop(connection_id)
+                try:
+                    await self.on_context(connection_id, context)
+                except Exception:  # noqa: BLE001 -- a bad snapshot must not stop the next one
+                    logger.exception("[context_watch] reconcile failed for %s", connection_id)
+        finally:
+            self._workers.pop(connection_id, None)
 
     async def on_context(self, connection_id: str, context: dict) -> None:
         """Reconcile one connection's context snapshot against its prior set.
@@ -60,11 +86,11 @@ class BrowserContextWatch:
         else:
             self._per_conn.pop(connection_id, None)
 
-    async def on_disconnect(self, connection_id: str) -> None:
+    def on_disconnect(self, connection_id: str) -> None:
         """A connection dropped — equivalent to it reporting an empty context:
         release every entity it held and unwatch the ones no other connection
-        still holds. Reuses ``on_context``'s diff/refcount path."""
-        await self.on_context(connection_id, {})
+        still holds. Queued behind any snapshot of it still pending (``submit``)."""
+        self.submit(connection_id, {})
 
     async def resync(self) -> None:
         """Re-register all active watches against the (re)connected bridge.

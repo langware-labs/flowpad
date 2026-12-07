@@ -42,8 +42,8 @@ import {
   leaveConversation,
   unarchiveConversation,
   conversationRowMessageIds,
-  isProcessFailed,
-  isProcessLive,
+  isSessionError,
+  isWorking,
   type AgenticProcess,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
@@ -118,6 +118,7 @@ import {
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
+import { TrustChip } from '@src/components/conversation/trust-marks';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -686,6 +687,12 @@ export const ConversationListRow = memo(function ConversationListRow({
             the kind chip — that is for the requester's side, where no source
             exists — and still wears its state chip (waiting / picked / closed). */}
         <CategoryChips facets={attribution ? { ...facets, kind: 'direct' } : facets} className="me-1" />
+        {!!conv.untrusted_count && (
+          // Pressing Trust is not opening the row.
+          <span onClick={(e) => e.stopPropagation()}>
+            <TrustChip count={conv.untrusted_count} className="me-2 align-middle" onTrust={() => conv.trustSenders()} />
+          </span>
+        )}
         {teamNoteCount !== null && (
           <span
             className="me-1 inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
@@ -706,9 +713,9 @@ export const ConversationListRow = memo(function ConversationListRow({
             className={cn(
               'me-1 inline-flex items-center',
               COMPACT,
-              isProcessLive(automationMark.status)
+              isWorking(automationMark.status) || automationMark.status === 'starting'
                 ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : isProcessFailed(automationMark.status)
+                : isSessionError(automationMark.status)
                   ? 'border-dashed border-border text-muted-foreground'
                   : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
             )}
@@ -1378,7 +1385,7 @@ export function StreamInboxView({
   const handleBulkMarkRead = useCallback(
     async (isRead: boolean) => {
       const ids = selectedConvs.map(latestMessageId).filter((id): id is string => !!id);
-      await Promise.all(ids.map((id) => updateMessage(id, { is_read: isRead }, agentId)));
+      if (ids.length) await bulkUpdateMessages({ is_read: isRead }, agentId, ids);
       clearSelection();
       void refetch();
     },
@@ -1628,7 +1635,7 @@ export function StreamInboxView({
   );
   const leadingMarks = (
     <>
-      <TagFilterButton tags={tagFilters} matches={hitIds.length} />
+      {desktopStreamInbox && <TagFilterButton tags={tagFilters} matches={hitIds.length} />}
       {invitesChip}
     </>
   );

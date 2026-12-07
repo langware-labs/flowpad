@@ -461,21 +461,14 @@ async def _finish_agent_run(process: Any) -> None:
     """Wait for the run's turn to reach a terminal state, then end its lifecycle:
     STOPPED when the worker completed, FAILED when it errored. The same one-shot
     shape as the ingest agent driver (``wait`` then ``exit``)."""
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
-    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
 
     try:
         await process.wait()
-        if process.status == ProcessStatus.FAILED.value:
+        if is_session_error(process.status):
             return
-        errored = process.fetch_worker_status() == WorkerStatus.ERROR
+        # The turn's own end already wrote how it went (``ready.done`` / ``error.turn.*``).
         await process.exit()
-        # `exit` settles a headless process STOPPED; a run whose worker ended in
-        # ERROR is re-settled FAILED here.
-        final = ProcessStatus.FAILED.value if errored else ProcessStatus.STOPPED.value
-        if process.status != final:
-            process.status = final
-            await process.save()
     except Exception:
         _log.exception("RUN_AGENT: could not finish run %s", getattr(process, "id", "?"))
 
@@ -531,7 +524,7 @@ class PromptProcessActionHandler(TriggerActionHandler):
             from flow_sdk.builtin.reply_callbacks import reply_text  # noqa: PLC0415
 
             text = f"{text} {await reply_text(trigger, event)}".strip()
-        return await process.deliver_when_idle(text, source="trigger")
+        return await process.deliver_when_idle(text, source="trigger", trigger=trigger)
 
 
 _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {

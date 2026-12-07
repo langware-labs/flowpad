@@ -14,12 +14,14 @@ import { useProcessesForTarget } from '@src/components/entity-execution-panel/ho
 import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel';
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { ConversationView } from './ConversationView';
-import { useProjectMappingGate } from './useProjectMappingGate';
+import { useConversationProject } from './useConversationProject';
 import { ConversationBottomRibbon, type ConversationSideTab } from './ConversationBottomRibbon';
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
+import { ParticipantsLine } from './ParticipantsLine';
 import { TicketHeaderChips } from './TicketHeaderChips';
+import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
@@ -196,16 +198,14 @@ export function ConversationPanel({
           ),
     [hostThreadNavigate, dockNavigation, conversationId, agentId],
   );
-  // One gate, two subject shapes. Remote provenance always lives on the
-  // conversation; the gate stamps the task when present (task owns project_root
-  // for cwd) or the conversation itself otherwise. Both shapes feed the same
-  // `OpenProjectComponent` dialog and the same per-machine remote→local
-  // mapping table.
+  // The conversation's project: which one a launch runs in (saved, or asked through
+  // the `OpenProjectComponent` below) and remembering a pick. Remote provenance
+  // always lives on the conversation.
   const { data: convEntity } = useEntity<Conversation>(new TypeId(Conversation.type, conversationId));
   // Mapping a conversation to a local project is the desktop's; the hub page has no local folder.
-  const mappingGate = useProjectMappingGate(task ?? undefined, convEntity ?? undefined, { enabled: !isHubOnly() });
-  const ensureMapped = mappingGate.ensureMapped;
-  const mappingDialogProps = mappingGate.dialogProps;
+  const { project, dialogProps: mappingDialogProps } = useConversationProject(task ?? undefined, convEntity ?? undefined, {
+    enabled: !isHubOnly(),
+  });
 
   // Drawer + ribbon state. Drawer is collapsible — toggled via the ribbon.
   // Starts minimized: executing a prompt surfaces the run inline via the
@@ -308,7 +308,7 @@ export function ConversationPanel({
         task={task ?? null}
         conversation={convEntity ?? null}
         conversationId={conversationId}
-        ensureMapped={ensureMapped}
+        project={project}
         selectedMessageIds={selectedMessageIds}
         selectedEntityKey={selectedEntityKey}
         onSelectEntity={selectEntity}
@@ -353,7 +353,7 @@ export function ConversationPanel({
     conversationId,
     task,
     senderName,
-    ensureMapped,
+    project,
     selectedMessageIds,
     onSelectMessage: selectOneMessage,
     onOpenRun: openRun,
@@ -372,6 +372,7 @@ export function ConversationPanel({
               <EditableConversationTitle conv={convEntity ?? null} fallback={headerLabel} />
               <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
+              <HelpTurnChip conversationId={conversationId} />
               <ConversationMarkChips marks={convEntity?.marks} />
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
@@ -380,6 +381,9 @@ export function ConversationPanel({
                 <MembersAvatarStack typeId={new TypeId(Conversation.type, conversationId)} showInviteButton />
               )}
             </div>
+          )}
+          {headerLabel !== null && convEntity && (
+            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.

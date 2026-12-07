@@ -2613,47 +2613,56 @@ async def handle_stream_inbox_bulk_update(
     someone_typeid: str,
     *,
     allowed_flow_message_ids: frozenset[str] | None = None,
+    flow_message_ids: list[str] | None = None,
 ) -> ApiResponse:
-    """Apply is_read / is_archived patch to all FlowMessages."""
-    from flow_sdk.db.drivers.query import QueryFilter
-
-    flt = QueryFilter(type=BuiltinEntityType.FLOW_MESSAGE.value)
-    messages = await FlowMessage.get_all(flt)
+    """Apply is_read / is_archived patch to the FlowMessages named by ``flow_message_ids``
+    (all when None), within ``allowed_flow_message_ids`` — one query, and only changed rows saved."""
+    ids = None if flow_message_ids is None else set(flow_message_ids)
     if allowed_flow_message_ids is not None:
-        messages = [message for message in messages if message.id in allowed_flow_message_ids]
+        ids = set(allowed_flow_message_ids) if ids is None else ids & allowed_flow_message_ids
+    if ids is not None and not ids:
+        return ApiSuccessResponse(data={"updated": 0})
+    flt: dict = {"type": BuiltinEntityType.FLOW_MESSAGE.value}
+    if ids is not None:
+        flt["match"] = {"op": "$IN", "operands": ["id", list(ids)]}
+    messages = await FlowMessage.get_all(flt)
     count = 0
     marked = []
     for fm in messages:
         changed = False
-        if "is_read" in patch:
-            if bool(fm.is_read) != bool(patch["is_read"]):
-                marked.append(fm)
+        if "is_read" in patch and bool(fm.is_read) != bool(patch["is_read"]):
             fm.is_read = bool(patch["is_read"])
+            marked.append(fm)
             changed = True
-        if "is_archived" in patch:
+        if "is_archived" in patch and bool(fm.is_archived) != bool(patch["is_archived"]):
             fm.is_archived = bool(patch["is_archived"])
             changed = True
         if changed:
             await fm.save(someone_typeid)
             count += 1
-    stream_inbox.touch("stream-inbox-bulk-update")
-    write_back(marked)
+    if count:
+        stream_inbox.touch("stream-inbox-bulk-update")
+        write_back(marked)
     return ApiSuccessResponse(data={"updated": count})
 
 
 @action.post(action_name="stream-inbox-bulk-update", types=None)
 async def stream_inbox_bulk_update() -> ApiResponse:
-    """Bulk update is_read / is_archived across all FlowMessages."""
+    """Bulk update is_read / is_archived across the given ``flow_message_ids``, or all FlowMessages."""
     try:
         request_info = get_current_request_info()
         if not request_info or not request_info.someone_typeid:
             return ApiFailResponse(message="Authentication required")
         patch = await request_info.get_post_data() or {}
         scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
+        ids = patch.pop("flow_message_ids", None)
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)):
+            return ApiFailResponse(message="flow_message_ids must be a list of strings", status_code=400)
         return await handle_stream_inbox_bulk_update(
             patch,
             request_info.someone_typeid,
             allowed_flow_message_ids=scope.flow_message_ids,
+            flow_message_ids=ids,
         )
     except AgentStreamInboxScopeError as e:
         return ApiFailResponse(message=str(e), status_code=e.status_code)
@@ -4129,8 +4138,27 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         seen_ids = {c.get("id") for c in hub_convs if c.get("id") and not c.get("deleted_at")}
         seen_ids.update(invitation_conv_ids)
         # The local state AFTER the upsert + invitation steps (they may have added rows): the
-        # caller's read of it when it has one, a fresh read otherwise (the deferred reconcile).
-        for c in local_rows if local_rows is not None else await Conversation.get_all({}):
+        # caller's read of it when it has one, otherwise only rows NOT in seen_ids so a 2,400-row
+        # deferred reconcile does not re-hydrate every row it just inserted.
+        if local_rows is not None:
+            candidates = local_rows
+        else:
+            from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+            # The driver's row read builds no entity; only the missing ids are loaded as entities.
+            missing_ids = [
+                str(row["id"]) for row in await Conversation.get_all_rows()
+                if row.get("id") and str(row["id"]) not in seen_ids
+            ]
+            candidates = []
+            for start in range(0, len(missing_ids), 500):
+                chunk_ids = missing_ids[start : start + 500]
+                candidates.extend(
+                    await Conversation.get_all(
+                        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", chunk_ids]))
+                    )
+                )
+        for c in candidates:
             # A row a data source feeds (a help-desk ticket staff returned) is the source's to keep:
             # out of the hub list means "not in it", not "gone".
             # A conversation holding invites is the record of what was shared: kept even when the hub
@@ -4154,8 +4182,12 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         pruned_ids = await prune(current)
 
     # (f) one unread reconcile for the whole batch — invitations materialized
-    # in (d) and conversations pruned in (e) both change the projection.
-    stream_inbox.touch("conversation-list")
+    # in (d) and conversations pruned in (e) both change the projection. When
+    # deferred rows remain (and no new invitations landed), _dispatch_deferred_reconcile
+    # touches conversation-list once the full batch and prune finish so it does
+    # not race a full-table unread scan against the background mirror batches.
+    if not deferred or invitation_conv_ids:
+        stream_inbox.touch("conversation-list")
 
     # return the freshly-merged list.
     gone = set(pruned_ids)
@@ -4203,10 +4235,13 @@ def _dispatch_deferred_reconcile(deferred, reconcile_rows, prune, bg_fetch_pendi
         return
 
     async def finish() -> None:
-        await reconcile_rows(deferred)
-        if prune is not None:
-            await prune()
-        stream_inbox.touch("conversation-list")
+        try:
+            await reconcile_rows(deferred)
+            if prune is not None:
+                await prune()
+        finally:
+            # The foreground skipped its unread touch because of these deferred rows: recount even if they failed.
+            stream_inbox.touch("conversation-list")
         _dispatch_conversation_message_fetches(bg_fetch_pending, someone_typeid)
 
     try:
@@ -5053,6 +5088,35 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
 
     runs = (await _post_body()).get("run_automations") is True
     return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
+
+
+@action.post(action_name="run-once", types=["flow_message"])
+async def message_run_once(self: FlowMessage) -> ApiResponse:
+    """The user lets this held message run. Its sender stays untrusted."""
+    from flow_sdk.stream_inbox.trust import release
+
+    return ApiSuccessResponse(data=_tag_state(await release(str(self.id)) or self))
+
+
+@action.post(action_name="run-always", types=["flow_message"])
+async def message_run_always(self: FlowMessage) -> ApiResponse:
+    """The user trusts whoever wrote this message: they become a trusted contact (added when new), and
+    every message held from them runs."""
+    from flow_sdk.builtin.user import User
+
+    if not await User.trust_senders([(self.sender, self.sender_name)]):
+        return ApiFailResponse(message="This message names no sender to trust.", status_code=400)
+    return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
+
+
+@action.post(action_name="trust-senders", types=["conversation"])
+async def conversation_trust_senders(self: Conversation) -> ApiResponse:
+    """The user trusts every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders
+
+    await User.trust_senders(await held_senders(str(self.id)))
+    return ApiSuccessResponse(data=None)
 
 
 @action.post(action_name="apply-classification", types=["flow_message"])

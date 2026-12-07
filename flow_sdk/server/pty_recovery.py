@@ -30,12 +30,14 @@ process's other per-process state (close, delete, self-exit).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from flow_sdk import toplog
+from flow_sdk.builtin.agentic_process import worker_identity
 
 logger = logging.getLogger(__name__)
 
@@ -135,35 +137,31 @@ async def maybe_emit_recovered_on_watch(connection_id: str, entity_type: str, en
 
 
 async def reconcile_orphaned_workers() -> None:
-    """Stamp dead headless (``pty_mode=false``) RUNNING/STARTING workers to STOPPED.
+    """Write down what the restart cut, before serving: ``StatusEvent.BACKEND_RESTARTED``.
 
-    On restart the previous backend's child workers die (SIGHUP) and the new
-    process starts with an empty in-memory PTY registry. ``run_pty_recovery``
-    respawns the *PTY-transport*, *watched* workers (with ``--resume``); a
-    *headless* worker (``pty_mode=false``, ``worker_pid``/``worker_status`` already
-    gone) is not resumable in place, so its record would otherwise linger forever
-    as a phantom "Background" agent in the footer chip (whose count keys on
-    ``ProcessStatus ∈ {RUNNING, STARTING}``). The restart took the worker down —
-    a clean stop, not a worker crash — so we stamp ``STOPPED`` (which is
-    ``isProcessStartable``, letting the user relaunch).
-
-    The split keys on the *transport* (``pty_mode``), NOT tab visibility: a hidden
-    live PTY (``visible=false`` but ``pty_mode=true``) is still a resumable PTY
-    worker owned by ``run_pty_recovery``, so stamping it STOPPED here would kill a
-    recoverable session.
-
-    Pure DB writes — no subprocess spawn — so this is awaited at startup *before*
-    serving, leaving the first bootstrap clean. ``save()`` emits the data_op, so
-    already-connected clients also correct reactively. PTY-transport workers are
-    untouched here: they belong to ``run_pty_recovery`` (respawn) / ``_on_pty_exit``
-    (FAILED), and stamping them at startup would race the respawn.
+    The previous backend's terminal workers died with it (SIGHUP); a chat worker that outlived it is
+    ended here, by the identity its row saved (``worker_identity``). A turn in flight reads ``ready.interrupted``
+    and an exit under way ``closed``; a terminal otherwise keeps its status, because
+    ``run_pty_recovery`` respawns the watched ones (with ``--resume``). Pure DB writes, no spawn, so the
+    first bootstrap is already right; ``save()`` emits the data_op for connected clients.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import (
+        CLOSING,
+        STARTING,
+        WAITING_PLAN,
+        WAITING_QUESTION,
+        WORKING,
+        StatusEvent,
+    )
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
-    live = (ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value)
     try:
-        procs = await AgenticProcess.local_rows()  # a route row's worker lives elsewhere
+        # Only a status a restart can change (``StatusEvent.BACKEND_RESTARTED``); a route row's worker
+        # lives elsewhere.
+        procs = await AgenticProcess.local_rows(entities_filter=QueryFilter(
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", [WORKING, STARTING, CLOSING, WAITING_QUESTION, WAITING_PLAN]])
+        ))
     except Exception:
         logger.exception("reconcile: failed to enumerate processes")
         return
@@ -171,15 +169,15 @@ async def reconcile_orphaned_workers() -> None:
     running_elsewhere = await _deployments_running_their_own_process()
     for proc in procs:
         try:
-            if proc.pty_mode:
-                continue  # PTY transport → run_pty_recovery (respawn) / _on_pty_exit
-            if proc.status not in live:
-                continue
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
-            proc.status = ProcessStatus.STOPPED.value
-            await proc.save()  # emits data_op → reactive correction in connected UIs
-            logger.info("reconcile: stopped orphaned headless worker %s", proc.id)
+            if proc.worker_proc:
+                # The worker this row names outlived the backend (a chat worker is not its child's
+                # child any more): it runs unsupervised. End it; its turn reads interrupted below.
+                await worker_identity.end(proc)
+            if proc.apply_status(StatusEvent.BACKEND_RESTARTED):
+                await proc.save()  # emits data_op → reactive correction in connected UIs
+                logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)
         except Exception:
             logger.exception("reconcile: failed on %s", getattr(proc, "id", "?"))
 
@@ -206,6 +204,11 @@ def _watched_keys() -> set[str]:
     return set().union(*watched.values()) if watched else set()
 
 
+def _watched_ids(watched: set[str], prefix: str) -> list[str]:
+    """The ids of the watched keys of one kind (``agentic_process:<id>`` / ``shell:<id>``)."""
+    return sorted(key.partition(":")[2] for key in watched if key.startswith(prefix))
+
+
 async def run_pty_recovery() -> None:
     """Reconcile + respawn dead PTYs for the processes/terminals a UI currently has
     OPEN — agentic workers (with ``--resume``) and bare terminals (a fresh shell).
@@ -224,7 +227,8 @@ async def run_pty_recovery() -> None:
     rows it can act on (live PTY-transport processes; watched running shells) and
     never enumerates a table."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.agentic_process import NOT_ON_PTY_TRANSPORT
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
     # Only a watched process or shell can be recovered; a watch on anything else
@@ -233,12 +237,25 @@ async def run_pty_recovery() -> None:
     if not watched:
         return
 
-    # A process that is not RUNNING/STARTING has no worker to respawn.
-    live = [ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value]
+    # Only a live (RUNNING/STARTING), watched process can be respawned: query just those rows.
+    live = [*LIVE_STATUSES, STARTING]
+    by_watch = [
+        ExpressionNode(op=QueryOp.IN, operands=[field, ids])
+        for field, ids in (("id", _watched_ids(watched, "agentic_process:")), ("shell_id", _watched_ids(watched, "shell:")))
+        if ids
+    ]
     try:
         # local_rows: a route row is never respawned here
         procs = await AgenticProcess.local_rows(
-            entities_filter=QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["status", live]))
+            entities_filter=QueryFilter(
+                match=ExpressionNode(
+                    op=QueryOp.AND,
+                    operands=[
+                        ExpressionNode(op=QueryOp.IN, operands=["status", live]),
+                        ExpressionNode(op=QueryOp.OR, operands=by_watch),
+                    ],
+                )
+            )
         )
     except Exception:
         # Skip both passes this tick rather than recover on a partial picture.
@@ -254,7 +271,7 @@ async def run_pty_recovery() -> None:
                 continue  # headless transport → reconcile_orphaned_workers owns it
             if not proc.shell_id:
                 continue
-            # On-demand gate: only recover a process a UI actually has open.
+            # On-demand gate (the query already narrows to watched rows; kept as the backstop).
             if f"agentic_process:{proc.id}" not in watched and f"shell:{proc.shell_id}" not in watched:
                 continue
             shell = await proc.shell()
@@ -279,7 +296,9 @@ async def run_pty_recovery() -> None:
             # watchdog or the sweep wins the respawn (no double-emit here).
             from flow_sdk.responses.response import ApiFailResponse
 
-            result = await proc.start_pty()
+            result = await proc.start_pty(recovering=True)
+            if isinstance(result, ApiFailResponse) and result.message == NOT_ON_PTY_TRANSPORT:
+                continue  # switched to chat while this pass was deciding: that ended the PTY
             ok = not isinstance(result, ApiFailResponse)
             toplog.log(
                 "pty", "recovery process=%s shell=%s ok=%s error=%r",
@@ -313,7 +332,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
 
     # On-demand gate: only a terminal a UI actually has open, and only a RUNNING
     # one, is a candidate — so those two conditions ARE the query.
-    watched_shell_ids = sorted(key.partition(":")[2] for key in watched if key.startswith("shell:"))
+    watched_shell_ids = _watched_ids(watched, "shell:")
     if not watched_shell_ids:
         return
     try:
@@ -389,7 +408,6 @@ _recovery_task = None
 
 async def start_recovery_task(interval_seconds: int = 5) -> None:
     """Run ``run_pty_recovery`` once now, then every ``interval_seconds``."""
-    import asyncio
 
     global _recovery_task
     if _recovery_task is not None and not _recovery_task.done():
@@ -401,6 +419,7 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
         while True:
             try:
                 await run_pty_recovery()
+                await asyncio.to_thread(worker_identity.note_descendants)
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:
                 logger.info("pty-recovery: watchdog cancelled")
@@ -414,7 +433,6 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
 
 async def stop_recovery_task() -> None:
     """Stop the periodic watchdog (best-effort)."""
-    import asyncio
 
     global _recovery_task
     if _recovery_task is not None and not _recovery_task.done():

@@ -6,9 +6,9 @@ import { DockPointer } from '@src/navigation';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTabLifecycle, useTerminalTabs } from '@src/tabs/use-tab-manager';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { terminalPool } from './terminal-pool';
+import { TerminalSlot } from './TerminalSlot';
 import { TerminalPanelErrorState } from './TerminalPanel';
 
 interface TabbedTerminalProps {
@@ -109,25 +109,7 @@ const TabbedTerminal: React.FC<TabbedTerminalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per appearance
   }, [activeTabMissing, activeKey]);
 
-  const hostRef = useRef<HTMLDivElement>(null);
-  const [slot] = useState(() => Symbol('terminal-slot'));
   const shownKey = hostDisconnected || !activeTab ? '' : activeKey;
-
-  // Layout effect: the container is in place before the browser paints, and
-  // before the pooled panel's own effects run for a first mount (they measure).
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!shownKey || !host) return;
-    // Warm = the pool already runs this panel (shown before, by any slot in any
-    // layout); cold = this activation mounts it (attach + replay).
-    const warm = terminalPool.has(shownKey);
-    toplog.log(
-      ['tab_switch', 'process_load', 'pty', 'agentic_process.load'],
-      `terminal_flip ${sinceTabSwitch()} mode=${warm ? 'warm' : 'cold'} key=${shownKey}`,
-    );
-    terminalPool.show(slot, shownKey, host);
-    return () => terminalPool.hide(slot);
-  }, [slot, shownKey]);
 
   if (hostDisconnected) {
     return (
@@ -143,9 +125,7 @@ const TabbedTerminal: React.FC<TabbedTerminalProps> = ({
     <div className={`flex h-full ${className}`}>
       <div className="flex h-full w-full flex-col">
         <div className="relative flex-1 overflow-hidden" data-testid="terminal-panels">
-          {/* The slot: the pool appends the shown panel's container here. No React
-              children, so React never reconciles against the adopted node. */}
-          <div ref={hostRef} className="absolute inset-0" data-testid="terminal-slot" />
+          <TerminalSlot tabKey={shownKey} />
           {/* Landing only when the URL names no tab: a hidden-project worker has no in-scope tabs but must stay visible. */}
           {tabs.length === 0 && !activeTab && (
             <div className="absolute inset-0 z-10 overflow-auto bg-background">

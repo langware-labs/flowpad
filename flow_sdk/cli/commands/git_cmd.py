@@ -43,10 +43,17 @@ def _hub_remote_check(origin: str) -> bool | None:
 
 
 def _state(check_remote: bool = False) -> dict:
-    from flow_sdk.utils.flowpad_git import get_flowpad_credentials, hub_git_origin, is_flowpad_git_configured
+    from flow_sdk.utils.flowpad_git import (
+        get_flowpad_credentials,
+        git_sign_in_blocker,
+        hub_git_origin,
+        is_flowpad_git_configured,
+    )
 
     origin = hub_git_origin()
     state = {"hub": origin, "configured": is_flowpad_git_configured(), "signed_in": bool(get_flowpad_credentials())}
+    if blocker := git_sign_in_blocker():
+        state["blocker"] = blocker  # signed in to Flowpad, yet plain git cannot use that sign-in
     if check_remote:
         state["remote_ok"] = _hub_remote_check(origin) if origin else None
     return state
@@ -64,6 +71,8 @@ def setup() -> None:
     state = _state(check_remote=True)
     if not state["signed_in"]:
         fail(ExitCode.NOT_YET, "SIGNED_OUT", "installed, but you are signed out of Flowpad: sign in, then git works", state)
+    if state.get("blocker"):
+        fail(ExitCode.NOT_YET, "GIT_TOO_OLD", f"installed and signed in, but {state['blocker']}", state)
     if state.get("remote_ok") is False:
         fail(ExitCode.NOT_YET, "REMOTE_REFUSED", "installed and signed in, but the hub refused this repo", state)
     ok(state)

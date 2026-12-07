@@ -105,6 +105,35 @@ async def run_vault_setup(project: Any, name: str, vault: Any, **seams: Any) -> 
     return {"vault": name, "ready": ready, "reason": reason, "steps": steps}
 
 
+async def install_manager(manager: str, **seams: Any) -> tuple[bool, str]:
+    """Install ``manager``'s command line on this machine — its ``install`` op, run by the same wizard runner
+    as a vault's setup (skipped while the tool is on PATH): ``(installed, why not)``."""
+    from flow_sdk.core.wizard.runner import Resolved, run_wizard  # noqa: PLC0415
+    from flow_sdk.secrets.managers import OSES, cli_command, command_argv, get_manager  # noqa: PLC0415
+
+    spec = get_manager(manager)
+    title = spec.title or manager
+    commands = {p: cli_command(spec, "install", p) for p in OSES}
+    binary = command_argv(spec.check, {})[0] if spec.check else ""
+    if not any(commands.values()) or not binary:
+        return False, f"{title} has no install on this machine"
+    op = ComputeOpSpec.model_validate({
+        "name": f"manager:{manager}:install", "label": f"Install {title}", "subkind": "cli",
+        "description": f"{title}'s command line is on this machine.",
+        "exe_data": {"commands": commands}, "completion_check": {"commands": {p: _on_path(binary, p) for p in OSES}},
+    })
+    wizard = WizardSpec.model_validate({"name": f"manager:{manager}", "label": f"Install {title}",
+                                        "steps": [{"id": "install", "label": op.label, "kind": "compute", "ref": op.name}]})
+
+    async def resolve(op_name: str) -> Optional[Resolved]:
+        return Resolved(op, True) if op_name == op.name else None
+
+    result = await run_wizard(wizard, activity_path=f"secrets-install/{manager}", trusted=True, workdir=Path.home(),
+                              resolve_op=resolve, **seams)
+    answer = dict(result.steps or {}).get("install")
+    return (True, "") if answer is not None and answer.ok else (False, (answer.detail if answer else "") or "install failed")
+
+
 def store_why(error: BaseException, vault_name: str) -> str:
     """Why a vault could not be read, in a person's words, ending in the command that fixes it."""
     reason = str(error).strip() or type(error).__name__

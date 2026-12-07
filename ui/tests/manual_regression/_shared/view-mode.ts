@@ -29,12 +29,26 @@ const SURFACE: Record<QaViewMode, string> = { vibe: 'vibe', standard: 'chat', ad
  * belongs to a session tab) and wait for its URL-backed state to commit. On a
  * page that is not a session there is nothing to select — pages have one look —
  * so this is a no-op there.
+ *
+ * The switch has two parts: Vibe is the workspace layout (on / off), Terminal |
+ * Chat is what the session runs as. Inside the workspace a Terminal or Chat pick
+ * changes the pane and not the address, so a Terminal or Chat TAB is reached by
+ * leaving the workspace first.
  */
 export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void> {
-  const segment = page.locator(`[data-testid="session-surface-${SURFACE[mode]}"]:visible`).first();
-  if (!(await segment.isVisible().catch(() => false))) return;
-  if ((await segment.getAttribute('aria-checked')) !== 'true') {
-    await segment.click();
+  const part = (name: string) => page.locator(`[data-testid="session-surface-${name}"]:visible`).first();
+  const vibe = part('vibe');
+  if (!(await vibe.isVisible().catch(() => false))) return;
+  const inVibe = (await vibe.getAttribute('aria-pressed')) === 'true';
+  if (mode === 'vibe') {
+    if (!inVibe) await vibe.click();
+  } else {
+    if (inVibe) {
+      await vibe.click();
+      await expect(part('vibe')).toHaveAttribute('aria-pressed', 'false');
+    }
+    const segment = part(SURFACE[mode]);
+    if ((await segment.getAttribute('aria-checked')) !== 'true') await segment.click();
   }
   await expect(page.locator('html')).toHaveAttribute('data-view', mode === 'dev' ? 'advanced' : mode);
 }

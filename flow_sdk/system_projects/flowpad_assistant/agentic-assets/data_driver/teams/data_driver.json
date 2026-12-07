@@ -9,11 +9,21 @@
   "auth": {
     "connector": "microsoft",
     "scopes": [
+      "Team.ReadBasic.All",
+      "Channel.ReadBasic.All",
       "ChannelMessage.Read.All",
       "ChannelMessage.Send"
     ]
   },
   "permissions": {
+    "permission.microsoft.teams.channels.read": {
+      "mechanism": "oauth",
+      "oauth_scopes": [
+        "Team.ReadBasic.All",
+        "Channel.ReadBasic.All"
+      ],
+      "why": "List the teams and channels you can pick from."
+    },
     "permission.microsoft.teams.messages.read": {
       "mechanism": "oauth",
       "oauth_scopes": [

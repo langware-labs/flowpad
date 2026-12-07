@@ -13,6 +13,8 @@ import {
   type HeldGuestMessage,
 } from '@sdk';
 import { Button } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { AgentCard } from './AgentCard';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { formatBytes } from '@src/utils/format-bytes';
@@ -110,12 +112,16 @@ export function GuestMessageLine({
   guestMessage,
   conversationId,
   senderName,
+  senderId,
   text,
+  timestamp,
 }: {
   guestMessage: GuestMessageMeta;
   conversationId: string;
   senderName: string;
+  senderId?: string | null;
   text: string;
+  timestamp?: string;
 }) {
   const { t, i18n } = useLingui();
   const [held, setHeld] = useState<HeldGuestMessage | null>(null);
@@ -147,7 +153,6 @@ export function GuestMessageLine({
   };
 
   const status = guestMessage.status;
-  const who = senderName || t`The support agent`;
   // The reasons as the reader's language lists them ("a, b and c"); the sentence around them is one translated string.
   const reasons = guestMessage.reasons?.length
     ? new Intl.ListFormat(i18n.locale, { type: 'conjunction' }).format(guestMessage.reasons)
@@ -156,27 +161,36 @@ export function GuestMessageLine({
     [GuestMessageStatus.PENDING]: {
       icon: ShieldQuestion,
       tone: 'text-muted-foreground',
-      label: t`${who}: message being screened`,
+      label: t`Being screened`,
     },
     [GuestMessageStatus.PASSED]: {
       icon: ShieldCheck,
       tone: 'text-emerald-600',
-      label: t`${who}: message passed screening`,
+      label: guestMessage.draft
+        ? t`Screened · passed · a draft for the customer, not sent because a person handles this ticket`
+        : t`Screened · passed`,
     },
     [GuestMessageStatus.HELD]: {
       icon: ShieldAlert,
       tone: 'text-red-600',
-      label: reasons ? t`${who}: message held by screening — ${reasons}` : t`${who}: message held by screening`,
+      label: reasons ? t`Held by screening — ${reasons}` : t`Held by screening`,
     },
-    [GuestMessageStatus.REJECTED]: { icon: ShieldX, tone: 'text-red-600', label: t`${who}: message rejected` },
+    [GuestMessageStatus.REJECTED]: { icon: ShieldX, tone: 'text-red-600', label: t`Rejected` },
   };
   // A status this build does not know yet (a newer hub) reads as "being screened" rather than crashing the view.
   const line = lines[status] ?? lines[GuestMessageStatus.PENDING];
   const Icon = line.icon;
 
   return (
-    <div className="my-1 flex flex-col gap-1 px-2 text-xs" data-testid="guest-message-line" data-status={status}>
-      <span className={`flex items-center gap-1.5 ${line.tone}`}>
+    <AgentCard
+      senderName={senderName || t`Support agent`}
+      senderId={senderId}
+      timestamp={timestamp}
+      kind={t`Guest message · from Support agent`}
+      data-testid="guest-message-line"
+      data-status={status}
+    >
+      <span className={`flex items-center gap-1.5 text-xs ${line.tone}`}>
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
         <span data-testid="guest-message-label">{line.label}</span>
       </span>
@@ -187,6 +201,18 @@ export function GuestMessageLine({
         >
           {text}
         </p>
+      )}
+      {status === GuestMessageStatus.PASSED && guestMessage.draft && text && (
+        <div>
+          <CopyButton
+            value={text}
+            testId="guest-message-copy-draft"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted/40"
+            iconClassName="h-3.5 w-3.5"
+            label={t`Copy the draft`}
+            copiedLabel={t`Copied`}
+          />
+        </div>
       )}
       {status === GuestMessageStatus.PASSED && !!guestMessage.files?.length && (
         <div className="flex flex-wrap gap-1.5" data-testid="guest-message-files">
@@ -263,6 +289,6 @@ export function GuestMessageLine({
           </div>
         </div>
       )}
-    </div>
+    </AgentCard>
   );
 }

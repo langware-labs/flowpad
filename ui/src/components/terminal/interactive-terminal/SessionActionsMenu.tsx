@@ -13,7 +13,7 @@
 import { AgenticProcess, copyToClipboard } from '@sdk';
 import { BrowserProfileMenu } from '@src/components/links/BrowserProfileMenu';
 import { useBrowserProfiles } from '@src/lib/browser-profiles';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import { AssetManagerButton } from '@src/components/asset-manager';
 import {
   attentionEntityActionClassName,
@@ -102,7 +102,7 @@ export function SessionActionsMenu({
   const [isRestarting, setIsRestarting] = useState(false);
 
   const hasSession = !!process.session_id;
-  const started = isProcessRunning(process.status);
+  const started = hasWorker(process);
   const workdir = process.workdir ?? '';
   const restartHint = useRestartRequiredHint(process);
   const commitMerge = useCommitMerge(process, onInjectPrompt);
@@ -286,8 +286,8 @@ export function SessionActionsMenu({
                 <ActionItem
                   testId="session-action-chain"
                   icon={Link2}
-                  label={t`Chain session`}
-                  hint={t`Open a session on another project that reviews this one`}
+                  label={t`Forward session`}
+                  hint={t`Forward this session to a new session on another project`}
                   disabledReason={hasSession ? null : t`Session is not running`}
                   onSelect={chain.start}
                 />

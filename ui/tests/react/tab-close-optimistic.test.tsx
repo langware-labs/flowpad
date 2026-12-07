@@ -75,7 +75,7 @@ function shellTab(shellId: string, name: string): TabRow {
     worktree: false,
     tab_order: 0,
     last_active_at: 1000,
-    status: 'running',
+    status: 'ready',
     is_disabled: false,
   };
 }

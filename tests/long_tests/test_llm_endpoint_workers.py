@@ -71,6 +71,14 @@ WORKERS = [
     (WorkerType.OPENCODE, "opencode", "openrouter/openai/gpt-4o-mini", "openai/gpt-4o-mini"),
 ]
 
+#: Run the same matrix on another provider: ``LLM_WORKERS_ROOT`` is the root's JSON (provider, base_url,
+#: filters, tiers), ``LLM_WORKERS_KEY_ENV`` names the variable holding its key, and ``LLM_WORKERS_MODEL`` is the
+#: one slug every worker asks for (opencode namespaces it), e.g. ``google/gemini-4-neon`` on a Vertex root.
+ROOT_BODY = json.loads(os.environ.get("LLM_WORKERS_ROOT") or "{}")
+KEY_ENV = os.environ.get("LLM_WORKERS_KEY_ENV") or "OPENROUTER_API_KEY"
+if MODEL := os.environ.get("LLM_WORKERS_MODEL"):
+    WORKERS = [(w, b, f"openrouter/{MODEL}" if w is WorkerType.OPENCODE else MODEL, MODEL) for w, b, _, _ in WORKERS]
+
 PROMPT = 'Reply with exactly the single word "pong" and nothing else.'
 EXPECTED = "pong"
 
@@ -142,10 +150,10 @@ def budget(_hub_session) -> str:
     made an earlier version of this test report success for a worker that had booked nothing.
     """
     with _sync_hub() as c:
-        made = c.post("/api/v1/graph/llm_endpoint", json={"name": "worker matrix root"})
+        made = c.post("/api/v1/graph/llm_endpoint", json={"name": "worker matrix root", **ROOT_BODY})
         assert made.status_code == 200, made.text
         root_id = made.json()["data"]["id"]
-        keyed = c.post(f"/api/v1/graph/llm_endpoint/{root_id}/credential", json={"key": _openrouter_key()})
+        keyed = c.post(f"/api/v1/graph/llm_endpoint/{root_id}/credential", json={"key": _root_key()})
         assert keyed.status_code == 200, keyed.text
         # A hint alone does not mean the key is readable: with a file-backed secret store it does not
         # survive a hub restart, leaving an endpoint that LOOKS configured and refuses every call.
@@ -170,10 +178,10 @@ def endpoint(budget, binary) -> str:
         return f"llm_endpoint-{allocated.json()['data']['id']}"
 
 
-def _openrouter_key() -> str:
-    key = os.environ.get("OPENROUTER_API_KEY")
+def _root_key() -> str:
+    key = os.environ.get(KEY_ENV)
     if not key:
-        pytest.skip("OPENROUTER_API_KEY is not set; the endpoint would have no credential")
+        pytest.skip(f"{KEY_ENV} is not set; the endpoint would have no credential")
     return key
 
 

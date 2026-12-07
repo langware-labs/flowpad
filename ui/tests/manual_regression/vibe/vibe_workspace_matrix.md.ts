@@ -68,7 +68,7 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       expect(new URL(page.url()).searchParams.get('matrix')).toBe('legacy');
       await expect(page.locator('[data-testid="entity-execution-new"]:visible')).toBeVisible();
       await expect(page.getByTestId('workspace-display-tab')).toHaveAttribute('aria-current', 'true');
-      await expect(page.getByTestId('session-surface-vibe')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('session-surface-vibe')).toHaveAttribute('aria-pressed', 'true');
 
       const tabsResponse = await request.get(`${API}/api/v1/graph/tab/list_all`);
       expect(tabsResponse.status()).toBe(200);
@@ -485,10 +485,11 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       );
       expect(displays).toHaveLength(1);
 
-      // VW-26: switching the SESSION to Chat re-points its one tab to the chat
-      // surface (`switchSessionSurface`): no host survives, and the shown app is
-      // carried out of the workspace as a top-level tab of its own.
-      await page.getByTestId('session-surface-chat').click();
+      // VW-26: turning Vibe OFF re-points the session's one tab to what it runs as
+      // — a chat here (`switchSessionSurface`): no host survives, and the shown app
+      // is carried out of the workspace as a top-level tab of its own.
+      await expect(page.getByTestId('session-surface-chat')).toHaveAttribute('aria-checked', 'true');
+      await page.getByTestId('session-surface-vibe').click();
       await expect(page).not.toHaveURL(/[?&]host=/);
       await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${fixture.processId}`));
       await expect

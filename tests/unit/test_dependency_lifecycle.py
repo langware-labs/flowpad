@@ -127,3 +127,23 @@ async def test_load_names_a_display_session_that_does_not_exist(tmp_path):
     response = await provider.load_action(display=missing)
     assert response.status_code == 400
     assert missing in response.message
+
+
+async def test_reading_unchanged_dependencies_does_not_save_the_project(tmp_path, monkeypatch):
+    """A GET of the dependencies is a read: an unchanged link is not re-written, the project not saved."""
+    from flow_sdk.builtin.project import Project
+    from tests.unit._project_deps import link_context_dirs
+
+    consumer = await seed_project(tmp_path / "consumer")
+    (tmp_path / "lib").mkdir()
+    await link_context_dirs(consumer, [tmp_path / "lib"])
+    saves: list[str] = []
+    real = Project.save
+
+    async def counting(self, *args, **kwargs):
+        saves.append(str(self.id))
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Project, "save", counting)
+    await (await Project.get_by_id(consumer.id)).dependencies()
+    assert saves == []

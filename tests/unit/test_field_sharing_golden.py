@@ -310,6 +310,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # string, so a hub refresh must never turn an agent's reply back into a person.
             # `reactions`: who reacted with what on a channel message, projected from the SourceItem.
             # `mark`: what a channel message did (a review's verdict), projected from the SourceItem.
+            # `rsvp`: our answer to the calendar invite a channel message carries, projected from the SourceItem.
             # `outbound` / `delivery_failure`: this machine's outbox — "I wrote this to send" and why
             # the hub does not have it yet. Facts about this machine's sending, nowhere else.
             [
@@ -319,6 +320,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "envelope",
                 "sender",
                 "reactions",
+                "rsvp",
                 "mark",
                 "outbound",
                 "delivery_failure",
@@ -441,6 +443,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # `channel_spec`: the channel's traits, derived locally from `channel` — never travels.
             # `address`/`started_at`/`ended_at`: who a channel conversation is with and when it ran —
             # stamped by the local projection from the channel's own messages.
+            # `participants`/`untrusted_count`: the same people with their names, and how many of them the
+            # user has a held message from — trust is this machine's own.
             # `channel_provider`: the driver behind the channel (two drivers speak `whatsapp`) — local.
             # `awaits_hub`/`origin_project_id`: an ask for help captured here for the hub, and the
             # project it was asked from — this machine's bookkeeping until delivery.
@@ -461,6 +465,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "archived",
                 "channel_spec",
                 "address",
+                "participants",
+                "untrusted_count",
                 "started_at",
                 "ended_at",
                 "channel_provider",
@@ -500,6 +506,9 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "archived",
                 # Stamped by the local projection with `channel_source_id`, never by a caller.
                 "channel_answered",
+                # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.
+                "participants",
+                "untrusted_count",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

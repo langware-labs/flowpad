@@ -32,6 +32,7 @@
     "update-restart.js",
     "progress-watchdog.js",
     "renderer-watchdog.js",
+    "restart-brake.js",
     "screen-capture.js",
     "hang-report.js",
     "semver.js",

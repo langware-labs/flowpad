@@ -3,7 +3,7 @@ id: 82c86394-2fe6-45ff-818f-901e447bedce
 name: message-formatter
 description: >-
   Shapes every message you send for the user so the receiver gets it fast and acts on it
-  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp or Telegram text. Use it
+  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp, Telegram or LinkedIn text. Use it
   before every `flow conversation send/new/reply` and every channel send whose wording is
   yours: one line saying what they need to do, decide or know; a short summary only when
   needed; then just the details they need to act. Drops filler, never repeats the
@@ -100,6 +100,33 @@ conversation as a reply (`flow conversation send <conversation> "<text>" --reply
 even when the subject has moved away from the conversation's title. Start a new conversation only
 when the user explicitly asks for one.
 
+**Find that conversation first, before picking any other.** The candidates, in this order:
+
+1. The conversation this work started from: the one named in your launch prompt or in the user's
+   first message (a help request, a bug report, a question someone sent). A status, a fix or an
+   answer about it goes back THERE, as a reply to the person's message that raised it.
+2. A conversation the person opened about the same subject later in this session.
+3. Only then any other conversation with them.
+
+A conversation where you happened to send something else to the same person is not a candidate
+just because it is the most recent. Ask yourself "which message is this answering?", open that
+message's conversation (`flow conversation show <id>`) and take its id for `--reply-to` from the
+listing; never type a message id from memory.
+
+## A reply on a help request moves its task
+
+A help request (a person asked you, "Asked of you") has a task in its conversation. Sending your reply
+there sets that task to **waiting for reply** by itself: it leaves the person's count until the other side
+writes back, which reopens it. Set it yourself only when your message means something else:
+
+- **It closes the request** (fixed, answered, nothing more expected from you):
+  `flow task status done --conversation <conversation id>`
+- **It is only an ack** and you are still working on it: `flow task status in_progress --conversation <conversation id>`
+- **Waiting on them, but you are not replying in that conversation** (you asked them elsewhere):
+  `flow task status waiting --conversation <conversation id>`
+
+Run it right after the send, for the same conversation. When unsure, leave the automatic waiting.
+
 ## Questions → a form (Flowpad messages)
 
 When you ask the receiver anything with a bounded answer — pick, number, date, yes/no, a value you can
@@ -142,6 +169,10 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
 - **Slack** — mrkdwn: `*bold*` one-liner, `-` bullets, links as `<url|text>`.
 - **WhatsApp and Telegram** — `*bold*` one-liner, plain line breaks, `-` bullets. No headings,
   no tables, no Markdown links (paste the URL).
+- **LinkedIn** — plain text only: no markup at all, line breaks and `-` bullets, pasted URLs.
+
+Where it goes is not decided here: a send on a named channel (LinkedIn, WhatsApp, Gmail, Slack …)
+goes out through the `channels` skill, with the text written here.
 
 ## Examples
 

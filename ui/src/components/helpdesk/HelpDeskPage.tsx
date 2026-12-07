@@ -30,9 +30,10 @@ import {
 import { isClosedConversation } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, LifeBuoy } from 'lucide-react';
+import { Check, Info, LifeBuoy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { DeskWelcomeSettings } from './DeskWelcomeSettings';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
@@ -42,7 +43,7 @@ import { helpDeskUrl } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { HelpDeskAgentDialog } from './HelpDeskAgentDialog';
+import { MakeAgentDialog } from '@src/components/quick-create/MakeAgentDialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /** A desk's title line: its name, what it is, then whatever the viewer may do with it. */
@@ -58,6 +59,25 @@ function DeskTitle({ name, children }: { name: string; children?: ReactNode }) {
       </span>
       {children}
     </div>
+  );
+}
+
+/** The desk's email address with a copy button: mail to it opens a ticket. */
+function DeskEmail({ address }: { address: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="help-desk-email">
+        {address}
+      </span>
+      <CopyButton
+        value={address}
+        testId="help-desk-copy-email"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs hover:bg-muted/40"
+        iconClassName="h-3.5 w-3.5"
+        label={<Trans>Copy</Trans>}
+        copiedLabel={<Trans>Copied</Trans>}
+      />
+    </span>
   );
 }
 
@@ -165,6 +185,14 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               <Trans>Add to my help desks</Trans>
             </Button>
           </>
+        )}
+        {mine && card.email_address && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">
+              <Trans>Or email it:</Trans>
+            </span>
+            <DeskEmail address={card.email_address} />
+          </div>
         )}
       </div>
     );
@@ -313,6 +341,14 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               copiedLabel={<Trans>Copied</Trans>}
             />
           </div>
+          {project.helpdesk?.email_address && (
+            <div className={row}>
+              <span className="w-32 shrink-0 text-muted-foreground">
+                <Trans>Customer email</Trans>
+              </span>
+              <DeskEmail address={project.helpdesk.email_address} />
+            </div>
+          )}
           <div className={row}>
             <span className="w-32 shrink-0 text-muted-foreground">
               <Trans>Auto-close</Trans>
@@ -384,29 +420,52 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                       <Trans>Edit</Trans>
                     </Button>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSettingUp(side)}
-                      data-testid={`help-desk-agent-setup-${side}`}
-                    >
-                      <Trans>Set up</Trans>
-                    </Button>
+                    <>
+                      {!on && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span data-testid="help-desk-agent-enable-hint">
+                              <Info className="size-4 text-muted-foreground" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            <Trans>First turn on the switch "Off — nobody can ask yet" at the top right</Trans>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSettingUp(side)}
+                        disabled={!on}
+                        data-testid={`help-desk-agent-setup-${side}`}
+                      >
+                        <Trans>Set up</Trans>
+                      </Button>
+                    </>
                   )}
                 </div>
               );
             })}
         </section>
       )}
-      {settingUp && (
-        <HelpDeskAgentDialog
-          deskId={deskId}
-          deskName={name}
-          side={settingUp}
-          onOpenChange={(open) => !open && setSettingUp(null)}
-          onSettled={() => void load()}
-        />
-      )}
+      <MakeAgentDialog
+        open={settingUp !== null}
+        onOpenChange={(open) => !open && setSettingUp(null)}
+        desk={
+          settingUp
+            ? {
+                id: deskId,
+                name,
+                side: settingUp,
+                hasTeamAgent: agents.some((a) => a.side === HelpDeskAgentSide.TEAM),
+                teamEmails: staff.flatMap((member) => (member.user_id && member.email ? [member.email] : [])),
+                onSettled: () => void load(),
+                onDone: () => setSettingUp(null),
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

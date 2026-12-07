@@ -276,6 +276,18 @@ async def _catch_up_after_reconnect() -> None:
         logger.warning("hub WS reconnect catch-up failed (non-fatal): %s", e)
 
     try:
+        # A source fed by arriving conversation messages missed their announcements too: each pulls once.
+        from flow_sdk.builtin.data_source import DataSource
+        from flow_sdk.ingest.bus_sources import bus_fed_drivers
+        from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG
+
+        for driver in bus_fed_drivers():
+            if CONVERSATION_MESSAGE_TAG in driver.cls.bus_topics:
+                await DataSource.nudge(driver.provider)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hub WS reconnect source nudge failed (non-fatal): %s", e)
+
+    try:
         from flow_sdk.app.actions.membership_sync import sync_remote_memberships
         from flow_sdk.builtin.user import User
 
@@ -296,6 +308,15 @@ async def _catch_up_after_reconnect() -> None:
         await fetch_hub_llm_endpoints()
     except Exception as e:  # noqa: BLE001
         logger.warning("hub WS reconnect LLM endpoint catch-up failed (non-fatal): %s", e)
+
+    try:
+        from flow_sdk.app.actions.task_receive import catch_up_open_remote_tasks
+        from flow_sdk.builtin.user import User
+
+        user = await User.get_local()
+        await catch_up_open_remote_tasks(user.typeid if user else None)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hub WS reconnect task catch-up failed (non-fatal): %s", e)
 
 
 def _renew_stale_worker_credentials() -> None:
@@ -546,7 +567,12 @@ class HubWebSocketManager:
         self._stop_requested = False
         self._connected_event = asyncio.Event()
         await self._set_state(HubConnectionStatus.CONNECTING, connected=False, verified=False, error=None)
-        self._task = asyncio.create_task(self._run_forever(), name="hub-ws-client")
+        # Detached: the socket outlives the request that opened it. A plain task kept that request's
+        # transaction, so every write of the reader loop and the catch-ups it starts went through
+        # one session that held the database's write lock for up to 15s ("database is locked").
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        self._task = create_detached_task(self._run_forever(), name="hub-ws-client")
         if wait_connected:
             try:
                 await asyncio.wait_for(self._connected_event.wait(), timeout=HUB_WS_START_TIMEOUT_SECONDS)

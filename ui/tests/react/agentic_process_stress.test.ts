@@ -15,7 +15,7 @@
  *   resolvedStatus ghost-running correction works.
  */
 
-import { AgenticProcess, ConnectionManager, dataManager, ProcessStatus, Shell, TypeId, WorkerStatus } from '@sdk';
+import { AgenticProcess, ConnectionManager, dataManager, SessionStatus, Shell, TypeId, WorkerStatus } from '@sdk';
 import { v4 as uuidv4 } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiTestSetup, createAgenticProcess, getTestSignupInfo } from '../utils/test-utils';
@@ -292,30 +292,30 @@ describe('AgenticProcess WS entity updates — integration', () => {
   it('status stays lifecycle-owned even when is_active is false', async () => {
     const process = new AgenticProcess({
       id: uuidv4(),
-      
-      status: ProcessStatus.RUNNING,
-      worker_status: 'running' as any,
+
+      status: SessionStatus.READY,
+      worker_status: 'working' as any,
       is_active: false,
     });
     registerProcess(process);
 
-    expect(process.status).toBe(ProcessStatus.RUNNING);
-    expect(process.workerStatus).toBe('running');
+    expect(process.status).toBe(SessionStatus.READY);
+    expect(process.workerStatus).toBe('working');
     expect(process.is_active).toBe(false);
   });
 
   it('worker_status remains transcript-owned when process is live', async () => {
     const process = new AgenticProcess({
       id: uuidv4(),
-      
-      status: ProcessStatus.RUNNING,
-      worker_status: 'running' as any,
+
+      status: SessionStatus.READY,
+      worker_status: 'working' as any,
       is_active: true,
     });
     registerProcess(process);
 
-    expect(process.status).toBe(ProcessStatus.RUNNING);
-    expect(process.workerStatus).toBe('running');
+    expect(process.status).toBe(SessionStatus.READY);
+    expect(process.workerStatus).toBe('working');
     expect(process.is_active).toBe(true);
   });
 
@@ -323,19 +323,19 @@ describe('AgenticProcess WS entity updates — integration', () => {
     const process = new AgenticProcess({ id: uuidv4(), is_active: true });
     registerProcess(process);
 
-    const statuses: Array<{ status: ProcessStatus; workerStatus: WorkerStatus | undefined }> = [];
+    const statuses: Array<{ status: string; workerStatus: WorkerStatus | undefined }> = [];
     process.on('state_change', () => statuses.push({ status: process.status, workerStatus: process.workerStatus }));
 
-    (process as any).onEntityUpdate({ status: ProcessStatus.STARTING });
-    (process as any).onEntityUpdate({ worker_status: 'running' });
-    (process as any).onEntityUpdate({ status: ProcessStatus.RUNNING });
+    (process as any).onEntityUpdate({ status: SessionStatus.STARTING });
+    (process as any).onEntityUpdate({ worker_status: 'working' });
+    (process as any).onEntityUpdate({ status: SessionStatus.READY });
     (process as any).onEntityUpdate({ worker_status: 'idle' });
 
     expect(statuses).toEqual([
-      { status: ProcessStatus.STARTING, workerStatus: undefined },
-      { status: ProcessStatus.STARTING, workerStatus: 'running' },
-      { status: ProcessStatus.RUNNING, workerStatus: 'running' },
-      { status: ProcessStatus.RUNNING, workerStatus: 'idle' },
+      { status: SessionStatus.STARTING, workerStatus: undefined },
+      { status: SessionStatus.STARTING, workerStatus: 'working' },
+      { status: SessionStatus.READY, workerStatus: 'working' },
+      { status: SessionStatus.READY, workerStatus: 'idle' },
     ]);
   });
 });

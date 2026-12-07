@@ -56,7 +56,7 @@ class _Engine:
 def rig(monkeypatch):
     from flow_sdk.builtin import data_driver
 
-    state = SimpleNamespace(attended=False, sent=[])
+    state = SimpleNamespace(attended=False, sent=[], drafts=[])
     _MODE.clear()
     _Engine.ap, _Engine.turns = _Process(), []
     _Engine.result = SimpleNamespace(ok=True, text=ANSWER, ran=True, busy=False, detail="")
@@ -68,6 +68,9 @@ def rig(monkeypatch):
     class Driver:
         async def send(self, row, **kw):
             state.sent.append(kw)
+
+        async def hand_to_team(self, row, conversation, text):
+            state.drafts.append((conversation, text))
 
     monkeypatch.setattr(serve, "TurnEngine", _Engine)
     monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(default_reply_mode="auto"))
@@ -101,15 +104,16 @@ def test_a_steer_whose_agent_sent_the_customer_itself_sends_nothing_more(rig, mo
     assert _steer().status is SteerStatus.RAN and rig.sent == []
 
 
-def test_once_a_person_attends_the_turn_runs_and_the_customer_gets_nothing(rig):
+def test_once_a_person_attends_the_reply_is_held_and_goes_to_the_team_as_a_draft(rig):
     rig.attended = True
-    assert _steer().status is SteerStatus.RAN
-    assert len(_Engine.turns) == 1 and rig.sent == []
+    outcome = _steer()
+    assert outcome.status is SteerStatus.HELD and ANSWER not in outcome.model_dump_json()
+    assert len(_Engine.turns) == 1 and rig.sent == [] and rig.drafts == [("ticket-1", ANSWER)]
 
 
 def test_the_reply_mode_decides_whatever_the_channel_default_is(rig):
     _MODE["mode"] = "never"
-    assert _steer().status is SteerStatus.RAN and rig.sent == []
+    assert _steer().status is SteerStatus.HELD and rig.sent == []
 
 
 def test_a_redelivered_steer_is_answered_from_the_record_and_sends_nothing_again(rig):

@@ -34,11 +34,11 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.operations.conversation import (
+    advance_projection,
     append_message_pointer,
     default_jsonl_path,
     from_jsonl,
     message_pointers,
-    project_pointers_to_entity,
 )
 from flow_sdk.fs_store.record_types import RecordType
 
@@ -260,6 +260,8 @@ async def materialize_flow_message(
         return None
     payload = dict(payload)  # don't mutate caller's dict
     payload.setdefault("conversation_id", conversation_id)
+    if conversation_id:
+        payload.setdefault("parent_type_id", f"{BuiltinEntityType.CONVERSATION.value}-{conversation_id}")
 
     # Single hub-origin signal: either the explicit param or a remote flag
     # carried in the payload (some callers, e.g. invitation preview, set it
@@ -431,7 +433,7 @@ async def materialize_flow_message(
     if fm.id not in existing_ids:
         append_message_pointer(rec, fm.id, ts)
         await rec.sync_to_db(notify=False)
-        await project_pointers_to_entity(rec, notify=False)
+        await advance_projection(rec, fm, notify=False)
 
     if announce_child:
         try:
@@ -451,11 +453,16 @@ async def materialize_flow_message(
             logger.warning("[materialize_flow_message] notify failed: %s", e)
 
     if classify_message and fm.message_processing is not None:
-        from flow_sdk.db import get_db_driver
-        from flow_sdk.stream_inbox.message_tags import wake
+        from flow_sdk.stream_inbox.trust import held, recount_untrusted
 
-        async def wake_processing(message_id=str(fm.id)):
-            wake(message_id)
+        if held(fm):   # waits for the user: nothing to wake, only the conversation's count to move
+            await recount_untrusted(str(conversation_id or ""))
+        else:
+            from flow_sdk.db import get_db_driver
+            from flow_sdk.stream_inbox.message_tags import wake
 
-        await get_db_driver().after_commit(wake_processing)
+            async def wake_processing(message_id=str(fm.id)):
+                wake(message_id)
+
+            await get_db_driver().after_commit(wake_processing)
     return fm

@@ -112,6 +112,11 @@ class MessageSource(RecordSource):
         """How a queued steer went; it leaves the queue."""
         raise Unsupported(f"{type(self).__name__} queues no steers")
 
+    async def hand_to_team(self, conversation: str, text: str) -> None:
+        """Give the people handling ``conversation`` a reply the agent wrote and did not send, as a draft for them to
+        send themselves."""
+        raise Unsupported(f"{type(self).__name__} has no team to hand a draft to")
+
     async def attended(self, conversation: str) -> bool:
         """Whether a person (not the agent) is handling ``conversation`` (the thread key this channel gave it) now.
 

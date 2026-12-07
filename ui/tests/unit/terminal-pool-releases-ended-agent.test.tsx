@@ -21,7 +21,7 @@ import { type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgenticProcess, connectionManager, dataManager, ProcessStatus, Shell, Tab, tabManager } from '@sdk';
+import { AgenticProcess, connectionManager, dataManager, SessionStatus, Shell, Tab, tabManager } from '@sdk';
 import { DockPointer, VIEW_MODE_PARAM } from '@src/navigation/DockPointer';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { ViewType } from '@src/types/ViewType';
@@ -105,7 +105,7 @@ function mkTab(tabId: string, dock: DockPointer, targetType: string, targetId: s
 }
 
 /** The backend's save after the worker exited, as the store applies the WS op. */
-const deliverStatus = (procId: string, status: ProcessStatus) =>
+const deliverStatus = (procId: string, status: SessionStatus) =>
   act(() => {
     (dataManager as unknown as { onDataOp(t: string, op: string, d: object): void }).onDataOp(
       `agentic_process-${procId}`,
@@ -172,7 +172,7 @@ describe('an ended agent behind another tab', () => {
     const nodeA = t.agent(PROC_A);
     expect(t.agent(PROC_B), 'B was never mounted — nothing to give back').not.toBeNull();
 
-    deliverStatus(PROC_B, ProcessStatus.STOPPED);
+    deliverStatus(PROC_B, SessionStatus.CLOSED);
     await t.settle();
 
     expect(t.agent(PROC_B), 'an ended agent stayed mounted behind another tab').toBeNull();
@@ -188,7 +188,7 @@ describe('an ended agent behind another tab', () => {
     await t.goTo(dockB);
     await t.goTo(dockA);
 
-    deliverStatus(PROC_B, ProcessStatus.FAILED);
+    deliverStatus(PROC_B, SessionStatus.ERROR_CRASHED);
     await t.settle();
 
     expect(t.agent(PROC_B)).toBeNull();
@@ -201,7 +201,7 @@ describe('an agent that ends while its tab is shown', () => {
     const nodeA = t.agent(PROC_A);
     const startsBefore = start.mock.calls.length;
 
-    deliverStatus(PROC_A, ProcessStatus.STOPPED);
+    deliverStatus(PROC_A, SessionStatus.CLOSED);
     await t.settle();
     expect(t.agent(PROC_A), 'the panel on screen was taken away').toBe(nodeA);
     expect(terminalPool.has(dockA.tabHash)).toBe(true);
@@ -221,7 +221,7 @@ describe('an agent that ends while its tab is shown', () => {
 
   it('is given back when the user leaves for a place with no terminal at all', async () => {
     const t = await mount();
-    deliverStatus(PROC_A, ProcessStatus.STOPPED);
+    deliverStatus(PROC_A, SessionStatus.CLOSED);
 
     await t.goTo(assetDock);
 
@@ -242,7 +242,7 @@ describe('what the pool never gives back', () => {
     expect(kept.running && kept.shell && kept.chat, 'a panel never mounted').toBeTruthy();
 
     // Another agent ending is no reason to touch these three.
-    deliverStatus(PROC_A, ProcessStatus.STOPPED);
+    deliverStatus(PROC_A, SessionStatus.CLOSED);
     await t.goTo(dockB);
     await t.goTo(assetDock);
 

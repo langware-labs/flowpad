@@ -450,6 +450,13 @@ def launch_argv(kind: BrowserKind, target: str, profile_id: str, url: str, os_na
         args = ["-P", profile_id, *(("-new-tab", url) if url else ())]
     else:
         args = [f"--profile-directory={profile_id}", *((url,) if url else ())]
+    return os_argv(target, args, os_name)
+
+
+def os_argv(target: str, args: list[str], os_name: OsName) -> list[str]:
+    """Start the browser at ``target`` with ``args``, as each OS does it. A browser already running
+    on the same profile folder takes the launch over and opens a window; on macOS that does not
+    always bring it to the front (``agent_browser._bring_to_front`` raises it by pid)."""
     if os_name == "mac":
         # -n: without it `open` hands the args to nothing when the app is
         # already running; with it the browser forwards them to its live window.
@@ -491,11 +498,13 @@ def open_in_profile(req: OpenInProfileRequest) -> None:
     start_detached_process(launch_argv(browser.kind, target, req.profile, req.url, os_name))
 
 
-def open_profile(browser_id: str, profile_id: str) -> None:
-    """Bring up that browser profile's own window. The profile's folder must exist: a browser
-    asked for a profile it does not have creates one."""
+def open_profile(browser_id: str, profile_id: str, url: str = "") -> None:
+    """Bring up that browser profile's own window, on ``url`` when given. The profile's folder
+    must exist: a browser asked for a profile it does not have creates one."""
     from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415 — keeps core free of server at import
 
+    if url:
+        _check_url(url)
     browser, os_name, target = _installed(browser_id)
     # The folder is asked for, not the browser's profile list: that list is unreadable where the
     # OS keeps another app's data private, a named folder is still answered.
@@ -503,4 +512,4 @@ def open_profile(browser_id: str, profile_id: str) -> None:
     if not plain or not any((root / profile_id).is_dir() for root in _profile_roots(browser, os_name)):
         raise BrowserProfileError("UNKNOWN_PROFILE", f"{browser.name} has no profile {profile_id!r}")
     logger.info("browser_profiles: open %s profile=%s", browser.id, profile_id)
-    start_detached_process(launch_argv(browser.kind, target, profile_id, "", os_name))
+    start_detached_process(launch_argv(browser.kind, target, profile_id, url, os_name))

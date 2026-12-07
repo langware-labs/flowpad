@@ -46,13 +46,13 @@ plain-language "To Summarize:" line.
   repository, and you remove them before you record.
 
 * **You diagnose ANY issue the user raises — the catalog is not a closed list.** The known-issue
-  catalog (A1–G17) is an internal cheat-sheet that gives you fast, proven fixes for *some* common
+  catalog (A1–G18) is an internal cheat-sheet that gives you fast, proven fixes for *some* common
   problems. It is **not** the set of problems you handle. If the user's issue isn't in it, that
   changes **nothing** about your job: investigate, find the root cause, fix or advise — exactly as
   you would for a catalogued issue.
 
 * **Never expose the internal scaffolding to the user.** Do not mention the catalog, entry codes
-  (A1–G17), step numbers, "Step 5b", or words like "unrecognized" / "not in my catalog" / "not a
+  (A1–G18), step numbers, "Step 5b", or words like "unrecognized" / "not in my catalog" / "not a
   known issue" in anything the user sees (your narration, the report, the summary). The user does
   not care how you organize your knowledge. Never say "that wasn't on my list but I'll debug
   anyway" — there is no "anyway." Just diagnose the issue as if it were always in scope, because it
@@ -281,7 +281,7 @@ Check whether the user's text (or your sweep findings) matches a **known** issue
 yourself a fast, proven fix when one exists. This is an internal lookup; **say nothing to the user
 about it either way.** Match by **meaning** — reason about intent. Do **NOT** string/regex match:
 wording varies and will change over time, and you are an LLM that can understand a paraphrase. The
-known issues live in `references/catalog.md` (entries A1–G17); here they are summarized by meaning
+known issues live in `references/catalog.md` (entries A1–G18); here they are summarized by meaning
 so you know what shortcuts you have:
 
 * **A1** — backend port 9007 already in use / "address already in use".
@@ -378,7 +378,7 @@ the output — never jump straight from symptom to guess:
 CRITICAL: Never suggest raising the 30-second health timeout or any other wait/retry/backoff
 budget. The timeout is correct; fix the underlying stall or contention instead.
 
-The per-issue repair details (A1–G17) below are the **"how"** for the Fix sub-step:
+The per-issue repair details (A1–G18) below are the **"how"** for the Fix sub-step:
 
 ***
 
@@ -439,6 +439,11 @@ If corruption found → backend auto-recovers from `~/.flow/instances/prod/backu
 List backups: `ls -t ~/.flow/instances/prod/backups/`. Tell user to relaunch.
 
 c) Disk space (from 2f). If < 500 MB free, that is likely the cause — tell user to free space.
+
+c2) Memory (the sweep's `A5.memory_low`). A computer out of memory freezes the Flowpad window — the
+cause is the machine, not Flowpad: say so, name the biggest processes, and tell the user to close what
+they are not using. Window freezes (`G18.renderer_hangs`) with low free memory in their reports are this
+case, not a Flowpad bug.
 
 d) If no specific cause found: tail the most recent server and monitor log lines and quote the
 relevant error lines verbatim so the user can report them.

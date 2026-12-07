@@ -260,6 +260,33 @@
         "GoogleSecretManager"
       ],
       "source": "Google Cloud product icon (Secret Manager)"
+    },
+    {
+      "kind": "gcp",
+      "asset": "gcp.svg",
+      "tintable": false,
+      "aliases": [
+        "GoogleCloud"
+      ],
+      "source": "drawn after the vendor mark; replace with the brand kit file"
+    },
+    {
+      "kind": "aws",
+      "asset": "aws.svg",
+      "tintable": false,
+      "aliases": [
+        "AWS"
+      ],
+      "source": "drawn after the vendor mark; replace with the brand kit file"
+    },
+    {
+      "kind": "azure",
+      "asset": "azure.svg",
+      "tintable": false,
+      "aliases": [
+        "Azure"
+      ],
+      "source": "drawn after the vendor mark; replace with the brand kit file"
     }
   ]
 }

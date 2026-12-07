@@ -86,6 +86,9 @@ PERSON_FIXES = {
     "no_browser": "the worker's browser is not connected",
     "signed_out": "the browser is not signed in to this channel",
 }
+#: Of those, the ones that pass on their own — the browser comes back with Chrome — so a fetch retries
+#: on the next pass instead of parking the source.
+PASSING = {"no_browser"}
 
 
 def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
@@ -262,10 +265,10 @@ class AgentSource(MessageSource):
             source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
             account=self.binding.account_key,
         )
-        reported = receipt.get("error")
+        reported = str(receipt.get("error") or "")
         if reported:
-            if fix := PERSON_FIXES.get(str(reported)):
-                raise AccessDenied(fix)
+            if fix := PERSON_FIXES.get(reported):
+                raise (SourceUnavailable if reported in PASSING else AccessDenied)(fix)
             raise SourceUnavailable(f"the ingest agent reported: {reported}")
         high_water = str(receipt.get("high_water") or "")
         # No items: the worker recorded them through the ingest route; returning them would ingest twice.

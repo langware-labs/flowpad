@@ -1,4 +1,4 @@
-import { isWorkerRunning, ProcessKind, WorkerStatus, type AgenticProcess, type Task, type WizardData } from '@sdk';
+import { isWorking, ProcessKind, SessionStatus, type AgenticProcess, type Task, type WizardData } from '@sdk';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import type { WizardModalAttachment } from '@src/components/wizard/wizard-modal';
 import { useMemo } from 'react';
@@ -6,10 +6,7 @@ import { useMemo } from 'react';
 const WIZARD_NAME = 'task-analyze';
 
 function workerActive(p: AgenticProcess): boolean {
-  // `workerStatus` (camelCase getter) is the LIVE value; `worker_status` (snake)
-  // is a readonly snapshot that never updates.
-  const ws = p.workerStatus;
-  return ws != null && (isWorkerRunning(ws) || ws === WorkerStatus.INITIALIZING);
+  return isWorking(p.status) || p.status === SessionStatus.STARTING;
 }
 
 /**

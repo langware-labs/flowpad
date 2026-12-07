@@ -13,7 +13,8 @@ What calls the agent -- exactly two things, and nothing else is listed at all:
   ``<message id>:passed``, so the update that flips it from pending is the arrival, whatever came before;
 * a **person's message that tags the agent** (``mentions`` carries its hub user id). Key ``<message id>:tagged``.
 
-Never: the agent's own words, a steer (the internal agent's own message into the support agent's process), or the
+Never: a draft (a reply for the customer held back because a person handles the ticket: it is the team's to send), the
+agent's own words, a steer (the internal agent's own message into the support agent's process), or the
 hub's lines (a ticket closed). A guest message's words are the support agent's, relaying a customer: they reach the
 agent's turn quoted under the runtime's own line (``untrusted_author``), never as the team's instruction. The agent
 answers in free text, into the same conversation (``send`` is ``add_message``); its reply mode here is ``always`` --
@@ -184,7 +185,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
             ref = fm.guest_message
-            passed = ref is not None and ref.status is GuestMessageStatus.PASSED
+            passed = ref is not None and ref.status is GuestMessageStatus.PASSED and not ref.draft
             return PASSED if passed and str(fm.text or "").strip() else None
         if kind in (FlowMessageKind.STEER.value, FlowMessageKind.TICKET_EVENT.value):
             return None

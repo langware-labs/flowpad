@@ -20,6 +20,7 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation';
 import { assetDocumentAtOwner } from '@src/navigation/asset-document-owner';
 import { pageRedirectUrl } from '@src/navigation/supported-pages';
+import { isEmbeddedView, setEmbeddedTab } from '@src/tabs/embedded-tab';
 import { setupTabAndAdopt } from '@src/tabs/tab-content-lifecycle';
 import { ViewType } from '@src/types/ViewType';
 import { TimeIt } from '@src/utils/timeit';
@@ -29,6 +30,7 @@ import { ProjectLoadError, loadProject } from './load-project';
 import { describeProcessStartError } from './load-process';
 import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
+import { assetDocumentById } from './load-asset';
 import { adoptScopeProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute } from './load-shell';
 import { runLoadRedirects } from './load-redirects';
@@ -267,7 +269,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // An unscoped Assets DOCUMENT URL states its owner project in the URL: Assets
       // is scope-keyed, so unscoped it folds into the global `assets|all` tab, which
       // the project-filtered strip hides ("no selected tab", 2026-11-01).
-      const ownedDocument = await assetDocumentAtOwner(dockForSetup);
+      // A document addressed by path takes its record's id address first, so both
+      // identity rewrites leave in ONE redirect (I2).
+      const documentById = await assetDocumentById(dockForSetup);
+      const ownedDocument = (await assetDocumentAtOwner(documentById ?? dockForSetup)) ?? documentById;
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (ownedDocument) throw redirect(ownedDocument.toUrl(requestUrl.pathname));
       if (DockPointer.isSessionView(dockForSetup.viewType)) {
@@ -284,6 +289,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       }
     }
     let setupHandled = false;
+    // A framed view (forkit's terminal) saves no tab (shouldMaterializeDock) and no launch place: it runs a
+    // tab of its own page.
+    const embedded = !!dockForSetup && isEmbeddedView(dockForSetup);
+    if (embedded && dockForSetup) setEmbeddedTab(dockForSetup);
 
     const runSetup = async (setupContent: () => Promise<string>) => {
       setupHandled = true;
@@ -331,7 +340,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
     }
 
     // The place a launch reopens — unless this load rendered an error.
-    if (dockForSetup && !getDockLoadError(dockForSetup)) {
+    if (dockForSetup && !embedded && !getDockLoadError(dockForSetup)) {
       rememberLastPlace(dockForSetup, `${requestUrl.pathname}${requestUrl.search}`);
     }
 

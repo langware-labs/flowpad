@@ -153,7 +153,7 @@ describe('preferences store + registry', () => {
     expect(migrated.notificationSoundEnabled).toBe(true);
     expect(migrated.notificationSoundKey).toBe('ping');
     // Advanced defaults fill in for keys the legacy file never had.
-    expect(migrated.get(PrefKey.SCROLLBACK_LINES)).toBe(1000);
+    expect(migrated.get(PrefKey.SCROLLBACK_LINES)).toBe(PREF_REGISTRY[PrefKey.SCROLLBACK_LINES].defaultValue);
   });
 
   it('typed facade and set(PrefKey) produce identical serialized JSON', async () => {

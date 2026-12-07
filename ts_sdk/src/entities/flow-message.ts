@@ -12,6 +12,9 @@ import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } fr
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
 
+/** How a calendar invite is answered. */
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
 /** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
 export enum GuestMessageStatus {
   /** Waiting for the screening to answer; the text is not readable. */
@@ -51,12 +54,16 @@ export interface GuestMessageMeta {
   decided_by?: string;
   /** Its files; named here only once the message passed (a name is attacker-written text). */
   files?: GuestFileMeta[];
+  /** A reply for the customer the agent did not send because a person handles the ticket. */
+  draft?: boolean;
 }
 
 /** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
 export enum SteerStatus {
   SENDING = 'sending',
   RAN = 'ran',
+  /** The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft. */
+  HELD = 'held',
   FAILED = 'failed',
   BUSY = 'busy',
   CAPPED = 'capped',
@@ -334,7 +341,8 @@ export interface MessageAutomationEntry {
   queued_at?: string;
 }
 export interface MessageProcessing {
-  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  /** `blocked`: the sender is not trusted, so nothing runs on the message until the user lets it. */
+  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
   classification_error?: string;
   assignments: Record<string, MessageTagAssignment>;
   queue: MessageAutomationEntry[];
@@ -514,6 +522,8 @@ export interface IFlowMessage extends IEntity {
   source_item_id?: string | null;
   /** Who reacted with what on a channel message — projection-owned. */
   reactions?: IMessageReaction[];
+  /** Our answer to the calendar invite this message carries: accepted / declined / tentative, '' when none. */
+  rsvp?: string;
   /** What the channel message did (approved, merged) — projection-owned; null when it only says something. */
   mark?: IMessageMark | null;
 }
@@ -649,6 +659,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
+  rsvp?: string;
   mark?: IMessageMark | null;
   static type: string = 'flow_message';
 
@@ -748,6 +759,21 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     await this.tagAction('rerun-automation', { entry });
   }
 
+  /** Whether the message waits for the user's approval of its sender: not classified, no automation ran. */
+  get automationBlocked(): boolean {
+    return this.message_processing?.classification === 'blocked';
+  }
+
+  /** Let this held message run. Its sender stays untrusted. */
+  async runOnce(): Promise<void> {
+    await this.tagAction('run-once', {});
+  }
+
+  /** Trust whoever wrote this message (added to the contacts when new): everything held from them runs. */
+  async runAlways(): Promise<void> {
+    await this.tagAction('run-always', {});
+  }
+
   private async tagAction(name: string, body: Record<string, unknown>): Promise<void> {
     const action = new ActionInfo(name, FlowMessage.type, this.id ?? null, 'POST');
     action.bodyParameters = body;
@@ -813,7 +839,17 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
+    this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */
+  async answerInvite(answer: InviteAnswer): Promise<void> {
+    if (!this.id) throw new Error('answerInvite requires this.id');
+    const action = new ActionInfo('answer_invite', FlowMessage.type, this.id, 'POST');
+    action.bodyParameters = { answer };
+    await dataManager.callAction<unknown, unknown>(action);
+    this.rsvp = answer;
   }
 
   /**

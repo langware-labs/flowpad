@@ -211,5 +211,32 @@ async def test_the_channel_says_what_it_can_do():
         _, message = await _photo_from_dana(script, src)
         chat = await Conversation.get_one({"id": message.conversation_id})
         spec = chat.channel_spec  # read while the driver is registered: the traits are its class's
-    assert (spec.accepts_attachments, spec.quotes, spec.reacts) == (True, True, True)
+    assert (spec.accepts_attachments, spec.quotes, spec.reacts, spec.answers_invites) == (True, True, True, True)
     assert chat.channel_provider == PROVIDER
+
+
+async def test_a_calendar_invite_is_answered_to_its_organizer_and_the_answer_stays_on_the_message():
+    from flow_sdk.stream_inbox.invites import answer_invite
+
+    with scripted_provider(PROVIDER, projected=True) as script:
+        src = await _source()
+        ics = (
+            "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:sync-1@chat.test\r\nSEQUENCE:0\r\n"
+            f"ORGANIZER:mailto:{DANA}\r\nDTSTART:20261203T050000Z\r\nSUMMARY:Sync\r\n"
+            f"ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:{src.account_key}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        script.push({
+            "external_id": "inv", "author": DANA, "thread_key": "t1", "body": "Sync?",
+            "files": [{"key": "cal-inv", "name": "invite.ics", "media_type": "text/calendar", "bytes": ics.encode()}],
+        })
+        _, message = await _land(src, "inv")
+
+        await answer_invite(message.id, "tentative")
+        with pytest.raises(ValueError):
+            await answer_invite(message.id, "maybe")
+
+    ((target, reply, subject, organizer),) = script.invite_answers
+    assert (target, subject, organizer) == ("inv", "Tentative: Sync", DANA)
+    assert f"ATTENDEE;PARTSTAT=TENTATIVE:mailto:{src.account_key}" in reply and "UID:sync-1@chat.test" in reply
+    assert (await FlowMessage.get_one({"id": str(message.id)})).rsvp == "tentative"
+    assert (await SourceItem.get_one({"id": str(message.source_item_id)})).rsvp == "tentative"

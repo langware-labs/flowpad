@@ -31,9 +31,11 @@ busy flag. Four copies of that protocol meant four places to get it wrong.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from typing import TYPE_CHECKING, Awaitable, Callable
 
+from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
     AgenticContext,
     AgenticWorker,
@@ -125,10 +127,9 @@ async def run_headless_turn(
             logger.debug("%s: transcript pre-touch failed", log_prefix, exc_info=True)
 
         if save_running_status:
-            from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
+            from flow_sdk.builtin.agentic_process.session_status import StatusEvent  # noqa: PLC0415
 
-            if process.status != ProcessStatus.RUNNING.value:
-                process.status = ProcessStatus.RUNNING.value
+            if process.apply_status(StatusEvent.TURN_STARTED):
                 try:
                     await process.save()
                 except Exception:
@@ -158,6 +159,8 @@ async def run_headless_turn(
                     except Exception:
                         logger.log(emit_failure_level, "%s: emit_flow_data failed", log_prefix, exc_info=True)
                     raise setup_error
+                # Who the worker is goes on the row the moment it spawns (worker_identity).
+                worker.on_spawn = functools.partial(worker_identity.record, process)
                 async for fd in worker.execute(prompt=prompt, context=context):
                     await adopt_session(worker.get_session_id())
                     fd = await turns.route(fd)
@@ -185,6 +188,7 @@ async def run_headless_turn(
                 cleanup(process)
                 turns.discard()
                 unregister_prompt_worker(process.id, worker)
+                await worker_identity.forget(process, worker)
                 if on_turn_finally is not None:
                     try:
                         await on_turn_finally()
@@ -195,7 +199,7 @@ async def run_headless_turn(
                 await process.end_headless_turn(log_prefix)
 
         task = asyncio.create_task(_run_turn(), name=f"{driver.name}-{process.id[:8]}")
-        register_prompt_task(process.id, task, on_done=process.notify_updated)
+        register_prompt_task(process.id, task, on_done=process.settle_ended_turn)
     except BaseException:
         from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 

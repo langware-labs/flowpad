@@ -243,11 +243,14 @@ async def project_workdir(project: Optional[dict] = None) -> Path:
     named = project or {}
     candidates = [await Project.get_one({"id": named["id"]})] if named.get("id") else []
     if not any(candidates) and named.get("name"):
-        candidates = [
-            p
-            for p in await get_cached_projects()
-            if p.fs_storage_mount_path and Path(p.fs_storage_mount_path).name == named["name"]
-        ]
+        for force in (False, True):
+            candidates = [
+                p
+                for p in await get_cached_projects(force=force)
+                if p.fs_storage_mount_path and Path(p.fs_storage_mount_path).name == named["name"]
+            ]
+            if any(candidates):
+                break
     if not any(candidates) and _read_opening_project().get("project_id"):
         candidates = [await Project.get_one({"id": _read_opening_project()["project_id"]})]
     if not any(candidates):

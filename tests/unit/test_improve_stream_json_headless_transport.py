@@ -27,8 +27,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.faas.compute_node import ComputeNode
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from tests.utils.harness_installed import harness_installed  # noqa: F401 — a fixture
 
 # CI has no vendor CLI on PATH; a turn needs one installed (tests/utils/harness_installed.py).
@@ -90,7 +90,7 @@ async def test_stream_json_create_request_yields_headless_drainable_process(monk
     assert resp.status == "SUCCESS", getattr(resp, "message", resp)
 
     proc = saved["proc"]
-    assert proc.status == ProcessStatus.NEW.value
+    assert proc.status == ss.READY
     assert resp.data["id"] == proc.id
     assert resp.data["type"] == proc.type
     assert resp.data["pty_mode"] is False

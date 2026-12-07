@@ -2,7 +2,7 @@
  * ChatComposerBar — the interactive-agent prompt composer.
  *
  * Two contracts, boundary-mock flavor (mirrors WorkerStatusChip.test.tsx):
- *   1. A ready process (RUNNING, not busy) leaves send enabled. There is
+ *   1. A ready process (not working) leaves send enabled. There is
  *      deliberately no busy-disables-the-composer case: since FLOWPAD-2006 a
  *      turn in flight routes the send to the backend prompt queue rather than
  *      locking the input, so `busy` gates the ROUTE, never the `disabled` prop.
@@ -69,15 +69,14 @@ vi.mock('@src/components/terminal/interactive-terminal/chat-plan-mode-context', 
   useChatPlanMode: () => planState,
 }));
 
-import { ProcessStatus } from '@sdk';
+import { SessionStatus } from '@sdk';
 import { ChatComposerBar } from '@src/components/terminal/interactive-terminal/ChatComposerBar';
 
-// A live process is always RUNNING now; readiness vs busy is the separate
-// ``busy`` boolean the composer reads via ``isBusy`` to pick prompt-vs-enqueue.
+// The composer reads the saved status (``isWorking``) to pick prompt-vs-enqueue.
 function makeProcess(busy: boolean): any {
   return {
     id: 'proc-1',
-    status: ProcessStatus.RUNNING,
+    status: busy ? SessionStatus.WORKING : SessionStatus.READY,
     busy,
     session_id: 'sess-1',
     prompt: vi.fn(async () => {}),

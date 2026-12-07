@@ -275,6 +275,12 @@ async def decide(
     if cls is not None and cls._hub_only:
         return (Route.PROXY if _online() else Route.UNAVAILABLE), gp, None
 
+    reflecting = hub_reflect and _online()
+    if gp.action != "fs" and not reflecting:
+        # Local whatever the row says: not read. This runs for every message a desktop
+        # answers itself — a terminal's keystrokes among them — and the read was half their cost.
+        return Route.LOCAL, gp, None
+
     entity = None
     if cls is not None and gp.id:
         if target is not None and getattr(target, "id", None) == gp.id and getattr(target, "type", None) == gp.type:
@@ -287,7 +293,7 @@ async def decide(
 
     if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs"):
         return Route.PROXY, gp, entity
-    if not (hub_reflect and _online()):
+    if not reflecting:
         return Route.LOCAL, gp, entity
     if gp.action == "fs" and entity is not None:
         return Route.LOCAL, gp, entity  # this box holds the files (a cache filled from the hub on a miss)

@@ -10,6 +10,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Agent, DataSource, dataContext, type SourceStatus } from '@sdk';
+import apiClient from '@sdk/client';
+import { CopyButton } from '@src/components/ui/copy-button';
 import type { TypeId } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { lucideByName } from '@src/lib/lucide-by-name';
@@ -25,7 +27,6 @@ import { Input } from '@src/components/ui/input';
 import { Label } from '@src/components/ui/label';
 import { Switch } from '@src/components/ui/switch';
 import { ScopeBar } from '@src/components/ui/scope-bar';
-import { Checkbox } from '@src/components/ui/checkbox';
 import { Textarea } from '@src/components/ui/textarea';
 import { SetupWizardPanel } from '@src/components/setup-wizard/SetupWizardDialog';
 import { SourceSetupPanel } from '@src/components/setup-wizard/SourceSetupDialog';
@@ -36,7 +37,6 @@ import {
   emptyDraft,
   fieldRules,
   fieldValue,
-  offersOpenToAll,
   pickedFrom,
   pickedIn,
   specFields,
@@ -45,6 +45,7 @@ import {
   type SourceDraft,
 } from './source-form';
 import { ChoiceField } from './ChoiceField';
+import { OpenFolderButton } from './OpenFolderButton';
 import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
@@ -210,6 +211,26 @@ export function DataSourceDialog({
   // A message channel is the person's own; any other data source is the project's.
   const place =
     asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
+  // Where the new source will be saved, shown under "Saved for": the backend names it (scope root + folder).
+  const [savedAt, setSavedAt] = useState<{ path: string; folder: string } | null>(null);
+  const placeProjectId = asksPlace && place === 'project' ? (project?.typeId?.id ?? '') : '';
+  const placeName = draft.name || offer?.title || spec?.title || '';
+  useEffect(() => {
+    if (!asksPlace) return setSavedAt(null);
+    let live = true;
+    const query = new URLSearchParams({ name: placeName, project_id: placeProjectId });
+    // Asked once typing pauses, not on every keystroke of the name.
+    const timer = window.setTimeout(() => {
+      void apiClient
+        .get<{ path: string; folder: string }>(`/api/v1/data_source/place?${query}`)
+        .then((at) => live && setSavedAt(at))
+        .catch(() => live && setSavedAt(null));
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [asksPlace, placeName, placeProjectId]);
   const [settingUp, setSettingUp] = useState<DataSource | null>(null);
   // A source added that reads through a sign-in (its driver's `auth.connector`): the dialog goes on to its
   // setup — the sign-in asked in place, then its tree — instead of closing on "Added".
@@ -275,7 +296,6 @@ export function DataSourceDialog({
         // decides where a resumed source lands.
         const toggled = draft.enabled !== (editing.status !== 'disabled');
         const changed =
-          (editing.open_to_all ?? false) !== draft.open_to_all ||
           editing.name !== nextName ||
           toggled ||
           editing.account_key !== account ||
@@ -295,7 +315,6 @@ export function DataSourceDialog({
         editing.read_only = draft.read_only;
         editing.gitignored = draft.gitignored;
         editing.allowed_senders = allowedSenders;
-        editing.open_to_all = draft.open_to_all;
         await editing.save();
         if (toggled) await editing.setEnabled(draft.enabled);
         if (changed) editing.markEdit();
@@ -317,7 +336,6 @@ export function DataSourceDialog({
           gitignored: draft.gitignored,
           owner: owner ? owner.toString() : null,
           allowed_senders: allowedSenders,
-          open_to_all: draft.open_to_all,
         });
         await source.save(place === 'project' && project?.typeId ? [project.typeId] : []);
         // Sync now rather than on the next heartbeat; a source still in setup has nothing to read yet.
@@ -373,7 +391,7 @@ export function DataSourceDialog({
         />
       );
     return (
-      <fieldset key={key} className="space-y-1" disabled={key === ALLOWED_SENDERS_KEY && draft.open_to_all}>
+      <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
           {fieldRules(spec, key, offer?.fields).required && <span className="ms-1 text-destructive">*</span>}
@@ -634,6 +652,15 @@ export function DataSourceDialog({
                         ? t`Yours alone: kept outside every project, never shared with one.`
                         : t`Saved in this project's folder: it goes into git and to everyone who sets the project up.`}
                     </p>
+                    {savedAt && (
+                      <div className="flex items-center gap-1 text-xs" data-testid="ds-saved-at">
+                        <code className="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-0.5" title={savedAt.path}>
+                          {savedAt.path}
+                        </code>
+                        <CopyButton value={savedAt.path} title={t`Copy path`} testId="ds-saved-at-copy" />
+                        <OpenFolderButton path={savedAt.folder} testId="ds-saved-at-open" />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -646,19 +673,6 @@ export function DataSourceDialog({
                   </p>
                 ) : (
                   specFields(spec).filter(asked).map(renderField)
-                )}
-
-                {!byWizard && offersOpenToAll(spec) && (
-                  <div className="flex items-center gap-2 rounded border p-2">
-                    <Checkbox
-                      id="ds-open-to-all"
-                      checked={draft.open_to_all}
-                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, open_to_all: checked === true }))}
-                    />
-                    <Label htmlFor="ds-open-to-all">
-                      <Trans>Open to all</Trans>
-                    </Label>
-                  </div>
                 )}
 
                 <div className="flex items-center justify-between rounded border p-2">
