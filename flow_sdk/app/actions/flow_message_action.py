@@ -5113,9 +5113,10 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
     from flow_sdk.builtin.user import User
-    from flow_sdk.stream_inbox.trust import held_senders
+    from flow_sdk.stream_inbox.trust import held_senders, recount_untrusted
 
-    await User.trust_senders(await held_senders(str(self.id)))
+    if not await User.trust_senders(await held_senders(str(self.id))):
+        await recount_untrusted(str(self.id))   # nobody to trust, nothing released: the count may still be stale
     return ApiSuccessResponse(data=None)
 
 

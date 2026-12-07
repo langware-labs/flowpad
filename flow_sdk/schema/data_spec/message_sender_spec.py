@@ -78,6 +78,14 @@ class MessageSender(DataSpec):
             return f"{self.channel}:{self.address or _UNKNOWN}"
         return self.id
 
+    @property
+    def names_someone(self) -> bool:
+        """Whether this is somebody the user can keep as a contact: a person, or an address on a channel.
+        False for an agent, and for a notice a channel writes itself (no address)."""
+        if self.kind is SenderKind.EXTERNAL:
+            return bool(self.address)
+        return self.kind is SenderKind.USER and bool(self.id)
+
     def authored_by(self, self_ids: Collection[str]) -> bool:
         """Whether this machine wrote the message: one of our user ids, or an Agent we host.
 
