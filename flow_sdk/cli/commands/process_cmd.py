@@ -55,6 +55,7 @@ from typing_extensions import Annotated
 from flow_sdk.cli.commands._common import (
     EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
+    current_process_id,
     quiet_logs,
     run_async,
     safe_echo,
@@ -319,7 +320,9 @@ def recap(
 
 @process_app.command("unschedule", help="End a callback now (its runs stay in Automations).")
 def unschedule_prompt(trigger_id: Annotated[str, typer.Argument(help="The trigger id `schedule` printed.")]) -> None:
-    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), {}, on_error=_action_failed)
+    # Named so the backend knows the session ended its own callback (anyone else's cancel is said to it).
+    body = {"origin_process": current_process_id() or ""}
+    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), body, on_error=_action_failed)
     _ok({"trigger_id": trigger_id, "status": (data or {}).get("status", "cancelled")})
 
 

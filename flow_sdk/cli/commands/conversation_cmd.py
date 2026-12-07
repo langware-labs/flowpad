@@ -390,6 +390,7 @@ _ON_REPLY_HELP = (
     "Wait for the reply: when someone answers this message, this session is started if stopped and gets "
     "this prompt plus the reply. Once; cancelled after --wait (default 3d) with a message in Automations."
 )
+_FOLLOW_HELP = "With --on-reply: wake on every answer until --wait passes, not only the first."
 _WAIT_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
@@ -620,6 +621,7 @@ def send_message(
     wait: Annotated[
         Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
     ] = None,
+    follow: Annotated[bool, typer.Option("--follow", help=_FOLLOW_HELP)] = False,
     private: Annotated[
         bool,
         typer.Option(
@@ -681,6 +683,10 @@ def send_message(
     if form:
         body["attachment"] = [_form_attachment(form)]
     body.update(_on_reply_fields(on_reply, wait))
+    if follow:
+        if not on_reply:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--follow needs --on-reply")
+        body["follow"] = True
     attached = _read_files(file or [])
     # Last before the send: everything above can still refuse, and a refused send must leave no task.
     task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner)) if task_title else None
@@ -734,7 +740,8 @@ def _signed_in() -> bool:
         "open. Answers the session id, its status and `turn_kinds` (what the host approved: prompt, "
         "command, control). Once it is past `pending`, send a turn with "
         '`flow conversation send <id> "<what they read>" --session <session id>` and one of '
-        '`--prompt "<text>"`, `--command "<shell>"`, `--script "<js>"`. Run it again to re-check the status.'
+        '`--prompt "<text>"`, `--command "<shell>"`, `--script "<js>"`. Run it again to re-check the status, '
+        "or pass --on-reply to be woken when they approve or decline."
     ),
 )
 def start_live_session(
@@ -753,6 +760,10 @@ def start_live_session(
             help="What to ask the host to allow, comma separated: prompt,command,control (default: all three).",
         ),
     ] = None,
+    on_reply: Annotated[
+        Optional[str],
+        typer.Option("--on-reply", help="Wake this session with this prompt when they approve or decline."),
+    ] = None,
 ) -> None:
     cid = _conversation_id(conversation_id)
     # Signed out, the request is saved here as pending and never reaches the host, while the
@@ -764,6 +775,7 @@ def start_live_session(
         {
             **({"reply_policy": reply_policy.value} if reply_policy else {}),
             **({"turn_kinds": [k.strip() for k in kinds.split(",") if k.strip()]} if kinds else {}),
+            **({**_origin_session(), **_on_reply_fields(on_reply, None)} if on_reply else {}),
         },
         not_found_hint=f"Conversation not found: {cid}",
     )

@@ -403,8 +403,15 @@ class Conversation(ProjectedFields, Entity):
         """What this conversation's channel is — the traits every surface reads."""
         return channel_spec(self.channel, self.channel_provider)
 
-    async def send(self, body: str, *, reply_to=None, in_thread=None, files=()):
+    async def send(self, body: str, *, reply_to=None, in_thread=None, files=(), by=None, on_reply=None, wait=None,
+                   follow=False, form=None, mentions=()):
         """Continue this conversation on its channel — Flowpad's own chat or a data source's.
+
+        ``by`` (a session, or its id) says a session wrote it: the message is linked to that session, and
+        with ``on_reply`` the session is called back with that prompt when someone answers — once, within
+        ``wait`` (a ``timedelta``; three days when left out), or with ``follow`` on every answer until then.
+        ``form`` (a ``MessageForm``) is answered with one Submit; ``mentions`` are the hub user ids the
+        message tags, and the only people whose answer ends the wait. All of these: Flowpad's own chat only.
 
         ``reply_to`` (one of ``messages()``, or its id) answers that message: it quotes it where the
         channel quotes (WhatsApp, Telegram, Flowpad) and lands in its thread when it has one — on
@@ -426,7 +433,10 @@ class Conversation(ProjectedFields, Entity):
             if in_thread is not None and reply_id is None:
                 thread = await self.resolve_thread(in_thread)
                 root = thread.thread_key if thread else str(getattr(in_thread, "id", in_thread))
-            return await self._send_native(body, reply_to_id=reply_id, thread_root_id=root)
+            return await self._send_native(body, reply_to_id=reply_id, thread_root_id=root, by=by, on_reply=on_reply,
+                                           wait=wait, follow=follow, form=form, mentions=mentions)
+        if by is not None or on_reply or form is not None or mentions:
+            raise ValueError("by / on_reply / form / mentions are for Flowpad's own chat, not a channel send")
         thread = await self._thread_of(in_thread) if in_thread is not None and reply_id is None else None
 
         from flow_sdk.stream_inbox.outbound import (  # noqa: PLC0415
@@ -456,9 +466,14 @@ class Conversation(ProjectedFields, Entity):
             raise ValueError(f"no thread {ref!r} in this conversation")
         return thread
 
-    async def _send_native(self, body: str, *, reply_to_id: Optional[str], thread_root_id: Optional[str]):
+    async def _send_native(self, body: str, *, reply_to_id: Optional[str], thread_root_id: Optional[str],
+                           by=None, on_reply: Optional[str] = None, wait=None, follow=False, form=None,
+                           mentions=()):
         """Flowpad's own chat: the same handler and gate the composer's send reaches
         (``add_message``) — queued as ``pending_send`` without cloud login, refused in Local mode."""
+        session_id = str(getattr(by, "id", by) or "") or None
+        if on_reply and not session_id:
+            raise ValueError("Only a session can wait for a reply: pass by=<the session>.")
         from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
         from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
@@ -469,14 +484,26 @@ class Conversation(ProjectedFields, Entity):
             request["reply_to_id"] = reply_to_id
         elif thread_root_id:
             request["thread_root_id"] = thread_root_id
+        if form is not None:
+            from flow_sdk.schema.data_spec.message_form_spec import form_attachment  # noqa: PLC0415
+
+            request["attachment"] = [form_attachment(form)]
+        if mentions:
+            request["mentions"] = [str(who) for who in mentions]
         blocked, pending_send = add_message_gate(request)
         if blocked:
             raise PermissionError(blocked)
         me = await get_or_create_local_user()
-        response = await handle_add_message(request, str(me.typeid), pending_send=pending_send)
+        response = await handle_add_message(request, str(me.typeid), pending_send=pending_send,
+                                            origin_process=session_id)
         if getattr(response, "status", "") != "SUCCESS":
             raise ValueError(getattr(response, "message", None) or "send refused")
-        return await FlowMessage.get_one({"id": response.data["flow_message_id"]})
+        sent = await FlowMessage.get_one({"id": response.data["flow_message_id"]})
+        if on_reply:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
+        return sent
 
     async def messages_by_edge(self) -> list:
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and

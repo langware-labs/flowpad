@@ -523,8 +523,10 @@ class PromptProcessActionHandler(TriggerActionHandler):
         if getattr(trigger, "awaits_reply", None):
             from flow_sdk.builtin.reply_callbacks import reply_text  # noqa: PLC0415
 
-            text = f"{text} {await reply_text(trigger, event)}".strip()
-        return await process.deliver_when_idle(text, source="trigger", trigger=trigger)
+            text = f"{text}\n{await reply_text(trigger, event)}".strip()
+        from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
+
+        return await process.deliver_when_idle(text, source=CALLBACK_SOURCE, trigger=trigger)
 
 
 _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {
