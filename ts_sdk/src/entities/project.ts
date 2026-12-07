@@ -23,6 +23,9 @@ import {
   type PublishedView,
   type RequestInstallResult,
   type IBrowser,
+  sameProfile,
+  type IStakeholders,
+  type StakeholderKind,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
@@ -576,6 +579,8 @@ export class Project extends APIEntity<Project> {
   /** Local collaboration presence (session-code join, no roles). Renamed from
    *  `members` so that name is free for the hub role roster. */
   presence: ProjectMember[] = [];
+  /** The rooms and people attached to this project without being its members. Kept on this machine only. */
+  stakeholders: IStakeholders = { rooms: [], profiles: [] };
   /** The resolved dependencies' folders: extra directories auto-added to every
    *  agentic worker's --add-dir set and browseable in the Explorer as their own
    *  root. Mirrors the backend Project.include_dirs. */
@@ -622,6 +627,7 @@ export class Project extends APIEntity<Project> {
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
     this.host_member_id = (entity.host_member_id as string | null | undefined) ?? null;
     this.presence = (entity.presence as ProjectMember[] | undefined) ?? [];
+    this.stakeholders = entity.stakeholders ?? { rooms: [], profiles: [] };
     this.include_dirs = (entity.include_dirs as string[] | undefined) ?? [];
     this.context_roots = (entity.context_roots as string[] | undefined) ?? [];
     this.context_dir_infos = (entity.context_dir_infos as ProjectContextDirInfo[] | undefined) ?? [];
@@ -706,6 +712,25 @@ export class Project extends APIEntity<Project> {
    * invites — a membership grant, with no publish gate (a dirty tree still
    * invites) and no re-publish. On an unpublished one it publishes first.
    */
+  /** Attach a room, or a person the user trusts, to this project as a stakeholder; or detach it.
+   *  An untrusted person is refused (`UNTRUSTED`). */
+  async setStakeholder(
+    kind: StakeholderKind,
+    entry: { channel: string; address: string; name?: string | null },
+    attached = true,
+  ): Promise<void> {
+    const info = new ActionInfo(attached ? 'stakeholders-attach' : 'stakeholders-detach', Project.type, this.id, 'POST');
+    info.bodyParameters = { kind, channel: entry.channel, address: entry.address, name: entry.name ?? undefined };
+    const held = await dataManager.callAction<unknown, IStakeholders>(info);
+    if (held) dataManager.deepAssign(this, { stakeholders: held });
+  }
+
+  /** Whether `address` on `channel` is attached to this project. */
+  holdsStakeholder(kind: StakeholderKind, channel: string, address: string): boolean {
+    const held = kind === 'room' ? this.stakeholders.rooms : this.stakeholders.profiles;
+    return held.some((e) => sameProfile(e, channel, address));
+  }
+
   async invite(users: ShareInvitee[] = [], opts: ProjectInviteOptions = {}): Promise<ShareResult> {
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
     const note = opts.note?.trim();

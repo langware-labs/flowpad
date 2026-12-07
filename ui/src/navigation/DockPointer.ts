@@ -1391,6 +1391,14 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** Project Home's People tab, rebased onto `/dock/project/<projectId>/project-people`. */
+  static forProjectPeople(projectId: string, layout: Layout = Layout.DOCK): DockPointer {
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_PEOPLE, undefined, layout),
+      projectId,
+    );
+  }
+
   /**
    * The project's Deployments page, rebased onto `/dock/project/<projectId>/project-deployments`: on one
    * deployment (`deploymentId`), or with New deployment open and `mainAgentId` (an agent id) preset as main.

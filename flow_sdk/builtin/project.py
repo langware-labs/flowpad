@@ -58,6 +58,8 @@ from flow_sdk.request_context.methods import (
 )
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom, Stakeholders
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.data_spec.share_request_spec import ShareVia
 from flow_sdk.schema.data_spec.share_result_spec import (
     ShareFailedSpec,
@@ -68,6 +70,7 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedSpec,
     ShareSkippedTeamSpec,
 )
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
@@ -443,6 +446,9 @@ def _with_hosted_origin(row: dict) -> dict:
     return row
 
 
+_STAKEHOLDERS_LOCKS = new_registry()
+
+
 async def _hub_roster(project_id: str) -> list[dict]:
     """A hub project's role roster in the client shape (``name``/``email``/``role``);
     empty when the hub can't be asked."""
@@ -559,6 +565,9 @@ class Project(SetupSkippable, Entity):
         description="Local collaboration presence: [{member_id, name, joined_at, last_seen_at}] (session-code join, no roles). Renamed from ``members`` to free that name for the hub role roster now on the Entity base.",
         sharing=Sharing.PRIVATE,
     )
+    #: The rooms and people attached to this project without being its members. PRIVATE: third parties'
+    #: addresses, kept in this machine's record of the project — never in its files, never on the hub.
+    stakeholders: Stakeholders = APIField(default_factory=Stakeholders, sharing=Sharing.PRIVATE)
     # ── Hub collaboration (Project as a shared unit — mirrors Conversation) ──
     # The project's own (uuid4) id IS the shared hub identity: on share the hub
     # row and the recipient's local mirror both live under it (no separate cloud
@@ -2203,6 +2212,43 @@ class Project(SetupSkippable, Entity):
         if origin is None or origin.provider != "github" or not origin.owner or not origin.name:
             raise GitShareError("This project's folder has no GitHub origin to share")
         return origin
+
+    @classmethod
+    async def holding_stakeholders(cls) -> "list[Project]":
+        """The projects that hold a room or a person as a stakeholder (every held entry stores its ``address``)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["stakeholders", "%address%"])))
+        return [p for p in rows or [] if p.stakeholders.rooms or p.stakeholders.profiles]
+
+    async def set_stakeholder(self, kind: str, channel: str, address: str, name: Optional[str] = None, *,
+                              attached: bool = True) -> "Project":
+        """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
+        A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        channel, address = (channel or "").strip(), (address or "").strip()
+        if kind not in ("room", "person") or not channel or not address:
+            raise ValueError("A stakeholder is a room or a person, with a channel and an address.")
+        if attached and kind == "person":
+            contact = await User.find_by_profile(channel, address)
+            if contact is None or not contact.trusted:
+                raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
+            name = name or contact.name
+        async with keyed_loop_lock(_STAKEHOLDERS_LOCKS, str(self.id)):  # two attaches at once: each reads what the other wrote
+            project = await Project.get_one({"id": self.id}) or self
+            held, field = project.stakeholders, "rooms" if kind == "room" else "profiles"
+            current = getattr(held, field)
+            if attached != held.has(kind, channel, address):
+                if attached:
+                    entry = (ChatRoom if kind == "room" else ContactProfile)(channel=channel, address=address, name=name or None)
+                    kept = (*current, entry)
+                else:
+                    kept = tuple(e for e in current if not e.is_same(channel, address))
+                project.stakeholders = held.model_copy(update={field: kept})
+                await project.save()
+        self.stakeholders = project.stakeholders
+        return self
 
     async def invite(
         self,

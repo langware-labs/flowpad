@@ -735,6 +735,11 @@ msgstr "{0} deleted"
 msgid "{0} delivered"
 msgstr "{0} delivered"
 
+#. placeholder {0}: detached.name || detached.address
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "{0} detached"
+msgstr "{0} detached"
+
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
 msgid "{0} disconnect failed"
@@ -1132,6 +1137,11 @@ msgstr "{0} requires {1}; this project does not declare it, so its machines star
 msgid "{0} restarted"
 msgstr "{0} restarted"
 
+#. placeholder {0}: channelName(r.channel!)
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "{0} room"
+msgstr "{0} room"
+
 #. placeholder {0}: n.rules.length
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/inbound/InboundView.tsx
@@ -1375,6 +1385,15 @@ msgstr "{behind} new changes in the cloud — pull them"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "{changedCount} changed"
 msgstr "{changedCount} changed"
+
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "{channel} room"
+msgstr "{channel} room"
+
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid "{channel} room · no conversation yet"
+msgstr "{channel} room · no conversation yet"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{cloudPlaces} cloud deployments"
@@ -2393,6 +2412,14 @@ msgstr "+ Add vault"
 msgid "+ Allocate"
 msgstr "+ Allocate"
 
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "+ Attach room or person"
+msgstr "+ Attach room or person"
+
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "+ Attach to project"
+msgstr "+ Attach to project"
+
 #: src/components/account/database-section.tsx
 msgid "+ Enter path..."
 msgstr "+ Enter path..."
@@ -3032,6 +3059,10 @@ msgstr "A restart of the worker is required."
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 msgstr "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "A room is the conversation: nobody else to add"
+msgstr "A room is the conversation: nobody else to add"
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
@@ -3890,6 +3921,7 @@ msgid "Address"
 msgstr "Address"
 
 #: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Address book"
 msgstr "Address book"
 
@@ -5634,6 +5666,25 @@ msgstr "Attach more files or assets"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Attach session transcript"
 msgstr "Attach session transcript"
+
+#. placeholder {0}: attachTo.displayName
+#. placeholder {0}: p.displayName
+#: src/components/contact-picker/ContactsDialog.tsx
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to {0}"
+msgstr "Attach to {0}"
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to another project…"
+msgstr "Attach to another project…"
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to project…"
+msgstr "Attach to project…"
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Attached"
+msgstr "Attached"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Attached asset types"
@@ -12266,6 +12317,18 @@ msgstr "Desktop updates are checked every 20 minutes."
 msgid "Desktop version"
 msgstr "Desktop version"
 
+#. placeholder {0}: p.displayName
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Detach from {0}"
+msgstr "Detach from {0}"
+
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "Detach from this project"
+msgstr "Detach from this project"
+
 #: src/components/conversation/MessageBubble.tsx
 msgid "Detach this message from the session"
 msgstr "Detach this message from the session"
@@ -12812,6 +12875,7 @@ msgstr "done"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
@@ -14030,6 +14094,10 @@ msgstr "Every weekday at 09:00, an agent summarizes what changed."
 #: src/components/automations/KindGallery.tsx
 msgid "Every weekday at 9, every hour, once next Tuesday."
 msgstr "Every weekday at 9, every hour, once next Tuesday."
+
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid "Everyone"
+msgstr "Everyone"
 
 #. placeholder {0}: data.org.name
 #: src/components/organization/tabs/MembersTab.tsx
@@ -20276,6 +20344,7 @@ msgid "Meet collaborators on a project to assist and get assisted."
 msgstr "Meet collaborators on a project to assist and get assisted."
 
 #: src/components/collaboration/RoomHeader.tsx
+#: src/components/contact-picker/AddressBookButton.tsx
 msgid "member"
 msgstr "member"
 
@@ -20309,6 +20378,7 @@ msgstr "members"
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/organization/tabs/TeamsTab.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Members"
 msgstr "Members"
 
@@ -22416,6 +22486,7 @@ msgid "No member usage yet."
 msgstr "No member usage yet."
 
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No members"
 msgstr "No members"
@@ -22759,6 +22830,14 @@ msgstr "No revision history yet. Saving this asset records its first revision."
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "No room selected."
 msgstr "No room selected."
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "No rooms or people to attach yet."
+msgstr "No rooms or people to attach yet."
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "No rooms yet. A room appears with its first conversation."
+msgstr "No rooms yet. A room appears with its first conversation."
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "No root to price a call."
@@ -24667,6 +24746,10 @@ msgstr "Open comment"
 msgid "Open connections"
 msgstr "Open connections"
 
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Open contact"
+msgstr "Open contact"
+
 #: src/tabs/useTerminalStripController.tsx
 #: src/tabs/useTerminalStripController.tsx
 msgid "Open Context"
@@ -25309,8 +25392,8 @@ msgid "Open the worker session already started for this spec/plan in this conver
 msgstr "Open the worker session already started for this spec/plan in this conversation"
 
 #: src/components/assets/editor/agent-profile/AgentPeopleList.tsx
-msgid "Open their threads"
-msgstr "Open their threads"
+#~ msgid "Open their threads"
+#~ msgstr "Open their threads"
 
 #: src/components/lens-viewer/shared/transcript-features/OperationRow.tsx
 msgid "Open this agent's transcript"
@@ -26211,6 +26294,9 @@ msgstr "Pending: {0}"
 
 #: src/components/contact-picker/ContactsDialog.tsx
 #: src/components/organization/org-detail-panel.tsx
+#: src/components/project-home/ProjectHome.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/navigation/asset-doc-types.ts
 msgid "People"
 msgstr "People"
 
@@ -27222,6 +27308,7 @@ msgstr "projected"
 
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Projects"
 msgstr "Projects"
@@ -28469,6 +28556,7 @@ msgstr "remote: {remote}"
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
@@ -29717,6 +29805,10 @@ msgstr "Room started"
 #: src/routes/loaders/load-project.ts
 msgid "Room unavailable"
 msgstr "Room unavailable"
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Rooms"
+msgstr "Rooms"
 
 #: src/components/assets/editor/agent-trace/TraceDetailPanel.tsx
 msgid "root"
@@ -30981,6 +31073,14 @@ msgstr "Search published assets…"
 #: src/components/record-search-bar/RecordSearchBar.tsx
 msgid "Search records..."
 msgstr "Search records..."
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Search rooms"
+msgstr "Search rooms"
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Search rooms and people"
+msgstr "Search rooms and people"
 
 #: src/components/chats-navigator/ChatsFilterBar.tsx
 #: src/components/chats-navigator/ChatsFilterBar.tsx
@@ -33548,6 +33648,15 @@ msgstr "Stage"
 #: src/components/conversation/asset-review/StagedAssetViewer.tsx
 msgid "Staged content is unavailable — re-download the message attachments."
 msgstr "Staged content is unavailable — re-download the message attachments."
+
+#: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "stakeholder"
+msgstr "stakeholder"
+
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "Stakeholders"
+msgstr "Stakeholders"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Stale"
@@ -37442,8 +37551,18 @@ msgid "Triggers"
 msgstr "Triggers"
 
 #: src/components/conversation/trust-marks.tsx
+#: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Trust"
 msgstr "Trust"
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "trust first"
+msgstr "trust first"
+
+#: src/components/contact-picker/ContactsDialog.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "Trust this contact first: only a trusted contact can be attached"
+msgstr "Trust this contact first: only a trusted contact can be attached"
 
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ContactDialog.tsx
@@ -37666,6 +37785,7 @@ msgstr "Under OAuth & Permissions add the bot scopes channels:history, groups:hi
 #: src/components/image-annotator/AnnotatorToolbar.tsx
 #: src/components/notifications-view/NotificationsView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Undo"
 msgstr "Undo"
 

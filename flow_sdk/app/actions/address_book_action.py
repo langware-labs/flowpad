@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from flow_sdk.actions import action
@@ -15,11 +16,14 @@ from flow_sdk.app.actions.flow_message_action import (
     _learn_normalized_members,
     _normalize_members,
     _participant_value,
+    _truthy,
 )
 from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.project import Project, _hub_roster
 from flow_sdk.builtin.user import User
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
 from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 
 logger = logging.getLogger(__name__)
@@ -137,3 +141,157 @@ async def user_conversations(self: User) -> ApiResponse:
     except Exception as e:  # noqa: BLE001
         logger.error("[address_book_action] user_conversations error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed: {e}")
+
+
+# ── the unified address book: people and rooms, a project's own first ─────────────────────────────
+
+def _query(key: str) -> str:
+    info = get_current_request_info()
+    return str(info.request.query_params.get(key) or "").strip() if info is not None else ""
+
+
+def _attached(projects: list[Project], kind: str, entries) -> list[dict]:
+    """The projects that hold any of ``entries`` (profiles or one room) as a stakeholder."""
+    return [{"id": str(p.id), "name": p.name} for p in projects
+            if any(p.stakeholders.has(kind, e.channel, e.address) for e in entries)]
+
+
+def _ids(person: dict) -> set[str]:
+    """What names one person across the hub and this computer: their email and hub id."""
+    return {str(person.get(k) or "").lower() for k in ("email", "user_id")} - {""}
+
+
+def _standing(entry: dict, project_id: str, roster: set[str]) -> str | None:
+    """What ``entry`` is to the project: a ``member``, a ``stakeholder``, or nothing."""
+    if roster & _ids(entry):
+        return "member"
+    return "stakeholder" if any(p["id"] == project_id for p in entry["projects"]) else None
+
+
+async def _people(projects: list[Project]) -> list[dict]:
+    """Every contact, one entry a person: rows of one hub id or email are one person (a roster gives the
+    id, a message the email). Never merged by name."""
+    mine = await User.self_ids()
+    merged: dict[str, dict] = {}
+    for u in await User.get_all({}):
+        if getattr(u, "system", False) or mine & {str(u.id), str(u.user_id or "")}:
+            continue
+        person = merged.setdefault(str(u.user_id or u.email or u.id), {
+            "kind": "person", "id": str(u.id), "name": None, "email": None, "user_id": u.user_id,
+            "trusted": False, "profiles": []})
+        person["name"] = person["name"] or u.name
+        person["email"] = person["email"] or u.email
+        person["trusted"] = person["trusted"] or bool(u.trusted)
+        person["profiles"] += [p for p in u.profiles if not any(p.is_same(q.channel, q.address) for q in person["profiles"])]
+    for person in merged.values():
+        person["projects"] = _attached(projects, "person", person["profiles"])
+        person["profiles"] = [p.model_dump(mode="json") for p in person["profiles"]]
+    return list(merged.values())
+
+
+async def _rooms(projects: list[Project], discover: bool) -> list[dict]:
+    """Every room known here: one a conversation is held in, one attached to a project and — with
+    ``discover`` — one a channel's account can post in that has no conversation yet."""
+    from flow_sdk.builtin.data_source import DataSource, SourceStatus  # noqa: PLC0415
+
+    found: dict[tuple[str, str], dict] = {}
+
+    def see(room, conversation_id: str | None = None) -> None:
+        entry = found.setdefault((room.channel, room.address.lower()), {
+            "kind": "room", "name": None, "channel": room.channel, "address": room.address, "conversation_id": None})
+        entry["name"] = entry["name"] or room.name
+        entry["conversation_id"] = entry["conversation_id"] or conversation_id
+
+    for conversation in await Conversation.in_rooms():
+        see(conversation.room, str(conversation.id))
+    for project in projects:
+        for room in project.stakeholders.rooms:
+            see(room)
+    if discover:
+        for listed in await asyncio.gather(*(s.rooms() for s in await DataSource.get_all({"status": SourceStatus.ACTIVE.value}) if s.posts_to_rooms)):
+            for room in listed:
+                see(room)
+    for (channel, _), entry in found.items():
+        entry["has_conversation"] = entry["conversation_id"] is not None
+        entry["projects"] = _attached(projects, "room", [ChatRoom(channel=channel, address=entry["address"])])
+    return list(found.values())
+
+
+def _matches(entry: dict, text: str) -> bool:
+    words = [entry.get(k) for k in ("name", "email", "user_id", "address")]
+    words += [v for p in entry.get("profiles") or [] for v in (p.get("address"), p.get("name"))]
+    return any(text in str(w or "").lower() for w in words)
+
+
+@action.get(action_name="contacts", types=None)
+async def contacts() -> ApiResponse:
+    """GET /api/v1/graph/contacts — the address book: people (with their profiles) and rooms.
+
+    ``?project=<id>`` says what each is to that project (``project``: ``member`` / ``stakeholder``) and
+    lists those first. ``?text=`` keeps the entries naming it (an exact email or hub id wins outright).
+    ``?discover=1`` also asks every channel for its rooms with no conversation yet; a search that finds
+    no room asks them by itself."""
+    project_id, text, discover = _query("project"), _query("text").lower(), _truthy(_query("discover"))
+    projects = await Project.holding_stakeholders()
+
+    async def roster_of() -> set[str]:
+        return {i for m in await _hub_roster(project_id) for i in _ids(m)} if project_id else set()
+
+    people, rooms, roster = await asyncio.gather(_people(projects), _rooms(projects, discover), roster_of())
+    entries = people + rooms
+    if text:
+        exact = [e for e in entries if text in (str(e.get("email") or ""), str(e.get("user_id") or "").lower())]
+        kept = exact or [e for e in entries if _matches(e, text)]
+        if not kept and not discover:
+            kept = [e for e in await _rooms(projects, discover=True) if _matches(e, text)]
+        entries = kept
+    for entry in entries:
+        entry["project"] = _standing(entry, project_id, roster) if project_id else None
+    entries.sort(key=lambda e: (("member", "stakeholder", None).index(e["project"]), str(e.get("name") or "").lower()))
+    return ApiSuccessResponse(data={"contacts": entries})
+
+
+@action.get(action_name="stakeholders", types=["project"])
+async def project_stakeholders(self: Project) -> ApiResponse:
+    """The rooms and people attached to this project (kept on this machine only)."""
+    return ApiSuccessResponse(data=self.stakeholders.model_dump(mode="json"))
+
+
+async def _set_stakeholder(project: Project, attached: bool) -> ApiResponse:
+    body = await _body()
+    try:
+        await project.set_stakeholder(_text(body, "kind"), _text(body, "channel"), _text(body, "address"),
+                                      _text(body, "name") or None, attached=attached)
+    except PermissionError as error:
+        return ApiFailResponse(message=str(error), status_code=409, data={"error_code": "UNTRUSTED"})
+    except ValueError as error:
+        return ApiFailResponse(message=str(error), status_code=400)
+    return ApiSuccessResponse(data=project.stakeholders.model_dump(mode="json"))
+
+
+@action.post(action_name="stakeholders-attach", types=["project"])
+async def project_stakeholders_attach(self: Project) -> ApiResponse:
+    """Attach ``{kind: room|person, channel, address, name?}`` to this project. A person must be trusted."""
+    return await _set_stakeholder(self, True)
+
+
+@action.post(action_name="stakeholders-detach", types=["project"])
+async def project_stakeholders_detach(self: Project) -> ApiResponse:
+    return await _set_stakeholder(self, False)
+
+
+@action.post(action_name="start-in-room", types=None)
+async def start_in_room() -> ApiResponse:
+    """Open the conversation of a room that has none: ``{channel, address, name?, text, project_id?}``.
+    Posts ``text`` to the room and answers the new conversation."""
+    body = await _body()
+    channel, address, text = _text(body, "channel"), _text(body, "address"), _text(body, "text")
+    if not (channel and address and text):
+        return ApiFailResponse(message="A room (channel and address) and a first message are needed.", status_code=400)
+    try:
+        conversation = await Conversation.start_in_room(
+            ChatRoom(channel=channel, address=address, name=_text(body, "name") or None), text,
+            project_id=_text(body, "project_id") or None)
+    except (ValueError, RuntimeError, NotImplementedError) as error:
+        return ApiFailResponse(message=str(error), status_code=409)
+    return ApiSuccessResponse(data=conversation.model_dump(mode="json"))

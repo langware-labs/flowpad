@@ -3,6 +3,7 @@ import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { TypeId } from '../models/TypeId';
 import { ChannelTransport, type IChannelSpec } from '../models/ChannelSpec';
+import type { IChatRoom } from '../models/ChatRoom';
 import type { IContactProfile } from '../models/ContactProfile';
 import { DockPointerData } from '../models/DockPointer';
 import { ConnectionManager, DataOp } from '../websocket';
@@ -200,6 +201,8 @@ export interface IConversation extends IEntity {
   address?: string[];
   /** The same people as `address`, each with the name the channel gave. */
   participants?: IContactProfile[];
+  /** The room it is held in (a Slack channel, a WhatsApp group), named; absent for email and a one-to-one chat. */
+  room?: IChatRoom | null;
   /** Senders with a message held for the user's approval — the StreamInbox row's "N untrusted". */
   untrusted_count?: number;
   /** When the conversation's first message was sent or received. */
@@ -278,6 +281,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   channel_answered?: boolean | null;
   address?: string[];
   participants?: IContactProfile[];
+  room?: IChatRoom | null;
   untrusted_count?: number;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
@@ -317,6 +321,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.channel_answered = entity.channel_answered ?? null;
     this.address = entity.address ?? [];
     this.participants = entity.participants ?? [];
+    this.room = entity.room ?? null;
     this.untrusted_count = entity.untrusted_count ?? 0;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;

@@ -443,6 +443,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # `channel_spec`: the channel's traits, derived locally from `channel` — never travels.
             # `address`/`started_at`/`ended_at`: who a channel conversation is with and when it ran —
             # stamped by the local projection from the channel's own messages.
+            # `room`: the room it is held in, as the channel names it — stamped by the local projection.
             # `participants`/`untrusted_count`: the same people with their names, and how many of them the
             # user has a held message from — trust is this machine's own.
             # `channel_provider`: the driver behind the channel (two drivers speak `whatsapp`) — local.
@@ -466,6 +467,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "channel_spec",
                 "address",
                 "participants",
+                "room",
                 "untrusted_count",
                 "started_at",
                 "ended_at",
@@ -508,6 +510,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "channel_answered",
                 # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.
                 "participants",
+                "room",
                 "untrusted_count",
                 "private_context_entities_",
                 "shared_context_entities",

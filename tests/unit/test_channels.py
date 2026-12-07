@@ -67,7 +67,10 @@ def test_send_refusal_sends_nothing(monkeypatch):
 
 
 def test_skill_names_only_commands_that_exist():
-    named = set(re.findall(r"flow channels (\w+)", SKILL.read_text()))
-    assert named and named <= {c.name for c in channels_cmd.channels_app.registered_commands}
+    from flow_sdk.cli.commands.contacts_cmd import contacts_app
+
+    for name, app in (("channels", channels_cmd.channels_app), ("contacts", contacts_app)):
+        named = set(re.findall(rf"flow {name} (\w+)", SKILL.read_text()))
+        assert named and named <= {c.name for c in app.registered_commands}, name
 
 

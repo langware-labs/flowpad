@@ -735,6 +735,11 @@ msgstr "تم حذف {0}"
 msgid "{0} delivered"
 msgstr "تم تسليم {0}"
 
+#. placeholder {0}: detached.name || detached.address
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "{0} detached"
+msgstr ""
+
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
 msgid "{0} disconnect failed"
@@ -1132,6 +1137,11 @@ msgstr "{0} يتطلب {1}؛ وهذا المشروع لا يعرّفه، لذل�
 msgid "{0} restarted"
 msgstr "أُعيد تشغيل {0}"
 
+#. placeholder {0}: channelName(r.channel!)
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "{0} room"
+msgstr ""
+
 #. placeholder {0}: n.rules.length
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/inbound/InboundView.tsx
@@ -1375,6 +1385,15 @@ msgstr "{behind} تغييرات جديدة في السحابة — يمكن سح
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "{changedCount} changed"
 msgstr "{changedCount} معدّل"
+
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "{channel} room"
+msgstr ""
+
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid "{channel} room · no conversation yet"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{cloudPlaces} cloud deployments"
@@ -2393,6 +2412,14 @@ msgstr "+ إضافة خزنة"
 msgid "+ Allocate"
 msgstr "+ تخصيص"
 
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "+ Attach room or person"
+msgstr ""
+
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "+ Attach to project"
+msgstr ""
+
 #: src/components/account/database-section.tsx
 msgid "+ Enter path..."
 msgstr "+ إدخال المسار..."
@@ -3032,6 +3059,10 @@ msgstr "يلزم إعادة تشغيل العامل."
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 msgstr "تُوقف إعادة التشغيل كل وسم عدا المفعّلة افتراضيًا. يمكن تفعيل هذا للإبقاء على مجموعتكم أثناء تتبع خطأ متعلق بإعادة التشغيل."
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "A room is the conversation: nobody else to add"
+msgstr ""
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
@@ -3890,6 +3921,7 @@ msgid "Address"
 msgstr "العنوان"
 
 #: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Address book"
 msgstr "دفتر العناوين"
 
@@ -5634,6 +5666,25 @@ msgstr "إرفاق المزيد من الملفات أو الأصول"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Attach session transcript"
 msgstr "إرفاق سجل الجلسة"
+
+#. placeholder {0}: attachTo.displayName
+#. placeholder {0}: p.displayName
+#: src/components/contact-picker/ContactsDialog.tsx
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to {0}"
+msgstr ""
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to another project…"
+msgstr ""
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Attach to project…"
+msgstr ""
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Attached"
+msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Attached asset types"
@@ -12266,6 +12317,18 @@ msgstr "يتم التحقق من تحديثات التطبيق كل 20 دقيق�
 msgid "Desktop version"
 msgstr "إصدار سطح المكتب"
 
+#. placeholder {0}: p.displayName
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Detach from {0}"
+msgstr ""
+
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "Detach from this project"
+msgstr ""
+
 #: src/components/conversation/MessageBubble.tsx
 msgid "Detach this message from the session"
 msgstr "فصل هذه الرسالة عن الجلسة"
@@ -12812,6 +12875,7 @@ msgstr "تم"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
@@ -14030,6 +14094,10 @@ msgstr "كل يوم عمل الساعة 09:00، يُلخّص وكيل ما تغ�
 #: src/components/automations/KindGallery.tsx
 msgid "Every weekday at 9, every hour, once next Tuesday."
 msgstr "كل يوم عمل الساعة 9، وكل ساعة، ومرة واحدة الثلاثاء القادم."
+
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid "Everyone"
+msgstr ""
 
 #. placeholder {0}: data.org.name
 #: src/components/organization/tabs/MembersTab.tsx
@@ -20276,6 +20344,7 @@ msgid "Meet collaborators on a project to assist and get assisted."
 msgstr "لقاء المتعاونين على مشروع لتقديم المساعدة وتلقّيها."
 
 #: src/components/collaboration/RoomHeader.tsx
+#: src/components/contact-picker/AddressBookButton.tsx
 msgid "member"
 msgstr "عضو"
 
@@ -20309,6 +20378,7 @@ msgstr "أعضاء"
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/organization/tabs/TeamsTab.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Members"
 msgstr "الأعضاء"
 
@@ -22416,6 +22486,7 @@ msgid "No member usage yet."
 msgstr "لا يوجد استخدام من الأعضاء بعد."
 
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No members"
 msgstr "لا يوجد أعضاء"
@@ -22759,6 +22830,14 @@ msgstr "لا يوجد سجل مراجعات بعد. حفظ هذا الأصل ي�
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "No room selected."
 msgstr "لا توجد غرفة مختارة."
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "No rooms or people to attach yet."
+msgstr ""
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "No rooms yet. A room appears with its first conversation."
+msgstr ""
 
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "No root to price a call."
@@ -24667,6 +24746,10 @@ msgstr "فتح التعليق"
 msgid "Open connections"
 msgstr "فتح الاتصالات"
 
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "Open contact"
+msgstr ""
+
 #: src/tabs/useTerminalStripController.tsx
 #: src/tabs/useTerminalStripController.tsx
 msgid "Open Context"
@@ -25309,8 +25392,8 @@ msgid "Open the worker session already started for this spec/plan in this conver
 msgstr "فتح جلسة العمل المبدوءة بالفعل لهذه المواصفات/الخطة في هذه المحادثة"
 
 #: src/components/assets/editor/agent-profile/AgentPeopleList.tsx
-msgid "Open their threads"
-msgstr "فتح محادثاتهم"
+#~ msgid "Open their threads"
+#~ msgstr "فتح محادثاتهم"
 
 #: src/components/lens-viewer/shared/transcript-features/OperationRow.tsx
 msgid "Open this agent's transcript"
@@ -26211,6 +26294,9 @@ msgstr "قيد الانتظار: {0}"
 
 #: src/components/contact-picker/ContactsDialog.tsx
 #: src/components/organization/org-detail-panel.tsx
+#: src/components/project-home/ProjectHome.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
+#: src/navigation/asset-doc-types.ts
 msgid "People"
 msgstr "الأشخاص"
 
@@ -27222,6 +27308,7 @@ msgstr "متوقع"
 
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Projects"
 msgstr "المشاريع"
@@ -28469,6 +28556,7 @@ msgstr "remote: {remote}"
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
@@ -29717,6 +29805,10 @@ msgstr "تم بدء الغرفة"
 #: src/routes/loaders/load-project.ts
 msgid "Room unavailable"
 msgstr "الغرفة غير متاحة"
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Rooms"
+msgstr ""
 
 #: src/components/assets/editor/agent-trace/TraceDetailPanel.tsx
 msgid "root"
@@ -30981,6 +31073,14 @@ msgstr "ابحث في الأصول المنشورة…"
 #: src/components/record-search-bar/RecordSearchBar.tsx
 msgid "Search records..."
 msgstr "البحث عن السجلات..."
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Search rooms"
+msgstr ""
+
+#: src/components/contact-picker/ContactsDialog.tsx
+msgid "Search rooms and people"
+msgstr ""
 
 #: src/components/chats-navigator/ChatsFilterBar.tsx
 #: src/components/chats-navigator/ChatsFilterBar.tsx
@@ -33548,6 +33648,15 @@ msgstr "ضم"
 #: src/components/conversation/asset-review/StagedAssetViewer.tsx
 msgid "Staged content is unavailable — re-download the message attachments."
 msgstr "المحتوى المؤقت غير متاح — يُرجى إعادة تحميل مرفقات الرسالة."
+
+#: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "stakeholder"
+msgstr ""
+
+#: src/components/stakeholders/PeoplePanel.tsx
+msgid "Stakeholders"
+msgstr ""
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Stale"
@@ -37442,7 +37551,17 @@ msgid "Triggers"
 msgstr "المشغّلات"
 
 #: src/components/conversation/trust-marks.tsx
+#: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Trust"
+msgstr ""
+
+#: src/components/stakeholders/StakeholderMenu.tsx
+msgid "trust first"
+msgstr ""
+
+#: src/components/contact-picker/ContactsDialog.tsx
+#: src/components/stakeholders/StakeholderProjects.tsx
+msgid "Trust this contact first: only a trusted contact can be attached"
 msgstr ""
 
 #: src/components/conversation/ContactDialog.tsx
@@ -37666,6 +37785,7 @@ msgstr "ضمن OAuth & Permissions أضيفوا نطاقات البوت channels
 #: src/components/image-annotator/AnnotatorToolbar.tsx
 #: src/components/notifications-view/NotificationsView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
+#: src/components/stakeholders/PeoplePanel.tsx
 msgid "Undo"
 msgstr "تراجع"
 

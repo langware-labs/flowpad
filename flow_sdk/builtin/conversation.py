@@ -13,10 +13,11 @@ from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
-from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -220,6 +221,8 @@ class Conversation(ProjectedFields, Entity):
     address: List[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
     #: The same people as ``address``, each with the name the channel gave: what the participants line draws.
     participants: List[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The room it is held in (a Slack channel, a WhatsApp group), named; ``None`` for email and a one-to-one chat.
+    room: Optional[ChatRoom] = APIField(default=None, sharing=Sharing.PRIVATE)
     started_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
@@ -528,6 +531,41 @@ class Conversation(ProjectedFields, Entity):
         from flow_sdk.stream_inbox.reactions import unreact  # noqa: PLC0415
 
         return await unreact(message, emoji)
+
+    @classmethod
+    async def in_rooms(cls, naming: str = "address") -> "list[Conversation]":
+        """Every conversation held in a room; ``naming`` narrows the scan to rooms whose stored value holds it
+        (every room's does hold its ``address`` key)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["room", f"%{naming}%"])))
+        return [c for c in rows or [] if c.room is not None]
+
+    @classmethod
+    async def in_room(cls, room: ChatRoom) -> "list[Conversation]":
+        """The conversations held in ``room`` — the lookup on a room's natural key."""
+        return [c for c in await cls.in_rooms(room.address) if c.room.is_same(room.channel, room.address)]
+
+    @classmethod
+    async def start_in_room(cls, room: ChatRoom, text: str, *, project_id: Optional[str] = None) -> "Conversation":
+        """Open the conversation of a room that has none: post ``text`` there through the room's channel and
+        answer the conversation our own copy landed in (the channel's echo joins it), placed in ``project_id``."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        if await cls.in_room(room):
+            raise ValueError(f"{room.name or room.address} already has a conversation: write there")
+        sources = [s for s in await DataSource.get_all({"channel": room.channel}) if s.posts_to_rooms]
+        if len(sources) > 1:
+            listed = await asyncio.gather(*(s.rooms() for s in sources))
+            sources = [s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)] or sources
+        if len(sources) != 1:
+            raise ValueError(f"no single {room.channel} source can post in {room.name or room.address}")
+        conversation = await sources[0].start(to=room.address, body=text)
+        if conversation.room is None or not conversation.room.name or (project_id and conversation.project_id != project_id):
+            conversation.room = room if room.name else (conversation.room or room)
+            conversation.project_id = project_id or conversation.project_id
+            await conversation.save()
+        return conversation
 
     def adopt_channel(self, channel: str, source_id: str, provider: str = "") -> bool:
         """Name the data source channel this conversation replies through. Returns whether
