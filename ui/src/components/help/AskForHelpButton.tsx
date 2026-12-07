@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, settleTicket, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -50,7 +50,9 @@ export function AskForHelpButton({
   const { rows, incoming, unread } = useMyVibeTasks();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const requests = useHelpRequests(`${listOpen}:${dialogOpen}`);
+  // Bumped after a ticket is closed from the list, so the list is read again.
+  const [closedCount, setClosedCount] = useState(0);
+  const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
   const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
   const total = rows.length + incoming.length + tickets.length;
   const hasList = total > 0;
@@ -172,6 +174,11 @@ export function AskForHelpButton({
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
                   }}
+                  onClose={(row) =>
+                    void settleTicket(row.conversation_id, 'close')
+                      .catch((err) => console.error('[help] close ticket failed', row.conversation_id, err))
+                      .then(() => setClosedCount((n) => n + 1))
+                  }
                 />
               </>
             )}
