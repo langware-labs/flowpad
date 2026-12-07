@@ -14,7 +14,7 @@ test 1: The menu shows one row per browser, each in a known state
 - [browser] validate a row that needs setup cannot be clicked
 
 test 2: A browser of the person's own is set up on its own setup page
-- [browser] on a row that says "setup required", click Set up; validate it asks browser-open with setup=true (the window it opens is answered by a stub)
+- [browser] on a row whose state icon says "setup required", click Set up; validate it asks browser-open with setup=true (the window it opens is answered by a stub)
 - [api] GET the setup page; validate it is the SDK page, sets the HttpOnly browser cookie, and whoami then answers that browser's id
 - [api] POST browser-name with a name (what the page's Save calls); validate the browser has it and no longer needs one
 - [api] when no browser was selected before, validate the named browser is now `selected`
@@ -22,10 +22,10 @@ test 2: A browser of the person's own is set up on its own setup page
 - [file] remove the name from the instance's preferences.json and put the selected browser back (the cleanup)
 
 test 3: A browser is renamed, hidden and shown again
-- [browser] on a row, open "more" and choose Rename; type a new name and press Enter
+- [browser] on a row, hover its name and click the pencil (a browser that cannot be picked: open "more" and choose Rename); type a new name and press Enter
 - [browser] validate the row shows the new name and its id did not change
 - [browser] on a row that is not the selected one, open "more" and choose Hide; validate the row is gone
-- [browser] click All; validate the row is back, says "hidden" and has a Show button
+- [browser] click All; validate the row is back, its state icon is the hidden one and it has a Show button
 - [browser] click Show, then Active; validate the row is listed again
 - [api] clear the name (the cleanup)
 

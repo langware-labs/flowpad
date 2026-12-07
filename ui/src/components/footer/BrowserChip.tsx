@@ -11,7 +11,7 @@ import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatDay } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { Check, Globe, MoreHorizontal } from 'lucide-react';
+import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
@@ -63,6 +63,7 @@ function useBrowserStatus() {
 export function Row({
   icon,
   name,
+  mark,
   note,
   tone,
   selected,
@@ -82,7 +83,9 @@ export function Row({
   editing?: React.ReactNode;
   icon: React.ReactNode;
   name: React.ReactNode;
-  note: React.ReactNode;
+  /** Beside the name, in place of a worded note: a state icon, an edit button. */
+  mark?: React.ReactNode;
+  note?: React.ReactNode;
   tone: Tone;
   selected?: boolean;
   disabled?: boolean;
@@ -109,19 +112,22 @@ export function Row({
         onClick={onSelect}
         className={cn('flex min-w-0 flex-1 flex-col text-start', disabled && 'opacity-55', editing && 'hidden')}
       >
-        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+        <span className="group/name flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <span className="shrink-0">{icon}</span>
-          <span className="font-semibold">{name}</span>
-          <span
-            className={cn(
-              'truncate text-[11px]',
-              tone === 'ok' && 'text-green-600 dark:text-green-400',
-              tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-              tone === 'muted' && 'text-muted-foreground',
-            )}
-          >
-            · {note}
-          </span>
+          <span className="truncate font-semibold">{name}</span>
+          {mark}
+          {note != null && (
+            <span
+              className={cn(
+                'truncate text-[11px]',
+                tone === 'ok' && 'text-green-600 dark:text-green-400',
+                tone === 'warn' && 'text-amber-600 dark:text-amber-400',
+                tone === 'muted' && 'text-muted-foreground',
+              )}
+            >
+              · {note}
+            </span>
+          )}
         </span>
         {below && (
           <span className="truncate ps-5 text-[11px] text-muted-foreground" data-testid={`${testId}-below`}>
@@ -144,19 +150,27 @@ const TONE: Record<BrowserRowState, Tone> = {
   failing: 'error',
 };
 
-/** A browser's state as a row words it. The state is decided once, on the backend. */
-function StateNote({ browser }: { browser: IBrowser }) {
-  switch (browser.state) {
-    case 'connected':
-      return <Trans>connected</Trans>;
-    case 'ready':
-      return <Trans>ready</Trans>;
-    case 'failing':
-      return <ErrorChip message={browser.error} />;
-    default:
-      if (browser.needs === 'name') return <Trans>setup required</Trans>;
-      return browser.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
-  }
+/** A browser's state as the row's icon; its words are the icon's tooltip. The state is decided
+ *  once, on the backend. */
+function StateIcon({ browser, testId }: { browser: IBrowser; testId: string }) {
+  const { t } = useLingui();
+  if (!browser.hidden && browser.state === 'failing') return <ErrorChip message={browser.error} />;
+  const [Icon, label, color] = browser.hidden
+    ? ([EyeOff, t`hidden`, 'text-muted-foreground'] as const)
+    : browser.state === 'connected'
+      ? ([CircleCheck, t`connected`, 'text-green-600 dark:text-green-400'] as const)
+      : browser.state === 'ready'
+        ? ([Circle, t`ready`, 'text-muted-foreground'] as const)
+        : ([
+            CircleDashed,
+            browser.needs === 'name' ? t`setup required` : browser.needs === 'extension' ? t`no extension` : t`not installed`,
+            'text-muted-foreground',
+          ] as const);
+  return (
+    <span role="img" aria-label={label} title={label} data-testid={`${testId}-state`} data-hidden={browser.hidden || undefined} className="shrink-0">
+      <Icon className={cn('h-3 w-3', color)} />
+    </span>
+  );
 }
 
 /** Why a session has no browser, in the menu's words. */
@@ -179,6 +193,7 @@ const stopEvent = (e: React.SyntheticEvent) => e.stopPropagation();
 /** A failing browser's chip: one word in the row; the whole error opens in a card, headed by
  *  its code when the message starts with one (`BROWSER_DID_NOT_START: ...`). */
 function ErrorChip({ message = '' }: { message?: string }) {
+  const { t } = useLingui();
   const match = /^([A-Z][A-Z_]+): (.*)$/s.exec(message);
   const [code, detail] = match ? [match[1], match[2]] : ['', message];
   return (
@@ -189,10 +204,12 @@ function ErrorChip({ message = '' }: { message?: string }) {
           tabIndex={0}
           onClick={stopEvent}
           onKeyDown={stopEvent}
-          className="rounded border border-red-500/60 bg-red-500/10 px-1.5 text-[10px] text-foreground"
+          aria-label={t`error`}
+          title={t`error`}
+          className="shrink-0 rounded p-0.5 hover:bg-red-500/20"
           data-testid="browser-error-chip"
         >
-          <Trans>error</Trans>
+          <CircleAlert className="h-3 w-3 text-red-500" />
         </span>
       </PopoverTrigger>
       <PopoverContent side="right" className="w-72 p-3 text-xs" data-testid="browser-error-card">
@@ -247,7 +264,32 @@ function BrowserRow({
       data={{ 'data-state': browser.state, 'data-needs': browser.needs }}
       icon={<Glyph className="h-3.5 w-3.5" />}
       name={browser.name}
-      note={browser.hidden ? <Trans>hidden</Trans> : <StateNote browser={browser} />}
+      mark={
+        <>
+          <StateIcon browser={browser} testId={testId} />
+          {/* The row's button is disabled for a browser that cannot be picked: no click reaches a pencil there. */}
+          {browser.pickable && !browser.hidden && (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={t`Rename ${browser.name}`}
+              title={t`Rename`}
+              data-testid={`${testId}-edit`}
+              onClick={(e) => {
+                e.stopPropagation();
+                rename.startEditing();
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') rename.startEditing();
+              }}
+              className={cn(iconBtn, 'opacity-0 focus:opacity-100 group-hover/name:opacity-100')}
+            >
+              <Pencil className="h-3 w-3" />
+            </span>
+          )}
+        </>
+      }
       tone={browser.hidden ? 'muted' : TONE[browser.state]}
       below={
         (used || inSession) && (

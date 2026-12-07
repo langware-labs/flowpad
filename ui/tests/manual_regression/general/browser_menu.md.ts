@@ -105,8 +105,14 @@ test.describe('Footer browser menu', () => {
     const target = browsers.find((b) => !b.hidden && b.id !== selected && b.id !== session.browser && b.needs !== 'name')!;
     try {
       await openMenu(page);
-      await row(page, target.id, '-more').click();
-      await row(page, target.id, '-rename').click();
+      // A browser that can be picked is renamed from the pencil its name shows on hover.
+      if (target.pickable) {
+        await row(page, target.id).locator('.font-semibold').hover();
+        await row(page, target.id, '-edit').click();
+      } else {
+        await row(page, target.id, '-more').click();
+        await row(page, target.id, '-rename').click();
+      }
       await row(page, target.id, '-name-input').fill('QA renamed');
       await row(page, target.id, '-name-input').press('Enter');
       await expect(row(page, target.id)).toContainText('QA renamed');
@@ -115,7 +121,7 @@ test.describe('Footer browser menu', () => {
       await row(page, target.id, '-hide').click();
       await expect(row(page, target.id)).toHaveCount(0);
       await page.locator('[data-testid="browser-list-all"]').click();
-      await expect(row(page, target.id)).toContainText('hidden');
+      await expect(row(page, target.id, '-state')).toHaveAttribute('data-hidden', 'true');
       await row(page, target.id, '-show').click();
       await page.locator('[data-testid="browser-list-active"]').click();
       await expect(row(page, target.id)).toBeVisible();

@@ -13751,6 +13751,7 @@ msgstr "متغيرات البيئة"
 
 #: src/components/conversation/PromptCallCard.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "error"
 msgstr "خطأ"
@@ -28818,6 +28819,7 @@ msgstr "سيُزال: {removes}"
 #: src/components/favorites/FavoriteStar.tsx
 #: src/components/favorites/FavoriteStar.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
 #: src/components/footer/PendingActionsChip.tsx
 #: src/components/footer/PendingActionsChip.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -28830,7 +28832,9 @@ msgstr "سيُزال: {removes}"
 msgid "Rename"
 msgstr "إعادة تسمية"
 
+#. placeholder {0}: browser.name
 #. placeholder {0}: c.displayName
+#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Rename {0}"
 msgstr "إعادة تسمية {0}"
