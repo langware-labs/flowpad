@@ -262,6 +262,8 @@ def resolve_runtime(*, electron: bool = False) -> RuntimeInfo:
 
 #: The key of this machine's own hub principal (hub ``machine_principal``: runner on this node only).
 _NODE_KEY_FILENAME = ".node_key"
+#: The env var ``flow auth set-node-key`` reads the key from (never an argv word). Hub: ``NODE_KEY_VAR``.
+NODE_KEY_ENV = "FLOWPAD_NODE_KEY"
 
 
 def get_node_key() -> str | None:
@@ -285,9 +287,10 @@ def set_node_key(value: str) -> None:
 
     from flow_sdk.instance_settings import get_instance_settings
 
-    if not value or not value.strip():
+    value = (value or "").strip()
+    if not value:
         raise ValueError("node key must be non-empty")
     path = get_instance_settings().instance_dir / _NODE_KEY_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        f.write(value.strip())
+        f.write(value)

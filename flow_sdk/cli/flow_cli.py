@@ -870,10 +870,10 @@ def auth_set_node_key():
     """
     import os
 
-    from flow_sdk.instance_settings.runtime import set_node_key
+    from flow_sdk.instance_settings.runtime import NODE_KEY_ENV, set_node_key
 
     try:
-        set_node_key(os.environ.get("FLOWPAD_NODE_KEY", ""))
+        set_node_key(os.environ.get(NODE_KEY_ENV, ""))
     except ValueError as e:
         typer.echo(f"✗ {e}", err=True)
         raise typer.Exit(1)

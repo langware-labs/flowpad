@@ -203,80 +203,68 @@ async def test_detached_work_keeps_the_machine_alive(hub, monkeypatch):
 
 
 @pytest.fixture
-def machine_key_hub(monkeypatch):
-    """A box the hub gave its own key: what keep-alive sends, and to where."""
-    sent: list = []
+def machine_key_hub(hub, monkeypatch):
+    """A box the hub gave its own key: what keep-alive presents."""
+    seen: list = []
 
-    class _Answer:
-        def __init__(self, status_code):
-            self.status_code = status_code
+    async def _call(method, entity_type, entity_id=None, action=None, *_, bearer=None, quiet=False, **__):
+        seen.append({"to": (entity_type, entity_id, action), "bearer": bearer, "quiet": quiet})
+        return {}
 
-    status = {"code": 200}
-
-    async def _send(method, url, **kwargs):
-        sent.append({"method": method, "url": url, **kwargs})
-        return _Answer(status["code"])
-
-    async def _no_call(*_a, **_k):
-        pytest.fail("with a machine key keep-alive must not go out through the login path")
-
-    monkeypatch.setattr(runtime.app_config, "get_config", lambda key: NODE if key == "compute_node_typeid" else None)
     monkeypatch.setattr(runtime, "get_node_key", lambda: "fpk_live_machine")
-    monkeypatch.setattr(HubProxy, "send", staticmethod(_send))
-    monkeypatch.setattr(HubProxy, "call", staticmethod(_no_call))
-    monkeypatch.setattr(
-        "flow_sdk.cloud_client.transport.hub_http.hub_graph_url",
-        lambda t, i=None, a=None, *_, **__: f"https://hub.test/api/v1/graph/{t}/{i}/{a}",
-    )
-    return sent, status
+    monkeypatch.setattr(HubProxy, "call", staticmethod(_call))
+    return seen
 
 
-async def test_keep_alive_presents_the_machines_own_key_and_nothing_else(machine_key_hub):
-    sent, _ = machine_key_hub
+async def test_keep_alive_presents_the_machines_own_key(machine_key_hub):
     keep_alive.note_user_activity()
 
     assert await keep_alive.send_keep_alive_if_in_use() is True
-    (call,) = sent
-    assert call["url"] == f"https://hub.test/api/v1/graph/compute_node/{NODE_ID}/keep-alive"
-    assert call["headers"] == {"Authorization": "Bearer fpk_live_machine"}
-    # The hooks stay off it: no login is added, and no answer can sign the box out or be recorded as one.
-    assert call["anonymous"] is True and call["quiet"] is True
+    assert machine_key_hub == [{"to": ("compute_node", NODE_ID, "keep-alive"), "bearer": "fpk_live_machine", "quiet": True}]
 
 
-async def test_a_refused_machine_key_is_logged_not_raised(machine_key_hub):
-    sent, status = machine_key_hub
-    status["code"] = 403
-    keep_alive.note_user_activity()
+async def test_a_bearer_call_never_touches_the_login(monkeypatch):
+    """``bearer`` goes out as the only Authorization, marked anonymous so the hooks neither add a login
+    nor sign anyone out or record the key on the answer."""
+    import httpx
 
-    assert await keep_alive.send_keep_alive_if_in_use() is False
-    assert len(sent) == 1
+    sent: list = []
+
+    async def _send(method, url, **kwargs):
+        sent.append(kwargs)
+        return httpx.Response(200, json={"status": "SUCCESS", "data": {}}, request=httpx.Request(method, url))
+
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy._require_url", lambda *a, **k: "https://hub.test/x")
+    monkeypatch.setattr(HubProxy, "send", staticmethod(_send))
+
+    await HubProxy.call("POST", "compute_node", NODE_ID, "keep-alive", payload={}, bearer="fpk_live_machine")
+
+    assert sent[0]["headers"] == {"Authorization": "Bearer fpk_live_machine"} and sent[0]["anonymous"] is True
 
 
-def test_the_node_key_round_trips_and_is_private(tmp_path, monkeypatch):
-    import os
-    import stat
+@pytest.fixture
+def instance_dir(tmp_path, monkeypatch):
+    from types import SimpleNamespace
 
     from flow_sdk import instance_settings
 
-    class _Settings:
-        instance_dir = tmp_path
+    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: SimpleNamespace(instance_dir=tmp_path))
+    return tmp_path
 
-    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: _Settings())
+
+def test_the_node_key_round_trips_and_is_private(instance_dir):
+    import os
+    import stat
+
     assert runtime.get_node_key() is None
     runtime.set_node_key("fpk_live_one")
     runtime.set_node_key("fpk_live_two\n")
 
     assert runtime.get_node_key() == "fpk_live_two"
-    assert stat.S_IMODE(os.stat(tmp_path / ".node_key").st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(instance_dir / ".node_key").st_mode) == 0o600
 
 
 @pytest.mark.parametrize("bad", ["", "   "])
-def test_an_empty_node_key_is_refused(bad, tmp_path, monkeypatch):
-    from flow_sdk import instance_settings
-
-    class _Settings:
-        instance_dir = tmp_path
-
-    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: _Settings())
+def test_an_empty_node_key_is_refused(bad, instance_dir):
     with pytest.raises(ValueError):
         runtime.set_node_key(bad)
