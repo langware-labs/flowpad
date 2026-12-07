@@ -68,14 +68,57 @@ interface ContactRowsProps {
   onAddClose?: () => void;
   /** Chips after a contact's address: the projects it is attached to. */
   chips?: (u: User) => ReactNode;
-  /** Headed groups of the list: `title` is drawn above the row at `from`, after `lead` (rows of its own). */
-  groups?: { title: ReactNode; from: number; lead?: ReactNode }[];
+  /** The list in headed sections, in place of `contacts`: `lead` (rows of its own), then `title` over its contacts. */
+  sections?: { title?: ReactNode; lead?: ReactNode; contacts: User[] }[];
 }
 
 /** The address book's person list — shared by the picker and the Contacts manager. */
-export function ContactRows({ contacts, testId, onOpen, selection, onAddClose, chips, groups = [] }: ContactRowsProps) {
+export function ContactRows({ contacts, testId, onOpen, selection, onAddClose, chips, sections }: ContactRowsProps) {
   const { t } = useLingui();
   const { attributionForChannel } = useChannelAttribution();
+  const row = (u: User) => {
+    // Rule 1: a contact known only by hub user_id (no email) still
+    // belongs in the book — flag it so it reads as intentional.
+    const idOnly = !u.email && !!u.user_id;
+    return (
+      <div
+        key={u.id}
+        className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
+        data-testid={`${testId}-row-${u.id}`}
+      >
+        {selection && (
+          <Checkbox
+            checked={selection.keys.has(participantKey(participantFromContact(u)))}
+            onCheckedChange={() => selection.onToggle(u)}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => onOpen(u)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-start"
+          title={t`View contact details`}
+          data-testid={`${testId}-open-${u.id}`}
+        >
+          {!u.email && u.profiles[0] && (
+            <SourceChip
+              attribution={attributionForChannel(u.profiles[0].channel)}
+              iconOnly
+            />
+          )}
+          <span className="flex-1 truncate">{personName(u)}</span>
+          {idOnly && (
+            <IdCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t`Known by user id only`} />
+          )}
+          {u.name && u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}
+          {!u.email && u.profiles[0] && (
+            <span className="truncate text-xs text-muted-foreground">{u.profiles[0].address}</span>
+          )}
+          {chips?.(u)}
+          {u.trusted && <TrustedCheck />}
+        </button>
+      </div>
+    );
+  };
   return (
     <ContactListBox
       empty={<Trans>No contacts found.</Trans>}
@@ -93,65 +136,18 @@ export function ContactRows({ contacts, testId, onOpen, selection, onAddClose, c
         )
       }
     >
-      {[...contacts, null].flatMap((u, i) => {
-        const heads = groups
-          .filter((g) => g.from === i)
-          .flatMap((g, n) => [
-            g.lead,
-            u && (
-              <div
-                key={`group-${i}-${n}`}
-                className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-              >
-                {g.title}
-              </div>
-            ),
-          ])
-          .filter(Boolean);
-        if (!u) return heads;
-        // Rule 1: a contact known only by hub user_id (no email) still
-        // belongs in the book — flag it so it reads as intentional.
-        const idOnly = !u.email && !!u.user_id;
-        return [
-          ...heads,
+      {(sections ?? [{ contacts }]).flatMap((section, n) => [
+        section.lead,
+        section.title && section.contacts.length > 0 && (
           <div
-            key={u.id}
-            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
-            data-testid={`${testId}-row-${u.id}`}
+            key={`section-${n}`}
+            className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            {selection && (
-              <Checkbox
-                checked={selection.keys.has(participantKey(participantFromContact(u)))}
-                onCheckedChange={() => selection.onToggle(u)}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => onOpen(u)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-start"
-              title={t`View contact details`}
-              data-testid={`${testId}-open-${u.id}`}
-            >
-              {!u.email && u.profiles[0] && (
-                <SourceChip
-                  attribution={attributionForChannel(u.profiles[0].channel)}
-                  iconOnly
-                />
-              )}
-              <span className="flex-1 truncate">{personName(u)}</span>
-              {idOnly && (
-                <IdCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t`Known by user id only`} />
-              )}
-              {u.name && u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}
-              {!u.email && u.profiles[0] && (
-                <span className="truncate text-xs text-muted-foreground">{u.profiles[0].address}</span>
-              )}
-              {chips?.(u)}
-              {u.trusted && <TrustedCheck />}
-            </button>
+            {section.title}
           </div>
-        ];
-      })}
+        ),
+        ...section.contacts.map(row),
+      ])}
     </ContactListBox>
   );
 }

@@ -554,7 +554,7 @@ class Conversation(ProjectedFields, Entity):
 
         if await cls.in_room(room):
             raise ValueError(f"{room.name or room.address} already has a conversation: write there")
-        sources = [s for s in await DataSource.get_all({"channel": room.channel}) if s.posts_to_rooms]
+        sources = await DataSource.posting_to_rooms(room.channel)
         if len(sources) > 1:
             listed = await asyncio.gather(*(s.rooms() for s in sources))
             sources = [s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)] or sources

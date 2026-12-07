@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { BookUser } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { dataContext, normalizeEmail, type ConversationParticipant, type IChatRoom, type User } from '@sdk';
-import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
-import { useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
+import { normalizeEmail, type ConversationParticipant, type IChatRoom, type User } from '@sdk';
+import { RoomRow } from '@src/components/stakeholders/rows';
+import { filterRooms, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
@@ -53,15 +53,13 @@ export function AddressBookButton({
   const { contacts } = useContacts(excludeUserId, enabled && open);
 
   // The project's own first: its members and stakeholders, as the address book answers for this project.
-  const local = dataContext.caps.localFiles;
-  const { projects } = useStakeholderProjects(enabled && open && local && !!projectId);
+  const { projects } = useStakeholderProjects(enabled && open && !!projectId);
   const { entries, rooms } = useAddressBook({
     project: projectId,
     discover: !!onPickRoom,
-    enabled: enabled && open && local && (!!projectId || !!onPickRoom),
+    enabled: enabled && open && (!!projectId || !!onPickRoom),
   });
-  const { attributionForChannel } = useChannelAttribution();
-  const { filtered, mine, standing } = useMemo(() => {
+  const { mine, rest, standing } = useMemo(() => {
     // One person may be several contact rows: the book names them by contact id, hub id or email.
     const known = new Map<string, 'member' | 'stakeholder'>();
     for (const e of entries) {
@@ -70,42 +68,27 @@ export function AddressBookButton({
     }
     const standing = (u: User) => [u.id, u.user_id, normalizeEmail(u.email)].map((k) => known.get(k ?? '')).find(Boolean) ?? null;
     const found = filterContacts(contacts, query);
-    const mine = found.filter((u) => standing(u));
-    return { filtered: [...mine, ...found.filter((u) => !standing(u))], mine: mine.length, standing };
+    return { mine: found.filter((u) => standing(u)), rest: found.filter((u) => !standing(u)), standing };
   }, [contacts, query, entries]);
-  const newRooms = rooms.filter(
-    (r) => !r.has_conversation && (r.name ?? r.address ?? '').toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const roomRows = newRooms.map((r) => {
-    const attribution = attributionForChannel(r.channel!);
-    const channel = attribution?.label ?? r.channel!;
-    return (
-      <button
+  const roomRows = filterRooms(rooms, query)
+    .filter((r) => !r.conversation_id)
+    .map((r) => (
+      <RoomRow
         key={`${r.channel}:${r.address}`}
-        type="button"
-        className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted"
+        room={r}
+        note={<Trans> · no conversation yet</Trans>}
         onClick={() => {
-          onPickRoom?.({ channel: r.channel!, address: r.address!, name: r.name });
+          onPickRoom?.(r);
           setOpen(false);
         }}
-        data-testid={`${testId}-room`}
-      >
-        <SourceChip attribution={attribution} iconOnly />
-        <span className="flex-1 truncate">{r.name || r.address}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          <Trans>{channel} room · no conversation yet</Trans>
-        </span>
-      </button>
-    );
-  });
-  const projectName = projects.find((p) => p.id === projectId)?.displayName ?? '';
-  const groups =
-    mine > 0 || roomRows.length > 0
-      ? [
-          ...(mine > 0 ? [{ title: projectName, from: 0 }] : []),
-          { title: <Trans>Everyone</Trans>, from: mine, lead: roomRows },
-        ]
-      : [];
+        testId={`${testId}-room`}
+      />
+    ));
+  const headed = mine.length > 0 || roomRows.length > 0;
+  const sections = [
+    { title: projects.find((p) => p.id === projectId)?.displayName ?? '', contacts: mine },
+    { title: headed ? <Trans>Everyone</Trans> : undefined, lead: roomRows, contacts: rest },
+  ];
 
   const selectedKeys = useMemo(() => new Set(value.map(participantKey).filter(Boolean)), [value]);
 
@@ -150,11 +133,11 @@ export function AddressBookButton({
           />
 
           <ContactRows
-            contacts={filtered}
+            contacts={[]}
+            sections={sections}
             testId={testId}
             onOpen={setDetailFor}
             selection={{ keys: selectedKeys, onToggle: toggle }}
-            groups={groups}
             chips={(u) => {
               const what = standing(u);
               return what ? (

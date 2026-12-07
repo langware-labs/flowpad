@@ -15,7 +15,7 @@ import {
 import { errorMessage } from '@src/lib/error-message';
 
 /** A project a room or a person is attached to, as a small chip beside their name. */
-export function ProjectChip({ name }: { name: string }) {
+export function StakeholderChip({ name }: { name: string }) {
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-full border bg-muted/60 px-1.5 text-[10px] leading-4 text-muted-foreground"

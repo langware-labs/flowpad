@@ -21,23 +21,29 @@ export interface IStakeholders {
 
 export type StakeholderKind = 'room' | 'person';
 
-/** One line of the address book (`GET graph/contacts`): a person with their profiles, or a room. */
-export interface IAddressBookEntry {
-  kind: StakeholderKind;
+interface IAddressBookLine {
   name: string | null;
   /** What it is to the project asked about. */
   project: 'member' | 'stakeholder' | null;
   /** The projects it is attached to as a stakeholder. */
   projects: { id: string; name: string }[];
-  // a person
-  id?: string;
-  email?: string | null;
-  user_id?: string | null;
-  trusted?: boolean;
-  profiles?: IContactProfile[];
-  // a room
-  channel?: string;
-  address?: string;
-  has_conversation?: boolean;
-  conversation_id?: string | null;
 }
+
+export interface IAddressBookPerson extends IAddressBookLine {
+  kind: 'person';
+  id: string;
+  email: string | null;
+  user_id: string | null;
+  trusted: boolean;
+  profiles: IContactProfile[];
+}
+
+export interface IAddressBookRoom extends IAddressBookLine, IChatRoom {
+  kind: 'room';
+  name: string | null;
+  /** The conversation held in it, if it has one. */
+  conversation_id: string | null;
+}
+
+/** One line of the address book (`GET graph/contacts`): a person with their profiles, or a room. */
+export type IAddressBookEntry = IAddressBookPerson | IAddressBookRoom;

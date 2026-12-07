@@ -1,26 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useMemo, useState } from 'react';
+import { Trans } from '@lingui/react/macro';
 import { Project, TypeId, type IChatRoom, type StakeholderKind } from '@sdk';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import { personName } from '@src/components/conversation/participant-display';
 import { Button } from '@src/components/ui/button';
+import { Card, DetachButton } from '@src/components/stakeholders/rows';
 import { useMembers } from '@src/hooks/use-members';
 
 type Held = IChatRoom & { kind: StakeholderKind };
-
-function Box({ title, count, children, testId }: { title: ReactNode; count: number; children: ReactNode; testId: string }) {
-  return (
-    <div className="flex flex-col divide-y rounded-md border" data-testid={testId}>
-      <div className="flex items-center gap-2 px-3 py-2 text-xs font-semibold">
-        {title}
-        <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">{count}</span>
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /**
  * Project Home's People tab: who has access (Members, the hub's roster) beside who the project is
@@ -28,7 +16,6 @@ function Box({ title, count, children, testId }: { title: ReactNode; count: numb
  * is attached from the address book and detached here, with Undo.
  */
 export function PeoplePanel({ project }: { project: Project }) {
-  const { t } = useLingui();
   const typeId = useMemo(() => new TypeId(Project.type, project.id), [project.id]);
   const { members } = useMembers(typeId);
   const { attributionForChannel } = useChannelAttribution();
@@ -51,7 +38,7 @@ export function PeoplePanel({ project }: { project: Project }) {
         </Button>
       </div>
       <div className="grid max-w-3xl grid-cols-1 items-start gap-3 sm:grid-cols-2">
-        <Box title={<Trans>Members</Trans>} count={members.length} testId="people-members">
+        <Card title={<Trans>Members</Trans>} count={members.length} testId="people-members">
           {members.length === 0 && (
             <div className="px-3 py-2 text-xs text-muted-foreground">
               <Trans>No members</Trans>
@@ -66,8 +53,8 @@ export function PeoplePanel({ project }: { project: Project }) {
               <span className="truncate text-xs capitalize text-muted-foreground">{m.roles?.[0] ?? ''}</span>
             </div>
           ))}
-        </Box>
-        <Box title={<Trans>Stakeholders</Trans>} count={held.length} testId="people-stakeholders">
+        </Card>
+        <Card title={<Trans>Stakeholders</Trans>} count={held.length} testId="people-stakeholders">
           {held.map((entry) => {
             const attribution = attributionForChannel(entry.channel);
             const channel = attribution?.label ?? entry.channel;
@@ -82,16 +69,7 @@ export function PeoplePanel({ project }: { project: Project }) {
                 <span className="truncate text-xs text-muted-foreground">
                   {entry.kind === 'room' ? <Trans>{channel} room</Trans> : entry.address}
                 </span>
-                <button
-                  type="button"
-                  className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title={t`Detach from this project`}
-                  aria-label={t`Detach from this project`}
-                  onClick={() => set(entry, false)}
-                  data-testid="people-detach"
-                >
-                  <X className="size-3.5" />
-                </button>
+                <DetachButton onClick={() => set(entry, false)} testId="people-detach" />
               </div>
             );
           })}
@@ -111,7 +89,7 @@ export function PeoplePanel({ project }: { project: Project }) {
           >
             <Trans>+ Attach room or person</Trans>
           </button>
-        </Box>
+        </Card>
       </div>
       <ContactsDialog
         open={book !== 'closed'}

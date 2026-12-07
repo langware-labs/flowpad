@@ -564,6 +564,12 @@ class DataSource(SetupSkippable, Entity):
         lists = getattr(getattr(driver, "cls", None), "rooms", MessageSource.rooms) is not MessageSource.rooms
         return bool(self.channel and driver is not None and driver.sends and lists and self.usable)
 
+    @classmethod
+    async def posting_to_rooms(cls, channel: str = "") -> "list[DataSource]":
+        """The running sources a room's conversation can be opened through now, of ``channel`` or of every one."""
+        scope = {"status": SourceStatus.ACTIVE.value, **({"channel": channel} if channel else {})}
+        return [s for s in await cls.get_all(scope) or [] if s.posts_to_rooms]
+
     @property
     def usable(self) -> bool:
         """Set up and not broken: a source work can go through now."""
@@ -577,10 +583,10 @@ class DataSource(SetupSkippable, Entity):
         try:
             async with await self.open() as live:
                 listed = await live.source.rooms()
-        except Exception as exc:  # noqa: BLE001 — a channel that is down lists no rooms
+            return [ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None) for r in listed]
+        except Exception as exc:  # noqa: BLE001 — a channel that is down, or lists a room with no id, lists no rooms
             logger.warning("[ingest] %s: rooms not listed: %s", self.name or self.provider, exc)
             return []
-        return [ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None) for r in listed]
 
     async def named_room(self, room):
         """``room`` with the name its channel gives it: from a conversation already held there, else the driver."""

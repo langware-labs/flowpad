@@ -695,10 +695,18 @@ def send_message(
     _emit_send_result(cid, data)
 
 
+def _me(port: int) -> Optional[str]:
+    """The signed-in hub user's id, so you are not your own contact."""
+    from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
+
+    url = f"http://127.0.0.1:{port}/api/v1/cloud/status"
+    data = get_graph_json(url, on_error=lambda *_: None) or {}  # type: ignore[arg-type,return-value]
+    return ((data.get("user") or {}).get("id")) or None
+
+
 def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -> dict:
     """Who ``send --task`` gives the task to: a person in the conversation other than you."""
     from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
-    from flow_sdk.cli.commands.contacts_cmd import _me  # noqa: PLC0415
 
     def refuse(status: int, body: dict) -> None:
         if status == 404:
@@ -838,7 +846,7 @@ def new_conversation(
 
     # Resolved before anything is written: one unknown or ambiguous name stops the whole call. Two
     # spellings of one person ("Gadi", "gadi@...") collapse to one member.
-    contacts = load_contacts(port)
+    contacts = [c for c in load_contacts(port) if c["kind"] == "person"]  # a Flowpad conversation is with people
     people = list({_handle(p): p for p in (_resolve_contact(contacts, w) for w in wanted)}.values())
     invitees = [_handle(p) for p in people]
     # Picked before anything is written: an unclear owner stops the whole call.

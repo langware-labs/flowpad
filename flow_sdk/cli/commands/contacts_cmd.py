@@ -46,13 +46,6 @@ def _on_error(status: int, body: dict) -> NoReturn:
          str(body.get("message") or f"HTTP {status}"))
 
 
-def _me(port: int) -> Optional[str]:
-    """The signed-in hub user's id, so you are not your own contact."""
-    url = f"http://127.0.0.1:{port}/api/v1/cloud/status"
-    data = get_graph_json(url, on_error=lambda *_: None) or {}  # type: ignore[arg-type,return-value]
-    return ((data.get("user") or {}).get("id")) or None
-
-
 def _project(port: int, project: str) -> Optional[str]:
     """The project to read the address book for: the one named, else the working directory's, else none."""
     if project:
@@ -63,11 +56,10 @@ def _project(port: int, project: str) -> Optional[str]:
         return None
 
 
-def load_contacts(port: int, *, project: Optional[str] = None, text: str = "", people_only: bool = True) -> list[dict]:
-    """The address book as the backend lists it; ``people_only`` drops the rooms (whom a Flowpad conversation is with)."""
+def load_contacts(port: int, *, project: Optional[str] = None, text: str = "") -> list[dict]:
+    """The address book as the backend lists it: people and rooms."""
     params = {k: v for k, v in (("project", project), ("text", text)) if v}
-    found = (get_graph_json(graph_url(port, "contacts"), params=params, on_error=_on_error) or {}).get("contacts", [])
-    return [c for c in found if c["kind"] == "person"] if people_only else found
+    return (get_graph_json(graph_url(port, "contacts"), params=params, on_error=_on_error) or {}).get("contacts", [])
 
 
 def match(contacts: list[dict], text: str) -> list[dict]:
@@ -86,7 +78,7 @@ ProjectOpt = Annotated[str, typer.Option("--project", help="Project id; default:
 @contacts_app.command("list", help="List everyone and every room in the address book, the project's own first.")
 def list_contacts(project: ProjectOpt = "") -> None:
     port = discover_port()
-    contacts = load_contacts(port, project=_project(port, project), people_only=False)
+    contacts = load_contacts(port, project=_project(port, project))
     ok({"total": len(contacts), "contacts": contacts})
 
 
@@ -96,7 +88,7 @@ def find_contacts(
     project: ProjectOpt = "",
 ) -> None:
     port = discover_port()
-    found = load_contacts(port, project=_project(port, project), text=text, people_only=False)
+    found = load_contacts(port, project=_project(port, project), text=text)
     if not found:
         fail(EXIT_NOT_FOUND, "NOT_FOUND", f"No contact or room matches {text!r}. Ask who is meant.")
     ok({"total": len(found), "contacts": found})

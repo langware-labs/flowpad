@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { IChatRoom, Project, StakeholderKind } from '@sdk';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
@@ -10,7 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { useStakeholderProjects } from './use-stakeholders';
+import { Card, DetachButton } from './rows';
+import { hasStakeholders, useStakeholderProjects } from './use-stakeholders';
 
 /**
  * The projects a room or a person is a stakeholder of, on its card: detach from one, attach to another.
@@ -27,7 +27,7 @@ export function StakeholderProjects({
 }) {
   const { t } = useLingui();
   const { projects, holding } = useStakeholderProjects();
-  if (!entries.length) return null;
+  if (!entries.length || !hasStakeholders()) return null;
   const held = holding(kind, entries);
   const free = projects.filter((p) => !held.includes(p));
   const set = (p: Project, attached: boolean) =>
@@ -37,26 +37,14 @@ export function StakeholderProjects({
         .map((e) => p.setStakeholder(kind, e, attached)),
     );
   return (
-    <div className="flex flex-col divide-y rounded-md border" data-testid="stakeholder-projects">
-      <div className="px-3 py-2 text-xs font-semibold">
-        <Trans>Projects</Trans>
-      </div>
+    <Card title={<Trans>Projects</Trans>} testId="stakeholder-projects">
       {held.map((p) => (
         <div key={p.id} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="stakeholder-project">
           <span className="truncate font-medium">{p.displayName}</span>
           <span className="text-xs text-muted-foreground">
             <Trans>stakeholder</Trans>
           </span>
-          <button
-            type="button"
-            className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title={t`Detach from this project`}
-            aria-label={t`Detach from this project`}
-            onClick={() => set(p, false)}
-            data-testid="stakeholder-project-detach"
-          >
-            <X className="size-3.5" />
-          </button>
+          <DetachButton onClick={() => set(p, false)} testId="stakeholder-project-detach" />
         </div>
       ))}
       <DropdownMenu>
@@ -78,7 +66,7 @@ export function StakeholderProjects({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </Card>
   );
 }
 

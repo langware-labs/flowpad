@@ -79,6 +79,12 @@ test.afterAll(async () => {
   for (const [kind, entry] of [['room', room], ['person', person]] as const) {
     if (entry) await api.post(`/api/v1/graph/project/${projectId}/stakeholders-detach`, { data: { kind, channel: entry.channel, address: entry.address } });
   }
+  if (person) {
+    // The person the walk trusted is untrusted again, so a second run on this instance starts where the first did.
+    const found = await api.get(`/api/v1/graph/contacts?text=${encodeURIComponent(person.address)}`);
+    const book = ((await found.json()) as { data?: { contacts?: { kind: string; id?: string }[] } }).data?.contacts ?? [];
+    for (const c of book) if (c.kind === 'person') await api.post(`/api/v1/graph/user/${c.id}/trust`, { data: { trusted: false } });
+  }
   if (conversationId) await api.delete(`/api/v1/graph/conversation/${conversationId}`);
   if (sourceId) await api.delete(`/api/v1/graph/data_source/${sourceId}`);
   if (doubles && control) {
@@ -131,6 +137,7 @@ test('3. the People tab', async ({ page }) => {
   await page.getByTestId('project-home-tab-people').click();
   await page.waitForURL('**/project-people**');
   const rows = page.getByTestId('people-stakeholder');
+  await expect(rows.filter({ hasText: ROOM })).toBeVisible(); // the list is drawn: only then is its count the count
   const before = await rows.count();
   expect(before).toBeGreaterThanOrEqual(2);
   await rows.filter({ hasText: ROOM }).getByTestId('people-detach').click();

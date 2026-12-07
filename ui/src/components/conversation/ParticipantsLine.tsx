@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { dataContext, sameProfile, type Conversation, type TypeId, type User } from '@sdk';
-import { ProjectChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
+import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
 import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { useParticipants, useTrust } from '@src/hooks/use-participants';
 import { ContactDialog } from './ContactDialog';
@@ -58,7 +58,7 @@ export function ParticipantsLine({ conversation, typeId }: { conversation: Conve
               <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
             </button>
           </StakeholderMenu>
-          {here?.holdsStakeholder('room', room.channel, room.address) && <ProjectChip name={here.displayName} />}
+          {here?.holdsStakeholder('room', room.channel, room.address) && <StakeholderChip name={here.displayName} />}
         </span>
       ) : (
         <SourceChip attribution={attribution} room={room?.name} />
@@ -98,7 +98,7 @@ export function ParticipantsLine({ conversation, typeId }: { conversation: Conve
               <span className="truncate text-muted-foreground">&lt;{p.address}&gt;</span>
             )}
             {outside && here?.holdsStakeholder('person', p.channel, p.address) && (
-              <ProjectChip name={here.displayName} />
+              <StakeholderChip name={here.displayName} />
             )}
             {p.isSelf ? (
               <span className="text-[10px] text-muted-foreground">

@@ -71,7 +71,7 @@ async def test_the_address_book_lists_people_and_rooms_the_project_first(tmp_pat
     assert [e["project"] for e in entries[:3]] == ["member", "stakeholder", "stakeholder"], "the project's own come first"
     by_name = {e["name"]: e for e in entries}
     assert by_name["Zed Friend"]["profiles"][0]["address"] == friend and by_name["Zed Friend"]["trusted"]
-    assert by_name["#old"]["has_conversation"] and not by_name["#acme-dev"]["has_conversation"]
+    assert by_name["#old"]["conversation_id"] and not by_name["#acme-dev"]["conversation_id"]
     assert by_name["#acme-dev"]["projects"][0]["id"] == str(project.id)
 
     found = await _book(monkeypatch, text="acme-dev")
@@ -102,4 +102,4 @@ async def test_a_room_with_no_conversation_gets_one_from_its_first_message(tmp_p
     with pytest.raises(ValueError):
         await Conversation.start_in_room(room, "again")  # the room IS that conversation now
     assert len(sent) == 1
-    assert (await _book(monkeypatch, text="#launch"))[0]["has_conversation"]
+    assert (await _book(monkeypatch, text="#launch"))[0]["conversation_id"]

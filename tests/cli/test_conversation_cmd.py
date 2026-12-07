@@ -357,7 +357,6 @@ def contacts(conv_cli, monkeypatch):
     from flow_sdk.cli.commands import contacts_cmd
 
     monkeypatch.setattr(contacts_cmd, "discover_port", lambda: conv_cli_port(conv_cli))
-    monkeypatch.setattr(contacts_cmd, "_me", lambda port: None)
     tag = str(time.time_ns())
     rows = [
         {"name": f"Gadi {tag}", "user_id": f"hub-gadi-{tag}"},

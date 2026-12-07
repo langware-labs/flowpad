@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bot, Check, LifeBuoy, Plus } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
-  dataContext,
   myHelpDesks,
   staffedHelpDesks,
-  type IAddressBookEntry,
   type IChatRoom,
   type Project,
   type User,
 } from '@sdk';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import { UntrustedBadge } from '@src/components/conversation/trust-marks';
-import { ProjectChip } from '@src/components/stakeholders/StakeholderMenu';
+import { StakeholderChip } from '@src/components/stakeholders/StakeholderMenu';
 import { RoomDialog } from '@src/components/stakeholders/StakeholderProjects';
-import { useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
+import { RoomRow } from '@src/components/stakeholders/rows';
+import { filterRooms, hasStakeholders, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { useAuth } from '@sdk/react/hooks';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { Button } from '@src/components/ui/button';
@@ -58,15 +57,10 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
   const [detailFor, setDetailFor] = useState<User | null>(null);
   const [roomFor, setRoomFor] = useState<IChatRoom | null>(null);
   // Rooms and stakeholders are kept on the person's own machine: a hub page has neither.
-  const local = dataContext.caps.localFiles;
-  const { rooms } = useAddressBook({ enabled: open && local && (tab === 'rooms' || !!attachTo) });
-  const { holding } = useStakeholderProjects(open && local);
+  const local = hasStakeholders();
+  const { rooms } = useAddressBook({ kind: 'room', enabled: open && (tab === 'rooms' || !!attachTo) });
+  const { holding } = useStakeholderProjects(open);
   const { attributionForChannel } = useChannelAttribution();
-  const logo = (channel: string) => (
-    <SourceChip attribution={attributionForChannel(channel)} iconOnly />
-  );
-  const channelName = (channel: string) =>
-    attributionForChannel(channel)?.label ?? channel;
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [adding, setAdding] = useState(false);
   const { contacts } = useContacts(excludeUserId, open);
@@ -101,27 +95,7 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
   };
 
   const people = useMemo(() => filterContacts(contacts, query), [contacts, query]);
-  const shownRooms = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rooms.filter((r) => !q || `${r.name ?? ''} ${r.address}`.toLowerCase().includes(q));
-  }, [rooms, query]);
-  const roomRow = (r: IAddressBookEntry, onClick: () => void, tail: ReactNode, disabled = false) => (
-    <button
-      key={`${r.channel}:${r.address}`}
-      type="button"
-      className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted disabled:hover:bg-transparent"
-      onClick={onClick}
-      disabled={disabled}
-      data-testid="contacts-room-row"
-    >
-      {logo(r.channel!)}
-      <span className="flex-1 truncate">{r.name || r.address}</span>
-      <span className="truncate text-xs text-muted-foreground">
-        <Trans>{channelName(r.channel!)} room</Trans>
-      </span>
-      {tail}
-    </button>
-  );
+  const shownRooms = useMemo(() => filterRooms(rooms, query), [rooms, query]);
   const attached = <Check className="size-3.5 shrink-0 text-emerald-500" strokeWidth={3} aria-label={t`Attached`} />;
   const shownGroups = useMemo(() => filterGroups(groups, query), [groups, query]);
   const shownAgents = useMemo(() => filterAgents(agents, query), [agents, query]);
@@ -188,12 +162,17 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
             <ContactListBox empty={<Trans>No rooms or people to attach yet.</Trans>}>
               {[
                 ...shownRooms.map((r) => {
-                  const held = attachTo.holdsStakeholder('room', r.channel!, r.address!);
-                  return roomRow(
-                    r,
-                    () => void attachTo.setStakeholder('room', { channel: r.channel!, address: r.address!, name: r.name }),
-                    held ? attached : null,
-                    held,
+                  const held = attachTo.holdsStakeholder('room', r.channel, r.address);
+                  return (
+                    <RoomRow
+                      key={`${r.channel}:${r.address}`}
+                      room={r}
+                      onClick={() => void attachTo.setStakeholder('room', r)}
+                      disabled={held}
+                      testId="contacts-room-row"
+                    >
+                      {held ? attached : null}
+                    </RoomRow>
                   );
                 }),
                 ...people
@@ -211,7 +190,7 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
                         onClick={() => void attachTo.setStakeholder('person', { ...p, name: u.name ?? p.name })}
                         data-testid="contacts-attach-person"
                       >
-                        {logo(p.channel)}
+                        <SourceChip attribution={attributionForChannel(p.channel)} iconOnly />
                         <span className="flex-1 truncate">{u.name || p.name || p.address}</span>
                         <span className="truncate text-xs text-muted-foreground">{p.address}</span>
                         {held ? attached : !u.trusted ? <UntrustedBadge /> : null}
@@ -222,13 +201,13 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
             </ContactListBox>
           ) : tab === 'rooms' ? (
             <ContactListBox empty={<Trans>No rooms yet. A room appears with its first conversation.</Trans>}>
-              {shownRooms.map((r) =>
-                roomRow(
-                  r,
-                  () => setRoomFor({ channel: r.channel!, address: r.address!, name: r.name }),
-                  r.projects.map((p) => <ProjectChip key={p.id} name={p.name} />),
-                ),
-              )}
+              {shownRooms.map((r) => (
+                <RoomRow key={`${r.channel}:${r.address}`} room={r} onClick={() => setRoomFor(r)} testId="contacts-room-row">
+                  {holding('room', [r]).map((p) => (
+                    <StakeholderChip key={p.id} name={p.displayName} />
+                  ))}
+                </RoomRow>
+              ))}
             </ContactListBox>
           ) : tab === 'desks' ? (
             <>
@@ -267,7 +246,7 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
               testId="contacts"
               onOpen={setDetailFor}
               onAddClose={adding ? () => setAdding(false) : undefined}
-              chips={(u) => holding('person', u.profiles).map((p) => <ProjectChip key={p.id} name={p.displayName} />)}
+              chips={(u) => holding('person', u.profiles).map((p) => <StakeholderChip key={p.id} name={p.displayName} />)}
             />
           ) : tab === 'agents' ? (
             <ContactListBox empty={<Trans>No agents you can add to a conversation yet.</Trans>}>

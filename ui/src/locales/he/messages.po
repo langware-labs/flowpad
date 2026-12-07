@@ -34,6 +34,10 @@ msgstr " · קטלוג מוצהר"
 msgid " · discovered catalog"
 msgstr " · קטלוג שנתגלה"
 
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid " · no conversation yet"
+msgstr ""
+
 #: src/components/credentials-view/CredentialView.tsx
 msgid " · not secret"
 msgstr " · לא סודי"
@@ -1137,11 +1141,6 @@ msgstr "{0} דורש את {1}; הפרויקט הזה לא מצהיר עליו, �
 msgid "{0} restarted"
 msgstr "{0} הופעלה מחדש"
 
-#. placeholder {0}: channelName(r.channel!)
-#: src/components/contact-picker/ContactsDialog.tsx
-msgid "{0} room"
-msgstr ""
-
 #. placeholder {0}: n.rules.length
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/inbound/InboundView.tsx
@@ -1387,12 +1386,9 @@ msgid "{changedCount} changed"
 msgstr "{changedCount} השתנו"
 
 #: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/rows.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
 msgid "{channel} room"
-msgstr ""
-
-#: src/components/contact-picker/AddressBookButton.tsx
-msgid "{channel} room · no conversation yet"
 msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
@@ -12322,10 +12318,8 @@ msgstr "גרסת שולחן עבודה"
 msgid "Detach from {0}"
 msgstr ""
 
-#: src/components/stakeholders/PeoplePanel.tsx
-#: src/components/stakeholders/PeoplePanel.tsx
-#: src/components/stakeholders/StakeholderProjects.tsx
-#: src/components/stakeholders/StakeholderProjects.tsx
+#: src/components/stakeholders/rows.tsx
+#: src/components/stakeholders/rows.tsx
 msgid "Detach from this project"
 msgstr ""
 

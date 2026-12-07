@@ -34,6 +34,10 @@ msgstr " · declared catalog"
 msgid " · discovered catalog"
 msgstr " · discovered catalog"
 
+#: src/components/contact-picker/AddressBookButton.tsx
+msgid " · no conversation yet"
+msgstr " · no conversation yet"
+
 #: src/components/credentials-view/CredentialView.tsx
 msgid " · not secret"
 msgstr " · not secret"
@@ -1137,11 +1141,6 @@ msgstr "{0} requires {1}; this project does not declare it, so its machines star
 msgid "{0} restarted"
 msgstr "{0} restarted"
 
-#. placeholder {0}: channelName(r.channel!)
-#: src/components/contact-picker/ContactsDialog.tsx
-msgid "{0} room"
-msgstr "{0} room"
-
 #. placeholder {0}: n.rules.length
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/inbound/InboundView.tsx
@@ -1387,13 +1386,10 @@ msgid "{changedCount} changed"
 msgstr "{changedCount} changed"
 
 #: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stakeholders/rows.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
 msgid "{channel} room"
 msgstr "{channel} room"
-
-#: src/components/contact-picker/AddressBookButton.tsx
-msgid "{channel} room · no conversation yet"
-msgstr "{channel} room · no conversation yet"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{cloudPlaces} cloud deployments"
@@ -12322,10 +12318,8 @@ msgstr "Desktop version"
 msgid "Detach from {0}"
 msgstr "Detach from {0}"
 
-#: src/components/stakeholders/PeoplePanel.tsx
-#: src/components/stakeholders/PeoplePanel.tsx
-#: src/components/stakeholders/StakeholderProjects.tsx
-#: src/components/stakeholders/StakeholderProjects.tsx
+#: src/components/stakeholders/rows.tsx
+#: src/components/stakeholders/rows.tsx
 msgid "Detach from this project"
 msgstr "Detach from this project"
 

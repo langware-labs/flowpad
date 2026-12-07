@@ -23,8 +23,9 @@ from flow_sdk.builtin.project import Project, _hub_roster
 from flow_sdk.builtin.user import User
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.address_book_spec import AddressBookPerson, AddressBookRoom
 from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
-from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile, fold_address
 
 logger = logging.getLogger(__name__)
 
@@ -150,10 +151,21 @@ def _query(key: str) -> str:
     return str(info.request.query_params.get(key) or "").strip() if info is not None else ""
 
 
-def _attached(projects: list[Project], kind: str, entries) -> list[dict]:
+def _holders(projects: list[Project]) -> dict[tuple[str, str, str], list[dict]]:
+    """Which projects hold each stakeholder, by ``(kind, channel, folded address)``."""
+    holders: dict[tuple[str, str, str], list[dict]] = {}
+    for project in projects:
+        ref = {"id": str(project.id), "name": project.name}
+        for kind, held in (("room", project.stakeholders.rooms), ("person", project.stakeholders.profiles)):
+            for entry in held:
+                holders.setdefault((kind, entry.channel, fold_address(entry.address)), []).append(ref)
+    return holders
+
+
+def _attached(holders: dict, kind: str, entries) -> list[dict]:
     """The projects that hold any of ``entries`` (profiles or one room) as a stakeholder."""
-    return [{"id": str(p.id), "name": p.name} for p in projects
-            if any(p.stakeholders.has(kind, e.channel, e.address) for e in entries)]
+    found = {ref["id"]: ref for e in entries for ref in holders.get((kind, e.channel, fold_address(e.address)), ())}
+    return list(found.values())
 
 
 def _ids(person: dict) -> set[str]:
@@ -168,7 +180,7 @@ def _standing(entry: dict, project_id: str, roster: set[str]) -> str | None:
     return "stakeholder" if any(p["id"] == project_id for p in entry["projects"]) else None
 
 
-async def _people(projects: list[Project]) -> list[dict]:
+async def _people(holders: dict) -> list[dict]:
     """Every contact, one entry a person: rows of one hub id or email are one person (a roster gives the
     id, a message the email). Never merged by name."""
     mine = await User.self_ids()
@@ -184,42 +196,39 @@ async def _people(projects: list[Project]) -> list[dict]:
         person["trusted"] = person["trusted"] or bool(u.trusted)
         person["profiles"] += [p for p in u.profiles if not any(p.is_same(q.channel, q.address) for q in person["profiles"])]
     for person in merged.values():
-        person["projects"] = _attached(projects, "person", person["profiles"])
-        person["profiles"] = [p.model_dump(mode="json") for p in person["profiles"]]
+        person["projects"] = _attached(holders, "person", person["profiles"])
     return list(merged.values())
 
 
-async def _rooms(projects: list[Project], discover: bool) -> list[dict]:
-    """Every room known here: one a conversation is held in, one attached to a project and — with
-    ``discover`` — one a channel's account can post in that has no conversation yet."""
-    from flow_sdk.builtin.data_source import DataSource, SourceStatus  # noqa: PLC0415
+async def _known_rooms(projects: list[Project]) -> list[tuple[ChatRoom, str | None]]:
+    """The rooms known here, each with its conversation if it has one: held by a conversation or attached to a project."""
+    held = [(c.room, str(c.id)) for c in await Conversation.in_rooms()]
+    return held + [(room, None) for project in projects for room in project.stakeholders.rooms]
 
+
+async def _discovered_rooms() -> list[tuple[ChatRoom, None]]:
+    """The rooms every usable channel account can post in — asked of the channels, so they may have no conversation yet."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+    sources = await DataSource.posting_to_rooms()
+    return [(room, None) for listed in await asyncio.gather(*(s.rooms() for s in sources)) for room in listed]
+
+
+def _room_entries(holders: dict, seen: list[tuple[ChatRoom, str | None]]) -> list[dict]:
+    """One entry a room, the first name and conversation seen for it."""
     found: dict[tuple[str, str], dict] = {}
-
-    def see(room, conversation_id: str | None = None) -> None:
-        entry = found.setdefault((room.channel, room.address.lower()), {
-            "kind": "room", "name": None, "channel": room.channel, "address": room.address, "conversation_id": None})
+    for room, conversation_id in seen:
+        entry = found.setdefault((room.channel, fold_address(room.address)), {
+            "kind": "room", "name": None, "channel": room.channel, "address": room.address, "conversation_id": None,
+            "projects": _attached(holders, "room", [room])})
         entry["name"] = entry["name"] or room.name
         entry["conversation_id"] = entry["conversation_id"] or conversation_id
-
-    for conversation in await Conversation.in_rooms():
-        see(conversation.room, str(conversation.id))
-    for project in projects:
-        for room in project.stakeholders.rooms:
-            see(room)
-    if discover:
-        for listed in await asyncio.gather(*(s.rooms() for s in await DataSource.get_all({"status": SourceStatus.ACTIVE.value}) if s.posts_to_rooms)):
-            for room in listed:
-                see(room)
-    for (channel, _), entry in found.items():
-        entry["has_conversation"] = entry["conversation_id"] is not None
-        entry["projects"] = _attached(projects, "room", [ChatRoom(channel=channel, address=entry["address"])])
     return list(found.values())
 
 
 def _matches(entry: dict, text: str) -> bool:
     words = [entry.get(k) for k in ("name", "email", "user_id", "address")]
-    words += [v for p in entry.get("profiles") or [] for v in (p.get("address"), p.get("name"))]
+    words += [v for p in entry.get("profiles") or [] for v in (p.address, p.name)]
     return any(text in str(w or "").lower() for w in words)
 
 
@@ -230,25 +239,34 @@ async def contacts() -> ApiResponse:
     ``?project=<id>`` says what each is to that project (``project``: ``member`` / ``stakeholder``) and
     lists those first. ``?text=`` keeps the entries naming it (an exact email or hub id wins outright).
     ``?discover=1`` also asks every channel for its rooms with no conversation yet; a search that finds
-    no room asks them by itself."""
+    nothing asks them by itself. ``?kind=room`` lists the rooms only."""
     project_id, text, discover = _query("project"), _query("text").lower(), _truthy(_query("discover"))
     projects = await Project.holding_stakeholders()
+    holders = _holders(projects)
+
+    async def people() -> list[dict]:
+        return await _people(holders) if _query("kind") != "room" else []
 
     async def roster_of() -> set[str]:
         return {i for m in await _hub_roster(project_id) for i in _ids(m)} if project_id else set()
 
-    people, rooms, roster = await asyncio.gather(_people(projects), _rooms(projects, discover), roster_of())
-    entries = people + rooms
+    async def none() -> list:
+        return []
+
+    persons, known, listed, roster = await asyncio.gather(
+        people(), _known_rooms(projects), _discovered_rooms() if discover else none(), roster_of())
+    entries = persons + _room_entries(holders, known + listed)
     if text:
         exact = [e for e in entries if text in (str(e.get("email") or ""), str(e.get("user_id") or "").lower())]
         kept = exact or [e for e in entries if _matches(e, text)]
         if not kept and not discover:
-            kept = [e for e in await _rooms(projects, discover=True) if _matches(e, text)]
+            kept = [e for e in _room_entries(holders, known + await _discovered_rooms()) if _matches(e, text)]
         entries = kept
     for entry in entries:
         entry["project"] = _standing(entry, project_id, roster) if project_id else None
     entries.sort(key=lambda e: (("member", "stakeholder", None).index(e["project"]), str(e.get("name") or "").lower()))
-    return ApiSuccessResponse(data={"contacts": entries})
+    shaped = [(AddressBookRoom if e["kind"] == "room" else AddressBookPerson)(**e) for e in entries]
+    return ApiSuccessResponse(data={"contacts": [e.model_dump(mode="json") for e in shaped]})
 
 
 @action.get(action_name="stakeholders", types=["project"])
