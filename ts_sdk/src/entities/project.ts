@@ -519,24 +519,31 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-/** What a browser choice holds: a browser's id (`<app>:<profile>`) or a browser driver's name. */
+/** What a browser choice holds: a browser's id (`<app>:<profile>`); "" for none. */
 export type SessionBrowser = string;
 
-export interface BrowserStatus {
-  /** What the project recommends. */
-  setting: SessionBrowser;
-  /** The person's own pick for this project on this computer; "" when none. */
-  pick: SessionBrowser;
-  /** The driver in use: for a session what it resolves to, else what a new session here gets. */
-  effective: SessionBrowser;
-  /** The one browser in use: the profile that was chosen, else the first its driver reaches; "" when none. */
-  effective_browser: string;
-  /** Which rung decided `effective`. */
-  source: 'pick' | 'session' | 'project' | 'default';
-  /** The browser that was asked for but this worker cannot use, by its title; "" when the choice stood. */
-  requested: string;
-  /** This session's worker, by vendor key. */
+/** The browser a session has (`BrowserLaunch`), or why it has none. */
+export interface SessionBrowserLaunch {
+  /** The browser's id; "" when the session has none. */
+  browser: SessionBrowser;
+  name: string;
+  /** The driver that reaches it; "" with no browser. */
+  kind: string;
+  /** Who decided: the person's order for the session, its launch, or this computer's selected browser. */
+  source: 'user' | 'launch' | 'selected' | 'none';
+  /** The session's worker, by vendor key. */
   worker: string;
+  /** With no browser, the one that was asked for; "" when none was. */
+  asked: SessionBrowser;
+  /** With no browser, why. */
+  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use';
+}
+
+export interface BrowserStatus {
+  /** The browser selected on this computer, for every project; "" when none is. */
+  selected: SessionBrowser;
+  /** For a session: the browser it launches with; else what a new session here would get. */
+  session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
@@ -1265,13 +1272,14 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The project's default browser on this computer — a browser's id or a driver's name, or ""
-   *  to go back to what the project recommends. Saved on this instance, never in the project. */
+  /** Select the browser this computer's sessions use (a browser's id; "" selects none). Saved
+   *  on this instance, for every project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
-  /** One session's own browser (a browser's id or a driver's name); it applies at the session's next launch. */
+  /** The person's order for one session (a browser's id; "" gives the choice back to the
+   *  selected browser); it applies at the session's next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
@@ -1296,8 +1304,8 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: string }>('browser-reset', { browser });
   }
 
-  /** The project's browser, what is available, and — for a session — what it resolves to
-   *  and its last browser call. */
+  /** This computer's browsers, the selected one, and the browser a session has (with its last
+   *  browser call), or why it has none. */
   async browserStatus(processId?: string): Promise<BrowserStatus> {
     const qs = processId ? `?process_id=${encodeURIComponent(processId)}` : '';
     return this.get<BrowserStatus>(`browser-status${qs}`);

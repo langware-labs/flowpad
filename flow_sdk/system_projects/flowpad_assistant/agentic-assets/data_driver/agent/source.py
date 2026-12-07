@@ -104,17 +104,19 @@ def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
 
 
 def browser_of(config: Mapping[str, Any]) -> str:
-    """The browser driver a browser-read connector runs on; "" for a connector that needs none. A
-    browser connector with none named is refused: a worker on whatever browser the session happens to
-    get would read another account's inbox."""
+    """The browser a browser-read connector runs on, by its id; "" for a connector that needs none.
+    A browser connector with none named is refused: a worker on whatever browser the session happens
+    to get would read another account's inbox. So is one that names no browser this machine's list
+    shows (a source saved before a browser had to be one of the person's own)."""
     if not profile_of(config).browser:
         return ""
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.browser_driver_spec import browser_id_of  # noqa: PLC0415
 
-    name = browser_drivers.choice_of(choice_id((config or {}).get("browser")))
-    if not browser_drivers.driver_of(name):
-        raise Rejected(f"config.browser is required: a browser (`flow browser list`) or one of {' | '.join(browser_drivers.names())}")
-    return name
+    browser = browser_id_of(choice_id((config or {}).get("browser")))
+    if not browser or not browser_drivers.listed(browser):
+        raise Rejected("config.browser is required: pick a browser from this computer's list (`flow browser list`)")
+    return browser
 
 
 class WorkerTransport(Protocol):
@@ -203,18 +205,17 @@ class AgentSource(MessageSource):
 
     @classmethod
     async def choices_for(cls, row: Any, field: str) -> list:
-        """The browsers this machine can give a worker, one per profile — the footer menu's list.
+        """The browsers of this machine that are set up, one per profile — the footer menu's list.
         Application state, so it is read from the application."""
         import asyncio  # noqa: PLC0415
 
         from flow_sdk import browsers  # noqa: PLC0415
-        from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
         from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
 
         if field != "browser":
             return []
-        found = await asyncio.to_thread(browsers.list_browsers, await resolve_default_worker_type())
-        return [Choice(id=browser.id, name=browser.name, detail=f"{browser.app} · {browser.transports[0].status.value.replace('_', ' ')}")
+        found = await asyncio.to_thread(browsers.list_browsers)
+        return [Choice(id=browser.id, name=browser.name, detail=f"{browser.app} · {browser.state.value.replace('_', ' ')}")
                 for browser in found if browser.pickable]
 
     @classmethod

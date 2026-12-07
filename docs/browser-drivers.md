@@ -8,62 +8,93 @@ tags:
 ---
 # Browser drivers
 
-A **browser driver** is one way a session drives a browser. It is a folder,
-`agentic-assets/browser_driver/<name>/`, shipped with Flowpad:
+A session uses **the browser selected on this computer**, unless the person orders another for
+that session or its launch names one. A **browser** is one browser app and one profile of it, named
+by its id, `<app>:<profile>` (`chrome:Profile 2`). A **browser driver** is the way a browser is
+reached. It is a folder, `agentic-assets/browser_driver/<name>/`, shipped with Flowpad:
 
 | File | What it is |
 |---|---|
 | `browser_driver.json` | the manifest (`BrowserDriverSpec`, `flow_sdk/schema/data_spec/browser_driver_spec.py`) |
-| `instructions.md` | what a session using it is told — the `BROWSER` layer of its system prompt |
+| `instructions.md` | the driver's own lines in what a session using it is told |
 | `agentic-assets/webapp/editor/` | its editor (three files; the behaviour is the SDK's `mountBrowserEditor`) |
 
-Nothing outside the folder names a driver. The loader (`flow_sdk/core/browser_drivers.py`) reads
-the folders; the launch, the footer menu and the editor ask the manifest.
+The loader (`flow_sdk/core/browser_drivers.py`) reads the folders; the launch, the footer menu and
+the editor ask the manifest.
 
 ## Shipped drivers
 
-| Name | Title | Workers | How it reaches a session | Window |
-|---|---|---|---|---|
-| `agent` | Flowpad integrated browser | all | MCP server `agent_browser` | Flowpad's own, a free port |
-| `chrome_debug` | Chrome debug | all | MCP server `chrome_debug` | Chrome Canary on port 9222; one already running there is reused |
-| `extension` | Chrome extension | claude | the worker's own `--chrome` switch | the user's Chrome |
+| Name | Title | Workers | How it reaches a session | Window | In the list |
+|---|---|---|---|---|---|
+| `extension` | Chrome extension | claude | the worker's own `--chrome` switch | the user's Chrome, one row per profile | yes |
+| `chrome_debug` | Chrome debug | all | MCP server `chrome_debug` | Chrome Canary on port 9222; one already running there is reused | yes |
+| `agent` | Flowpad integrated browser | all | MCP server `agent_browser` | Flowpad's own, a free port | no |
+
+**The internal browser** (`agent`, `listed: false`) is in no list and no form and cannot be
+selected. It runs only when it is named: a person's order for one session
+(`flow browser select chrome:agent-default`), a launch that names it, or `flow browser window`
+(what the real-browser skill uses). Nothing falls back to it.
 
 ## The manifest
 
 | Field | Meaning |
 |---|---|
-| `workers` | the supported workers by vendor key (`claude`, `codex`, `copilot`, `opencode`, `deepagents`); `*` is every other worker. Each entry: `attach` (`mcp_server` or `harness_extension`) and `setup` (what a person does first, for that worker). A worker with no entry is unsupported. |
+| `workers` | the supported workers by vendor key (`claude`, `codex`, `copilot`, `opencode`, `deepagents`); `*` is every other worker. Each entry: `attach` (`mcp_server` or `harness_extension`) and `setup` (what a person does first, for that worker). A worker with no entry is unsupported: its session has no browser. |
 | `mcp` | the server a session gets: `name`, `command`, `args`. Never name it `browser`: Copilot's model API reserves that namespace and refuses the whole turn. Templates over the config plus `{python}` and `{driver}`; a value fills one argument. |
 | `managed` | Flowpad starts and owns the window, on a profile of its own (`flow_sdk/core/agent_browser.py`). |
+| `listed` | its browser is in this machine's list and can be selected (default true). |
 | `apps` | the browser apps a managed driver may run (`chrome`, `edge`, `brave`, `chromium`, `canary`). |
 | `probe` | how availability is read without starting anything: `cdp` or `extension`. |
 | `config_fields`, `defaults` | what a person can set: `app`, `profile`, `port`. |
 | `tool_prefixes` | the tool names that mean "this session drove this browser". |
 
-## Which driver a session gets
+## Which browser a session gets
 
-`browser_choice.decide`, most specific first: the session's own browser, the project default on
-this computer, the project's recommendation, then `agent`. A choice is a driver's name or a browser
-kind (below); `browser_drivers.driver_of` reads the driver off either. A driver that does not
-support the session's worker is replaced by `agent`, and the answer keeps what was asked
-(`requested`) so the menu can say why.
+One rule, `browser_choice.decide`, read at every launch. A choice is a browser's id, nothing else.
 
-The session's own browser is `context_data["browser"]`: what its launch asked for, what
-`flow browser select` set, or what its first launch decided — the launch keeps that decision
-(`keep_choice`), so a later change of the project default never moves a session to another browser.
+| Source | Who decided | Where it is kept |
+|---|---|---|
+| `user` | the person ordered it for this session (`flow browser select`, a click in the menu inside a session) | `context_data["browser"]`, `browser_source: user` |
+| `launch` | the launch context named it: a message channel read through a page names its own | `context_data["browser"]`, `browser_source: launch` |
+| `selected` | the one browser selected on this computer | `preferences.browser.selected` |
+| `none` | no browser | nothing |
+
+- The first launch pins what it decided on the session (`keep_choice`), so a later change of the
+  selected browser never moves a session to another browser.
+- **Nothing falls back to another browser.** A browser that is gone from this machine, is not set
+  up, or that the session's worker cannot use gives `none` with a `reason` (`nothing_selected`,
+  `not_on_this_computer`, `setup_required`, `worker_cannot_use`). Such a session gets no browser
+  switch and no browser MCP server, and nothing is pinned, so its next launch decides again.
+- A browser no list shows may be named only by `user` or `launch`.
+
+Stored values written before this rule are read, never migrated: the old kind form
+(`chrome.extension.name.Profile 2`) names the same browser (`browser_id_of`); a driver's name, or
+the internal browser, as a session's or the computer's choice names nothing; what was kept per
+project (`preferences.browser.pick`) reads as the selected browser only when every project named
+the same listed browser. A `project_manifest.json` that still has a `browser` key loads, and the
+key is dropped.
+
+## What a session is told
+
+The `BROWSER` layer of the system prompt (`system_prompt.browser_layer`) is one block: the
+session's browser by name and id and who decided it, the `flow browser` rules
+(`instructions/browser.md`), then the driver's `instructions.md`. A session with no browser is told
+why and the one thing to hand the user (`instructions/browser_none.md`): `! flow browser setup`
+opens the browser they used last so they can name it.
 
 ## A channel read through a browser
 
 A message channel read in a signed-in page (LinkedIn, WhatsApp Web, Telegram Web) is a connector of the `agent` data driver
 (`agentic-assets/data_driver/agent/`, `CONNECTOR_PROFILES` row with `browser=True`). To a person it is
 a channel like any other: the driver offers it as a tile of its own in "Add a channel" (`offers` in its
-manifest), whose form asks for the browser alone. The source's
-config names its browser (`browser`: a browser's id, picked in the form from this machine's list, or
-a driver's name); the worker's launch asks for it as the session's own (`context_data["browser"]`),
-so the project default never replaces it.
+manifest), whose form asks for the browser alone. The form offers this machine's list — the browsers
+that are set up — so the internal browser is never offered. The source's config names its browser
+(`browser`: a browser's id); the worker's launch names it as the session's own
+(`context_data["browser"]`, source `launch`), so the selected browser never replaces it.
 
-- The source refuses to run on another browser (`require_browser`, `wrong_browser`): a worker the
-  driver does not support would read another account's inbox.
+- The source refuses to run when its session did not get that very browser (`require_browser`,
+  `wrong_browser`): any other browser would read another account's inbox.
+- A source saved on a driver's name or on the internal browser is refused until a browser is picked.
 - A page shows no message id and a time to the minute, so `page_batch.py` (run by the worker)
   builds each record's id from the conversation, sender, minute and words, and turns the page's
   local time into UTC. The reader and the sender both use it, so a sent message and its later
@@ -76,70 +107,61 @@ so the project default never replaces it.
   links to (`#<id>`: the Bot API `chat_id`, the `telegram` driver's key), so groups (negative ids)
   are skipped unopened, and Telegram's own service chat (`777000`, login codes) is never opened.
 
-## Browsers, transports and their states
+## Browsers and their state
 
-A **browser** is one browser a session can be given: a browser app and one profile of it, named
-`<app>:<profile>` (`chrome:Profile 2`). The profile part is the profile's folder id, never its
-displayed name. How a browser is reached is not in its name: each browser has **transports**
-(`extension`, `cdp`), one per driver that reaches it, the best first. Two drivers that reach the
-same profile give one browser with two transports.
+`browser_drivers.list_browsers` builds the list (`BrowserSpec`), the same for every worker: the
+driver that rides a worker's extension reaches each real browser profile on the machine
+(`owner: user`), with the folder's created time and the last time the profile browsed; a listed
+managed driver reaches its own window, on a profile of Flowpad's (`owner: flowpad`). The profile
+part of an id is the profile's folder id, never its displayed name. A profile list this process may
+not read (macOS privacy) is read off the folders, so those browsers are named by folder id.
 
-`browser_drivers.list_browsers` builds the list (`BrowserSpec`): a managed driver reaches its own
-window, on a profile of Flowpad's (`owner: flowpad`); the driver that rides the worker's extension
-reaches each real browser profile on the machine (`owner: user`), with the folder's created time and
-the last time the profile browsed. A profile list this process may not read (macOS privacy) is read
-off the folders, so those browsers are named by folder id.
+A row has one state word:
 
-A transport (`BrowserTransportSpec`) keeps what is set up apart from what is live:
-
-| Field | Values | Decided by |
+| `state` | Meaning | Decided by |
 |---|---|---|
-| `setup` | `ready`, `needs_setup` (`needs`: `name`, `app` or `extension`) | the person's name for it, then files on disk; nothing is started |
-| `connection` | `live`, `idle`, `failed` (`error`: what a session reported) | proof only: a window that answers, or a session's own call |
-| `scope` | `profile`, `browser` | `browser` when several profiles could be the connected one |
-| `supported` | true / false | whether the session's worker can use the driver |
-| `status` | `unsupported`, `needs_setup`, `failed`, `live`, `idle` | one word derived from the four above, for a menu |
+| `setup_required` | something is missing; `needs` says what: `name`, `extension` or `app` | the person's name for it, then files on disk; nothing is started |
+| `ready` | set up, at rest | — |
+| `connected` | proof only | a window of Flowpad's that answers; for a browser of the person's own, the session's check of which profile it is in |
+| `failing` | a session reported it (`error`), and nothing has proven it since | `flow browser error`, or a failed check |
+
+A row also carries `action`, the one thing a person can do on it: `setup`, `install` or `open`.
+`pickable` is `state != setup_required`. Whether a session's *worker* can use a browser is said on
+the session (`reason`), not on a row.
 
 **A browser of the person's own is set up by hand.** Flowpad cannot tell their profiles apart:
 the browser's list of profile names is not readable everywhere (macOS refuses it), so a row would
-say `Profile 1` and nobody could tell whose it is. Such a browser starts as `needs_setup` with
+say `Profile 1` and nobody could tell whose it is. Such a browser starts as `setup_required` with
 `needs: name` (`browser_drivers.needs_name`). **Set up** in the menu opens its window
 (`open_browser`, one command line per operating system) and asks, in Flowpad, what to call it; the
-saved name is what maps it. Until then it cannot be selected, picked as a default, or offered to a
-data source, and its name cannot be cleared afterwards. What its driver needs (`extension`) shows
-only once it is named. Flowpad's own windows are never asked.
-
-A session being set to use a browser never makes it `live`. The worker's extension says only that
-a browser is connected, not which profile, so with the extension in several profiles its connection
-has scope `browser`: the menu says it once above the rows, and no row turns green.
+saved name is what maps it. Until then it cannot be selected or offered to a data source, and its
+name cannot be cleared afterwards. What its driver needs (`extension`) shows only once it is named.
+**The first browser a person names becomes the selected one.**
 
 The footer's browser menu and `flow browser list` show that same list (`browsers` of the project's
-`browser-status`); `flow browser show` prints the browser the calling session has. Python code reads
-it through `flow_sdk.browsers` (`list_browsers`, `get_browser`, `rename_browser`, `hide_browser`,
-`report_browser_error`, `open_browser`).
+`browser-status`), ordered with the selected browser first, then the ones set up, then by last
+use. `browser-status` also answers `selected` and `session` (the `BrowserLaunch`: the browser, who
+decided it, or why there is none). Python code reads the list through `flow_sdk.browsers`
+(`list_browsers`, `get_browser`, `rename_browser`, `hide_browser`, `report_browser_error`, `open_browser`).
 
 | Command | What it does |
 |---|---|
-| `flow browser select <browser>` | this session's own browser; it applies at its next launch |
-| `flow browser default <browser>` | the project default on this computer |
-| `flow browser error <browser> <message>` | reports a failing browser: its row shows the message until the browser is selected again or the session's next call on it succeeds |
+| `flow browser use <browser>` | select the browser this computer's sessions use |
+| `flow browser select <browser>` | the person's order for this session; it applies at its next launch |
+| `flow browser setup [<browser>]` | open a browser on its setup page; with no id, the one used last that is not set up |
+| `flow browser verify` | print the page that tells which browser a tab is in, for this session |
+| `flow browser error <browser> <message>` | report a failing browser: its row shows the message until the browser is selected again or proven |
+| `flow browser window <start\|status\|front\|stop>` | the internal browser's window, its one entry point |
 
-In the menu, picking a row inside a session selects for that session; elsewhere it sets the project
-default. Each row has one action — Set up, then Install, then Open, by what is missing — and a
-"more" menu with Rename and Hide. A name is kept per machine (`preferences.browser.names`) and never changes the id.
-A hidden browser is kept per machine in `preferences.browser.hidden`, the menu shows it only under
-**All** (where it can be shown again), and `flow browser list` leaves it out. Nothing is
-uninstalled. The rules an agent follows are in the shipped `instructions/common.md`.
+In the menu, clicking a row selects it on this computer; inside a session it is also that
+session's own, from its next launch. A session whose browser is not the selected one says so in one
+line, with "Use the selected browser". Each row has its one action and a "more" menu with Rename,
+Hide and Reset setup. A name is kept per machine (`preferences.browser.names`) and never changes
+the id. A hidden browser is kept per machine in `preferences.browser.hidden`, the menu shows it
+only under **All** (where it can be shown again), and `flow browser list` leaves it out. Nothing is
+uninstalled.
 
-A choice saved before browsers had ids of their own (`chrome.extension.name.Profile 2`) names the
-same browser: `browser_id_of` reads it wherever one was stored (the saved names, errors and hidden
-marks, a project's pick, a session's own browser, a data source's `browser`), and what is written
-from then on is the new id.
-
-Selecting a browser records the profile; nothing yet makes the worker's extension attach to that
-profile rather than another connected one.
-
-## Setting up a browser of the person's own
+## Setting up a browser of the person's own, and checking it
 
 Flowpad finds the person's profiles on disk but cannot tell, at run time, which one the extension
 is driving. Set up opens the setup page (`GET /api/v1/browser-setup?browser=<id>&project=<id>`,
@@ -148,27 +170,30 @@ entered through the local gate) inside that profile. Serving it sets an HttpOnly
 cookies ignore the port). The page itself is a plain SDK page, `flow_sdk/server/pages/browser-setup.html`:
 its Save is the SDK's `project.renameBrowser`, the project's `browser-name` action.
 
-`GET /api/v1/browser-setup/whoami` reads it back: `{browser_id, name}`, or `browser_id: null` when
-the profile was never set up here or the cookie was cleared. `flow browser verify` prints this
-session's browser and that page's url; the agent opens it in its own tab and compares.
+`GET /api/v1/browser-setup/whoami?process=<id>` reads the cookie back and **checks it against the
+session's browser**: it answers `{browser_id, name, expected, match}` and records the result
+itself. A match is kept on the session (`context_data["browser_verified"]`), which is what makes
+the row `connected`; a tab in another profile, or in one never set up, is reported on the row
+(`WRONG_PROFILE`). A session on the extension is told to open that page (`flow browser verify`
+prints it) before its first browser action.
 
 ## Settings are this machine's
 
 A driver's config lives in the instance's `preferences.json` (`preferences.browser.config.<name>`),
-next to the pick (`preferences.browser.pick`). A profile is a folder of Flowpad's own under
-`~/.flow/instances/<instance>/browser/`; a real user profile is never used by a managed driver.
-The row's actions are what the editor calls: `describe`, `config`, `window` (`open` / `close`).
+next to the selected browser (`preferences.browser.selected`). A profile is a folder of Flowpad's
+own under `~/.flow/instances/<instance>/browser/`; a real user profile is never used by a managed
+driver. `flow_sdk/core/agent_browser.py` is the one writer of a managed window's state.
 
 ## Adding a browser
 
 Add a folder with the three parts above. `tests/unit/test_session_browser.py`
-(`test_a_browser_is_a_folder`) proves a driver no code names is listed, picked, attached with its own
+(`test_a_browser_is_a_folder`) proves a driver no code names is listed, attached with its own
 server and limited to the workers it declares.
 
 ```statements
 tag: browser_drivers.kind
 statements:
-  - text: A browser's id is <browser app>:<profile folder id>; how it is reached (its transports) is not part of the id.
+  - text: A browser's id is <browser app>:<profile folder id>; the driver that reaches it is not part of the id.
     basis: stated
     about:
       - flow_sdk/schema/data_spec/browser_driver_spec.py
@@ -178,19 +203,20 @@ statements:
     about:
       - ui/src/components/footer/BrowserChip.tsx
       - flow_sdk/core/browser_drivers.py
-  - text: A browser profile of the person's own starts as setup required; Set up opens it and a popup in Flowpad asks its name; the saved name maps it, and a browser that is not set up cannot be selected.
+  - text: A browser profile of the person's own starts as setup required; Set up opens it and asks its name; the saved name maps it, and a browser that is not set up cannot be selected.
     basis: stated
     about:
       - flow_sdk/core/browser_drivers.py
       - ui/src/components/footer/BrowserChip.tsx
-  - text: Transport kinds are extension and cdp; each transport has its own setup state (ready, needs_setup) and connection state (live, idle, failed), and live only comes from proof.
+  - text: A browser has one state, setup_required, ready, connected or failing; connected only comes from proof.
     basis: stated
     about:
       - flow_sdk/schema/data_spec/browser_driver_spec.py
-  - text: The profile part of an id is the profile's folder id (Default, Profile 2), not the name the browser displays; the displayed name, when readable, is what the editable name starts as.
+  - text: The internal Flowpad browser is in no list and cannot be selected by the user; it is used only when it is named explicitly.
     basis: stated
     about:
-      - flow_sdk/schema/data_spec/browser_driver_spec.py
+      - flow_sdk/core/browser_drivers.py
+      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/agent/browser_driver.json
 ```
 
 ```statements
@@ -198,16 +224,29 @@ tag: browser_drivers.choice
 depends_on:
   - browser_drivers.kind
 statements:
-  - text: A process stores the default browser driver in its private context once asked.
+  - text: A session uses the browser selected on this computer unless the user orders otherwise; one browser is selected per computer.
+    basis: stated
+    about:
+      - flow_sdk/builtin/agentic_process/browser_choice.py
+  - text: The session defines the browser it uses, and it is set upon launch; the launch context may set it, and a message channel or data source may enforce its own browser.
     basis: stated
     about:
       - flow_sdk/builtin/agentic_process/browser_choice.py
       - flow_sdk/builtin/agentic_process/process_assets.py
-  - text: A message channel or data source may override the process browser.
+      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/transport.py
+  - text: A user request always takes priority over the launch context and the selected browser.
     basis: stated
     about:
       - flow_sdk/builtin/agentic_process/browser_choice.py
-      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/transport.py
+  - text: There is no fallback to the internal browser or to any other browser; a session whose browser cannot be used has none and is told why.
+    basis: stated
+    about:
+      - flow_sdk/builtin/agentic_process/browser_choice.py
+      - flow_sdk/builtin/agentic_process/system_prompt.py
+  - text: A channel read through a page offers the user's browsers only.
+    basis: stated
+    about:
+      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/source.py
 ```
 
 ```statements
@@ -224,8 +263,15 @@ statements:
     basis: stated
     about:
       - flow_sdk/core/browser_profiles.py
-  - text: The extension is assumed to be per profile for now.
+  - text: Chrome debug stays in the list.
     basis: stated
+    about:
+      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/chrome_debug/browser_driver.json
+  - text: The session checks at first use which profile it is really in; a mismatch is reported on the browser's row.
+    basis: stated
+    about:
+      - flow_sdk/server/routes/browser_profiles.py
+      - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/extension/instructions.md
 ```
 
 ```statements
@@ -234,33 +280,39 @@ depends_on:
   - browser_drivers.menu
   - browser_drivers.choice
 statements:
-  - text: The agent communicates with the browser status using a new CLI, flow browser list, show and select; this is the same list the user sees.
+  - text: The agent communicates with the browser status using a CLI, flow browser list, show, select and use; this is the same list the user sees.
     basis: stated
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py
-  - text: Instructions in the common agent set the rules for setting the browser; the CLI helps further.
+  - text: The session's system prompt names the selected browser and carries the rules for using the browser CLI.
     basis: stated
     about:
-      - flow_sdk/system_projects/flowpad_assistant/instructions/common.md
-  - text: If the selected browser, given by flow browser show, is failing, the agent stops, updates the list with the error and asks for guidance.
+      - flow_sdk/builtin/agentic_process/system_prompt.py
+      - flow_sdk/system_projects/flowpad_assistant/instructions/browser.md
+  - text: If the session's browser, given by flow browser show, is failing, the agent stops, updates the list with the error and asks for guidance.
     basis: stated
     about:
-      - flow_sdk/system_projects/flowpad_assistant/instructions/common.md
+      - flow_sdk/system_projects/flowpad_assistant/instructions/browser.md
       - flow_sdk/cli/commands/browser_cmd.py
   - text: The list error state is reported by flow browser error <browser> <error message>.
     basis: stated
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/core/browser_drivers.py
-  - text: Select changes the current process; default sets the project default.
+  - text: Select changes the current session; use selects the browser of this computer.
     basis: stated
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py
-  - text: An error on a row clears when that browser is selected again or its next call succeeds.
+  - text: An error on a row clears when that browser is selected again or proven again.
     basis: stated
     about:
       - flow_sdk/builtin/project.py
       - flow_sdk/core/browser_drivers.py
+  - text: The internal window has one entry point, flow browser window, which the real-browser skill uses.
+    basis: stated
+    about:
+      - flow_sdk/core/agent_browser.py
+      - flow_sdk/system_projects/flowpad_assistant/.claude/skills/real-browser/scripts/browser.mjs
 ```

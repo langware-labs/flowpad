@@ -66,84 +66,21 @@ def browser_id_of(value: object) -> str:
     return f"{app}:{profile}" if app else ""
 
 
-class BrowserSetup(StrEnum):
-    """Whether a transport can be used at all. Read from disk; never starts anything."""
+class BrowserState(StrEnum):
+    """One word for a browser on this machine — what a menu and ``flow browser list`` write."""
 
+    #: Something is missing before a session can be given it: :attr:`BrowserSpec.needs` says what.
+    SETUP_REQUIRED = "setup_required"
     READY = "ready"
-    #: Something is missing: :attr:`BrowserTransportSpec.needs` says what.
-    NEEDS_SETUP = "needs_setup"
-
-
-class BrowserConnection(StrEnum):
-    """Whether a transport works right now. ``live`` only ever comes from proof."""
-
-    #: A window that answers, or a session's own call that worked.
-    LIVE = "live"
-    IDLE = "idle"
-    #: A call that failed, or a failure a session reported (:attr:`BrowserTransportSpec.error`).
-    FAILED = "failed"
-
-
-class BrowserScope(StrEnum):
-    """Whose connection it is."""
-
-    #: This profile's own.
-    PROFILE = "profile"
-    #: The whole browser's: which of its profiles is connected is not known.
-    BROWSER = "browser"
-
-
-class BrowserStatus(StrEnum):
-    """One word for a transport on ITS browser, decided once here from the facts above — what a
-    menu and ``flow browser list`` write."""
-
-    UNSUPPORTED = "unsupported"
-    NEEDS_SETUP = "needs_setup"
-    FAILED = "failed"
-    LIVE = "live"
-    IDLE = "idle"
-
-
-class BrowserTransportSpec(DataSpec):
-    """One way a browser is reached. A browser can have several."""
-
-    #: How it is reached — the driver's ``probe`` (``extension``, ``cdp``). Open: a new way is a new word.
-    kind: str
-    #: The driver folder that provides it.
-    driver: str
-    setup: BrowserSetup = BrowserSetup.READY
-    #: What is missing when ``setup`` is ``needs_setup``: ``name`` (the person has not set this
-    #: browser up yet), ``app`` (the browser itself) or ``extension``.
-    needs: str = ""
-    install_url: str = ""
-    connection: BrowserConnection = BrowserConnection.IDLE
-    scope: BrowserScope = BrowserScope.PROFILE
-    #: What failed, when ``connection`` is ``failed`` and a session said.
-    error: str = ""
-    #: The session's worker can use it.
-    supported: bool = True
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def status(self) -> BrowserStatus:
-        if not self.supported:
-            return BrowserStatus.UNSUPPORTED
-        if self.setup is BrowserSetup.NEEDS_SETUP:
-            return BrowserStatus.NEEDS_SETUP
-        # A connection that is the whole browser's proves nothing about THIS profile: its word
-        # stays at rest. A failure a session reported on this browser (``error``) is its own.
-        if self.scope is BrowserScope.BROWSER and not self.error:
-            return BrowserStatus.IDLE
-        return BrowserStatus(self.connection.value)
-
-    @property
-    def usable(self) -> bool:
-        return self.supported and self.setup is BrowserSetup.READY
+    #: Proof only: a window that answers, or a session that checked which profile it is in.
+    CONNECTED = "connected"
+    #: A session reported it failing (:attr:`BrowserSpec.error`), and nothing has worked since.
+    FAILING = "failing"
 
 
 class BrowserSpec(DataSpec):
     """One browser a session can be given: a browser app and one profile of it. ``id`` names it —
-    ``<app>:<profile>`` (``chrome:Profile 2``). How it is reached is in ``transports``, not in its name."""
+    ``<app>:<profile>`` (``chrome:Profile 2``). How it is reached (``driver``) is not in its name."""
 
     #: The browser app, by ``browser_profiles`` id (``chrome``, ``canary``).
     app: str
@@ -158,8 +95,15 @@ class BrowserSpec(DataSpec):
     hidden: bool = False
     created: Optional[str] = None
     last_used: Optional[str] = None
-    #: The ways it is reached, the best first.
-    transports: list[BrowserTransportSpec] = Field(default_factory=list)
+    #: The driver folder that reaches it.
+    driver: str = ""
+    state: BrowserState = BrowserState.READY
+    #: What is missing when ``state`` is ``setup_required``: ``name`` (the person has not set this
+    #: browser up yet), ``app`` (the browser itself) or ``extension``.
+    needs: str = ""
+    install_url: str = ""
+    #: What a session said, when ``state`` is ``failing``.
+    error: str = ""
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -169,8 +113,17 @@ class BrowserSpec(DataSpec):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def pickable(self) -> bool:
-        """A session can be given it: some transport is set up and its worker can use it."""
-        return any(t.usable for t in self.transports)
+        """It is set up: it can be selected and a session can be given it."""
+        return self.state is not BrowserState.SETUP_REQUIRED
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def action(self) -> Literal["setup", "install", "open"]:
+        """The one thing a person can do on its row: set it up (name it), install what is missing,
+        else bring its window up."""
+        if self.needs == "name":
+            return "setup"
+        return "install" if self.state is BrowserState.SETUP_REQUIRED and self.install_url else "open"
 
 
 class WorkerSetupSpec(DataSpec):
@@ -194,17 +147,20 @@ class BrowserMcpSpec(DataSpec):
 class BrowserDriverSpec(AssetDocumentSpec):
     main_file: ClassVar[str | None] = "browser_driver.json"
 
-    #: The registry key AND the folder name; what a project's ``browser`` and a person's pick hold.
+    #: The registry key AND the folder name.
     name: str = Field(min_length=1)
     title: str = ""
     icon: str = ""
     description: str = ""
     #: The workers it supports, by vendor key (``claude``, ``codex``…); ``*`` is every other
-    #: worker. A worker with no entry is unsupported and gets the default driver instead.
+    #: worker. A worker with no entry is unsupported: its session has no browser.
     workers: dict[str, WorkerSetupSpec] = Field(default_factory=dict)
     mcp: Optional[BrowserMcpSpec] = None
     #: Flowpad starts and owns the window (a profile of its own); else the worker owns it.
     managed: bool = False
+    #: Its browser is in this machine's list and can be selected. ``false``: a browser that is
+    #: used only when a person or a launch names it.
+    listed: bool = True
     #: The browser apps a managed driver may run, by ``browser_profiles`` id; the first installed
     #: one is the default.
     apps: list[str] = Field(default_factory=list)

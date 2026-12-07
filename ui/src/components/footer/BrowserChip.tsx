@@ -1,5 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { BrowserStatus, BrowserTransportStatus, IBrowser, IBrowserTransport, SessionBrowser } from '@sdk';
+import type { BrowserRowState, BrowserStatus, IBrowser, SessionBrowser, SessionBrowserLaunch } from '@sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -22,7 +22,7 @@ export type ChipState = 'idle' | 'live' | 'dropped';
 
 export function chipState(s: BrowserStatus, now: number): ChipState {
   const use = s.last_use;
-  if (!use || use.family !== s.effective) return 'idle';
+  if (!use || !s.session.kind || use.family !== s.session.kind) return 'idle';
   if (use.failed) return 'dropped';
   const at = use.at ? Date.parse(use.at) : NaN;
   return Number.isFinite(at) && now - at < LIVE_MS ? 'live' : 'idle';
@@ -137,28 +137,40 @@ export function Row({
 
 type Tone = 'ok' | 'warn' | 'muted' | 'error' | 'plain';
 
-const TONE: Record<BrowserTransportStatus, Tone> = {
-  live: 'ok',
-  idle: 'plain',
-  needs_setup: 'muted',
-  failed: 'error',
-  unsupported: 'muted',
+const TONE: Record<BrowserRowState, Tone> = {
+  connected: 'ok',
+  ready: 'plain',
+  setup_required: 'muted',
+  failing: 'error',
 };
 
-/** A transport's state as a row words it. The state is decided once, on the backend. */
-function StateNote({ transport, status }: { transport: IBrowserTransport; status: BrowserTransportStatus }) {
-  switch (status) {
-    case 'live':
-      return <Trans>live</Trans>;
-    case 'idle':
+/** A browser's state as a row words it. The state is decided once, on the backend. */
+function StateNote({ browser }: { browser: IBrowser }) {
+  switch (browser.state) {
+    case 'connected':
+      return <Trans>connected</Trans>;
+    case 'ready':
       return <Trans>ready</Trans>;
-    case 'failed':
-      return <ErrorChip message={transport.error} />;
-    case 'needs_setup':
-      if (transport.needs === 'name') return <Trans>setup required</Trans>;
-      return transport.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
+    case 'failing':
+      return <ErrorChip message={browser.error} />;
     default:
-      return <Trans>not for this worker</Trans>;
+      if (browser.needs === 'name') return <Trans>setup required</Trans>;
+      return browser.needs === 'extension' ? <Trans>no extension</Trans> : <Trans>not installed</Trans>;
+  }
+}
+
+/** Why a session has no browser, in the menu's words. */
+function NoBrowser({ session }: { session: SessionBrowserLaunch }) {
+  const name = session.name || session.asked;
+  switch (session.reason) {
+    case 'worker_cannot_use':
+      return <Trans>{name} cannot be used by this session's worker. Select a browser it can use.</Trans>;
+    case 'setup_required':
+      return <Trans>{name} is not set up yet.</Trans>;
+    case 'not_on_this_computer':
+      return <Trans>{name} is not on this computer. Select another browser.</Trans>;
+    default:
+      return <Trans>No browser is selected. Set one up and the agent will use it.</Trans>;
   }
 }
 
@@ -195,18 +207,12 @@ export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent'
 const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
 const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
 
-/** The row's one button, by what its browser still needs: the person's name for it, then what
- *  its driver installs, then nothing. */
-function rowAction(first: IBrowserTransport | undefined): 'setup' | 'install' | 'open' {
-  if (first?.needs === 'name') return 'setup';
-  return first?.setup === 'needs_setup' && first.install_url ? 'install' : 'open';
-}
-
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */
 function BrowserRow({
   browser,
   selected,
+  inSession,
   onSelect,
   onRename,
   onHide,
@@ -219,7 +225,10 @@ function BrowserRow({
   /** Start setting the browser up: open it for the person, and ask what to call it. */
   onSetUp: () => void;
   browser: IBrowser;
+  /** It is the browser selected on this computer. */
   selected: boolean;
+  /** The open session has it, though another one is selected. */
+  inSession: boolean;
   onSelect: () => void;
   onRename: (name: string) => Promise<void>;
   /** Take it off the list (true) or put it back; the browser itself is untouched. */
@@ -230,28 +239,25 @@ function BrowserRow({
   const rename = useInlineRename(browser.name, onRename);
   const Glyph = lucideByName(browser.icon);
   const testId = `browser-row-${browser.id}`;
-  const [first, ...others] = browser.transports;
-  const status = first?.status ?? 'unsupported';
   const used = formatDay(browser.last_used);
-  const action = rowAction(first);
+  const action = browser.action;
   return (
     <Row
       testId={testId}
-      data={{ 'data-status': status, 'data-setup': first?.setup ?? '', 'data-connection': first?.connection ?? '' }}
+      data={{ 'data-state': browser.state, 'data-needs': browser.needs }}
       icon={<Glyph className="h-3.5 w-3.5" />}
       name={browser.name}
-      note={browser.hidden ? <Trans>hidden</Trans> : first ? <StateNote transport={first} status={status} /> : null}
-      tone={browser.hidden ? 'muted' : TONE[status]}
+      note={browser.hidden ? <Trans>hidden</Trans> : <StateNote browser={browser} />}
+      tone={browser.hidden ? 'muted' : TONE[browser.state]}
       below={
-        (used || others.length > 0) && (
+        (used || inSession) && (
           <span className="flex gap-1.5 whitespace-nowrap">
-            {used && <Trans>used {used}</Trans>}
-            {/* Reached more than one way: the other ways, by name. */}
-            {others.map((other) => (
-              <span key={other.kind} data-testid={`${testId}-also-${other.kind}`}>
-                <Trans>also {other.kind}</Trans>
+            {inSession && (
+              <span data-testid={`${testId}-in-session`}>
+                <Trans>this session</Trans>
               </span>
-            ))}
+            )}
+            {used && <Trans>used {used}</Trans>}
           </span>
         )
       }
@@ -281,7 +287,7 @@ function BrowserRow({
               </button>
             )}
             {action === 'install' && (
-              <a className={smallBtn} href={first.install_url} target="_blank" rel="noreferrer" data-testid={`${testId}-install`}>
+              <a className={smallBtn} href={browser.install_url} target="_blank" rel="noreferrer" data-testid={`${testId}-install`}>
                 <Trans>Install</Trans>
               </a>
             )}
@@ -303,7 +309,7 @@ function BrowserRow({
                     <Trans>Rename</Trans>
                   </DropdownMenuItem>
                 )}
-                {!selected && (
+                {!selected && !inSession && (
                   <DropdownMenuItem data-testid={`${testId}-hide`} onSelect={() => onHide(true)}>
                     <Trans>Hide</Trans>
                   </DropdownMenuItem>
@@ -320,9 +326,9 @@ function BrowserRow({
   );
 }
 
-/** Footer chip: the browser this session (or, outside a session, a new session of the project)
- *  uses, why it is that one, and a picker of this computer's browsers. Picking is the person's own
- *  choice for this project on this computer; a session picks it up at its next launch. */
+/** Footer chip: this computer's browsers and the one selected on it — what every session uses
+ *  unless the person orders another for one session. Clicking a row selects it; inside a session
+ *  it is also that session's own, from its next launch. */
 export function BrowserChip() {
   const { t } = useLingui();
   const { project, processId, status, refresh } = useBrowserStatus();
@@ -336,16 +342,18 @@ export function BrowserChip() {
 
   const state = chipState(status, Date.now());
   const browsers = status.browsers ?? [];
-  const inUse = browsers.find((b) => b.id === status.effective_browser);
-  // A session's own browser, or the project's default ("" gives the choice back one level up).
-  const pick = async (browser: SessionBrowser, session: boolean) => {
-    await (session && processId ? project.selectBrowser(processId, browser) : project.setBrowser(browser));
+  const { session, selected } = status;
+  const inUse = browsers.find((b) => b.id === (session.browser || selected));
+  // The person's choice: this computer's selected browser, and the open session's own with it.
+  const pick = async (browser: SessionBrowser) => {
+    await project.setBrowser(browser);
+    if (processId) await project.selectBrowser(processId, browser);
     await refresh();
   };
   const openSetup = async (browser: string) => {
     setFailure('');
     try {
-      // Flowpad's own browser answers with its setup page, shown in a Flowpad tab.
+      // A browser set up in a Flowpad tab answers with its setup page.
       const { url } = await project.openBrowser(browser, true);
       if (url) {
         setOpen(false);
@@ -355,20 +363,18 @@ export function BrowserChip() {
       setFailure(error instanceof Error ? error.message : String(error));
     }
   };
-  const label = inUse?.name ?? status.effective;
+  const label = inUse?.name ?? t`No browser`;
   // No matching browser (or one without an icon): still a browser glyph, never the generic document.
   const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
-  const why = status.requested
-    ? t`${status.requested} is not for this worker`
-    : status.source === 'pick'
-      ? t`Your pick on this computer`
-      : status.source === 'session'
-        ? t`Set for this session`
-        : status.source === 'project'
-          ? t`Recommended by this project`
-          : t`Default`;
-  // A connection known for the whole browser only: said once, never on a profile's row.
-  const unplaced = browsers.flatMap((b) => b.transports).find((x) => x.scope === 'browser' && x.connection === 'live');
+  // The open session has another browser than the selected one: its launch named it, or the
+  // person ordered it, or it launched before the selection changed.
+  const apart = Boolean(processId && session.browser && session.browser !== selected);
+  const why =
+    session.source === 'launch'
+      ? t`its launch names it`
+      : session.source === 'user'
+        ? t`you chose it for this session`
+        : t`it launched with it`;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -377,12 +383,13 @@ export function BrowserChip() {
           type="button"
           data-testid="footer-browser-chip"
           data-state={state}
-          data-browser={status.effective}
+          data-browser={session.browser}
           aria-label={label}
           title={status.last_use?.url ? `${label} · ${status.last_use.url}` : label}
           className={cn(
             'relative flex shrink-0 items-center gap-1 rounded-sm border border-transparent px-1.5 text-[10px] hover:bg-accent',
             state === 'dropped' && 'border-red-900 text-red-400',
+            !session.browser && 'text-muted-foreground',
           )}
         >
           <span className="relative inline-flex">
@@ -409,19 +416,29 @@ export function BrowserChip() {
             onChange={setList}
             testId="browser-list"
           />
-          <span className="flex-1" />
-          <span className="text-[11px] text-muted-foreground" data-testid="browser-source" data-source={status.source}>
-            {why}
-          </span>
         </div>
         {failure && (
           <div className="border-t border-red-500/60 bg-red-500/10 px-3 py-1.5 text-[11px]" role="alert" data-testid="browser-open-failed">
             {failure}
           </div>
         )}
-        {unplaced && (
-          <div className="border-t px-3 py-1.5 text-[11px] text-green-600 dark:text-green-400" data-testid="browser-unplaced">
-            <Trans>The {unplaced.kind} is connected. Which profile it is on is not known.</Trans>
+        {!session.browser && (
+          <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="browser-none" data-reason={session.reason}>
+            <NoBrowser session={session} />
+          </div>
+        )}
+        {apart && (
+          <div className="flex items-center gap-2 border-t px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="browser-session" data-source={session.source}>
+            <span className="min-w-0 flex-1">
+              <Trans>
+                This session uses {session.name}: {why}.
+              </Trans>
+            </span>
+            {selected && (
+              <button type="button" className={smallBtn} data-testid="browser-unselect" onClick={() => void project.selectBrowser(processId!, '').then(refresh)}>
+                <Trans>Use the selected browser</Trans>
+              </button>
+            )}
           </div>
         )}
         {browsers
@@ -430,8 +447,9 @@ export function BrowserChip() {
             <BrowserRow
               key={b.id}
               browser={b}
-              selected={b.id === status.effective_browser}
-              onSelect={() => void pick(b.id, true)}
+              selected={b.id === selected}
+              inSession={apart && b.id === session.browser}
+              onSelect={() => void pick(b.id)}
               onRename={async (name) => {
                 await project.renameBrowser(b.id, name);
                 await refresh();
@@ -444,36 +462,6 @@ export function BrowserChip() {
               onReset={() => void project.resetBrowser(b.id).then(refresh)}
             />
           ))}
-        {processId && status.source === 'session' && (
-          <button
-            type="button"
-            data-testid="browser-unselect"
-            onClick={() => void pick('', true)}
-            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
-          >
-            <Trans>Use the project default in this session</Trans>
-          </button>
-        )}
-        {processId && status.effective_browser && status.pick !== status.effective_browser && (
-          <button
-            type="button"
-            data-testid="browser-make-default"
-            onClick={() => void pick(status.effective_browser, false)}
-            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
-          >
-            <Trans>Make this the project default</Trans>
-          </button>
-        )}
-        {status.pick && (
-          <button
-            type="button"
-            data-testid="browser-unpick"
-            onClick={() => void pick('', false)}
-            className="flex w-full border-t px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
-          >
-            <Trans>Use the project's choice</Trans>
-          </button>
-        )}
       </PopoverContent>
     </Popover>
   );

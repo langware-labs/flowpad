@@ -838,10 +838,9 @@ msgstr "{0} is issuing your LLM calls. Close this window (⌘W) — you're done 
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} is linked. Your agent goes live as soon as its machine is ready."
 
-#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
-msgid "{0} is not for this worker"
-msgstr "{0} is not for this worker"
+#~ msgid "{0} is not for this worker"
+#~ msgstr "{0} is not for this worker"
 
 #. placeholder {0}: harness.label
 #. placeholder {0}: row.missing_tool || row.manager_title
@@ -1827,6 +1826,10 @@ msgstr "{name} asks: {0}"
 msgid "{name} avatar"
 msgstr "{name} avatar"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} cannot be used by this session's worker. Select a browser it can use."
+msgstr "{name} cannot be used by this session's worker. Select a browser it can use."
+
 #: src/components/tags/MessageTags.tsx
 msgid "{name} failed"
 msgstr "{name} failed"
@@ -1846,6 +1849,14 @@ msgstr "{name} is added. Setting it up…"
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
 msgstr "{name} is listening."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} is not on this computer. Select another browser."
+msgstr "{name} is not on this computer. Select another browser."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} is not set up yet."
+msgstr "{name} is not set up yet."
 
 #: src/hooks/use-rag-roots.tsx
 msgid "{name} is ready to search"
@@ -4487,10 +4498,9 @@ msgstr "Already upgraded? Check again"
 msgid "Also"
 msgstr "Also"
 
-#. placeholder {0}: other.kind
 #: src/components/footer/BrowserChip.tsx
-msgid "also {0}"
-msgstr "also {0}"
+#~ msgid "also {0}"
+#~ msgstr "also {0}"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -8713,6 +8723,7 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "Connect your GitHub account to open it. Whoever shared the sandbox can't do this for you."
 
 #: src/components/conversation/SessionCard.tsx
+#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "connected"
 
@@ -11508,7 +11519,6 @@ msgstr "default"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -18115,6 +18125,10 @@ msgstr "It is no longer one of the endpoints the hub lists for you — or this m
 msgid "it lasted"
 msgstr "it lasted"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "it launched with it"
+msgstr "it launched with it"
+
 #: src/pages/entry/EntityLanding.tsx
 msgid "It lives in git under {repoPath}. Clone it, and open it in the FlowPad desktop app."
 msgstr "It lives in git under {repoPath}. Clone it, and open it in the FlowPad desktop app."
@@ -18209,6 +18223,10 @@ msgstr "Its files live in git, and it is not linked to a repository yet. Publish
 #: src/components/automations/AutomationPage.tsx
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "Its folder is removed too. Past runs stay in the history."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "its launch names it"
+msgstr "its launch names it"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Its machine may use it"
@@ -19125,7 +19143,6 @@ msgstr "Listen on {0}"
 msgid "listening"
 msgstr "listening"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -19945,8 +19962,8 @@ msgstr "Make this the default assistant"
 #~ msgstr "Make this the message's tag. No automation runs."
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Make this the project default"
-msgstr "Make this the project default"
+#~ msgid "Make this the project default"
+#~ msgstr "Make this the project default"
 
 #: src/components/search-index/index-copy.ts
 msgid "Make your records searchable"
@@ -21718,6 +21735,14 @@ msgstr "No bookmarks yet"
 msgid "No branches yet — the first push creates {defaultBranch}."
 msgstr "No branches yet — the first push creates {defaultBranch}."
 
+#: src/components/footer/BrowserChip.tsx
+msgid "No browser"
+msgstr "No browser"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "No browser is selected. Set one up and the agent will use it."
+msgstr "No browser is selected. Set one up and the agent will use it."
+
 #: src/components/token-plan/TokenPlanChip.tsx
 msgid "no budget"
 msgstr "no budget"
@@ -23329,8 +23354,8 @@ msgid "not fired yet"
 msgstr "not fired yet"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "not for this worker"
-msgstr "not for this worker"
+#~ msgid "not for this worker"
+#~ msgstr "not for this worker"
 
 #: src/components/assets/DependencyChips.tsx
 msgid "not found"
@@ -28074,8 +28099,8 @@ msgid "Recommended automations"
 msgstr "Recommended automations"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Recommended by this project"
-msgstr "Recommended by this project"
+#~ msgid "Recommended by this project"
+#~ msgstr "Recommended by this project"
 
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
@@ -31846,8 +31871,8 @@ msgid "Set conversation project"
 msgstr "Set conversation project"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Set for this session"
-msgstr "Set for this session"
+#~ msgid "Set for this session"
+#~ msgstr "Set for this session"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Set it"
@@ -34943,10 +34968,9 @@ msgstr "The \"{attachSkillName}\" skill is not installed."
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "The \"{skillName}\" skill is not installed."
 
-#. placeholder {0}: unplaced.kind
 #: src/components/footer/BrowserChip.tsx
-msgid "The {0} is connected. Which profile it is on is not known."
-msgstr "The {0} is connected. Which profile it is on is not known."
+#~ msgid "The {0} is connected. Which profile it is on is not known."
+#~ msgstr "The {0} is connected. Which profile it is on is not known."
 
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
@@ -36655,6 +36679,10 @@ msgstr "This sandbox loads code from a private repository."
 msgid "This sends a cloud action per conversation:"
 msgstr "This sends a cloud action per conversation:"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "this session"
+msgstr "this session"
+
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "This session belongs to a different project."
 msgstr "This session belongs to a different project."
@@ -36687,6 +36715,11 @@ msgstr "This session points to a stale compute node and could not be restored."
 #: src/routes/loaders/load-dock-pointer.ts
 msgid "This session URL is malformed or unavailable."
 msgstr "This session URL is malformed or unavailable."
+
+#. placeholder {0}: session.name
+#: src/components/footer/BrowserChip.tsx
+msgid "This session uses {0}: {why}."
+msgstr "This session uses {0}: {why}."
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "This setup belongs to no project here, so it has no run to show."
@@ -38222,17 +38255,21 @@ msgid "Use the default home"
 msgstr "Use the default home"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use the project default in this session"
-msgstr "Use the project default in this session"
+#~ msgid "Use the project default in this session"
+#~ msgstr "Use the project default in this session"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use the project's choice"
-msgstr "Use the project's choice"
+#~ msgid "Use the project's choice"
+#~ msgstr "Use the project's choice"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/metrics-chart.tsx
 msgid "Use the refresh button in the toolbar to retry"
 msgstr "Use the refresh button in the toolbar to retry"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Use the selected browser"
+msgstr "Use the selected browser"
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Use this vault on this computer"
@@ -39913,6 +39950,10 @@ msgstr "You can't invite people here — ask {ownerName}."
 msgid "You can't invite people here."
 msgstr "You can't invite people here."
 
+#: src/components/footer/BrowserChip.tsx
+msgid "you chose it for this session"
+msgstr "you chose it for this session"
+
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "You declined it."
 msgstr "You declined it."
@@ -40166,8 +40207,8 @@ msgid "Your own provider key. Usage is billed to your provider account."
 msgstr "Your own provider key. Usage is billed to your provider account."
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Your pick on this computer"
-msgstr "Your pick on this computer"
+#~ msgid "Your pick on this computer"
+#~ msgstr "Your pick on this computer"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."

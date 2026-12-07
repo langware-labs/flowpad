@@ -39,6 +39,49 @@ def test_setup_marks_the_browser_and_whoami_reads_it_back(client):
         "another instance on another port does not read this one's mark"
 
 
+def test_a_session_asking_whoami_has_its_browser_checked_and_recorded(client, monkeypatch):
+    """The page compares the tab's browser with the session's and records it: a match is the proof
+    that makes its row connected; another profile, or one never set up, is reported on that row."""
+    from flow_sdk.builtin.agentic_process import browser_choice as bc
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.core import browser_drivers as bd
+
+    saves, reported = [], []
+
+    class Session(SimpleNamespace):
+        async def save(self):
+            saves.append(dict(self.context_data))
+
+    session = Session(context_data={"browser": WORK})
+
+    async def by_id(cls, process_id):
+        return session if process_id == "s-1" else None
+
+    async def launch(process):
+        return bc.BrowserLaunch(browser=WORK, kind="extension")
+
+    monkeypatch.setattr(AgenticProcess, "get_by_id", classmethod(by_id))
+    monkeypatch.setattr(bc, "resolve_for", launch)
+    monkeypatch.setattr(bd, "report_error", lambda browser, message: reported.append((browser, message)))
+    ask = lambda c, process="s-1": c.get("/api/v1/browser-setup/whoami", params={"process": process}).json()["data"]  # noqa: E731
+
+    never = ask(client)
+    assert (never["browser_id"], never["expected"], never["match"]) == (None, WORK, False)
+    assert reported == [(WORK, "WRONG_PROFILE: the session's tab is in a browser that was never set up here")] and not saves
+
+    client.cookies.update({"flowpad-browser-6001": "chrome:Default"})
+    assert ask(client)["match"] is False and "chrome:Default" in reported[-1][1], "another profile than the session's"
+
+    client.cookies.update({"flowpad-browser-6001": WORK})
+    assert ask(client, "agentic_process-s-1")["match"] is True
+    assert reported[2:] == [(WORK, "")], "proven: the failure reported before is over"
+    assert saves[-1]["browser_verified"]["browser"] == WORK and saves[-1]["browser_verified"]["at"]
+
+    client.cookies.update({"flowpad-browser-6001": "chrome:Default"})
+    assert ask(client)["match"] is False and "browser_verified" not in saves[-1], "a later mismatch takes the proof back"
+    assert ask(client, "no-such")  == {"browser_id": "chrome:Default", "name": "", "expected": "", "match": False}
+
+
 def test_an_unknown_browser_gets_no_mark(client):
     for value in ("chrome:Nope", "extension", ""):
         page = client.get("/api/v1/browser-setup", params={"browser": value})
@@ -64,13 +107,15 @@ def test_verify_prints_the_expected_browser_and_the_whoami_page(monkeypatch):
 
     from flow_sdk.cli.commands import browser_cmd
 
-    monkeypatch.setattr(browser_cmd, "discover_port", lambda: 6001)
-    monkeypatch.setattr(browser_cmd, "_status", lambda process: {"effective_browser": WORK})
+    monkeypatch.setattr(browser_cmd, "_target", lambda process: (6001, "p-1", "s-1"))
+    monkeypatch.setattr(browser_cmd, "_status", lambda process, target=None: {"session": {"browser": WORK}})
     result = CliRunner().invoke(browser_cmd.browser_app, ["verify"])
     assert result.exit_code == 0, result.output
     out = json.loads(result.output.strip().splitlines()[-1])
     assert out["expected"] == WORK
-    assert out["whoami_url"].startswith("http://127.0.0.1:6001/auth/gate?next=http%3A%2F%2F127.0.0.1%3A6001%2Fapi%2Fv1%2Fbrowser-setup%2Fwhoami")
+    assert out["whoami_url"].startswith("http://127.0.0.1:6001/auth/gate?next="
+                                        "http%3A%2F%2F127.0.0.1%3A6001%2Fapi%2Fv1%2Fbrowser-setup%2Fwhoami%3Fprocess%3Ds-1"), \
+        "the page is asked for this session, so it can record what it finds"
 
 
 def test_setup_opens_the_page_inside_that_profile(monkeypatch):

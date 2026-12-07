@@ -838,10 +838,9 @@ msgstr "{0} מנפיק את קריאות ה-LLM שלכם. אפשר לסגור א
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} מקושר. הסוכן שלכם יעלה לאוויר ברגע שהמכונה שלו תהיה מוכנה."
 
-#. placeholder {0}: status.requested
 #: src/components/footer/BrowserChip.tsx
-msgid "{0} is not for this worker"
-msgstr "{0} לא מיועד לעובד הזה"
+#~ msgid "{0} is not for this worker"
+#~ msgstr "{0} לא מיועד לעובד הזה"
 
 #. placeholder {0}: harness.label
 #. placeholder {0}: row.missing_tool || row.manager_title
@@ -1827,6 +1826,10 @@ msgstr "{name} שואל/ת: {0}"
 msgid "{name} avatar"
 msgstr "תמונת הפרופיל של {name}"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} cannot be used by this session's worker. Select a browser it can use."
+msgstr "ה-worker של הסשן הזה לא יכול להשתמש ב-{name}. בחרו דפדפן שהוא יכול להשתמש בו."
+
 #: src/components/tags/MessageTags.tsx
 msgid "{name} failed"
 msgstr "{name}: נכשל"
@@ -1846,6 +1849,14 @@ msgstr "{name} נוסף. מגדירים אותו…"
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
 msgstr "{name} מאזין."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} is not on this computer. Select another browser."
+msgstr "{name} לא נמצא במחשב הזה. בחרו דפדפן אחר."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "{name} is not set up yet."
+msgstr "{name} עדיין לא הוגדר."
 
 #: src/hooks/use-rag-roots.tsx
 msgid "{name} is ready to search"
@@ -4487,10 +4498,9 @@ msgstr "כבר שדרגתם? בדיקה חוזרת"
 msgid "Also"
 msgstr "בנוסף"
 
-#. placeholder {0}: other.kind
 #: src/components/footer/BrowserChip.tsx
-msgid "also {0}"
-msgstr ""
+#~ msgid "also {0}"
+#~ msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -6281,7 +6291,7 @@ msgstr "דפדפן"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "Browser name"
-msgstr ""
+msgstr "שם הדפדפן"
 
 #: src/components/links/BrowserProfileMenu.tsx
 msgid "Browser profile"
@@ -8713,6 +8723,7 @@ msgid "Connect your GitHub account to open it. Whoever shared the sandbox can't 
 msgstr "יש לחבר את חשבון ה-GitHub שלכם כדי לפתוח אותו. מי ששיתף את הארגז החול לא יכול לעשות זאת עבורכם."
 
 #: src/components/conversation/SessionCard.tsx
+#: src/components/footer/BrowserChip.tsx
 msgid "connected"
 msgstr "מחובר"
 
@@ -11508,7 +11519,6 @@ msgstr "ברירת מחדל"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
-#: src/components/footer/BrowserChip.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -16601,7 +16611,7 @@ msgstr "היי <0>{firstName}</0>"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "hidden"
-msgstr ""
+msgstr "מוסתר"
 
 #: src/notifications/error-detail.ts
 #: src/notifications/ErrorDetailsDialog.tsx
@@ -16618,7 +16628,7 @@ msgstr "מוסתר מהדואר הנכנס שלכם"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "Hide"
-msgstr ""
+msgstr "הסתרה"
 
 #. placeholder {0}: header.title
 #: src/components/navigator-panel/NavigatorPanel.tsx
@@ -18115,6 +18125,10 @@ msgstr "היא כבר אינה בין נקודות הקצה ש-Hub מציג עב
 msgid "it lasted"
 msgstr "משך"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "it launched with it"
+msgstr "הוא הופעל איתו"
+
 #: src/pages/entry/EntityLanding.tsx
 msgid "It lives in git under {repoPath}. Clone it, and open it in the FlowPad desktop app."
 msgstr "הוא נמצא ב-git תחת {repoPath}. שכפלו אותו ופתחו אותו באפליקציית FlowPad למחשב."
@@ -18209,6 +18223,10 @@ msgstr "הקבצים שלו שמורים ב-git, והוא עדיין לא מקו
 #: src/components/automations/AutomationPage.tsx
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "התיקייה שלה תימחק גם כן. ההרצות הקודמות יישארו בהיסטוריה."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "its launch names it"
+msgstr "ההפעלה שלו קבעה אותו"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Its machine may use it"
@@ -19125,7 +19143,6 @@ msgstr "האזנה ב-{0}"
 msgid "listening"
 msgstr "בהאזנה"
 
-#: src/components/footer/BrowserChip.tsx
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -19945,8 +19962,8 @@ msgstr "הגדירו כעוזר ברירת המחדל"
 #~ msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Make this the project default"
-msgstr ""
+#~ msgid "Make this the project default"
+#~ msgstr ""
 
 #: src/components/search-index/index-copy.ts
 msgid "Make your records searchable"
@@ -20783,7 +20800,7 @@ msgstr "פעולות נוספות עבור {0}"
 #. placeholder {0}: browser.name
 #: src/components/footer/BrowserChip.tsx
 msgid "More for {0}"
-msgstr ""
+msgstr "עוד עבור {0}"
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -21717,6 +21734,14 @@ msgstr "עדיין אין סימניות"
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "No branches yet — the first push creates {defaultBranch}."
 msgstr "אין ענפים עדיין — ה-push הראשון יוצר את {defaultBranch}."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "No browser"
+msgstr "אין דפדפן"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "No browser is selected. Set one up and the agent will use it."
+msgstr "לא נבחר דפדפן. הגדירו אחד והסוכן ישתמש בו."
 
 #: src/components/token-plan/TokenPlanChip.tsx
 msgid "no budget"
@@ -23329,8 +23354,8 @@ msgid "not fired yet"
 msgstr "עדיין לא הופעל"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "not for this worker"
-msgstr "לא מיועד לעובד הזה"
+#~ msgid "not for this worker"
+#~ msgstr "לא מיועד לעובד הזה"
 
 #: src/components/assets/DependencyChips.tsx
 msgid "not found"
@@ -28074,8 +28099,8 @@ msgid "Recommended automations"
 msgstr "אוטומציות מומלצות"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Recommended by this project"
-msgstr "מומלץ על ידי הפרויקט הזה"
+#~ msgid "Recommended by this project"
+#~ msgstr "מומלץ על ידי הפרויקט הזה"
 
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
@@ -29212,7 +29237,7 @@ msgstr "האיפוס נכשל."
 
 #: src/components/footer/BrowserChip.tsx
 msgid "Reset setup"
-msgstr ""
+msgstr "איפוס ההגדרה"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Reset to project"
@@ -31846,8 +31871,8 @@ msgid "Set conversation project"
 msgstr "הגדירו פרויקט שיחה"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Set for this session"
-msgstr "הוגדר לסשן הזה"
+#~ msgid "Set for this session"
+#~ msgstr "הוגדר לסשן הזה"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Set it"
@@ -32074,7 +32099,7 @@ msgstr "הערות הגדרה"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "setup required"
-msgstr ""
+msgstr "נדרשת הגדרה"
 
 #: src/components/data-sources/source-attention.ts
 #: src/components/data-sources/status-style.ts
@@ -34943,10 +34968,9 @@ msgstr "המיומנות \"{attachSkillName}\" אינה מותקנת."
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "היכולת \"{skillName}\" אינה מותקנת."
 
-#. placeholder {0}: unplaced.kind
 #: src/components/footer/BrowserChip.tsx
-msgid "The {0} is connected. Which profile it is on is not known."
-msgstr ""
+#~ msgid "The {0} is connected. Which profile it is on is not known."
+#~ msgstr ""
 
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
@@ -36655,6 +36679,10 @@ msgstr "ארגז החול הזה טוען קוד ממאגר פרטי."
 msgid "This sends a cloud action per conversation:"
 msgstr "זה שולח פעולת ענן לכל שיחה:"
 
+#: src/components/footer/BrowserChip.tsx
+msgid "this session"
+msgstr "הסשן הזה"
+
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "This session belongs to a different project."
 msgstr "הסשן הזה שייך לפרויקט אחר."
@@ -36687,6 +36715,11 @@ msgstr "הסשן הזה מצביע על צומת מחשוב מיושנת ולא 
 #: src/routes/loaders/load-dock-pointer.ts
 msgid "This session URL is malformed or unavailable."
 msgstr "כתובת הסשן אינה תקינה או אינה זמינה."
+
+#. placeholder {0}: session.name
+#: src/components/footer/BrowserChip.tsx
+msgid "This session uses {0}: {why}."
+msgstr "הסשן הזה משתמש ב-{0}: {why}."
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "This setup belongs to no project here, so it has no run to show."
@@ -38222,17 +38255,21 @@ msgid "Use the default home"
 msgstr "השתמשו בדף הבית המוגדר כברירת מחדל"
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use the project default in this session"
-msgstr ""
+#~ msgid "Use the project default in this session"
+#~ msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Use the project's choice"
-msgstr "שימוש בבחירת הפרויקט"
+#~ msgid "Use the project's choice"
+#~ msgstr "שימוש בבחירת הפרויקט"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/metrics-chart.tsx
 msgid "Use the refresh button in the toolbar to retry"
 msgstr "השתמשו בכפתור הרענון בסרגל הכלים כדי לנסות שוב"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Use the selected browser"
+msgstr "להשתמש בדפדפן הנבחר"
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Use this vault on this computer"
@@ -38252,7 +38289,7 @@ msgstr "בשימוש"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "used {used}"
-msgstr ""
+msgstr "בשימוש {used}"
 
 #: src/notifications/error-detail.ts
 msgid "Used / cap"
@@ -39913,6 +39950,10 @@ msgstr "אי אפשר להזמין אנשים כאן — פנו אל {ownerName}
 msgid "You can't invite people here."
 msgstr "אי אפשר להזמין אנשים כאן."
 
+#: src/components/footer/BrowserChip.tsx
+msgid "you chose it for this session"
+msgstr "בחרת בו לסשן הזה"
+
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "You declined it."
 msgstr "דחיתם אותו."
@@ -40166,8 +40207,8 @@ msgid "Your own provider key. Usage is billed to your provider account."
 msgstr "מפתח הספק שלכם. השימוש מחויב בחשבון הספק שלכם."
 
 #: src/components/footer/BrowserChip.tsx
-msgid "Your pick on this computer"
-msgstr "הבחירה שלכם במחשב הזה"
+#~ msgid "Your pick on this computer"
+#~ msgstr "הבחירה שלכם במחשב הזה"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."
