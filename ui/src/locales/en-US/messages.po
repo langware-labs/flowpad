@@ -764,6 +764,7 @@ msgstr "{0} estimated · {1} unpriced"
 #: src/components/account/user-info.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/conversation/ConversationActions.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "{0} failed"
 msgstr "{0} failed"
 
@@ -1958,6 +1959,10 @@ msgstr "{pending} changes not published"
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} of {total} unresolved"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{pending} waiting"
+msgstr "{pending} waiting"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
@@ -5777,8 +5782,8 @@ msgstr "Auto-send"
 
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageBubble.tsx
-msgid "Automate messages like this"
-msgstr "Automate messages like this"
+#~ msgid "Automate messages like this"
+#~ msgstr "Automate messages like this"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Automate messages like this…"
@@ -5806,8 +5811,8 @@ msgid "Automation created"
 msgstr "Automation created"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Automation queue"
-msgstr "Automation queue"
+#~ msgid "Automation queue"
+#~ msgstr "Automation queue"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/BusView.tsx
@@ -5816,6 +5821,7 @@ msgstr "Automation queue"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"

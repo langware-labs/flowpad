@@ -266,7 +266,7 @@ interface FlowMessageBubbleProps {
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
   channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
-  /** Start a rule on messages like this one (the quick ⚡ and the ⋮ item). Channel messages only. */
+  /** Start a rule on messages like this one (the ⋮ item). Channel messages only. */
   onAutomate?: (fm: FlowMessage) => void;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
   automationSession?: AgenticProcess | null;

@@ -764,6 +764,7 @@ msgstr "{0} משוערות · {1} ללא תמחור"
 #: src/components/account/user-info.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/conversation/ConversationActions.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "{0} failed"
 msgstr "{0} נכשל"
 
@@ -1958,6 +1959,10 @@ msgstr "{pending} שינויים לא פורסמו"
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} מתוך {total} לא נפתרו"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{pending} waiting"
+msgstr "{pending} ממתינות"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
@@ -5777,8 +5782,8 @@ msgstr "שליחה אוטומטית"
 
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageBubble.tsx
-msgid "Automate messages like this"
-msgstr "אוטומציה להודעות כאלה"
+#~ msgid "Automate messages like this"
+#~ msgstr "אוטומציה להודעות כאלה"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Automate messages like this…"
@@ -5806,8 +5811,8 @@ msgid "Automation created"
 msgstr "האוטומציה נוצרה"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Automation queue"
-msgstr "תור אוטומציות"
+#~ msgid "Automation queue"
+#~ msgstr "תור אוטומציות"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/BusView.tsx
@@ -5816,6 +5821,7 @@ msgstr "תור אוטומציות"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"

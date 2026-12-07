@@ -764,6 +764,7 @@ msgstr "{0} تقديرية · {1} بلا تسعير"
 #: src/components/account/user-info.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/conversation/ConversationActions.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "{0} failed"
 msgstr "فشل {0}"
 
@@ -1958,6 +1959,10 @@ msgstr "{pending} تغييرات غير منشورة"
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "{pending} of {total} unresolved"
 msgstr "{pending} من {total} غير محلولة"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{pending} waiting"
+msgstr "{pending} في الانتظار"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
@@ -5777,8 +5782,8 @@ msgstr "إرسال تلقائي"
 
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageBubble.tsx
-msgid "Automate messages like this"
-msgstr "أتمتة رسائل مثل هذه"
+#~ msgid "Automate messages like this"
+#~ msgstr "أتمتة رسائل مثل هذه"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Automate messages like this…"
@@ -5806,8 +5811,8 @@ msgid "Automation created"
 msgstr "تم إنشاء الأتمتة"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Automation queue"
-msgstr "قائمة انتظار الأتمتة"
+#~ msgid "Automation queue"
+#~ msgstr "قائمة انتظار الأتمتة"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/BusView.tsx
@@ -5816,6 +5821,7 @@ msgstr "قائمة انتظار الأتمتة"
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
