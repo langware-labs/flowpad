@@ -18,6 +18,9 @@ PATTERN = re.compile(r"os\.walk\(|\.rglob\(|\.walk\(\)")
 
 #: file → why a raw recursive walk is acceptable there.
 ALLOWED: dict[str, str] = {
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit/scripts/fetch_item.py": (
+        "a skill script: hashes and copies the one original it is fetching into notes/; not product code"
+    ),
     "flow_sdk/sources/email.py": "`Message.walk()` walks one email's MIME parts, not the filesystem",
     "flow_sdk/assets/projection.py": "checks ONE pushed asset folder for symlinks that leave the checkout; reads no file",
     "flow_sdk/core/webapp/stamps.py": (

@@ -1809,7 +1809,7 @@ class DataSource(SetupSkippable, Entity):
         body = await cls._body()
         name = str(body.get("channel") or "").strip().lower()
         source_id = str(body.get("source_id") or "")
-        rows = [r for r in await cls.get_all({}) if (r.channel or "").lower() == name]
+        rows = await cls.get_all({"channel": name}) if name else []
         choices = [{"source_id": str(r.id), "name": r.name, "health": r.health, "error_detail": r.error_detail} for r in rows]
 
         def refuse(code: str, message: str, status: int = 409) -> ApiResponse:
