@@ -11,30 +11,12 @@ tags:
 - machine_access.remote_control
 description: How a machine connects to the hub as one compute node, how it is identified,
   and how its privileged access is allowed, locked and unlocked.
-version: 2
+version: 3
 ---
 # Unified machine access
 
 > Statements by the owner. A statement that contradicts today is a required change, and is true for
 > the rest of the discussion.
-
-```statements
-tag: machine_access.model
-statements:
-  - text: 'A connected machine is a connected machine, whether it is from flow connect or from remote control. Single model: a compute node represents a machine.'
-    basis: stated
-    issues:
-      - flow_sdk/server/routes/remote_control.py:214 registers this machine as a hub compute node (hub_node.ensure_node_strict) but starts no worker, so a machine set up from Remote control is a node that is never connected; only flow_sdk/cli/commands/connect_cmd.py:176 runs the worker that connects it.
-      - flow_sdk/builtin/faas/compute_node.py:254 gives the app a second compute node for the same machine, @local, with an id of its own (local_entity_id), separate from the hub node that flow connect and Remote control create.
-    about:
-      - flow_sdk/core/compute/hub_node.py:158
-      - flow_sdk/server/routes/remote_control.py:208
-      - flow_sdk/cli/commands/connect_cmd.py:151
-      - flow_sdk/builtin/faas/compute_node.py:254
-requirements:
-  - text: 'Setting up Remote control in flow_sdk/server/routes/remote_control.py must connect the machine the way flow connect does: the same worker (flow_sdk/compute/user_machine/worker.py) serving the same compute node, not a registration alone.'
-  - text: The @local compute node (flow_sdk/builtin/faas/compute_node.py) and the machine's hub compute node must be one node for one machine, not two entries.
-```
 
 ```statements
 tag: machine_access.identity
@@ -56,6 +38,24 @@ requirements:
   - text: flow_sdk/core/compute/hub_node.py must take the machine id of a compute node from get_machine_id and drop its own machine_id(); a machine already enrolled under the minted id in ~/.flow/machine_id must keep resolving to the same node.
   - text: flow_sdk/cloud_client/client_hooks.py must send get_machine_id as the X-Machine-ID header in place of its own _local_machine_id.
   - text: 'On a machine that has the override, the ids derived from the machine id (local_entity_id in flow_sdk/utils/machine_id.py: the @local user, project, workspace and compute node) change; the existing rows must be carried over to the new ids, not orphaned.'
+```
+
+```statements
+tag: machine_access.model
+statements:
+  - text: 'A connected machine is a connected machine, whether it is from flow connect or from remote control. Single model: a compute node represents a machine.'
+    basis: stated
+    issues:
+      - flow_sdk/server/routes/remote_control.py:214 registers this machine as a hub compute node (hub_node.ensure_node_strict) but starts no worker, so a machine set up from Remote control is a node that is never connected; only flow_sdk/cli/commands/connect_cmd.py:176 runs the worker that connects it.
+      - flow_sdk/builtin/faas/compute_node.py:254 gives the app a second compute node for the same machine, @local, with an id of its own (local_entity_id), separate from the hub node that flow connect and Remote control create.
+    about:
+      - flow_sdk/core/compute/hub_node.py:158
+      - flow_sdk/server/routes/remote_control.py:208
+      - flow_sdk/cli/commands/connect_cmd.py:151
+      - flow_sdk/builtin/faas/compute_node.py:254
+requirements:
+  - text: 'Setting up Remote control in flow_sdk/server/routes/remote_control.py must connect the machine the way flow connect does: the same worker (flow_sdk/compute/user_machine/worker.py) serving the same compute node, not a registration alone.'
+  - text: The @local compute node (flow_sdk/builtin/faas/compute_node.py) and the machine's hub compute node must be one node for one machine, not two entries.
 ```
 
 ```statements
@@ -117,3 +117,4 @@ requirements:
   - text: Remote control must create and serve its node through the flow connect path (one ensure function in flow_sdk/core/compute/hub_node.py and the same worker), differing from flow connect only in the "locked" creation config.
   - text: On a node created "locked", flow_sdk/compute/user_machine/worker.py must refuse privileged access until a passkey is defined on the machine and has signed there (an accepted key in flow_sdk/core/compute/access_keys.py and a verified answer).
 ```
+
