@@ -1,6 +1,6 @@
 """Every automation Flowpad ships says, simply and calmly, what it does for the person.
 
-A person who opens Automations and finds "Claude Code chats" should read
+A person who opens Automations and finds "Background upkeep" should read
 what they get from it, in a sentence or two — not machinery, and not words that
 sound like surveillance. Implementation detail belongs in a code comment.
 """
@@ -45,7 +45,7 @@ def _all() -> list[tuple[str, str]]:
 
 def test_there_are_builtins_to_check():
     names = [name for name, _ in _all()]
-    assert {"Claude Code chats", "Background upkeep", "Daily self-check", "First-time setup"} <= set(names)
+    assert {"Background upkeep", "Daily self-check", "First-time setup"} <= set(names)
 
 
 @pytest.mark.parametrize("name,description", _all(), ids=lambda v: v if isinstance(v, str) and len(v) < 60 else "")

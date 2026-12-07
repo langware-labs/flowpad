@@ -133,7 +133,9 @@ export function estimateRows(innerHeight: number): number {
 /** The options every terminal view opens its xterm with; each passes its own `scrollback`. */
 export const XTERM_BASE_OPTIONS = {
   convertEol: true,
-  cursorBlink: true,
+  // A blinking cursor restarts on every key: xterm toggles a class on the terminal, the browser owes a
+  // frame for it, and the echo waits for that frame (key to screen 21 ms; 10 ms steady, as VS Code ships).
+  cursorBlink: false,
   scrollOnUserInput: true,
   disableStdin: false,
   cursorStyle: 'block',

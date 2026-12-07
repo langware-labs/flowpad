@@ -29,12 +29,12 @@ notes/<scenario>/
 ## Protocol
 
 1. **Brief.** Write a brief JSON (`title`, `purpose`, `sources`) and run
-   `python3 .claude/skills/docit/scripts/fetch_item.py --scenario <s> --root <root> --brief brief.json`.
+   `python3 <this skill>/scripts/fetch_item.py --scenario <s> --root <root> --brief brief.json`.
 2. **Each item.** Read it from its source (table below), build one item JSON, and pipe it to
-   `python3 .claude/skills/docit/scripts/fetch_item.py --scenario <s> --root <root>`.
+   `python3 <this skill>/scripts/fetch_item.py --scenario <s> --root <root>`.
    It prints the item folder. Running it again for the same `provider` + `ref`
    updates that folder in place — never mint a second one by hand.
-3. **Report.** `python3 .claude/skills/docit/scripts/docs_index_report.py <root>` and
+3. **Report.** `python3 <this skill>/scripts/docs_index_report.py <root>` and
    list what was fetched (channel → title → folder). Do not run `index full <root>`
    unless asked — it costs about two LLM calls per item.
 

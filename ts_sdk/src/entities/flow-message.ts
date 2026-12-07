@@ -341,7 +341,8 @@ export interface MessageAutomationEntry {
   queued_at?: string;
 }
 export interface MessageProcessing {
-  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  /** `blocked`: the sender is not trusted, so nothing runs on the message until the user lets it. */
+  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
   classification_error?: string;
   assignments: Record<string, MessageTagAssignment>;
   queue: MessageAutomationEntry[];
@@ -756,6 +757,21 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */
   async rerunAutomation(entry: string): Promise<void> {
     await this.tagAction('rerun-automation', { entry });
+  }
+
+  /** Whether the message waits for the user's approval of its sender: not classified, no automation ran. */
+  get automationBlocked(): boolean {
+    return this.message_processing?.classification === 'blocked';
+  }
+
+  /** Let this held message run. Its sender stays untrusted. */
+  async runOnce(): Promise<void> {
+    await this.tagAction('run-once', {});
+  }
+
+  /** Trust whoever wrote this message (added to the contacts when new): everything held from them runs. */
+  async runAlways(): Promise<void> {
+    await this.tagAction('run-always', {});
   }
 
   private async tagAction(name: string, body: Record<string, unknown>): Promise<void> {

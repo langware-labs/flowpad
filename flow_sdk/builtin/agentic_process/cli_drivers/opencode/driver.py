@@ -122,6 +122,9 @@ class OpenCodeDriver:
     # this marker is unambiguous: it appears only once input is accepted.
     launch_screen = None
     pty_composer_ready_pattern = re.compile(r"Ask anything")
+    # The bare TUI ignores a ``-- <prompt>`` launch argument (measured on 1.19.6: it boots to an
+    # empty composer), so ``prompt()`` types it once the composer is ready.
+    pty_launch_drops_prompt = True
     # Ctrl-C QUITS opencode's TUI — measured on 1.18.16: a single \x03 mid-turn
     # exits the process, which printed its ``opencode -s <id>`` resume hint. So
     # the shared cancel path's Ctrl-C did not interrupt the turn, it destroyed the
@@ -235,7 +238,7 @@ class OpenCodeDriver:
         if event not in supported:
             raise ValueError(f"Unsupported Opencode process hook event: {event!r}")
         hook_data: dict = {"hook_event_name": event}
-        for key in ("prompt", "cwd", "session_id", "timestamp"):
+        for key in ("prompt", "cwd", "session_id", "source", "timestamp"):
             if key in raw:
                 hook_data[key] = raw[key]
         hook_data["raw_hook_data"] = raw

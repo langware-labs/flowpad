@@ -215,7 +215,7 @@ def test_malformed_codex_launch_returns_without_stranding_process(tmp_path: Path
 
     assert result == {
         "message": "PTY environment value for 'C15_BAD' contains an embedded NUL",
-        "process_status": "failed",
+        "process_status": "error.unknown",  # a failed launch, in the one saved status vocabulary
         "pty_attachable": False,
         "pty_mode": False,
         "session_id_stable": True,

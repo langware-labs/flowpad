@@ -137,6 +137,26 @@ async def test_the_end_marker_arrives_however_the_command_ends(tmp_path, monkeyp
         await shell.close()
 
 
+@pytest.mark.long  # ~1.2s: a real sleep, then Ctrl-C
+async def test_ctrl_c_stops_a_command_in_a_backend_that_was_started_detached(tmp_path, monkeypatch):
+    """``nohup`` / a shell's ``&`` start the backend with SIGINT ignored; bash hands that on to what it runs."""
+    import signal
+
+    monkeypatch.setenv("SHELL", "/bin/bash")
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        shell = await Shell.belonging_to(f"test:{uuid.uuid4().hex}", workdir=str(tmp_path))
+    finally:
+        signal.signal(signal.SIGINT, before)
+    try:
+        marker = await shell.run_command("sleep 30")
+        await _until(lambda: _has_exec_ed(shell, "sleep"))
+        await shell.write_raw(b"\x03")
+        assert await _finished(shell, marker) == 130
+    finally:
+        await shell.close()
+
+
 async def test_the_shells_own_env_reaches_what_it_runs(tmp_path):
     from flow_sdk.builtin.faas.compute_node import ComputeNode
 

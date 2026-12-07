@@ -1,16 +1,10 @@
-"""Address-book scan actions — reconcile contacts from existing conversations.
+"""Address-book actions: the user's own contacts.
 
-Two entry points, both funnelling through the ONE learner
-(:func:`flow_sdk.app.actions.flow_message_action._learn_address_book` →
-``User.upsert_contact``) so send / receive / refresh / conversations-tab all
-agree on "the same person":
-
-* ``POST /api/v1/graph/address-book-scan`` (rule 5) — the address-book Refresh
-  button: walk every LOCAL conversation, upsert every roster member. No hub
-  fetch — DB rows only.
-* ``GET  /api/v1/graph/user/<id>/conversations`` (rule 6) — the contact-detail
-  Conversations tab: the same scan scoped to one contact, returning that
-  contact's conversations (and upserting their rosters on the way).
+* ``POST /api/v1/graph/contact-add`` — the user adds a contact (optionally trusted).
+* ``POST /api/v1/graph/user/<id>/trust`` / ``add-profile`` — the user trusts a contact, or adds a way to reach them.
+* ``GET  /api/v1/graph/user/<id>/conversations`` — the contact card's Conversations tab: the conversations
+  the contact is in (and their rosters learned on the way, through the ONE learner
+  :func:`flow_sdk.app.actions.flow_message_action._learn_address_book`).
 """
 from __future__ import annotations
 
@@ -26,6 +20,7 @@ from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.user import User
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 
 logger = logging.getLogger(__name__)
 
@@ -84,18 +79,51 @@ async def scan_address_book(user_tokens: set[str] | None = None) -> dict:
     return result
 
 
-@action.post(action_name="address-book-scan", types=None)
-async def address_book_scan() -> ApiResponse:
-    """Rule 5 — the address-book Refresh button. Global, DB-only scan."""
+async def _body() -> dict:
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    return body if isinstance(body, dict) else {}
+
+
+def _text(body: dict, key: str) -> str:
+    value = body.get(key)
+    return value.strip() if isinstance(value, str) else ""
+
+
+@action.post(action_name="contact-add", types=None)
+async def contact_add() -> ApiResponse:
+    """The user adds a contact: a name with a profile (``channel`` + ``address``), an ``email`` or a hub
+    ``user_id``. ``trusted: true`` also trusts them — the participants line's "Trust" on somebody new."""
+    body = await _body()
+    channel, address = _text(body, "channel"), _text(body, "address")
+    profile = ContactProfile(channel=channel, address=address, name=_text(body, "name") or None) if channel and address else None
+    contact = await User.upsert_contact(user_id=_text(body, "user_id") or None, email=_text(body, "email") or None,
+                                        name=_text(body, "name") or None, profile=profile)
+    if contact is None:
+        return ApiFailResponse(message="A contact needs an address, an email or a user id.", status_code=400)
+    if body.get("trusted") is True:
+        contact = await contact.set_trusted(True)
+    return ApiSuccessResponse(data=contact.model_dump(mode="json"))
+
+
+@action.post(action_name="trust", types=["user"])
+async def user_trust(self: User) -> ApiResponse:
+    """The user trusts this contact, or stops (``trusted``). Trusting runs the messages held from them."""
+    trusted = (await _body()).get("trusted")
+    if not isinstance(trusted, bool):
+        return ApiFailResponse(message="trusted must be true or false.", status_code=400)
+    return ApiSuccessResponse(data=(await self.set_trusted(trusted)).model_dump(mode="json"))
+
+
+@action.post(action_name="add-profile", types=["user"])
+async def user_add_profile(self: User) -> ApiResponse:
+    """The user adds a way to reach this contact: ``channel`` and ``address``."""
+    body = await _body()
     try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        data = await scan_address_book()
-        return ApiSuccessResponse(data=data)
-    except Exception as e:  # noqa: BLE001
-        logger.error("[address_book_action] scan error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+        contact = await self.add_profile(_text(body, "channel"), _text(body, "address"), _text(body, "name") or None)
+    except ValueError as error:
+        return ApiFailResponse(message=str(error), status_code=400)
+    return ApiSuccessResponse(data=contact.model_dump(mode="json"))
 
 
 @action.get(action_name="conversations", types=["user"])

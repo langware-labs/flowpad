@@ -19,6 +19,7 @@ import { ConversationBottomRibbon, type ConversationSideTab } from './Conversati
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
+import { ParticipantsLine } from './ParticipantsLine';
 import { TicketHeaderChips } from './TicketHeaderChips';
 import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
@@ -380,6 +381,9 @@ export function ConversationPanel({
                 <MembersAvatarStack typeId={new TypeId(Conversation.type, conversationId)} showInviteButton />
               )}
             </div>
+          )}
+          {headerLabel !== null && convEntity && (
+            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.

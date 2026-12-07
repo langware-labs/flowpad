@@ -25,7 +25,7 @@ Use `python3` or `uv run python` — never bare `python`.
 ## `fast` — audit only. No LLM, no writes.
 
 ```bash
-python3 .claude/skills/docit/scripts/docs_index_report.py docs
+python3 <this skill>/scripts/docs_index_report.py docs
 ```
 
 Reports counts, then four lists: **missing** (folders with no `index.md`),
@@ -54,7 +54,7 @@ Two things are docit's, and they wrap that protocol:
 
 ```bash
 ROOT=$(python3 -c "from pathlib import Path; print(Path('docs').resolve())")
-REPORT=.claude/skills/docit/scripts/docs_index_report.py
+REPORT=<this skill>/scripts/docs_index_report.py
 SUMMARIES_DIR=$(python3 "$REPORT" "$ROOT" --print-summaries-dir)   # never re-derive it
 mkdir -p "$SUMMARIES_DIR"
 
@@ -73,7 +73,7 @@ a protected folder that looks wrong is a conversation, not a rebuild. `plan.py
 Then hand the planner the dir you just resolved:
 
 ```bash
-python3 flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/plan.py \
+python3 <skills dir>/markdown_index/plan.py \
   build "$ROOT" --summaries-dir "$SUMMARIES_DIR"
 ```
 
@@ -85,5 +85,5 @@ finish where `markdown_index` finishes: `INDEX UPDATED: <F> files re-summarised,
 
 | When you need… | Load |
 | -------------- | ---- |
-| the rebuild protocol, prompt wording, and its rationale | `flow_sdk/system_projects/flowpad_assistant/.claude/skills/markdown_index/` (repo) |
-| the IndexMdJson field list the sidecar must satisfy | `flow_sdk/fs_store/operations/markdown_index_render.py` (repo) |
+| the rebuild protocol, prompt wording, and its rationale | `../markdown_index/` (sibling skill) |
+| the IndexMdJson field list the sidecar must satisfy | `flow_sdk/fs_store/operations/markdown_index_render.py` (Flowpad SDK source) |

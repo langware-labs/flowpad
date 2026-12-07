@@ -39,6 +39,7 @@ import sys
 from pathlib import Path
 
 from flow_sdk.fs_store.indexer.ndjson_stream import stream_ndjson
+from flow_sdk.server.system_heartbeat import register_heartbeat_task
 
 _log = logging.getLogger(__name__)
 
@@ -221,3 +222,93 @@ async def _adoptable_worker_types() -> set[str]:
         str(getattr(row.worker_type, "value", row.worker_type))
         for row in rows if not row.session_id and row.worker_type
     }
+
+
+# -- the full scan ------------------------------------------------------------
+
+_FULL_SCAN_TASK: "asyncio.Task | None" = None
+
+
+async def full_scan() -> None:
+    """Every transcript under the watched folders that is ahead of its cursor, consumed.
+
+    Discovery (rglob + stat) runs in a worker thread, and the persisted cursor
+    store filters out every file whose size/mtime is unchanged since it was
+    last consumed -- so a scan parses only what actually changed. The parse
+    runs in the child (``catch_up_via_child``); only files a process owns (or
+    could adopt) come back through ``registry.catch_up`` here. Whatever the
+    child did not finish -- or all of it, where a child cannot be spawned --
+    takes the in-process loop.
+
+    Runs once a minute (``_full_scan_tick``). Live sessions do not wait for it:
+    ``agentic_process.transcript_scan`` looks at theirs every few seconds.
+    """
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    from flow_sdk.transcript_streamer import transcript_streamer_registry as registry  # noqa: PLC0415
+
+    settings = get_instance_settings()
+    roots = [settings.claude_projects_dir, settings.codex_sessions_dir]
+
+    def _discover() -> tuple[list[Path], int]:
+        pending: list[Path] = []
+        total = 0
+        for root in roots:
+            if not root.exists():
+                continue
+            for jsonl in root.rglob("*.jsonl"):
+                total += 1
+                if registry.needs_catch_up(jsonl):
+                    pending.append(jsonl)
+        return pending, total
+
+    pending, total = await asyncio.to_thread(_discover)
+    if not pending:
+        return
+    remaining = await catch_up_via_child(pending)
+    scanned = len(pending) - len(remaining)
+    for jsonl in remaining:
+        try:
+            await registry.catch_up(jsonl)
+            scanned += 1
+        except Exception:
+            _log.exception("Transcript streamer catch-up failed for %s", jsonl)
+    await registry.flush_cursors()
+    _log.info(
+        "Transcript streamer catch-up: parsed %d of %d JSONL(s) (%d fresh, skipped)",
+        scanned, total, total - len(pending),
+    )
+
+
+def start_full_scan() -> "asyncio.Task | None":
+    """Start a full scan; None while the previous one is still running (one at a time)."""
+    global _FULL_SCAN_TASK
+    if _FULL_SCAN_TASK is not None and not _FULL_SCAN_TASK.done():
+        return None
+    _FULL_SCAN_TASK = asyncio.create_task(full_scan(), name="transcript-full-scan")
+    return _FULL_SCAN_TASK
+
+
+async def stop_full_scan() -> None:
+    """Cancel a running scan: the cancellation kills its child (``stream_ndjson``)."""
+    global _FULL_SCAN_TASK
+    task, _FULL_SCAN_TASK = _FULL_SCAN_TASK, None
+    if task is None:
+        return
+    task.cancel()
+    try:
+        await task
+    except (asyncio.CancelledError, Exception):
+        pass
+
+
+@register_heartbeat_task("transcript_full_scan")
+async def _full_scan_tick() -> None:
+    """Once a minute: start the scan and return (it outlives the heartbeat's per-task budget).
+
+    Not before the first bootstrap has been served: on a fresh instance the first scan parses the
+    whole CLI history, and that work would ~3x the wall time of the concurrent cold-start bootstrap.
+    """
+    from flow_sdk.server.routes.bootstrap import first_bootstrap_served  # noqa: PLC0415
+
+    if first_bootstrap_served.is_set():
+        start_full_scan()

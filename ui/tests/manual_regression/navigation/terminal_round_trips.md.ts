@@ -82,13 +82,9 @@ test('a terminal survives every trip away and back', async ({ page }) => {
   await expect(panel(page, world.processId).locator('.xterm')).toBeVisible();
   await expect(panel(page, world.processId)).toContainText(MOCK_MARKER, { timeout: adjusted(15_000) });
   await pinTerminalNode(page, world.processId);
-  let firstVisitRequests = reruns.length;
+  const firstVisitRequests = reruns.length;
 
-  // `modeSwitch`: the SAME session in Vibe is a headless chat, so the visit
-  // switches its transport (PTY → headless) and the way back relaunches the PTY —
-  // a mode switch by design, not a tab switch. It must still come back working,
-  // and never through "nothing to display"; it is not held to "same node".
-  const places: { name: string; address: string; path: string; modeSwitch?: boolean }[] = [
+  const places: { name: string; address: string; path: string }[] = [
     {
       name: 'the report a terminal link opens (the 2026-09-27 repro)',
       address: `project/${world.projectId}/editor/markdown/vfs/compute_node-%40local${world.reportPath}`,
@@ -99,11 +95,12 @@ test('a terminal survives every trip away and back', async ({ page }) => {
     { name: 'the automations screen', address: 'automations', path: '/automations' },
     { name: 'a plain shell', address: `shell/shell-${world.shellId}`, path: `/shell/shell-${world.shellId}` },
     // In Vibe the session is its Vibe HOST tab, at `/dock/vibe/…` (the same tab row).
+    // Vibe is a layout: the session keeps its PTY and the workspace's left pane is
+    // this same terminal, so the visit is held to everything a tab switch is.
     {
       name: 'the same session in Vibe',
       address: `${processAddress}?viewMode=vibe`,
       path: `/vibe/agentic_process-${world.processId}`,
-      modeSwitch: true,
     },
     { name: 'the desktop', address: 'desktop', path: '/desktop' },
   ];
@@ -114,25 +111,6 @@ test('a terminal survives every trip away and back', async ({ page }) => {
       await navigateTo(page, `${processAddress}?viewMode=advanced`, processPath);
 
       expect(await nothingToDisplaySightings(page), `"nothing to display" during ${place.name}`).toEqual([]);
-      if (place.modeSwitch) {
-        await expect(panel(page, world.processId).locator('.xterm').first()).toBeVisible();
-        await expect(panel(page, world.processId)).toContainText(MOCK_MARKER, { timeout: adjusted(15_000) });
-        // The relaunched PTY re-attaches (and re-streams) on its own schedule: let
-        // it settle, then later trips compare against the terminal it left behind.
-        await expect
-          .poll(
-            async () => {
-              const n = reruns.length;
-              await page.waitForTimeout(750);
-              return reruns.length === n;
-            },
-            { timeout: adjusted(15_000) },
-          )
-          .toBe(true);
-        await pinTerminalNode(page, world.processId);
-        firstVisitRequests = reruns.length;
-        return;
-      }
       await expect.poll(() => sameTerminalShowing(page, world.processId)).toEqual({ same: true, visible: true });
       await expect(panel(page, world.processId)).toContainText(MOCK_MARKER);
       expect(reruns.slice(firstVisitRequests), `re-opened or re-streamed after ${place.name}`).toEqual([]);

@@ -114,9 +114,6 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
     file it reported gets its cursor row from the record, and the files it
     never reached go through the in-process loop — every file ends up
     consumed, nothing is retained."""
-    from flow_sdk.server import app as app_mod
-    from flow_sdk.server.routes.bootstrap import first_bootstrap_served
-
     reg, settings = walk_registry
     dispatched: list[Path] = []
 
@@ -124,7 +121,6 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
         dispatched.append(path)
 
     reg.subscribe("probe", probe)
-    first_bootstrap_served.set()
     paths = []
     for i in range(3):
         sid = f"4911111{i}-1111-4111-8111-111111111111"
@@ -135,7 +131,7 @@ async def test_walk_falls_back_when_the_child_stream_is_truncated(
 
     monkeypatch.setattr(catch_up_mod, "CHILD_MODULE", TRUNCATING_CHILD)
     catch_up_mod.reset_child_availability()
-    await app_mod._transcript_catch_up_walk()
+    await catch_up_mod.full_scan()
 
     assert all(not reg.needs_catch_up(p) for p in paths)
     # The child-handled file never dispatches (nobody owns it); the other two did.

@@ -170,6 +170,18 @@ def test_agent_browser_adds_to_user_servers_without_strict():
     assert "--mcp-config" in flags and "--strict-mcp-config" not in flags and "--chrome" not in flags
 
 
+@pytest.mark.parametrize(("cli_config", "strict"), [({}, False), ({"ignore_user_mcp_servers": True}, True)])
+def test_a_process_may_run_without_the_owners_mcp_servers(cli_config, strict):
+    """The browser's server alone adds to the owner's servers; a process that asked for its own set replaces them."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agentic_process.process_assets import ProcessAssets
+
+    process = SimpleNamespace(driver=get_driver("claude"), resolved_mcp_servers=lambda: [], cli_config=cli_config)
+    runtime = ProcessAssets._mcp_runtime(SimpleNamespace(process=process), bc.BrowserLaunch(worker="claude"))
+    assert runtime.mcp_config_json and runtime.strict is strict
+
+
 def test_extension_is_chrome_flag_only():
     flags = _flags(chrome=True)
     assert "--chrome" in flags and "--mcp-config" not in flags

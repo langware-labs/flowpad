@@ -24,7 +24,7 @@ from flow_sdk.core.network.connections import (
     remove_connection as remove_registry_connection,
 )
 
-from .ws_rest import handle_rest_message
+from .ws_rest import forget_keystroke_nodes, handle_rest_message
 
 websocket_router = APIRouter()
 
@@ -601,6 +601,7 @@ async def _cleanup_connection(connection_id: str, disconnect_reason: str) -> Non
     # Park this connection's PTY subscriptions (kept, not closed) so a
     # reconnect of the same id auto-restores delivery. PTYs stay alive.
     _dispatch_pty_ws_lifecycle(connection_id, "disconnect", disconnect_reason)
+    forget_keystroke_nodes(connection_id)
 
     logger.info(
         f"Client {connection_id} removed (reason={disconnect_reason}). "

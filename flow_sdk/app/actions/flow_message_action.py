@@ -5090,6 +5090,35 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
     return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
 
 
+@action.post(action_name="run-once", types=["flow_message"])
+async def message_run_once(self: FlowMessage) -> ApiResponse:
+    """The user lets this held message run. Its sender stays untrusted."""
+    from flow_sdk.stream_inbox.trust import release
+
+    return ApiSuccessResponse(data=_tag_state(await release(str(self.id)) or self))
+
+
+@action.post(action_name="run-always", types=["flow_message"])
+async def message_run_always(self: FlowMessage) -> ApiResponse:
+    """The user trusts whoever wrote this message: they become a trusted contact (added when new), and
+    every message held from them runs."""
+    from flow_sdk.builtin.user import User
+
+    if not await User.trust_senders([(self.sender, self.sender_name)]):
+        return ApiFailResponse(message="This message names no sender to trust.", status_code=400)
+    return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
+
+
+@action.post(action_name="trust-senders", types=["conversation"])
+async def conversation_trust_senders(self: Conversation) -> ApiResponse:
+    """The user trusts every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders
+
+    await User.trust_senders(await held_senders(str(self.id)))
+    return ApiSuccessResponse(data=None)
+
+
 @action.post(action_name="apply-classification", types=["flow_message"])
 async def message_apply_classification(self: FlowMessage) -> ApiResponse:
     """A person makes a dry run's answer this message's classification. Its automations start only

@@ -197,6 +197,7 @@ _REAL_HOME_TEST_MODULES = frozenset(
         "test_clean_claude_pty_stress",
         "test_cli_driver_binary_smoke",
         "test_process_mcp_multi_vendor",
+        "test_opencode_worker_requirements",
         "test_process_typed_io_live",
         "test_transcript_cache_live_parity",
         "test_markdown_index",
@@ -587,10 +588,28 @@ async def _fund_opencode_rows(request, _real_home_for_cli_subprocess_tests):
     yield
 
 
+def llm_test_endpoint(worker: str) -> tuple[str, str]:
+    """``(typeid, model)`` of the public hub ``LLMEndpoint`` a login-less ``worker`` spends, or ``("", "")``.
+
+    The long tests' default budget (``_llm_default``). ``OPENCODE_TEST_LLM_ENDPOINT`` (with
+    ``OPENCODE_TEST_LLM_MODEL``) names another one on the local hub for opencode -- how its
+    requirements are proven over a chosen root.
+    """
+    from tests.long_tests import _llm_default
+
+    model = _llm_default.model_for(worker)
+    chosen = (os.environ.get("OPENCODE_TEST_LLM_ENDPOINT") or "").strip() if worker == "opencode" else ""
+    if chosen and _llm_default.hub_url():
+        return chosen, os.environ.get("OPENCODE_TEST_LLM_MODEL") or model
+    typeid = _llm_default.default_endpoint(model)
+    return (typeid, model) if typeid else ("", "")
+
+
 async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bool = False) -> None:
     """A harness with no account of its own (``ApiAuthSpec.has_device_login`` False) cannot ride
-    this machine's vendor logins like the others do: give it a stored provider key through the
-    product's own store, or SKIP — an unfunded worker is an environment gap, not a failure."""
+    this machine's vendor logins like the others do: bind it to the long tests' default budget
+    (``llm_test_endpoint``), else give it a stored provider key through the product's own store, or
+    SKIP -- an unfunded worker is an environment gap, not a failure."""
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
     from flow_sdk.builtin.capability import Capability
@@ -598,6 +617,16 @@ async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bo
 
     spec = driver_api_auth_spec(worker)
     if spec is None or (spec.has_device_login and not even_with_device_login):
+        return
+    typeid, model = llm_test_endpoint(worker)
+    if typeid:
+        from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import HubEndpointBindError
+        from tests.long_tests import _llm_default
+
+        try:
+            await _llm_default.bind(worker, typeid, model)
+        except HubEndpointBindError as exc:
+            pytest.skip(f"{worker}: cannot bind the test endpoint ({exc})")
         return
     key = _openrouter_key()
     if not key:

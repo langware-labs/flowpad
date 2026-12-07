@@ -184,9 +184,35 @@ def _tail_predates_worker(process: "AgenticProcess") -> bool:
     if path is None:
         return False
     try:
-        return path.stat().st_mtime < datetime.fromisoformat(started_at).timestamp()
+        started = datetime.fromisoformat(started_at).timestamp()
+        if path.stat().st_mtime < started:
+            return True
+        # The file changed, but not necessarily by a turn: a resumed ``claude --resume`` appends
+        # untimestamped bookkeeping rows (cost-state, api-request-route) at launch. Only a
+        # timestamped row written after the worker started is the live worker's.
+        last = _last_entry_time(path)
+        return last is not None and last < started
     except (OSError, ValueError):
         return False
+
+
+def _last_entry_time(path: "Path", window: int = 65536) -> float | None:
+    """The newest ``timestamp`` among the transcript's last rows (epoch seconds), or None."""
+    import json  # noqa: PLC0415
+    from datetime import datetime  # noqa: PLC0415
+
+    with path.open("rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - window))
+        lines = f.read().splitlines()
+    for raw in reversed(lines):
+        try:
+            stamp = json.loads(raw).get("timestamp")
+        except (ValueError, AttributeError):
+            continue
+        if stamp:
+            return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
+    return None
 
 
 def turn_owned_elsewhere(process: "AgenticProcess", worker_status: WorkerStatus | None = None) -> bool:

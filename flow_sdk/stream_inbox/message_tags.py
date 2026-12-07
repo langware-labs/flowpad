@@ -19,6 +19,7 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
     MessageAutomationEntry, MessageClassificationSettings, MessageProcessing, TagAssignment,
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
+from flow_sdk.stream_inbox.trust import BLOCKED
 from flow_sdk.tags.grammar import tag_is_within, to_tags
 
 if TYPE_CHECKING:
@@ -50,6 +51,13 @@ async def enroll(message) -> None:
 
         agent = await Agent.get_by_id(sender.id)
         if agent is not None and (not agent.remote or str(agent.created_by or "").removeprefix("user-") in self_ids):
+            return
+    else:
+        from flow_sdk.stream_inbox.trust import answered_by_agent
+
+        # A person's own channel: nothing runs on a message until its sender is trusted.
+        if not await User.sender_trusted(sender) and not await answered_by_agent(message):
+            message.message_processing = MessageProcessing(classification=BLOCKED)
             return
     message.message_processing = MessageProcessing(classification="pending", queue=_classifier_entry(await classifier()))
 
@@ -537,7 +545,7 @@ async def classify_now(message_id: str, *, run_automations: bool = False):
     rule = await classifier()
 
     def ask(m, s):
-        if s.classification in {"pending", "running"}:
+        if s.classification in {"pending", "running", BLOCKED}:   # a held message runs only when released
             return m.tags
         s.classification, s.classification_error, s.classification_forced = "pending", "", True
         s.classification_runs = run_automations
@@ -571,11 +579,11 @@ async def retag_as_classification(message_id: str, *, add, remove, rules=None, s
         s.suppressed_tags = [t for t in s.suppressed_tags if t not in add]
         # A person settled where this message belongs -- "no tag fits" included -- so it is classified,
         # and no longer waits for a classification. One already under way keeps its own state.
-        if s.classification not in {"pending", "running"}:
+        if s.classification not in {"pending", "running", BLOCKED}:
             s.classification, s.classification_error = "succeeded", ""
         return apply_delta(m.tags, s, add=add, remove=remove(m, s) if callable(remove) else remove,
-                           source=TagAssignment(source="classification"),
-                           rules=await scoped_rules(m, rules), start_automations=start_automations)
+                           source=TagAssignment(source="classification"), rules=await scoped_rules(m, rules),
+                           start_automations=start_automations and s.classification != BLOCKED)
 
     return await _update_message_processing(message_id, change, wake_worker=start_automations)
 
@@ -583,6 +591,8 @@ async def retag_as_classification(message_id: str, *, add, remove, rules=None, s
 async def _queueable(message, state, rules) -> tuple | None:
     """``(rule, tag)`` when the one rule in ``rules`` qualifies for ``message`` by a tag it carries and has
     no entry on it yet (never ran); else ``None``. The single test "Run" and "Run on existing" share."""
+    if state is not None and state.classification == BLOCKED:
+        return None   # held for its sender's approval
     rule = next(iter(await scoped_rules(message, rules)), None)
     tag = matching_tag(rule, message.tags) if rule is not None else None
     queue = state.queue if state is not None else []
