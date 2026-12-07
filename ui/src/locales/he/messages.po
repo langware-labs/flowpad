@@ -14152,8 +14152,8 @@ msgid "existing"
 msgstr "קיים"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Existing endpoint"
-msgstr "נקודת קצה קיימת"
+#~ msgid "Existing endpoint"
+#~ msgstr "נקודת קצה קיימת"
 
 #: src/components/git/GitRepoPicker.tsx
 msgid "Existing repo"
@@ -19214,6 +19214,10 @@ msgstr "ממשקי LLM"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "LLM budget"
 msgstr "תקציב LLM"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "LLM endpoint"
+msgstr "נקודת קצה LLM"
 
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -38189,8 +38193,12 @@ msgid "Use an API key"
 msgstr "שימוש במפתח API"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Use an existing endpoint"
-msgstr "שימוש בנקודת קצה קיימת"
+#~ msgid "Use an existing endpoint"
+#~ msgstr "שימוש בנקודת קצה קיימת"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing LLM endpoint"
+msgstr "שימוש בנקודת קצה LLM קיימת"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"

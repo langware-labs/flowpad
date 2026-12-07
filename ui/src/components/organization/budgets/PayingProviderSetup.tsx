@@ -186,7 +186,7 @@ function ProviderSelect({
         ))}
         {allowExisting && (
           <SelectItem value={EXISTING} data-testid="org-root-provider-existing">
-            <Trans>Existing endpoint</Trans>
+            <Trans>LLM endpoint</Trans>
           </SelectItem>
         )}
       </SelectContent>
@@ -380,7 +380,7 @@ function OrgFromEndpointForm({ orgId, onProvider }: { orgId: string; onProvider:
     >
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         <KeyRound className="h-3.5 w-3.5" />
-        <Trans>Use an existing endpoint</Trans>
+        <Trans>Use an existing LLM endpoint</Trans>
       </div>
       <p className="text-xs text-muted-foreground">
         <Trans>

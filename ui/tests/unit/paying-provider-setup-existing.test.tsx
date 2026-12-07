@@ -1,7 +1,7 @@
 /**
  * `PayingProviderSetup` — starting an organization on an endpoint the person already has.
  *
- * The dropdown offers "Existing endpoint" next to the providers. It lists only the endpoints this person may
+ * The dropdown offers "LLM endpoint" next to the providers. It lists only the endpoints this person may
  * allocate from (the hub asks the same question again when the form is sent), needs no key, and sends the chosen id.
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';

@@ -14152,8 +14152,8 @@ msgid "existing"
 msgstr "existing"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Existing endpoint"
-msgstr "Existing endpoint"
+#~ msgid "Existing endpoint"
+#~ msgstr "Existing endpoint"
 
 #: src/components/git/GitRepoPicker.tsx
 msgid "Existing repo"
@@ -19214,6 +19214,10 @@ msgstr "LLM APIs"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "LLM budget"
 msgstr "LLM budget"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "LLM endpoint"
+msgstr "LLM endpoint"
 
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -38189,8 +38193,12 @@ msgid "Use an API key"
 msgstr "Use an API key"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Use an existing endpoint"
-msgstr "Use an existing endpoint"
+#~ msgid "Use an existing endpoint"
+#~ msgstr "Use an existing endpoint"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing LLM endpoint"
+msgstr "Use an existing LLM endpoint"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"

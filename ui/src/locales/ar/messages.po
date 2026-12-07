@@ -14152,8 +14152,8 @@ msgid "existing"
 msgstr "موجود"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Existing endpoint"
-msgstr ""
+#~ msgid "Existing endpoint"
+#~ msgstr ""
 
 #: src/components/git/GitRepoPicker.tsx
 msgid "Existing repo"
@@ -19214,6 +19214,10 @@ msgstr "واجهات LLM"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "LLM budget"
 msgstr "ميزانية LLM"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "LLM endpoint"
+msgstr ""
 
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -38189,7 +38193,11 @@ msgid "Use an API key"
 msgstr "استخدام مفتاح API"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
-msgid "Use an existing endpoint"
+#~ msgid "Use an existing endpoint"
+#~ msgstr ""
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing LLM endpoint"
 msgstr ""
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
