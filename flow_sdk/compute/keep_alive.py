@@ -105,7 +105,7 @@ async def send_keep_alive_if_in_use() -> bool:
     """One tick: report to the hub if this machine is a hub node and was in use. True if sent."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy
     from flow_sdk.cloud_client.shared.errors import HubError
-    from flow_sdk.instance_settings.runtime import get_assigned_compute_node
+    from flow_sdk.instance_settings.runtime import get_assigned_compute_node, get_node_key
 
     node_typeid = get_assigned_compute_node()
     if node_typeid is None:
@@ -117,13 +117,37 @@ async def send_keep_alive_if_in_use() -> bool:
     try:
         # The hub addresses an entity by its bare id; the typeid form is a 422 there.
         node_id = node_typeid.removeprefix("compute_node-")
-        await HubProxy.call("POST", "compute_node", node_id, "keep-alive", payload={})
+        node_key = get_node_key()
+        if node_key is None:
+            await HubProxy.call("POST", "compute_node", node_id, "keep-alive", payload={})
+        else:
+            await _keep_alive_as_the_machine(node_id, node_key)
     except HubError as e:
         # Not retried: the next tick is a minute away, and a missed report costs at
         # most the difference between the active and idle windows.
         logger.warning("keep-alive for %s was refused: %s", node_typeid, e)
         return False
     return True
+
+
+async def _keep_alive_as_the_machine(node_id: str, node_key: str) -> None:
+    """Keep-alive presented with the machine's own key (hub ``machine_principal``), on a box that is not signed in.
+
+    ``anonymous`` keeps the client hooks off it both ways: they add no login, and no answer to this key can
+    sign anyone out or be recorded as a sign-in. ``quiet``: a refusal is this loop's to log, not a UI warning.
+    """
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+    from flow_sdk.cloud_client.transport.hub_http import hub_graph_url
+
+    url = hub_graph_url("compute_node", node_id, "keep-alive")
+    if url is None:
+        raise HubError(0, "no hub is configured")
+    resp = await HubProxy.send(
+        "POST", url, json={}, headers={"Authorization": f"Bearer {node_key}"}, anonymous=True, quiet=True
+    )
+    if resp.status_code >= 400:
+        raise HubError(resp.status_code, f"keep-alive refused: HTTP {resp.status_code}")
 
 
 async def run_keep_alive_loop() -> None:

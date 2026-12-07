@@ -258,3 +258,36 @@ def resolve_runtime(*, electron: bool = False) -> RuntimeInfo:
     assigned = get_assigned_runtime()
     kind = assigned or (RuntimeKind.DESKTOP if electron else RuntimeKind.BROWSER)
     return RuntimeInfo(kind=kind, assigned=assigned, electron=electron, host="local")
+
+
+#: The key of this machine's own hub principal (hub ``machine_principal``: runner on this node only).
+_NODE_KEY_FILENAME = ".node_key"
+
+
+def get_node_key() -> str | None:
+    """The key the hub gave this machine for its own principal, or ``None``.
+
+    Read by keep-alive alone. It is NOT a login: the box stays signed out, every other hub call goes out
+    as before, and nothing else may present it.
+    """
+    from flow_sdk.instance_settings import get_instance_settings
+
+    try:
+        value = (get_instance_settings().instance_dir / _NODE_KEY_FILENAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value or None
+
+
+def set_node_key(value: str) -> None:
+    """Store the machine's key (0600), replacing any earlier one. Raises ``ValueError`` on an empty value."""
+    import os
+
+    from flow_sdk.instance_settings import get_instance_settings
+
+    if not value or not value.strip():
+        raise ValueError("node key must be non-empty")
+    path = get_instance_settings().instance_dir / _NODE_KEY_FILENAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(value.strip())
