@@ -93,11 +93,27 @@ def test_the_setup_link_names_the_browser_through_the_project(monkeypatch):
 
     from flow_sdk.core import browser_drivers as bd
 
+    from flow_sdk.server import page_state
+
     monkeypatch.setattr(bd, "name_of", lambda b: "Work")
     gate = urlsplit(bd.setup_url(WORK, "p-1"))
     page = urlsplit(parse_qs(gate.query)["next"][0])
     assert page.path == "/api/v1/browser-setup"
-    assert parse_qs(page.query) == {"browser": [WORK], "project": ["p-1"], "name": ["Work"]}
+    asked = parse_qs(page.query)
+    key = asked.pop("state", [""])[0]
+    assert asked == {"browser": [WORK], "project": ["p-1"], "name": ["Work"]}
+
+    # The page saves from script, with the key its link carries: the server must answer that call.
+    # (A browser window's link once carried none, and Save answered 403.)
+    from flow_sdk.server.middleware.state_key_middleware import StateKeyMiddleware
+
+    monkeypatch.delenv("FLOWPAD_COOKIE_GATE", raising=False)
+    app = FastAPI()
+    app.post("/api/v1/save")(lambda: {"saved": True})
+    app.add_middleware(StateKeyMiddleware)
+    save = TestClient(app, base_url="http://127.0.0.1:6001").post(
+        "/api/v1/save", headers={"Sec-Fetch-Mode": "cors", **({page_state.HEADER: key} if key else {})})
+    assert (save.status_code, save.headers.get("x-flowpad-gate", "")) == (200, ""), "the setup page's save is refused"
 
 
 def test_verify_prints_the_expected_browser_and_the_whoami_page(monkeypatch):
