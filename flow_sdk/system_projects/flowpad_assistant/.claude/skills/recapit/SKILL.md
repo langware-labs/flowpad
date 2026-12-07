@@ -2,7 +2,7 @@
 id: 061c01ad-2c3f-49c4-b14d-de3956b092a5
 name: recapit
 description: >-
-  A fast recap of a session: one line saying where it stands, and up to three
+  A fast recap of a session: one short line with the decision it waits on, and up to three
   suggested next steps, each a label of three words at most with a one-line
   description. Written by a small fast model from the end of the session's
   transcript, so it works for any worker and takes seconds. Use for "recapit",
@@ -25,10 +25,10 @@ flow process recap --process <id>     # another session, by its agentic process 
 flow process recap --json             # the value, kind session.recap
 ```
 
-It prints the status line, then the suggestions:
+It prints the summary line, then the suggestions:
 
 ```
-Tests pass; the PR is waiting for your review.
+Tests pass — review the PR or run the long tier?
 1. Open the PR — read the diff before merging
 2. Run long tests — the fast tier passed, the long tier did not run
 ```

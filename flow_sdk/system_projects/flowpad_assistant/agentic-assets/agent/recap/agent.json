@@ -2,7 +2,7 @@
   "type": "agent",
   "id": "739c24eb-4da3-4fe4-ae53-ddb5a1ee06ff",
   "name": "recap",
-  "description": "Reads the digest of the end of a session and answers with its recap: one status line and up to three suggested next steps.",
+  "description": "Reads the digest of the end of a session and answers with its recap: one summary line and up to three suggested next steps.",
   "avatar": "🧭",
   "worker_type": "claude",
   "model": "sm",
