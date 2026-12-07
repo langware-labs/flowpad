@@ -3,7 +3,7 @@ name = "flow_rs"
 version = "0.1.0"
 edition = "2021"
 description = "OS-keychain helper (Rust lib + flow-rs CLI + pyo3 module), interchangeable with Python keyring"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [lib]
 name = "flow_rs"
