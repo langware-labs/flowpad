@@ -11,9 +11,9 @@ tags:
 - machine_access.remote_control
 description: How a machine connects to the hub as one compute node, how it is identified,
   and how its privileged access is allowed, locked and unlocked.
-version: 3
+version: 4
 ---
-# Unified machine access
+# 0.0Unified machine access
 
 > Statements by the owner. A statement that contradicts today is a required change, and is true for
 > the rest of the discussion.
