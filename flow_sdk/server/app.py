@@ -6,6 +6,7 @@ This module initializes the FastAPI app using the FlowServer builder
 and includes all app-specific route modules.
 """
 
+import gc
 import os
 import sys
 import threading
@@ -448,6 +449,16 @@ async def _app_ready_signal() -> None:
         await reconcile_wizard_triggers()
         await reap_stale_trigger_rows()
         system_content_ready.set()
+        # What is alive now — schemas, registries, the bootstrap payload — lives as long as the
+        # process. Frozen, a full garbage collection stops walking it: that walk held every
+        # thread for 100ms+ at a time (measured 145ms on a small instance), and a key typed
+        # into a terminal waited it out.
+        gc.collect()
+        gc.freeze()
+        # A key crosses threads about eight times on its way to the PTY and back, and each crossing
+        # waits for the interpreter's switch interval whenever another thread is computing (a tree
+        # walk, the minute's upkeep). At the default 5 ms that was 46 ms at p99; at 0.5 ms, 21 ms.
+        sys.setswitchinterval(0.0005)
         # Each dataset in a data source hears from its source now, not at that source's next poll --
         # beside the ready signal, never ahead of it.
         import asyncio as _asyncio_hosted

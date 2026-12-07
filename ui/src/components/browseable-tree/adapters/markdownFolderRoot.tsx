@@ -117,24 +117,51 @@ function rootToolbar(type: AssetTypeInfo, deps: MarkdownFolderRootDeps): Toolbar
 const _vaultFilesCache = new Map<string, Promise<string[]>>();
 
 // The walk outlives any one tree (a remounted tree starts with no state but this
-// module keeps its cache), so a create or delete of a listed file drops it here,
-// once — otherwise the next expand serves a walk from before the change.
+// module keeps its cache), so a change to a listed file is applied here, once —
+// otherwise the next expand serves a walk from before the change. A change re-lists
+// the folder it touched, never the whole vault: a full walk takes seconds on a big
+// project, and an agent writing files would set one off per file.
 let _walksWatched = false;
 function forgetWalksOnFileChanges(): void {
   if (_walksWatched) return;
   _walksWatched = true;
-  subscribeToEntityOps([RecordType.MARKDOWN, RecordType.DOCUMENT_FILE], () => _vaultFilesCache.clear(), {
-    ops: ['create', 'delete'],
-  });
-  // A change made from another tree (Files) under a vault: re-walk that vault.
-  onFsFoldersChanged((paths) => {
-    for (const [vaultAbs, nodeId] of _vaultNodeIds) {
-      if (paths.some((p) => p === vaultAbs || p.startsWith(`${vaultAbs}/`))) {
-        _vaultFilesCache.delete(vaultAbs);
-        refreshNode(nodeId);
-      }
+  subscribeToEntityOps(
+    [RecordType.MARKDOWN, RecordType.DOCUMENT_FILE],
+    (_typeId, op, data) => {
+      // A delete names no path (the wire message carries none): only a full walk can answer.
+      const path = op === 'create' ? (data as { asset_ref?: string } | undefined)?.asset_ref : undefined;
+      if (!path) return _vaultFilesCache.clear();
+      relistFolder(path.replace(/\/[^/]*$/, ''));
+    },
+    { ops: ['create', 'delete'] },
+  );
+  // A change made from another tree (Files) under a vault.
+  onFsFoldersChanged((paths) => paths.forEach(relistFolder));
+}
+
+/**
+ * Re-list one folder of every walked vault holding it: ask the walk for that
+ * subtree only and put the answer in place of what the cached walk had there.
+ */
+function relistFolder(folderAbs: string): void {
+  for (const [vaultAbs, cached] of _vaultFilesCache) {
+    if (!isPathUnderRoot(folderAbs, vaultAbs)) continue;
+    const under = folderAbs.slice(vaultAbs.length + 1);
+    const nodeId = _vaultNodeIds.get(vaultAbs);
+    if (!under) {
+      _vaultFilesCache.delete(vaultAbs); // the vault itself: its own walk
+      if (nodeId) refreshNode(nodeId);
+      continue;
     }
-  });
+    const next = Promise.all([cached, walkVault(vaultAbs, under)])
+      .then(([files, fresh]) => [...files.filter((f) => !f.startsWith(`${under}/`)), ...fresh].sort())
+      .catch(() => {
+        if (_vaultFilesCache.get(vaultAbs) === next) _vaultFilesCache.delete(vaultAbs);
+        return [] as string[];
+      });
+    _vaultFilesCache.set(vaultAbs, next);
+    if (nodeId) void next.then(() => refreshNode(nodeId));
+  }
 }
 
 /** Vault root path → its tree node id, for the cross-tree refresh above. */
@@ -146,16 +173,20 @@ export function __resetVaultFilesCacheForTests(): void {
   _walksWatched = false;
 }
 
+/** The doc files of a vault, or of one folder (`under`, vault-relative) of it. */
+function walkVault(root: string, under?: string): Promise<string[]> {
+  const params = new URLSearchParams(under ? { root, under } : { root });
+  return apiClient
+    .get(`/assets/markdown-files?${params.toString()}`)
+    .then((d: unknown) => (d as { files?: string[] } | null)?.files ?? []);
+}
+
 function fetchVaultFiles(vaultAbsPath: string, refresh = false): Promise<string[]> {
   forgetWalksOnFileChanges();
   if (refresh) _vaultFilesCache.delete(vaultAbsPath);
   const cached = _vaultFilesCache.get(vaultAbsPath);
   if (cached) return cached;
-  const params = new URLSearchParams({ root: vaultAbsPath });
-  const p = apiClient
-    .get(`/assets/markdown-files?${params.toString()}`)
-    .then((d: unknown) => (d as { files?: string[] } | null)?.files ?? [])
-    .catch(() => [] as string[]);
+  const p = walkVault(vaultAbsPath).catch(() => [] as string[]);
   _vaultFilesCache.set(vaultAbsPath, p);
   return p;
 }

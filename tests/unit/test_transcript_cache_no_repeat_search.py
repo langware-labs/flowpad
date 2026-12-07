@@ -239,3 +239,34 @@ async def test_warm_up_fills_the_caches_a_send_reads(decoys, searches, monkeypat
     for p in stopped:
         view(p)
     assert reads == [] and sum(len(calls) for calls in searches) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_response_reads_its_unread_sessions_off_the_event_loop(decoys, searches, monkeypatch):
+    """After a restart a session nobody has read yet is searched for in a thread before the response is built,
+    so building it searches nothing -- and a remembered session costs no thread at all."""
+    import threading
+
+    from flow_sdk.builtin.agentic_process import transcript_cache
+
+    stopped = [_with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed") for _ in range(3)]
+    transcript_cache.clear()
+    threads: list[int] = []
+    real = _claude_sessions.find_claude_session_path
+
+    def recording(*args, **kwargs):
+        threads.append(threading.get_ident())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(_claude_sessions, "find_claude_session_path", recording)
+    await transcript_cache.warm_for({"items": stopped, "total": len(stopped)})
+    assert len(threads) == len(stopped) and threading.get_ident() not in threads
+
+    threads.clear()
+    expected = [view(p) for p in stopped]
+    await transcript_cache.warm_for(stopped)
+    assert threads == []
+    transcript_cache.clear()
+    assert [view(p) for p in stopped] == expected  # the same answer a cold read on the loop gives
+
