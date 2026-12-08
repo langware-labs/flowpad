@@ -1,8 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { AgenticProcess, type Annotation } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { addNote, deleteNote, saveNote, setTabMark, type NoteTarget } from '@src/hooks/use-entity-notes';
+import {
+  addNote,
+  deleteNote,
+  saveNote,
+  setTabMark,
+  notesByTarget,
+  useNotesAndMarks,
+  type NoteTarget,
+} from '@src/hooks/use-entity-notes';
 import { noteColor } from './note-palette';
 import { NoteCard, NoteComposer, NotesList } from './NoteViews';
 import { StickyNoteShape } from './StickyNoteShape';
@@ -126,5 +134,33 @@ export function TabNotesPopover({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The same notes badge for a view's own header (a session's top bar): the tab's
+ *  notes, seen where the user is working; a click opens them in the same popover. */
+export function EntityNotesBadge({ target }: { target: NoteTarget }) {
+  const { notes: all, marks } = useNotesAndMarks();
+  const key = target.typeId.toString();
+  const notes = useMemo(() => notesByTarget(all).get(key) ?? [], [all, key]);
+  const mark = useMemo(() => notesByTarget(marks).get(key)?.[0], [marks, key]);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [view, setView] = useState<TabNotesView | null>(null);
+  if (notes.length === 0) return null;
+  return (
+    <span ref={setAnchor} className="pointer-events-auto inline-flex" data-testid="header-notes-badge">
+      <TabNotesBadge notes={notes} onClick={() => setView({ key, mode: 'list' })} />
+      {view && (
+        <TabNotesPopover
+          view={view}
+          target={target}
+          notes={notes}
+          mark={mark}
+          anchor={anchor}
+          onView={setView}
+          onClose={() => setView(null)}
+        />
+      )}
+    </span>
   );
 }
