@@ -110,7 +110,7 @@ export function AskForHelpButton({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block truncate text-xs text-foreground/75">
           {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
         </span>
         {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
@@ -229,7 +229,7 @@ function TaskContextWorker({ conversationId, task }: { conversationId: string; t
   return (
     // The row navigates on click; the launcher is its own action.
     <span className="shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} />
+      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} hideSessionName />
     </span>
   );
 }

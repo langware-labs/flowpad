@@ -424,6 +424,18 @@ def _get(a, key):
     return a.get(key) if isinstance(a, dict) else getattr(a, key, None)
 
 
+def has_session_carrier(attachments: Any) -> bool:
+    """True iff ``attachments`` includes a ``remote_worker_session-<id>``
+    TYPE_ID carrier. Session messages must eager-pull their bundle: the
+    per-turn session snapshot lives in the bundle's header, and without the
+    pull a guest whose replies render inline never applies it — the session
+    row stays PENDING ("waiting for approve") while replies stream."""
+    return any(
+        _get(att, "attachment_type") == "type_id" and str(_get(att, "data") or "").startswith("remote_worker_session-")
+        for att in attachments or ()
+    )
+
+
 def carrier_marker(attachments) -> "dict | None":
     """The JSON object in the session carrier's ``prompt_preview``, if any."""
     found = carried_value(attachments, "remote_worker_session")
