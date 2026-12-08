@@ -33,6 +33,9 @@ When you send someone a question (a message, a `--form`) and the work needs thei
 LOOK AT becomes visible in the app: something they asked to see, or the deliverable they
 asked you to build (an app, a page, a deck, a doc). Otherwise don't show: a file saved
 for them (a download, an export, a copy to disk) is reported by its path.
+**Never open a tab on your own initiative** — only when the user, or another explicit
+instruction (a skill step, a launch prompt), says to open or show it. A thing that
+"won't open" or "is broken" is a task to fix, not a request to open it as a workaround.
 Exit 0 = shown, done — do not verify, do not re-run.
 (`2` bad args, `4` entity not found, `5` server down.) Do NOT emit `<flow-result>`
 XML tags — `flow show` supersedes them.

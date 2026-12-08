@@ -9,7 +9,8 @@ description: Shows a file, entity or screen to the user in Flowpad with `flow sh
   run (`flow show snippet`). Never use the operating system's `open`
   command for this; Flowpad has its own surface. NOT for building the deliverable
   itself (building-deliverables), or creating and indexing records
-  (flowpad-assistance).
+  (flowpad-assistance). Never open anything unless the user or another explicit
+  instruction asks for it — "X won't open" is a bug to fix, not a request to open X.
 ---
 
 # flowpad-navigation
