@@ -131,6 +131,10 @@ class DBBaseRecord(BaseModel):
     def unique_fields(cls) -> List[str]:
         return cls._unique + ["id", "namespace"]
 
+    #: Set by the driver's ``save``: whether that write INSERTED the row. ``exist_in_db`` cannot say:
+    #: it is "has a creator stamp", and a row received from the hub is stored with none.
+    _inserted: bool = False
+
     @property
     def exist_in_db(self) -> bool:
         return self.created_by is not None
