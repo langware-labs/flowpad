@@ -54,7 +54,9 @@ PREF_NAMES = "preferences.browser.names"
 PREF_ERRORS = "preferences.browser.errors"
 #: The browsers a person hid from the list, per machine: ``{<browser id>: true}``. Nothing is uninstalled.
 PREF_HIDDEN = "preferences.browser.hidden"
-_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN)
+#: When setup's round trip proved a browser, per machine: ``{<browser id>: <ISO time>}``.
+PREF_VERIFIED = "preferences.browser.verified"
+_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN, PREF_VERIFIED)
 #: A profile is a folder name of Flowpad's own — never a path, never a real user profile.
 _PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 
@@ -316,8 +318,8 @@ def _managed_profile(driver: str, profile: str = "") -> str:
     return f"{driver}-{profile or 'default'}"
 
 
-def _browser_prefs() -> tuple[dict, dict, dict]:
-    """What this machine keeps per browser — ``(names, errors, hidden)`` — in one file read. A key
+def _browser_prefs() -> tuple[dict, dict, dict, dict]:
+    """What this machine keeps per browser — ``(names, errors, hidden, verified)`` — in one file read. A key
     saved in the old kind form is read as the browser it named; what is saved in the new one wins."""
     from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
 
@@ -400,6 +402,13 @@ def report_error(browser: str, message: str) -> None:
     _set_browser_pref(PREF_ERRORS, browser, {"message": message.strip(), "at": utc_now_iso()} if message.strip() else None)
 
 
+def record_verified(browser: str, at: str) -> None:
+    """Setup's round trip reached ``browser`` and found it is that profile: its proof, with no
+    session. A failure reported before it is over."""
+    _set_browser_pref(PREF_VERIFIED, browser, at)
+    report_error(browser, "")
+
+
 def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str, str] = ("", "")) -> list[BrowserSpec]:
     """Every browser on this machine, one per profile: the list a person sees in the footer menu
     and an agent reads with ``flow browser list``. A browser the person hid stays in it, marked
@@ -410,12 +419,12 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
     :func:`browser_profiles.scan_extension`); a managed driver reaches its own window, on the
     profile of Flowpad's it is configured with. ``proven``: ``(browser, at)`` — the browser a
     session proved it is in (it checked, or its last call there worked) and when: that browser is
-    ``connected``, and a failure reported before it is over."""
+    ``connected``, and a failure reported before it is over. Setup's round trip
+    (:func:`record_verified`) proves a browser the same way."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415
     from flow_sdk.core.browser_profiles import folder_times  # noqa: PLC0415
 
-    names, errors, hidden = _browser_prefs()
-    proven_on, proven_at = proven
+    names, errors, hidden, verified = _browser_prefs()
     rows: list[BrowserSpec] = []
     for spec in list_drivers():
         if not (spec.listed or unlisted):
@@ -446,9 +455,11 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
             # Not named by the person yet: nothing else about it matters until they set it up.
             made.update(state=BrowserState.SETUP_REQUIRED, needs="name", install_url="")
         elif row.pickable:
-            if proven_on == row.id:
+            # Proven by a session's check, or by setup's round trip: the later one counts.
+            proven_at = max(proven[1] if proven[0] == row.id else "", str(verified.get(row.id) or ""))
+            if proven_at:
                 made["state"] = BrowserState.CONNECTED
-            if failure.get("message") and not (proven_on == row.id and proven_at > str(failure.get("at") or "")):
+            if failure.get("message") and not proven_at > str(failure.get("at") or ""):
                 made.update(state=BrowserState.FAILING, error=str(failure["message"]))
         return row.model_copy(update=made)
 

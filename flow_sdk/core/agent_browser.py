@@ -131,6 +131,10 @@ def _bring_to_front(port: int, url: str = "") -> None:
     if found is None:
         raise AgentBrowserError(f"WINDOW_NOT_SHOWN: no browser found serving port {port}")
     exe, folder, pid = found
+    # A page goes in through the window's own debugging port: a relaunch hands its address to the
+    # running browser, which drops it when it was started with no window of its own.
+    if url and open_page(port, url):
+        url = ""
     os_name = current_os()
     # macOS opens the app bundle, not the program inside it.
     app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
@@ -148,6 +152,27 @@ def show_window(instance: str | None = None, driver: str = browser_drivers.INTER
     current = ensure_running(instance, driver)
     _bring_to_front(current.port, url)  # type: ignore[arg-type]
     return current
+
+
+def open_page(port: int, url: str) -> str:
+    """Open ``url`` in a new tab of the window on ``port``; the tab's target id, "" when it cannot be asked."""
+    from urllib.parse import quote  # noqa: PLC0415
+
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?{quote(url, safe='')}", method="PUT")
+    try:
+        with urllib.request.urlopen(request, timeout=1) as answer:  # noqa: S310 -- as cdp_up asks the same port
+            return str(json.loads(answer.read()).get("id") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def close_page(port: int, target: str) -> None:
+    """Close the tab ``target`` of the window on ``port``; a tab already gone is fine."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{target}", timeout=1):  # noqa: S310
+            pass
+    except OSError:
+        pass
 
 
 def status(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:

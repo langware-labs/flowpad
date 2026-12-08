@@ -129,9 +129,8 @@ def test_verify_prints_the_expected_browser_and_the_whoami_page(monkeypatch):
     assert result.exit_code == 0, result.output
     out = json.loads(result.output.strip().splitlines()[-1])
     assert out["expected"] == WORK
-    assert out["whoami_url"].startswith("http://127.0.0.1:6001/auth/gate?next="
-                                        "http%3A%2F%2F127.0.0.1%3A6001%2Fapi%2Fv1%2Fbrowser-setup%2Fwhoami%3Fprocess%3Ds-1"), \
-        "the page is asked for this session, so it can record what it finds"
+    assert out["whoami_url"] == "http://127.0.0.1:6001/api/v1/browser-setup/whoami?process=s-1", \
+        "the page is asked for this session, so it can record what it finds; no gate token in a link an agent opens"
 
 
 def test_setup_opens_the_page_inside_that_profile(monkeypatch):

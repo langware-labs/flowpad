@@ -119,14 +119,35 @@ class BrowserSpec(DataSpec):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def action(self) -> Literal["setup", "install", "open", "show"]:
-        """The one thing a person can do on its row: set it up (name it), install what is missing,
-        else bring its window up — ``show`` when it is known to be up already (connected), ``open``
-        when it may have to start."""
-        if self.needs == "name":
+        """The one thing a person can do on its row: set it up (its setup page names it, adds the
+        extension and checks the round trip), install the browser app itself when that is what is
+        missing, else bring its window up — ``show`` when it is known to be up already (connected),
+        ``open`` when it may have to start."""
+        if self.needs in ("name", "extension"):
             return "setup"
         if self.state is BrowserState.SETUP_REQUIRED and self.install_url:
             return "install"
         return "show" if self.state is BrowserState.CONNECTED else "open"
+
+
+class BrowserCheckSpec(DataSpec):
+    """Setup's round trip for one browser: Flowpad reaches it through its transport (``connect``),
+    opens its own whoami page in it and reads back which browser answered (``verify``)."""
+
+    spec_kind: ClassVar[str] = "browser.check"
+
+    browser: str
+    #: ``pending`` (not run), ``running``, ``ok``, ``missing`` (the extension is not in this
+    #: profile), ``no_answer`` (the transport did not reach it).
+    connect: Literal["pending", "running", "ok", "missing", "no_answer"] = "pending"
+    #: ``ok``: the page opened in this browser. ``wrong_profile``: in another one (``found``), or in
+    #: one never set up here (``found`` empty). ``failed``: no page answered.
+    verify: Literal["pending", "running", "ok", "wrong_profile", "failed"] = "pending"
+    found: str = ""
+    found_name: str = ""
+    #: What went wrong, in words, when a step did not pass.
+    error: str = ""
+    at: str = ""
 
 
 class WorkerSetupSpec(DataSpec):

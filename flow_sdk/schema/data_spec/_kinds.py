@@ -67,6 +67,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.asset_setup_spec  # noqa: F401  — registers ``asset.setup`` / ``setup.skip`` / ``setup.node`` / ``setup.tree``
     import flow_sdk.schema.data_spec.automation_execution_spec  # noqa: F401 — automation wizard values
     import flow_sdk.schema.data_spec.automation_spec  # noqa: F401  — registers ``automation.*``
+    import flow_sdk.schema.data_spec.browser_driver_spec  # noqa: F401  — registers ``browser.check``
     import flow_sdk.schema.data_spec.channel_spec  # noqa: F401  — registers ``conversation.channel``
     import flow_sdk.schema.data_spec.chat_room_spec  # noqa: F401  — registers ``contacts.room`` / ``project.stakeholders``
     import flow_sdk.schema.data_spec.choice_spec  # noqa: F401  — registers ``ingest.choice`` / ``ingest.choice_set``
