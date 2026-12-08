@@ -161,6 +161,10 @@ _UNUSABLE_HEALTH = ("config_error", "auth_error")
 _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 
 #: What a data source that arrived as a file waits for.
+#: Set while a person turns a source on or off (``set_enabled``): their status is the news, so a pause
+#: made meanwhile is theirs to undo -- every other runtime save keeps it.
+_PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_status", default=False)
+
 #: Set by ``save_runtime``: the one suppressed save whose runtime fields are the news.
 _RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
@@ -315,6 +319,11 @@ class DataSource(SetupSkippable, Entity):
     )
     #: Times a request waits out the provider's rate limit (its Retry-After) before failing. 0 = fail at once.
     rate_limit_retries: int = APIField(default=0, ge=0, le=10, description="Rate-limit waits before a request fails")
+    #: Seconds one read may take before it is stopped and retried at the next check. None = the driver's own
+    #: limit (``data_driver.json`` ``limits.read_seconds``; a message channel's default is 30s).
+    read_limit_seconds: Optional[int] = APIField(
+        default=None, ge=1, description="Seconds one read may take; empty = the channel's own limit"
+    )
     next_poll_at: Optional[datetime] = APIField(default=None, persist=Persist.FALSE)
     last_synced_at: Optional[datetime] = APIField(default=None, persist=Persist.FALSE)
 
@@ -656,9 +665,12 @@ class DataSource(SetupSkippable, Entity):
             fresh = await type(self).get_by_id(str(self.id))
             if fresh is None:
                 return
-            moved = fresh.status != self.status
+            # A person paused it while the engine held the row: the pause is theirs, never undone by a read ending.
+            paused = fresh.status == "disabled" and self.status != "disabled" and not _PERSON_SETS_STATUS.get()
+            moved = fresh.status != self.status and not paused
             for name in RUNTIME_FIELDS:
-                setattr(fresh, name, getattr(self, name))
+                if not (paused and name == "status"):
+                    setattr(fresh, name, getattr(self, name))
             await fresh.save()
         finally:
             _RUNTIME_WRITE.reset(runtime)
@@ -870,7 +882,7 @@ class DataSource(SetupSkippable, Entity):
                 await ingest_items([reply])
                 return reply
             else:
-                await sync_source(self, now=datetime.now(timezone.utc))
+                await sync_source(self, now=datetime.now(timezone.utc), trigger="reply")
 
     def is_due(self, now: Optional[datetime] = None) -> bool:
         now = now or datetime.now(timezone.utc)
@@ -1917,6 +1929,43 @@ class DataSource(SetupSkippable, Entity):
             )
         return items
 
+    @core_action.post(action_name="start_read")
+    async def start_read_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/start_read — start a read NOW and answer at once. Not ``read``:
+        that is every type's GET of a row, and a type's own ``read`` would shadow it. The answer is
+        ADMISSION, never the outcome: what the read brings, or how it ends, arrives as the source's
+        ``ingest.<provider>.sync.progress`` events (and ``read_status``). Like ``sync`` it un-latches
+        ``config_error`` first, and a source waiting on setup or paused is not read (``admitted: false``
+        with the reason). A source already reading reads once more when that read ends."""
+        from flow_sdk.ingest.poller import poll_source  # noqa: PLC0415
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        await self._make_due()
+        await self.save_runtime()
+        if self.status in (SourceStatus.SETUP.value, SourceStatus.DISABLED.value):
+            return ApiSuccessResponse(data={"admitted": False, "detail": self.poll_refusal(), "status": self.status})
+        requested_at = datetime.now(timezone.utc).isoformat()
+        create_detached_task(poll_source(self, follow_up=True, trigger="pull"), name=f"source-read-{self.id}")
+        return ApiSuccessResponse(data={"admitted": True, "requested_at": requested_at, "detail": ""})
+
+    @core_action.get(action_name="read_status")
+    async def read_status_action(self) -> ApiResponse:
+        """GET /api/v1/graph/data_source/{id}/read_status — this source's running read, or how its last one
+        ended (an ``ingest.read_progress`` value); null when it has not been read since the app started."""
+        from flow_sdk.ingest.read_run import last_run  # noqa: PLC0415
+
+        run = last_run(str(self.id))
+        return ApiSuccessResponse(data=run.model_dump(mode="json") if run is not None else None)
+
+    @core_action.post(action_name="stop")
+    async def stop_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/stop — stop this source's running read, as its time limit
+        would: nothing it read is saved, and the next check reads again. ``stopped: false`` when no read
+        was running (or it was already saving)."""
+        from flow_sdk.ingest.read_run import stop  # noqa: PLC0415
+
+        return ApiSuccessResponse(data={"stopped": stop(str(self.id))})
+
     @core_action.post(action_name="sync")
     async def sync_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/sync — one sync cycle NOW, reported. Unlike ``poll_now``
@@ -1977,6 +2026,13 @@ class DataSource(SetupSkippable, Entity):
         before it was paused does not owe it again. It returns to where it stood (what the row still
         says: words about a setup mean it was in setup), and a driver with a check of its own is asked
         once (``verify``), so what it says now decides. A provider that does not answer leaves it there."""
+        token = _PERSON_SETS_STATUS.set(True)
+        try:
+            await self._set_enabled(enabled)
+        finally:
+            _PERSON_SETS_STATUS.reset(token)
+
+    async def _set_enabled(self, enabled: bool) -> None:
         if not enabled:
             self.status = SourceStatus.DISABLED.value
             await self.save_runtime()
@@ -2826,7 +2882,7 @@ class DataSource(SetupSkippable, Entity):
         """
         from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
 
-        return await sync_source(self)
+        return await sync_source(self, trigger="pull")
 
     def _driver(self):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415

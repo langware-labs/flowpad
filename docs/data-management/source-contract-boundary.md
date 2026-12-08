@@ -47,6 +47,13 @@ closest built-in. A source class is the same object whether it ships in `flow_sd
 asset and runs in a source host, or is reached over REST from a worker — the conformance kit
 (`flow_sdk/sources/testing/`) is what makes that a gate rather than a claim.
 
+A source never times itself. It may not hold a read- or send-level deadline or semaphore — the
+engine's limit and Stop are the one clock — and a per-request transport timeout stays a transport
+detail. What it does is cooperate: code blocked in a `_blocking` thread registers how to free it with
+`on_stop(fn)` (the gmail driver closes its socket), and a long read may say where it is with
+`report_progress(page=…, checked=…, worker_id=…)`. Both read a context the engine sets; neither
+imports it.
+
 The contract package imports `flow_sdk.schema` and the standard library. It never imports
 `flow_sdk.builtin`, `ingest`, `stream_inbox`, `blocks` or `server`; `tests/unit/assets/test_runtime_boundary.py`
 pins that in a fresh interpreter.
@@ -59,6 +66,7 @@ Everything the contract deliberately refuses is an **application** concern, and 
 |---|---|---|
 | Polling and the attention fast lane | `ingest/poller.py`, the heartbeat | Scheduling is policy; the contract answers "what is there now" |
 | `_inflight` exclusion | `ingest/poller.py`, `ingest/sync.py` | Concurrency across sources is the runtime's |
+| Read and send limits, the one Stop, per-driver slots, read progress | `ingest/read_run.py`, `ingest/sync.py`, `ingest/driver_runtime.py` | A driver declares `limits` in its manifest; the clock, the stop and the pool are the runtime's |
 | The source's position (`DataSource.cursor`, row-only) | `builtin/data_source.py`, `ingest/session.py` | Durable resumption is the runtime's; a source only hands back an opaque token where it documents durability |
 | Idempotent writes: natural key + content digest | `ingest/ingestor.py`, `fs_store/serializer/db.py` | The contract returns values and writes nothing |
 | Health and parking (`config_error` stops, `transient` retries) | `ingest/health.py` | The contract raises; classifying a raise into a verdict is policy |

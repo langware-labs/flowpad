@@ -1,5 +1,5 @@
-"""The ``agent`` source's case in the data source matrix: a harness worker double. The worker records
-its own items through the ingest route, so a sync writes none here; a send is the worker's."""
+"""The ``agent`` source's case in the data source matrix: a harness worker double whose batch is
+empty, so a sync writes none here; a send is the worker's."""
 from __future__ import annotations
 
 from contextlib import contextmanager

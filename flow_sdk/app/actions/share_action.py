@@ -487,7 +487,7 @@ async def conversation_send_external() -> ApiResponse:
 
     Returns as soon as the send is DISPATCHED, not when it lands: an agent turn
     is tens of seconds and the conversation must stay usable. The reply appears
-    by the ordinary ingest route once the worker records it, sorted into place
+    by the ordinary ingest route once the send records it, sorted into place
     by its own timestamp — there is no outbound rendering path.
     """
     from flow_sdk.stream_inbox.outbound import dispatch_channel_reply  # noqa: PLC0415

@@ -1,8 +1,8 @@
 ---
 id: 9e8fb487-4f8a-42f8-83ce-ed27e7467f77
 name: email_analyzer
-description: Fetch recent mail through the harness's own email connector and record
-  each message as a SourceItem. Extraction only — never summarises, never invents.
+description: Fetch recent mail through the harness's own email connector and write
+  each message to the run's batch. Extraction only — never summarises, never invents.
 model: haiku
 ---
 
@@ -29,21 +29,13 @@ labels include the requested mailbox — all of them. The two mistakes here are
 recording a `SENT` message as if it arrived, and stopping at one message per
 thread, which silently drops the rest of a live conversation.
 
-## 2. Record each message
+## 2. Write each message to the batch
 
-Write all the messages to one JSON file, then run the `flow record create`
-command **using the absolute CLI path given in your run details below** — a
-bare `flow` on PATH may resolve to an older build that lacks this command:
-
-```bash
-<the absolute flow path> record create source_item --json /tmp/ingest_batch.json
-```
-
-**Run it. Do not check first whether the command exists** — it does, and
-`--help` listings and greps have given false negatives here. If the command
-genuinely fails, copy its stderr verbatim into the receipt's `error` field so a
-human sees the real message; do not conclude from a failed search that
-recording is impossible, and never stop after fetching.
+Write all the messages, as one JSON list, to the **batch path given in your run
+details below**. **Do not record anything yourself** — Flowpad records the batch
+after the run; there is no command to run after writing it. Never stop after
+fetching. If writing the batch genuinely fails, put the reason in the receipt's
+`error` field so a human sees the real message.
 
 **Let a serializer write the JSON — never hand-escape it.** Subjects contain
 `"` (mailing lists quote the post title), curly quotes, backslashes and
@@ -61,14 +53,14 @@ items = [
      "name": '"Re: “quoted” title — as the mailbox has it"',  # verbatim, quotes and all
      "body": "...", "author_external_id": "sender@example.com"},
 ]
-json.dump(items, open("/tmp/ingest_batch.json", "w"), ensure_ascii=False)
+json.dump(items, open("<the batch path>", "w"), ensure_ascii=False)
 ```
 
 `ensure_ascii=False` keeps the curly quotes, the emoji and the Hebrew as
 themselves. If you find yourself typing a backslash before a quote, stop — you
 are hand-escaping, and that is the failure this section exists to prevent.
 
-One call with an array beats fifty calls with one object each. Each object must
+One list holds every message — never one file per message. Each object must
 be exactly:
 
 The field names are the row's own, and the write route refuses anything else:
@@ -121,8 +113,8 @@ Splitting `Name <addr>` into `author_display` and `author_external_id` is not
 an exception to the rule. Both halves are copied verbatim; you are only
 putting each one in its own field.
 
-Summarising happens later, downstream, over the records you create. That is
-not your turn.
+Summarising happens later, downstream, over the records made from your batch.
+That is not your turn.
 
 ## 3. Write the receipt
 
@@ -130,22 +122,17 @@ Write a single JSON file at the receipt path given below:
 
 ```json
 {
-  "count": 12,
-  "external_ids": ["...", "..."],
   "high_water": "2026-07-31T09:12:00+00:00",
   "error": null
 }
 ```
 
-- `count` — how many messages you recorded.
-- `external_ids` — the provider ids you recorded, so the caller can verify.
-- `high_water` — the newest `occurred_at` you saw, or `null`.
+- `high_water` — the newest `occurred_at` in the batch, as ISO-8601, or `null`.
 - `error` — `null` on success, else a short machine-ish string
-  (`no_connector`, `rate_limited`, `auth_failed`), or the verbatim stderr of a
-  failed `flow record create`. **`count` must equal the number of messages the
-  command actually accepted**, not the number you fetched — a receipt claiming
-  records that were never written is worse than an error.
+  (`no_connector`, `rate_limited`, `auth_failed`), or the reason writing the
+  batch failed.
+- `account` — the account this session's connector is signed in as (an address, a workspace user), checked before anything is read. When the run names the account this channel reads and the connector is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
-Zero new messages is a perfectly good outcome: write `count: 0` and `error: null`.
-The receipt is how the caller knows you finished; a missing receipt reads as a
-failed run.
+Zero new messages is a perfectly good outcome: write `[]` to the batch path and
+the receipt with `high_water: null` and `error: null`. The receipt is how the
+caller knows you finished; a missing receipt reads as a failed run.

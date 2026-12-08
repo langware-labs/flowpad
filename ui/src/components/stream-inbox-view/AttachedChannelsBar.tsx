@@ -52,9 +52,12 @@ import {
   isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
+  offerOf,
   sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
+import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
+import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
@@ -173,6 +176,9 @@ interface Props {
   /** The owner's message sources and their spec lookup — from ONE
    *  `useAttachedChannels` in the mount, which also filters its list by them. */
   rows: DataSource[];
+  /** Every channel the owner added, for the details list — one that has not delivered yet is not a mark,
+   *  but its row (and the browser it reads through) is still there to see and change. Absent: `rows`. */
+  listed?: DataSource[];
   specFor: SpecFor;
   /** Channels still to connect, drawn after the attached ones (`useAttachedChannels().offers`). */
   offers?: ChannelOffer[];
@@ -196,6 +202,7 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 export function AttachedChannelsBar({
   owner,
   rows,
+  listed,
   specFor,
   offers = NO_OFFERS,
   builtInOffered = true,
@@ -352,7 +359,7 @@ export function AttachedChannelsBar({
               saves, focus falls to the body, and Radix would read that as
               "clicked elsewhere" and close the list mid-action. */}
         <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-          <ChannelList title={t`Channels`} sources={rows} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
+          <ChannelList title={t`Channels`} sources={listed ?? rows} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
         </PopoverContent>
       </Popover>
       {adding && (
@@ -800,6 +807,9 @@ function ChannelRow({
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
+  // A channel read through a browser shows that browser, live, and its problems with their own fix.
+  const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
+  const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
     setup: { label: t`Setup`, run: () => openSourceSetup(source), busy: false },
     verify: { label: t`Verify`, run: verify, busy: verifying },
@@ -821,7 +831,10 @@ function ChannelRow({
             {source.account_key}
           </span>
         )}
-        {flagged && (
+        {readsThroughBrowser && (
+          <ChannelBrowserLine source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
+        )}
+        {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
           <button
             type="button"
             onClick={() => void recover.run()}

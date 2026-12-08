@@ -927,11 +927,11 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "", setup: bool = False) -> "ApiResponse":
-        """`POST /project/<id>/browser-open {browser, setup}` — bring that browser's window up on this
-        computer; with ``setup``, on its setup page (names it and marks it with its id) — for
-        Flowpad's own browser that page is returned as ``url`` for a Flowpad tab instead. Refused on
-        a machine nobody is looking at."""
+    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
+        computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
+        (names it and marks it with its id) — for Flowpad's own browser that page is returned as
+        ``url`` for a Flowpad tab instead. Refused on a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -941,7 +941,9 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
-        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else ""
+        if url and not url.startswith(("https://", "http://")):
+            return ApiFailResponse(message=f"not a web page: {url!r}", status_code=400)
+        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else url
         # A driver set up in a Flowpad tab: the page comes back for the app to show.
         if in_flowpad:
             return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})

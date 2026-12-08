@@ -21,7 +21,11 @@ import { useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
 import { useFavorites } from '@src/hooks/use-favorites';
 import { conversationFavoriteRef } from '@src/components/favorites/favorite-target';
-import { pullNow } from '@src/components/data-sources/source-parts';
+import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { errorMessage } from '@src/lib/error-message';
+import { ViewType } from '@src/types/ViewType';
+import { RefreshStatus, type RefreshBatch, refreshSummary } from './RefreshStatus';
+import { useChannelReads } from './useChannelReads';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 import {
@@ -45,6 +49,7 @@ import {
   isSessionError,
   isWorking,
   type AgenticProcess,
+  type DataSource,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
@@ -1232,29 +1237,76 @@ export function StreamInboxView({
   const { unread: streamInboxUnread, unclassified } = useStreamInboxManager();
   const ownStreamInbox = !agentId && !sourceId;
 
-  // Refresh = read every channel of this stream inbox NOW (the same `pullNow` a source's own ↻ runs), then the list.
-  // A channel waiting on setup or paused is not read; it says so on its own strip.
+  // Refresh = ask every channel of this stream inbox to read NOW, and come back at once: each read runs on its
+  // own, under its channel's time limit, and reports itself (`useChannelReads`). The block in the toolbar is the
+  // report — no toast. A channel waiting on setup or paused is not read; it says so on its own strip.
+  const reads = useChannelReads(ownerChannels);
+  const [readBatch, setReadBatch] = useState<RefreshBatch>(() => new Map());
+  const [limitFor, setLimitFor] = useState<DataSource | null>(null);
+  const refresh = useMemo(() => refreshSummary(readBatch, reads, ownerChannels), [readBatch, reads, ownerChannels]);
+  // The block shows on the press itself: each channel counts from the press, then from when the engine took
+  // its request; one the engine did not take leaves the list.
+  const startReads = useCallback(
+    (sources: DataSource[], fresh = false) => {
+      const pressed = new Date().toISOString();
+      setReadBatch((prev) => new Map([...(fresh ? [] : prev), ...sources.map((s) => [s.id, pressed] as const)]));
+      const settle = (source: DataSource, at: string | null) =>
+        setReadBatch((prev) => {
+          const next = new Map(prev);
+          if (at) next.set(source.id, at);
+          else next.delete(source.id);
+          return next;
+        });
+      for (const source of sources) {
+        source.startRead().then(
+          (answer) => settle(source, answer.admitted ? (answer.requested_at ?? pressed) : null),
+          (error: unknown) => {
+            settle(source, null);
+            notify.error({
+              title: source.name || source.provider,
+              message: errorMessage(error, t`The channel could not be read`),
+            });
+          },
+        );
+      }
+    },
+    [t],
+  );
   const handleRefresh = useCallback(async () => {
     setFetching(true);
     try {
-      // Pulling the channels and the hub into the local copy is the desktop's; the hub page reads the hub.
+      // Reading the channels into the local copy is the desktop's; the hub page reads the hub.
       if (desktopStreamInbox) {
-        const runnable = ownerChannels.filter((source) => source.status === 'active' || source.status === 'new');
-        const answers = await Promise.all(
-          runnable.map(async (source) => ({ name: source.name || source.provider, ...(await pullNow(source)) })),
+        startReads(
+          ownerChannels.filter((source) => source.status === 'active' || source.status === 'new'),
+          true,
         );
-        await fetchConversations(agentId);
-        if (answers.length) {
-          const line = answers.map((a) => `${a.name}: ${a.text}`).join(' · ');
-          if (answers.every((a) => a.ok)) notify.success({ title: t`Checked for new messages`, message: line });
-          else notify.error({ title: t`Some channels could not be checked`, message: line });
-        }
       }
-      void refetch();
+      await refetch();
     } finally {
       setFetching(false);
     }
-  }, [agentId, desktopStreamInbox, refetch, ownerChannels, t]);
+  }, [desktopStreamInbox, refetch, ownerChannels, startReads]);
+  // The list follows each channel as its read lands something new, not after the slowest one.
+  const landed = useRef(new Set<string>());
+  useEffect(() => {
+    let fresh = false;
+    for (const row of refresh.rows) {
+      if (row.outcome !== 'done' || !row.read || landed.current.has(row.read.run_id)) continue;
+      landed.current.add(row.read.run_id);
+      fresh ||= (row.read.result?.created ?? 0) + (row.read.result?.updated ?? 0) > 0;
+    }
+    if (fresh) {
+      void fetchConversations(agentId);
+      void refetch();
+    }
+  }, [refresh, agentId, refetch]);
+  // Every channel answered: the toolbar comes back at once. One stopped, past its limit or failed: the block
+  // stays until its list has been seen (`onSeen`) or ↻ is pressed again.
+  useEffect(() => {
+    if (readBatch.size && refresh.running.length === 0 && refresh.troubled.length === 0) setReadBatch(new Map());
+  }, [readBatch, refresh]);
+  const showReadStatus = readBatch.size > 0 && refresh.total > 0;
 
   const handleArchive = useCallback(
     async (convId: string) => {
@@ -1647,6 +1699,7 @@ export function StreamInboxView({
           <AttachedChannelsBar
             owner={channelsOwner}
             rows={barChannels}
+            listed={ownerChannels}
             added={addedTips}
             offers={channelOffers}
             builtInOffered={builtInOffered}
@@ -1742,60 +1795,81 @@ export function StreamInboxView({
             </div>
             {/* RIGHT — actions for the current view */}
             <div className="flex flex-1 items-center justify-end gap-1" data-testid="stream-inbox-action-bar">
-              <>
-                {desktopStreamInbox && !inArchivedView && !embedded && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => void handleMarkAllRead()}
-                      disabled={isLoading || visibleCount === 0}
-                    >
-                      <Trans>Mark all read</Trans>
-                    </Button>
-                    {/* Archive all archives every conversation regardless of read state;
-                    hide it in the Archived view where it makes no sense. */}
-                    {!inUnreadView && !inStarredView && (
+              {showReadStatus ? (
+                <RefreshStatus
+                  summary={refresh}
+                  onSeen={() => setReadBatch(new Map())}
+                  specFor={specFor}
+                  onPull={(source) => startReads([source])}
+                  onStop={(source) => void source.stopRead().catch(() => {})}
+                  onChangeLimit={setLimitFor}
+                  onOpenWorker={(workerId) => navigation.openDock(DockPointer.forSession(workerId))}
+                  onSeeAll={() => navigation.openTab(ViewType.DATA_SOURCES)}
+                />
+              ) : (
+                <>
+                  {desktopStreamInbox && !inArchivedView && !embedded && (
+                    <>
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => void handleArchiveAll()}
+                        className="h-7 text-xs"
+                        onClick={() => void handleMarkAllRead()}
                         disabled={isLoading || visibleCount === 0}
-                        data-testid="stream-inbox-archive-all-button"
                       >
-                        <Trans>Archive all</Trans>
+                        <Trans>Mark all read</Trans>
                       </Button>
-                    )}
-                  </>
-                )}
-                {inArchivedView && (
+                      {/* Archive all archives every conversation regardless of read state;
+                    hide it in the Archived view where it makes no sense. */}
+                      {!inUnreadView && !inStarredView && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => void handleArchiveAll()}
+                          disabled={isLoading || visibleCount === 0}
+                          data-testid="stream-inbox-archive-all-button"
+                        >
+                          <Trans>Archive all</Trans>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {inArchivedView && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => void handleDeleteArchived()}
+                      disabled={isLoading || visibleCount === 0}
+                      data-testid="stream-inbox-delete-archived-button"
+                    >
+                      <Trash2 className="me-1 h-3.5 w-3.5" />
+                      <Trans>Delete all</Trans>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => void handleDeleteArchived()}
-                    disabled={isLoading || visibleCount === 0}
-                    data-testid="stream-inbox-delete-archived-button"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => void handleRefresh()}
+                    // A press before the channels load would read none of them, silently.
+                    disabled={fetching || channelsLoading}
+                    title={t`Check for new messages`}
                   >
-                    <Trash2 className="me-1 h-3.5 w-3.5" />
-                    <Trans>Delete all</Trans>
+                    <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={() => void handleRefresh()}
-                  // A press before the channels load would read none of them, silently.
-                  disabled={fetching || channelsLoading}
-                  title={t`Check for new messages`}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
-                </Button>
-              </>
+                </>
+              )}
             </div>
+            {limitFor && (
+              <DataSourceDialog
+                open
+                onOpenChange={(next) => !next && setLimitFor(null)}
+                editing={limitFor}
+                focus="read_limit"
+              />
+            )}
           </div>
         </div>
         {selectedCount > 0 && (
