@@ -1261,6 +1261,11 @@ msgstr "{0} vault"
 msgid "{0} was not fully deleted"
 msgstr "{0} was not fully deleted"
 
+#. placeholder {0}: notice.label
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "{0} was removed. It can no longer control this machine."
+msgstr "{0} was removed. It can no longer control this machine."
+
 #. placeholder {0}: node.name || 'The sandbox'
 #: src/hooks/use-sandboxes.ts
 msgid "{0} was upgraded and restarted."
@@ -1800,7 +1805,6 @@ msgid "{messageCount} msgs"
 msgstr "{messageCount} msgs"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "{minutes} min left"
 msgstr "{minutes} min left"
 
@@ -1955,7 +1959,7 @@ msgstr "{openDisplayCount, plural, one {grouped open error in the last 24 hours}
 msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
 msgstr "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "{option} h"
 msgstr "{option} h"
 
@@ -3193,8 +3197,8 @@ msgid "Accepted"
 msgstr "Accepted"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "accepted · code {code}"
-msgstr "accepted · code {code}"
+#~ msgid "accepted · code {code}"
+#~ msgstr "accepted · code {code}"
 
 #: src/components/git/InvitationsStrip.tsx
 msgid "Accepted {fullName}"
@@ -3243,7 +3247,6 @@ msgstr "Access key set · remote control off"
 msgid "Access key set · remote control on"
 msgstr "Access key set · remote control on"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Access keys"
 msgstr "Access keys"
@@ -3430,6 +3433,15 @@ msgstr "Add a comment…"
 msgid "Add a description…"
 msgstr "Add a description…"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Add a device"
+msgstr "Add a device"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Add a device to turn this on."
+msgstr "Add a device to turn this on."
+
 #: src/hooks/use-add-dependency.tsx
 msgid "Add a git repository this project depends on."
 msgstr "Add a git repository this project depends on."
@@ -3483,15 +3495,14 @@ msgstr "Add a step."
 msgid "Add a tag under {nodeName}"
 msgstr "Add a tag under {nodeName}"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Add access key"
 msgstr "Add access key"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Add an access key to turn this on."
-msgstr "Add an access key to turn this on."
+#~ msgid "Add an access key to turn this on."
+#~ msgstr "Add an access key to turn this on."
 
 #: src/components/project-home/VibeAgentsCard.tsx
 msgid "Add an agent…"
@@ -3855,6 +3866,18 @@ msgstr "Added {0}"
 msgid "Added {0} files"
 msgstr "Added {0} files"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {days} d ago"
+msgstr "added {days} d ago"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {hours} h ago"
+msgstr "added {hours} h ago"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {minutes} min ago"
+msgstr "added {minutes} min ago"
+
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Added {name}"
 msgstr "Added {name}"
@@ -3875,6 +3898,10 @@ msgstr "Added {name}, but the key was not saved"
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Added directly"
 msgstr "Added directly"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added just now"
+msgstr "added just now"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "Added to the project."
@@ -4374,7 +4401,6 @@ msgstr "Allocation saved"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
 #: src/components/page-allow/PageAllowGate.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow"
 msgstr "Allow"
@@ -5151,6 +5177,7 @@ msgstr "Approval failed"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Approve"
 msgstr "Approve"
 
@@ -5173,6 +5200,19 @@ msgstr "Approve the plan: the agent starts carrying it out"
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Approve this live session only"
 msgstr "Approve this live session only"
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Approve this phone at the machine."
+msgstr "Approve this phone at the machine."
+
+#. placeholder {0}: access.code
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Approve this phone at the machine. Code {0}."
+msgstr "Approve this phone at the machine. Code {0}."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Approve this phone?"
+msgstr "Approve this phone?"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Approved as a new tag."
@@ -5877,7 +5917,6 @@ msgstr "Automation created"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
@@ -6142,6 +6181,14 @@ msgstr "Behaviour — who this agent is, its system prompt"
 #: src/components/footer/MdSyncChip.tsx
 msgid "behind {0}"
 msgstr "behind {0}"
+
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "Being controlled"
+msgstr "Being controlled"
+
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "Being controlled · <0/>"
+msgstr "Being controlled · <0/>"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
@@ -6757,6 +6804,8 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/quick-create/DatasetCreateDialog.tsx
 #: src/components/quick-create/McpCreateDialog.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/components/share-to-conversation/GitignoredNotice.tsx
 #: src/components/share-to-conversation/GitShareGateDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -6791,6 +6840,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 #: src/pages/home-landing/feed/HomeFeedColumn.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
 #: src/pages/hub-home/LoginAccessDialog.tsx
 #: src/pages/hub-home/NewSandboxDialog.tsx
@@ -8106,6 +8156,7 @@ msgid "Close the ticket when the customer confirms."
 msgstr "Close the ticket when the customer confirms."
 
 #: src/components/conversation/ConversationView.tsx
+#: src/components/help/MyHelpRequests.tsx
 msgid "Close ticket"
 msgstr "Close ticket"
 
@@ -8277,6 +8328,10 @@ msgstr "Code expires"
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Code from the email"
 msgstr "Code from the email"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Code to scan"
+msgstr "Code to scan"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "codes"
@@ -8959,6 +9014,7 @@ msgstr "context tokens"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/survey/SurveyView.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "Continue"
 msgstr "Continue"
 
@@ -12132,6 +12188,7 @@ msgid "Deliveries"
 msgstr "Deliveries"
 
 #: src/components/hub/AddMachineDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Deny"
 msgstr "Deny"
@@ -12390,6 +12447,10 @@ msgstr "Device login"
 msgid "Device logins"
 msgstr "Device logins"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Devices"
+msgstr "Devices"
+
 #: src/components/help/AskForHelpDialog.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
 msgid "Diagnose"
@@ -12436,7 +12497,6 @@ msgstr "Diagnosing… you'll get a message when it's done"
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/diagnosis-viewer/DiagnosisViewer.tsx
 #: src/components/help/AskForHelpDialog.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
 #: src/types/ViewType.ts
 msgid "Diagnosis"
@@ -12668,6 +12728,10 @@ msgstr "Disconnect"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Disconnected"
 msgstr "Disconnected"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Disconnected · the machine is off, or Flowpad is closed on it."
+msgstr "Disconnected · the machine is off, or Flowpad is closed on it."
 
 #: src/pages/discover-page/discover-page.tsx
 msgid "Discover"
@@ -15208,8 +15272,8 @@ msgid "fingerprint: {0}"
 msgstr "fingerprint: {0}"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Finish adding the key in your browser, then come back here."
-msgstr "Finish adding the key in your browser, then come back here."
+#~ msgid "Finish adding the key in your browser, then come back here."
+#~ msgstr "Finish adding the key in your browser, then come back here."
 
 #: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Finish installing the FlowPad GitHub App on {repo}, then"
@@ -15702,6 +15766,11 @@ msgstr "Follow it on the Runs tab."
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Footprint"
 msgstr "Footprint"
+
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+msgid "For how long?"
+msgstr "For how long?"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -18956,6 +19025,10 @@ msgstr "Let it read your Slack"
 msgid "Let other participants see when messages are delivered or read."
 msgstr "Let other participants see when messages are delivered or read."
 
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "Let this phone control {machine}?"
+msgstr "Let this phone control {machine}?"
+
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Letters, digits and _ only"
 msgstr "Letters, digits and _ only"
@@ -19765,13 +19838,43 @@ msgstr "Locally"
 msgid "Location"
 msgstr "Location"
 
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Lock"
+msgstr "Lock"
+
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Lock now"
 msgstr "Lock now"
+
+#: src/components/conversation/ConversationView.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked"
+msgstr "Locked"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · the time ended."
+msgstr "Locked · the time ended."
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · the time ended. The assistant is still working on your machine."
+msgstr "Locked · the time ended. The assistant is still working on your machine."
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · you locked it"
+msgstr "Locked · you locked it"
 
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 msgid "locked after first message"
 msgstr "locked after first message"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked at the machine"
+msgstr "Locked at the machine"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Locked. Unlock it from an allowed device."
+msgstr "Locked. Unlock it from an allowed device."
 
 #: src/notifications/error-detail.ts
 msgid "Log"
@@ -19938,7 +20041,9 @@ msgstr "Machine: {0}"
 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
+#: src/components/phone-shell/PhoneMenu.tsx
 #: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/types/ViewType.ts
 msgid "Machines"
 msgstr "Machines"
@@ -20512,6 +20617,10 @@ msgstr "Message the agent"
 #: src/components/terminal/interactive-terminal/ChatComposerBar.tsx
 msgid "Message the agent…"
 msgstr "Message the agent…"
+
+#: src/components/conversation/ConversationView.tsx
+msgid "Message the assistant…"
+msgstr "Message the assistant…"
 
 #: src/components/wizard/WizardHost.tsx
 msgid "Message the setup wizard..."
@@ -21272,8 +21381,8 @@ msgid "New"
 msgstr "New"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "new · code {code}"
-msgstr "new · code {code}"
+#~ msgid "new · code {code}"
+#~ msgstr "new · code {code}"
 
 #. placeholder {0}: t(descriptor.label)
 #. placeholder {0}: type ?? ''
@@ -21680,8 +21789,8 @@ msgid "No access key · remote control off"
 msgstr "No access key · remote control off"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "No access keys"
-msgstr "No access keys"
+#~ msgid "No access keys"
+#~ msgstr "No access keys"
 
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "No access keys. A passkey lets you open remote control of your machines."
@@ -22053,6 +22162,10 @@ msgstr "No description provided."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "No description yet."
 msgstr "No description yet."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "No devices"
+msgstr "No devices"
 
 #: src/components/account/system-diagnoses.tsx
 msgid "No diagnoses recorded."
@@ -24130,16 +24243,16 @@ msgid "Off: when {0} is taken, a free port is picked."
 msgstr "Off: when {0} is taken, a free port is picked."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
-msgstr "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
+#~ msgid "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
+#~ msgstr "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
-msgstr "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
+#~ msgid "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
+#~ msgstr "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. Turning it on needs your fingerprint again."
-msgstr "Off. Turning it on needs your fingerprint again."
+#~ msgid "Off. Turning it on needs your fingerprint again."
+#~ msgstr "Off. Turning it on needs your fingerprint again."
 
 #: src/components/inbound/RouteCheck.tsx
 msgid "offline"
@@ -24193,6 +24306,11 @@ msgstr "On"
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "On — people can ask"
 msgstr "On — people can ask"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "on · locked"
+msgstr "on · locked"
 
 #. placeholder {0}: (note.data?.name as string) ?? ''
 #: src/components/notes/NoteViews.tsx
@@ -24517,6 +24635,7 @@ msgstr "Oops! Page not found"
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
 #: src/components/project-home/ProjectUploadMessageButton.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/runs/RunPreviewRoot.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -24529,6 +24648,7 @@ msgstr "Oops! Page not found"
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 #: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Open"
 msgstr "Open"
 
@@ -28326,12 +28446,14 @@ msgstr "Refill the LLM budget of {0} machines?"
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/milkdown-editor/side-windows/BacklinksTab.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/webapp-viewer.tsx
 #: src/components/webapp-viewer.tsx
 #: src/pages/flow-page/app-display-viewer.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Refresh"
 msgstr "Refresh"
@@ -28513,6 +28635,20 @@ msgstr "Reload the MarkdownIndex list."
 msgid "Remote control"
 msgstr "Remote control"
 
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Disconnected"
+msgstr "Remote control · Disconnected"
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Locked"
+msgstr "Remote control · Locked"
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Open"
+msgstr "Remote control · Open"
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Remote control is not available in private mode."
 msgstr "Remote control is not available in private mode."
@@ -28523,12 +28659,12 @@ msgstr "Remote control is not available on a machine signed in as an agent."
 
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
-msgid "Remote control is on"
-msgstr "Remote control is on"
+#~ msgid "Remote control is on"
+#~ msgstr "Remote control is on"
 
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
-msgid "Remote control is on · <0/>"
-msgstr "Remote control is on · <0/>"
+#~ msgid "Remote control is on · <0/>"
+#~ msgstr "Remote control is on · <0/>"
 
 #: src/components/git/GitSetupWizard.tsx
 msgid "Remote repository"
@@ -28554,6 +28690,7 @@ msgstr "remote: {remote}"
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/project-list-menu.tsx
 #: src/pages/discover-page/discover-page.tsx
@@ -30726,6 +30863,10 @@ msgstr "Scan to find sessions that used this skill."
 msgid "Scan usage"
 msgstr "Scan usage"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Scan with your phone"
+msgstr "Scan with your phone"
+
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "scan: {scanLabel}"
 msgstr "scan: {scanLabel}"
@@ -32520,6 +32661,7 @@ msgstr "Should I allow this tool? Respond with JSON: {0}"
 
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
 #: src/types/ViewType.ts
 msgid "Show"
 msgstr "Show"
@@ -32548,8 +32690,8 @@ msgstr "Show all"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "Show all channels"
-msgstr "Show all channels"
+#~ msgid "Show all channels"
+#~ msgstr "Show all channels"
 
 #: src/journey/JourneyTray.tsx
 #: src/journey/JourneyTray.tsx
@@ -32787,10 +32929,9 @@ msgstr "Showing stats for project: <0>{projectName}</0>"
 msgid "Showing the raw execution trace — run analysis to add goals & verdict."
 msgstr "Showing the raw execution trace — run analysis to add goals & verdict."
 
-#. placeholder {0}: allKeys .filter((k) => selected.has(k)) .map(nameOf) .join(', ')
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "Showing: {0}"
-msgstr "Showing: {0}"
+#~ msgid "Showing: {0}"
+#~ msgstr "Showing: {0}"
 
 #: src/components/account/network-errors.tsx
 msgid "Shown"
@@ -34058,8 +34199,8 @@ msgid "Status: the support agent was busy"
 msgstr "Status: the support agent was busy"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Stay on for"
-msgstr "Stay on for"
+#~ msgid "Stay on for"
+#~ msgstr "Stay on for"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Steer → @Support agent"
@@ -34110,6 +34251,18 @@ msgstr "Still happening"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Still loading this project — try again in a moment."
 msgstr "Still loading this project — try again in a moment."
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. A passkey cannot be used on this page."
+msgstr "Still locked. A passkey cannot be used on this page."
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. The fingerprint was cancelled."
+msgstr "Still locked. The fingerprint was cancelled."
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. The machine did not accept it."
+msgstr "Still locked. The machine did not accept it."
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Still signed in"
@@ -35006,6 +35159,7 @@ msgid "That code is wrong or has expired. Check the email and try again."
 msgstr "That code is wrong or has expired. Check the email and try again."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
 
@@ -35238,6 +35392,10 @@ msgstr "The cloud provider and project this project's secrets live in. Used by G
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
 msgstr "The cloud service returned an error. Please try again in a moment."
+
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "The code is no longer valid. Press Add a device at the machine and scan again."
+msgstr "The code is no longer valid. Press Add a device at the machine and scan again."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The code stops working and its machine is deleted."
@@ -35562,6 +35720,16 @@ msgstr "The logout did not complete."
 msgid "The machine did not answer."
 msgstr "The machine did not answer."
 
+#: src/components/remote-control/UnlockFailureText.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "The machine is off, or Flowpad is closed on it."
+msgstr "The machine is off, or Flowpad is closed on it."
+
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "The machine will show this code."
+msgstr "The machine will show this code."
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
@@ -35621,6 +35789,18 @@ msgstr "The part before the @. Permanent once created."
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "The passkey was not created. Press Continue to try again."
 msgstr "The passkey was not created. Press Continue to try again."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone must be signed in to Flowpad"
+msgstr "The phone must be signed in to Flowpad"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone shows the same code."
+msgstr "The phone shows the same code."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone was not added."
+msgstr "The phone was not added."
 
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
@@ -36129,6 +36309,10 @@ msgstr "This asset has no file path."
 msgid "This asset is not part of this project"
 msgstr "This asset is not part of this project"
 
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "This browser cannot keep a device key. Open the link in Safari or Chrome."
+msgstr "This browser cannot keep a device key. Open the link in Safari or Chrome."
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "this budget"
 msgstr "this budget"
@@ -36601,6 +36785,16 @@ msgstr "This permanently removes the file from disk. This cannot be undone."
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "This permanently removes the saved context snapshot. This cannot be undone."
 msgstr "This permanently removes the saved context snapshot. This cannot be undone."
+
+#: src/components/conversation/ConversationView.tsx
+msgid "This phone is not approved"
+msgstr "This phone is not approved"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+#: src/components/remote-control/UnlockFailureText.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "This phone is not approved. Add it at the machine."
+msgstr "This phone is not approved. Add it at the machine."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "This placement has no chat endpoint yet."
@@ -37578,6 +37772,7 @@ msgstr "Try"
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
 msgid "Try again"
 msgstr "Try again"
@@ -37650,7 +37845,6 @@ msgstr "Turn off"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Turn on"
 msgstr "Turn on"
 
@@ -37894,6 +38088,16 @@ msgstr "unlimited"
 #: src/components/token-plan/token-plan-math.ts
 msgid "Unlimited here — {parent} caps you at {limit} {windowText}"
 msgstr "Unlimited here — {parent} caps you at {limit} {windowText}"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Unlock"
+msgstr "Unlock"
+
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+msgid "Unlock {machine}"
+msgstr "Unlock {machine}"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Unmount Flowpad Assistant"
@@ -40278,7 +40482,9 @@ msgid "Your local value of {credential} is copied into the vault, and the creden
 msgstr "Your local value of {credential} is copied into the vault, and the credential records where it is."
 
 #: src/components/collaboration/LiveSessionView.tsx
+#: src/components/conversation/ConversationView.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "your machine"
 msgstr "your machine"
@@ -40292,8 +40498,8 @@ msgid "Your new API key has been created. Please save it securely."
 msgstr "Your new API key has been created. Please save it securely."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Your new key was added from this machine, so it is accepted here."
-msgstr "Your new key was added from this machine, so it is accepted here."
+#~ msgid "Your new key was added from this machine, so it is accepted here."
+#~ msgstr "Your new key was added from this machine, so it is accepted here."
 
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 msgid "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."

@@ -1261,6 +1261,11 @@ msgstr ""
 msgid "{0} was not fully deleted"
 msgstr "{0} לא נמחק במלואו"
 
+#. placeholder {0}: notice.label
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "{0} was removed. It can no longer control this machine."
+msgstr ""
+
 #. placeholder {0}: node.name || 'The sandbox'
 #: src/hooks/use-sandboxes.ts
 msgid "{0} was upgraded and restarted."
@@ -1800,7 +1805,6 @@ msgid "{messageCount} msgs"
 msgstr "{messageCount} הודעות"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "{minutes} min left"
 msgstr "נותרו {minutes} דק׳"
 
@@ -1955,7 +1959,7 @@ msgstr "{openDisplayCount, plural, one {שגיאה פתוחה מקובצת ב-24
 msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
 msgstr "{openDisplayCount, plural, one {שגיאה פתוחה ב-24 השעות האחרונות} other {שגיאות פתוחות ב-24 השעות האחרונות}}"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "{option} h"
 msgstr "{option} שע׳"
 
@@ -3193,8 +3197,8 @@ msgid "Accepted"
 msgstr "אושרה"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "accepted · code {code}"
-msgstr "התקבל · קוד {code}"
+#~ msgid "accepted · code {code}"
+#~ msgstr "התקבל · קוד {code}"
 
 #: src/components/git/InvitationsStrip.tsx
 msgid "Accepted {fullName}"
@@ -3243,7 +3247,6 @@ msgstr "מפתח גישה מוגדר · שליטה מרחוק כבויה"
 msgid "Access key set · remote control on"
 msgstr "מפתח גישה מוגדר · שליטה מרחוק פעילה"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Access keys"
 msgstr "מפתחות גישה"
@@ -3430,6 +3433,15 @@ msgstr "הוסיפו תגובה…"
 msgid "Add a description…"
 msgstr "הוספת תיאור…"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Add a device"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Add a device to turn this on."
+msgstr ""
+
 #: src/hooks/use-add-dependency.tsx
 msgid "Add a git repository this project depends on."
 msgstr "הוספת מאגר Git שהפרויקט תלוי בו."
@@ -3483,15 +3495,14 @@ msgstr "יש להוסיף שלב."
 msgid "Add a tag under {nodeName}"
 msgstr "הוספת תגית תחת {nodeName}"
 
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Add access key"
 msgstr "הוספת מפתח גישה"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Add an access key to turn this on."
-msgstr "יש להוסיף מפתח גישה כדי להפעיל את זה."
+#~ msgid "Add an access key to turn this on."
+#~ msgstr "יש להוסיף מפתח גישה כדי להפעיל את זה."
 
 #: src/components/project-home/VibeAgentsCard.tsx
 msgid "Add an agent…"
@@ -3855,6 +3866,18 @@ msgstr "{0} נוסף בהצלחה"
 msgid "Added {0} files"
 msgstr "נוספו {0} קבצים"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {days} d ago"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {hours} h ago"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added {minutes} min ago"
+msgstr ""
+
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Added {name}"
 msgstr "{name} נוסף"
@@ -3875,6 +3898,10 @@ msgstr "{name} נוסף, אך המפתח לא נשמר"
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Added directly"
 msgstr "נוסף ישירות"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "added just now"
+msgstr ""
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "Added to the project."
@@ -4374,7 +4401,6 @@ msgstr "ההקצאה נשמרה"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
 #: src/components/page-allow/PageAllowGate.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow"
 msgstr "אפשרו"
@@ -5151,6 +5177,7 @@ msgstr "האישור נכשל"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Approve"
 msgstr "אישור"
 
@@ -5173,6 +5200,19 @@ msgstr ""
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Approve this live session only"
 msgstr "לאשר רק את הסשן החי הזה"
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Approve this phone at the machine."
+msgstr ""
+
+#. placeholder {0}: access.code
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Approve this phone at the machine. Code {0}."
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Approve this phone?"
+msgstr ""
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Approved as a new tag."
@@ -5877,7 +5917,6 @@ msgstr "האוטומציה נוצרה"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
@@ -6142,6 +6181,14 @@ msgstr "התנהגות — מי הסוכן, הנחיית המערכת שלו"
 #: src/components/footer/MdSyncChip.tsx
 msgid "behind {0}"
 msgstr "לא מעודכן מול {0}"
+
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "Being controlled"
+msgstr ""
+
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "Being controlled · <0/>"
+msgstr ""
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
@@ -6757,6 +6804,8 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/quick-create/DatasetCreateDialog.tsx
 #: src/components/quick-create/McpCreateDialog.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/components/share-to-conversation/GitignoredNotice.tsx
 #: src/components/share-to-conversation/GitShareGateDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -6791,6 +6840,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 #: src/pages/home-landing/feed/HomeFeedColumn.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
 #: src/pages/hub-home/LoginAccessDialog.tsx
 #: src/pages/hub-home/NewSandboxDialog.tsx
@@ -8106,6 +8156,7 @@ msgid "Close the ticket when the customer confirms."
 msgstr "לסגור את הפנייה כשהלקוח מאשר."
 
 #: src/components/conversation/ConversationView.tsx
+#: src/components/help/MyHelpRequests.tsx
 msgid "Close ticket"
 msgstr "סגירת הפנייה"
 
@@ -8277,6 +8328,10 @@ msgstr "תוקף הקוד מסתיים"
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Code from the email"
 msgstr "הקוד מהאימייל"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Code to scan"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "codes"
@@ -8959,6 +9014,7 @@ msgstr "אסימוני Context"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/survey/SurveyView.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "Continue"
 msgstr "המשיכו"
 
@@ -12132,6 +12188,7 @@ msgid "Deliveries"
 msgstr "מסירות"
 
 #: src/components/hub/AddMachineDialog.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Deny"
 msgstr "דחייה"
@@ -12390,6 +12447,10 @@ msgstr "התחברות דרך מכשיר"
 msgid "Device logins"
 msgstr "התחברויות מכשיר"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Devices"
+msgstr ""
+
 #: src/components/help/AskForHelpDialog.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
 msgid "Diagnose"
@@ -12436,7 +12497,6 @@ msgstr "מאבחן… תקבל הודעה כשזה יסתיים"
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/diagnosis-viewer/DiagnosisViewer.tsx
 #: src/components/help/AskForHelpDialog.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
 #: src/types/ViewType.ts
 msgid "Diagnosis"
@@ -12668,6 +12728,10 @@ msgstr "התנתקו"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Disconnected"
 msgstr "התנתק"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Disconnected · the machine is off, or Flowpad is closed on it."
+msgstr ""
 
 #: src/pages/discover-page/discover-page.tsx
 msgid "Discover"
@@ -15208,8 +15272,8 @@ msgid "fingerprint: {0}"
 msgstr "טביעת אצבע: {0}"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Finish adding the key in your browser, then come back here."
-msgstr "יש לסיים להוסיף את המפתח בדפדפן ואז לחזור לכאן."
+#~ msgid "Finish adding the key in your browser, then come back here."
+#~ msgstr "יש לסיים להוסיף את המפתח בדפדפן ואז לחזור לכאן."
 
 #: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Finish installing the FlowPad GitHub App on {repo}, then"
@@ -15702,6 +15766,11 @@ msgstr "ניתן לעקוב אחר ההרצה בלשונית הרצות."
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Footprint"
 msgstr "היקף"
+
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+msgid "For how long?"
+msgstr ""
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -18956,6 +19025,10 @@ msgstr "אפשרו לו לקרוא את ה-Slack שלכם"
 msgid "Let other participants see when messages are delivered or read."
 msgstr "אפשרו למשתתפים אחרים לראות מתי הודעות נמסרו או נקראו."
 
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "Let this phone control {machine}?"
+msgstr ""
+
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Letters, digits and _ only"
 msgstr "אותיות, ספרות ו-_ בלבד"
@@ -19765,13 +19838,43 @@ msgstr "במחשב הזה"
 msgid "Location"
 msgstr "מיקום"
 
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Lock"
+msgstr ""
+
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Lock now"
 msgstr "נעילה עכשיו"
+
+#: src/components/conversation/ConversationView.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · the time ended."
+msgstr ""
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · the time ended. The assistant is still working on your machine."
+msgstr ""
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked · you locked it"
+msgstr ""
 
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 msgid "locked after first message"
 msgstr "נעול לאחר ההודעה הראשונה"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "Locked at the machine"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Locked. Unlock it from an allowed device."
+msgstr ""
 
 #: src/notifications/error-detail.ts
 msgid "Log"
@@ -19938,7 +20041,9 @@ msgstr "מכונה: {0}"
 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
+#: src/components/phone-shell/PhoneMenu.tsx
 #: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/types/ViewType.ts
 msgid "Machines"
 msgstr "מכונות"
@@ -20512,6 +20617,10 @@ msgstr "כתבו הודעה לסוכן"
 #: src/components/terminal/interactive-terminal/ChatComposerBar.tsx
 msgid "Message the agent…"
 msgstr "שלחו הודעה לסוכן…"
+
+#: src/components/conversation/ConversationView.tsx
+msgid "Message the assistant…"
+msgstr ""
 
 #: src/components/wizard/WizardHost.tsx
 msgid "Message the setup wizard..."
@@ -21272,8 +21381,8 @@ msgid "New"
 msgstr "חדש"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "new · code {code}"
-msgstr "חדש · קוד {code}"
+#~ msgid "new · code {code}"
+#~ msgstr "חדש · קוד {code}"
 
 #. placeholder {0}: t(descriptor.label)
 #. placeholder {0}: type ?? ''
@@ -21680,8 +21789,8 @@ msgid "No access key · remote control off"
 msgstr "אין מפתח גישה · שליטה מרחוק כבויה"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "No access keys"
-msgstr "אין מפתחות גישה"
+#~ msgid "No access keys"
+#~ msgstr "אין מפתחות גישה"
 
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "No access keys. A passkey lets you open remote control of your machines."
@@ -22053,6 +22162,10 @@ msgstr "אין תיאור."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "No description yet."
 msgstr "עדיין אין תיאור."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "No devices"
+msgstr ""
 
 #: src/components/account/system-diagnoses.tsx
 msgid "No diagnoses recorded."
@@ -24130,16 +24243,16 @@ msgid "Off: when {0} is taken, a free port is picked."
 msgstr "כבוי: כש-{0} תפוסה, נבחרת יציאה פנויה."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
-msgstr "כבויה. היא כבתה מעצמה לאחר {lastHours} שעות. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
+#~ msgid "Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again."
+#~ msgstr "כבויה. היא כבתה מעצמה לאחר {lastHours} שעות. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
-msgstr "כבויה. היא כבתה מעצמה לאחר שעה. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
+#~ msgid "Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again."
+#~ msgstr "כבויה. היא כבתה מעצמה לאחר שעה. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Off. Turning it on needs your fingerprint again."
-msgstr "כבויה. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
+#~ msgid "Off. Turning it on needs your fingerprint again."
+#~ msgstr "כבויה. להפעלה מחדש תידרש שוב טביעת האצבע שלכם."
 
 #: src/components/inbound/RouteCheck.tsx
 msgid "offline"
@@ -24193,6 +24306,11 @@ msgstr "פעיל"
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "On — people can ask"
 msgstr "פועל — אפשר לפנות"
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
+msgid "on · locked"
+msgstr ""
 
 #. placeholder {0}: (note.data?.name as string) ?? ''
 #: src/components/notes/NoteViews.tsx
@@ -24517,6 +24635,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
 #: src/components/project-home/ProjectUploadMessageButton.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/runs/RunPreviewRoot.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -24529,6 +24648,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 #: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Open"
 msgstr "פתחו"
 
@@ -28326,12 +28446,14 @@ msgstr "למלא מחדש את תקציב ה-LLM של {0} מכונות?"
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/milkdown-editor/side-windows/BacklinksTab.tsx
+#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/webapp-viewer.tsx
 #: src/components/webapp-viewer.tsx
 #: src/pages/flow-page/app-display-viewer.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Refresh"
 msgstr "רעננו"
@@ -28513,6 +28635,20 @@ msgstr "טענו מחדש את רשימת MarkdownIndex."
 msgid "Remote control"
 msgstr "שליטה מרחוק"
 
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Disconnected"
+msgstr ""
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Locked"
+msgstr ""
+
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Remote control · Open"
+msgstr ""
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Remote control is not available in private mode."
 msgstr "השליטה מרחוק אינה זמינה במצב פרטי."
@@ -28523,12 +28659,12 @@ msgstr "השליטה מרחוק אינה זמינה במכונה שמחוברת 
 
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
-msgid "Remote control is on"
-msgstr "השליטה מרחוק פעילה"
+#~ msgid "Remote control is on"
+#~ msgstr "השליטה מרחוק פעילה"
 
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
-msgid "Remote control is on · <0/>"
-msgstr "השליטה מרחוק פעילה · <0/>"
+#~ msgid "Remote control is on · <0/>"
+#~ msgstr "השליטה מרחוק פעילה · <0/>"
 
 #: src/components/git/GitSetupWizard.tsx
 msgid "Remote repository"
@@ -28554,6 +28690,7 @@ msgstr "remote: {remote}"
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/project-list-menu.tsx
 #: src/pages/discover-page/discover-page.tsx
@@ -30726,6 +30863,10 @@ msgstr "סרקו כדי למצוא סשנים שהשתמשו במיומנות ה
 msgid "Scan usage"
 msgstr "סרקו שימוש"
 
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Scan with your phone"
+msgstr ""
+
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "scan: {scanLabel}"
 msgstr "סריקה: {scanLabel}"
@@ -32520,6 +32661,7 @@ msgstr "האם להרשות כלי זה? הגב ב-JSON: {0}"
 
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
 #: src/types/ViewType.ts
 msgid "Show"
 msgstr "הציגו"
@@ -32548,8 +32690,8 @@ msgstr "הציגו הכל"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "Show all channels"
-msgstr "הצגת כל הערוצים"
+#~ msgid "Show all channels"
+#~ msgstr "הצגת כל הערוצים"
 
 #: src/journey/JourneyTray.tsx
 #: src/journey/JourneyTray.tsx
@@ -32787,10 +32929,9 @@ msgstr "מוצגים נתונים עבור הפרויקט: <0>{projectName}</0>"
 msgid "Showing the raw execution trace — run analysis to add goals & verdict."
 msgstr "מוצג עקב ההרצה הגולמי — הריצו ניתוח כדי להוסיף מטרות ופסיקה."
 
-#. placeholder {0}: allKeys .filter((k) => selected.has(k)) .map(nameOf) .join(', ')
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "Showing: {0}"
-msgstr "מוצג: {0}"
+#~ msgid "Showing: {0}"
+#~ msgstr "מוצג: {0}"
 
 #: src/components/account/network-errors.tsx
 msgid "Shown"
@@ -34058,8 +34199,8 @@ msgid "Status: the support agent was busy"
 msgstr ""
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Stay on for"
-msgstr "להישאר פעילה למשך"
+#~ msgid "Stay on for"
+#~ msgstr "להישאר פעילה למשך"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Steer → @Support agent"
@@ -34110,6 +34251,18 @@ msgstr "עדיין קורה"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Still loading this project — try again in a moment."
 msgstr "הפרויקט עדיין נטען — נסו שוב בעוד רגע."
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. A passkey cannot be used on this page."
+msgstr ""
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. The fingerprint was cancelled."
+msgstr ""
+
+#: src/components/remote-control/UnlockFailureText.tsx
+msgid "Still locked. The machine did not accept it."
+msgstr ""
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Still signed in"
@@ -35006,6 +35159,7 @@ msgid "That code is wrong or has expired. Check the email and try again."
 msgstr "הקוד שגוי או שפג תוקפו. יש לבדוק את האימייל ולנסות שוב."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "That did not work. Try again."
 msgstr "זה לא עבד. נסו שוב."
 
@@ -35238,6 +35392,10 @@ msgstr ""
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
 msgstr "שירות הענן החזיר שגיאה. יש לנסות שוב בעוד רגע."
+
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "The code is no longer valid. Press Add a device at the machine and scan again."
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The code stops working and its machine is deleted."
@@ -35562,6 +35720,16 @@ msgstr "ההתנתקות לא הושלמה."
 msgid "The machine did not answer."
 msgstr "המכונה לא הגיבה."
 
+#: src/components/remote-control/UnlockFailureText.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "The machine is off, or Flowpad is closed on it."
+msgstr ""
+
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "The machine will show this code."
+msgstr ""
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "לא נשארו תיבות דואר פנויות בתוכנית המייל. הסר תיבה שאתה לא משתמש בה, או בקש ממי שמפעיל את ה-hub לשדרג את התוכנית."
@@ -35621,6 +35789,18 @@ msgstr "החלק שלפני ה-@. קבוע אחרי היצירה."
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "The passkey was not created. Press Continue to try again."
 msgstr "ה-passkey לא נוצר. יש ללחוץ על ״המשיכו״ כדי לנסות שוב."
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone must be signed in to Flowpad"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone shows the same code."
+msgstr ""
+
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "The phone was not added."
+msgstr ""
 
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
@@ -36129,6 +36309,10 @@ msgstr "לנכס זה אין נתיב קובץ."
 msgid "This asset is not part of this project"
 msgstr "הנכס הזה אינו שייך לפרויקט"
 
+#: src/pages/hub-home/DeviceSetupPage.tsx
+msgid "This browser cannot keep a device key. Open the link in Safari or Chrome."
+msgstr ""
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "this budget"
 msgstr "התקציב הזה"
@@ -36601,6 +36785,16 @@ msgstr "פעולה זו מוחקת את הקובץ מהדיסק באופן קב�
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "This permanently removes the saved context snapshot. This cannot be undone."
 msgstr "זה יסיר באופן קבוע את תמונת הקשר השמורה. לא ניתן לבטל זאת."
+
+#: src/components/conversation/ConversationView.tsx
+msgid "This phone is not approved"
+msgstr ""
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+#: src/components/remote-control/UnlockFailureText.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "This phone is not approved. Add it at the machine."
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "This placement has no chat endpoint yet."
@@ -37578,6 +37772,7 @@ msgstr "ניסיון"
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
 msgid "Try again"
 msgstr "נסו שוב"
@@ -37650,7 +37845,6 @@ msgstr "כבו"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
-#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Turn on"
 msgstr "הפעילו"
 
@@ -37894,6 +38088,16 @@ msgstr "ללא הגבלה"
 #: src/components/token-plan/token-plan-math.ts
 msgid "Unlimited here — {parent} caps you at {limit} {windowText}"
 msgstr "ללא הגבלה כאן — {parent} מגביל ל-{limit} {windowText}"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+#: src/pages/hub-home/RemoteAccessLine.tsx
+msgid "Unlock"
+msgstr ""
+
+#: src/components/remote-control/UnlockRemoteControlSheet.tsx
+msgid "Unlock {machine}"
+msgstr ""
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Unmount Flowpad Assistant"
@@ -40278,7 +40482,9 @@ msgid "Your local value of {credential} is copied into the vault, and the creden
 msgstr "הערך המקומי שלכם של {credential} מועתק לכספת, ופרטי הגישה מתעדים היכן הוא."
 
 #: src/components/collaboration/LiveSessionView.tsx
+#: src/components/conversation/ConversationView.tsx
 #: src/pages/hub-home/AccessKeysSection.tsx
+#: src/pages/hub-home/DeviceSetupPage.tsx
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "your machine"
 msgstr "המכונה שלך"
@@ -40292,8 +40498,8 @@ msgid "Your new API key has been created. Please save it securely."
 msgstr "מפתח ה-API החדש שלכם נוצר. אנא שמרו אותו בצורה מאובטחת."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
-msgid "Your new key was added from this machine, so it is accepted here."
-msgstr "המפתח החדש שלכם נוסף מהמכונה הזו, ולכן הוא מתקבל כאן."
+#~ msgid "Your new key was added from this machine, so it is accepted here."
+#~ msgstr "המפתח החדש שלכם נוסף מהמכונה הזו, ולכן הוא מתקבל כאן."
 
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 msgid "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."
