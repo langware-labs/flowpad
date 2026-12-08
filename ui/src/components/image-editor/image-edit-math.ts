@@ -52,7 +52,7 @@ export function featherWeights(
   let weights = new Float32Array(width * height);
   for (let p = 0; p < weights.length; p++) weights[p] = painted[p * 4 + 3] >= PAINTED ? 1 : 0;
   if (radius <= 0) return weights;
-  const blur = (src: Float32Array, horizontal: boolean): Float32Array => {
+  const blur = (src: Float32Array, horizontal: boolean): Float32Array<ArrayBuffer> => {
     const dst = new Float32Array(src.length);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
