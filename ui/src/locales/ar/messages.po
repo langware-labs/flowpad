@@ -19217,7 +19217,7 @@ msgstr "ميزانية LLM"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "LLM endpoint"
-msgstr ""
+msgstr "نقطة نهاية LLM"
 
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -33475,7 +33475,7 @@ msgstr "يُحتسب الإنفاق الآن على {providerLabel} الخاص �
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Spending now draws on {name}."
-msgstr ""
+msgstr "يُسحب الإنفاق الآن من {name}."
 
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -35820,7 +35820,7 @@ msgstr "لا توجد مشاريع على هذا الجهاز بعد. يُرجى
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "There is no endpoint you can draw on yet."
-msgstr ""
+msgstr "لا توجد حتى الآن نقطة نهاية يمكنكم السحب منها."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -36442,7 +36442,7 @@ msgstr "تُنفق هذه المؤسسة من مفتاح المزوّد الخا
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
-msgstr ""
+msgstr "تنفق هذه المنظمة من نقطة نهاية لديكم حق الوصول إليها بالفعل. كل ما تخصصونه للفرق والأشخاص أدناه يُسحب منها."
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "This organization's budgets could not be read."
@@ -38198,7 +38198,7 @@ msgstr "استخدام مفتاح API"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use an existing LLM endpoint"
-msgstr ""
+msgstr "استخدام نقطة نهاية LLM موجودة"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"
