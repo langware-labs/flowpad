@@ -20,3 +20,6 @@ source_hash: a3162c0218f7c1ba
 - **Agent page** — an agent's packages are asked under its own project, and the server's reason is shown.
 - **Trust** — a project dependency is trusted even under a trusted folder.
 - **Fixes** — the classification settings reject a non-boolean `enabled`; a worker that ends on its own error line raises with that line.
+
+## Fixed
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

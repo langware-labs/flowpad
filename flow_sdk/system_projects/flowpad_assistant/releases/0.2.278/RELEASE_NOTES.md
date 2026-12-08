@@ -27,3 +27,4 @@ source_hash: 77d36a17b763521b
 - Profile pictures load again.
 - An asset whose files link outside its repository is refused when pushed.
 - Mock comments no longer crash the element-comment panel.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

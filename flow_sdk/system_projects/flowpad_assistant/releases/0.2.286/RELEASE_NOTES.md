@@ -22,3 +22,4 @@ source_hash: c2b22f7b6f46a4e5
 - Stopping an agent session just as it starts no longer leaves a Claude process running behind it.
 - "Run on this computer" deploys the agent you picked, even after closing the cloud deploy dialog.
 - A newly created or renamed project is picked up right away, so a run the hub starts here works in the project it names.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)
