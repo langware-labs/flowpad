@@ -8,8 +8,7 @@
  * glyph draws): several sources of one kind share a mark that carries their
  * count, and hovering it lists just those sources with their switches.
  * Clicking a mark shows only that kind (again: everything); ⌘/Ctrl-click adds or
- * removes it. While a filter is on, a "Showing: … ×" chip names what is shown and
- * its × shows everything again.
+ * removes it.
  *
  * At rest the line carries two controls — plus a call control for each channel that takes calls
  * (`CallControls`, from the driver's `calls`): + adds a source owned by this owner,
@@ -30,7 +29,7 @@
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Agent, DataSource, type DataDriver, TypeId, User } from '@sdk';
 import { NavBadge } from '@src/components/ui/nav-badge';
-import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useContext } from '@src/hooks/useContext';
@@ -245,16 +244,6 @@ export function AttachedChannelsBar({
     }
     onSelectedChange?.(allKeys.every((k) => next.has(k)) ? new Set() : next);
   };
-  const builtInNames: Record<string, string> = {
-    [FLOWPAD_CHANNEL]: 'Flowpad',
-    [DIAGNOSIS_CHANNEL]: t`Diagnosis`,
-    [AUTOMATIONS_CHANNEL]: t`Automations`,
-  };
-  const nameOf = (key: string) => {
-    if (builtInNames[key]) return builtInNames[key];
-    const group = groups.find((g) => g.key === key);
-    return group ? channelTitle(specFor(group.provider), group.provider) : key;
-  };
   // With `onMarkPress` a click opens the channel, so the filter hint would mislead.
   const markHint = onMarkPress ? undefined : t`Click: show only this · ⌘/Ctrl-click: add or remove`;
 
@@ -347,28 +336,6 @@ export function AttachedChannelsBar({
       >
         <Plus />
       </Button>
-      {filtering && (
-        // The whole chip clears the filter — one target, not a 20px × inside it.
-        <button
-          type="button"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border bg-muted pe-1 ps-2.5 text-xs text-foreground hover:bg-background"
-          onClick={() => onSelectedChange?.(new Set())}
-          aria-label={t`Show all channels`}
-          title={t`Show all channels`}
-          data-testid="attached-channels-showing"
-        >
-          {t`Showing: ${allKeys
-            .filter((k) => selected.has(k))
-            .map(nameOf)
-            .join(', ')}`}
-          <span
-            className="grid size-5 place-items-center rounded-full text-muted-foreground"
-            data-testid="attached-channels-clear"
-          >
-            <X className="size-3" />
-          </span>
-        </button>
-      )}
       <Popover>
         <PopoverTrigger asChild>
           <Button
