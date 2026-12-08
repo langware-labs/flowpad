@@ -694,6 +694,10 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // Bus wake-up BEFORE the branchy cache handling below: several branches
     // early-return (uncached update, in-flight buffer) and must still emit.
     emitEntityTag(typeId, op, data ?? null);
+    // A create for an entity this page already holds is a field change: the hub echoes a shared row as
+    // `create` again (a received task closed here), and a list that already holds the row skips inserts.
+    const known = op === 'create' ? this.entities.get(typeId) : undefined;
+    if (known?.entity && !known.saveInFlight && known.status !== EntityStatus.FETCHING) op = 'update';
     // Handle delete operation by removing from all query results
     if (op === 'delete') {
       this.watchedQueries.removeEntityFromResults(typeId.type, typeId, this.refillPage);

@@ -77,9 +77,9 @@ export function NewConversationDialog({ open, onClose, destination: given = null
   const { projects = [] } = useProjects();
   const { cloudUser, localUser } = useAuth();
   const { send, busy: sending, error: sendError, resetDraft } = useSendToConversation();
-  const [destBusy, setDestBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [destError, setDestError] = useState<string | null>(null);
-  const busy = sending || destBusy;
+  const busy = sending || submitting;
   const [taskError, setTaskError] = useState<string | null>(null);
   const error = destination ? destError : (sendError ?? taskError);
 
@@ -152,11 +152,20 @@ export function NewConversationDialog({ open, onClose, destination: given = null
     ? !busy && initialMessage.trim().length > 0
     : !busy && (isRemote || !!projectId) && participants.length > 0;
 
+  // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
+  // slow hub left Create clickable for seconds — every extra click made another task ("… (2)").
   const handleCreate = async () => {
     if (!canCreate) return;
+    setSubmitting(true);
+    try {
+      await createOnce();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  const createOnce = async () => {
     const effectiveTitle = title.trim() || autofillTitle;
     if (destination) {
-      setDestBusy(true);
       setDestError(null);
       try {
         const conversationId = await destination.send({ title: effectiveTitle, text: initialMessage.trim(), files });
@@ -166,8 +175,6 @@ export function NewConversationDialog({ open, onClose, destination: given = null
         }
       } catch (e) {
         setDestError(errorMessage(e, t`Could not send.`));
-      } finally {
-        setDestBusy(false);
       }
       return;
     }
