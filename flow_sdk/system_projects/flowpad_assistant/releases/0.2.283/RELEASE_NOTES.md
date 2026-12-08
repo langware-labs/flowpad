@@ -35,3 +35,4 @@ source_hash: 4480dbe43ab2d682
 - A message newer than the hub listing is no longer erased as hub-deleted.
 - A window's older socket closing no longer cuts off its newer one.
 - A spent hub budget opens the Upgrade screen.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

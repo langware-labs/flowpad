@@ -1,5 +1,13 @@
 import { useCallback, useMemo } from 'react';
-import { dataContext, User, type Conversation, type DataSource, type TypeId } from '@sdk';
+import {
+  dataContext,
+  REMOTE_CONTROL_ASSISTANT_NAME,
+  REMOTE_CONTROL_CHANNEL,
+  User,
+  type Conversation,
+  type DataSource,
+  type TypeId,
+} from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { isListedChannel, sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
@@ -22,6 +30,8 @@ export interface Participant {
   contact?: User;
   trusted: boolean;
   isSelf: boolean;
+  /** Not a person: the assistant of a Remote control conversation. Nothing to trust, nothing to attach. */
+  system?: boolean;
 }
 
 /**
@@ -67,6 +77,15 @@ export function useParticipants(
         };
       });
     }
+    if (channel === REMOTE_CONTROL_CHANNEL) {
+      // A machine's Remote control conversation is its owner and the assistant on the machine, nobody else.
+      const email = cloudUser?.email ?? '';
+      const name = (cloudUser?.name ?? localUser?.name ?? '').trim() || email;
+      return [
+        { key: 'me', name, address: email, channel, trusted: true, isSelf: true },
+        { key: 'assistant', name: REMOTE_CONTROL_ASSISTANT_NAME, address: '', channel, trusted: true, isSelf: false, system: true },
+      ];
+    }
     return members.map((m, i) => {
       const contact = contacts.find(
         (u) =>
@@ -83,7 +102,7 @@ export function useParticipants(
         isSelf: (!!m.user_id && [cloudId, localId, bootstrapId].includes(m.user_id)) || contact?.uname === 'local',
       };
     });
-  }, [isChannel, profiles, addresses, members, contacts, channel, cloudId, localId, bootstrapId]);
+  }, [isChannel, profiles, addresses, members, contacts, channel, cloudId, localId, bootstrapId, cloudUser, localUser]);
 }
 
 /** The user's trust in a person: trust a participant (added to the contacts when new), or flip a contact. */

@@ -3,6 +3,7 @@ import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { TypeId } from '../models/TypeId';
 import { ChannelTransport, type IChannelSpec } from '../models/ChannelSpec';
+import type { IChatRoom } from '../models/ChatRoom';
 import type { IContactProfile } from '../models/ContactProfile';
 import { DockPointerData } from '../models/DockPointer';
 import { ConnectionManager, DataOp } from '../websocket';
@@ -132,6 +133,8 @@ export enum ConversationKind {
   IT = 'it',
   /** A project's Monitoring channel: one hub message per Issue, kept current by the hub. */
   MONITORING = 'monitoring',
+  /** A person's own machine, driven from another device: the conversation with the assistant on it. */
+  REMOTE_CONTROL = 'remote_control',
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationStatus``. Only these two
@@ -154,6 +157,19 @@ export function isItKind(kind?: ConversationKind | string | null): boolean {
 /** True when `kind` denotes a project's Monitoring channel (the hub's issue messages). */
 export function isMonitoringKind(kind?: ConversationKind | string | null): boolean {
   return kind === ConversationKind.MONITORING;
+}
+
+/** True when `kind` denotes a machine's Remote control conversation. */
+export function isRemoteControlKind(kind?: ConversationKind | string | null): boolean {
+  return kind === ConversationKind.REMOTE_CONTROL;
+}
+
+/**
+ * A Remote control conversation's title as it is shown: the hub names it `Remote control · <node name>` and a
+ * connected machine's node name starts with "@"; the name is shown without it. Any other title is returned as is.
+ */
+export function remoteControlTitle(title: string | null | undefined): string {
+  return (title ?? '').replace(/^(.* · )@/, '$1');
 }
 
 /** True when `kind` denotes a helpdesk ticket. */
@@ -200,6 +216,8 @@ export interface IConversation extends IEntity {
   address?: string[];
   /** The same people as `address`, each with the name the channel gave. */
   participants?: IContactProfile[];
+  /** The room it is held in (a Slack channel, a WhatsApp group), named; absent for email and a one-to-one chat. */
+  room?: IChatRoom | null;
   /** Senders with a message held for the user's approval — the StreamInbox row's "N untrusted". */
   untrusted_count?: number;
   /** When the conversation's first message was sent or received. */
@@ -278,6 +296,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   channel_answered?: boolean | null;
   address?: string[];
   participants?: IContactProfile[];
+  room?: IChatRoom | null;
   untrusted_count?: number;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
@@ -317,6 +336,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.channel_answered = entity.channel_answered ?? null;
     this.address = entity.address ?? [];
     this.participants = entity.participants ?? [];
+    this.room = entity.room ?? null;
     this.untrusted_count = entity.untrusted_count ?? 0;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;

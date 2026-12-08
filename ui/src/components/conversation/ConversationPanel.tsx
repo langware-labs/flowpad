@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { Conversation, GraphContext, Task, TypeId, isStaffTicket } from '@sdk';
+import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
 import { useAuth, useEntity } from '@sdk/react/hooks';
 import { History, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
@@ -127,7 +127,9 @@ export function EditableConversationTitle({
       </span>
     );
 
-  const display = (conv.title ?? '').trim() || fallback;
+  // A machine's Remote control conversation names the machine without the node name's "@".
+  const title = isRemoteControlKind(conv.kind) ? remoteControlTitle(conv.title) : (conv.title ?? '');
+  const display = title.trim() || fallback;
 
   const commit = async () => {
     setEditing(false);

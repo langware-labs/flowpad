@@ -35,7 +35,22 @@ import {
   toplog,
   dataContext,
   dataManager,
+  computeNodeId,
+  isRemoteControlAssistant,
+  isRemoteControlKind,
+  remoteControlTitle,
+  REMOTE_CONTROL_CHANNEL,
 } from '@sdk';
+import { sendReply } from '@sdk/entities/notifications';
+import { RemoteControlBanner } from '@src/components/remote-control/RemoteControlBanner';
+import {
+  remoteControlQuestionsOf,
+  type RemoteControlQuestion,
+} from '@src/components/remote-control/RemoteControlOptions';
+import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
+import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
+import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
+import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
@@ -103,7 +118,7 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { useConversationMessageAttachments } from './useMessageAttachments';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -499,6 +514,30 @@ export function ConversationView({
   });
   // Launching a worker is desktop work: on a phone no message (bubble or its menu) offers it.
   const mobile = useIsMobile();
+  // A machine's Remote control conversation. Seen from another device (the hub page on a phone) it carries the
+  // strip that says open / locked and unlocks; at the machine itself the top bar says it, and there is no strip.
+  const isRemoteControl =
+    isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
+  const ownNode = useRemoteControlOwnNode();
+  const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
+  const namedNode = isRemoteControl ? dockNode : null;
+  // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
+  const lookedUpNode = useRemoteControlMachine(isRemoteControl && !namedNode && !dataContext.caps.localFiles ? conversationId : null);
+  const remoteNode = namedNode ?? lookedUpNode;
+  const drivenNode =
+    remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;
+  const remoteAccess = useRemoteAccess(drivenNode);
+  const remoteLocked = !!drivenNode && remoteAccess.view.state !== 'open' && remoteAccess.view.state !== 'loading';
+  const remoteNotApproved = ['not_approved', 'pending', 'off'].includes(remoteAccess.view.state);
+  // An option button answers the question the way typing it would: the option, as the owner's next message.
+  const answerRemoteControlQuestion = useCallback(
+    (option: string) => {
+      void sendReply({ conversationId }, option)
+        .then(() => refetch())
+        .catch((error) => console.error('[ConversationView] answer failed', error));
+    },
+    [conversationId, refetch],
+  );
   const launchWorkerOnMessage = useCallback(
     (messageId: string, worker: WorkerType) =>
       launchWorker(
@@ -836,13 +875,27 @@ export function ConversationView({
         prev = null;
         continue;
       }
-      // IT replies are all written by the agent; each machine is its own sender.
-      const cur = { sender_id: fm.it_reply?.node_typeid ?? fm.sender_id, at: Date.parse(item.timestamp) };
+      // IT replies are all written by the agent; each machine is its own sender. In a Remote control
+      // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
+      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
+      const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = cur;
     }
     return keys;
-  }, [groupedItems, messagesById]);
+  }, [groupedItems, messagesById, isRemoteControl]);
+
+  // The assistant's questions in a Remote control conversation: each one's options, and the one the owner
+  // answered with — the owner's next line, when it is one of them.
+  const remoteControlQuestions = useMemo(() => {
+    if (!isRemoteControl) return new Map<string, RemoteControlQuestion>();
+    return remoteControlQuestionsOf(
+      groupedItems.flatMap((item) => {
+        const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
+        return item.kind === ConversationItemKind.POINTER && fm ? [{ ...fm, id: item.messageId }] : [];
+      }),
+    );
+  }, [groupedItems, messagesById, isRemoteControl]);
 
   // The feed's last message bubble keeps its Reply / Forward row; earlier ones show theirs on hover.
   const latestBubbleKey = useMemo(() => {
@@ -1032,6 +1085,16 @@ export function ConversationView({
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
           continuation={continuation}
           latest={item.key === latestBubbleKey}
+          honourSenderName={isRemoteControl}
+          remoteControlQuestion={
+            remoteControlQuestions.has(id)
+              ? {
+                  ...remoteControlQuestions.get(id)!,
+                  // A locked machine takes no answer; the strip above says how to unlock.
+                  onPick: remoteLocked ? undefined : answerRemoteControlQuestion,
+                }
+              : null
+          }
         />
       );
     }
@@ -1430,6 +1493,12 @@ export function ConversationView({
   ) : null;
   const controls = (
     <>
+      {drivenNode && (
+        <RemoteControlBanner
+          access={remoteAccess}
+          machine={remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ') || t`your machine`}
+        />
+      )}
       {approveSessionPicker}
       {/* Its own row: a refusal spans the width under the buttons instead of squeezing beside them. */}
       {conversation && (
@@ -1689,8 +1758,17 @@ export function ConversationView({
                 }}
                 mentionable={embed?.mentionable ?? participants}
                 viewerId={cloudUserId}
-                placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
-                disabled={!!lockedText}
+                placeholder={
+                  lockedText ??
+                  (remoteLocked
+                    ? remoteNotApproved
+                      ? t`This phone is not approved`
+                      : t`Locked`
+                    : isRemoteControl
+                      ? t`Message the assistant…`
+                      : (embed?.placeholder ?? composerPlaceholder))
+                }
+                disabled={!!lockedText || remoteLocked}
                 onSend={sendItAgain}
                 agentId={agentId ?? undefined}
                 sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}

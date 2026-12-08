@@ -22,7 +22,7 @@ from typing import Optional
 
 from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.user import User, normalize_email
-from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskKind, TaskStatus
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,22 @@ async def _my_identities() -> set[str]:
 
 
 async def _help_tasks(conversation_id: str) -> list:
-    return await Task.get_all(QueryFilter(match={"origin_conversation": conversation_id, "kind": TaskKind.VIBE.value}))
+    """The conversation's help tasks: by their link, or by their parent for a task received before the
+    link travelled. Such a task is handed out linked, so the save that moves it writes the link."""
+    in_conversation = ExpressionNode(
+        op=QueryOp.OR,
+        operands=[
+            ExpressionNode(operands=["origin_conversation", conversation_id]),
+            ExpressionNode(operands=["parent_type_id", f"conversation-{conversation_id}"]),
+        ],
+    )
+    match = ExpressionNode(
+        op=QueryOp.AND, operands=[ExpressionNode(operands=["kind", TaskKind.VIBE.value]), in_conversation]
+    )
+    tasks = await Task.get_all(QueryFilter(match=match))
+    for task in tasks:
+        task.origin_conversation = task.origin_conversation or conversation_id
+    return tasks
 
 
 async def _adopt_hub_row(task):

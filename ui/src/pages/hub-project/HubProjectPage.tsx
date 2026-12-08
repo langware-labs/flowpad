@@ -95,7 +95,9 @@ export function HubProjectPage() {
   // not asset editors: handed to the editor router they rendered "Invalid asset pointer".
   const setupPage = assetSubPointer === (AssetMode.PROJECT_SETUP as string);
   const deploymentsPage = assetSubPointer === (AssetMode.PROJECT_DEPLOYMENTS as string);
-  if (assetSubPointer && !setupPage && !deploymentsPage) {
+  // Approved exception to "one view on the hub and the desktop" (2026-12-07): the People tab is the desktop's,
+  // because stakeholders stay on a person's machine and the hub holds none. Its URL shows the project page here.
+  if (assetSubPointer && !setupPage && !deploymentsPage && assetSubPointer !== (AssetMode.PROJECT_PEOPLE as string)) {
     return <AssetEditorRouter pointer={assetSubPointer} hubReflect />;
   }
   return (

@@ -21,7 +21,8 @@ export function ticketAffordances(viewer: {
   isParticipant: boolean;
 }): { canPickup: boolean; canSettle: boolean } {
   const canPickup = viewer.helpdesk && !!viewer.cloudUserId && !viewer.isOwner && !viewer.isParticipant;
-  // Closing is the desk's: the person who asked sees a conversation, not a ticket to manage.
+  // In the conversation, closing is the desk's: the person who asked sees a conversation, not a ticket to
+  // manage. They close their own ticket from their request list (`HelpRequestList`).
   const canSettle = viewer.helpdesk && !viewer.isOwner && (viewer.isParticipant || !!viewer.cloudUserId);
   return { canPickup, canSettle };
 }

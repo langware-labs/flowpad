@@ -17,5 +17,6 @@ export interface IContactProfile {
 /** Compare-form of an address — the TS twin of `fold_address`: the rule `normalizeEmail` applies. */
 export const foldAddress = (address: string | null | undefined): string => normalizeEmail(address) ?? '';
 
-export const sameProfile = (profile: IContactProfile, channel: string, address: string): boolean =>
+/** Whether `profile` (a person's profile, or a room) is `address` on `channel`. */
+export const sameProfile = (profile: { channel: string; address: string }, channel: string, address: string): boolean =>
   profile.channel === channel && foldAddress(profile.address) === foldAddress(address);

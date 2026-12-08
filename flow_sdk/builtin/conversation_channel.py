@@ -60,6 +60,17 @@ AUTOMATIONS = ChannelSpec(
     accepts_attachments=True,
 )
 
+#: Remote control: the owner talking to the Flowpad Assistant on this machine from another device
+#: (``core/compute/remote_control_chat``). One conversation per machine, so everything done remotely is read
+#: here. Local only -- this row never goes to the hub.
+REMOTE_CONTROL = ChannelSpec(
+    name="remote_control",
+    title="Remote control",
+    icon_name="Cast",
+    home=True,
+    transport=ChannelTransport.FLOWPAD,
+)
+
 #: The channel every conversation is born with.
 HOME_CHANNEL = FLOWPAD.name
 
@@ -78,6 +89,8 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         return DIAGNOSIS
     if key == AUTOMATIONS.name:
         return AUTOMATIONS
+    if key == REMOTE_CONTROL.name:
+        return REMOTE_CONTROL
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415 — builtin must not import drivers at load
     from flow_sdk.sources.protocols import InviteAnswering, Reacting, actions_of  # noqa: PLC0415
 
@@ -99,4 +112,4 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
     )
 
 
-__all__ = ["AUTOMATIONS", "CHAT_API", "DIAGNOSIS", "HOME_CHANNEL", "channel_spec"]
+__all__ = ["AUTOMATIONS", "CHAT_API", "DIAGNOSIS", "HOME_CHANNEL", "REMOTE_CONTROL", "channel_spec"]

@@ -292,3 +292,39 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
 
     assert (await Task.get_one({"id": task.id})).status == "waiting_reply"
     assert closed.id not in asked, "a closed task is not asked for"
+
+
+@pytest.mark.asyncio
+async def test_a_received_task_linked_only_by_its_parent_conversation_still_moves(records_root):
+    """Tasks received before 2026-12-04 carry the conversation only as their parent (no
+    ``origin_conversation``): the helper's "Fixed — check it" must still hand the task back."""
+    me, sender = await _me()
+    conv_id = str(uuid.uuid4())
+    await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
+    task = await Task(
+        placement="instance",
+        title="asked in November",
+        kind=TaskKind.VIBE,
+        assignee=me,
+        parent_type_id=f"conversation-{conv_id}",
+    ).save()
+    assert not task.origin_conversation and task.parent_type_id == f"conversation-{conv_id}"
+
+    await _send(conv_id, sender, attachment=_form("help-check-1"))
+
+    assert await _status(task) == "waiting_reply"
+
+
+@pytest.mark.asyncio
+async def test_a_task_deleted_on_the_hub_stops_waiting_here(records_root):
+    """The asker deleted the task: the hub's delete must take it off the helper's open list."""
+    from flow_sdk.cloud_client.hub_bridge import hub_ws_bridge
+
+    me, _ = await _me()
+    _, task = await _help_task(assignee=me)
+    task.remote, task.reporter = True, "asker@example.com"
+    await task.save()
+    await hub_ws_bridge._on_data_op({"op": "delete", "to_entity": f"task-{task.id}", "data": None})
+
+    left = await Task.get_one({"id": task.id})
+    assert status_family(str(left.status)) == TaskStatus.DONE.value, f"still open: {left.status}"

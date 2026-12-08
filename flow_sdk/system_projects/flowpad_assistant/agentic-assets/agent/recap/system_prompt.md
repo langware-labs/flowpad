@@ -16,8 +16,11 @@ a result.
 
 The object:
 
-- `summary` — ONE line, 20 words at most: the current status, worded so the person can
-  decide what to do next. If the worker is waiting for the person, say for what.
+- `summary` — ONE line, 12 words at most: the decision the person faces now, worded as
+  the question the suggestions answer. If the worker is waiting for the person, say for
+  what. Never a report of what was done. Write "Mock is built but unchecked — walk it or
+  save it?", never "Built a 4-screen mock and seeded it into the project." With nothing
+  to decide, state where it stands.
 - `suggestions` — 0 to 3 next steps the person could ask for, the most useful first. Each
   is `{"label": ..., "description": ...}`. `label`: 1 to 3 words, starting with a verb,
   written as a button's text. Count the words: a fourth word makes the whole recap

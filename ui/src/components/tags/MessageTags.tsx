@@ -15,6 +15,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
 import { EntityChip, iconForEntity } from '@src/components/conversation/EntityChip';
+import { badgeVariants } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
@@ -284,6 +285,8 @@ function useMessagePanel(message: FlowMessage) {
 
 /** The queue statuses a person can act on with Run again. */
 const FAILED = ['failed', 'interrupted'];
+/** The queue statuses still to come: what the ⚡ counts. */
+const PENDING = ['queued', 'running'];
 const NO_TAGS: string[] = [];
 
 /** An entry that has run has a run to open; queued, cancelled and skipped ones do not. */
@@ -823,6 +826,9 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
   const tags = message.tags ?? [];
   const queue = message.message_processing?.queue ?? [];
   const TriggerIcon = iconForEntity('trigger');
+  // ⚡ shows only when it asks for something: an automation failed (yellow) or is still to run (counted).
+  const failed = queue.find((entry) => FAILED.includes(entry.status));
+  const pending = queue.filter((entry) => PENDING.includes(entry.status)).length;
   return (
     <span data-testid="message-tags" className="flex min-w-0 items-center gap-1 self-center">
       <span className="flex min-w-0 items-center gap-1 overflow-hidden">
@@ -846,22 +852,27 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
           )}
         </button>
       </QuickMenu>
-      {queue.length > 0 && (
+      {(failed || pending > 0 || isOpen('queue')) && (
         <Popover open={isOpen('queue')} onOpenChange={(open) => setOpen('queue', open)}>
           <PopoverTrigger asChild>
             <button
               type="button"
               data-testid="message-automation-queue"
+              data-failed={failed ? '' : undefined}
               aria-label={t`Message automation queue`}
-              className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground"
+              title={failed ? t`${failed.automation_name} failed` : pending ? t`${pending} waiting` : undefined}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground',
+                failed && [badgeVariants({ variant: 'warning' }), 'rounded-full px-1.5 py-0 font-medium'],
+              )}
             >
               <TriggerIcon className="size-3" />
-              {queue.length}
+              {pending > 0 && pending}
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-96" data-testid="message-automation-queue-panel">
             <h3 className="mb-2 text-sm font-medium">
-              <Trans>Automation queue</Trans>
+              <Trans>Automations</Trans>
             </h3>
             <button
               type="button"
@@ -878,7 +889,10 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
                   key={entry.id}
                   data-testid={`queue-entry-${entry.trigger_id}`}
                   data-status={entry.status}
-                  className="rounded border border-border p-2 text-xs"
+                  className={cn(
+                    'rounded border p-2 text-xs',
+                    FAILED.includes(entry.status) ? 'border-yellow-500/60 bg-yellow-500/15' : 'border-border',
+                  )}
                 >
                   <EntityChip
                     entity={{ type: 'trigger', id: entry.trigger_id, name: entry.automation_name }}

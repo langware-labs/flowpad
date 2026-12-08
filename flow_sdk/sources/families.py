@@ -142,6 +142,11 @@ class MessageSource(RecordSource):
         sources are a closed room (a group whose hub claim already admits only its members) says so per config."""
         return cls.open_inbound
 
+    async def rooms(self) -> list[dict]:
+        """The rooms (groups) this account can post in, each ``{"id", "name"}`` with ``id`` what ``room_of``
+        answers. None on a channel with no rooms."""
+        return []
+
     @classmethod
     def room_of(cls, item: Any) -> str:
         """The address a conversation is continued at when ``item`` was posted in a ROOM (a group) rather

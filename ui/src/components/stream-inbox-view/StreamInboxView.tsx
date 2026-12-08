@@ -727,7 +727,7 @@ export const ConversationListRow = memo(function ConversationListRow({
             {automationMark.name}
           </button>
         )}
-        <SourceChip attribution={attribution} className="me-1" expandOnHover />
+        <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
         <ConversationMarkChips marks={conv.marks} />
         {/* Accepted is the normal ending — only an unanswered or refused share earns a chip. */}
         {latestMessage?.invite && latestMessage.invite.state !== 'accepted' && (

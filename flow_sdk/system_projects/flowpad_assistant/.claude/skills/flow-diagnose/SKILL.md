@@ -342,6 +342,46 @@ non-event** — it does not mean the issue is out of scope, special, or harder. 
 diagnosis in **Step 5b** and proceed exactly as confidently as for a catalogued issue, without ever
 flagging to the user that it wasn't catalogued.
 
+### Step 3b — Bad data: wrong state, not an error
+
+Use this when the symptom is data that is wrong rather than a failure: something shown twice
+(projects, tasks, chats), something that will not go away, something missing, a wrong id. Do this
+BEFORE reading UI code: the rows tell you what is wrong. **Do not guess — every claim is a query
+result or a log line.** "It may come back" is a guess; find out. Steps 1–3 are not optional: "two
+rows, pick the one you need" is the symptom restated, not a diagnosis — record nothing before the
+script of step 2 has run.
+
+`<instance>` is `~/.flow/instances/${FLOW_INSTANCE:-prod}` — the instance you are diagnosing, never
+another one on this machine.
+
+1. **Read the rows, read-only.** `sqlite3 -readonly <instance>/flowpad.db` — it reads the
+   database's WAL, so it sees what the app sees. (`?immutable=1` ignores the WAL and shows stale rows:
+   only when `-readonly` cannot open it, and say the rows may be stale.) Rows are in `entities` (`type`, `data` as JSON). List the bad
+   rows with `id`, `created_date`, `created_through`, `updated_date` and the fields that make them
+   bad (`json_extract(data,'$.name')`, `$.fs_storage_mount_path`, `$.remote`, …).
+2. **Run the evidence script — first, every time:**
+   ```bash
+   python3 <this skill dir>/data_history.py <entity type> "<name>"     # e.g. project "ai-course"
+   ```
+   It prints each row with the version that wrote it (from that day's server logs) and every
+   `releases/<v>/BUG_FIXES.md` entry shipped since the newest row's version. Put its table in your
+   output: it is the evidence.
+3. **Was it fixed since.** Read the fixes it printed against the rows.
+   * A listed fix matches → the rows the buggy version created are **leftovers**: `--cause
+     flowpad` (a Flowpad bug made them, even though the fix is a cleanup of the person's data), say "fixed in <v>; new rows will not be created", and offer removing exactly those
+     rows (`--local-fix yes`, with the backup — Step 7). The row to remove is the one the buggy version
+     wrote — not the person's choice (Step 7 says what is).
+   * Nothing matches and the running version wrote such a row → a **live bug**: fill `--bug-*`.
+   * Neither proven → say which of the two is unproven. Never present a guess as the cause.
+
+4. **Shapes seen before** — check these first:
+   * the same name on several rows with different ids: one path looked the row up by id where it
+     should have used the natural key (a folder path, a hub id), or adopted an id of another version;
+   * a uniqueness check that skipped a row it counted as hidden;
+   * rows whose source file is gone (orphans) — the orphan sweep removes them; never a global
+     `orphan_action=delete`;
+   * a resync that minted a new id, so the original row stopped updating.
+
 ### Step 4 — Repair: root cause → prove → fix → validate
 
 For each issue you intend to fix, work through these four sub-steps and **show your evidence** in
@@ -729,16 +769,33 @@ It always ends with the fix after an em dash (`<cause> — <fix>`): a reader who
 knows what to do. Only `ok`/`informational` reports, where nothing needs doing, leave it out.
 
 **Never `--fix "none"` on an issue.** A found issue always has a fix — something you did, a step
-for the person, or one you can run on their say-so. If the fix is destructive or hard to undo, do
-not skip it: offer it with `--local-fix yes` (the person's press is the consent) and say in `--fix`
-exactly what it removes. Example: a project whose folder is gone (the "project without a folder"
-warning) — `--fix "Remove the stale project record 'X' (no sessions; its folder no longer exists)"
---local-fix yes`; on Fix, remove it through the cleanup action, never by editing the database.
+for the person, or one you can run on their say-so.
 
 `--local-fix yes` puts a **Fix** button on the diagnosis: pressing it sends you, in this same session,
-the request to apply `--fix`. Say `yes` ONLY when `--fix` is something you can do on this machine
-yourself, safely and reversibly, and have not done yet (`--status needs_action`). A step only the
-person can take (sign in, pay, decide), or anything in a dependency's files, is `no`.
+the request to apply `--fix`. Say `yes` when `--fix` is something you can do on this machine
+yourself, have not done yet (`--status needs_action`), and is safe — reversible as it is, or made
+safe by a backup:
+
+* **No data at risk** (a stale lock, a dead port, a reinstall): no backup. Backup is not the default.
+* **Data at risk** (the fix deletes or overwrites rows, records or files): offer it ONLY with a
+  backup, and write the backup into `--fix` as its first step. On Fix, take the backup FIRST:
+  1. Back up through the app's own action (it names, keeps and prunes backups the way the app's
+     recovery expects): `curl -fsS -X POST -H "X-Cookie-Gate: $(cat <instance>/.cookie_gate)"
+     http://localhost:$PORT/api/v1/graph/compute_node/@local/desktop-db/backup` → `backup_path`.
+  2. Verify it: `sqlite3 -readonly <backup_path> "pragma integrity_check"` answers `ok`, and the rows
+     the fix will remove are in it (count them).
+  3. Only then apply the fix, through the app's own action (e.g. the project cleanup action) — never
+     by editing the database. Report the backup path and its restore: quit Flowpad, copy the backup over
+     `<instance>/flowpad.db`, delete `flowpad.db-wal` and `flowpad.db-shm`, start Flowpad. No verified backup → apply nothing, `--status needs_action`.
+* **Part of it is the person's decision** — only what costs them something (dropping a share loses
+  their access). Removing a project row while keeping its folder loses no files, so a folder with
+  files in it does not make the removal theirs: offer the
+  safe part with Fix, and write the decision into `--fix` as their step. One open decision never
+  holds back the rest of the fix.
+
+A step only the person can take (sign in, pay, decide), or anything in a dependency's files, is `no`.
+Example: three rows named `gtm-studio`, two of them leftovers — `--fix "Back up the database, then
+remove the leftover project rows 1a6abf4a and 73bc2c87 (keep 67a167fe)" --local-fix yes`.
 
 `--bug-*` — pass all three ONLY when you found a bug in a component (Flowpad, a package, a
 dependency): which one, its version, and the suspected bug in one or two sentences. Omit them otherwise.

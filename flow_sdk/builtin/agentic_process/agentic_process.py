@@ -2831,25 +2831,31 @@ class AgenticProcess(Entity):
             visible = bool((body or {}).get("visible", False))
             owner = request_info.someone_typeid if request_info else None
 
-            # The fork establishes its own name from its prompt/provider evidence.
-            new_proc = AgenticProcess.fork(
-                session_id=self.session_id,
-                workdir=self.workdir,
-                worker_type=self.worker_type,
-                cli_config=self.cli_config,
-                project_id=self.project_id,
-                visible=visible,
-                # A chat (headless) fork stays headless: its first prompt boots the
-                # forked worker through ``headless_prompt`` instead of a PTY.
-                pty_mode=self.pty_mode,
-                shared_context_entities=list(self.shared_context_entities or []),
-                name=None,
-            )
-            await new_proc.save(owner)
+            new_proc = await self.forked(visible=visible, owner=owner)
             return ApiSuccessResponse(data={"id": new_proc.id, "type": new_proc.type})
         except Exception as e:
             logger.exception("AgenticProcess %s fork_action error: %s", self.id, e)
             return ApiFailResponse(message=str(e))
+
+    async def forked(self, *, visible: bool = False, owner: Any = None) -> "AgenticProcess":
+        """A saved sibling that starts from this session's history (the provider's own fork). It takes
+        the history and the context, never the callbacks: those keep calling this session."""
+        # The fork establishes its own name from its prompt/provider evidence.
+        new_proc = AgenticProcess.fork(
+            session_id=self.session_id,
+            workdir=self.workdir,
+            worker_type=self.worker_type,
+            cli_config=self.cli_config,
+            project_id=self.project_id,
+            visible=visible,
+            # A chat (headless) fork stays headless: its first prompt boots the
+            # forked worker through ``headless_prompt`` instead of a PTY.
+            pty_mode=self.pty_mode,
+            shared_context_entities=list(self.shared_context_entities or []),
+            name=None,
+        )
+        await new_proc.save(owner)
+        return new_proc
 
     async def wait(
         self,
@@ -3102,7 +3108,7 @@ class AgenticProcess(Entity):
                 )
                 return
             q.log("drain_check", source, reason="ok")
-            head = q.pop(source=source)  # persists removal + logs "pop"
+            head = q.pop_turn(source=source)  # persists removal + logs "pop"
             if head is None:
                 return
             q.log("inject", source, entry_id=head.get("id"), prompt=str(head.get("prompt", ""))[:200])
@@ -3135,8 +3141,10 @@ class AgenticProcess(Entity):
             # until some later external submit — turns submitted faster than they
             # run (slow codex/copilot) pile up undrained. One drain per completed
             # turn keeps the queue aligned with output/turn completion.
+            # Not into a terminal: what was just typed has not reached its transcript, so the worker
+            # still reads idle and the next entry would be typed on top of it. Its ready edge drains.
             try:
-                if not self.queue.is_empty:
+                if not self.queue.is_empty and not self.pty_mode:
                     self._schedule_queue_drain("chain")
             except Exception:
                 pass
@@ -3161,6 +3169,20 @@ class AgenticProcess(Entity):
         self._schedule_queue_drain("enqueue")
         return entry
 
+    async def call_back(self, prompt: str, **when: Any) -> Any:
+        """Set a callback into this session (``Trigger.call_back``): ``at=<time>`` once, or
+        ``every='10m'`` with ``times`` / ``until``."""
+        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+        return await Trigger.call_back(self, prompt, **when)
+
+    async def callbacks(self) -> list:
+        """The callbacks this session set that still wait — a time, a repeat, a reply — read from the
+        stored row, so a rule linked after this instance was loaded is counted."""
+        from flow_sdk.builtin.trigger import pending_callbacks  # noqa: PLC0415
+
+        return await pending_callbacks(await type(self).get_by_id(self.id) or self)
+
     async def deliver_when_idle(self, prompt: str, *, source: str, trigger: Any = None) -> "PromptResult":
         """Hand *prompt* to this session whatever it is doing: bring its tab back, queue the prompt
         (the queue injects it at the next idle edge), and start the session when it is stopped.
@@ -3172,7 +3194,9 @@ class AgenticProcess(Entity):
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         executor = str(self.typeid)
-        if source == "trigger" and trigger is not None and await self.is_detached():
+        from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
+
+        if source == CALLBACK_SOURCE and trigger is not None and await self.is_detached():
             # A worker still runs this session with no terminal: a trigger does not end it on its own.
             # The run is missed, said in the rule's Automations conversation with Run now (which does).
             from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415

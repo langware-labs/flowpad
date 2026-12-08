@@ -434,6 +434,14 @@ def _carrier_marker(fm: "FlowMessage") -> "dict | None":
     return carrier_marker(fm.attachment)
 
 
+def live_session_event_of(fm: "FlowMessage") -> Optional[str]:
+    """What a live session's own line says happened (``requested``, ``approved``, ``failed`` …; "" when
+    it does not say) — None for any other message."""
+    if fm.kind != FlowMessageKind.SESSION_EVENT:
+        return None
+    return str((_carrier_marker(fm) or {}).get(LIVE_SESSION_EVENT_MARKER_KEY) or "")
+
+
 # Marker key carrying the session's wire snapshot on ANY session message's
 # carrier: ``{"snapshot": {...SNAPSHOT_FIELDS}}`` — the hub-optional FAST
 # path. The body bundle still carries the same snapshot durably; the header
@@ -1137,6 +1145,10 @@ class FlowMessage(Entity):
         """Why the hub does not have it yet — kept until it lands, broadcast to the sender's UI."""
         self.delivery_failure = failure
         await self.save()
+        if not failure.kind.stays_owed:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.undelivered(self)
 
     @classmethod
     def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:

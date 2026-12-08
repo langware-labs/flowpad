@@ -48,6 +48,8 @@ MAX_TIMEOUT_SECONDS = 3600.0
 
 OFF = "off"
 SIGNED_IN = "signed_in"
+#: This machine is a Remote control node (the owner's own, behind a passkey): IT never runs on it.
+LOCKED = "locked"
 CANCELLED_BY_SIGN_IN = "Stopped: someone signed in on this machine, so the IT session was cancelled."
 
 
@@ -97,7 +99,11 @@ def status() -> dict:
 
 
 def refusal() -> Optional[str]:
-    """``off`` / ``signed_in`` when a run must be refused, else None."""
+    """``locked`` / ``off`` / ``signed_in`` when a run must be refused, else None."""
+    from flow_sdk.core.compute import access_keys  # noqa: PLC0415
+
+    if access_keys.this_machine_locked():
+        return LOCKED
     if not it_sessions_on():
         return OFF
     if person_signed_in():

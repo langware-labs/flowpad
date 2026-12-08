@@ -238,7 +238,7 @@ Python contract tests: `tests/unit/test_agentic_process_status.py`. TS:
 ## 8. Recap — what a session that needs its person says
 
 While a session is in "Needs you" it carries a **recap**: a `session.recap` value
-(`flow_sdk/schema/data_spec/recap_spec.py`) with one status line and at most three
+(`flow_sdk/schema/data_spec/recap_spec.py`) with one summary line and at most three
 suggestions. Four parts, each usable alone:
 
 | part | where | what it does |

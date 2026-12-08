@@ -1275,9 +1275,14 @@ class HubWsBridge:
         child's deduped folder), which the single-entity payload can't supply.
 
         Its ``save(notify=True)`` emits the ordinary local op, so the task list
-        updates without a refresh. Deletes are left to the owner's own sweep.
+        updates without a refresh.
+
+        A delete closes this machine's copy: the task is gone for everyone, so it must stop waiting on
+        the person it was asked of. The copy is kept, canceled and detached from the hub, so nothing
+        the helper wrote in it is lost.
         """
         if op == "delete":
+            await self._close_hub_deleted_task(task_id)
             return
         from flow_sdk.app.actions.task_receive import (
             materialize_accepted_task_invitation,
@@ -1310,6 +1315,19 @@ class HubWsBridge:
             payload = await _fill_empty_blobs(Task, "task", task_id, {**data, "id": task_id})
             task = await materialize_remote_task(payload, local_user.typeid)
         logger.info("[bridge] task op %s materialized %s", op, getattr(task, "id", None))
+
+    async def _close_hub_deleted_task(self, task_id: str) -> None:
+        from flow_sdk.builtin.task import Task
+        from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskStatus
+
+        task = await Task.get_one({"id": task_id})
+        if task is None or task.remote is not True:  # my own delete (no row), or a task that never left here
+            return
+        task.remote = False
+        if task.status not in TERMINAL_STATUSES:
+            task.status = TaskStatus.CANCELED.value
+        await task.save()
+        logger.info("[bridge] task %s was deleted on the hub — closed here", task_id)
 
     async def _handle_deployment_op(self, op: str, deployment_id: str, data: dict) -> None:
         """A placement changed on the hub — mirror it here, at the same id.

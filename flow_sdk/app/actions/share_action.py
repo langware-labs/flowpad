@@ -365,6 +365,7 @@ async def conversation_add_message() -> ApiResponse:
     # `--on-reply`: the session waits for the reply to this message (builtin/reply_callbacks.py).
     on_reply = str(body.pop("on_reply", "") or "").strip()
     wait_seconds = body.pop("wait_seconds", None)
+    follow = bool(body.pop("follow", False))
     if on_reply and not origin_process:
         return ApiFailResponse(
             message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
@@ -407,6 +408,7 @@ async def conversation_add_message() -> ApiResponse:
                 str(message_id),
                 on_reply,
                 timedelta(seconds=float(wait_seconds)) if wait_seconds else None,
+                follow=follow,
             )
         except ValueError as exc:
             response.data["waiting"] = {"error": str(exc)}

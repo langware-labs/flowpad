@@ -5,30 +5,32 @@ import { User } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { DialogTitle } from '@src/components/ui/dialog';
-import { channelLabel } from '@src/components/conversation/channel-attribution';
+import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import { TrustedCheck } from '@src/components/conversation/trust-marks';
 import { AddProfileRow } from './AddProfileRow';
 import { participantFromContact, participantKey } from './use-contacts';
 import { personName } from '@src/components/conversation/participant-display';
 
 /** The Contacts dialog title, with "+ Add contact": the only way a person gets into the address book. */
-export function ContactsTitle({ onAdd, testId }: { onAdd: () => void; testId: string }) {
+export function ContactsTitle({ onAdd, testId, title }: { onAdd?: () => void; testId: string; title?: ReactNode }) {
   return (
     <DialogTitle className="flex items-center justify-between gap-2 pe-6">
       <span className="flex items-center gap-2">
         <BookUser className="h-4 w-4 text-primary" />
-        <Trans>Contacts</Trans>
+        {title ?? <Trans>Contacts</Trans>}
       </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-7 rounded-md px-2 text-xs"
-        onClick={onAdd}
-        data-testid={`${testId}-add`}
-      >
-        <Trans>+ Add contact</Trans>
-      </Button>
+      {onAdd && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 rounded-md px-2 text-xs"
+          onClick={onAdd}
+          data-testid={`${testId}-add`}
+        >
+          <Trans>+ Add contact</Trans>
+        </Button>
+      )}
     </DialogTitle>
   );
 }
@@ -64,11 +66,59 @@ interface ContactRowsProps {
   selection?: { keys: Set<string>; onToggle: (u: User) => void };
   /** Given while "+ Add contact" is open: closes its inline row. */
   onAddClose?: () => void;
+  /** Chips after a contact's address: the projects it is attached to. */
+  chips?: (u: User) => ReactNode;
+  /** The list in headed sections, in place of `contacts`: `lead` (rows of its own), then `title` over its contacts. */
+  sections?: { title?: ReactNode; lead?: ReactNode; contacts: User[] }[];
 }
 
 /** The address book's person list — shared by the picker and the Contacts manager. */
-export function ContactRows({ contacts, testId, onOpen, selection, onAddClose }: ContactRowsProps) {
+export function ContactRows({ contacts, testId, onOpen, selection, onAddClose, chips, sections }: ContactRowsProps) {
   const { t } = useLingui();
+  const { attributionForChannel } = useChannelAttribution();
+  const row = (u: User) => {
+    // Rule 1: a contact known only by hub user_id (no email) still
+    // belongs in the book — flag it so it reads as intentional.
+    const idOnly = !u.email && !!u.user_id;
+    return (
+      <div
+        key={u.id}
+        className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
+        data-testid={`${testId}-row-${u.id}`}
+      >
+        {selection && (
+          <Checkbox
+            checked={selection.keys.has(participantKey(participantFromContact(u)))}
+            onCheckedChange={() => selection.onToggle(u)}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => onOpen(u)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-start"
+          title={t`View contact details`}
+          data-testid={`${testId}-open-${u.id}`}
+        >
+          {!u.email && u.profiles[0] && (
+            <SourceChip
+              attribution={attributionForChannel(u.profiles[0].channel)}
+              iconOnly
+            />
+          )}
+          <span className="flex-1 truncate">{personName(u)}</span>
+          {idOnly && (
+            <IdCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t`Known by user id only`} />
+          )}
+          {u.name && u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}
+          {!u.email && u.profiles[0] && (
+            <span className="truncate text-xs text-muted-foreground">{u.profiles[0].address}</span>
+          )}
+          {chips?.(u)}
+          {u.trusted && <TrustedCheck />}
+        </button>
+      </div>
+    );
+  };
   return (
     <ContactListBox
       empty={<Trans>No contacts found.</Trans>}
@@ -86,44 +136,18 @@ export function ContactRows({ contacts, testId, onOpen, selection, onAddClose }:
         )
       }
     >
-      {contacts.map((u) => {
-        // Rule 1: a contact known only by hub user_id (no email) still
-        // belongs in the book — flag it so it reads as intentional.
-        const idOnly = !u.email && !!u.user_id;
-        return (
+      {(sections ?? [{ contacts }]).flatMap((section, n) => [
+        section.lead,
+        section.title && section.contacts.length > 0 && (
           <div
-            key={u.id}
-            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
-            data-testid={`${testId}-row-${u.id}`}
+            key={`section-${n}`}
+            className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            {selection && (
-              <Checkbox
-                checked={selection.keys.has(participantKey(participantFromContact(u)))}
-                onCheckedChange={() => selection.onToggle(u)}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => onOpen(u)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-start"
-              title={t`View contact details`}
-              data-testid={`${testId}-open-${u.id}`}
-            >
-              <span className="flex-1 truncate">{personName(u)}</span>
-              {idOnly && (
-                <IdCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t`Known by user id only`} />
-              )}
-              {u.name && u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}
-              {!u.email && u.profiles[0] && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {channelLabel(u.profiles[0].channel)} · {u.profiles[0].address}
-                </span>
-              )}
-              {u.trusted && <TrustedCheck />}
-            </button>
+            {section.title}
           </div>
-        );
-      })}
+        ),
+        ...section.contacts.map(row),
+      ])}
     </ContactListBox>
   );
 }

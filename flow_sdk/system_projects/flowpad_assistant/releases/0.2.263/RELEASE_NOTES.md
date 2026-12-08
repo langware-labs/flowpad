@@ -42,6 +42,7 @@ source_hash: ffca550d61830b11
 - Starting a new conversation no longer fails.
 - Clicking the tag field in a breadcrumb card no longer opens the ask box.
 - A long-running worker is marked timed out only after 10 minutes of silence, not 90 seconds.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)
 
 ## Upgrade notes
 

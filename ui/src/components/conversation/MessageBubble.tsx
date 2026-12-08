@@ -7,11 +7,7 @@ import type { DeliveryStatus } from '@sdk/entities/flow-message';
 import { Task, type ITask } from '@sdk/entities/task';
 import { TaskChips, type TaskPeople } from './task-it';
 import { MessageActionsMenu, type MessageMenuExtra } from './MessageActionsMenu';
-import {
-  MESSAGE_ROW_ICON_BUTTON_CLASS,
-  OpenSessionButton,
-  QuickWorkerButton,
-} from '@src/components/workers/ContextWorkerToolbar';
+import { OpenSessionButton, QuickWorkerButton } from '@src/components/workers/ContextWorkerToolbar';
 import { FavoriteStar } from '@src/components/favorites/FavoriteStar';
 import { CHIP_LAYOUT } from './EntityChip';
 import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
@@ -65,7 +61,7 @@ interface MessageBubbleProps {
   /** "Task it": make this message a task (a ⋮ menu item) — or, once it is one (`task`), open it
    *  from the chips under the body, which also show its status and owner. */
   taskIt?: { onClick: () => void; task?: Task | null; people?: TaskPeople };
-  /** The quick door to a rule on messages like this one: a ⚡ beside the star, and a ⋮ item. */
+  /** The door to a rule on messages like this one: a ⋮ item. */
   onAutomate?: () => void;
   /** The session an automation started on this message: ⚡ + who, a link to it. */
   automation?: {
@@ -555,18 +551,6 @@ export function MessageBubble({
           )}
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
           {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
-          {!editing && onAutomate && (
-            <button
-              type="button"
-              onClick={onAutomate}
-              title={t`Automate messages like this`}
-              aria-label={t`Automate messages like this`}
-              className={`self-center ${MESSAGE_ROW_ICON_BUTTON_CLASS}`}
-              data-testid={`message-automate-quick-${flowMessageId}`}
-            >
-              <Zap className="size-3" />
-            </button>
-          )}
           {!editing && (
             <span className="self-center">
               <MessageActionsMenu
