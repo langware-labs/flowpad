@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flow_sdk.endpoint_call import call
 from flow_sdk.endpoint_call.errors import EndpointCallError
-from flow_sdk.schema.data_spec.media_spec import IMAGE_GENERATE, ImageRequest
+from flow_sdk.schema.data_spec.media_spec import IMAGE_GENERATE
 
 MODEL = "gemini-nano-banana-3"
 
@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument("--ref", action="append", default=[])
     parser.add_argument("--out", default="generated-images")
     args = parser.parse_args()
-    request = ImageRequest(prompt=args.description, model=MODEL, aspect_ratio=args.aspect, reference_images=args.ref)
+    request = {"prompt": args.description, "model": MODEL, "aspect_ratio": args.aspect, "reference_images": args.ref}
     Path(args.out).mkdir(parents=True, exist_ok=True)
     try:
         result = asyncio.run(call(IMAGE_GENERATE, request, out_dir=args.out))
