@@ -657,7 +657,16 @@ async def _post_draft_waiting_feed_entry(reply: str, conversation_id: str, draft
 
 
 def _peer_of(conv: "Conversation", user_id: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    """(user_id, name, email) of the first roster member that is not ``user_id``."""
+    """(user_id, name, email) of the other side: on a help-desk ticket the person who asked for help
+    (``initiated_by`` — staff answering it are not its members, and the support account is), else
+    the first roster member that is not ``user_id``."""
+    requester = getattr(conv, "initiated_by", None) if getattr(conv, "kind", None) == "helpdesk" else None
+    if requester and requester != user_id:
+        for p in [*(getattr(conv, "members", None) or []), *(getattr(conv, "participants", None) or [])]:
+            p = p if isinstance(p, dict) else p.model_dump()
+            if requester in (p.get("user_id"), p.get("address")):
+                return requester, p.get("name") or p.get("email"), p.get("email")
+        return requester, None, None
     for p in getattr(conv, "members", None) or []:
         if not isinstance(p, dict):
             continue
