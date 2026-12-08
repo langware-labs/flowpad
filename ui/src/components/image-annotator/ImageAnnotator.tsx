@@ -22,7 +22,7 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { AnnotatorToolbar } from './AnnotatorToolbar';
 import { TextBoxLayer } from './TextBoxLayer';
 import { useTextBoxes } from './use-text-boxes';
-import { bakeTextBoxes, drawScene } from './draw';
+import { bakeTextBoxes, clientToNatural, drawScene } from './draw';
 import { COLORS, toPngName, type Stroke, type Tool } from './types';
 
 /** The caption box grows with its text up to this height, then scrolls. */
@@ -169,11 +169,7 @@ export function ImageAnnotator({
   // Map a pointer event to canvas (image) coordinates, accounting for CSS scaling.
   const toCanvasPoint = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((clientX - rect.left) / rect.width) * canvas.width,
-      y: ((clientY - rect.top) / rect.height) * canvas.height,
-    };
+    return clientToNatural(canvas.getBoundingClientRect(), canvas.width, canvas.height, clientX, clientY);
   }, []);
 
   const onPointerDown = useCallback(

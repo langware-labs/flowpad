@@ -76,10 +76,11 @@ def _dialects() -> dict[tuple[str, str], Any]:
     """(kind, vendor host) -> the module that speaks it. Imported on first use, like every vendor client."""
     from flow_sdk.external_apis.decision import jev  # noqa: PLC0415
     from flow_sdk.external_apis.image import vertex  # noqa: PLC0415
+    from flow_sdk.external_apis.image import vertex_edit  # noqa: PLC0415
     from flow_sdk.external_apis.video import kie  # noqa: PLC0415
     from flow_sdk.external_apis.video import vertex as vertex_video  # noqa: PLC0415
 
-    modules = (jev, vertex, kie, vertex_video)
+    modules = (jev, vertex, vertex_edit, kie, vertex_video)
     return {(module.KIND, host): module for module in modules for host in module.HOSTS}
 
 

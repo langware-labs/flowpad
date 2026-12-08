@@ -40,7 +40,7 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.instance_settings.api_endpoint import endpoints_serving
 from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec, EndpointOp, OpSubkind
 from flow_sdk.schema.data_spec.decision_spec import DecisionResult, DecisionSpec
-from flow_sdk.schema.data_spec.media_spec import FILE_UPLOAD
+from flow_sdk.schema.data_spec.media_spec import FILE_UPLOAD, IMAGE_EDIT, ImageEditRequest, ImageEditResult
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from tests.utils import decision_double
 
@@ -136,6 +136,7 @@ def test_every_capability_is_a_kind_with_registered_request_and_result_specs():
     assert CAPABILITIES == {
         DECISION: (DecisionSpec, DecisionResult),
         IMAGE_GENERATE: (ImageRequest, ImageResult),
+        IMAGE_EDIT: (ImageEditRequest, ImageEditResult),
         VIDEO_GENERATE: (VideoRequest, VideoResult),
     }
     for request_spec, result_spec in CAPABILITIES.values():

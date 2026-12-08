@@ -11,13 +11,15 @@ the dialect's default.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 IMAGE_GENERATE = "image.generate"
+#: Changing an image that exists: by instruction, inside a mask, or one of the named operations.
+IMAGE_EDIT = "image.edit"
 VIDEO_GENERATE = "video.generate"
 #: Hosting a local file where a vendor can fetch it. A dialect uses it for a request's local
 #: files (a video's key frames); nothing above the dialects calls it.
@@ -44,6 +46,58 @@ class ImageResult(DataSpec):
     #: The APIEndpoint that answered, as ``api_endpoint-<id>``.
     endpoint: str = ""
     latency_ms: float = 0.0
+
+
+ImageOperation = Literal[
+    "edit", "inpaint", "erase", "remove_background", "restyle", "expand", "upscale", "text_edit"
+]
+ImageSize = Literal["1K", "2K", "4K"]
+
+
+class ImageEditRequest(DataSpec):
+    """One change to one image. Vendor-neutral: the operation names the intent, the region is a mask
+    (white = change, black = keep, the image's own size), and references carry their role."""
+
+    spec_kind: ClassVar[str] = "image.edit.request"
+
+    #: The local image to change.
+    image: str = Field(min_length=1)
+    operation: ImageOperation = "edit"
+    #: What to change, in words. Optional only for an operation that says it all (erase, remove_background).
+    instruction: str = ""
+    #: A local PNG: white where the image may change. Empty: the whole image.
+    mask: str = ""
+    #: Local images the change should follow, each with its role (``style``, ``subject``, ``object``).
+    references: list[dict[str, str]] = []
+    model: str = ""
+    aspect_ratio: str = ""
+    image_size: ImageSize = "1K"
+    #: How many options to draw.
+    n: int = Field(default=1, ge=1, le=4)
+    #: ``transparent`` asks for a PNG with an alpha channel.
+    background: Literal["opaque", "transparent"] = "opaque"
+
+
+class ImageEditResult(DataSpec):
+    spec_kind: ClassVar[str] = "image.edit.result"
+
+    #: Absolute paths of the options written, one per option drawn.
+    files: list[str]
+    model: str = ""
+    #: How the region was honoured: ``mask`` (sent to the model as a mask), ``instruction`` (words only).
+    region_mode: Literal["mask", "instruction"] = "instruction"
+    endpoint: str = ""
+    latency_ms: float = 0.0
+
+
+#: Published price of one 1K image on Nano Banana 3, and what a size costs relative to it.
+IMAGE_USD_1K = 0.034
+SIZE_FACTOR: dict[str, float] = {"1K": 1.0, "2K": 1.5, "4K": 3.4}
+
+
+def estimate_usd(image_size: str = "1K", n: int = 1) -> float:
+    """What drawing ``n`` options at ``image_size`` is expected to cost, before the call."""
+    return round(IMAGE_USD_1K * SIZE_FACTOR.get(image_size, max(SIZE_FACTOR.values())) * max(n, 1), 4)
 
 
 class VideoRequest(DataSpec):
@@ -81,11 +135,18 @@ def is_url(frame: str) -> bool:
 
 __all__ = [
     "FILE_UPLOAD",
+    "IMAGE_EDIT",
     "IMAGE_GENERATE",
+    "IMAGE_USD_1K",
+    "SIZE_FACTOR",
     "VIDEO_GENERATE",
+    "ImageEditRequest",
+    "ImageEditResult",
+    "ImageOperation",
     "ImageRequest",
     "ImageResult",
     "VideoRequest",
     "VideoResult",
+    "estimate_usd",
     "is_url",
 ]
