@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import type { AssetScanResult } from '../process/asset-descriptor';
 import {
   APIEntity,
@@ -229,13 +230,13 @@ export type ProjectSetupSkipScope = 'local' | 'always';
 export interface ProjectSetupRequirement {
   /** `dependency`: a dependency that is not here — name = the dependency, title = its source, note = why.
    *  `oauth` is retired: a connection is a `pack` whose `credential_kind` is `oauth`. */
-  kind: 'pack' | 'gap' | 'dependency' | 'source' | 'webapp' | 'automation';
+  kind: 'pack' | 'gap' | 'dependency' | 'tool' | 'source' | 'webapp' | 'automation';
   name: string;
   title: string;
   /** pack: what the credential is needed for, in one line, and the full reason (`CredentialSpec`). */
   needed_for?: string;
   justification?: string;
-  /** The record it IS (a credential, data source, web app; the project for a dependency). */
+  /** The record it IS (a credential, data source, web app; the project for a dependency or a tool). */
   typeid: string;
   /** pack: `env` (values to provide) or `oauth` (a provider's grant to connect). */
   credential_kind?: 'env' | 'oauth';
@@ -1933,9 +1934,12 @@ export interface ProjectDeployArgs {
   channels?: AgentChannel[];
   /** Seconds without activity before a machine pauses. */
   idlePauseSeconds?: number;
+  /** The person's own enrolled machine (`flow connect`, approved) to place it on; no machine is created, none deleted. */
+  nodeId?: string;
+  /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
+  confirmMove?: boolean;
 }
 
-export type AgentMode = 'shared' | 'private';
 export const AGENT_CHANNELS = ['email', 'slack', 'chat_api'] as const;
 export type AgentChannel = (typeof AGENT_CHANNELS)[number];
 
@@ -1966,5 +1970,7 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),
+    ...(args.nodeId ? { node_id: args.nodeId } : {}),
+    ...(args.confirmMove ? { confirm_move: true } : {}),
   };
 }

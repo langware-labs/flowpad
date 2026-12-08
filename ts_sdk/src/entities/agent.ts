@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import { launchSurfaceField } from '../process/launch-surface';
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { QueryFilter, QueryRequest } from '../FlowSync/query';
@@ -76,7 +77,7 @@ export interface AgentAutoLaunchState {
  */
 /** One thing an agent needs (`agent.requirement`). Never a value. */
 export interface AgentRequirement {
-  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding';
+  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding' | 'tool';
   name: string;
   vars: string[];
   scopes: string[];
@@ -262,6 +263,14 @@ export interface AgentReadinessItem {
   /** The fix as a verb: `use_mine` (copy this computer's value), `authorize` (grant `connection`), or empty. */
   remedy: '' | 'use_mine' | 'authorize';
 }
+
+/** Mirrors `flow_sdk.schema.data_spec.requirement_spec.ADVISORY_KINDS`: a missing one never refuses a deploy. */
+export const ADVISORY_REQUIREMENT_KINDS: ReadonlySet<AgentRequirement['kind']> = new Set([
+  'funding',
+  'credential',
+  'variable',
+  'tool',
+]);
 
 export interface AgentReadiness {
   agent_id: string;
@@ -1079,7 +1088,7 @@ export interface AgentChannels {
   deployments: {
     typeid: string;
     node_typeid: string | null;
-    agent_mode?: 'shared' | 'private';
+    agent_mode?: AgentMode;
     channels?: string[];
     idle_pause_seconds?: number | null;
     template_deployment_id?: string | null;

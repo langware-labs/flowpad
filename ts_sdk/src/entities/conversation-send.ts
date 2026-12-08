@@ -192,7 +192,8 @@ export const hasRemoteParticipant = (ps: ConversationParticipant[]): boolean =>
  * create+share half of ``createAndSendConversation``, exposed for commits
  * that put their content in by another means (e.g. ``forwardMessage``).
  * ``draftRef`` (when provided) preserves the same Conversation id across
- * retries so a transient invite failure doesn't orphan a hub conversation.
+ * retries, so a retry after some invitations went out reuses the conversation.
+ * A new conversation whose first invitation fails holds nothing and is removed.
  */
 export async function createConversationForShare(
   params: CreateAndSendParams,
@@ -236,6 +237,7 @@ export async function createConversationForShare(
       throw new Error('At least one recipient email or hub contact is required');
     }
 
+    const resumed = !!opts?.draftRef?.current;
     const conv =
       opts?.draftRef?.current ??
       new Conversation({
@@ -263,7 +265,16 @@ export async function createConversationForShare(
       ...agents.map((agent) => () => conv.addGroupMember(agent, AGENT_MEMBER_ROLES)),
     ];
     const [first, ...rest] = admissions;
-    await first();
+    try {
+      await first();
+    } catch (e) {
+      // This machine's copy only: whatever the hub holds is the hub's to keep or undo.
+      if (!resumed) {
+        await deleteConversation({ conversation_id: conv.id, mode: 'local' }).catch(() => undefined);
+        if (opts?.draftRef) opts.draftRef.current = null;
+      }
+      throw e;
+    }
     await Promise.all(rest.map((admit) => admit()));
     conversationId = conv.id;
   } else {

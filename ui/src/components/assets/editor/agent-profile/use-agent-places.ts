@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Deployment, type Agent } from '@sdk';
+import { Deployment, type Agent, AgentMode } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 
 /** One place an agent answers on: a deployment whose main agent it is. */
@@ -37,6 +37,6 @@ export function useAgentPlaces(agent: Agent | null | undefined): {
  * An invite (public) deployment: the agent's public template or a visitor's box placed under it. They are shown
  * by the invite section (`AgentAutoLaunchTab`), never as plain places: the template has no machine of its own.
  */
-export function isPublicPlace(deployment: { agent_mode?: string; template_deployment_id?: string | null }): boolean {
-  return deployment.agent_mode === 'public' || !!deployment.template_deployment_id;
+export function isPublicPlace(deployment: { agent_mode?: AgentMode; template_deployment_id?: string | null }): boolean {
+  return deployment.agent_mode === AgentMode.Public || !!deployment.template_deployment_id;
 }

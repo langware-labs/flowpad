@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Info, Mail } from 'lucide-react';
-import { AGENT_CHANNELS, type AgentChannel, type AgentMode } from '@sdk';
+import { AGENT_CHANNELS, AgentMode, type AgentChannel } from '@sdk';
 import { Label } from '@src/components/ui/label';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
@@ -19,7 +19,7 @@ export interface AgentModeValue {
 }
 
 export const DEFAULT_AGENT_MODE: AgentModeValue = {
-  mode: 'private',
+  mode: AgentMode.Shared,
   channels: [...AGENT_CHANNELS],
   idleSeconds: DEFAULT_IDLE_SECONDS,
 };
@@ -68,8 +68,8 @@ export function AgentModeFields({
       <div className="flex items-center gap-2">
         <SegmentedControl<AgentMode>
           options={[
-            ['shared', t`Shared`],
-            ['private', t`Private`],
+            [AgentMode.Shared, t`Shared`],
+            [AgentMode.Private, t`Private`],
           ]}
           value={value.mode}
           onChange={(mode) => onChange({ ...value, mode })}
@@ -84,7 +84,12 @@ export function AgentModeFields({
           <Info className="size-3.5" />
         </span>
       </div>
-      {sendsEmail && value.mode === 'private' && (
+      {value.mode === AgentMode.Private && (
+        <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-note">
+          <Trans>Launch starts no machine. Each person's machine starts on their first message.</Trans>
+        </span>
+      )}
+      {sendsEmail && value.mode === AgentMode.Private && (
         <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-email-note">
           <Trans>Private: each machine writes only to its own person — a scheduled email to others is refused.</Trans>
         </span>

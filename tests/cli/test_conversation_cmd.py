@@ -9,6 +9,7 @@ The send gate is pinned deterministic via monkeypatch: not Local mode, not
 cloud-logged-in — so non-draft sends land as ``pending_send`` (same process, so
 the server thread sees the patched module globals at call time).
 """
+
 from __future__ import annotations
 
 import json
@@ -68,6 +69,9 @@ def conv_cli(conv_server, monkeypatch):
     monkeypatch.setattr("flow_sdk.instance_settings.privacy_mode.is_local_mode", lambda: False)
     monkeypatch.setattr("flow_sdk.cli.auth.hub_login.is_logged_in", lambda: False)
     monkeypatch.setattr("flow_sdk.app.actions.notification_action.is_logged_in", lambda: False)
+    # The seeded conversation stands for a hub one (no hub here); the local-only refusal has its own test.
+    refuse_local_only = conversation_cmd._refuse_local_only
+    monkeypatch.setattr(conversation_cmd, "_refuse_local_only", lambda port, cid: None)
 
     projects = requests.get(f"{base}/api/v1/graph/project", timeout=10).json()["data"]
     project_id = next(p for p in projects if p.get("uname") == "local")["id"]
@@ -83,6 +87,7 @@ def conv_cli(conv_server, monkeypatch):
             self.base = base
             self.conv_id = conv_id
             self.project_id = project_id
+            self.refuse_local_only = refuse_local_only
 
         def invoke(self, args):
             return runner.invoke(app, args)
@@ -113,9 +118,7 @@ def test_list_reports_the_conversation(conv_cli):
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_send_lands_message_and_is_pending_when_logged_out(conv_cli):
-    payload = conv_cli.ok_payload(
-        conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "hello from cli"])
-    )
+    payload = conv_cli.ok_payload(conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "hello from cli"]))
     assert payload["pending"] is True
     assert payload["delivery_status"] == "pending_send"
     summary = conv_cli.summary_text()
@@ -124,17 +127,28 @@ def test_send_lands_message_and_is_pending_when_logged_out(conv_cli):
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+def test_send_into_a_conversation_that_is_only_here_is_an_error(conv_cli, monkeypatch):
+    monkeypatch.setattr(conversation_cmd, "_refuse_local_only", conv_cli.refuse_local_only)
+
+    result = conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "never leaves"])
+
+    assert result.exit_code != 0 and "LOCAL_ONLY" in result.output
+    assert "never leaves" not in conv_cli.summary_text()
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_send_prompt_rides_inline_and_saves_nothing_to_the_library(conv_cli):
     """`send --prompt` must not mint a library Prompt: each one writes a file under the
     project's agentic-assets/prompt/, private chat text one `git add` from a push."""
+
     def prompt_ids():
         rows = requests.get(f"{conv_cli.base}/api/v1/graph/prompt", timeout=10).json().get("data") or []
         return {r["id"] for r in rows}
 
     before = prompt_ids()
-    payload = conv_cli.ok_payload(conv_cli.invoke(
-        ["conversation", "send", conv_cli.conv_id, "please run this", "--prompt", "echo hi from cli"]
-    ))
+    payload = conv_cli.ok_payload(
+        conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "please run this", "--prompt", "echo hi from cli"])
+    )
     inline = [a["data"] for a in payload["attachment"] if a.get("attachment_type") == "prompt"]
     assert inline == ["echo hi from cli"]
     assert not [a for a in payload["attachment"] if str(a.get("data", "")).startswith("prompt-")]
@@ -174,8 +188,9 @@ def test_attach_entity_references_existing_entity(conv_cli):
 
 
 def _create_prompt(conv_cli, text, **extra):
-    r = requests.post(f"{conv_cli.base}/api/v1/graph/prompt",
-                      json={"name": text[:20], "text": text, **extra}, timeout=10)
+    r = requests.post(
+        f"{conv_cli.base}/api/v1/graph/prompt", json={"name": text[:20], "text": text, **extra}, timeout=10
+    )
     return r.json()["data"]["id"]
 
 
@@ -208,9 +223,7 @@ def test_attach_missing_entity_fails_not_found(conv_cli):
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_attach_missing_file_fails_invalid_arg(conv_cli):
-    result = conv_cli.invoke(
-        ["conversation", "attach", conv_cli.conv_id, "/no/such/file-here.md", "nope"]
-    )
+    result = conv_cli.invoke(["conversation", "attach", conv_cli.conv_id, "/no/such/file-here.md", "nope"])
     assert result.exit_code == 2  # EXIT_INVALID_ARG
 
 
@@ -343,7 +356,9 @@ def test_send_reply_to_threads_and_show_reads_one_thread(conv_cli):
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_show_unknown_thread_fails(conv_cli):
-    result = conv_cli.invoke(["conversation", "show", conv_cli.conv_id, "--thread", "6f1c2b0e-7a51-4c3e-9d0e-2b8f4a1c9e77"])
+    result = conv_cli.invoke(
+        ["conversation", "show", conv_cli.conv_id, "--thread", "6f1c2b0e-7a51-4c3e-9d0e-2b8f4a1c9e77"]
+    )
     assert result.exit_code != 0
     assert "no thread" in result.output
 
@@ -402,8 +417,9 @@ def test_new_refuses_an_ambiguous_name_before_creating(conv_cli, contacts, signe
 def test_new_refuses_when_signed_out(conv_cli, contacts, monkeypatch):
     # The gate is the local sign-in check (``_signed_in``), before anything is posted.
     monkeypatch.setattr(conversation_cmd, "_signed_in", lambda: False)
-    monkeypatch.setattr(conversation_cmd, "_post_json",
-                        lambda url, payload, **kw: pytest.fail(f"posted {url} while signed out"))
+    monkeypatch.setattr(
+        conversation_cmd, "_post_json", lambda url, payload, **kw: pytest.fail(f"posted {url} while signed out")
+    )
     result = conv_cli.invoke(["conversation", "new", f"gadi-{contacts}@example.com", "hi"])
     assert result.exit_code == 7 and "AUTH_REQUIRED" in result.output
 

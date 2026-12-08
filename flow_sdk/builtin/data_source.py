@@ -194,6 +194,9 @@ class DataSource(SetupSkippable, Entity):
     name: str = APIField(default="")
     kind: str = APIField(default="", description="Ontology kind, e.g. datasource.feed.rss", persist=Persist.FALSE)
     provider: str = APIField(default="", description="Driver registry key: rss | hackernews")
+    #: What this machine made the source for by itself, as a TypeId string: a deployment (its chat) or an agent
+    #: (its conversations). Empty: a person made it. Only a marked source is removed with its placement.
+    made_for: str = APIField(default="", sharing=Sharing.PRIVATE, persist=Persist.FALSE)
     account_key: str = APIField(default="", description="The remote account/feed-set identity", persist=Persist.FALSE)
     # The user-facing CHANNEL — a kind the driver declares (e.g. voice,
     # whatsapp), which several drivers may share. Deliberately NOT
@@ -583,7 +586,10 @@ class DataSource(SetupSkippable, Entity):
         try:
             async with await self.open() as live:
                 listed = await live.source.rooms()
-            return [ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None) for r in listed]
+            return [
+                ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None)
+                for r in listed
+            ]
         except Exception as exc:  # noqa: BLE001 — a channel that is down, or lists a room with no id, lists no rooms
             logger.warning("[ingest] %s: rooms not listed: %s", self.name or self.provider, exc)
             return []
@@ -1837,7 +1843,9 @@ class DataSource(SetupSkippable, Entity):
         since, problem = parse_since(str(body.get("since") or ""))
         if problem:
             return ApiFailResponse(message=problem, status_code=400)
-        items = await self.recent_items(int(body.get("limit") or 20), text=str(body.get("text") or "").strip(), since=since)
+        items = await self.recent_items(
+            int(body.get("limit") or 20), text=str(body.get("text") or "").strip(), since=since
+        )
         return ApiSuccessResponse(data={"items": items})
 
     @core_action.post(action_name="pick")
@@ -1853,7 +1861,9 @@ class DataSource(SetupSkippable, Entity):
         name = str(body.get("channel") or "").strip().lower()
         source_id = str(body.get("source_id") or "")
         rows = await cls.get_all({"channel": name}) if name else []
-        choices = [{"source_id": str(r.id), "name": r.name, "health": r.health, "error_detail": r.error_detail} for r in rows]
+        choices = [
+            {"source_id": str(r.id), "name": r.name, "health": r.health, "error_detail": r.error_detail} for r in rows
+        ]
 
         def refuse(code: str, message: str, status: int = 409) -> ApiResponse:
             return ApiFailResponse(message=message, status_code=status, data={"error_code": code, "sources": choices})
@@ -1864,7 +1874,9 @@ class DataSource(SetupSkippable, Entity):
                 return refuse("NOT_FOUND", f"no data source {source_id} on channel {name!r}", 404)
             return ApiSuccessResponse(data={"source": choices[at]})
         if not rows:
-            return refuse("NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404)
+            return refuse(
+                "NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404
+            )
         usable = [i for i, r in enumerate(rows) if r.usable]
         if len(usable) == 1 and not (body.get("sending") and len(rows) > 1):
             return ApiSuccessResponse(data={"source": choices[usable[0]]})
@@ -1878,7 +1890,10 @@ class DataSource(SetupSkippable, Entity):
 
         terms = [ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)])]
         if text:
-            likes = [ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"]) for f in ("body", "name", "author_display", "author_external_id")]
+            likes = [
+                ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"])
+                for f in ("body", "name", "author_display", "author_external_id")
+            ]
             terms.append(ExpressionNode(op=QueryOp.OR, operands=likes))
         if since is not None:
             terms.append(ExpressionNode(op=QueryOp.GE, operands=["occurred_at", since.isoformat()]))

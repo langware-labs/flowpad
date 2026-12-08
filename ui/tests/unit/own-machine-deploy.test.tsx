@@ -1,0 +1,62 @@
+/** "Your own machine": a refused or failed deploy is retried on the same approved machine. */
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Agent, ComputeNode, Deployment, Project } from '@sdk';
+
+vi.mock('@src/components/hub/AddMachineDialog', () => ({
+  AddMachineDialog: ({ open, onApproved }: { open: boolean; onApproved: (id: string) => void }) =>
+    open ? <button onClick={() => onApproved('node-1')}>approve</button> : null,
+}));
+vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
+vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
+
+import { OwnMachineDeploy } from '@src/components/assets/editor/agent-profile/OwnMachineDeploy';
+
+afterEach(cleanup);
+
+describe('Your own machine', () => {
+  it('shows why the deploy failed and retries on the same machine', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    const deploy = vi.spyOn(project, 'deploy').mockRejectedValue(new Error('this deployment runs on another machine'));
+    const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-enter-code'));
+    fireEvent.click(screen.getByText('approve'));
+    expect(await screen.findByTestId('own-machine-failure')).toHaveTextContent('runs on another machine');
+
+    fireEvent.click(screen.getByTestId('own-machine-retry'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
+    expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
+  });
+
+  it('moves an agent running elsewhere only once confirmed', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment_id: 'dep-1' } as never);
+    const agent = new Agent({ id: '55555555-5555-4555-8555-555555555555', name: 'brief' } as never);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([
+      new Deployment({
+        id: 'dep-1',
+        name: 'old',
+        parent_type_id: project.typeId.toString(),
+        target: { provider: 'e2b', scope: 'x' },
+        origin: { external_id: 'compute_node-66666666-6666-4666-8666-666666666666' },
+      } as never),
+    ]);
+    vi.spyOn(ComputeNode, 'fetchShared').mockResolvedValue({ name: 'box-x' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-enter-code'));
+    fireEvent.click(screen.getByText('approve'));
+    expect(await screen.findByTestId('move-deployment')).toHaveTextContent('brief already runs on box-x');
+    expect(deploy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('move-deployment-confirm'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
+    expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-1', deploymentId: 'dep-1', confirmMove: true });
+  });
+});

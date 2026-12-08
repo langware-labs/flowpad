@@ -154,6 +154,30 @@ A recommended undecided rule is a row of the project's setup (`automation` requi
 (`POST project/<id>/setup-automation {typeid, on}`), and the "Setup required" button counts it. The
 Automations screen's switch writes the same machine-local value.
 
+## An agent's schedules, and who gets the result
+
+A schedule is a trigger asset inside the agent's folder (`agentic-assets/trigger/<slug>/trigger.json`, one
+`run_agent` action; writer `builtin/agent_schedule.py`).
+
+**`deliver_to` says who gets each run's result** — an email or a hub user id, checked by `delivery_address`
+because it is pasted into a command line. It is opt-in: without it the result stays in the run's own transcript.
+It is **never in `trigger.json`** (the file is committed, the address is one person's): locally it is the row's
+private `deliver_to`, written only by `set_trigger_delivery`, so it does not travel with the project. A Flowpad
+cloud schedule keeps it on the hub row's action.
+
+| Who runs the schedule | A run with `deliver_to` |
+| --- | --- |
+| this machine, signed in as a person | is told to open a NEW conversation with them (`flow conversation new`) |
+| this machine, signed in as an agent | fails: an agent may not open a conversation |
+| Flowpad cloud, on a machine signed in as an agent | writes into the schedule's one conversation, which the hub makes. Only the schedule's owner may receive it |
+
+**A deployed agent schedules itself** with `flow agent schedule <agent> "<prompt>" --name … --cron …
+[--timezone …] [--deliver-to …]`; its system prompt tells it to (`schedule_block`). The row is made on Flowpad
+cloud, whose clock wakes a paused machine; it belongs to the person who deployed the agent. The hub limits how
+many it may have and how often they run. **It cancels only what it made** (`flow agent unschedule`).
+`flow agent schedules` also lists the schedules that came as files with the project, marked `cancellable: false`:
+a person wrote them, and only a person switches them off.
+
 ## A callback into a session
 
 A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --at <ISO time> | --in 2h` (`schedules` lists the waiting ones, `unschedule <id>` removes one). It is an

@@ -29,16 +29,25 @@ export function sessionCardState(status: string | null | undefined): SessionCard
  *  only stops the card reading "connected" in the minute before it does. */
 export const MAX_SESSION_LENGTH_MS = 4 * 60 * 60 * 1000;
 
-type CappedSession = { status?: string | null; approved_at?: string | null; started_at?: string | null };
+type CappedSession = {
+  status?: string | null;
+  approved_at?: string | null;
+  started_at?: string | null;
+  invite_valid_hours?: number | null;
+};
 
-/** Epoch ms when a live session hits the cap; null for a terminal or unstamped one. */
+/** Epoch ms when a live session (or its unapproved invitation) runs out; null for a terminal or unstamped one. */
 export function sessionExpiresAt(session: CappedSession | null | undefined): number | null {
   if (!session) return null;
   if (session.status === RemoteWorkerSessionStatus.ENDED || session.status === RemoteWorkerSessionStatus.DECLINED) {
     return null;
   }
   const began = Date.parse(session.approved_at || session.started_at || '');
-  return Number.isFinite(began) ? began + MAX_SESSION_LENGTH_MS : null;
+  const length =
+    !session.approved_at && session.invite_valid_hours
+      ? session.invite_valid_hours * 60 * 60 * 1000
+      : MAX_SESSION_LENGTH_MS;
+  return Number.isFinite(began) ? began + length : null;
 }
 
 export function isSessionExpired(session: CappedSession | null | undefined, now: number): boolean {

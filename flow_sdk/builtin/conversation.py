@@ -85,6 +85,14 @@ class ConversationKind(StrEnum):
     REMOTE_CONTROL = "remote_control"
 
 
+class CreateInviteStatus(StrEnum):
+    """What the hub says about each invitation of a create that carried ``members``."""
+
+    OK = "ok"
+    SKIPPED = "skipped"
+    FAILED = "failed"
+
+
 class ConversationStatus(StrEnum):
     """Whether a ticket is still awaiting an answer. Mirrors the hub's field of
     the same name, which is authoritative and enforces the same two values."""
@@ -403,8 +411,20 @@ class Conversation(ProjectedFields, Entity):
         """What this conversation's channel is — the traits every surface reads."""
         return channel_spec(self.channel, self.channel_provider)
 
-    async def send(self, body: str, *, reply_to=None, in_thread=None, files=(), by=None, on_reply=None, wait=None,
-                   follow=False, form=None, mentions=()):
+    async def send(
+        self,
+        body: str,
+        *,
+        reply_to=None,
+        in_thread=None,
+        files=(),
+        by=None,
+        on_reply=None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Continue this conversation on its channel — Flowpad's own chat or a data source's.
 
         ``by`` (a session, or its id) says a session wrote it: the message is linked to that session, and
@@ -433,8 +453,17 @@ class Conversation(ProjectedFields, Entity):
             if in_thread is not None and reply_id is None:
                 thread = await self.resolve_thread(in_thread)
                 root = thread.thread_key if thread else str(getattr(in_thread, "id", in_thread))
-            return await self._send_native(body, reply_to_id=reply_id, thread_root_id=root, by=by, on_reply=on_reply,
-                                           wait=wait, follow=follow, form=form, mentions=mentions)
+            return await self._send_native(
+                body,
+                reply_to_id=reply_id,
+                thread_root_id=root,
+                by=by,
+                on_reply=on_reply,
+                wait=wait,
+                follow=follow,
+                form=form,
+                mentions=mentions,
+            )
         if by is not None or on_reply or form is not None or mentions:
             raise ValueError("by / on_reply / form / mentions are for Flowpad's own chat, not a channel send")
         thread = await self._thread_of(in_thread) if in_thread is not None and reply_id is None else None
@@ -466,9 +495,19 @@ class Conversation(ProjectedFields, Entity):
             raise ValueError(f"no thread {ref!r} in this conversation")
         return thread
 
-    async def _send_native(self, body: str, *, reply_to_id: Optional[str], thread_root_id: Optional[str],
-                           by=None, on_reply: Optional[str] = None, wait=None, follow=False, form=None,
-                           mentions=()):
+    async def _send_native(
+        self,
+        body: str,
+        *,
+        reply_to_id: Optional[str],
+        thread_root_id: Optional[str],
+        by=None,
+        on_reply: Optional[str] = None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Flowpad's own chat: the same handler and gate the composer's send reaches
         (``add_message``) — queued as ``pending_send`` without cloud login, refused in Local mode."""
         session_id = str(getattr(by, "id", by) or "") or None
@@ -494,8 +533,9 @@ class Conversation(ProjectedFields, Entity):
         if blocked:
             raise PermissionError(blocked)
         me = await get_or_create_local_user()
-        response = await handle_add_message(request, str(me.typeid), pending_send=pending_send,
-                                            origin_process=session_id)
+        response = await handle_add_message(
+            request, str(me.typeid), pending_send=pending_send, origin_process=session_id
+        )
         if getattr(response, "status", "") != "SUCCESS":
             raise ValueError(getattr(response, "message", None) or "send refused")
         sent = await FlowMessage.get_one({"id": response.data["flow_message_id"]})
@@ -598,11 +638,17 @@ class Conversation(ProjectedFields, Entity):
         sources = await DataSource.posting_to_rooms(room.channel)
         if len(sources) > 1:
             listed = await asyncio.gather(*(s.rooms() for s in sources))
-            sources = [s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)] or sources
+            sources = [
+                s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)
+            ] or sources
         if len(sources) != 1:
             raise ValueError(f"no single {room.channel} source can post in {room.name or room.address}")
         conversation = await sources[0].start(to=room.address, body=text)
-        if conversation.room is None or not conversation.room.name or (project_id and conversation.project_id != project_id):
+        if (
+            conversation.room is None
+            or not conversation.room.name
+            or (project_id and conversation.project_id != project_id)
+        ):
             conversation.room = room if room.name else (conversation.room or room)
             conversation.project_id = project_id or conversation.project_id
             await conversation.save()
@@ -855,11 +901,12 @@ class Conversation(ProjectedFields, Entity):
         ONE request (hub ``conversation_create_with_members``) — instead of create, add_message and
         one ``members`` call per person. False when the hub's answer shows it does not take them
         (an older hub drops the unknown keys and creates the row alone): the row exists either way,
-        so the caller sends the rest the old way without creating it again. A refused invitation
-        fails the whole create on the hub.
+        so the caller sends the rest the old way without creating it again. An invitation the hub refuses
+        raises ``HubError``; one refused by its permission check fails the whole create.
         """
         from flow_sdk.app.actions.notification_action import message_header_kwargs  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import BodyStatus  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         owed = await self._owed_messages() if deliver_messages else []
         first = owed[0] if owed else None
@@ -881,6 +928,11 @@ class Conversation(ProjectedFields, Entity):
         if deliver_messages:
             await self.deliver(bodies=False)  # anything owed after the first, in order
             self.kick_delivery()
+        # A refused invitation does not fail the create: the hub marks it in the answer, and it is
+        # raised here, after the conversation's own steps, like a refused ``members`` call.
+        refused = next((i for i in answer["invitations"] if i["status"] == CreateInviteStatus.FAILED), None)
+        if refused is not None:
+            raise HubError(refused.get("status_code", 0), refused["message"])
         return True
 
     async def _link_context_to_conversation(self, refs=None, someone_typeid: str | None = None) -> None:

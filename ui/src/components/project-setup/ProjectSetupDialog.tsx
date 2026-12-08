@@ -55,6 +55,7 @@ import { useFirstRunFirst } from '@src/components/setup-incomplete/first-run-gat
 /** A row's glyph is its record's type icon (the registry's); a dependency is the project's own, so its own glyph. */
 export function iconOf(req: ProjectSetupRequirement): LucideIcon {
   if (req.kind === 'dependency' || !req.typeid) return Package;
+  if (req.kind === 'tool') return iconForType('compute_op');
   return iconForType(new TypeId(req.typeid).type);
 }
 
@@ -62,7 +63,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Where a row opens: its own page with it selected — a credential (env or oauth) on the credentials page, a data
- * source on its page, a web app running; a dependency (not on this machine) on the project's page.
+ * source on its page, a web app running; a dependency or a tool (no page of its own) on the project's page.
  */
 export function pointerForRequirement(req: ProjectSetupRequirement, projectId: string): DockPointer | null {
   if (req.kind === 'pack') {
@@ -72,7 +73,7 @@ export function pointerForRequirement(req: ProjectSetupRequirement, projectId: s
     return DockPointer.forDataSources({ section: 'source', id: new TypeId(req.typeid).id, tab: null });
   }
   if (req.kind === 'webapp' && req.typeid) return DockPointer.forAppEntity(new TypeId(req.typeid));
-  if (req.kind === 'dependency') return DockPointer.forProject(projectId);
+  if (req.kind === 'dependency' || req.kind === 'tool') return DockPointer.forProject(projectId);
   if (req.kind === 'automation' && req.typeid) {
     return DockPointer.forAutomations({ place: 'list', trigger: new TypeId(req.typeid).id });
   }
@@ -92,6 +93,7 @@ export const nameOf = (req: ProjectSetupRequirement) => (namesItself(req) ? req.
  */
 export function detailOf(req: ProjectSetupRequirement, or: string): string {
   if (req.kind === 'automation') return req.note || req.needed_for || '';
+  if (req.kind === 'tool') return req.note;
   if (namesItself(req)) return req.note || req.title;
   if (req.credential_kind === 'oauth') return req.note || req.needed_for || `connect ${req.title || req.name}`;
   return (

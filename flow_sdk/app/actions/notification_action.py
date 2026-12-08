@@ -1638,6 +1638,9 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         return ApiFailResponse(
             message="turn_kinds must name one or more of: " + ", ".join(ALL_TURN_KINDS), status_code=400
         )
+    from flow_sdk.preferences import live_session_invite_hours  # noqa: PLC0415
+
+    invite_hours = live_session_invite_hours()
     session = RemoteWorkerSession(
         conversation_id=conv.id,
         guest_user_id=sender_id,
@@ -1646,6 +1649,7 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         host_name=host_name,
         reply_policy=reply_policy,
         requested_turn_kinds=asked,
+        invite_valid_hours=invite_hours,
         status=RemoteWorkerSessionStatus.PENDING,
     )
     session.mark_activity()
@@ -1661,9 +1665,9 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         # Read on BOTH sides (the guest's session view shows it too): no "your".
         text=f"{sender_name or 'Your collaborator'} asks {host_name or 'the host'} for a live session",
         marker_extra={
-            SESSION_START_MARKER_KEY: SessionStartSettings(reply_policy=reply_policy, turn_kinds=asked).model_dump(
-                exclude_none=True
-            )
+            SESSION_START_MARKER_KEY: SessionStartSettings(
+                reply_policy=reply_policy, turn_kinds=asked, invite_valid_hours=invite_hours
+            ).model_dump(exclude_none=True)
         },
     )
     origin_process, on_reply = str(body.get("origin_process") or "").strip(), str(body.get("on_reply") or "").strip()

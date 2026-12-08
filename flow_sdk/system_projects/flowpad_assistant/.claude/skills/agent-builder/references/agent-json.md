@@ -53,7 +53,7 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `input` | The shape the caller must pass in (a shape form, below) | yes | typed |
 | `output` | The shape the agent must write back (a shape form, below) | yes | typed |
 | `phone` | The agent's own phone number, for its WhatsApp channel | declared | deployed |
-| `requirements` | Credentials, permissions and variables it needs — names only, never values | yes | deployed |
+| `requirements` | Credentials, permissions, variables and command-line tools (`{"kind": "tool", "name": "gcloud"}`) it needs — names only, never values | yes | deployed |
 | `machine_size` | `sm` / `md` / `lg` — sizes a hub cloud machine; a local launch ignores it | yes | deployed |
 | `max_turns` | Turn cap | declared | — |
 | `tools` | Allowed tools | declared | — |

@@ -64,6 +64,7 @@ from flow_sdk.cli.commands._common import (
 from flow_sdk.cli.commands._common import (
     ok as _ok,
 )
+from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 
 conversation_app = typer.Typer(
@@ -640,6 +641,8 @@ def send_message(
     if task_title and not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
     port = _discover_port()
+    if not private:
+        _refuse_local_only(port, cid)
     body: dict = {"text": message, **_origin_session()}
     if private:
         body["private"] = True
@@ -710,8 +713,7 @@ def _me(port: int) -> Optional[str]:
     return ((data.get("user") or {}).get("id")) or None
 
 
-def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -> dict:
-    """Who ``send --task`` gives the task to: a person in the conversation other than you."""
+def _conversation_row(port: int, conversation_id: str) -> dict:
     from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
 
     def refuse(status: int, body: dict) -> None:
@@ -719,7 +721,26 @@ def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -
             _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Conversation not found: {conversation_id}")
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", str(body.get("message") or f"HTTP {status}"))
 
-    conversation = get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+
+
+def _refuse_local_only(port: int, conversation_id: str) -> None:
+    """Refuse a send into a Flowpad conversation that is only on this computer: nobody would ever receive it."""
+    conversation = _conversation_row(port, conversation_id)
+    transport = (conversation.get("channel_spec") or {}).get("transport")
+    if transport != ChannelTransport.FLOWPAD or conversation.get("remote") or conversation.get("awaits_hub"):
+        return
+    _fail(
+        EXIT_ACTION_FAILED,
+        "LOCAL_ONLY",
+        f"conversation {conversation_id} is only on this computer, so nothing was sent: nobody else would get it. "
+        "Start one with the people it is for: `flow conversation new <who> <message>`.",
+    )
+
+
+def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -> dict:
+    """Who ``send --task`` gives the task to: a person in the conversation other than you."""
+    conversation = _conversation_row(port, conversation_id)
     me = _me(port)
     return _task_owner(
         [m for m in conversation.get("members") or [] if not (me and m.get("user_id") == me)], task_owner
@@ -869,7 +890,7 @@ def new_conversation(
     cid = str(created.get("id") or "")
     if not cid:
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "conversation was not created")
-    retry = f"conversation {cid} was created; retry with `flow conversation send {cid} <text>`"
+    retry = f"conversation {cid} was created but nothing was sent; fix that and run `flow conversation new` again"
     shown = ", ".join(invitees)
     try:
         resp = _local_post(_graph_url(port, f"conversation/{cid}/share"), json={"recipients": invitees}, timeout=30)
@@ -1060,6 +1081,7 @@ def attach_message(
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
 
     port = _discover_port()
+    _refuse_local_only(port, cid)
     url = _add_message_url(port, cid)
 
     tid = _entity_typeid_or_none(tgt)

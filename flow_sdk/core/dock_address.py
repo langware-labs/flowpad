@@ -411,20 +411,40 @@ class ViewMeta:
 #: (``ts_sdk/src/preferences/prefLayout.ts``; ``test_navigation_map`` checks they agree), named by
 #: what is in them, plus what a person calls the tab when that is not its name.
 PREFERENCE_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("general/appearance", "General > Appearance: view mode (vibe, standard, advanced), language, system projects and skills", ()),
+    (
+        "general/appearance",
+        "General > Appearance: view mode (vibe, standard, advanced), language, system projects and skills",
+        (),
+    ),
     ("general/notifications", "General > Notifications: turn the sound on or off when an agent waits, which sound", ()),
     ("terminal/behavior", "Terminal > Behavior: external OS terminal, ask before running a command link", ()),
     ("terminal/display", "Terminal > Display: buffer sync updates, scrollback lines", ()),
     ("ai/models", "AI & chat > Models: default model size, token source order", ()),
     ("ai/chat", "AI & chat > Chat: show tool calls", ()),
-    ("indexing/auto-index", "Indexing > Auto index: index a project on selection, depth, when, where the walk runs", ()),
+    (
+        "indexing/auto-index",
+        "Indexing > Auto index: index a project on selection, depth, when, where the walk runs",
+        (),
+    ),
     ("indexing/engine", "Indexing > Engine: disk I/O backend (Python or Rust)", ()),
-    ("sharing/sharing", "Sharing & privacy > Sharing: message status, cloud link prompt, sign-in prompt", ()),
+    (
+        "sharing/sharing",
+        "Sharing & privacy > Sharing: message status, cloud link prompt, sign-in prompt, live session invitation validity",
+        (),
+    ),
     ("sharing/this-machine", "Sharing & privacy > This machine: IT messages", ()),
     (
         "developer/trace-logging",
         "Developer > Trace logging: toplog tags, debug log on or off, keep after restart",
-        ("toplog", "toplog settings", "toplog preferences", "trace logging", "tracing", "tracing settings", "debug logging"),
+        (
+            "toplog",
+            "toplog settings",
+            "toplog preferences",
+            "trace logging",
+            "tracing",
+            "tracing settings",
+            "debug logging",
+        ),
     ),
     ("developer/hook-sniffer", "Developer > Hook sniffer: max sniffer events", ()),
     ("developer/errors", "Developer > Errors: de-duplicate errors", ()),
@@ -509,7 +529,10 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         default_tab="llm-apis",
         subplaces=(
             ("llm-apis", "AI Configuration > LLM APIs tab"),
-            ("clis", "AI Configuration > CLIs tab: the coding CLIs / harnesses (Claude Code, Codex, Copilot, OpenCode)"),
+            (
+                "clis",
+                "AI Configuration > CLIs tab: the coding CLIs / harnesses (Claude Code, Codex, Copilot, OpenCode)",
+            ),
         ),
     ),
     ViewType.SHOW: _m(_REQ, label="Show"),
@@ -595,7 +618,17 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         folds_pointer=True,
         label="Automations",
         # "new automation" names this screen: its New buttons are where a kind is chosen.
-        aliases=("events", "triggers", "rules", "schedules", "scheduled jobs", "cron", "cron jobs", "trigger history", "new automation"),
+        aliases=(
+            "events",
+            "triggers",
+            "rules",
+            "schedules",
+            "scheduled jobs",
+            "cron",
+            "cron jobs",
+            "trigger history",
+            "new automation",
+        ),
         provides=("entity",),
         subplaces=(
             ("runs", "Automations > Runs (every time one fired, with errors)"),
@@ -687,7 +720,9 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         open_forms=(("agent", "<id>/stream_inbox", "stream inbox"),),
     ),
     ViewType.STREAM_INBOX: _m(_NONE, label="Stream Inbox", aliases=("messages",), pages=("desk", "hub")),
-    ViewType.CONVERSATION: _m(_REQ, folds_sub_pointer=True, label="Conversation", pages=("desk", "hub"), provides=("entity",)),
+    ViewType.CONVERSATION: _m(
+        _REQ, folds_sub_pointer=True, label="Conversation", pages=("desk", "hub"), provides=("entity",)
+    ),
     ViewType.SPEC: _m(_REQ, label="Spec"),
     ViewType.GRAPH_CONTEXT: _m(_REQ, label="Context", aliases=("frozen context",)),
     ViewType.DIAGNOSIS: _m(_REQ, label="Diagnosis"),
@@ -755,7 +790,12 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         aliases=("llm sources", "harness funding"),
         subplaces=tuple(
             (h, f"Token sources > how {name} is funded (its key, plan or allowance)")
-            for h, name in (("claude", "Claude Code"), ("codex", "Codex"), ("copilot", "Copilot"), ("opencode", "OpenCode"))
+            for h, name in (
+                ("claude", "Claude Code"),
+                ("codex", "Codex"),
+                ("copilot", "Copilot"),
+                ("opencode", "OpenCode"),
+            )
         )
         + (
             ("logins", "Token sources > each assistant's device login and what it runs on now"),
@@ -768,7 +808,9 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
     # the words someone stuck at that moment actually says.
     ViewType.LLM_SETUP: _m(_NONE, label="Set up LLM", aliases=("llm setup", "choose llm", "connect llm")),
     # The chat IS the window: no workspace frame, never a tab (ASK precedent).
-    ViewType.ASSISTANT: _m(_NONE, chrome="fullbleed", label="Flowpad Assistant", aliases=("assistant chat", "help chat")),
+    ViewType.ASSISTANT: _m(
+        _NONE, chrome="fullbleed", label="Flowpad Assistant", aliases=("assistant chat", "help chat")
+    ),
     # Pointer REQUIRED: the host is a process; a bare /dock/vibe addresses nothing.
     ViewType.VIBE: _m(_REQ, label="Vibe", aliases=("vibe workspace", "vibe session"), provides=("process",)),
     ViewType.INBOUND: _m(
@@ -1006,5 +1048,10 @@ def canonical_address(path: str) -> str:
     if pointer and pointer == VIEW_META[parsed.view_type].default_tab:
         pointer = None
     return dock_url(
-        parsed.view_type, pointer, dict(sorted(parsed.options.items())), layout=parsed.layout, page=parsed.page, base=parsed.base
+        parsed.view_type,
+        pointer,
+        dict(sorted(parsed.options.items())),
+        layout=parsed.layout,
+        page=parsed.page,
+        base=parsed.base,
     )

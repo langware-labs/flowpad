@@ -39,10 +39,11 @@ SESSION_ID = "a1a1a1a1-0000-4000-8000-00000000c001"
 
 # ── can_transition matrix ────────────────────────────────────────────────────
 
+
 def test_lifecycle_happy_path():
     assert can_transition(S.DRAFT, S.PENDING)
-    assert can_transition(S.PENDING, S.IDLE)          # host approve
-    assert not can_transition(S.PENDING, S.RUNNING)   # a pending session runs only after Approve
+    assert can_transition(S.PENDING, S.IDLE)  # host approve
+    assert not can_transition(S.PENDING, S.RUNNING)  # a pending session runs only after Approve
     assert can_transition(S.IDLE, S.RUNNING)
     assert can_transition(S.RUNNING, S.IDLE)
     assert can_transition(S.PENDING, S.DECLINED)
@@ -63,11 +64,11 @@ def test_terminals_absorb():
 
 
 def test_illegal_moves_rejected():
-    assert not can_transition(S.DRAFT, S.IDLE)        # must go through PENDING
+    assert not can_transition(S.DRAFT, S.IDLE)  # must go through PENDING
     assert not can_transition(S.DRAFT, S.RUNNING)
-    assert not can_transition(S.DRAFT, S.DECLINED)    # nothing to decline yet
-    assert not can_transition(S.IDLE, S.PENDING)      # no un-approve
-    assert not can_transition(S.IDLE, S.DECLINED)     # decline is a PENDING verb
+    assert not can_transition(S.DRAFT, S.DECLINED)  # nothing to decline yet
+    assert not can_transition(S.IDLE, S.PENDING)  # no un-approve
+    assert not can_transition(S.IDLE, S.DECLINED)  # decline is a PENDING verb
 
 
 def test_unknown_current_adopts_any_state():
@@ -83,6 +84,7 @@ def test_status_predicates():
 
 
 # ── apply_snapshot merge discipline ──────────────────────────────────────────
+
 
 def _snap(**over) -> dict:
     return {
@@ -116,18 +118,21 @@ def test_snapshot_materializes_fresh_row():
 
 def test_guest_adopts_only_fresher_clock():
     local = RemoteWorkerSession(
-        id=SESSION_ID, status=S.RUNNING.value,
+        id=SESSION_ID,
+        status=S.RUNNING.value,
         last_activity_at="2026-07-14T10:30:00+00:00",
     )
     # Older snapshot → host-authoritative fields ignored.
     out = RemoteWorkerSession.apply_snapshot(
-        local, _snap(status=S.IDLE.value, last_activity_at="2026-07-14T10:00:00+00:00"),
+        local,
+        _snap(status=S.IDLE.value, last_activity_at="2026-07-14T10:00:00+00:00"),
         local_is_host=False,
     )
     assert out.status == S.RUNNING.value
     # Fresher snapshot → adopted.
     out = RemoteWorkerSession.apply_snapshot(
-        out, _snap(status=S.ENDED.value, last_activity_at="2026-07-14T11:00:00+00:00"),
+        out,
+        _snap(status=S.ENDED.value, last_activity_at="2026-07-14T11:00:00+00:00"),
         local_is_host=False,
     )
     assert out.status == S.ENDED.value
@@ -135,22 +140,26 @@ def test_guest_adopts_only_fresher_clock():
 
 
 def test_guest_draft_never_regressed_by_clockless_snapshot():
-    local = RemoteWorkerSession(id=SESSION_ID, status=S.PENDING.value,
-                                last_activity_at="2026-07-14T10:00:00+00:00")
+    local = RemoteWorkerSession(id=SESSION_ID, status=S.PENDING.value, last_activity_at="2026-07-14T10:00:00+00:00")
     out = RemoteWorkerSession.apply_snapshot(
-        local, _snap(status=S.DRAFT.value, last_activity_at=None), local_is_host=False,
+        local,
+        _snap(status=S.DRAFT.value, last_activity_at=None),
+        local_is_host=False,
     )
     assert out.status == S.PENDING.value
 
 
 def test_host_row_is_authoritative():
     local = RemoteWorkerSession(
-        id=SESSION_ID, status=S.RUNNING.value, host_process_id="ap-123",
-        project_id="proj-1", last_activity_at="2026-07-14T09:00:00+00:00",
+        id=SESSION_ID,
+        status=S.RUNNING.value,
+        host_process_id="ap-123",
+        project_id="proj-1",
+        last_activity_at="2026-07-14T09:00:00+00:00",
     )
     out = RemoteWorkerSession.apply_snapshot(
-        local, _snap(status=S.ERROR.value, last_activity_at="2026-07-14T12:00:00+00:00",
-                     guest_name="Bob"),
+        local,
+        _snap(status=S.ERROR.value, last_activity_at="2026-07-14T12:00:00+00:00", guest_name="Bob"),
         local_is_host=True,
     )
     # Even a fresher snapshot never writes host state on the host.
@@ -176,7 +185,9 @@ def test_host_row_heals_missing_own_identity():
     # (isHost false → no Approve bar). A later, correct snapshot must fill it —
     # the latch that made that state permanent is the bug this pins.
     orphan = RemoteWorkerSession.apply_snapshot(
-        None, _snap(host_user_id=None, host_name=None), local_is_host=False,
+        None,
+        _snap(host_user_id=None, host_name=None),
+        local_is_host=False,
     )
     assert orphan.host_user_id is None
     healed = RemoteWorkerSession.apply_snapshot(orphan, _snap(), local_is_host=True)
@@ -186,11 +197,14 @@ def test_host_row_heals_missing_own_identity():
 
 def test_host_identity_never_overwritten_by_snapshot():
     local = RemoteWorkerSession(
-        id=SESSION_ID, status=S.RUNNING.value,
-        host_user_id="real-host-id", host_name="Real Host",
+        id=SESSION_ID,
+        status=S.RUNNING.value,
+        host_user_id="real-host-id",
+        host_name="Real Host",
     )
     out = RemoteWorkerSession.apply_snapshot(
-        local, _snap(host_user_id="impostor-id", host_name="Impostor"),
+        local,
+        _snap(host_user_id="impostor-id", host_name="Impostor"),
         local_is_host=True,
     )
     assert out.host_user_id == "real-host-id"
@@ -205,6 +219,7 @@ def test_snapshot_never_touches_host_local_fields_on_guest():
 
 
 # ── derive_session_fields (F1 hub-strip fallback) ────────────────────────────
+
 
 def _carrier(preview: str | None = None) -> Attachment:
     return Attachment(
@@ -232,8 +247,7 @@ def test_derives_session_event_kind_from_marker():
 
 
 def test_derivation_is_idempotent_and_preserves_stamped_fields():
-    fm = FlowMessage(text="hi", attachment=[_carrier()],
-                     remote_worker_session_id="pre-stamped")
+    fm = FlowMessage(text="hi", attachment=[_carrier()], remote_worker_session_id="pre-stamped")
     derive_session_fields(fm)
     assert fm.remote_worker_session_id == "pre-stamped"
     derive_session_fields(fm)
@@ -248,9 +262,12 @@ def test_non_json_preview_is_ignored():
 
 
 def test_no_carrier_is_a_noop():
-    fm = FlowMessage(text="hi", attachment=[
-        Attachment(attachment_type=AttachmentType.TYPE_ID, data="prompt-" + SESSION_ID),
-    ])
+    fm = FlowMessage(
+        text="hi",
+        attachment=[
+            Attachment(attachment_type=AttachmentType.TYPE_ID, data="prompt-" + SESSION_ID),
+        ],
+    )
     derive_session_fields(fm)
     assert fm.remote_worker_session_id is None
     assert fm.kind == FlowMessageKind.USER
@@ -265,17 +282,26 @@ from flow_sdk.builtin.remote_worker_session import (  # noqa: E402, I001
 )
 
 
-@pytest.mark.parametrize("status,expected", [
-    (S.ENDED, D.IGNORE), (S.DECLINED, D.IGNORE),
-    (S.IDLE, D.RUN), (S.RUNNING, D.RUN), (S.ERROR, D.RUN),
-    # Nothing but the host's Approve leaves these: no input makes them RUN.
-    (S.PENDING, D.PARK_PENDING), (S.DRAFT, D.PARK_PENDING), (None, D.PARK_PENDING),
-])
+@pytest.mark.parametrize(
+    "status,expected",
+    [
+        (S.ENDED, D.IGNORE),
+        (S.DECLINED, D.IGNORE),
+        (S.IDLE, D.RUN),
+        (S.RUNNING, D.RUN),
+        (S.ERROR, D.RUN),
+        # Nothing but the host's Approve leaves these: no input makes them RUN.
+        (S.PENDING, D.PARK_PENDING),
+        (S.DRAFT, D.PARK_PENDING),
+        (None, D.PARK_PENDING),
+    ],
+)
 def test_decide_inbound_prompt_matrix(status, expected):
     assert decide_inbound_prompt(status=status) is expected
 
 
 # ── session settings ride the snapshot ───────────────────────────────────────
+
 
 def test_snapshot_fields_include_session_settings():
     assert {"starting_message_id", "reply_policy", "approved_at", "approved_via"} <= RemoteWorkerSession.SNAPSHOT_FIELDS
@@ -285,23 +311,44 @@ def test_snapshot_fields_include_session_settings():
 
 def test_host_fill_merges_starting_message_and_reply_policy_once():
     host = RemoteWorkerSession(id=SESSION_ID, host_user_id="h", status=S.PENDING)
-    out = RemoteWorkerSession.apply_snapshot(host, {
-        "id": SESSION_ID, "starting_message_id": "fm-1", "reply_policy": "review", "status": "idle",
-    }, local_is_host=True)
+    out = RemoteWorkerSession.apply_snapshot(
+        host,
+        {
+            "id": SESSION_ID,
+            "starting_message_id": "fm-1",
+            "reply_policy": "review",
+            "status": "idle",
+        },
+        local_is_host=True,
+    )
     assert out.starting_message_id == "fm-1" and out.reply_policy == "review"
     assert out.status == S.PENDING  # host never adopts status from a snapshot
-    RemoteWorkerSession.apply_snapshot(host, {"id": SESSION_ID, "starting_message_id": "fm-2", "reply_policy": "auto"}, local_is_host=True)
+    RemoteWorkerSession.apply_snapshot(
+        host, {"id": SESSION_ID, "starting_message_id": "fm-2", "reply_policy": "auto"}, local_is_host=True
+    )
     assert host.starting_message_id == "fm-1" and host.reply_policy == "review"
 
 
 def test_guest_adopts_reply_policy_on_fresher_clock():
-    guest = RemoteWorkerSession(id=SESSION_ID, status=S.PENDING, reply_policy="auto",
-                                last_activity_at="2026-09-06T10:00:00+00:00")
-    RemoteWorkerSession.apply_snapshot(guest, {"id": SESSION_ID, "reply_policy": "review",
-                                               "last_activity_at": "2026-09-06T09:00:00+00:00"}, local_is_host=False)
+    guest = RemoteWorkerSession(
+        id=SESSION_ID, status=S.PENDING, reply_policy="auto", last_activity_at="2026-09-06T10:00:00+00:00"
+    )
+    RemoteWorkerSession.apply_snapshot(
+        guest,
+        {"id": SESSION_ID, "reply_policy": "review", "last_activity_at": "2026-09-06T09:00:00+00:00"},
+        local_is_host=False,
+    )
     assert guest.reply_policy == "auto"  # older snapshot never regresses
-    RemoteWorkerSession.apply_snapshot(guest, {"id": SESSION_ID, "reply_policy": "review", "approved_via": "manual",
-                                               "last_activity_at": "2026-09-06T11:00:00+00:00"}, local_is_host=False)
+    RemoteWorkerSession.apply_snapshot(
+        guest,
+        {
+            "id": SESSION_ID,
+            "reply_policy": "review",
+            "approved_via": "manual",
+            "last_activity_at": "2026-09-06T11:00:00+00:00",
+        },
+        local_is_host=False,
+    )
     assert guest.reply_policy == "review" and guest.approved_via == "manual"
 
 
@@ -313,6 +360,7 @@ def test_effective_reply_policy_defaults_and_tolerates_garbage():
 
 # ── length cap (hard stop after MAX_SESSION_LENGTH) ─────────────────────────
 
+
 def _capped(status, approved_at=None, started_at="2026-10-07T10:00:00+00:00"):
     return RemoteWorkerSession(id=SESSION_ID, status=status, approved_at=approved_at, started_at=started_at)
 
@@ -322,6 +370,15 @@ def test_cap_counts_from_approval_else_start():
     assert approved.expires_at() == datetime(2026, 10, 7, 11, tzinfo=timezone.utc) + MAX_SESSION_LENGTH
     pending = _capped(S.PENDING)
     assert pending.expires_at() == datetime(2026, 10, 7, 10, tzinfo=timezone.utc) + MAX_SESSION_LENGTH
+
+
+def test_an_invitation_waits_its_own_validity_and_the_session_keeps_the_cap():
+    start, approval = "2026-10-07T10:00:00+00:00", "2026-10-07T11:00:00+00:00"
+    waiting = RemoteWorkerSession(status="pending", started_at=start, invite_valid_hours=24)
+    approved = RemoteWorkerSession(status="idle", started_at=start, approved_at=approval, invite_valid_hours=24)
+    assert waiting.expires_at() == datetime(2026, 10, 8, 10, tzinfo=timezone.utc)
+    assert approved.expires_at() == datetime(2026, 10, 7, 11, tzinfo=timezone.utc) + MAX_SESSION_LENGTH
+    assert "invite_valid_hours" in waiting.snapshot()
 
 
 def test_live_session_expires_at_the_cap_terminal_never_does():

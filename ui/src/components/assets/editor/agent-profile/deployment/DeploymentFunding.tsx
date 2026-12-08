@@ -20,7 +20,12 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useLlmEndpointChain } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { endpointIdFromTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 
-import { allocationFromChain, TokenAllocationField, tokenAllocationComplete } from '../TokenAllocationField';
+import {
+  allocationFromChain,
+  TokenAllocationField,
+  tokenAllocationComplete,
+  useTokenAllocationProblem,
+} from '../TokenAllocationField';
 
 export function useDeploymentFunding(deployment: Deployment | null | undefined) {
   return useQuery({
@@ -132,6 +137,7 @@ function ChangeAllocation({
   // an unseeded `null` would read as "unchecked" and saving it would drop the allocation.
   const [seeded, setSeeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const problem = useTokenAllocationProblem(value);
   const own = funding?.kind === 'allocation';
   const chain = useLlmEndpointChain(
     editing && own && funding.endpoint_typeid ? endpointIdFromTypeId(funding.endpoint_typeid) : undefined,
@@ -159,8 +165,6 @@ function ChangeAllocation({
         tokenAllocation: value,
         deploymentId: deployment.id,
         mainAgentId: deployment.main_agent_id,
-        // A plan re-casts the named row: without its own identity the hub would reset it to its default.
-        identity: deployment.identity,
       });
       notify.success({ title: value ? t`Allocation saved` : t`Back on the owner's default` });
       close();
@@ -198,7 +202,6 @@ function ChangeAllocation({
           environment={deployment.environment}
           provider={deployment.target.provider}
           deploymentId={deployment.id}
-          identity={deployment.identity}
           value={value}
           onChange={setValue}
           disabled={busy}
@@ -211,7 +214,7 @@ function ChangeAllocation({
         <Button
           size="sm"
           onClick={() => void save()}
-          disabled={busy || !seeded || (value !== null && !tokenAllocationComplete(value))}
+          disabled={busy || !seeded || !!problem || (value !== null && !tokenAllocationComplete(value))}
           data-testid="deployment-allocation-save"
         >
           {busy ? '…' : t`Save`}

@@ -3,7 +3,13 @@ import {
   automationsPointer,
   type AutomationsRoute,
 } from '@src/components/automations/automations-pointer';
-import { PROJECT_DEPLOY_MAIN_AGENT_PARAM, PROJECT_DEPLOYMENT_PARAM, UUID_SOURCE, pointerForWebUrl, webUrlFromPointer } from '@sdk';
+import {
+  PROJECT_DEPLOY_MAIN_AGENT_PARAM,
+  PROJECT_DEPLOYMENT_PARAM,
+  UUID_SOURCE,
+  pointerForWebUrl,
+  webUrlFromPointer,
+} from '@sdk';
 import {
   Agent,
   AgenticProcess,
@@ -169,15 +175,7 @@ export const CHILD_PARAM = 'child';
 export const CHILD_SECTION_PARAM = 'child_section';
 const CHILD_SEGMENT = 'child';
 /** The sections a child can be opened from. */
-export const CHILD_SECTIONS = [
-  'channel',
-  'data_source',
-  'schedule',
-  'mcp',
-  'skill',
-  'doc',
-  'credential',
-] as const;
+export const CHILD_SECTIONS = ['channel', 'data_source', 'schedule', 'mcp', 'skill', 'doc', 'credential'] as const;
 export type ChildSection = (typeof CHILD_SECTIONS)[number];
 
 function isChildSection(value: string | undefined): value is ChildSection {
@@ -1431,7 +1429,12 @@ export class DockPointer implements IDockPointer {
     if (opts.deploymentId) options[PROJECT_DEPLOYMENT_PARAM] = opts.deploymentId;
     if (opts.mainAgentId) options[PROJECT_DEPLOY_MAIN_AGENT_PARAM] = opts.mainAgentId;
     return DockPointer.rebaseAssetsOntoProject(
-      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_DEPLOYMENTS, Object.keys(options).length ? options : undefined, layout),
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_DEPLOYMENTS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
       projectId,
     );
   }
@@ -2724,7 +2727,10 @@ export class DockPointer implements IDockPointer {
     // ASSETS scope-folding above, and the same reduction `tabHash` keys on.
     const folded = this.foldedPointer;
     if (folded !== null) {
-      return JSON.stringify({ viewType: this.viewType, pointer: folded });
+      // A project page held by a workspace keeps its address: its chip reopens the page, not the project,
+      // and the backend can tell it from the project anchor.
+      const pointer = this.projectLandingPage && this.workspaceHost ? this.pointer : folded;
+      return JSON.stringify({ viewType: this.viewType, pointer });
     }
     return this.plainJSON;
   }

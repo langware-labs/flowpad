@@ -1349,6 +1349,10 @@ msgstr "{0}×"
 msgid "{active} active"
 msgstr "{active} active"
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "{agentName} already runs on {machine}. Move it here?"
+msgstr "{agentName} already runs on {machine}. Move it here?"
+
 #: src/components/token-plan/token-plan-math.ts
 msgid "{amount} left {windowText}"
 msgstr "{amount} left {windowText}"
@@ -4024,11 +4028,20 @@ msgstr "agent"
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/quick-create/registry.ts
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/types/ViewType.ts
 msgid "Agent"
 msgstr "Agent"
+
+#: src/components/entity-execution-panel/BuiltAgentCard.tsx
+msgid "Agent · Deployed"
+msgstr "Agent · Deployed"
+
+#: src/components/entity-execution-panel/BuiltAgentCard.tsx
+msgid "Agent · Not deployed yet"
+msgstr "Agent · Not deployed yet"
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Agent · shared with you"
@@ -4915,6 +4928,10 @@ msgstr "any free port"
 msgid "any HTTP API"
 msgstr "any HTTP API"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Any machine you own: a VM, a server behind a firewall. It installs Flowpad and shows a code — enter the code here and approve it."
+msgstr "Any machine you own: a VM, a server behind a firewall. It installs Flowpad and shows a code — enter the code here and approve it."
+
 #: src/components/automations/RunsView.tsx
 msgid "Any result"
 msgstr "Any result"
@@ -4926,6 +4943,10 @@ msgstr "Any server that speaks Meta's {title} API and webhook format. The hub pr
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Any time"
 msgstr "Any time"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+msgid "Any VM — Azure, GCP, AWS, on-prem. Can sit behind a firewall."
+msgstr "Any VM — Azure, GCP, AWS, on-prem. Can sit behind a firewall."
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "anyone"
@@ -6730,6 +6751,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/chart/ExcalidrawChartView.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
@@ -7200,6 +7222,7 @@ msgid "Charts"
 msgstr "Charts"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
@@ -8238,7 +8261,6 @@ msgid "Cloud link prompt when sharing"
 msgstr "Cloud link prompt when sharing"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Cloud machine"
 msgstr "Cloud machine"
 
@@ -9381,6 +9403,10 @@ msgstr "Copy remote URL"
 msgid "Copy session details"
 msgstr "Copy session details"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Copy the command"
+msgstr "Copy the command"
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Copy the draft"
 msgstr "Copy the draft"
@@ -9735,6 +9761,10 @@ msgstr "Could not deny"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Could not deploy"
 msgstr "Could not deploy"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Could not deploy on your machine"
+msgstr "Could not deploy on your machine"
 
 #: src/components/conversation/useConversationSession.ts
 msgid "Could not detach the message from the session"
@@ -10304,6 +10334,7 @@ msgid "Could not restart"
 msgstr "Could not restart"
 
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Could not resume the deployment"
 msgstr "Could not resume the deployment"
 
@@ -12225,6 +12256,7 @@ msgstr "Deploy"
 #~ msgid "Deploy an agent"
 #~ msgstr "Deploy an agent"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "Deploy failed."
@@ -12241,6 +12273,10 @@ msgstr "Deployed"
 msgid "Deployed agent"
 msgstr "Deployed agent"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Deploying…"
+msgstr "Deploying…"
+
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Deployment"
@@ -12253,6 +12289,10 @@ msgstr "Deployment details"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Deployment running in the background"
 msgstr "Deployment running in the background"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Deployment running on your machine"
+msgstr "Deployment running on your machine"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Deployment WorldView"
@@ -15526,6 +15566,7 @@ msgstr "Flowpad Assistant project not available."
 msgid "Flowpad can’t see any of {owner}’s repos. {owner} most likely restricts third-party apps: grant Flowpad access to it on GitHub (Settings → Applications → Flowpad → Organization access), or paste a repo URL above."
 msgstr "Flowpad can’t see any of {owner}’s repos. {owner} most likely restricts third-party apps: grant Flowpad access to it on GitHub (Settings → Applications → Flowpad → Organization access), or paste a repo URL above."
 
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/use-place-display.ts
 msgid "Flowpad cloud"
 msgstr "Flowpad cloud"
@@ -17084,6 +17125,10 @@ msgstr "How it runs"
 #~ msgstr "How it was decided"
 
 #: src/i18n/pref-labels.ts
+msgid "How long a live session invitation you send waits for approval."
+msgstr "How long a live session invitation you send waits for approval."
+
+#: src/i18n/pref-labels.ts
 msgid "How many hook-sniffer events to retain in the buffer."
 msgstr "How many hook-sniffer events to retain in the buffer."
 
@@ -17206,6 +17251,10 @@ msgstr "Hub: {cloudUrl}"
 #: src/components/code-editor/DiffContent.tsx
 msgid "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
 msgstr "Hunk {hunkNumber}: Lines {oldStart}–{oldEnd} → {newStart}–{newEnd}"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "I have the code"
+msgstr "I have the code"
 
 #. placeholder {0}: m[1]
 #: src/notifications/renderDesktopNotification.ts
@@ -18376,6 +18425,10 @@ msgstr "Its manifest has no usable desk id, so requests would go to the default 
 msgid "its own servers"
 msgstr "its own servers"
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
+msgstr "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
+
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/credentials-view/CredentialView.tsx
 msgid "Its values are removed from where they are stored; runs that read them will no longer find them."
@@ -18900,6 +18953,10 @@ msgstr "Launch link: opens this agent on a desktop or in a cloud sandbox"
 msgid "Launch sandbox"
 msgstr "Launch sandbox"
 
+#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+msgid "Launch starts no machine. Each person's machine starts on their first message."
+msgstr "Launch starts no machine. Each person's machine starts on their first message."
+
 #: src/pages/entry/InstallLanding.tsx
 msgid "Launch workspace"
 msgstr "Launch workspace"
@@ -19323,6 +19380,10 @@ msgstr "Live Session"
 #: src/components/conversation/SessionCard.tsx
 msgid "Live session · {other}"
 msgstr "Live session · {other}"
+
+#: src/i18n/pref-labels.ts
+msgid "Live session invitation validity (hours)"
+msgstr "Live session invitation validity (hours)"
 
 #: src/routes/loaders/load-dock-pointer.ts
 msgid "Live session not found"
@@ -21013,6 +21074,10 @@ msgstr "Mount"
 msgid "Mount Flowpad Assistant"
 msgstr "Mount Flowpad Assistant"
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Move"
+msgstr "Move"
+
 #. placeholder {0}: project.displayName ?? project.name
 #. placeholder {1}: workspaceDisplayName(target)
 #: src/components/project-home/ProjectHomeMenu.tsx
@@ -21280,6 +21345,7 @@ msgid "Needs setup: {owed}"
 msgstr "Needs setup: {owed}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Needs the agent's project on this hub."
 msgstr "Needs the agent's project on this hub."
 
@@ -21465,6 +21531,8 @@ msgstr "New Claude Session"
 msgid "New contacts group"
 msgstr "New contacts group"
 
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "New conversation"
@@ -21489,8 +21557,12 @@ msgid "New deployment"
 msgstr "New deployment"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "New deployment — who will use it?"
-msgstr "New deployment — who will use it?"
+msgid "New deployment — where will it run?"
+msgstr "New deployment — where will it run?"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#~ msgid "New deployment — who will use it?"
+#~ msgstr "New deployment — who will use it?"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "New diagnosis request"
@@ -24518,8 +24590,8 @@ msgid "One sender"
 msgstr "One sender"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "One shared machine, always on."
-msgstr "One shared machine, always on."
+#~ msgid "One shared machine, always on."
+#~ msgstr "One shared machine, always on."
 
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Only a sandbox's owner can start one. If you share it as it is, they'll get the link but won't be able to open it — they'll be told to ask you to start it first."
@@ -24707,6 +24779,7 @@ msgid "Open {name} beside this chat"
 msgstr "Open {name} beside this chat"
 
 #: src/components/agents/AgentIntroCard.tsx
+#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
 
@@ -24988,6 +25061,10 @@ msgstr "Open full report"
 #: src/pages/home-landing/InlineSearchResults.tsx
 msgid "Open full search"
 msgstr "Open full search"
+
+#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+msgid "Open full-size"
+msgstr "Open full-size"
 
 #: src/components/git/RepoPicker.tsx
 msgid "Open GitHub settings"
@@ -27089,6 +27166,10 @@ msgstr "Private · one machine per person"
 msgid "Private Context"
 msgstr "Private Context"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Private deployment: no machine starts now. Each person's starts on their first message."
+msgstr "Private deployment: no machine starts now. Each person's starts on their first message."
+
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Private: each machine writes only to its own person — a scheduled email to others is refused."
 msgstr "Private: each machine writes only to its own person — a scheduled email to others is refused."
@@ -27096,6 +27177,10 @@ msgstr "Private: each machine writes only to its own person — a scheduled emai
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine."
 msgstr "Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine."
+
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
+msgid "Private: this deployment runs no machine of its own. Each person's machine starts on their first message."
+msgstr "Private: this deployment runs no machine of its own. Each person's machine starts on their first message."
 
 #: src/components/assets/editor/agent-trace/simple/SimpleSessionReport.tsx
 msgid "problem"
@@ -29676,6 +29761,7 @@ msgstr "Results"
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/journey/JourneyViewer.tsx
@@ -30330,6 +30416,10 @@ msgstr "Run this credential's test"
 #: src/components/collaboration/useApproveLiveSession.tsx
 msgid "Run this live session in which project?"
 msgstr "Run this live session in which project?"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Run this on your machine"
+msgstr "Run this on your machine"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "Run this session as"
@@ -34833,6 +34923,10 @@ msgstr "Tags on this message"
 msgid "Tags: {short}"
 msgstr "Tags: {short}"
 
+#: src/components/conversation/TicketStatusControl.tsx
+msgid "Take it over — they leave the ticket"
+msgstr "Take it over — they leave the ticket"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Take the proposal back into Apply all"
 #~ msgstr "Take the proposal back into Apply all"
@@ -35622,6 +35716,10 @@ msgstr "The hub makes this call itself, down this endpoint's chain. A vendor OAu
 msgid "The hub refused the change."
 msgstr "The hub refused the change."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "The hub refused the deployment."
+msgstr "The hub refused the deployment."
+
 #: src/components/harness-login/funding-pill.ts
 msgid "The hub refused the stored Flowpad login"
 msgstr "The hub refused the stored Flowpad login"
@@ -36012,6 +36110,14 @@ msgstr "The test did not run."
 msgid "the token acts as {0}"
 msgstr "the token acts as {0}"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The token allocation cannot work — see Values."
+msgstr "The token allocation cannot work — see Values."
+
+#: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
+msgid "The token source has no model for size {size}."
+msgstr "The token source has no model for size {size}."
+
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "The transcript on disk was started under another project — the binding here is frozen to avoid silent drift. Reload to re-resolve, or open the session under its real project."
 msgstr "The transcript on disk was started under another project — the binding here is frozen to avoid silent drift. Reload to re-resolve, or open the session under its real project."
@@ -36243,6 +36349,10 @@ msgstr "This action cannot be undone."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "this agent"
 msgstr "this agent"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#~ msgid "This agent has no project on the hub."
+#~ msgstr "This agent has no project on the hub."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "This agent is gone"
@@ -37509,6 +37619,10 @@ msgstr "Too many tries. Try again later."
 msgid "tool"
 msgstr "tool"
 
+#: src/components/project-setup/setup-labels.ts
+msgid "Tool"
+msgstr "Tool"
+
 #: src/components/lens-viewer/shared/transcript-features/WorkflowRunSummary.tsx
 msgid "Tool calls"
 msgstr "Tool calls"
@@ -37762,6 +37876,7 @@ msgstr "Trusted"
 msgid "Try"
 msgstr "Try"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/organization/tabs/OrgView.tsx
@@ -38526,6 +38641,10 @@ msgstr "Use agent"
 msgid "Use an API key"
 msgstr "Use an API key"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Use another machine"
+msgstr "Use another machine"
+
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Use any free port"
 msgstr "Use any free port"
@@ -39276,6 +39395,10 @@ msgstr "We couldn't confirm this sign-in: {statusReason}"
 msgid "We couldn't find what you were looking for on the cloud."
 msgstr "We couldn't find what you were looking for on the cloud."
 
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+msgid "We run the machine."
+msgstr "We run the machine."
+
 #: src/routes/loaders/load-shell.ts
 msgid "We skipped {count} sessions that couldn't be restored."
 msgstr "We skipped {count} sessions that couldn't be restored."
@@ -39501,7 +39624,7 @@ msgstr "What the {0} machine still needs"
 msgid "What the check found on this computer: status, findings, versions."
 msgstr "What the check found on this computer: status, findings, versions."
 
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/DeploymentValueFields.tsx
 msgid "What the machine needs. Leave a field empty to keep the value it already has."
 msgstr "What the machine needs. Leave a field empty to keep the value it already has."
 
@@ -40517,6 +40640,10 @@ msgstr "Your own assets, shared by every project"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Your own bot"
 msgstr "Your own bot"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+msgid "Your own machine"
+msgstr "Your own machine"
 
 #: src/components/inbound/InboundView.tsx
 msgid "Your own number"
