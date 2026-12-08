@@ -376,7 +376,8 @@ export function SmartImageEditor({ path }: { path: string }) {
   }
 
   const failureText = (f: Failure) => {
-    if (f.reason === 'refused') return t`Google refused this edit (${f.error || f.reason}).`;
+    // The backend's message already reads "Google refused this edit (<why>)".
+    if (f.reason === 'refused') return f.error ? `${f.error}.` : t`Google refused this edit.`;
     if (f.reason === 'budget_used') return t`Your image budget is used.`;
     return t`Could not edit the image (${f.reason}).`;
   };
