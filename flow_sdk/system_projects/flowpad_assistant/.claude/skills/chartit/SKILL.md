@@ -64,8 +64,12 @@ feel: the same tokens, the same controls, the same behaviour. A chart type adds 
 - **The file holds facts only** — never a colour, a size or a position. The editor owns the look:
   shared tokens with their own dark set, hairline and recessive structure, colour for identity only
   while text stays in ink. A review asking for a colour or a layout is answered by changing the data.
-- **Labels are short; detail is a `note`.** A note shows on hover, never on the canvas. Where the facts
-  come from code, cite `file:line` in the note. Copy names exactly as the source has them (typos
+- **Three levels, each for a person.** The **label** is short (a verb, a route). The **note** (hover, never
+  on the canvas) is the next level down: what happens and why, the interface (function, route or event
+  with its input and output), the folder or module it lives in — sentences a reader learns from, never
+  `file:line`. The **files** (where the format takes them; `sequence` today) are the code behind it:
+  `[{"path": "<project-relative>", "line": 42, "about": "<what is there>"}]`, never listed up front: hover shows a
+  "N refs" label, a click pins the card, and only its "N refs" link opens the list (each opens its file). Copy names exactly as the source has them (typos
   included — ask before fixing).
 - **Numbers link things.** Steps, questions and badges are numbered by the editor; side panels and the
   Table view use the same numbers. Never write a number into a label.
@@ -155,7 +159,7 @@ Never invent a second link format.
   ```bash
   flow dep add chart-<uuid> --asset data_source-<uuid> --label "Auth flow"
   ```
-- A participant that IS an asset carries its id in `note` (`"note": "data_source-<uuid> · server.js:211"`)
+- A participant that IS an asset carries its id in `note` (`"note": "data_source-<uuid>"`; its code goes in `files`)
   so a reader can jump to it.
 - A **chart set** (an overview with sub-flows) is a tree: the overview chart depends on each flow chart,
   each flow chart on the shared sub-flow charts it opens. Shared sub-flows are leaves many charts point
