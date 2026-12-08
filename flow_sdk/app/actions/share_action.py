@@ -382,7 +382,9 @@ async def conversation_add_message() -> ApiResponse:
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
-    if agent is not None and not (body.get("is_draft") or body.get("private")):
+    # Any session's `send` (it names its process), not only an agent's: on a channel conversation it reaches nobody.
+    # The app's own send box names no process and is not refused.
+    if origin_process and not (body.get("is_draft") or body.get("private")):
         wrong_command = await channel_send_refusal(body["conversation_id"])
         if wrong_command:
             return ApiFailResponse(message=wrong_command, status_code=409)

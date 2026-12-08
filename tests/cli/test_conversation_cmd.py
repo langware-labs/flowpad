@@ -489,3 +489,21 @@ def test_send_into_a_session_refuses_text_without_a_prompt(conv_cli):
     result = conv_cli.invoke(["conversation", "send", conv_cli.conv_id, "run this", "--session", "any-session"])
     assert result.exit_code == 2 and "--prompt" in result.output, result.output
     assert conv_cli.summary_text() == before
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+def test_live_session_status_asks_nothing_and_end_closes_it(conv_cli, signed_in):
+    cid = _conversation_with_a_host(conv_cli, "host-cli-status")
+    rows = lambda: [r for r in requests.get(f"{conv_cli.base}/api/v1/graph/remote_worker_session", timeout=10)
+                    .json()["data"] if r.get("conversation_id") == cid]
+    assert conv_cli.ok_payload(conv_cli.invoke(["conversation", "live-session", cid, "--status"]))["status"] == "none"
+    assert rows() == [], "a status read requested a session"
+    asked = conv_cli.ok_payload(conv_cli.invoke(["conversation", "live-session", cid]))
+    seen = conv_cli.ok_payload(conv_cli.invoke(["conversation", "live-session", cid, "--status"]))
+    assert seen["session_id"] == asked["session_id"] and seen["status"] == "pending"
+    ended = conv_cli.ok_payload(conv_cli.invoke(["conversation", "live-session", cid, "--end"]))
+    assert ended["status"] == "ended"
+    after = conv_cli.ok_payload(conv_cli.invoke(["conversation", "live-session", cid, "--status"]))
+    assert after["status"] == "ended" and len(rows()) == 1
+    again = conv_cli.invoke(["conversation", "live-session", cid, "--end"])
+    assert again.exit_code == 4 and "no open live session" in again.output

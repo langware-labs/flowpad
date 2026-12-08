@@ -741,7 +741,8 @@ def _signed_in() -> bool:
         "command, control). Once it is past `pending`, send a turn with "
         '`flow conversation send <id> "<what they read>" --session <session id>` and one of '
         '`--prompt "<text>"`, `--command "<shell>"`, `--script "<js>"`. Run it again to re-check the status, '
-        "or pass --on-reply to be woken when they approve or decline."
+        "or pass --on-reply to be woken when they approve or decline. --status reads it without asking for one; "
+        "--end ends the open one."
     ),
 )
 def start_live_session(
@@ -764,8 +765,19 @@ def start_live_session(
         Optional[str],
         typer.Option("--on-reply", help="Wake this session with this prompt when they approve or decline."),
     ] = None,
+    status: Annotated[
+        bool, typer.Option("--status", help="Only read your newest session here (any state, or `none`); asks for nothing.")
+    ] = False,
+    end: Annotated[bool, typer.Option("--end", help="End your open session here: their machine closes to you.")] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
+    if status or end:
+        if status and end:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--status reads, --end ends: pass one")
+        if reply_policy or kinds or on_reply:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--reply-policy, --kinds and --on-reply only go with a request")
+        _session_read_or_end(cid, end)
+        return
     # Signed out, the request is saved here as pending and never reaches the host, while the
     # action still answers success -- refuse up front, as the UI's login gate does.
     if not _signed_in():
@@ -779,16 +791,34 @@ def start_live_session(
         },
         not_found_hint=f"Conversation not found: {cid}",
     )
-    session_fields = (
-        "status",
-        "host_user_id",
-        "host_name",
-        "reply_policy",
-        "requested_turn_kinds",
-        "turn_kinds",
-        "host_version",
+    _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in _SESSION_FIELDS}})
+
+
+_SESSION_FIELDS = (
+    "status",
+    "host_user_id",
+    "host_name",
+    "reply_policy",
+    "requested_turn_kinds",
+    "turn_kinds",
+    "host_version",
+)
+
+
+def _session_read_or_end(cid: str, end: bool) -> None:
+    """``--status`` / ``--end``: your newest live session in this conversation, read or ended -- never a request."""
+    port = _discover_port()
+    data = _post_json(
+        _graph_url(port, f"conversation/{cid}/live-session"),
+        {"status_only": True},
+        not_found_hint=f"Conversation not found: {cid}",
     )
-    _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in session_fields}})
+    sid = data.get("id")
+    if end:
+        if not sid or data.get("status") in ("ended", "declined", "none"):
+            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"no open live session in conversation {cid}")
+        data = _post_json(_graph_url(port, f"remote_worker_session/{sid}/disconnect"), {})
+    _ok({"conversation_id": cid, "session_id": sid, **{k: data.get(k) for k in _SESSION_FIELDS}})
 
 
 def _resolve_contact(contacts: list, who: str) -> dict:
@@ -840,6 +870,14 @@ def new_conversation(
     ] = None,
     task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
     task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Start it although this session works in another conversation -- only when the user asked for a "
+            "new one.",
+        ),
+    ] = False,
 ) -> None:
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
@@ -850,6 +888,23 @@ def new_conversation(
     if not wanted:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "name at least one person to talk to")
     port = _discover_port()
+    # A session started from a conversation answers there: a failure in it is reported, never routed around
+    # through a second conversation with the same people.
+    attached = "" if force else _attached_conversation(port)
+    if attached:
+        _fail(
+            EXIT_ACTION_FAILED,
+            "ATTACHED",
+            f"not sent: this session works in conversation {attached}, so a message goes there",
+            {
+                "conversation_id": attached,
+                "remediation": [
+                    f'flow conversation send {attached} "<text>"',
+                    "a failure there is reported to the user as it is, not routed around",
+                    "only when the user asked for a new conversation: add --force",
+                ],
+            },
+        )
     # The local sign-in check, not `conversation-list`: that route answers the same flag but runs a full
     # hub sync first (seconds), only for the result to be thrown away.
     if not _signed_in():
@@ -932,19 +987,30 @@ def team_conversation(
     _ok({"conversation_id": data.get("id"), "title": data.get("title"), "ticket_id": cid})
 
 
-def _is_deployed_agent_process(port: int) -> bool:
-    """Whether this command runs inside a process a DEPLOYMENT started (an agent serving a channel), as opposed to a
-    person's own session or a plain shell. A process the lookup cannot read counts as a person's: the hub's role
-    check is the enforcement, this only points the agent to the right command."""
+def _calling_process(port: int) -> dict:
+    """The session this command runs in, as the app stores it; ``{}`` in a plain shell or when it cannot be read."""
     pid = _current_process_id()
     if not pid:
-        return False
+        return {}
     try:
         resp = _local_get(_graph_url(port, f"agentic_process/{pid}"), timeout=15)
         data = resp.json().get("data") if resp.status_code == 200 else None
     except (requests.exceptions.RequestException, ValueError):
-        return False
-    return bool(isinstance(data, dict) and data.get("deployment_id"))
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _is_deployed_agent_process(port: int) -> bool:
+    """Whether this command runs inside a process a DEPLOYMENT started (an agent serving a channel), as opposed to a
+    person's own session or a plain shell. A process the lookup cannot read counts as a person's: the hub's role
+    check is the enforcement, this only points the agent to the right command."""
+    return bool(_calling_process(port).get("deployment_id"))
+
+
+def _attached_conversation(port: int) -> str:
+    """The conversation this session was started from (a ticket, a help request, a message), else ``""``."""
+    target = str(_calling_process(port).get("target_typeid_str") or "")
+    return target.split("conversation-", 1)[1] if target.startswith("conversation-") else ""
 
 
 @conversation_app.command(

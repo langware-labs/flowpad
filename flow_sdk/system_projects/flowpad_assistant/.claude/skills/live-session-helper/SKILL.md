@@ -7,8 +7,7 @@ description: >-
   fail on their side", or a launch prompt that says "a live session with X is active". Covers
   reading the session's state and what its host approved (prompts, commands, Flowpad control),
   picking the cheapest kind of turn, sending each kind, waiting for the answer, and reading a
-  failure line — every failure is flagged to the user, and a new conversation is opened only on
-  their yes when you are attached to one. Use it before the first turn you send into a session. NOT for wording a message
+  failure line, and ending the session when the task is done. Use it before the first turn you send into a session. NOT for wording a message
   to a person (message-formatter), or for showing something in this user's own app
   (flowpad-navigation).
 ---
@@ -23,35 +22,25 @@ comes back as a message in the session.
 ## 1. Read the session first
 
 ```bash
-flow conversation live-session <conversation id>
+flow conversation live-session <conversation id> --status    # reads only; asks the host for nothing
 # {"session_id": "…", "status": "idle", "host_name": "…", "turn_kinds": ["prompt", "command", "control"], …}
 ```
 
 | `status` | what it means for you |
 |---|---|
-| `pending` | not approved yet. Nothing can be sent. Tell the user; do not poll. |
+| `none` | no session yet. Ask for one only when the user asked for a live session (below). |
+| `pending` | not approved yet. Nothing can be sent. Tell the user; wait with `--on-reply`, never poll. |
 | `idle`, `running`, `error` | live. `error` only says the last turn failed; the next one runs. |
-| `ended`, `declined` | over. Run the command again to request a new one — the host approves again. |
+| `ended`, `declined` | over. A new request needs the host's approval again. |
 
 `turn_kinds` is what the host approved. A kind that is not listed is refused before it leaves
 this machine. Empty or missing means prompts only (an older Flowpad on their side).
 
-No session yet? The same command requests one; `--kinds prompt,command` asks for less than all
-three. The host sees the request with a tick per kind.
-
-### When a request or a turn fails — flag it, stay in the conversation
-
-Every failure is reported to the user, word for word, the moment you see it: a refused request
-(`a live session runs on the other participant's machine — this conversation has none`), a
-non-zero exit of `flow conversation …`, a turn the host could not run. Never route around it
-silently, and never present the workaround as the plan.
-
-**The conversation you were started from is the place.** When you are attached to one (a support
-ticket, a help request, a chat you were asked to answer), a failure there does NOT license a new
-conversation with the same person: `flow conversation new` only after the user says yes to it.
-Stop, show the error, and ask — e.g. "Starting the live session in this ticket was refused:
-<error>. Shall I open a new conversation with Ami for it?" With no conversation attached, the
-usual rule applies (find or start one).
+To ask for one, run it without `--status`, in the conversation you work in:
+`flow conversation live-session <conversation id> --on-reply "<what to do once they answer>"`.
+`--kinds prompt,command` asks for less than all three; the host sees a tick per kind.
+A refused request is reported to the user as it is (the common rule for a failed command) —
+e.g. `a live session runs on the other participant's machine — this conversation has none`.
 
 ## 2. Pick the cheapest kind that answers the question
 
@@ -122,3 +111,14 @@ Failure reasons you will meet:
   line they read should match what it does.
 - **One session, one approval.** A later session needs their approval again. Do not ask for
   more kinds than the task needs.
+
+## 6. End it when the task is done
+
+The session leaves their machine open to you. As soon as the task is done (or given up), end it and
+say so in your last message — never leave one open "in case":
+
+```bash
+flow conversation live-session <conversation id> --end
+```
+
+The conversation then shows "<you> ended the live session".
