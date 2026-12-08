@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import type { Annotation } from '@sdk';
+import { AgenticProcess, type Annotation } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { addNote, deleteNote, saveNote, setTabMark, type NoteTarget } from '@src/hooks/use-entity-notes';
 import { noteColor } from './note-palette';
 import { NoteCard, NoteComposer, NotesList } from './NoteViews';
 import { StickyNoteShape } from './StickyNoteShape';
+import { sendPromptToProcess } from '@src/terminal/send-prompt';
 
 /** What the strip's one notes popover is showing, and for which chip. */
 export type TabNotesView =
@@ -98,6 +99,18 @@ export function TabNotesPopover({
             notes={notes}
             onAdd={() => onView({ key: view.key, mode: 'compose' })}
             onPick={(n) => onView({ key: view.key, mode: 'note', noteId: n.id })}
+            onSend={
+              target.typeId.type === AgenticProcess.type
+                ? (n) => {
+                    // A tab note sent to its session is used up: prompt, then delete.
+                    void sendPromptToProcess(target.typeId.id, n.content ?? '').then(async (sent) => {
+                      if (!sent) return;
+                      await deleteNote(n);
+                      if (notes.length <= 1) onClose();
+                    });
+                  }
+                : undefined
+            }
           />
         )}
         {view.mode === 'note' && note && (
