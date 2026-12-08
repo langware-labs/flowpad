@@ -1,6 +1,7 @@
 {
   "name": "flowpad-ui",
   "author": "Langware Labs <diagnosis@langware.ai>",
+  "license": "Apache-2.0",
   "private": true,
   "version": "0.0.1",
   "type": "module",
