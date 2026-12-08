@@ -125,7 +125,8 @@ A row has one state word:
 | `connected` | proof only | a window of Flowpad's that answers; for a browser of the person's own, the session's check of which profile it is in |
 | `failing` | a session reported it (`error`), and nothing has proven it since | `flow browser error`, or a failed check |
 
-A row also carries `action`, the one thing a person can do on it: `setup`, `install` or `open`.
+A row also carries `action`, the one thing a person can do on it: `setup`, `install`, `open`, or `show` for a
+connected browser (its window is up already; the button brings it forward).
 `pickable` is `state != setup_required`. Whether a session's *worker* can use a browser is said on
 the session (`reason`), not on a row.
 

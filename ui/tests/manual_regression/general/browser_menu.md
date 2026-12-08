@@ -10,7 +10,7 @@ test 1: The menu shows one row per browser, each in a known state
 - [browser] validate there is one data-testid="browser-row-<id>" per browser that is not hidden, and none for a browser whose owner is flowpad and whose driver is the internal one
 - [browser] validate each row's data-state is one of setup_required | ready | connected | failing
 - [browser] validate the row of `selected` has data-selected; with none selected, validate data-testid="browser-none" is shown and no row is selected
-- [browser] validate each row has the one button its `action` names: Set up, Install or Open
+- [browser] validate each row has the one button its `action` names: Set up, Install, Open, or Show for a connected browser
 - [browser] validate a row that needs setup cannot be clicked
 
 test 2: A browser of the person's own is set up on its own setup page

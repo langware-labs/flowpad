@@ -100,7 +100,7 @@ def test_the_setup_link_names_the_browser_through_the_project(monkeypatch):
     page = urlsplit(parse_qs(gate.query)["next"][0])
     assert page.path == "/api/v1/browser-setup"
     asked = parse_qs(page.query)
-    key = asked.pop("state", [""])[0]
+    key = asked.pop(page_state.QUERY, [""])[0]
     assert asked == {"browser": [WORK], "project": ["p-1"], "name": ["Work"]}
 
     # The page saves from script, with the key its link carries: the server must answer that call.
@@ -112,7 +112,7 @@ def test_the_setup_link_names_the_browser_through_the_project(monkeypatch):
     app.post("/api/v1/save")(lambda: {"saved": True})
     app.add_middleware(StateKeyMiddleware)
     save = TestClient(app, base_url="http://127.0.0.1:6001").post(
-        "/api/v1/save", headers={"Sec-Fetch-Mode": "cors", **({page_state.HEADER: key} if key else {})})
+        "/api/v1/save", headers={"Sec-Fetch-Mode": "cors", page_state.HEADER: key})
     assert (save.status_code, save.headers.get("x-flowpad-gate", "")) == (200, ""), "the setup page's save is refused"
 
 

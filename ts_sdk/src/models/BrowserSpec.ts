@@ -37,7 +37,7 @@ export interface IBrowser {
   /** What a session said, when `state` is `failing`. */
   error: string;
   /** The one thing a person can do on its row. */
-  action: 'setup' | 'install' | 'open';
+  action: 'setup' | 'install' | 'open' | 'show';
   /** It is set up: it can be selected and a session can be given it. */
   pickable: boolean;
 }

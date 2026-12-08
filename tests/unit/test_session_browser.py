@@ -368,7 +368,7 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     window["chrome_debug"] = "not_installed"
     assert shape()[debug][3:] == ("setup_required", "app", "install", False)
     window["chrome_debug"] = "running"
-    assert shape()[debug][3] == "connected", "a window that answers"
+    assert shape()[debug][3::2] == ("connected", "show"), "a window that answers: its button brings it forward"
 
     # The project's actions. The name that sets a browser up selects it when none is selected;
     # renaming one that is set up selects nothing; selecting a browser ends a failure reported on it.

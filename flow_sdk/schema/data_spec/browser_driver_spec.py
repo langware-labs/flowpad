@@ -118,12 +118,15 @@ class BrowserSpec(DataSpec):
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def action(self) -> Literal["setup", "install", "open"]:
+    def action(self) -> Literal["setup", "install", "open", "show"]:
         """The one thing a person can do on its row: set it up (name it), install what is missing,
-        else bring its window up."""
+        else bring its window up — ``show`` when it is known to be up already (connected), ``open``
+        when it may have to start."""
         if self.needs == "name":
             return "setup"
-        return "install" if self.state is BrowserState.SETUP_REQUIRED and self.install_url else "open"
+        if self.state is BrowserState.SETUP_REQUIRED and self.install_url:
+            return "install"
+        return "show" if self.state is BrowserState.CONNECTED else "open"
 
 
 class WorkerSetupSpec(DataSpec):

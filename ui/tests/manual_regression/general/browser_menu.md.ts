@@ -53,7 +53,7 @@ test.describe('Footer browser menu', () => {
     for (const browser of shown) {
       const line = row(page, browser.id);
       expect(STATE).toContain(await line.getAttribute('data-state'));
-      // One button, named by the backend: Set up, Install or Open.
+      // One button, named by the backend: Set up, Install, Open, or Show for a browser that is up.
       await expect(row(page, browser.id, `-${browser.action}`)).toBeVisible();
       if (browser.state === 'setup_required') await expect(line.locator('button').first()).toBeDisabled();
     }
@@ -107,7 +107,6 @@ test.describe('Footer browser menu', () => {
       await openMenu(page);
       // A browser that can be picked is renamed from the pencil its name shows on hover.
       if (target.pickable) {
-        await row(page, target.id).locator('.font-semibold').hover();
         await row(page, target.id, '-edit').click();
       } else {
         await row(page, target.id, '-more').click();
@@ -122,7 +121,7 @@ test.describe('Footer browser menu', () => {
       await expect(row(page, target.id)).toHaveCount(0);
       await page.locator('[data-testid="browser-list-all"]').click();
       await expect(row(page, target.id, '-state')).toHaveAttribute('data-hidden', 'true');
-      await row(page, target.id, '-show').click();
+      await row(page, target.id, '-unhide').click();
       await page.locator('[data-testid="browser-list-active"]').click();
       await expect(row(page, target.id)).toBeVisible();
     } finally {

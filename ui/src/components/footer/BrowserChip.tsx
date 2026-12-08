@@ -1,5 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { BrowserRowState, BrowserStatus, IBrowser, SessionBrowser, SessionBrowserLaunch } from '@sdk';
+import type { BrowserStatus, IBrowser, SessionBrowser, SessionBrowserLaunch } from '@sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -143,34 +143,20 @@ export function Row({
 
 type Tone = 'ok' | 'warn' | 'muted' | 'error' | 'plain';
 
-const TONE: Record<BrowserRowState, Tone> = {
-  connected: 'ok',
-  ready: 'plain',
-  setup_required: 'muted',
-  failing: 'error',
-};
-
 /** A browser's state as the row's icon; its words are the icon's tooltip. The state is decided
  *  once, on the backend. */
 function StateIcon({ browser, testId }: { browser: IBrowser; testId: string }) {
   const { t } = useLingui();
-  if (!browser.hidden && browser.state === 'failing') return <ErrorChip message={browser.error} />;
-  const [Icon, label, color] = browser.hidden
-    ? ([EyeOff, t`hidden`, 'text-muted-foreground'] as const)
-    : browser.state === 'connected'
-      ? ([CircleCheck, t`connected`, 'text-green-600 dark:text-green-400'] as const)
-      : browser.state === 'ready'
-        ? ([Circle, t`ready`, 'text-muted-foreground'] as const)
-        : ([
-            CircleDashed,
-            browser.needs === 'name' ? t`setup required` : browser.needs === 'extension' ? t`no extension` : t`not installed`,
-            'text-muted-foreground',
-          ] as const);
-  return (
+  const mark = (Icon: typeof Circle, label: string, color = 'text-muted-foreground') => (
     <span role="img" aria-label={label} title={label} data-testid={`${testId}-state`} data-hidden={browser.hidden || undefined} className="shrink-0">
       <Icon className={cn('h-3 w-3', color)} />
     </span>
   );
+  if (browser.hidden) return mark(EyeOff, t`hidden`);
+  if (browser.state === 'failing') return <ErrorChip message={browser.error} />;
+  if (browser.state === 'connected') return mark(CircleCheck, t`connected`, 'text-green-600 dark:text-green-400');
+  if (browser.state === 'ready') return mark(Circle, t`ready`);
+  return mark(CircleDashed, browser.needs === 'name' ? t`setup required` : browser.needs === 'extension' ? t`no extension` : t`not installed`);
 }
 
 /** Why a session has no browser, in the menu's words. */
@@ -276,21 +262,24 @@ function BrowserRow({
               title={t`Rename`}
               data-testid={`${testId}-edit`}
               onClick={(e) => {
-                e.stopPropagation();
+                stopEvent(e);
                 rename.startEditing();
               }}
               onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === 'Enter') rename.startEditing();
+                stopEvent(e);
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  rename.startEditing();
+                }
               }}
-              className={cn(iconBtn, 'opacity-0 focus:opacity-100 group-hover/name:opacity-100')}
+              className={cn(iconBtn, 'opacity-0 transition-opacity focus:opacity-100 group-hover/name:opacity-100 pointer-coarse:opacity-100')}
             >
               <Pencil className="h-3 w-3" />
             </span>
           )}
         </>
       }
-      tone={browser.hidden ? 'muted' : TONE[browser.state]}
+      tone={!browser.hidden && browser.state === 'failing' ? 'error' : 'plain'}
       below={
         (used || inSession) && (
           <span className="flex gap-1.5 whitespace-nowrap">
@@ -318,7 +307,7 @@ function BrowserRow({
       }
       action={
         browser.hidden ? (
-          <button type="button" className={smallBtn} data-testid={`${testId}-show`} onClick={() => onHide(false)}>
+          <button type="button" className={smallBtn} data-testid={`${testId}-unhide`} onClick={() => onHide(false)}>
             <Trans>Show</Trans>
           </button>
         ) : (
@@ -333,9 +322,9 @@ function BrowserRow({
                 <Trans>Install</Trans>
               </a>
             )}
-            {action === 'open' && (
-              <button type="button" className={smallBtn} data-testid={`${testId}-open`} onClick={onOpen}>
-                <Trans>Open</Trans>
+            {(action === 'open' || action === 'show') && (
+              <button type="button" className={smallBtn} data-testid={`${testId}-${action}`} onClick={onOpen}>
+                {action === 'show' ? <Trans>Show</Trans> : <Trans>Open</Trans>}
               </button>
             )}
             <DropdownMenu>
