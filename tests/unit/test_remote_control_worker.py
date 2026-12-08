@@ -314,7 +314,7 @@ async def test_a_machine_with_no_key_gets_no_challenge(tmp_path):
         await machine.stop()
 
 
-async def test_the_first_opening_greets_once_in_the_inbox_and_to_the_hub(tmp_path):
+async def test_the_first_opening_greets_once_in_the_stream_inbox_and_to_the_hub(tmp_path):
     machine = Machine(tmp_path, locked=True, greets=True)
     await machine.start()
     try:
@@ -487,7 +487,7 @@ async def test_a_message_is_refused_while_locked_and_nothing_runs(locked):
     assert locked.posted == [] and locked.events == []
 
 
-async def test_a_message_runs_a_turn_streams_it_and_lands_in_the_inbox(locked):
+async def test_a_message_runs_a_turn_streams_it_and_lands_in_the_stream_inbox(locked):
     await locked.unlock()
     answer = await locked.hub.request("rc_message", {"message_id": "m1", "text": "hello"})
     assert answer == {
@@ -707,7 +707,7 @@ def test_only_the_assistants_messages_are_read_from_a_transcript():
     assert assistant_texts(entries) == [(1, "started"), (4, "done")]
 
 
-def test_reading_resumes_just_past_the_last_answer_the_inbox_has():
+def test_reading_resumes_just_past_the_last_answer_the_stream_inbox_has():
     texts = [(1, "started"), (4, "started"), (7, "it printed slept-ok")]
     assert told_through(texts, 9, "started") == 5, "the newest entry with that answer; what follows is still told"
     assert told_through(texts, 9, "it printed slept-ok") == 8

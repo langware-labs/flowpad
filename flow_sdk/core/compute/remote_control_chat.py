@@ -3,7 +3,7 @@
 It is the assistant chat the person has at the machine; the only difference is where the messages come from. Each
 message runs one turn of ONE reused headless assistant session, and everything said -- the owner's words and the
 assistant's -- is written into ONE local conversation on the ``remote_control`` channel, so it is visible in this
-machine's inbox.
+machine's Stream Inbox.
 
 A turn belongs to the machine, not to the connection: once started it runs to its end whether or not the socket
 that carried the message is still there and whether or not the window is still open. :meth:`RemoteControlChat.status`
@@ -12,7 +12,7 @@ says what a returning phone needs: is the assistant working, the last answer, an
 The session outlives its turn. An assistant that left work in the background (a build, a watcher) ends its turn and
 later starts one BY ITSELF to report the result: nobody sent that turn, so nobody waits on it. The chat therefore
 follows the session after ``done`` for as long as its worker lives (:func:`follow_session`), and what the session
-says then is told and written to the inbox as any answer is, marked ``late``. A new message takes the session over.
+says then is told and written to the Stream Inbox as any answer is, marked ``late``. A new message takes the session over.
 
 None of that state is kept in memory alone: after an app restart it is read back from the conversation and the
 session (:func:`restore_from_machine`).
@@ -63,7 +63,7 @@ class Busy(Exception):
     """A turn is running: one message at a time."""
 
 
-# ── the inbox conversation ───────────────────────────────────────────────
+# ── the Stream Inbox conversation ───────────────────────────────────────────────
 
 
 _local_user: str | None = None
@@ -112,7 +112,7 @@ async def owner_name() -> str:
     return str((await User.current_sender_participant()).get("name") or "") or "Me"
 
 
-async def post_to_inbox(sender_name: str, text: str) -> None:
+async def post_to_stream_inbox(sender_name: str, text: str) -> None:
     """Write one message into the Remote control conversation under ``sender_name`` and raise its arrival."""
     from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
     from flow_sdk.notifications import notify_message_arrival  # noqa: PLC0415
@@ -126,7 +126,7 @@ async def post_to_inbox(sender_name: str, text: str) -> None:
     if message_id:
         await notify_message_arrival(conv.id, message_id, sender_name=sender_name, text=text)
     else:
-        logger.warning("remote control: a message could not be written to the inbox conversation")
+        logger.warning("remote control: a message could not be written to the Stream Inbox conversation")
 
 
 # ── the assistant's turn ─────────────────────────────────────────────────
@@ -228,7 +228,7 @@ def assistant_texts(entries: list) -> list[tuple[int, str]]:
 
 def told_through(texts: list[tuple[int, str]], total: int, last_answer: str | None) -> int:
     """Where reading a session's transcript resumes after a restart: just past the entry that holds the last answer
-    the inbox has, so what the session wrote while the app was down is still told. With no such entry -- no answer
+    the Stream Inbox has, so what the session wrote while the app was down is still told. With no such entry -- no answer
     yet, or one the transcript does not hold -- everything already there counts as told (``total``)."""
     wanted = (last_answer or "").strip()
     if wanted:
@@ -347,7 +347,7 @@ async def restore_from_machine() -> dict:
         return {"last_answer": last_answer}
     asked = question_of(ap.pending_user_input())
     pending = {"text": asked["text"], "options": asked["options"]} if asked else None
-    # The inbox line of a question is the question, not an answer.
+    # The Stream Inbox line of a question is the question, not an answer.
     if pending and last_answer and last_answer.startswith(pending["text"]):
         last_answer = str(getattr(answers[-2], "text", "") or "") if len(answers) > 1 else None
     follow = None
@@ -362,7 +362,7 @@ async def restore_from_machine() -> dict:
 
 
 class RemoteControlChat:
-    """Runs the conversation's turns. ``run_turn`` and ``post`` are the assistant and the inbox; a caller that has
+    """Runs the conversation's turns. ``run_turn`` and ``post`` are the assistant and the Stream Inbox; a caller that has
     neither (a test of the transport) passes its own. ``restore`` reads the state back after a restart; a chat
     given its own ``run_turn`` has none unless it passes one."""
 
@@ -374,10 +374,10 @@ class RemoteControlChat:
         unspoken: Unspoken | None = None,
     ) -> None:
         self._restore = restore or (restore_from_machine if run_turn is None else None)
-        #: A chat given its own inbox says no first line unless it also says how to tell the inbox is empty.
+        #: A chat given its own Stream Inbox says no first line unless it also says how to tell the Stream Inbox is empty.
         self._unspoken = unspoken or (nothing_said_yet if post is None else None)
         self._run_turn = run_turn or assistant_turn
-        self._post = post or post_to_inbox
+        self._post = post or post_to_stream_inbox
         #: The reader of the session: a turn, then whatever the session says after it.
         self._task: asyncio.Task | None = None
         #: True from a message until its turn's ``done``: one message at a time.
@@ -436,8 +436,8 @@ class RemoteControlChat:
     async def _say(self, sender: str, text: str) -> None:
         try:
             await self._post(sender, text)
-        except Exception as e:  # noqa: BLE001 — the inbox copy must not end the turn
-            logger.warning("remote control: could not write to the inbox conversation: %s", e)
+        except Exception as e:  # noqa: BLE001 — the Stream Inbox copy must not end the turn
+            logger.warning("remote control: could not write to the Stream Inbox conversation: %s", e)
 
     async def greet(self, machine: str, listener: Listener | None = None) -> bool:
         """The assistant's first line, when the machine opens: said once, into a conversation nothing was said in
@@ -529,7 +529,7 @@ class RemoteControlChat:
 async def _owner() -> str:
     try:
         return await owner_name()
-    except Exception:  # noqa: BLE001 — a name for the inbox line; never a reason to refuse the message
+    except Exception:  # noqa: BLE001 — a name for the Stream Inbox line; never a reason to refuse the message
         return "Me"
 
 

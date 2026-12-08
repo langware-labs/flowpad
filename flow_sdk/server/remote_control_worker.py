@@ -2,7 +2,7 @@
 
 A machine set up from Remote control is a hub ComputeNode like one from ``flow connect``, and is connected the same
 way: the ``user_machine`` worker dials the hub and serves the node. Here the APP runs that worker, inside the
-server process -- the Remote control conversation writes the assistant's session and the inbox rows, and a second
+server process -- the Remote control conversation writes the assistant's session and the Stream Inbox rows, and a second
 writer beside a live server is lock contention (``core/headless_turn``).
 
 One task at most. It starts at boot and right after Remote control setup registered the node, and only for a

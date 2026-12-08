@@ -197,10 +197,10 @@ statements:
     about:
       - flow_sdk/core/compute/it_session.py:99
       - flow_sdk/server/routes/it_session.py:68
-  - text: Everything done remotely is visible at the machine, in the Remote control conversation in its inbox. The hub stores the conversation and can read it.
+  - text: Everything done remotely is visible at the machine, in the Remote control conversation in its Stream Inbox. The hub stores the conversation and can read it.
     basis: stated
     issues:
-      - There is no Remote control conversation; what the hub runs on a machine today (flow_sdk/compute/user_machine/worker.py:135, flow_sdk/core/compute/it_session.py) leaves nothing in the machine's inbox.
+      - There is no Remote control conversation; what the hub runs on a machine today (flow_sdk/compute/user_machine/worker.py:135, flow_sdk/core/compute/it_session.py) leaves nothing in the machine's Stream Inbox.
     about:
       - flow_sdk/core/compute/it_session.py:1
   - text: 'The assistant on the machine runs separately from the remote connection: a running job finishes when the time ends or the connection drops, and a new connection shows it still going.'
@@ -212,7 +212,7 @@ statements:
   - text: Only the machine's owner can control it.
     basis: stated
 requirements:
-  - text: A Remote control conversation between the owner and the Flowpad Assistant on the machine, carried over the machine's hub connection, shown in the inbox of the machine and of the hub page.
+  - text: A Remote control conversation between the owner and the Flowpad Assistant on the machine, carried over the machine's hub connection, shown in the Stream Inbox of the machine and of the hub page.
   - text: On a locked node flow_sdk/compute/user_machine/worker.py must always refuse run, pty, file, set_env and shutdown operations, and accept the conversation's messages only while unlocked.
   - text: flow_sdk/core/compute/it_session.py refusal must also refuse on a locked machine and on a machine that is not a deployed one allowing IT messages.
   - text: A job the assistant started for the conversation must keep running when the time ends or the connection drops, and the conversation must show its state on the next connection.

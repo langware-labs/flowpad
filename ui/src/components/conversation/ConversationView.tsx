@@ -521,8 +521,8 @@ export function ConversationView({
   const ownNode = useRemoteControlOwnNode();
   const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
   const namedNode = isRemoteControl ? dockNode : null;
-  // Opened from the inbox the conversation names no machine: on the hub page it is looked up among the person's own.
-  const lookedUpNode = useRemoteControlMachine(isRemoteControl && !namedNode && isHubOnly() ? conversationId : null);
+  // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
+  const lookedUpNode = useRemoteControlMachine(isRemoteControl && !namedNode && !dataContext.caps.localFiles ? conversationId : null);
   const remoteNode = namedNode ?? lookedUpNode;
   const drivenNode =
     remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;

@@ -18,7 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RELEASES = HERE.parents[2] / "releases"  # flowpad_assistant/releases, beside .claude/
-INSTANCE = Path.home() / ".flow" / "instances" / os.environ.get("FLOW_INSTANCE", "prod")
+# This instance's own folder (the worker runs with FLOW_INSTANCE pinned; FLOW_HOME moves the root).
+ROOT = Path(os.environ.get("FLOW_HOME") or Path.home() / ".flow")
+INSTANCE = ROOT / "instances" / os.environ.get("FLOW_INSTANCE", "prod")
 VERSION = re.compile(r"version=(\d+\.\d+\.\d+)")
 
 

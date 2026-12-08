@@ -201,6 +201,14 @@ async def _live_session(e: Env) -> AgenticProcess:
     return await process.save()
 
 
+async def _remote_control_chat(e: Env) -> AgenticProcess:
+    from flow_sdk.core.compute.remote_control_chat import _assistant_process
+
+    process = await _assistant_process(f"conversation-{uuid.uuid4()}")
+    process.worker_type = e.worker_type
+    return await process.save()
+
+
 async def _graph_workflow_agent(e: Env) -> AgenticProcess:
     # ``GraphWorkflowManager`` agent node — mirrored: the node's definition rides the PTY instruction.
     return await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), visible=False,
@@ -332,6 +340,7 @@ ROWS: tuple[Row, ...] = (
     Row("chief_of_staff", partial(_agent_deployment, chief_of_staff=True), (L.COMMON, L.INSTRUCTIONS, L.COS_TASKS)),
     Row("task_dispatch", _task_dispatch, (L.COMMON, L.INSTRUCTIONS), sites=("flow_sdk/tasks/dispatch.py",)),
     Row("live_session", _live_session, (L.COMMON,), sites=("flow_sdk/app/actions/execute_prompt.py",)),
+    Row("remote_control_chat", _remote_control_chat, (L.COMMON,), sites=("flow_sdk/core/compute/remote_control_chat.py",)),
     Row("graph_workflow_agent", _graph_workflow_agent, (L.COMMON,),
         sites=("flow_sdk/graph_workflow_manager/manager.py",)),
     Row("trigger", _trigger, (L.COMMON,), sites=("flow_sdk/automations/compat.py",)),

@@ -2,7 +2,7 @@
 
 Such a machine writes its own Remote control conversation (``remote_control_chat``): what was asked from the
 phone and what the assistant answered, as it happens, hub or no hub. The hub keeps the same exchange as a
-conversation of its owner's, and a desktop mirrors its owner's hub conversations -- so the machine's inbox showed
+conversation of its owner's, and a desktop mirrors its owner's hub conversations -- so the machine's Stream Inbox showed
 the exchange twice. Here the hub's copy is hub-only on such a machine, the way a hub-only message kind is: read
 at the hub, never kept as a local row.
 
