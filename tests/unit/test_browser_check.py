@@ -59,6 +59,8 @@ def machine(monkeypatch):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Port)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr("flow_sdk.core.agent_browser.ensure_running", lambda driver: SimpleNamespace(port=server.server_port))
+    # The window above is the browser's: up, whatever is installed on the machine running the test.
+    monkeypatch.setattr("flow_sdk.core.browser_drivers.window_state", lambda name: "running")
     yield SimpleNamespace(client=client, prefs=prefs, window=in_window)
     server.shutdown()
 
