@@ -6,11 +6,12 @@ description: 'Builds and edits Flowpad Charts — one entity for every kind of c
   with sub-flow blocks that open other charts), a flowchart (a decision flow of short
   questions and outcomes, with state and notes beside it), a C4 architecture diagram
   (context to deployment views), an architecture chart (services, stores and clients in
-  grouped boxes), an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes
+  grouped boxes), a timeline (a journey over time — a session, a run, an incident — with its waits and problems),
+  an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes
   the chart''s files, indexes it, and shows it. For review comments on charts, show them in
   a mockify mock.
   Use for "chart this flow", "draw the network flow", "sequence diagram of X", "flowchart /
-  decision flow of X", "C4 diagram", "software architecture of X", "services / db diagram",
+  decision flow of X", "C4 diagram", "software architecture of X", "timeline of X" / "the journey of this session", "services / db diagram",
   "make a whiteboard / board / diagram", "mermaid diagram", or converting a chart between
   formats. NOT for a clickable UX journey (mockify), a data dashboard or report with numbers
   (html-builder + dataviz), or slides (decker).'
@@ -30,6 +31,7 @@ and its drawing rules — **read that one file before you write the chart**.
 | `sequence` | who calls whom, in order: protocols, auth flows, request paths, integrations | `chart.json` (kind `chartit.sequence`) | `formats/sequence.md` |
 | `flowchart` | a decision flow: which way a request goes and what decides it | `flowchart.json` (kind `chartit.flowchart`) | `formats/flowchart.md` |
 | `component_tree` | what things are made of: building blocks (with their properties) on the left, each column right built from the ones before | `component_tree.json` (kind `chartit.component_tree`) | `formats/component_tree.md` |
+| `timeline` | a journey over time: who acted when, how long each step took, where someone waited, what went wrong — a person's session in an app, an agent's run, an incident | `timeline.json` (kind `chartit.timeline`) | `formats/timeline.md` |
 | `c4` | software architecture: people, systems, containers, stores, components, and how they talk — at one C4 level per chart | `c4.json` (kind `chartit.c4`) | `formats/c4.md` |
 | `architecture` | the real deployment in one picture: services, databases, clients and where each runs, with numbered steps of one request | `architecture.json` (kind `chartit.architecture`) | `formats/architecture.md` |
 | `excalidraw` | a free sketch: architecture boxes, a layout, a rough idea | `board.json` (Excalidraw scene) | `formats/excalidraw.md` |
@@ -54,6 +56,7 @@ sequence set's repeated sub-flow is real.
 - The real deployment in one picture — which services, stores and clients run where, and the steps of
   one request through them → `architecture`.
 - What a thing is made of — its building blocks, their fields, and what nests in what → `component_tree`.
+- What happened over time — a session, a run, an incident, with its waits and problems → `timeline`.
 - A catalogue of typed records you browse and edit (rows linking to docs of fields) → not a chart: `index.md` tables and `card` blocks (`flow cards tree|check`, `docs/glossary.md`).
 - Free layout → `excalidraw`. A state machine, ER, class diagram or gantt → `mermaid`.
 
@@ -125,7 +128,7 @@ flow show entity chart-<uuid>
 ```
 
 **The copy that opens anywhere — one HTML file.** A format that has `templates/<format>/export_html.py`
-(today: `sequence`, `flowchart`, `component_tree`) also gets `$D/<name>.html`, next to its source file:
+(today: `sequence`, `flowchart`, `component_tree`, `timeline`) also gets `$D/<name>.html`, next to its source file:
 
 ```bash
 python3 -I <this skill>/templates/<format>/export_html.py "$D"
