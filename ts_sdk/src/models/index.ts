@@ -8,6 +8,7 @@ export * from './CloudOrigin';
 export * from './BrowserSpec';
 export * from './ChannelSpec';
 export * from './MessageSender';
+export * from './ChatRoom';
 export * from './ContactProfile';
 export * from './BootstrapInfo';
 export * from './JobItem';

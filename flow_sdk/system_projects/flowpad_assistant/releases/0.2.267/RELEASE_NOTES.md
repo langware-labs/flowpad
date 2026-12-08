@@ -36,3 +36,4 @@ source_hash: 35f520d2d7470825
 
 - Clearing a remembered Stream Inbox channel filter works, and the whole **Showing** chip clears it.
 - Hebrew copied from Claude Code on Windows pastes in the order it was written.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+import logging
+from typing import Any, Awaitable, Callable
 
+from flow_sdk.builtin.agentic_process import agentic_process as ap_module
+from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
 
@@ -47,3 +52,39 @@ def history(trigger: Trigger) -> list[dict[str, Any]]:
     from flow_sdk.fs_store.operations.trigger_log import discover
 
     return list(reversed(discover(trigger.name, limit=100)))
+
+
+class Agent(ClaudeDriver):
+    """A session's worker as a Python function: ``play(session, prompt)`` is one turn of the agent.
+
+    Only the model is swapped: the driver is the real one and so is the turn — admission, busy, the
+    queue held behind it, the drain at its end. ``heard`` is every prompt a turn took; ``await turn()``
+    is the next turn that ENDED, so a test waits for the agent instead of sleeping."""
+
+    def __init__(self, play: Callable[[AgenticProcess, str], Awaitable[None]]) -> None:
+        self.play, self.heard, self._ended = play, [], asyncio.Queue()
+
+    async def turn(self) -> str:
+        return await self._ended.get()
+
+    async def headless_prompt(self, process: AgenticProcess, instruction: str) -> Any:
+        taken = await run_headless_turn(self, process, _Turn(self, process), prompt=instruction, context=None,
+                                        logger=logging.getLogger(__name__))
+        ap_module._PROMPT_TASKS[str(process.id)].add_done_callback(lambda _: self._ended.put_nowait(instruction))
+        return taken
+
+
+class _Turn:
+    transcript_path = None
+
+    def __init__(self, agent: Agent, session: AgenticProcess) -> None:
+        self.agent, self.session = agent, session
+
+    def get_session_id(self) -> None:
+        return None
+
+    async def execute(self, *, prompt: str, context: Any):  # noqa: ARG002 — a worker's contract
+        self.agent.heard.append(prompt)
+        await self.agent.play(self.session, prompt)
+        return
+        yield  # an async generator, as a worker's turn is

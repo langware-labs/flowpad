@@ -46,6 +46,7 @@ import { dataManager, Task, TaskKind } from '@sdk';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { AskForHelpButton } from '@src/components/help/AskForHelpButton';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
+import { TooltipProvider } from '@src/components/ui/tooltip';
 import { png } from '../utils/ask-for-help';
 
 afterEach(() => {
@@ -222,15 +223,23 @@ describe('AskForHelpButton — the current task button', () => {
       delivered: true,
       unread: 2,
     };
-    vi.spyOn(dataManager, 'callAction').mockResolvedValue({ requests: [ticket] });
-    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
+    const callAction = vi.spyOn(dataManager, 'callAction').mockResolvedValue({ requests: [ticket] });
+    render(
+      <TooltipProvider>
+        <AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />
+      </TooltipProvider>,
+    );
 
     await waitFor(() =>
       expect(screen.getByTestId('vibe-assign-task').getAttribute('title')).toBe('Your help requests'),
     );
     fireEvent.pointerDown(screen.getByTestId('vibe-assign-task'), { button: 0 });
     fireEvent.click(screen.getByTestId('vibe-assign-task'));
-    fireEvent.click(await screen.findByTestId('help-request-ticket-1'));
+    // One click on the row's X closes the ticket on the hub, without opening it.
+    fireEvent.click(await screen.findByTestId('help-request-close-ticket-1'));
+    expect(callAction.mock.calls.map(([a]) => a.name)).toContain('close');
+    expect(h.openDock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('help-request-ticket-1'));
     expect(h.openDock).toHaveBeenCalledTimes(1);
   });
 

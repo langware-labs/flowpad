@@ -206,7 +206,10 @@ def main():
     reload_enabled = settings.reload_enabled
     _register_stack_dump(settings.logs_dir / "server" / "stacks.log")
 
-    print(f"Starting Flowpad server at http://{host}:{port}")
+    from flow_sdk._version import __version__  # noqa: PLC0415
+
+    # The version is in the log of every start: a diagnosis dates data by the version that wrote it.
+    print(f"Starting Flowpad server version={__version__} at http://{host}:{port}")
     print(f"Bootstrap endpoint: http://{host}:{port}/api/v1/graph/bootstrap")
     if reload_enabled:
         print("Auto-reload: enabled (watching *.py files)")

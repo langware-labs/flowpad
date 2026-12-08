@@ -23,6 +23,9 @@ import {
   type PublishedView,
   type RequestInstallResult,
   type IBrowser,
+  sameProfile,
+  type IStakeholders,
+  type StakeholderKind,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
@@ -519,24 +522,31 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-/** What a browser choice holds: a browser's id (`<app>:<profile>`) or a browser driver's name. */
+/** What a browser choice holds: a browser's id (`<app>:<profile>`); "" for none. */
 export type SessionBrowser = string;
 
-export interface BrowserStatus {
-  /** What the project recommends. */
-  setting: SessionBrowser;
-  /** The person's own pick for this project on this computer; "" when none. */
-  pick: SessionBrowser;
-  /** The driver in use: for a session what it resolves to, else what a new session here gets. */
-  effective: SessionBrowser;
-  /** The one browser in use: the profile that was chosen, else the first its driver reaches; "" when none. */
-  effective_browser: string;
-  /** Which rung decided `effective`. */
-  source: 'pick' | 'session' | 'project' | 'default';
-  /** The browser that was asked for but this worker cannot use, by its title; "" when the choice stood. */
-  requested: string;
-  /** This session's worker, by vendor key. */
+/** The browser a session has (`BrowserLaunch`), or why it has none. */
+export interface SessionBrowserLaunch {
+  /** The browser's id; "" when the session has none. */
+  browser: SessionBrowser;
+  name: string;
+  /** The driver that reaches it; "" with no browser. */
+  kind: string;
+  /** Who decided: the person's order for the session, its launch, or this computer's selected browser. */
+  source: 'user' | 'launch' | 'selected' | 'none';
+  /** The session's worker, by vendor key. */
   worker: string;
+  /** With no browser, the one that was asked for; "" when none was. */
+  asked: SessionBrowser;
+  /** With no browser, why. */
+  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use';
+}
+
+export interface BrowserStatus {
+  /** The browser selected on this computer, for every project; "" when none is. */
+  selected: SessionBrowser;
+  /** For a session: the browser it launches with; else what a new session here would get. */
+  session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
@@ -569,6 +579,8 @@ export class Project extends APIEntity<Project> {
   /** Local collaboration presence (session-code join, no roles). Renamed from
    *  `members` so that name is free for the hub role roster. */
   presence: ProjectMember[] = [];
+  /** The rooms and people attached to this project without being its members. Kept on this machine only. */
+  stakeholders: IStakeholders = { rooms: [], profiles: [] };
   /** The resolved dependencies' folders: extra directories auto-added to every
    *  agentic worker's --add-dir set and browseable in the Explorer as their own
    *  root. Mirrors the backend Project.include_dirs. */
@@ -615,6 +627,7 @@ export class Project extends APIEntity<Project> {
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
     this.host_member_id = (entity.host_member_id as string | null | undefined) ?? null;
     this.presence = (entity.presence as ProjectMember[] | undefined) ?? [];
+    this.stakeholders = entity.stakeholders ?? { rooms: [], profiles: [] };
     this.include_dirs = (entity.include_dirs as string[] | undefined) ?? [];
     this.context_roots = (entity.context_roots as string[] | undefined) ?? [];
     this.context_dir_infos = (entity.context_dir_infos as ProjectContextDirInfo[] | undefined) ?? [];
@@ -699,6 +712,25 @@ export class Project extends APIEntity<Project> {
    * invites — a membership grant, with no publish gate (a dirty tree still
    * invites) and no re-publish. On an unpublished one it publishes first.
    */
+  /** Attach a room, or a person the user trusts, to this project as a stakeholder; or detach it.
+   *  An untrusted person is refused (`UNTRUSTED`). */
+  async setStakeholder(
+    kind: StakeholderKind,
+    entry: { channel: string; address: string; name?: string | null },
+    attached = true,
+  ): Promise<void> {
+    const info = new ActionInfo(attached ? 'stakeholders-attach' : 'stakeholders-detach', Project.type, this.id, 'POST');
+    info.bodyParameters = { kind, channel: entry.channel, address: entry.address, name: entry.name ?? undefined };
+    const held = await dataManager.callAction<unknown, IStakeholders>(info);
+    if (held) dataManager.deepAssign(this, { stakeholders: held });
+  }
+
+  /** Whether `address` on `channel` is attached to this project. */
+  holdsStakeholder(kind: StakeholderKind, channel: string, address: string): boolean {
+    const held = kind === 'room' ? this.stakeholders.rooms : this.stakeholders.profiles;
+    return held.some((e) => sameProfile(e, channel, address));
+  }
+
   async invite(users: ShareInvitee[] = [], opts: ProjectInviteOptions = {}): Promise<ShareResult> {
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
     const note = opts.note?.trim();
@@ -1265,13 +1297,14 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The project's default browser on this computer — a browser's id or a driver's name, or ""
-   *  to go back to what the project recommends. Saved on this instance, never in the project. */
+  /** Select the browser this computer's sessions use (a browser's id; "" selects none). Saved
+   *  on this instance, for every project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
-  /** One session's own browser (a browser's id or a driver's name); it applies at the session's next launch. */
+  /** The person's order for one session (a browser's id; "" gives the choice back to the
+   *  selected browser); it applies at the session's next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
@@ -1296,8 +1329,8 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: string }>('browser-reset', { browser });
   }
 
-  /** The project's browser, what is available, and — for a session — what it resolves to
-   *  and its last browser call. */
+  /** This computer's browsers, the selected one, and the browser a session has (with its last
+   *  browser call), or why it has none. */
   async browserStatus(processId?: string): Promise<BrowserStatus> {
     const qs = processId ? `?process_id=${encodeURIComponent(processId)}` : '';
     return this.get<BrowserStatus>(`browser-status${qs}`);

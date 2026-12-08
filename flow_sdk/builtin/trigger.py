@@ -743,6 +743,75 @@ class Trigger(ProjectedFields, Entity):
         self.project_id = self.project_id or process.project_id
         return None
 
+    @classmethod
+    async def call_back(cls, process: Any, prompt: str, *, at: Optional[datetime] = None,
+                        every: Optional[str] = None, times: Optional[int] = None,
+                        until: Optional[datetime] = None) -> "Trigger":
+        """A callback into ``process``: once ``at`` a time, or ``every`` '30s' / '10m' / '2h' / '1d' until
+        ``times`` runs or ``until``. Saved, linked to the session and armed. Asking again for a repeat
+        that already runs answers that one. Raises ``ValueError`` with the words a caller shows."""
+        prompt = (prompt or "").strip()
+        if not prompt:
+            raise ValueError("A callback needs the prompt the session gets.")
+        if bool(at) == bool(every):
+            raise ValueError("Give exactly one of at=<time> or every=<'10m'>.")
+        if at and (times or until):
+            raise ValueError("times / until go with every.")
+        if every:
+            every = every.strip().lower()
+            stored = await type(process).get_by_id(process.id) or process  # its links, as saved
+            same = [t for t in await pending_callbacks(stored)
+                    if t.sched_trigger_type == "interval" and t.expr == every
+                    and any(a.prompt == prompt for a in t.actions)]
+            if same:
+                return same[0]
+        rule = cls(
+            name=" ".join(prompt.split())[:60],
+            trigger_type=TriggerType.SCHEDULE,
+            sched_trigger_type="interval" if every else "date",
+            expr=every or at.astimezone().isoformat(timespec="seconds"),
+            max_runs=times,
+            expires_at=until,
+            actions=[TriggerAction(action_type=ActionType.PROMPT_PROCESS,
+                                   target_type_id=str(process.typeid), prompt=prompt)],
+            scope="user",
+        )
+        problem = _schedule_problem(rule.expr, rule.sched_trigger_type, rule.timezone) or await rule.bind_callback()
+        if problem:
+            raise ValueError(problem)
+        await rule.save()
+        await rule.link_process()
+        from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
+
+        await arm_trigger(rule, replace=True)
+        return rule
+
+    async def fire(self) -> None:
+        """This schedule's time came: what the scheduler does on its tick — a rule that ended, is off or
+        does not run on this machine is skipped, exactly as there."""
+        await _fire_schedule_job(str(self.id))
+
+    async def cancel(self, *, tell_session: bool = False, by: str = "") -> None:
+        """End it now (status ``cancelled``); the row and its runs stay. ``tell_session`` is for a
+        cancel the session did not make itself (a person, in Automations): the session is told —
+        unless ``by`` names that very session, which knows."""
+        from flow_sdk.automations.lifecycle import end, status  # noqa: PLC0415
+
+        process = await self.target_process() if tell_session and status(self) == "active" else None
+        await end(self, "cancelled")
+        if process is not None and str(process.id) != by:
+            await self.tell_session(
+                "a person cancelled it. Nothing more will run; do not set it again by yourself.", process
+            )
+
+    async def tell_session(self, words: str, process: Any = None) -> None:
+        """Say how this callback ended to the session it was to call back, at its next idle moment."""
+        process = process or await self.target_process()
+        if process is not None:
+            from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
+
+            await process.deliver_when_idle(f"This is trigger {self.id} ({self.name}): {words}", source=CALLBACK_SOURCE)
+
     async def delete(self):
         """Every delete leaves nothing behind: no link on the session it calls back, no live subscription."""
         from flow_sdk.builtin.trigger_arming import disarm_trigger  # noqa: PLC0415
@@ -903,9 +972,11 @@ class Trigger(ProjectedFields, Entity):
     @core_action.post(action_name="cancel")
     async def cancel_action(self, request: Request) -> ApiResponse:
         """POST /graph/trigger/<id>/cancel — end it now (status ``cancelled``); the row and its runs stay."""
-        from flow_sdk.automations.lifecycle import end, status  # noqa: PLC0415
+        from flow_sdk.automations.lifecycle import status  # noqa: PLC0415
 
-        await end(self, "cancelled")
+        request_info = get_current_request_info()
+        body = await request_info.get_post_data() if request_info else {}
+        await self.cancel(tell_session=True, by=str((body or {}).get("origin_process") or ""))
         return ApiSuccessResponse(data={"id": self.id, "status": status(self)})
 
     @core_action.all(action_name="update")

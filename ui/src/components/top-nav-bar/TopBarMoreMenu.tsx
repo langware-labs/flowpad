@@ -2,13 +2,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Cast, Menu } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, type TypeId } from '@sdk';
-import {
-  attentionEntityActionClassName,
-  chromeEntityActionClassName,
-} from '@src/components/entity-actions/action-button-styles';
+import { chromeEntityActionClassName, wideClusterButtonAttrs } from '@src/components/entity-actions/action-button-styles';
 import { ContextMenuButton, contextMenuAvailable } from '@src/components/entity-actions/ContextMenuButton';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import {
+  isArmed,
   RemoteControlPanel,
   RemoteControlTimeLeft,
   useRemoteControl,
@@ -37,7 +35,8 @@ const DETAIL = 'shrink-0 text-[11px] text-muted-foreground';
  * Remote control opens its panel (`RemoteControlPanel`) the same way, under this button; a dock
  * carrying `remote-control=open` opens it on arrival, and one carrying `remote-control-assertion`
  * (the fingerprint answer the hub page hands back) is given to the machine first — that is what
- * turns remote control on. It is a machine setting, absent on the hub.
+ * turns remote control on. It is a machine setting, absent on the hub. While the machine is open the bar
+ * also carries the "Being controlled" chip.
  */
 export function TopBarMoreMenu({
   contextTypeId,
@@ -95,34 +94,44 @@ export function TopBarMoreMenu({
 
   return (
     <>
-      {/* While this machine can be controlled remotely, the bar says so: a glowing icon, first in the row.
-          A click opens the panel (the time left, Lock now). Gone the moment it is off again. */}
+      {/* While this machine is open to remote control, the bar says so: a glowing chip, first in the row, with
+          the time left and Lock now. A click on its text opens the panel. Gone the moment it is locked again.
+          `me-2`: the ring and the glow reach outside the chip, and must not lie on the next icon. */}
       {showRemoteControl && status?.available && status.on && (
-        <Tooltip delayDuration={600}>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={`order-first ${attentionEntityActionClassName} h-8 w-8 [&_svg]:size-[18px]`}
-              aria-label={t`Remote control is on`}
-              onClick={() => setRemoteControlOpen(true)}
-              data-testid="top-nav-remote-control"
-              data-attention="true"
-            >
-              <Cast />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="text-xs" data-testid="top-nav-remote-control-tooltip">
-            {status.open_until ? (
-              <Trans>
-                Remote control is on · <RemoteControlTimeLeft until={status.open_until} />
-              </Trans>
-            ) : (
-              t`Remote control is on`
-            )}
-          </TooltipContent>
-        </Tooltip>
+        <span
+          className="order-first me-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-amber-500/20 px-2 text-xs font-medium text-amber-800 shadow-[0_0_12px_rgba(245,158,11,0.55)] ring-2 ring-amber-500/60 dark:text-amber-400"
+          data-testid="top-nav-remote-control"
+          data-attention="true"
+        >
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+            onClick={() => setRemoteControlOpen(true)}
+            data-testid="top-nav-remote-control-open"
+            {...wideClusterButtonAttrs}
+          >
+            <Cast className="size-4 shrink-0" aria-hidden />
+            <span>
+              {status.open_until ? (
+                <Trans>
+                  Being controlled · <RemoteControlTimeLeft until={status.open_until} />
+                </Trans>
+              ) : (
+                <Trans>Being controlled</Trans>
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="whitespace-nowrap rounded border border-amber-600/70 px-1.5 py-0.5 hover:bg-amber-500/20 disabled:opacity-50"
+            onClick={() => void remoteControl.lock()}
+            disabled={remoteControl.busy}
+            data-testid="top-nav-remote-control-lock"
+            {...wideClusterButtonAttrs}
+          >
+            <Trans>Lock now</Trans>
+          </button>
+        </span>
       )}
       <DropdownMenu
         onOpenChange={(open) => {
@@ -186,7 +195,11 @@ export function TopBarMoreMenu({
               <span className="min-w-0 flex-1 truncate">{t`Remote control`}</span>
               {status?.available && (
                 <span className={DETAIL} data-testid="top-nav-more-remote-control-state">
-                  {status.on ? t`on` : t`off`}
+                  {status.on
+                    ? t`on`
+                    : isArmed(status)
+                      ? t`on · locked`
+                      : t`off`}
                 </span>
               )}
             </DropdownMenuItem>

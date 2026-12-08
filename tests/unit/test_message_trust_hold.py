@@ -83,3 +83,20 @@ async def test_trusting_a_conversations_senders_releases_all_of_them_and_no_one_
     assert {str(m.id) for m in held} <= set(woken) and str(other.id) not in woken
     assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 0
     assert (await Conversation.get_by_id(elsewhere)).untrusted_count == 1
+
+
+@async_context
+async def test_a_held_notice_that_names_no_sender_is_not_an_untrusted_sender(woken, announced):
+    """A channel's own notice ("You are no longer on this pull request") has nobody to trust: it must
+    not leave a Trust the user can never clear."""
+    from flow_sdk.app.actions.flow_message_action import conversation_trust_senders
+
+    conversation_id = str(mint_uuid())
+    person, notice = await arrive(conversation_id, "github_pr:GadiTunes1"), await arrive(conversation_id, "github_pr:unknown")
+    assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 1, "the person, not the notice"
+
+    await conversation_trust_senders(await Conversation.get_by_id(conversation_id))
+
+    assert str(person.id) in woken and (await Conversation.get_by_id(conversation_id)).untrusted_count == 0
+    assert (await FlowMessage.get_by_id(notice.id)).message_processing.classification == "blocked", "still held"
+    assert (await trust.release(str(notice.id))).message_processing.classification == "pending", "Run once works"

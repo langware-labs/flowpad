@@ -143,6 +143,18 @@ def connect(
         _connect_docker(docker, name, api_base_url)
         return
 
+    from flow_sdk.core.compute import access_keys
+
+    if access_keys.this_machine_locked():
+        # A Remote control node is served by the Flowpad app itself; a second worker for the same node would
+        # take its socket and write beside the running app.
+        typer.echo(
+            "Remote control is set up on this machine: the Flowpad app serves it to the hub while it runs. "
+            "`flow connect` is not needed here.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
     machine_id = _machine_id()
     port = get_instance_settings().port
     typer.echo(f"Hub:      {api_base_url}")

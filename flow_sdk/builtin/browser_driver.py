@@ -31,6 +31,7 @@ class BrowserDriver(Entity):
     workers: dict[str, WorkerSetupSpec] = APIField(default_factory=dict)
     mcp: Optional[BrowserMcpSpec] = APIField(default=None)
     managed: bool = APIField(default=False)
+    listed: bool = APIField(default=True)
     apps: list[str] = APIField(default_factory=list)
     probe: BrowserProbe = APIField(default=BrowserProbe.CDP)
     setup_in_flowpad: bool = APIField(default=False)
@@ -67,9 +68,9 @@ class BrowserDriver(Entity):
                 workers.append({
                     "worker": vendor.key,
                     "label": vendor.label,
-                    # One word for the worker's row (``BrowserStatus``): no session is asked, so nothing is proven live.
-                    "state": browser_drivers.transport_of(name, vendor.key, has_switch=browser_choice.has_switch(vendor.key),
-                                                          installed=bool(hint.get("installed")), window=window).status.value,
+                    # One word for the worker's row: no session is asked, so nothing is proven.
+                    "state": browser_drivers.worker_state(name, vendor.key, has_switch=browser_choice.has_switch(vendor.key),
+                                                          installed=bool(hint.get("installed")), window=window),
                     "setup": setup.setup if setup is not None else "",
                 })
             apps = [{"id": app, "name": (app_def(app).name if app_def(app) else app), "installed": bool(app_binary(app))}

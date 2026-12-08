@@ -31,9 +31,9 @@ test 1: the header line shows the user's channels as round marks
 - [browser] validate exactly one data-testid="attached-channel" with data-provider="slack" and data-state="on" (green dot, coloured Slack mark), plus data-testid="attached-channels-add" and data-testid="attached-channels-details"
 - [browser] validate every conversation row's source chip (data-chip-type="source") shows the same coloured mark
 
-test 2: a mark filters; × shows everything again
-- [browser] click the mark: it gains a ring (aria-pressed="true"), the other marks dim, the + is replaced by data-testid="attached-channels-clear" (the details control stays), and only rows whose latest message came through that source stay listed
-- [browser] click ×: every row is back, the + returns and details is still there
+test 2: a mark filters; clicking it again shows everything
+- [browser] click the mark: it gains a ring (aria-pressed="true"), the other marks dim, the + and the details control stay, and only rows whose latest message came through that source stay listed
+- [browser] click the mark again: every row is back, the + and details are still there
 
 test 3: the details popover is where on/off and delete live
 - [browser] click data-testid="attached-channels-details": one data-testid="attached-channel-row" per channel with its switch and trash

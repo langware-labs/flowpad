@@ -30,16 +30,20 @@ def _repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _write_notes(repo: Path, result: dict) -> None:
-    path = Path(result["path"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\nsource_hash: {result['source_hash']}\n---\n# notes\n")
+def _write_notes(repo: Path, result: dict, *, fixes: bool = True) -> None:
+    for key in ("path", "fixes_path") if fixes else ("path",):
+        path = Path(result[key])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"---\nsource_hash: {result['source_hash']}\n---\n# notes\n")
 
 
 def test_missing_then_fresh_then_stale_only_on_a_user_visible_commit(tmp_path):
     repo = _repo(tmp_path)
     first = plan_mod.plan(repo, "1.0.1", None, "HEAD")
-    assert (first["status"], first["from"], first["commits"]) == ("missing", "v1.0.0", ["StreamInbox: channels move to the top row"])
+    assert (first["status"], first["from"]) == ("missing", "v1.0.0")
+    assert [c["subject"] for c in first["commits"]] == ["StreamInbox: channels move to the top row"]
+    _write_notes(repo, first, fixes=False)
+    assert plan_mod.plan(repo, "1.0.1", None, "HEAD")["status"] == "missing"  # BUG_FIXES.md is part of fresh
     _write_notes(repo, first)
 
     _commit(repo, "tests/unit/test_a.py", "a test")

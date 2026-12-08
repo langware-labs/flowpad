@@ -1394,7 +1394,9 @@ async def handle_add_message(
         # Session messages always ride the HTTP slow path: the WS bridge body
         # is text-only and would drop the session-snapshot carrier attachment.
         and not remote_worker_session_id
-        # So do replies: the WS body has no room for the quote / thread root.
+        # So do replies: the WS body has no room for the quote / thread root. A quote of a message
+        # outside any thread has no root, so the quote is asked about by itself.
+        and not reply_to_id
         and not thread_root_id
         # So do tags: the WS body is text-only, and the hub must read who was tagged.
         and not mentions
@@ -1652,7 +1654,7 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     # snapshot that brought that here would be overwritten by this stale copy.
     # The line anchors the session in the chat as its first message; the host
     # records it as the starting message when the request lands.
-    await emit_session_event(
+    requested = await emit_session_event(
         session,
         "requested",
         someone_typeid,
@@ -1664,6 +1666,12 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
             )
         },
     )
+    origin_process, on_reply = str(body.get("origin_process") or "").strip(), str(body.get("on_reply") or "").strip()
+    if requested and origin_process and on_reply:
+        # The session that asked waits on the request: its approval or decline wakes it (reply_callbacks).
+        from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+        await reply_callbacks.create(origin_process, str(conv.id), requested, on_reply)
     return ApiSuccessResponse(data=session.model_dump(mode="json"))
 
 

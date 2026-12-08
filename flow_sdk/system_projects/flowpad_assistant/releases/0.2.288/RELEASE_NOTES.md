@@ -21,3 +21,4 @@ source_hash: f980e5f5f3ca97a4
 ## Fixed
 - The team agent no longer says it asked the customer when it only passed your note on.
 - If the desk's email can't be set, the desk's agent keeps running.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

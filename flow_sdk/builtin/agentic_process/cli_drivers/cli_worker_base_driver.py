@@ -1039,8 +1039,8 @@ class AgentOptions:
     # text another way (developer_instructions / custom dirs / generated config).
     SYSTEM_PROMPT_FILE_FLAG: str | None = None
     # How this worker renders the session's browser (``browser_choice``) — CLI switches only,
-    # declared per worker. None: the worker has no such switch (the browser falls back to the
-    # agent browser; the MCP set is additive).
+    # declared per worker. None: the worker has no such switch (a browser that rides one is
+    # not for this worker; the MCP set is additive).
     EXTENSION_FLAG: str | None = None
     #: The browser extension's store id — to find the browser profiles it is installed in.
     EXTENSION_ID: str | None = None

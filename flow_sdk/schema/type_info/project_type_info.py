@@ -25,6 +25,7 @@ class ProjectMeta(BaseMeta):
     host_member_id: Optional[str] = None
     artifacts: Optional[list] = None
     members: Optional[list] = None
+    stakeholders: Optional[dict] = None
     # Context-entity buckets + per-entry sidecars: a project's context folders
     # (Folder entity links, the derived ``include_dirs``) live here. Declared
     # in the meta model so the links survive a DB rebuild — without disk

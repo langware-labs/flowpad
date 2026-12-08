@@ -143,12 +143,17 @@ async def test_a_reply_by_message_is_declared_unsupported():
 
 # ── a connector read through a browser ───────────────────────────────────────
 
+#: A browser of the person's own, by its id — the only thing a source's ``browser`` holds.
+BROWSER = "chrome:Profile 2"
+
 
 @pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats"), ("telegram", "chats")])
 async def test_a_browser_connector_names_its_browser_and_parks_without_one(worker, connector, mailbox):
-    await DataDriver.loaded("agent").traverse(_row(connector=connector, browser="chrome_debug"), _view())
-    assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == "chrome_debug"
-    for config in ({}, {"browser": "no-such-browser"}):
+    await DataDriver.loaded("agent").traverse(_row(connector=connector, browser=BROWSER), _view())
+    assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == BROWSER
+    # None named, a driver's name, and Flowpad's internal browser (a source saved before a
+    # browser had to be one this computer lists) all park the source.
+    for config in ({}, {"browser": "chrome_debug"}, {"browser": "chrome:agent-default"}):
         with pytest.raises(Exception) as caught:
             await DataDriver.loaded("agent").traverse(_row(connector=connector, **config), _view())
         assert classify(caught.value)[0] is SourceHealth.CONFIG_ERROR
@@ -157,12 +162,12 @@ async def test_a_browser_connector_names_its_browser_and_parks_without_one(worke
 
 async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker):
     with pytest.raises(ValueError, match="read only"):
-        await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser="chrome_debug"), thread_key="972541234567", to="", text="hi")
+        await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi")
     assert worker.sends == []
 
 
 async def test_telegram_web_sends_into_the_chat_its_reader_keyed(worker):
-    await DataDriver.loaded("agent").send(_row(connector="telegram", browser="chrome_debug"), thread_key="123456789", to="", text="hi")
+    await DataDriver.loaded("agent").send(_row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi")
     assert (worker.sends[0]["thread_key"], worker.sends[0]["channel"]) == ("123456789", "telegram")
 
 
@@ -175,16 +180,18 @@ def test_a_send_a_person_must_fix_is_reported_as_not_authenticated():
 
 def test_only_a_browser_connector_names_a_browser():
     source = asset_module("agent")
-    assert source.browser_of({"connector": "linkedin", "browser": "extension"}) == "extension"
+    assert source.browser_of({"connector": "linkedin", "browser": BROWSER}) == BROWSER
     assert source.browser_of({"connector": "linkedin", "browser": "chrome.extension.name.Profile 1"}) == "chrome:Profile 1", "a source saved with the old kind id"
-    assert source.browser_of({"connector": "gmail", "browser": "extension"}) == ""
+    assert source.browser_of({"connector": "gmail", "browser": BROWSER}) == ""
+    assert asset_module("agent", "transport").browser_ask(BROWSER) == {"browser": BROWSER, "browser_source": "launch"}, \
+        "the launch names the browser, so the selected one never replaces it"
 
 
-async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_kind(worker):
-    picked = {"id": "chrome_debug", "name": "Chrome debug"}
+async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_id(worker):
+    picked = {"id": BROWSER, "name": "Work"}
     assert AgentSource.Config.validated({"connector": "telegram", "browser": picked})
     await DataDriver.loaded("agent").traverse(_row(connector="telegram", browser=picked), _view())
-    assert asset_module("agent").browser_of(worker.fetches[0]["config"]) == "chrome_debug"
+    assert asset_module("agent").browser_of(worker.fetches[0]["config"]) == BROWSER
 
 
 def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():

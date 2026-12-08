@@ -24,3 +24,4 @@ source_hash: f9acabd657b8b876
 ## Fixed
 - **Data sources** — a brief hiccup no longer leaves a source paused for good.
 - **Needs you** — opening a session you already reviewed no longer puts it back on the list.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

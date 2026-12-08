@@ -10,9 +10,7 @@ import { adjusted } from '../../adjustableTimeout';
 // Structural only (no LLM, starts no browser). Which browsers a machine has differs,
 // so the rows are checked against what `browser-status` answers.
 
-const SETUP = ['ready', 'needs_setup'];
-const CONNECTION = ['live', 'idle', 'failed'];
-const STATUS = ['unsupported', 'needs_setup', 'failed', 'live', 'idle'];
+const STATE = ['setup_required', 'ready', 'connected', 'failing'];
 
 const row = (page: Page, id: string, part = '') => page.locator(`[data-testid="browser-row-${id}${part}"]`);
 
@@ -23,7 +21,8 @@ async function status() {
   const read = async () =>
     (await (await api.get(`/api/v1/graph/project/${project}/browser-status`)).json()).data as {
       browsers: IBrowser[];
-      effective_browser: string;
+      selected: string;
+      session: { browser: string; reason: string };
     };
   const post = (action: string, body: Record<string, unknown>) => api.post(`/api/v1/graph/project/${project}/${action}`, { data: body });
   return { read, post, api };
@@ -47,27 +46,28 @@ async function openMenu(page: Page) {
 
 test.describe('Footer browser menu', () => {
   test('one row per browser, each in a known state', async ({ page }) => {
-    const { browsers, effective_browser } = await (await status()).read();
+    const { browsers, selected } = await (await status()).read();
     const shown = browsers.filter((b) => !b.hidden);
     await openMenu(page);
-    await expect(page.locator('[data-testid="browser-picker"] [data-status]')).toHaveCount(shown.length);
+    await expect(page.locator('[data-testid="browser-picker"] [data-state][data-needs]')).toHaveCount(shown.length);
     for (const browser of shown) {
       const line = row(page, browser.id);
-      expect(SETUP).toContain(await line.getAttribute('data-setup'));
-      expect(CONNECTION).toContain(await line.getAttribute('data-connection'));
-      expect(STATUS).toContain(await line.getAttribute('data-status'));
-      const first = browser.transports[0];
-      // One button, by what is missing: Set up, then Install, then Open.
-      const button = first.needs === 'name' ? 'setup' : first.setup === 'needs_setup' && first.install_url ? 'install' : 'open';
-      await expect(row(page, browser.id, `-${button}`)).toBeVisible();
-      if (first.setup === 'needs_setup') await expect(row(page, browser.id).locator('button').first()).toBeDisabled();
+      expect(STATE).toContain(await line.getAttribute('data-state'));
+      // One button, named by the backend: Set up, Install, Open, or Show for a browser that is up.
+      await expect(row(page, browser.id, `-${browser.action}`)).toBeVisible();
+      if (browser.state === 'setup_required') await expect(line.locator('button').first()).toBeDisabled();
     }
-    await expect(row(page, effective_browser)).toHaveAttribute('data-selected', 'true');
+    if (selected) await expect(row(page, selected)).toHaveAttribute('data-selected', 'true');
+    else {
+      await expect(page.locator('[data-testid="browser-none"]')).toBeVisible();
+      await expect(page.locator('[data-testid="browser-picker"] [data-selected]')).toHaveCount(0);
+    }
   });
 
   test('a browser of the person is set up on its own setup page', async ({ page }) => {
     const { read, post, api } = await status();
-    const target = (await read()).browsers.find((b) => !b.hidden && b.transports[0].needs === 'name');
+    const before = await read();
+    const target = before.browsers.find((b) => !b.hidden && b.needs === 'name');
     test.skip(!target, 'this machine has no browser profile waiting to be set up');
     // Set up asks the backend to open the setup page inside that profile; the window itself is
     // not started here, so the request is answered by a stub and its body checked.
@@ -89,21 +89,29 @@ test.describe('Footer browser menu', () => {
       expect((await post('browser-name', { browser: target!.id, name: 'QA set up' })).status()).toBe(200);
       const named = (await read()).browsers.find((b) => b.id === target!.id)!;
       expect(named.name).toBe('QA set up');
-      expect(named.transports[0].needs).not.toBe('name');
+      expect(named.needs).not.toBe('name');
+      // The first browser a person sets up becomes the selected one.
+      if (!before.selected) expect((await read()).selected).toBe(target!.id);
       expect((await post('browser-name', { browser: target!.id, name: '' })).status()).toBe(400);
     } finally {
       unmap(target!.id);
+      await post('set-browser', { browser: before.selected });
     }
   });
 
   test('a browser is renamed, hidden and shown again', async ({ page }) => {
     const { read, post } = await status();
-    const { browsers, effective_browser } = await read();
-    const target = browsers.find((b) => !b.hidden && b.id !== effective_browser && b.transports[0].needs !== 'name')!;
+    const { browsers, selected, session } = await read();
+    const target = browsers.find((b) => !b.hidden && b.id !== selected && b.id !== session.browser && b.needs !== 'name')!;
     try {
       await openMenu(page);
-      await row(page, target.id, '-more').click();
-      await row(page, target.id, '-rename').click();
+      // A browser that can be picked is renamed from the pencil its name shows on hover.
+      if (target.pickable) {
+        await row(page, target.id, '-edit').click();
+      } else {
+        await row(page, target.id, '-more').click();
+        await row(page, target.id, '-rename').click();
+      }
       await row(page, target.id, '-name-input').fill('QA renamed');
       await row(page, target.id, '-name-input').press('Enter');
       await expect(row(page, target.id)).toContainText('QA renamed');
@@ -112,8 +120,8 @@ test.describe('Footer browser menu', () => {
       await row(page, target.id, '-hide').click();
       await expect(row(page, target.id)).toHaveCount(0);
       await page.locator('[data-testid="browser-list-all"]').click();
-      await expect(row(page, target.id)).toContainText('hidden');
-      await row(page, target.id, '-show').click();
+      await expect(row(page, target.id, '-state')).toHaveAttribute('data-hidden', 'true');
+      await row(page, target.id, '-unhide').click();
       await page.locator('[data-testid="browser-list-active"]').click();
       await expect(row(page, target.id)).toBeVisible();
     } finally {
@@ -122,20 +130,20 @@ test.describe('Footer browser menu', () => {
     }
   });
 
-  test('picking a row makes it the project default on this computer', async ({ page }) => {
+  test('picking a row selects it on this computer', async ({ page }) => {
     const { read, post } = await status();
-    const { browsers, effective_browser } = await read();
-    const other = browsers.find((b) => b.pickable && !b.hidden && b.id !== effective_browser);
-    test.skip(!other, 'this machine has one browser a session can be given');
+    const { browsers, selected } = await read();
+    const other = browsers.find((b) => b.pickable && !b.hidden && b.id !== selected);
+    test.skip(!other, 'this machine has no other browser that is set up');
     try {
       await openMenu(page);
       await row(page, other!.id).locator('button').first().click();
       await expect(row(page, other!.id)).toHaveAttribute('data-selected', 'true');
-      await expect(page.locator('[data-testid="browser-source"]')).toHaveAttribute('data-source', 'pick');
-      await page.locator('[data-testid="browser-unpick"]').click();
-      await expect(row(page, effective_browser)).toHaveAttribute('data-selected', 'true');
+      expect((await read()).selected).toBe(other!.id);
+      // Flowpad's internal browser is never selected: it runs only when it is named.
+      expect((await post('set-browser', { browser: 'chrome:agent-default' })).status()).toBe(400);
     } finally {
-      await post('set-browser', { browser: '' });
+      await post('set-browser', { browser: selected });
     }
   });
 });

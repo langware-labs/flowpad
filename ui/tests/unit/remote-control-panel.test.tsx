@@ -1,29 +1,25 @@
 /**
  * The Remote control panel (it drops from the top bar's menu): the states the machine can report,
- * worded as the approved mock, and that Add / Allow / Turn on / Lock now go through the machine's
- * own service. Turning on is the fingerprint step: it opens the hub page, and nothing is on until
- * the signed answer is confirmed.
+ * worded as the approved mock `remote-control-phone`, and that Add a device / Approve / Deny /
+ * Remove / Lock now go through the machine's own service. The machine is unlocked from a device,
+ * never here.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const svc = vi.hoisted(() => ({
   status: vi.fn(),
-  request: vi.fn(),
-  refresh: vi.fn(),
-  allow: vi.fn(),
-  remove: vi.fn(),
-  turnOn: vi.fn(),
   confirm: vi.fn(),
   lock: vi.fn(),
+  deviceRequest: vi.fn(),
+  deviceApprove: vi.fn(),
+  deviceDeny: vi.fn(),
+  deviceRemove: vi.fn(),
 }));
 vi.mock('@sdk', () => ({
   remoteControlService: svc,
   decodeAssertion: (text: string) => JSON.parse(text),
-  formatAccessKeyCode: (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`,
 }));
-const openExternal = vi.hoisted(() => vi.fn());
-vi.mock('@src/lib/open-external', () => ({ openExternal }));
 vi.mock('@sdk/react/hooks', () => ({ useAuth: () => ({ currentUser: { email: 'dev-7@local.test' } }) }));
 // The countdowns read the app's one clock (`useClock`); its module also holds the activity readers, not used here.
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
@@ -37,21 +33,15 @@ function Panel() {
   return <RemoteControlPanel control={control} />;
 }
 
-const KEY = {
-  credential_id: 'cred-1',
-  label: 'iCloud Keychain',
-  code: '3f9ac271',
-  kind: 'passkey',
-  state: 'accepted',
-  accepted_at: '2026-11-21T10:00:00Z',
-  expires_at: null,
+const PHONE = {
+  device_id: 'dev-abc',
+  label: 'iPhone · Safari',
+  code: '4F2A',
+  state: 'approved',
+  added_at: new Date().toISOString(),
 };
-const PENDING = {
-  ...KEY,
-  state: 'pending',
-  accepted_at: null,
-  expires_at: new Date(Date.now() + 7 * 60_000 - 5_000).toISOString(),
-};
+const PENDING = { ...PHONE, state: 'pending', added_at: null };
+const URL = 'https://hub.test/dock/hub/machines?device-request=r1&node=compute_node-n1';
 
 function status(over: Record<string, unknown> = {}) {
   return {
@@ -66,13 +56,14 @@ function status(over: Record<string, unknown> = {}) {
     hours: null,
     last_off: null,
     hours_options: [1, 3, 10, 24],
+    devices: [],
+    locked_node: false,
     ...over,
   };
 }
 
 async function show(first: Record<string, unknown>) {
   svc.status.mockResolvedValue(first);
-  svc.refresh.mockResolvedValue(first);
   render(<Panel />);
   const section = await screen.findByTestId('remote-control-section');
   await waitFor(() => expect(section.getAttribute('data-state')).not.toBe('loading'));
@@ -82,6 +73,7 @@ async function show(first: Record<string, unknown>) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe('RemoteControlPanel', () => {
@@ -94,172 +86,159 @@ describe('RemoteControlPanel', () => {
     expect(section.getAttribute('data-state')).toBe('unavailable');
     expect(screen.getByTestId('remote-control-unavailable').textContent).toBe(sentence);
     expect(screen.queryByTestId('remote-control-switch')).toBeNull();
-    expect(screen.queryByTestId('remote-control-add-key')).toBeNull();
+    expect(screen.queryByTestId('remote-control-add-device')).toBeNull();
   });
 
-  it('no key: the switch is disabled, and Add opens the hub page the machine names', async () => {
+  it('no device yet: off, the switch disabled, "No devices" and Add a device — no access keys', async () => {
     const section = await show(status());
-    expect(section.getAttribute('data-state')).toBe('no-key');
-    expect(screen.getByTestId('remote-control-switch').disabled).toBe(true);
-    expect(screen.getByTestId('remote-control-hint').textContent).toBe('Add an access key to turn this on.');
-    expect(screen.queryByTestId('remote-control-turn-on')).toBeNull();
-    expect(screen.queryByTestId('remote-control-window')).toBeNull();
+    expect(section.getAttribute('data-state')).toBe('no-device');
     expect(screen.getByTestId('remote-control-state').textContent).toBe('off');
-    expect(screen.getByTestId('remote-control-key-count').textContent).toBe('0');
-    expect(screen.getByTestId('remote-control-no-keys').textContent).toBe('No access keys');
-    expect(screen.getByTestId('remote-control-add-key').textContent).toBe('Add access key');
-    expect(screen.queryByTestId('remote-control-refresh')).toBeNull();
+    expect(screen.getByTestId('remote-control-switch').disabled).toBe(true);
+    expect(screen.getByTestId('remote-control-hint').textContent).toBe('Add a device to turn this on.');
+    expect(screen.getByTestId('remote-control-device-count').textContent).toBe('0');
+    expect(screen.getByTestId('remote-control-no-devices').textContent).toBe('No devices');
+    expect(screen.getByTestId('remote-control-add-device').textContent).toBe('Add a device');
+    expect(section.textContent).not.toContain('Access keys');
+    expect(section.textContent).not.toContain('Add access key');
+  });
 
-    svc.request.mockResolvedValue({
-      url: 'https://hub.test/dock/hub/machines?access-key-request=r1&node=compute_node-n1',
+  it('Add a device shows the code to scan: the address the machine named, and Cancel takes it down', async () => {
+    const section = await show(status());
+    svc.deviceRequest.mockResolvedValue({
       request_id: 'r1',
-      node_typeid: 'compute_node-n1',
+      url: URL,
       expires_at: new Date(Date.now() + 600_000).toISOString(),
     });
-    fireEvent.click(screen.getByTestId('remote-control-add-key'));
-    await waitFor(() =>
-      expect(openExternal).toHaveBeenCalledWith(
-        'https://hub.test/dock/hub/machines?access-key-request=r1&node=compute_node-n1',
-      ),
+    fireEvent.click(screen.getByTestId('remote-control-add-device'));
+    const scan = await screen.findByTestId('remote-control-scan');
+    expect(section.getAttribute('data-state')).toBe('scan');
+    expect(scan.textContent).toBe(
+      'Add a deviceCode to scanScan with your phoneThe phone must be signed in to FlowpadCancel',
     );
+    // A real code of that address: an SVG with dark modules, on white in both themes.
+    const code = screen.getByTestId('remote-control-scan-code');
+    expect(code.getAttribute('data-url')).toBe(URL);
+    expect(code.querySelectorAll('path').length).toBeGreaterThan(0);
+    expect(code.parentElement?.className).toContain('bg-white');
+    expect(screen.queryByTestId('remote-control-add-device')).toBeNull();
 
-    // The request is open now: coming back to the window reads the keys again.
-    await screen.findByTestId('remote-control-request-open');
-    svc.refresh.mockResolvedValue(status({ keys: [KEY] }));
-    window.dispatchEvent(new Event('focus'));
-    await waitFor(() => expect(section.getAttribute('data-state')).toBe('off'));
-    expect(svc.refresh).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId('remote-control-scan-cancel'));
+    expect(section.getAttribute('data-state')).toBe('no-device');
+    expect(screen.getByTestId('remote-control-add-device')).toBeTruthy();
   });
 
-  it('opening asks the hub only while a key may be on its way: none accepted yet, or a request open', async () => {
-    await show(status({ keys: [KEY] }));
-    expect(svc.status).toHaveBeenCalledTimes(1);
-    expect(svc.refresh).not.toHaveBeenCalled();
-    cleanup();
-
-    await show(
-      status({ keys: [KEY], request: { id: 'r1', expires_at: new Date(Date.now() + 600_000).toISOString() } }),
-    );
-    expect(svc.refresh).toHaveBeenCalledTimes(1);
-    cleanup();
-    vi.clearAllMocks();
-
-    await show(status({ keys: [PENDING] }));
-    expect(svc.refresh).toHaveBeenCalledTimes(1);
-    cleanup();
-    vi.clearAllMocks();
-
-    await show(status({ available: false, reason: 'signed_out' }));
-    expect(svc.refresh).not.toHaveBeenCalled();
-  });
-
-  it('pending key: its code, the minutes left, and Allow accepts it', async () => {
-    const section = await show(status({ keys: [PENDING] }));
-    expect(section.getAttribute('data-state')).toBe('pending');
-    const row = screen.getByTestId('remote-control-key-row');
-    expect(row.getAttribute('data-state')).toBe('pending');
-    expect(row.textContent).toBe('iCloud Keychainnew · code 3f9a c271 · 7 min leftAllow');
-    expect(screen.getByTestId('remote-control-key-expiry').textContent).toBe('7 min left');
-    expect(screen.getByTestId('remote-control-switch').disabled).toBe(true);
-
-    svc.allow.mockResolvedValue(status({ keys: [KEY] }));
-    fireEvent.click(screen.getByTestId('remote-control-allow'));
-    await waitFor(() =>
-      expect(screen.getByTestId('remote-control-key-row').getAttribute('data-state')).toBe('accepted'),
-    );
-    expect(svc.allow).toHaveBeenCalledWith('cred-1');
-    expect(screen.queryByTestId('remote-control-allow')).toBeNull();
-  });
-
-  it('accepted and off: Stay on for 1 h by default, and Turn on opens the fingerprint page for the chosen hours', async () => {
-    const section = await show(status({ keys: [KEY] }));
-    expect(section.getAttribute('data-state')).toBe('off');
-    expect(screen.getByTestId('remote-control-hint').textContent).toBe(
-      'Your new key was added from this machine, so it is accepted here.',
-    );
-    expect(screen.getByTestId('remote-control-key-row').textContent).toBe('iCloud Keychainaccepted · code 3f9a c271');
-    expect(section.textContent).toContain('Stay on for1 h3 h10 h24 hTurn on');
-    expect(screen.getByTestId('remote-control-window-1').getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByTestId('remote-control-add-key')).toBeNull();
-    expect(screen.queryByTestId('remote-control-open-row')).toBeNull();
-
-    svc.turnOn.mockResolvedValue({
-      url: 'https://hub.test/dock/hub/machines?remote-control-confirm=c1&node=compute_node-n1&hours=10',
-      expires_at: new Date(Date.now() + 300_000).toISOString(),
+  it('while the code is up the machine is read again, and a phone that offered itself asks for Approve', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const section = await show(status());
+    svc.deviceRequest.mockResolvedValue({
+      request_id: 'r1',
+      url: URL,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
     });
-    fireEvent.click(screen.getByTestId('remote-control-window-10'));
-    expect(screen.getByTestId('remote-control-window-10').getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByTestId('remote-control-turn-on'));
-    await waitFor(() =>
-      expect(openExternal).toHaveBeenCalledWith(
-        'https://hub.test/dock/hub/machines?remote-control-confirm=c1&node=compute_node-n1&hours=10',
-      ),
+    fireEvent.click(screen.getByTestId('remote-control-add-device'));
+    await screen.findByTestId('remote-control-scan');
+
+    const reads = svc.status.mock.calls.length;
+    svc.status.mockResolvedValue(status({ devices: [PENDING] }));
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(svc.status.mock.calls.length).toBeGreaterThan(reads);
+    await waitFor(() => expect(section.getAttribute('data-state')).toBe('approve'));
+
+    const approve = screen.getByTestId('remote-control-approve');
+    expect(approve.textContent).toBe('Approve this phone?iPhone · Safari4F2AThe phone shows the same code.DenyApprove');
+    expect(screen.getByTestId('remote-control-device-code').getAttribute('aria-label')).toBe('4F2A');
+    expect(screen.queryByTestId('remote-control-scan')).toBeNull();
+  });
+
+  it('Approve lists the phone: on · locked, the switch on, "added just now", Remove and Add a device', async () => {
+    const section = await show(status({ devices: [PENDING] }));
+    expect(section.getAttribute('data-state')).toBe('approve');
+    svc.deviceApprove.mockResolvedValue(status({ devices: [PHONE], locked_node: true }));
+    fireEvent.click(screen.getByTestId('remote-control-approve-button'));
+    await waitFor(() => expect(section.getAttribute('data-state')).toBe('locked'));
+    expect(svc.deviceApprove).toHaveBeenCalledWith('dev-abc');
+
+    expect(screen.getByTestId('remote-control-state').textContent).toBe('on · locked');
+    expect(screen.getByTestId('remote-control-switch').getAttribute('data-state')).toBe('checked');
+    expect(screen.getByTestId('remote-control-locked').textContent).toBe('Locked. Unlock it from an allowed device.');
+    expect(screen.getByTestId('remote-control-device-count').textContent).toBe('1');
+    expect(screen.getByTestId('remote-control-device-row').textContent).toBe('iPhone · Safariadded just nowRemove');
+    expect(screen.getByTestId('remote-control-add-device').textContent).toBe('Add a device');
+    expect(screen.queryByTestId('remote-control-hint')).toBeNull();
+    // Nothing here turns it on: that is the phone's Unlock.
+    expect(section.textContent).not.toContain('Turn on');
+  });
+
+  it('Deny: "The phone was not added." and the panel is back to no device', async () => {
+    const section = await show(status({ devices: [PENDING] }));
+    svc.deviceDeny.mockResolvedValue(status());
+    fireEvent.click(screen.getByTestId('remote-control-deny'));
+    await waitFor(() => expect(section.getAttribute('data-state')).toBe('no-device'));
+    expect(svc.deviceDeny).toHaveBeenCalledWith('dev-abc');
+    expect(screen.getByTestId('remote-control-notice').textContent).toBe('The phone was not added.');
+    expect(screen.getByTestId('remote-control-hint').textContent).toBe('Add a device to turn this on.');
+    expect(screen.getByTestId('remote-control-state').textContent).toBe('off');
+  });
+
+  it('Remove: the phone is named as removed, and the list is empty again', async () => {
+    const section = await show(status({ devices: [PHONE], locked_node: true }));
+    svc.deviceRemove.mockResolvedValue(status());
+    fireEvent.click(screen.getByTestId('remote-control-device-remove'));
+    await waitFor(() => expect(section.getAttribute('data-state')).toBe('no-device'));
+    expect(svc.deviceRemove).toHaveBeenCalledWith('dev-abc');
+    expect(screen.getByTestId('remote-control-notice').textContent).toBe(
+      'iPhone · Safari was removed. It can no longer control this machine.',
     );
-    expect(svc.turnOn).toHaveBeenCalledWith(10);
-    // Asking is not being on: that takes the signed answer.
-    expect(section.getAttribute('data-state')).toBe('off');
-
-    // The header switch, when off, does what Turn on does.
-    fireEvent.click(screen.getByTestId('remote-control-switch'));
-    await waitFor(() => expect(svc.turnOn).toHaveBeenCalledTimes(2));
-    expect(svc.turnOn).toHaveBeenLastCalledWith(10);
+    expect(screen.queryByTestId('remote-control-hint')).toBeNull();
+    expect(screen.getByTestId('remote-control-no-devices').textContent).toBe('No devices');
+    expect(screen.getByTestId('remote-control-switch').disabled).toBe(true);
   });
 
-  it.each([
-    [
-      { last_off: 'expired', hours: 1 },
-      'Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again.',
-    ],
-    [
-      { last_off: 'expired', hours: 3 },
-      'Off. It turned itself off after 3 hours. Turning it on needs your fingerprint again.',
-    ],
-    [{ last_off: 'locked', hours: 3 }, 'Off. Turning it on needs your fingerprint again.'],
-  ])('off after a window (%j) says how it went off', async (over, sentence) => {
-    await show(status({ keys: [KEY], ...over }));
-    expect(screen.getByTestId('remote-control-hint').textContent).toBe(sentence);
-  });
-
-  it('on: who, the time left and Lock now — no Remove — and the switch locks too', async () => {
+  it('open: who, the time left and Lock now, and the switch locks too', async () => {
     const section = await show(
-      status({ keys: [KEY], on: true, hours: 1, open_until: new Date(Date.now() + 60 * 60_000 - 5_000).toISOString() }),
+      status({
+        devices: [PHONE],
+        locked_node: true,
+        on: true,
+        hours: 1,
+        open_until: new Date(Date.now() + 60 * 60_000 - 5_000).toISOString(),
+      }),
     );
     expect(section.getAttribute('data-state')).toBe('on');
     expect(screen.getByTestId('remote-control-state').textContent).toBe('on');
-    expect(screen.getByTestId('remote-control-switch').getAttribute('data-state')).toBe('checked');
     expect(screen.getByTestId('remote-control-open-row').textContent).toBe('dev-7@local.test59 min leftLock now');
-    expect(screen.queryByTestId('remote-control-hint')).toBeNull();
-    expect(screen.queryByTestId('remote-control-remove')).toBeNull();
-    expect(screen.queryByTestId('remote-control-turn-on')).toBeNull();
-    expect(screen.queryByTestId('remote-control-window')).toBeNull();
+    expect(screen.queryByTestId('remote-control-locked')).toBeNull();
 
-    svc.lock.mockResolvedValue(status({ keys: [KEY], hours: 1, last_off: 'locked' }));
+    svc.lock.mockResolvedValue(status({ devices: [PHONE], locked_node: true, hours: 1, last_off: 'locked' }));
     fireEvent.click(screen.getByTestId('remote-control-lock'));
-    await waitFor(() => expect(section.getAttribute('data-state')).toBe('off'));
-    expect(screen.getByTestId('remote-control-hint').textContent).toBe(
-      'Off. Turning it on needs your fingerprint again.',
-    );
+    await waitFor(() => expect(section.getAttribute('data-state')).toBe('locked'));
+    expect(screen.getByTestId('remote-control-state').textContent).toBe('on · locked');
+
+    fireEvent.click(screen.getByTestId('remote-control-switch'));
+    await waitFor(() => expect(svc.lock).toHaveBeenCalledTimes(2));
   });
 
-  it('above an hour the time left is hours and minutes, and the switch, when on, is Lock now', async () => {
+  it('above an hour the time left is hours and minutes', async () => {
     await show(
       status({
-        keys: [KEY],
+        devices: [PHONE],
         on: true,
         hours: 3,
         open_until: new Date(Date.now() + 126 * 60_000 - 5_000).toISOString(),
       }),
     );
     expect(screen.getByTestId('remote-control-time-left').textContent).toBe('2 h 5 min left');
-    svc.lock.mockResolvedValue(status({ keys: [KEY], hours: 3, last_off: 'locked' }));
-    fireEvent.click(screen.getByTestId('remote-control-switch'));
-    await waitFor(() => expect(svc.lock).toHaveBeenCalledTimes(1));
+  });
+
+  it('a machine that reports no devices (an older one) reads as no device', async () => {
+    const section = await show(status({ devices: undefined, locked_node: undefined }));
+    expect(section.getAttribute('data-state')).toBe('no-device');
   });
 
   it("confirm hands the decoded answer to the machine; a refusal is said in the machine's words", async () => {
-    const section = await show(status({ keys: [KEY] }));
+    const section = await show(status({ devices: [PHONE], locked_node: true }));
     svc.confirm.mockResolvedValue(
-      status({ keys: [KEY], on: true, hours: 1, open_until: new Date(Date.now() + 3_600_000).toISOString() }),
+      status({ devices: [PHONE], on: true, hours: 1, open_until: new Date(Date.now() + 3_600_000).toISOString() }),
     );
     await act(() => control.confirm(JSON.stringify({ id: 'cred-1' })));
     expect(svc.confirm).toHaveBeenCalledWith({ id: 'cred-1' });

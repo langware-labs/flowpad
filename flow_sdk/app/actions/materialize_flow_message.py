@@ -258,6 +258,13 @@ async def materialize_flow_message(
             except Exception:  # noqa: BLE001 — the next sync tries again
                 logger.debug("hub-only stray row %s not removed yet", payload.get("id"), exc_info=True)
         return None
+    if remote:
+        from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
+        # The hub's copy of a Remote control conversation is not kept on the machine it drives: that machine
+        # writes its own, and two would show the same exchange twice.
+        if await hub_only_conversation(conversation_id):
+            return None
     payload = dict(payload)  # don't mutate caller's dict
     payload.setdefault("conversation_id", conversation_id)
     if conversation_id:

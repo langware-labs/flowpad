@@ -860,6 +860,26 @@ def auth_set_compute_node(
     typer.echo(f"✓ Compute node set to {typeid}")
 
 
+@auth_app.command("set-node-key")
+def auth_set_node_key():
+    """
+    Store the key of this machine's own hub principal, for keep-alive. Hub-driven; not for interactive use.
+
+    The key is read from the FLOWPAD_NODE_KEY environment variable, never from an argument, so it does not
+    show in the process list. It is not a sign-in: the machine stays signed out.
+    """
+    import os
+
+    from flow_sdk.instance_settings.runtime import NODE_KEY_ENV, set_node_key
+
+    try:
+        set_node_key(os.environ.get(NODE_KEY_ENV, ""))
+    except ValueError as e:
+        typer.echo(f"✗ {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo("✓ Node key stored")
+
+
 @auth_app.command("configure-box")
 def auth_configure_box(
     cookie_gate: Annotated[str, typer.Option("--cookie-gate", help="The gate secret, minted by the hub")],

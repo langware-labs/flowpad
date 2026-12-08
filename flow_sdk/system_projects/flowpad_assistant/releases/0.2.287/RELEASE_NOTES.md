@@ -37,3 +37,4 @@ source_hash: 3c59e3df21d905cf
 - Signing in from the command line reaches the backend that is already running, and a sign-in is only sent to the hub that issued it.
 - A project shared through its hub repository can be installed again, and an invite shows in the sender's member list.
 - Help requests and the inbox's task count no longer change with the active project.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

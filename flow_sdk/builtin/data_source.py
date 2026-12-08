@@ -553,6 +553,49 @@ class DataSource(SetupSkippable, Entity):
             raise LookupError(f"no data source type {self.provider!r}")
         return SourceSession(self, await stype.open(self, persona=persona))
 
+    @property
+    def posts_to_rooms(self) -> bool:
+        """Whether a room's conversation can be opened through this source now: a channel whose driver sends
+        and lists rooms (its class says so by defining ``rooms``), set up and not broken."""
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.sources.families import MessageSource  # noqa: PLC0415
+
+        driver = DataDriver.loaded(self.provider or "")
+        lists = getattr(getattr(driver, "cls", None), "rooms", MessageSource.rooms) is not MessageSource.rooms
+        return bool(self.channel and driver is not None and driver.sends and lists and self.usable)
+
+    @classmethod
+    async def posting_to_rooms(cls, channel: str = "") -> "list[DataSource]":
+        """The running sources a room's conversation can be opened through now, of ``channel`` or of every one."""
+        scope = {"status": SourceStatus.ACTIVE.value, **({"channel": channel} if channel else {})}
+        return [s for s in await cls.get_all(scope) or [] if s.posts_to_rooms]
+
+    @property
+    def usable(self) -> bool:
+        """Set up and not broken: a source work can go through now."""
+        return self.health not in _UNUSABLE_HEALTH and self.status not in _NOT_RUNNING
+
+    async def rooms(self) -> list:
+        """The rooms this source's account can post in, as its driver lists them (``ChatRoom``); none
+        when it has none or cannot be asked now."""
+        from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom  # noqa: PLC0415
+
+        try:
+            async with await self.open() as live:
+                listed = await live.source.rooms()
+            return [ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None) for r in listed]
+        except Exception as exc:  # noqa: BLE001 — a channel that is down, or lists a room with no id, lists no rooms
+            logger.warning("[ingest] %s: rooms not listed: %s", self.name or self.provider, exc)
+            return []
+
+    async def named_room(self, room):
+        """``room`` with the name its channel gives it: from a conversation already held there, else the driver."""
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+        known = next((c.room for c in await Conversation.in_room(room) if c.room.name), None)
+        known = known or next((r for r in await self.rooms() if r.is_same(room.channel, room.address)), None)
+        return room.model_copy(update={"name": known.name}) if known is not None and known.name else room
+
     # ── the asset: where the file lands, and what may touch it ─────────────────
     async def _resolve_scope_project(self):
         """The project whose ``agentic-assets/data_source/`` holds this source.
@@ -1822,7 +1865,7 @@ class DataSource(SetupSkippable, Entity):
             return ApiSuccessResponse(data={"source": choices[at]})
         if not rows:
             return refuse("NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404)
-        usable = [i for i, r in enumerate(rows) if r.health not in _UNUSABLE_HEALTH and r.status not in _NOT_RUNNING]
+        usable = [i for i, r in enumerate(rows) if r.usable]
         if len(usable) == 1 and not (body.get("sending") and len(rows) > 1):
             return ApiSuccessResponse(data={"source": choices[usable[0]]})
         if not usable:

@@ -109,11 +109,35 @@ def _setup_page() -> str:
 
 
 @router.get(f"{SETUP_PATH}/whoami")
-def browser_whoami(request: Request):
+async def browser_whoami(request: Request, process: str = Query("")):
     """Which browser this is: the id its setup page left in a cookie, None when it was never set
-    up here (or the cookie was cleared). An agent opens this in its own tab to know its browser."""
+    up here (or the cookie was cleared). A session opens this in its own tab with ``process`` (its
+    id): the answer then says whether that is the session's browser (``match``), and the result is
+    recorded here — the proof that makes its row ``connected``, or the failure shown on it."""
     browser = browser_id_of(request.cookies.get(_browser_cookie(request), "")) or None
-    return ApiSuccessResponse(data={"browser_id": browser, "name": name_of(browser) if browser else None})
+    data: dict = {"browser_id": browser, "name": name_of(browser) if browser else None}
+    if process:
+        data.update(await _check_session(process.removeprefix("agentic_process-"), browser))
+    return ApiSuccessResponse(data=data)
+
+
+async def _check_session(process_id: str, browser: str | None) -> dict:
+    """Compare the browser a tab is in with the one session ``process_id`` has, and record it."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
+
+    session = await AgenticProcess.get_by_id(process_id)
+    if session is None:
+        return {"expected": "", "match": False}
+    launch = await browser_choice.resolve_for(session)
+    before = session.context_data or {}
+    match = await asyncio.to_thread(browser_choice.record_check, session, launch, browser, utc_now_iso())
+    if session.context_data != before:
+        await session.save()
+    return {"expected": launch.browser, "match": match}
 
 
 @router.get(SETUP_PATH)

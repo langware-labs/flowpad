@@ -123,7 +123,7 @@ def recap_from_reply(reply: str) -> RecapSpec:
     """The recap in the agent's reply; ``ValueError`` when the reply has no summary.
 
     A suggestion that breaks its limits (a four-word label) is dropped, not the recap:
-    the status line is what the person came for.
+    the summary line is what the person came for.
     """
     value = value_from_reply(reply)
     if not isinstance(value, dict):

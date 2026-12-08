@@ -339,6 +339,7 @@ async def _on_server_startup():
     await _lift_credential_guides()
     await _start_notification_scanner()
     await _start_cloud_ws_listener()
+    await _start_remote_control_worker()
     await _start_keep_alive_loop()
     await _start_session_expiry_loop()
     await _start_stream_inbox_catchup()
@@ -833,6 +834,16 @@ async def _start_cloud_ws_listener() -> None:
     _asyncio.create_task(_run(), name="cloud-ws-listener-startup")
 
 
+async def _start_remote_control_worker() -> None:
+    """Serve this machine's Remote control node to the hub (``server/remote_control_worker``), when it has one."""
+    try:
+        from flow_sdk.server import remote_control_worker
+
+        remote_control_worker.start_if_needed()
+    except Exception as e:  # noqa: BLE001 — never block startup
+        logging.getLogger(__name__).info("Remote control worker: failed to start (%s)", e)
+
+
 async def _shutdown_extras():
     """Clean up server.json and stop cron scheduler."""
     import asyncio as _asyncio
@@ -841,6 +852,13 @@ async def _shutdown_extras():
     from flow_sdk.server import audience_listener, webhook_listener
 
     await _asyncio.gather(webhook_listener.stop(), audience_listener.stop())
+
+    try:
+        from flow_sdk.server import remote_control_worker
+
+        await remote_control_worker.stop()
+    except Exception:
+        logging.getLogger(__name__).debug("Remote control worker: stop failed", exc_info=True)
 
     if _AGENT_SERVER is not None:
         try:

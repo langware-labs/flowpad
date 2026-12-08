@@ -3446,6 +3446,12 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
     ``_drain_conversation_message_fetches``). A swallowed failure must NOT be
     allowed to certify convergence.
     """
+    from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
+    if await hub_only_conversation(conv_id):
+        # The hub's copy of a Remote control conversation, on the machine it drives: nothing of it is kept here,
+        # and there is nothing to catch up on.
+        return True
     lock = keyed_loop_lock(_conv_fetch_locks, conv_id)
     async with lock:
         try:
@@ -5113,9 +5119,10 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
     from flow_sdk.builtin.user import User
-    from flow_sdk.stream_inbox.trust import held_senders
+    from flow_sdk.stream_inbox.trust import held_senders, recount_untrusted
 
-    await User.trust_senders(await held_senders(str(self.id)))
+    if not await User.trust_senders(await held_senders(str(self.id))):
+        await recount_untrusted(str(self.id))   # nobody to trust, nothing released: the count may still be stale
     return ApiSuccessResponse(data=None)
 
 

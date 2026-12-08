@@ -211,23 +211,22 @@ async def _exit_quietly(proc: Any) -> None:
 
 
 def browser_ask(browser: str) -> dict[str, str]:
-    """The session's browser, asked the way every launch asks (``context_data["browser"]``)."""
-    return {"browser": browser} if browser else {}
+    """The session's browser, named by its launch (``context_data["browser"]`` with its source)."""
+    return {"browser": browser, "browser_source": "launch"} if browser else {}
 
 
 async def require_browser(proc: Any, wanted: str) -> None:
-    """Refuse a run whose session got another browser than the source names (a worker the driver
-    does not support): that browser is another account. The source's browser is the session's own,
-    so the project default never replaces it. The process is neither saved nor started yet, so
-    refusing leaves nothing behind."""
+    """Refuse a run whose session did not get the browser the source names (it is gone, not set
+    up, or its worker cannot use it): any other browser is another account. The source's browser
+    is the session's own, so the selected browser never replaces it. The process is neither saved
+    nor started yet, so refusing leaves nothing behind."""
     if not wanted:
         return
     from flow_sdk.builtin.agentic_process.browser_choice import resolve_for  # noqa: PLC0415
-    from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
     got = await resolve_for(proc)
-    if got.kind != browser_drivers.driver_of(wanted):
-        raise SourceError.config("wrong_browser", f"this source reads through the {wanted!r} browser, but the session got {got.kind!r} ({got.source})")
+    if got.browser != wanted:
+        raise SourceError.config("wrong_browser", f"this source reads through the {wanted!r} browser, but the session got {got.browser or 'none'!r} ({got.reason or got.source})")
 
 
 # ── the contract a worker is handed ──────────────────────────────────────────
