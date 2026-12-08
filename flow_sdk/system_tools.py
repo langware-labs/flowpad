@@ -654,7 +654,9 @@ async def archive() -> ArchiveResult:
 async def restore(backup_path: str) -> RestoreResult:
     """Restore the SQLite DB from a backup file.
 
-    Clears the index after restore so it reflects the restored DB state.
+    The backup carries its own rows and its own search index, so nothing is cleared afterwards:
+    clearing the index deletes every record-backed row (it is rebuilt from disk by a reindex), which
+    emptied the database the restore had just put back.
     """
     src = Path(backup_path)
     if not src.exists():
@@ -683,14 +685,11 @@ async def restore(backup_path: str) -> RestoreResult:
 
             await init_db()
 
-            # Clear index — it no longer reflects the restored DB
-            await clear_index()
-
     # Same cancellation exposure as clear_all_data: a client disconnect
     # mid-swap must not strand a half-restored DB. Run to completion.
     await asyncio.shield(_swap_and_reinit())
 
-    return RestoreResult(message=f"Database restored from {src.name}. Index cleared.")
+    return RestoreResult(message=f"Database restored from {src.name}.")
 
 
 # ---------------------------------------------------------------------------
