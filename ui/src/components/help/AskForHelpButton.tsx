@@ -12,7 +12,7 @@ import { Badge } from '@src/components/ui/badge';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { isWaitingForReply, needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -113,7 +113,7 @@ export function AskForHelpButton({
         <span className="block truncate text-xs text-muted-foreground">
           {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
         </span>
-        {direction === 'outgoing' && row.conversationId && needsMe(row, direction) && (
+        {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
           <HelpAsk conversationId={row.conversationId} task={row.task} />
         )}
       </span>
