@@ -91,6 +91,7 @@ import { sourceBullet, tightLists } from './plugins/list-spread';
 import './plugins/fence-render/renderers/interface';
 import './plugins/fence-render/renderers/breadcrumb';
 import './plugins/fence-render/renderers/lw';
+import './plugins/fence-render/renderers/card';
 import {
   bidiPlugins,
   setDirCommand,
