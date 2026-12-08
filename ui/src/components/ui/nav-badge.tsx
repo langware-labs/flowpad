@@ -43,7 +43,7 @@ export function NavBadge({
       ref={chip}
       data-testid={testId}
       className={cn(
-        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-0.5 text-[9px] font-bold leading-none text-destructive-foreground',
+        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-0.5 text-[9px] font-bold leading-none text-white',
         className,
       )}
     >
