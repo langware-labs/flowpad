@@ -654,9 +654,8 @@ async def archive() -> ArchiveResult:
 async def restore(backup_path: str) -> RestoreResult:
     """Restore the SQLite DB from a backup file.
 
-    The backup carries its own rows and its own search index, so nothing is cleared afterwards:
-    clearing the index deletes every record-backed row (it is rebuilt from disk by a reindex), which
-    emptied the database the restore had just put back.
+    The backup carries its own rows and search index: never clear the index afterwards — that deletes
+    every record-backed row the restore just put back.
     """
     src = Path(backup_path)
     if not src.exists():
@@ -671,7 +670,7 @@ async def restore(backup_path: str) -> RestoreResult:
     # under the shared lifecycle lock so a restore can't straddle a concurrent
     # clear/path-switch (or a fresh session open) and leave an engine bound to
     # the just-overwritten file. The guard flags this coroutine so the nested
-    # init_db / clear_index session opens bypass the non-reentrant lock.
+    # init_db session open bypasses the non-reentrant lock.
     async def _swap_and_reinit() -> None:
         async with db_lifecycle_guard():
             await close_db()
