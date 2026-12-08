@@ -100,6 +100,8 @@ import { onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import {
   BUILT_IN_CHANNELS,
+  channelHasConversationRequest,
+  sourceHasConversationRequest,
   FLOWPAD_CHANNEL,
   channelKeyOf,
   channelsOwnerFor,
@@ -901,6 +903,24 @@ export function StreamInboxView({
       ),
     [ownerChannels, specFor, withConversations],
   );
+  // One limit-1 probe per source and per built-in channel: a channel is drawn once it holds a live conversation.
+  const probes = useMemo<[string, QueryRequest][]>(
+    () =>
+      channelsOwner
+        ? [
+            ...ownerChannels.flatMap((s): [string, QueryRequest][] =>
+              s.id ? [[s.id, sourceHasConversationRequest(s.id)]] : [],
+            ),
+            ...BUILT_IN_CHANNELS.map((c): [string, QueryRequest] => [
+              c,
+              channelHasConversationRequest(channelsOwner, c),
+            ]),
+          ]
+        : [],
+    [ownerChannels, channelsOwner],
+  );
+  // A built-in channel is drawn, like a source, once it holds a live (not archived) conversation.
+  const builtInsShown = useMemo(() => BUILT_IN_CHANNELS.filter((c) => withConversations.has(c)), [withConversations]);
   // Every added channel, for the add dialog and the empty list: disabled, saying whether it has delivered yet.
   const addedTips = useMemo(
     () =>
@@ -1695,7 +1715,9 @@ export function StreamInboxView({
     <>
       {channelsOwner && !embedded ? (
         <>
-          {ownerChannels.map((s) => s.id && <ConversationProbe key={s.id} sourceId={s.id} onResult={onProbe} />)}
+          {probes.map(([id, request]) => (
+            <ConversationProbe key={id} id={id} request={request} onResult={onProbe} />
+          ))}
           <AttachedChannelsBar
             owner={channelsOwner}
             rows={barChannels}
@@ -1703,6 +1725,7 @@ export function StreamInboxView({
             added={addedTips}
             offers={channelOffers}
             builtInOffered={builtInOffered}
+            builtIns={builtInsShown}
             specFor={specFor}
             selected={channelFilter}
             onSelectedChange={setChannelFilter}
