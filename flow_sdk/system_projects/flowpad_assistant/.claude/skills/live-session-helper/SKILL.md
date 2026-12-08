@@ -7,7 +7,8 @@ description: >-
   fail on their side", or a launch prompt that says "a live session with X is active". Covers
   reading the session's state and what its host approved (prompts, commands, Flowpad control),
   picking the cheapest kind of turn, sending each kind, waiting for the answer, and reading a
-  failure line. Use it before the first turn you send into a session. NOT for wording a message
+  failure line — every failure is flagged to the user, and a new conversation is opened only on
+  their yes when you are attached to one. Use it before the first turn you send into a session. NOT for wording a message
   to a person (message-formatter), or for showing something in this user's own app
   (flowpad-navigation).
 ---
@@ -37,6 +38,20 @@ this machine. Empty or missing means prompts only (an older Flowpad on their sid
 
 No session yet? The same command requests one; `--kinds prompt,command` asks for less than all
 three. The host sees the request with a tick per kind.
+
+### When a request or a turn fails — flag it, stay in the conversation
+
+Every failure is reported to the user, word for word, the moment you see it: a refused request
+(`a live session runs on the other participant's machine — this conversation has none`), a
+non-zero exit of `flow conversation …`, a turn the host could not run. Never route around it
+silently, and never present the workaround as the plan.
+
+**The conversation you were started from is the place.** When you are attached to one (a support
+ticket, a help request, a chat you were asked to answer), a failure there does NOT license a new
+conversation with the same person: `flow conversation new` only after the user says yes to it.
+Stop, show the error, and ask — e.g. "Starting the live session in this ticket was refused:
+<error>. Shall I open a new conversation with Ami for it?" With no conversation attached, the
+usual rule applies (find or start one).
 
 ## 2. Pick the cheapest kind that answers the question
 
