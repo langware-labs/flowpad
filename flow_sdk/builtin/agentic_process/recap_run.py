@@ -10,13 +10,16 @@ import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from flow_sdk.builtin.agentic_process.session_status import error_turn
 from flow_sdk.schema.data_spec.recap_spec import RecapSpec
-from flow_sdk.transcript_analyzer.recap import RECAP_AGENT, recap_digest, recap_from_reply, recap_prompt
+from flow_sdk.transcript_analyzer.recap import RECAP_AGENT, recap_digest, recap_from_reply, recap_prompt, timeout_facts
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
 RUNS_DIR = "recap-runs"
+#: The status a tail guesses from a quiet transcript: its recap also judges whether the turn is really stuck.
+TIMEOUT_STATUS = error_turn("timeout")
 
 
 class NoRecap(Exception):
@@ -104,11 +107,17 @@ async def write_recap(process: "AgenticProcess", *, status: str = "", launch_fai
     # One folder of this instance for every run: outside every project, and the agent opens no file in it.
     workdir = runs_root()
     workdir.mkdir(parents=True, exist_ok=True)
+    timeout = await asyncio.to_thread(timeout_facts, process.transcript_path) if status == TIMEOUT_STATUS else ""
     executors: set[str] = set()
     try:
         said = await launch_step_process(
             agent=RECAP_AGENT,
-            prompt=recap_prompt(digest, status=status, failure=failure),
+            prompt=recap_prompt(
+                digest,
+                status=status,
+                failure=failure,
+                timeout=timeout,
+            ),
             name="Session recap",
             workdir=workdir,
             on_status=lambda progress: executors.add(progress.executor) if progress.executor else None,

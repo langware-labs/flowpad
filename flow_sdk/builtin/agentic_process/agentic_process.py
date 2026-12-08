@@ -1144,9 +1144,14 @@ class AgenticProcess(Entity):
                 background_work=raw is WorkerStatus.BACKGROUND_WORK,
                 fresh_turn=self._turn_ran_unseen(),
             )
-        if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
-            reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
+        if raw is WorkerStatus.API_TIMEOUT:
+            from flow_sdk.builtin.agentic_process.recap_trigger import in_grace  # noqa: PLC0415 -- cycle
+
+            if in_grace(str(self.id)):  # the recap judged this quiet turn still working; its recheck decides
+                return False
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
+        if raw is WorkerStatus.ERROR:
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=self._turn_error_reason(raw))
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:

@@ -111,6 +111,14 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
         {status === SessionStatus.READY_INTERRUPTED ? t`Continue` : t`Retry`}
       </Button>,
     );
+    // The recap judged a timed-out turn really stuck: a fresh worker is the way out.
+    if (process.recap?.verdict === 'stuck') {
+      actions.push(
+        <Button key="restart" variant="outline" size="sm" className={COMPACT} title={t`Start the session again; its conversation is kept`} onClick={() => trace('restart', () => process.restart())}>
+          {t`Restart session`}
+        </Button>,
+      );
+    }
   } else if (status === SessionStatus.ERROR_CRASHED) {
     actions.push(
       <Button key="restart" size="sm" className={COMPACT} title={t`Start the session again; its conversation is kept`} onClick={() => trace('restart', () => process.restart())}>

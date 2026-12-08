@@ -10,6 +10,16 @@ any other `error…` the worker is not running (it crashed or could not start). 
 failure, say what failed in plain words and suggest what gets it going again. The digest
 can be empty when the worker never started.
 
+`error.turn.timeout` is a guess, not a fact: the last user or tool-result line is old while
+the transcript is still being written. Its prompt carries `<timeout>` facts; judge from them
+and the digest, and add `verdict` to the object:
+- `working` — the turn is still going: a background command or Monitor it waits for, a long
+  test run, a stop hook (goal) holding it. Add `extra_minutes` (1–30), your estimate of how
+  long it still needs. The summary says what it is waiting for.
+- `done` — the worker already ended its turn (`end_turn` in its last lines, a stop hook ran).
+- `stuck` — none of the above: nothing runs and nothing ended. Say so in the summary; do not
+  suggest restarting — the person gets a Restart button.
+
 Answer in ONE reply, with the JSON object and nothing else. Use no tool: explore nothing,
 run nothing, open no file. Use only what the digest says; never invent a fact, a file or
 a result.
