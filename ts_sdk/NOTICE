@@ -1,0 +1,13 @@
+FlowPad
+Copyright Langware Inc.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software that remains under its own
+license terms and is not licensed under the Apache License, Version 2.0.
+See THIRD_PARTY_NOTICES.md and, in distributed packages,
+THIRD_PARTY_LICENSES.txt.
+
+This product includes the "frontend-design" skill developed by
+Anthropic PBC (https://github.com/anthropics/skills), licensed under the
+Apache License, Version 2.0.
