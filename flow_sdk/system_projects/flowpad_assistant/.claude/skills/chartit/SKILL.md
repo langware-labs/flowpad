@@ -54,6 +54,7 @@ sequence set's repeated sub-flow is real.
 - The real deployment in one picture — which services, stores and clients run where, and the steps of
   one request through them → `architecture`.
 - What a thing is made of — its building blocks, their fields, and what nests in what → `component_tree`.
+- A catalogue of typed records you browse and edit (rows linking to docs of fields) → not a chart: `index.md` tables and `card` blocks (`flow cards tree|check`, `docs/glossary.md`).
 - Free layout → `excalidraw`. A state machine, ER, class diagram or gantt → `mermaid`.
 
 ## 2. The base: what every chart type shares

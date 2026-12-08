@@ -129,6 +129,7 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 
 ## Rules
 
+- A typed record in a doc (a device, a brand, a provider) is a `card` block, not a statement: `id`, `kind` (a `data_schema` kind) and its fields, checked with `flow cards check` (`docs/glossary.md`, card / index table).
 - **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
   A statement of your own goes in only when the owner asks for proposals, as `basis: proposed`; never mark
   your own statement `stated`.
