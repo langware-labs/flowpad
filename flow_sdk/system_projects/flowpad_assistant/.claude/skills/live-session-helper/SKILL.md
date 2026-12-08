@@ -38,6 +38,7 @@ this machine. Empty or missing means prompts only (an older Flowpad on their sid
 
 To ask for one, run it without `--status`, in the conversation you work in:
 `flow conversation live-session <conversation id> --on-reply "<what to do once they answer>"`.
+Waiting, and turning triggers off, follow the standing "Waiting" rules.
 `--kinds prompt,command` asks for less than all three; the host sees a tick per kind.
 A refused request is reported to the user as it is (the common rule for a failed command) —
 e.g. `a live session runs on the other participant's machine — this conversation has none`.

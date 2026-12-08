@@ -7133,6 +7133,18 @@ class AgenticProcess(Entity):
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt
 
+    async def take_stored_links(self) -> None:
+        """Take the context links stored meanwhile. A turn holds this row from its start and saves it at
+        its end; a callback the session set during the turn linked itself to the STORED row, and the
+        tail's save would drop that link (``flow process schedules`` then shows nothing)."""
+        try:
+            stored = await type(self).get_by_id(self.id)
+        except Exception:  # noqa: BLE001 — keep what we hold
+            logger.debug("take_stored_links: could not read %s", self.id, exc_info=True)
+            return
+        if stored is not None:
+            self.shared_context_entities = stored.shared_context_entities
+
     async def save(self, owner=None, notify: bool = True):
         """Override to maintain ``restart_required`` automatically.
 

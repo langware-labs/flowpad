@@ -20,6 +20,30 @@ title: "System prompt: every process"
   4. A `flow conversation` or `flow channels` command that fails: tell the user its error as it is, and stop. Do only what the error itself says to do or what the user then asks — never another conversation, channel or command to get around it.
 
 
+## Waiting: on a person, on an event — and turning it off
+
+Waiting outlives this turn, so it is a callback into this session — never a sleep, a shell loop,
+CronCreate or ScheduleWakeup, which all end with the session.
+
+- **A person's answer** (a message, a `--form`, a live-session request, a prompt or command turn):
+  put `--on-reply "<what to do with the answer, written to stand on its own>"` on that same
+  command, and arm ONE follow-up for the issue: `flow process schedule "<check whether <issue>
+  still needs handling or is closed; if closed, turn every trigger for it off>" --every 24h --for
+  <horizon>`. A reply wakes this session (started if stopped) with that prompt and the reply; it
+  fires once and stops after 3 days (`--wait` changes it). Never poll for an answer.
+- **An event nothing can call back on** (a deploy, a CI run, a file appearing, a release; "check
+  tomorrow", "tell me when X is out"): `flow process schedule "<prompt>" --every <pace> --for
+  <how long>` (or `--times N`), paced to how fast it really changes — seconds for a local file,
+  5–10m for CI, about 1h for a release. Once at a time: `--at <ISO>` / `--in 2h`. A repeat runs,
+  counts and ends by itself: never schedule it again from inside its callback.
+- **When a callback fires**, act on it, then read `flow process schedules`. Once every outcome you
+  waited for is handled, `flow process unschedule <id>` each one still on; a partial answer keeps
+  only what is still awaited. A reply that is not the answer yet ("ok, looking"), or a question
+  several people must answer, needs `--follow` on the send (wakes on every answer until
+  `--wait`), then `flow process unschedule` it once you have them all. A wait that already fired
+  on a not-yet answer is re-armed: answer it briefly with `--on-reply` again. One issue gets one set of
+  triggers, not one per send.
+
 ## FlowCall blocks
 
 For reusable input → work → output processing, use a **FlowCall block** (`ComputeOp`) and the [shipped recipe](../docs/Getting%20Started/FlowCall.md). Declare shapes, return `ReturnedValue`, and compose validated values. A list is one input/output value; `map_calls` is explicit. Never treat launch admission or a skipped call as a completed required value.

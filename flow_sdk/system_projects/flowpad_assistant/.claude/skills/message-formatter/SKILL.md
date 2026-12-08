@@ -117,6 +117,12 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
     {"id": "shot", "label": "Screenshot", "type": "file", "optional": true}]}'
 ```
 
+## Waiting for the answer
+
+A send that waits on a person carries `--on-reply "<what to do with the answer>"`, plus ONE 24h
+follow-up for the issue, and every trigger for it goes off once it is handled — the standing
+"Waiting" rules, never a poll.
+
 ## Markup per channel
 
 - **Flowpad and email** — Markdown: the one-liner in **bold**, the summary as a short
