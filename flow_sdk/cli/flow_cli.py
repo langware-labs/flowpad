@@ -36,6 +36,7 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "proc": ("flow_sdk.cli.commands.proc_cmd", "proc_app", None),
     "connect": ("flow_sdk.cli.commands.connect_cmd", "connect", {}),
     "navigate": ("flow_sdk.cli.commands.navigate_cmd", "navigate_app", None),
+    "tab": ("flow_sdk.cli.commands.tab_cmd", "tab_app", None),
     "artifact": ("flow_sdk.cli.commands.artifact_cmd", "artifact_app", None),
     "asset": ("flow_sdk.cli.commands.asset_cmd", "asset_app", None),
     "op": ("flow_sdk.cli.commands.op_cmd", "op_app", None),

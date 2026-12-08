@@ -283,6 +283,11 @@ automations` is wrong and will fail.
 
 Do not invent a TypeId and do not ask the user — that is what those actions are for.
 
+## Closing your own tab
+
+`flow tab close --asked "<their words>"` — only on an explicit "close yourself"; the rule is
+"Closing yourself" in the app instructions (`instructions/common_ui.md`).
+
 ## Exit codes
 
 Showing a place participates in **FlowCall**: `NavigateResult` is the specialized
