@@ -28,9 +28,9 @@ import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { TicketPage } from './TicketPage';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ConversationTasksPanel } from './ConversationTasksPanel';
+import { ConversationTasksButton } from './ConversationTasksButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useConversationTasks } from './task-it';
-import { isOpenTask } from '@src/components/task-bar/task-utils';
 
 interface ConversationPanelProps {
   /** Optional. Project-scoped conversations have no task. */
@@ -286,9 +286,8 @@ export function ConversationPanel({
       : 'flex h-9 flex-shrink-0 items-center gap-2 border-y border-border px-4 text-xs font-medium text-muted-foreground';
   const bodyWrapper = variant === 'compact' ? 'mt-1' : 'px-4 pt-3';
 
-  // The Tasks tab: every task of this conversation; its count is the open ones.
+  // The Tasks tab: every task of this conversation, counted.
   const conversationTasks = useConversationTasks(conversationId, task?.id);
-  const openTaskCount = useMemo(() => conversationTasks.filter(isOpenTask).length, [conversationTasks]);
 
   // Context first, then Tasks, then Runs. Runs is hidden entirely when there's no
   // anchor to query (covered by `showRuns`).
@@ -296,7 +295,7 @@ export function ConversationPanel({
     { id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) },
     {
       id: 'tasks' as const,
-      label: openTaskCount > 0 ? t`Tasks ${openTaskCount}` : t`Tasks`,
+      label: conversationTasks.length > 0 ? t`Tasks ${conversationTasks.length}` : t`Tasks`,
       icon: iconForType(Task.type),
     },
     ...(showRuns
@@ -375,6 +374,7 @@ export function ConversationPanel({
               <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
               <HelpTurnChip conversationId={conversationId} />
+              <ConversationTasksButton tasks={conversationTasks} title={convEntity?.title} />
               <ConversationMarkChips marks={convEntity?.marks} />
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
@@ -430,7 +430,7 @@ export function ConversationPanel({
           onToggleSideTab={toggleSideTab}
           showRuns={showRuns}
           runsBadge={runEntries.length}
-          tasksBadge={openTaskCount}
+          tasksBadge={conversationTasks.length}
         />
       </div>
 
