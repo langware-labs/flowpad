@@ -7,6 +7,13 @@
  * and a sub-flow (`ref`) as a `Note over` its lanes followed by its dashed `returns`.
  */
 
+/** A code file an element is about: project-relative `path`, an optional `line`, and what it holds there. */
+export interface ChartFileRef {
+  path: string;
+  line?: number;
+  about?: string;
+}
+
 export interface SequenceParticipant {
   id: string;
   label: string;
@@ -15,6 +22,8 @@ export interface SequenceParticipant {
   /** An icon tag (IconSpec, e.g. `brands.sonos`, `lucide.database`) drawn on the card. */
   icon?: string;
   note?: string;
+  /** The code behind the card: listed when the card is clicked, never drawn. */
+  files?: ChartFileRef[];
   /** Another chart (by name, any format — e.g. this system's C4 chart): drawn as "Open ↗" on the card. */
   ref?: string;
 }
@@ -26,6 +35,8 @@ export interface SequenceMessage {
   label: string;
   style?: string;
   note?: string;
+  /** The code behind the step: listed when the arrow is clicked, never drawn. */
+  files?: ChartFileRef[];
   /** A sub-flow block: the name of another chart in the same project. */
   ref?: string;
   /** A sub-flow's output, drawn as a dashed arrow from `to` back into `from`. */
@@ -61,6 +72,20 @@ const scalar = (v: unknown): string => (typeof v === 'string' || typeof v === 'n
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const optStr = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+
+/** `files` as the view reads it: entries without a path are dropped. */
+export function parseFiles(v: unknown): ChartFileRef[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const files = v
+    .filter(isRecord)
+    .map((f) => ({
+      path: optStr(f.path) ?? '',
+      line: typeof f.line === 'number' ? f.line : undefined,
+      about: optStr(f.about),
+    }))
+    .filter((f) => f.path);
+  return files.length ? files : undefined;
+}
 
 /** A participant's card lines: the label's first line, then an explicit sublabel or the legacy "label\nsecond" line. */
 function participantLines(part: Record<string, unknown>): { label: string; sublabel?: string } {
@@ -117,7 +142,11 @@ export function parseSequence(raw: string | null): SequenceValue {
       icon: optStr(p.icon),
       note: optStr(p.note),
       ref: optStr(p.ref),
+      files: parseFiles(p.files),
     })),
-    messages: (Array.isArray(value.messages) ? value.messages.filter(isRecord) : []) as unknown as SequenceMessage[],
+    messages: (Array.isArray(value.messages) ? value.messages.filter(isRecord) : []).map((m) => ({
+      ...(m as unknown as SequenceMessage),
+      files: parseFiles(m.files),
+    })),
   };
 }
