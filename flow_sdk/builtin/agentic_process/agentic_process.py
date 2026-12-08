@@ -6470,7 +6470,9 @@ class AgenticProcess(Entity):
         Every turn end reports the whole current list, and the end of each piece
         of work wakes the worker for a turn of its own, so the list empties by
         itself. It is stamped with the worker that reported it: work never
-        outlives its worker.
+        outlives its worker. A ``!`` command the person ran is theirs, not the
+        worker's: one left hanging (a login waiting on a browser) must not keep a
+        finished session out of "Needs you".
         """
         tasks = [
             {
@@ -6481,6 +6483,9 @@ class AgenticProcess(Entity):
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
+        if any(t["type"] == "shell" for t in tasks):
+            by_person = await asyncio.to_thread(self._person_task_ids)
+            tasks = [t for t in tasks if t["id"] not in by_person]
         if tasks == self.background_tasks():
             return
         context = dict(self.context_data or {})
@@ -7841,6 +7846,12 @@ class AgenticProcess(Entity):
         self._goal_met()
         self.pending_user_input()
         self._worker_status_detail(status)
+
+    def _person_task_ids(self) -> frozenset[str]:
+        """Background tasks the person started (a ``!`` command), not the worker. Only Claude answers."""
+        check = getattr(self.driver, "person_task_ids", None)
+        path = transcript_cache.transcript_path(self) if check else None
+        return check(path) if path else frozenset()
 
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""
