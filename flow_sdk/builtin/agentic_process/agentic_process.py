@@ -1053,10 +1053,13 @@ class AgenticProcess(Entity):
 
     # ── Status: one writer ────────────────────────────────────────────────────
 
+    def is_persons_session(self) -> bool:
+        """A session someone answers: it has a tab and is not a run, analysis, wizard or conversation
+        worker. A background session (no tab, never shown) is nobody's to answer."""
+        return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
+
     def _needs_you(self, status: str, dismissed: bool) -> bool:
-        # A background session (no tab, never shown) is nobody's to answer.
-        return (not dismissed and ss.needs_you(status) and bool(self.visible)
-                and self.process_type not in _NOT_A_PERSONS_SESSION)
+        return not dismissed and ss.needs_you(status) and self.is_persons_session()
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
@@ -6433,8 +6436,8 @@ class AgenticProcess(Entity):
         ``USER_INPUT_TOOLS``), and the background work still running when a turn
         ends (``Stop``).
 
-        Set at creation, before the first launch, so it never flips
-        ``restart_required``.
+        Set by every launch of a person's session (``prepare_process_assets``),
+        before the restart snapshot is taken, so it never flips ``restart_required``.
         """
         from flow_sdk.builtin.hooks.types import HookScope  # noqa: PLC0415
 
