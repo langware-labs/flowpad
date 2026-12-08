@@ -13,9 +13,9 @@ tags:
 - machine_access.channel
 description: How a machine connects to the hub as one compute node, how it is identified,
   and how its privileged access is allowed, locked and unlocked.
-version: 6
+version: 7
 ---
-# 0.0000000Unified machine access
+# Unified machine access
 
 > Statements by the owner. A statement that contradicts today is a required change, and is true for
 > the rest of the discussion.
@@ -217,3 +217,4 @@ requirements:
   - text: flow_sdk/core/compute/it_session.py refusal must also refuse on a locked machine and on a machine that is not a deployed one allowing IT messages.
   - text: A job the assistant started for the conversation must keep running when the time ends or the connection drops, and the conversation must show its state on the next connection.
 ```
+
