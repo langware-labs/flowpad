@@ -227,6 +227,7 @@ async def run_pty_recovery() -> None:
     rows it can act on (live PTY-transport processes; watched running shells) and
     never enumerates a table."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.agentic_process import NOT_ON_PTY_TRANSPORT
     from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
@@ -295,7 +296,9 @@ async def run_pty_recovery() -> None:
             # watchdog or the sweep wins the respawn (no double-emit here).
             from flow_sdk.responses.response import ApiFailResponse
 
-            result = await proc.start_pty()
+            result = await proc.start_pty(recovering=True)
+            if isinstance(result, ApiFailResponse) and result.message == NOT_ON_PTY_TRANSPORT:
+                continue  # switched to chat while this pass was deciding: that ended the PTY
             ok = not isinstance(result, ApiFailResponse)
             toplog.log(
                 "pty", "recovery process=%s shell=%s ok=%s error=%r",

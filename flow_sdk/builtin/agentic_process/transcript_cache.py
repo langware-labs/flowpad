@@ -14,7 +14,10 @@ Module-level, not on the entity: each request re-hydrates processes from the DB.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
 
@@ -122,8 +125,72 @@ def settled_read(path: Path, what: Hashable, read: Callable[[], T]) -> T:
     return results[what]
 
 
+_logger = logging.getLogger(__name__)
+_WARM_PAGE = 50
+
+
+def _warm_page(processes: list) -> int:
+    warmed = 0
+    for process in processes:
+        try:
+            process.warm_transcript_reads()
+            warmed += 1
+        except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
+            _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
+    return warmed
+
+
+async def warm() -> int:
+    """Fill the caches a restart emptied, in the background, newest process first: the reads run in a thread,
+    and every use still checks its file, so a warm entry is never a wrong one."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+    started, warmed = time.monotonic(), 0
+    rows = await AgenticProcess.get_all_rows(())
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    ids = [r["id"] for r in sorted(rows, key=lambda r: r["updated_date"] or oldest, reverse=True)]
+    for n in range(0, len(ids), _WARM_PAGE):
+        page = await AgenticProcess.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids[n : n + _WARM_PAGE]]))
+        )
+        warmed += await asyncio.to_thread(_warm_page, page)
+    _logger.info("transcript cache warmed n=%d ms=%.0f", warmed, (time.monotonic() - started) * 1000)
+    return warmed
+
+
+# process id -> the key ``warm_for`` last read it under
+_warmed: dict[str, tuple[tuple[str, ...], None]] = {}
+
+
+async def warm_for(payload: object) -> None:
+    """Before a response is built: the transcripts of its sessions nothing has read yet are read in a thread.
+
+    Building the response reads each session's transcript on the event loop. Remembered, that is a lookup;
+    not yet remembered (after a restart, until ``warm`` reaches it) it is a search of every session folder,
+    and every terminal waited behind it (prod 2026-12-06: 151 such reads, 18 s of the loop in two minutes).
+    Same reads, same answer -- made before the loop needs them, not on it.
+    """
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+
+    unread = []
+    for group in payload.values() if isinstance(payload, dict) else (payload,):
+        for p in group if isinstance(group, (list, tuple)) else (group,):
+            if not isinstance(p, AgenticProcess) or p.hub_route:
+                continue
+            pid, key = str(p.id), _key(p)
+            # Once per key: a live session's location is not remembered, and reading it here again
+            # for every response would be the same search twice.
+            if (_entries.get(pid) or _warmed.get(pid) or (None,))[0] != key:
+                _store(_warmed, pid, key, None)
+                unread.append(p)
+    if unread:
+        await asyncio.to_thread(_warm_page, unread)
+
+
 def clear() -> None:
     """Forget every remembered transcript location, status and read."""
     _entries.clear()
     _terminal_status.clear()
     _reads.clear()
+    _warmed.clear()

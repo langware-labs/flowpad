@@ -85,6 +85,9 @@ _META_TYPES = frozenset(
         "api-request",
         "api-request-blob",
         "api-request-shape",
+        # Claude 2.1.337, on a custom endpoint: written after the turn ended. Unclassified,
+        # every endpoint-funded turn read UNKNOWN and never completed.
+        "api-request-route",
         "file-history-delta",
         "frame-link",
         "tools-used",

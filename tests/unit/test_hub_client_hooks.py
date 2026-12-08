@@ -36,7 +36,15 @@ def capture_broadcast(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_request_hook_injects_authorization(memory_keyring):
+async def test_request_hook_injects_authorization(memory_keyring, monkeypatch):
+    """...read off the event loop: a stalled disk under the login file froze every request (2026-12-03)."""
+    import threading
+
+    from flow_sdk.cli.auth import credentials
+
+    threads: list[int] = []
+    real = credentials.load_credentials
+    monkeypatch.setattr(credentials, "load_credentials", lambda *a, **k: threads.append(threading.get_ident()) or real(*a, **k))
     seen = []
 
     async def handler(request: httpx.Request):
@@ -54,6 +62,7 @@ async def test_request_hook_injects_authorization(memory_keyring):
 
     assert user["id"] == "u1"
     assert seen[0].headers["Authorization"] == "Bearer token-1"
+    assert threads[0] != threading.get_ident()  # the request hook's read (the first-answer stamp is once)
 
 
 @pytest.mark.asyncio
@@ -422,3 +431,4 @@ async def test_a_sign_in_stored_without_its_hub_learns_it_from_the_hub_that_acce
     async with FlowpadClient(ApiConfig(api_base_url="https://other.test/api/v1"), transport=httpx.MockTransport(handler)) as other:
         await other.get_user()
     assert "Authorization" not in seen[-1].headers
+

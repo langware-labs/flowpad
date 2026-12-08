@@ -356,6 +356,9 @@ def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch
     async def allowed(agent, conversation_id):
         return True
 
+    async def allowed_command(conversation_id):
+        return None  # a ticket: `send` reaches the person
+
     async def added(*_a, **_kw):
         return ApiSuccessResponse(data={})
 
@@ -368,7 +371,48 @@ def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch
     monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
     monkeypatch.setattr(serve, "deployed_agent_of", agent_of)
     monkeypatch.setattr(serve, "may_speak_in", allowed)
+    monkeypatch.setattr(serve, "channel_send_refusal", allowed_command)
     monkeypatch.setattr(notification_action, "handle_add_message", added)
     began = time.time()
     asyncio.run(share_action.conversation_add_message())
     assert serve.agent_said_since("ticket-sent", began)
+
+
+def test_an_agents_chat_send_on_a_source_channel_is_refused_and_does_not_count_as_its_answer(monkeypatch):
+    """``flow conversation send`` writes Flowpad's own chat. Into a WhatsApp conversation it reached nobody, and --
+    remembered as the agent's answer -- kept the turn's text from going out: the customer got nothing."""
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
+
+    async def body():
+        return {"text": "hi"}
+
+    async def agent_of(process_id):
+        return SimpleNamespace(reply_mode=None)
+
+    async def allowed(agent, conversation_id):
+        return True
+
+    async def added(*_a, **_kw):
+        raise AssertionError("a refused send writes no message")
+
+    async def on_whatsapp(conversation_id):
+        spec = SimpleNamespace(transport=ChannelTransport.SOURCE)
+        return SimpleNamespace(remote=False, channel="whatsapp", channel_spec=spec)
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="chat-on-whatsapp"),
+        someone_typeid="user-1",
+        get_post_data=body,
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", agent_of)
+    monkeypatch.setattr(serve, "may_speak_in", allowed)
+    monkeypatch.setattr(Conversation, "get_by_id", on_whatsapp)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    began = time.time()
+    refused = asyncio.run(share_action.conversation_add_message())
+    assert 'flow conversation reply chat-on-whatsapp "<text>"' in refused.message
+    assert not serve.agent_said_since("chat-on-whatsapp", began)

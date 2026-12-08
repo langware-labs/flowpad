@@ -199,7 +199,7 @@ async def run_headless_turn(
                 await process.end_headless_turn(log_prefix)
 
         task = asyncio.create_task(_run_turn(), name=f"{driver.name}-{process.id[:8]}")
-        register_prompt_task(process.id, task, on_done=process.notify_updated)
+        register_prompt_task(process.id, task, on_done=process.settle_ended_turn)
     except BaseException:
         from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 

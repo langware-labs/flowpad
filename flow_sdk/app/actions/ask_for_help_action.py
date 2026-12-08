@@ -51,7 +51,7 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.builtin.task import Task
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.request_context.methods import get_current_request_info, request_fields
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.help_request_spec import (
@@ -1004,6 +1004,25 @@ async def _opening_message(conv: Conversation) -> Optional[FlowMessage]:
     return next((fm for fm in await conv.messages() if fm.written_here), None)
 
 
+async def _opening_messages(conv_ids: list[str]) -> dict[str, FlowMessage]:
+    """``_opening_message`` for many conversations in ONE query: only the messages written here (no body join --
+    the rows read delivery state, never text). Building every message of every conversation, one query each, froze
+    the event loop for 2.5 s on prod (RCA 2026-12-03)."""
+    if not conv_ids:
+        return {}
+    written_here = ExpressionNode(op=QueryOp.OR, operands=[
+        ExpressionNode(op=QueryOp.EQ, operands=["outbound", True]),
+        ExpressionNode(op=QueryOp.EQ, operands=["delivery_status", DeliveryStatus.PENDING_SEND.value]),
+    ])
+    rows = await FlowMessage.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[
+        ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]), written_here])), hydrate=False)
+    firsts: dict[str, FlowMessage] = {}
+    # Same order as ``Conversation.messages``: event time first, then arrival; drafts are not in a conversation.
+    for fm in sorted((r for r in rows if not r.is_draft), key=lambda m: str(m.sent_at or m.created_date or "")):
+        firsts.setdefault(str(fm.conversation_id), fm)
+    return firsts
+
+
 async def _discard(conv: Conversation, task: Optional[Task]) -> None:
     for row in (conv, task):
         if row is None:
@@ -1251,18 +1270,21 @@ async def help_requests() -> ApiResponse:
 
     match = {"origin_project_id": project_id} if project_id else {}
     convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
+    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.origin_conversation]
+    task_ids = sorted({str(t.origin_conversation) for t in tasks})
+    task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
+        match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
+    openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
+
     for conv in convs:
-        opening = await _opening_message(conv)
+        opening = openings.get(str(conv.id))
         if opening is None:
             continue  # a ticket someone else opened (the desk side), not my request
         rows.append(_request_row(conv, opening, None))
-
-    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
-    for task in await Task.get_all(QueryFilter(match=task_match)):
-        if not task.origin_conversation:
-            continue
-        conv = await Conversation.get_one({"id": task.origin_conversation})
-        opening = await _opening_message(conv) if conv else None
+    for task in tasks:
+        conv = task_convs.get(str(task.origin_conversation))
+        opening = openings.get(str(conv.id)) if conv else None
         if conv is None or opening is None:
             continue
         rows.append(_request_row(conv, opening, task))

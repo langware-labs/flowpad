@@ -4,7 +4,6 @@ Slow-open RCA (2026-09-16): resuming a session on a long-running backend took
 35-100s. Worker naming bound every opened process to its transcript for title
 updates, and a process whose transcript is not on disk (never written, moved, or
 from another machine) fell back to the WHOLE ``projects`` dir. A live session
-from flow_sdk.builtin.agentic_process import session_status as ss
 appending to its transcript then refreshed all of them - DB load plus a write
 transaction each - and requests' own DB awaits queued behind that work. On the
 live oss instance 44 of 53 running Claude processes had no transcript on disk.
@@ -26,6 +25,7 @@ import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.naming.state import SessionNameState
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings

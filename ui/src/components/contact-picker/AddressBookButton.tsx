@@ -41,7 +41,8 @@ export function AddressBookButton({
   const [query, setQuery] = useState('');
   // The contact whose detail dialog is open (null = closed).
   const [detailFor, setDetailFor] = useState<User | null>(null);
-  const { contacts, refetch } = useContacts(excludeUserId, enabled && open);
+  const [adding, setAdding] = useState(false);
+  const { contacts } = useContacts(excludeUserId, enabled && open);
 
   const filtered = useMemo(() => filterContacts(contacts, query), [contacts, query]);
 
@@ -77,7 +78,7 @@ export function AddressBookButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm" data-testid={`${testId}-modal`}>
           <DialogHeader>
-            <ContactsTitle refetch={refetch} testId={testId} />
+            <ContactsTitle onAdd={() => setAdding(true)} testId={testId} />
           </DialogHeader>
 
           <Input
@@ -92,6 +93,7 @@ export function AddressBookButton({
             testId={testId}
             onOpen={setDetailFor}
             selection={{ keys: selectedKeys, onToggle: toggle }}
+            onAddClose={adding ? () => setAdding(false) : undefined}
           />
 
           <DialogFooter>

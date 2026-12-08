@@ -64,7 +64,7 @@ requirements:
 
 | Invocation | What it does |
 |---|---|
-| `langit <topic>`, or the owner gives a statement | Start or continue a statements doc (below) |
+| `langit <topic>`, or the owner asks to record a statement | Start or continue a statements doc (below) |
 | `langit check` | `flow tag check`; report its output |
 | `langit show <tag>` | `flow tag show <tag>`: the block (or, for a doc tag, every block of the doc), then the blocks it depends on, then the blocks that depend on it |
 | `langit tree <tag>` | `flow tag tree <tag>`: the dependency tree under a tag; for a doc tag, the doc's blocks and theirs |
@@ -91,7 +91,9 @@ requirements:
 
 ## For every statement the owner gives
 
-Do all four steps before answering, one statement at a time. Steps 1 to 3 are thinking and reading; nothing is written until step 4, so each block is written once.
+Do steps 1 to 3 before answering, one statement at a time. They are thinking and reading: nothing is written. Step 4 runs only after the owner approves the exact text you showed.
+
+A sentence the owner says in a discussion (a question, an idea, "what about X", a clarification of one) is **not** a request to record it. Answer it. Record it only when the owner says to record it, or says yes when you ask.
 
 1. **Place it.** Keep the owner's meaning and words; fix only spelling and grammar. Choose its block: the existing block that is about the same subject, or a new block `<doc tag>.<subject>` when the statement brings a new subject. Set `depends_on` to the blocks whose statements it builds on.
 2. **Check it against today.** Read the code the statement is about. The statement passes, or it gets `issues`: one sentence each, naming the file and what it does (`flow_sdk/utils/machine_id.py:29 never reads ~/.flow/machine_id`). Record only what the code shows, not what you infer from it. A violation you found in another repository is an issue too: name the repository in the sentence; `about` is for this project only. When the code does part of what the statement says, the missing part is the issue. If you could not check a statement, or a part of it (the code is not in this project), say which part under "Today" and record issues only for what you saw.
@@ -99,7 +101,7 @@ Do all four steps before answering, one statement at a time. Steps 1 to 3 are th
    - **It contradicts an earlier statement:** the new statement wins. Rewrite the earlier one, or leave it out of its block when nothing of it remains, and say which one changed. The new statement is true for the rest of the discussion; do not argue it again.
    - **You replaced a statement that other blocks depend on:** their statements were checked under the old meaning. Check each of them against the code again and update its `issues`; do not touch its text.
    - **It does not contradict a statement but takes away its reason** (for example a block built on the statement you just replaced): leave that statement's text alone. Name it in the reply under "To decide".
-4. **Write.** Put the statement's block, any earlier block you changed, and the requirements:
+4. **Show, then write.** Show in the chat the exact text of the statement, its issues, the requirements, and every earlier statement you would change or remove. Stop there. Only after the owner says yes to that text, put the statement's block, any earlier block you changed, and the requirements:
    - Every issue means something must be built. Write it as a requirement, one sentence saying what must change and where, in the `requirements` list of this statements block.
    - Do not repeat a requirement that a block this one depends on already states; one requirement, in the block of the statement it mostly serves.
    - Remove requirements the new statement makes unnecessary.
@@ -116,7 +118,7 @@ flow tag put --doc <path to the doc> \
 
 To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it; change or remove that one first.
 
-**Then answer, in a few lines:**
+**Then answer, in a few lines** (before approval the first line is **To record:**, and nothing is written yet):
 
 - **Recorded:** the statement and its block tag.
 - **Today:** pass, or the issues.
@@ -130,6 +132,11 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 - **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
   A statement of your own goes in only when the owner asks for proposals, as `basis: proposed`; never mark
   your own statement `stated`.
+- **No edit to a statements doc without the owner's explicit approval of that edit.** Adding, rewording,
+  moving or deleting a statement, an issue or a requirement — yours or a reword the owner asked for — is
+  first shown in the chat as the exact text, and written only after the owner says yes to it. "Make it
+  clear" or "fix it" asks for a new wording to show, not for a write. A proposal approved for discussion is
+  not approved for the doc.
 - **Record every statement the owner gave.** Before writing, re-read the conversation for statements already
   given (numbered lists, corrections, constraints such as "do not touch X") and record each one — a statement
   left in the chat is lost.

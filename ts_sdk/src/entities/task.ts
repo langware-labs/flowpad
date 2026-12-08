@@ -7,7 +7,7 @@ import { IEntity, EntityMerge } from '../IEntity';
 import type { GitOrigin } from '../models/GitOrigin';
 import { normalizeEmail } from '../utils/utils';
 import type { ConversationParticipant } from './conversation';
-import { createAndSendConversation } from './conversation-send';
+import { createAndSendConversation, type ConversationSendPayload } from './conversation-send';
 
 export enum TaskKind {
   STANDARD = 'standard',
@@ -360,35 +360,48 @@ export class Task extends APIEntity<Task> implements ITask {
     if (self || opts.notify === false) return { conversationId: null, self };
 
     // One ask, one task chip (plus the transcript when the caller attached one).
-    const chips = [
-      this.typeId.toString(),
-      opts.transcript?.ref,
-    ].filter(Boolean) as string[];
     const sent = await createAndSendConversation(
       {
         project_id: null, // cross-user bundle conversation
         members: [participant],
         title: this.title || 'Task',
       },
-      {
-        text: (opts.message ?? '').trim(),
-        ...(opts.transcript?.files.length ? { files: opts.transcript.files } : {}),
-        assetReferences: chips,
-        sharedContextEntities: chips,
-      },
+      this.carriedBy(
+        {
+          text: (opts.message ?? '').trim(),
+          ...(opts.transcript?.files.length ? { files: opts.transcript.files } : {}),
+        },
+        opts.transcript?.ref ? [opts.transcript.ref] : [],
+      ),
       opts.ensureCloudLogin ? { ensureCloudLogin: opts.ensureCloudLogin } : undefined,
     );
     // The task lives in that conversation from now on: whoever opens the task (the Vibe
     // "Ask for help" button, a board row) opens the conversation it was asked in. A local action,
     // not a save: the task is on the hub now, and a field save round-trips through it, dropping
     // what the hub does not model — this link is this machine's own (a PRIVATE field).
-    if (sent.conversation_id) {
-      const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
-      link.bodyParameters = { conversation_id: sent.conversation_id };
-      await dataManager.callAction(link);
-      this.origin_conversation = sent.conversation_id;
-    }
+    if (sent.conversation_id) await this.linkConversation(sent.conversation_id);
     return { conversationId: sent.conversation_id, self };
+  }
+
+  /**
+   * `payload` carrying this task: its chip (plus `extra` refs) in the message's references AND its
+   * shared context — the chip is how the receiver's side finds the task in the conversation.
+   */
+  carriedBy(payload: ConversationSendPayload, extra: string[] = []): ConversationSendPayload {
+    const chips = [this.typeId.toString(), ...extra];
+    return {
+      ...payload,
+      assetReferences: [...(payload.assetReferences ?? []), ...chips],
+      sharedContextEntities: [...(payload.sharedContextEntities ?? []), ...chips],
+    };
+  }
+
+  /** Make `conversationId` the conversation this task lives in (`origin_conversation`), on both sides. */
+  async linkConversation(conversationId: string): Promise<void> {
+    const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
+    link.bodyParameters = { conversation_id: conversationId };
+    await dataManager.callAction(link);
+    this.origin_conversation = conversationId;
   }
 
   /**

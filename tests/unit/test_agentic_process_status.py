@@ -245,6 +245,7 @@ def test_tail_status_data_tracking_lines_after_a_finished_turn_read_complete(tmp
             {"type": "data-flow-records", "v": 1, "sessionId": sid, "records": []},
             {"type": "derived-from", "v": 1, "sessionId": sid, "sessions": []},
             {"type": "data-flow-incomplete", "v": 1, "sessionId": sid, "codes": [9, 18]},
+            {"type": "api-request-route", "provider": "customEndpoint", "credential": "token", "sessionId": sid},
             {"type": "cost-state", "sessionId": sid},
         ],
     )
@@ -1208,3 +1209,31 @@ def test_tail_status_a_compaction_summary_is_not_a_prompt_the_agent_owes_an_answ
         ],
     )
     assert _tail_status(f) == WorkerStatus.COMPLETE
+
+
+def test_resume_bookkeeping_rows_are_not_a_turn_by_the_new_worker(tmp_path: Path):
+    """``claude --resume`` appends untimestamped rows (cost-state) at launch: the file is newer than
+    the worker, but its last turn is not — a reviewed session must not read as freshly done."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker
+
+    f = tmp_path / "session.jsonl"
+    _write_jsonl(
+        f,
+        [
+            {"type": "user", "timestamp": "2026-12-01T09:00:00Z", "message": {"role": "user", "content": "x"}},
+            {"type": "assistant", "timestamp": "2026-12-01T09:00:05Z",
+             "message": {"role": "assistant", "stop_reason": "end_turn", "content": []}},
+            {"type": "cost-state", "sessionId": "s"},
+        ],
+    )
+    started = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+    os.utime(f, (started.timestamp() + 1, started.timestamp() + 1))
+    process = SimpleNamespace(
+        id="p-resume", worker_type="claude", session_id="s", workdir="", status=ss.READY,
+        context_data={"_worker_started_at": started.isoformat()},
+        driver=SimpleNamespace(transcript_path=lambda _p: f),
+    )
+    assert _tail_predates_worker(process)

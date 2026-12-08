@@ -22,8 +22,9 @@ group flow depends on the primitive, never the reverse.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from json import JSONDecodeError
-from typing import Iterable
+from typing import Any, Iterable
 
 from fastapi import HTTPException
 
@@ -106,10 +107,18 @@ async def push_hub_fields(task: Task, fields: Iterable[str]) -> None:
             "PUT",
             BuiltinEntityType.TASK,
             str(task.id),
-            payload={name: getattr(task, name, None) for name in names},
+            payload={name: _wire(getattr(task, name, None)) for name in names},
         )
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-assign] hub field push %s failed (non-fatal): %s", names, e)
+
+
+def _wire(value: Any) -> Any:
+    """A field value as JSON: a list of TypeIds (``shared_context_entities``) goes as their strings, a
+    datetime (``completed_at``) as ISO — else the whole push fails and the other side never sees "done"."""
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return value.isoformat() if isinstance(value, datetime) else value
 
 
 async def require_assignable_task(action_name: str) -> tuple[Task, RequestInfo, dict, str | None]:
@@ -245,5 +254,8 @@ async def link_conversation() -> ApiResponse:
     if not conversation_id:
         raise HTTPException(status_code=400, detail="link-conversation: 'conversation_id' required")
     task.origin_conversation = conversation_id
+    task.shared_context_entities = [r for r in task.shared_context_entities or [] if r.type != "conversation"]
     await task.save(request_info.someone_typeid)
+    if task.remote:
+        await push_hub_fields(task, ["shared_context_entities"])  # the other side finds the same conversation
     return ApiSuccessResponse(data={"origin_conversation": conversation_id})

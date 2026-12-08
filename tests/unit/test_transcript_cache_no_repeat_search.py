@@ -190,7 +190,8 @@ def test_settled_transcript_is_read_once_until_it_changes(decoys, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch):
+@pytest.mark.parametrize("read", ["open", "run_result"])
+async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, monkeypatch, read):
     """No streamer (a restored session before its first delta) means a whole-file parse: in a thread."""
     import threading
 
@@ -203,6 +204,69 @@ async def test_opening_a_session_without_a_streamer_parses_off_the_loop(decoys, 
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(AgenticProcess, "_load_transcript", recording)
-    transcript = await proc._caught_up_transcript()
-    assert transcript is not None and threads
+    if read == "open":
+        assert await proc._caught_up_transcript() is not None
+    else:  # a run's answer (compute steps, agent serve, process I/O) reads through the same path
+        from flow_sdk.builtin.agentic_process.agentic_process import build_run_result
+
+        await build_run_result(proc)
+    assert threads
     assert threading.get_ident() not in threads
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_warm_up_fills_the_caches_a_send_reads(decoys, searches, monkeypatch):
+    """After a restart the caches are empty; the startup warm-up fills them, so the first send reads no transcript."""
+    import os
+    import time
+
+    from flow_sdk.builtin.agentic_process import transcript_cache
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+
+    stopped = [_with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed") for _ in range(3)]
+    old = time.time() - 3600
+    for p in stopped:
+        await p.save()
+        path = next(decoys.claude_repo.glob(f"{p.session_id}.jsonl"))
+        os.utime(path, (old, old))
+    transcript_cache.clear()
+    assert await transcript_cache.warm() >= len(stopped)
+
+    reads = _spy(monkeypatch, ClaudeDriver, "tail_status")
+    for calls in searches:
+        calls.clear()
+    for p in stopped:
+        view(p)
+    assert reads == [] and sum(len(calls) for calls in searches) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_response_reads_its_unread_sessions_off_the_event_loop(decoys, searches, monkeypatch):
+    """After a restart a session nobody has read yet is searched for in a thread before the response is built,
+    so building it searches nothing -- and a remembered session costs no thread at all."""
+    import threading
+
+    from flow_sdk.builtin.agentic_process import transcript_cache
+
+    stopped = [_with_transcript(WorkerType.CLAUDE_CODE, decoys, "closed") for _ in range(3)]
+    transcript_cache.clear()
+    threads: list[int] = []
+    real = _claude_sessions.find_claude_session_path
+
+    def recording(*args, **kwargs):
+        threads.append(threading.get_ident())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(_claude_sessions, "find_claude_session_path", recording)
+    await transcript_cache.warm_for({"items": stopped, "total": len(stopped)})
+    assert len(threads) == len(stopped) and threading.get_ident() not in threads
+
+    threads.clear()
+    expected = [view(p) for p in stopped]
+    await transcript_cache.warm_for(stopped)
+    assert threads == []
+    transcript_cache.clear()
+    assert [view(p) for p in stopped] == expected  # the same answer a cold read on the loop gives
+

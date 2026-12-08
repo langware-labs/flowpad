@@ -163,7 +163,7 @@ def test_the_check_still_outranks_the_agents_claim(tmp_path):
 def test_the_agents_own_detail_explains_a_check_that_still_fails(tmp_path):
     """ "the agent call ran, but the check still fails" names no cause on its own — the one
     place a real reason (a model an endpoint's chain refused, a budget exceeded) can travel is
-    the agent's own PromptResult.detail, which `_build_run_result` fills in exactly for this.
+    the agent's own PromptResult.detail, which `build_run_result` fills in exactly for this.
     A CliResult's exit code/output is its "last word"; a PromptResult's own detail is the
     equivalent one, and the wrapper message must not discard it."""
 

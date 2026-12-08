@@ -42,6 +42,7 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "show": ("flow_sdk.cli.commands.show_cmd", "show_app", None),
     "snippet": ("flow_sdk.cli.commands.snippet_cmd", "snippet_app", None),
     "source": ("flow_sdk.cli.commands.source_cmd", "source_app", None),
+    "channels": ("flow_sdk.cli.commands.channels_cmd", "channels_app", None),
     "terminal": ("flow_sdk.cli.commands.terminal_cmd", "terminal_app", None),
     "tag": ("flow_sdk.cli.commands.tag_cmd", "tag_app", None),
     "icons": ("flow_sdk.cli.commands.icons_cmd", "icons_app", None),

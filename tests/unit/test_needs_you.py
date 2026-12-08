@@ -78,6 +78,22 @@ async def test_a_question_moves_the_status_the_moment_the_hook_reports_it(initia
 
 
 @pytest.mark.asyncio
+async def test_a_finished_turn_marked_working_again_while_its_task_closed_is_settled(initialize_test_db, monkeypatch):
+    """A flush during the task's tail restarts the turn in the saved status; the task's end looks again."""
+    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    late = await AgenticProcess.get_by_id(proc.id)
+    await late.transition(StatusEvent.TURN_STARTED)  # what the late flush did
+    monkeypatch.setattr(AgenticProcess, "fetch_worker_status", lambda _self: WorkerStatus.COMPLETE)
+    await proc.settle_ended_turn()
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == (ss.READY_DONE, True)
+
+
+@pytest.mark.asyncio
 async def test_opening_a_finished_session_marks_it_seen_but_a_question_stays(initialize_test_db):
     done = await _session()
     await done.transition(StatusEvent.TURN_STARTED)

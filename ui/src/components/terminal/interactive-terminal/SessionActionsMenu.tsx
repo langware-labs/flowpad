@@ -286,8 +286,8 @@ export function SessionActionsMenu({
                 <ActionItem
                   testId="session-action-chain"
                   icon={Link2}
-                  label={t`Chain session`}
-                  hint={t`Open a session on another project that reviews this one`}
+                  label={t`Forward session`}
+                  hint={t`Forward this session to a new session on another project`}
                   disabledReason={hasSession ? null : t`Session is not running`}
                   onSelect={chain.start}
                 />

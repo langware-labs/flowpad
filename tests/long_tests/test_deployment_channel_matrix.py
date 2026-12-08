@@ -147,7 +147,7 @@ def test_a_deployment_process_takes_its_tasks_channel(deployments_backend):
 @pytest.mark.long  # ~15s: a real backend boot, a deployment process, one turn
 @pytest.mark.parametrize("doubles", ["whatsapp"], indirect=True)
 def test_a_channel_pinned_to_another_place_is_answered_only_there(doubles):
-    """``answer_place`` names the ONE placement that answers a channel. An agent has one local
+    """``answer_place`` names the ONE placement that answers a channel. A project has one local
     deployment (``run_locally`` converges on it), so the other place is its placement elsewhere
     (an e2b row, never run here): while the channel names it, the local process leaves it alone;
     pinned to the local deployment, the local process answers it."""
@@ -162,12 +162,14 @@ def test_a_channel_pinned_to_another_place_is_answered_only_there(doubles):
     source = _owned(doubles, owner, "whatsapp", answer_place=elsewhere.id)
     here = run(owner.run_locally(snippet=WRAPPER))
     assert here.id != elsewhere.id
+    # The local deployment is the project's one, shared by every agent that ran here before.
+    earlier = {turn.id for turn in _turns(here)}
     try:
         ready(here, 1)  # its chat only — the WhatsApp channel names the other place
         doubles.deliver("whatsapp", "not for here", None)
         time.sleep(2)  # an answer from here would land by now — it must not
         assert doubles.sent("whatsapp") == [], "a channel pinned elsewhere is not answered here"
-        assert not _turns(here), "the local deployment never takes it"
+        assert {turn.id for turn in _turns(here)} == earlier, "the local deployment never takes it"
 
         fresh = run(DataSource.get_by_id(source.id))
         fresh.answer_place = str(here.id)
@@ -175,7 +177,7 @@ def test_a_channel_pinned_to_another_place_is_answered_only_there(doubles):
         ready(here, 2)  # a new place restarts the loop over the channel
         doubles.deliver("whatsapp", "who answers?", None)
         until("the reply here", lambda: [r for r in doubles.sent("whatsapp") if "who answers?" in r["text"]], within=45)
-        assert _turns(here), "the turn ran in the local deployment, now that the channel names it"
+        assert {turn.id for turn in _turns(here)} - earlier, "the turn ran in the local deployment, now that the channel names it"
     finally:
         end(here)
 

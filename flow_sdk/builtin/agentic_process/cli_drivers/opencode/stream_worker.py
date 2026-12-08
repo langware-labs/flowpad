@@ -55,7 +55,7 @@ class OpenCodeCLIStreamWorker(JsonlTeeStreamWorker):
     session_key = "sessionID"
     session_id_parents = ("part",)
     terminal_types = frozenset({"flowpad.interrupted", "flowpad.error", "flowpad.result"})
-    prompt_on_stdin = False  # the prompt rides argv; stdin is /dev/null
+    prompt_on_stdin = True
     converter_cls = OpenCodeEventConverter
     gate_cls = _TranscriptDurabilityGate
     #: The concrete model slug the tier resolved to — stashed by ``_build_spawn``

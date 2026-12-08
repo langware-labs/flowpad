@@ -280,7 +280,9 @@ async def dispatch_channel_reply(
             target = await quoting(target, reply_to)
         outgoing = outgoing_files(target, files)
     except (ChannelSendUnavailable, ValueError) as exc:
-        return ApiFailResponse(message=str(exc))
+        from flow_sdk.app.actions.share_action import channel_refusal  # noqa: PLC0415
+
+        return channel_refusal(exc)  # the channel refused (no files, no thread): 422 with why, never a 500
     if agent is not None:
         from flow_sdk.builtin.agent_serve import REPLY_MODE_REFUSAL, may_speak  # noqa: PLC0415
 

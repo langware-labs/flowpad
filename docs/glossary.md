@@ -588,3 +588,14 @@ between turns the worker is **parked**: alive and idle, registered but *not a tu
 * **Not** the PTY layer's *parked connection id* (`detached_connections`, the "parked-id
   reaper" in `pty-layer.md`): that is a WebSocket subscription kept for a reconnect, on a
   PTY. Say "parked worker" or "parked connection", never bare "parked".
+
+## Recap (2026-12-05)
+
+Where a session stands, for a person coming back to it — ours, not a provider mirror.
+
+* **recap** — a value of the `session.recap` schema (`RecapSpec`): a one-line `summary`
+  and at most three **suggestions**, each a `label` of three words at most (a button's
+  text) and a one-line `description`. `flow process recap`, the `recapit` skill.
+* **suggestion**, never "next action": *action* is an entity's HTTP action.
+* **Not** Claude Code's `away_summary` (its own recap line in a Claude transcript, which
+  flowpad ignores), and not the `transcript-analyzer` skill's review of what went wrong.

@@ -922,6 +922,30 @@ async def ensure_tab(pointer: str, **options: Any) -> Tab:
     return tab
 
 
+#: Most top-level tabs the Desktop strip (tabs with no project) keeps open.
+MAX_DESKTOP_TABS = 7
+
+#: A close of these tears down a running session, so the cap never closes them.
+_CAP_PROTECTED_TARGET_TYPES = frozenset({EntityType.SHELL, EntityType.AGENTIC_PROCESS})
+
+
+async def _enforce_desktop_cap(keep: Tab) -> None:
+    """Keep the Desktop strip at ``MAX_DESKTOP_TABS``: close its least recently used
+    tabs, never ``keep`` (the one just opened) and never a terminal/agent session."""
+    if keep.project_id is not None or keep.parent_tab_id is not None:
+        return
+    # A plain read: ``_visible_tabs_sorted`` also reaps orphans, which would take ``keep`` itself when
+    # its target has no row yet.
+    visible = await Tab.get_all({"visible": True})
+    desktop = [t for t in visible if t.project_id is None and t.parent_tab_id is None]
+    excess = len(desktop) - MAX_DESKTOP_TABS
+    if excess <= 0:
+        return
+    closable = [t for t in desktop if t.id != keep.id and t.target_type not in _CAP_PROTECTED_TARGET_TYPES]
+    for tab in sorted(closable, key=lambda t: t.last_active_at or 0)[:excess]:
+        await tab.close()
+
+
 async def ensure_tab_created(
     pointer: str,
     *,
@@ -1121,6 +1145,8 @@ async def ensure_tab_created(
         if left_host and existing.pointer == pointer:
             await _carry_children_out(existing)
         await existing.reconcile_target_name()
+        if reopened:
+            await _enforce_desktop_cap(existing)
         return existing, False
     # Fresh create: place the new tab in the GLOBAL order — immediately after the
     # opener. ``after_tab_id`` is the explicit opener when given; otherwise the
@@ -1162,6 +1188,7 @@ async def ensure_tab_created(
     await _persist_global_order(new_order, {t.id: t for t in visible})
     await tab.save()
     await tab.reconcile_target_name()
+    await _enforce_desktop_cap(tab)
     return tab, True
 
 
@@ -1905,11 +1932,19 @@ async def _build_list(project: str | None) -> list[dict]:
 # (was: creating synthetic tab ID = uuid5(__tabs_changed_signal__), which was horrible design)
 
 
+# Bumped by every ``tabs_changed`` ping BEFORE it goes out: a ``list_all`` computation of an older generation
+# never answers a refetch the ping caused (``_http_list_all``).
+_TABS_GENERATION = 0
+_LIST_ALL_INFLIGHT: "tuple[int, asyncio.Future] | None" = None
+
+
 async def broadcast_tabs_changed(skip_connection_id: str = "") -> None:
     """Global ``tabs-changed`` ping so every client refetches the list — covers
     backend-originated changes (death/orphan-cleanup, rename, second window). Sends
     a proper broadcast message to all connected clients, except ``skip_connection_id``
     when given (``_connection_to_skip``)."""
+    global _TABS_GENERATION
+    _TABS_GENERATION += 1
     try:
         from flow_sdk.api.messages import BroadcastMessage  # noqa: PLC0415
         from flow_sdk.server.routes.websocket import broadcast  # noqa: PLC0415
@@ -2001,15 +2036,35 @@ async def _http_list_all(cls):
     gives the global picture that the developer
     sessions view (``/dev``) and the footer projects-chip need. This is the single
     unscoped projection (via the ``tab`` action, refreshed on the ``tabs_changed``
-    ping) that replaces the old reactive ``tab?visible=true`` entity query."""
+    ping) that replaces the old reactive ``tab?visible=true`` entity query.
+
+    Every open page refetches it on the same ping, at the same moment: requests of one tab-change generation
+    share ONE computation."""
+    global _LIST_ALL_INFLIGHT
     from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
+    inflight = _LIST_ALL_INFLIGHT
+    if inflight is None or inflight[0] != _TABS_GENERATION or inflight[1].done():
+        future = asyncio.ensure_future(_compute_list_all())
+        inflight = _LIST_ALL_INFLIGHT = (_TABS_GENERATION, future)
+
+        def _forget(done: asyncio.Future) -> None:
+            global _LIST_ALL_INFLIGHT
+            if _LIST_ALL_INFLIGHT is not None and _LIST_ALL_INFLIGHT[1] is done:
+                _LIST_ALL_INFLIGHT = None
+
+        future.add_done_callback(_forget)
+    # Shielded: one page going away must not cancel the list the others wait for.
+    return ApiSuccessResponse(data=await asyncio.shield(inflight[1]))
+
+
+async def _compute_list_all() -> dict:
     tabs, target_map = await _visible_tabs_sorted_with_targets()
     remote_target_map = await _load_remote_targets(tabs, target_map)
     await _resolve_tab_projects(tabs, remote_target_map)
     await _populate_tab_statuses(tabs, target_map)
     _populate_tab_target_fields(tabs, remote_target_map)
-    return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs]})
+    return {"tabs": [_serialize_row(t) for t in tabs]}
 
 
 _action_registry.register(

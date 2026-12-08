@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -357,3 +358,25 @@ def test_agentic_process_only_entries_skips_scratch_workdir():
     )
     ids = {e.worker_id for e in entries}
     assert ids == {"sid-real"}
+
+
+def _line(sid: str, disp: str) -> str:
+    return json.dumps({"sessionId": sid, "display": disp}) + "\n"
+
+
+def test_history_prompt_index_reads_only_what_was_appended(worker_session_stores):
+    """history.jsonl is append-only: each call folds in only the new lines (a half-written one waits), and a
+    replaced file is read from the start."""
+    path = worker_session_stores.settings.claude_history_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_line("a", "first") + _line("b", "bee"))
+    assert wh._build_history_latest_prompt_index() == {"a": "first", "b": "bee"}
+    with path.open("a") as f:
+        f.write(_line("a", "newer") + '{"sessionId": "c", "disp')
+    assert wh._build_history_latest_prompt_index() == {"a": "newer", "b": "bee"}
+    with path.open("a") as f:
+        f.write('lay": "sea"}\n')
+    assert wh._build_history_latest_prompt_index()["c"] == "sea"
+    path.unlink()
+    path.write_text(_line("z", "fresh"))
+    assert wh._build_history_latest_prompt_index() == {"z": "fresh"}

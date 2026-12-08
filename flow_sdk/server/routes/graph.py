@@ -13,6 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from flow_sdk import service_log
 from flow_sdk.actions import action
+from flow_sdk.builtin.agentic_process import transcript_cache
 from flow_sdk.builtin.user import User, normalize_email
 from flow_sdk.core.auth.custom import local_signin
 from flow_sdk.core.auth.models import SignupInfo
@@ -504,6 +505,7 @@ async def catch_all(request: Request, response: Response, background_tasks: Back
                 status_code = getattr(result, "status_code", 500)
                 response.status_code = status_code
             if isinstance(result, ApiResponse):
+                await transcript_cache.warm_for(result.data)
                 return _rendered_once(result, response)
             return result
         # request_info is None — the middleware failed to parse this path.

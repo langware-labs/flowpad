@@ -6,6 +6,7 @@ import pytest
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.builtin.user import User
 from flow_sdk.builtin import trigger_callbacks
 from flow_sdk.schema.data_spec.message_processing_spec import MessageClassificationSettings, MessageProcessing, TagAssignment
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
@@ -533,6 +534,7 @@ async def test_catchup_then_live_create_classifies_once_and_duplicate_keeps_clai
     monkeypatch.setattr(processing, "settings", lambda: MessageClassificationSettings(root=tag.name))
     conversation_id = str(mint_uuid())
     payload = {"id": str(mint_uuid()), "text": "An incoming message", "sender_id": str(mint_uuid())}
+    await (await User.upsert_contact(user_id=payload["sender_id"], name="Sender")).set_trusted(True)
 
     async def materialize(*, live=False):
         return await materialize_flow_message(payload, conversation_id, someone_typeid=None,

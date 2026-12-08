@@ -1,5 +1,5 @@
 /**
- * SessionAnchor — the session's fixed top-right group: [Fork] | [surface switch] [session actions].
+ * SessionAnchor — the session's fixed top-right group: [Fork] | [Terminal | Chat] [Vibe] [session actions].
  *
  * Every surface (Terminal, Chat, Vibe) renders this same group as the LAST thing
  * in its top row, so switching surfaces leaves the switch and the menu in place.
@@ -24,6 +24,8 @@ interface SessionAnchorProps {
   process: AgenticProcess;
   /** Embedded mode: no Fork, no surface switch, menu without nav-out actions. */
   embedded?: boolean;
+  /** Drawn by a workspace (its strip): Terminal | Chat there asks the session, it does not navigate. */
+  workspace?: boolean;
   sessionStartTime?: string | null;
   lastMessageTime?: string | null;
   /** Sends a prompt to the session (Commit & merge). Defaults to the session's own queue. */
@@ -35,6 +37,7 @@ interface SessionAnchorProps {
 export const SessionAnchor = memo(function SessionAnchor({
   process,
   embedded,
+  workspace,
   sessionStartTime,
   lastMessageTime,
   onInjectPrompt,
@@ -130,7 +133,7 @@ export const SessionAnchor = memo(function SessionAnchor({
             />
             {/* The surface selector, divided from Fork on its left; the menu sits right after it. */}
             <div className="ms-1.5 flex items-center border-s border-border ps-1.5">
-              <SessionSurfaceSwitch process={process} />
+              <SessionSurfaceSwitch process={process} workspace={workspace} />
             </div>
           </>
         )}

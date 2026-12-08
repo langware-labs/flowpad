@@ -45,6 +45,13 @@ def test_tool_calls_reason_is_not_terminal(tmp_path):
     assert opencode_tail_status(_write(tmp_path, _step_finish("tool-calls"))) == WorkerStatus.THINKING
 
 
+def test_a_step_in_flight_never_reads_as_initializing(tmp_path):
+    """A running tool prints nothing until it returns, so ``step_start`` can stay the last line."""
+    prompt = {"type": "flowpad.user_prompt", "sessionID": None, "part": {"type": "text", "text": "hi"}}
+    step = {"type": "step_start", "sessionID": "ses_x", "part": {"type": "step-start"}}
+    assert opencode_tail_status(_write(tmp_path, prompt, step)) == WorkerStatus.THINKING
+
+
 def test_running_tool_is_tool_running(tmp_path):
     event = {
         "type": "tool_use",

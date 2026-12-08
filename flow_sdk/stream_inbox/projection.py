@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
@@ -542,17 +543,22 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
         conversation.started_at, changed = when, True
     room = _room_of(item)
     if room:
-        who = [room]
+        who = [(room, "")]
     elif not ours:
-        who = [str(item.author_external_id).strip()] if (item.author_external_id or "").strip() else []
+        address = str(item.author_external_id or "").strip()
+        who = [(address, display_name_of(item.author_display or "", ""))] if address else []
     elif not conversation.address:
-        who = [addr for _name, addr in getaddresses(list(item.recipients or [])) if addr]
+        who = [(addr, name) for name, addr in getaddresses(list(item.recipients or [])) if addr]
     else:
         who = []
     known = {_fold(a) for a in conversation.address or []}
-    joined = [w for w in who if _fold(w) not in known]
+    joined = [(w, name) for w, name in who if _fold(w) not in known]
     if joined:
-        conversation.address = [*(conversation.address or []), *joined]
+        from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile  # noqa: PLC0415
+
+        conversation.address = [*(conversation.address or []), *(w for w, _name in joined)]
+        conversation.participants = [*conversation.participants, *(
+            ContactProfile(channel=conversation.channel, address=w, name=name.strip() or None) for w, name in joined)]
         changed = True
     return changed
 
@@ -839,7 +845,7 @@ async def _place_message(
 
     # `bundle_ts` becomes the conversation pointer's timestamp, which is what
     # orders the feed — so a backfill lands in message time, not arrival order.
-    await materialize_flow_message(
+    placed = await materialize_flow_message(
         payload,
         conversation_id,
         someone_typeid=None,
@@ -857,7 +863,9 @@ async def _place_message(
         await _heal_replies_to(item, fm_id, notify=notify)
     if recount:
         await recompute_thread_projection(thread_id, thread=thread, notify=notify)
-    if announce and first_placement:
+    from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+    if announce and first_placement and not held(placed):   # a held message is announced on its release
         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_projected_tag  # noqa: PLC0415
 
         emit_projected_tag(item)
@@ -908,10 +916,7 @@ def _fold(value: str) -> str:
     own mail, which is the exact failure `_sender_for` exists to prevent. Non-
     email handles (a Slack user id) fall through its passthrough unchanged.
     """
-    from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
-
-    text = (value or "").strip()
-    return normalize_email(text) or text.lower()
+    return fold_address(value)
 
 
 def display_name_of(raw: str, address: str) -> str:

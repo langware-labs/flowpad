@@ -19,7 +19,9 @@ import { ConversationBottomRibbon, type ConversationSideTab } from './Conversati
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
+import { ParticipantsLine } from './ParticipantsLine';
 import { TicketHeaderChips } from './TicketHeaderChips';
+import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
@@ -370,6 +372,7 @@ export function ConversationPanel({
               <EditableConversationTitle conv={convEntity ?? null} fallback={headerLabel} />
               <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
+              <HelpTurnChip conversationId={conversationId} />
               <ConversationMarkChips marks={convEntity?.marks} />
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
@@ -378,6 +381,9 @@ export function ConversationPanel({
                 <MembersAvatarStack typeId={new TypeId(Conversation.type, conversationId)} showInviteButton />
               )}
             </div>
+          )}
+          {headerLabel !== null && convEntity && (
+            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.

@@ -363,7 +363,7 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'Terminal scrollback lines',
     description: 'How many lines of terminal output to retain in the scrollback buffer.',
     dataType: PrefDataType.NUMBER,
-    defaultValue: 1000,
+    defaultValue: 10000,
   },
   [PrefKey.EXPERIMENTAL_FLAGS]: {
     key: PrefKey.EXPERIMENTAL_FLAGS,

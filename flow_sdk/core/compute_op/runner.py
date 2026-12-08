@@ -785,7 +785,7 @@ async def _call_and_check(
     return call.model_copy(update={"exit_code": ExitCode.NOT_YET, "value": None, "check": after, "detail": detail})
 
 
-#: `_build_run_result`'s bare boilerplate, with no cause appended — the discriminator between
+#: `build_run_result`'s bare boilerplate, with no cause appended — the discriminator between
 #: "the agent said nothing more" and "the agent's own detail names the real reason".
 _AGENT_BOILERPLATE = {"The agent finished.", "The agent ended error.", "The agent ended interrupted."}
 
@@ -798,7 +798,7 @@ def _why(call: Any) -> str:
     its exit code and last line of output travel with the verdict.
 
     A CliResult's exit code/output IS that word; a PromptResult (the agent rung) has neither
-    — its own ``detail`` is the equivalent one, when `_build_run_result` found a real reason
+    — its own ``detail`` is the equivalent one, when `build_run_result` found a real reason
     (a model an endpoint's chain refused, a budget exceeded) to append past the bare
     boilerplate. Without this, ``the agent call ran, but the check still fails`` says nothing
     a person can act on even when the transcript held the answer all along.

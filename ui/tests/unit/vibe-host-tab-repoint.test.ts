@@ -4,6 +4,7 @@
  * row's STORED pointer is what its chip reopens, so landing on the other
  * presentation re-points it — in the background (I4: nothing on screen waits), and
  * only when it actually changed (a warm revisit asks the backend for nothing).
+ * The row reads the presentation shown LAST at once, whatever is still on its way.
  */
 import { Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -16,15 +17,18 @@ const TAB_ID = '00000000-0000-4000-8000-00000000feed';
 const vibe = DockPointer.fromUrl(`/dock/vibe/${PTR}`);
 const shell = DockPointer.fromUrl(`/dock/shell/${PTR}`);
 
+/** The row as the backend lists it — merged into the one cached row, as every answer is. */
 function rowStoredAs(dock: DockPointer): Tab {
-  return new Tab({
-    id: TAB_ID,
-    pointer: dock.toJSON() ?? '',
-    target_type: 'agentic_process',
-    target_id: PROC,
-    project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    visible: true,
-  });
+  return Tab.fromResponse([
+    {
+      id: TAB_ID,
+      pointer: dock.toJSON() ?? '',
+      target_type: 'agentic_process',
+      target_id: PROC,
+      project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      visible: true,
+    },
+  ])[0];
 }
 
 afterEach(() => {
@@ -43,9 +47,8 @@ describe('Vibe host tab re-point', () => {
     ['shell → Vibe', shell, vibe],
     ['Vibe → shell', vibe, shell],
   ])('%s re-points the stored pointer without blocking the open', async (_what, stored, landed) => {
-    const row = rowStoredAs(stored);
-    tabManager.adoptGlobal([row]);
-    vi.spyOn(Tab, 'listAll').mockResolvedValue([rowStoredAs(landed)]);
+    tabManager.adoptGlobal([rowStoredAs(stored)]);
+    vi.spyOn(Tab, 'listAll').mockImplementation(() => Promise.resolve([rowStoredAs(landed)]));
     vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
     let release: () => void = () => {};
     const ensure = vi.spyOn(Tab, 'getFromDockPointer').mockImplementation(
@@ -59,6 +62,56 @@ describe('Vibe host tab re-point', () => {
     expect((ensure.mock.calls[0][0] as DockPointer).toJSON()).toBe(landed.toJSON());
     expect(ensure.mock.calls[0][1]?.pingCaller).toBeUndefined(); // no re-read follows: it needs its ping
     release();
+  });
+
+  it('shown as Vibe and back as a shell before the first re-point landed: the row ends a shell', async () => {
+    tabManager.adoptGlobal([rowStoredAs(shell)]);
+    vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
+    const landing: Array<() => void> = [];
+    // Each answer carries the row as that request stored it.
+    const ensure = vi.spyOn(Tab, 'getFromDockPointer').mockImplementation(
+      (dock) =>
+        new Promise((resolve) =>
+          landing.push(() => resolve({ tabs: [rowStoredAs(dock as DockPointer)], created: false })),
+        ),
+    );
+    const sent = () => ensure.mock.calls.map(([dock]) => (dock as DockPointer).viewType);
+    const stored = () => tabManager.findByDockKey(shell.tabHash)?.dockPointer?.viewType;
+
+    await setupTab(vibe);
+    expect(stored(), 'its chip reopens Vibe before the backend answered').toBe(vibe.viewType);
+    await setupTab(shell);
+    expect(sent(), 'one request at a time per row').toEqual([vibe.viewType]);
+    expect(stored()).toBe(shell.viewType);
+
+    // The first request lands saying Vibe, and so does the list it causes.
+    landing[0]();
+    await vi.waitFor(() => expect(sent()).toEqual([vibe.viewType, shell.viewType]));
+    rowStoredAs(vibe);
+    expect(stored(), 'an older answer does not put Vibe back').toBe(shell.viewType);
+
+    // Stored: from here the list is the truth again (another window may re-point it).
+    landing[1]();
+    await vi.waitFor(() => {
+      rowStoredAs(vibe);
+      expect(stored()).toBe(vibe.viewType);
+    });
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('a re-point the backend refused leaves the row as the backend has it', async () => {
+    tabManager.adoptGlobal([rowStoredAs(shell)]);
+    vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Tab, 'getFromDockPointer').mockRejectedValue(new Error('offline'));
+    const list = vi.spyOn(Tab, 'listAll').mockImplementation(() => Promise.resolve([rowStoredAs(shell)]));
+
+    await setupTab(vibe);
+
+    await vi.waitFor(() => expect(list).toHaveBeenCalled());
+    await vi.waitFor(() =>
+      expect(tabManager.findByDockKey(shell.tabHash)?.dockPointer?.viewType).toBe(shell.viewType),
+    );
   });
 
   it('a revisit in the same presentation asks the backend for nothing', async () => {

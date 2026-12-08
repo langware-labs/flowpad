@@ -470,8 +470,11 @@ class ProcessAssets:
         browser_server = launch.mcp_spec()
         servers = list(self.process.resolved_mcp_servers())
         # The browser's server is ADDED to the user's own servers: when it is the whole set,
-        # the launch is not strict, so ``~/.claude.json`` still applies.
-        additive = browser_server is not None and not servers
+        # the launch is not strict, so ``~/.claude.json`` still applies — unless the process
+        # asked to run without the owner's servers (a short internal turn that uses none of
+        # them should not wait for each of them to start).
+        own_only = bool((self.process.cli_config or {}).get("ignore_user_mcp_servers"))
+        additive = browser_server is not None and not servers and not own_only
         if browser_server is not None and all(s.name != browser_server.name for s in servers):
             servers.append(browser_server)
         mcp_runtime = prepare_mcp(servers)

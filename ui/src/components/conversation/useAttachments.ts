@@ -141,7 +141,11 @@ function buildEntities(fm: FlowMessage | null | undefined): TypeId[] {
       const d = attachmentDataString(a);
       const dash = d.indexOf('-');
       if (dash <= 0) return null;
-      return new TypeId(d.slice(0, dash), d.slice(dash + 1));
+      try {
+        return new TypeId(d.slice(0, dash), d.slice(dash + 1));
+      } catch {
+        return null; // a malformed id another sender wrote is skipped, never a crash of the whole Stream Inbox
+      }
     })
     .filter((t): t is TypeId => t !== null && !isStructural(t, fm));
 }

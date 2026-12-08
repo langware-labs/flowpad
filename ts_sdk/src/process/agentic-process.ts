@@ -321,6 +321,18 @@ export interface LaunchFailureValue {
   facts?: { folder?: string; provider?: string; key_hint?: string; source_name?: string };
 }
 
+/** One suggested next step of a `session.recap`: `label` is a button's text, `description` the prompt it sends. */
+export interface SessionRecapSuggestion {
+  label: string;
+  description: string;
+}
+
+/** A `session.recap` value: one status line and at most three suggestions. */
+export interface SessionRecap {
+  summary: string;
+  suggestions?: SessionRecapSuggestion[];
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
@@ -339,6 +351,8 @@ export interface IAgenticProcess extends IEntity {
   readonly dismissed?: boolean;
   /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
   readonly needs_you?: boolean;
+  /** Where the session stands and what could come next, while it needs its person. */
+  readonly recap?: SessionRecap | null;
   /** ``status === working`` — kept on the wire for older readers. */
   readonly busy?: boolean;
   /**
@@ -347,6 +361,11 @@ export interface IAgenticProcess extends IEntity {
    * holds a process; ``stopBackground()`` ends it.
    */
   readonly background_work?: boolean;
+  /**
+   * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing
+   * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.
+   */
+  readonly detached?: boolean;
   /** Null on the wire when the backend has no transcript to derive one from. */
   readonly worker_status?: WorkerStatus | null;
   session_id?: string | null;
@@ -578,6 +597,22 @@ function isTeardownError(err: unknown): boolean {
 function headlessOutput(ptyMode: boolean): { outputFormat?: 'stream-json' } {
   return ptyMode ? {} : { outputFormat: 'stream-json' };
 }
+
+/** What `AgenticProcess.start` takes. */
+type StartOptions = {
+  instruction?: string;
+  visible?: boolean;
+  ptyTimeout?: number;
+  /** Initial PTY dimensions. Authoritative resize is issued by the
+   * InteractiveTerminal once xterm has fitted; this seed exists so the
+   * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
+  cols?: number;
+  rows?: number;
+  /** Explicit user retry of a failed-to-start process: clears the
+   * server-side `start_failure` latch before launching. Without it the
+   * backend refuses to respawn a latched process. */
+  retry?: boolean;
+};
 
 // Deliberately no `implements IAgenticProcess`: that interface is the WIRE
 // shape, and this class stores the four `*_folder` fields hydrated (`FSRef`,
@@ -1160,6 +1195,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   dismissed?: boolean;
   /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
   needs_you?: boolean;
+  /** Where the session stands and what could come next (a `session.recap` value), while it needs its person. */
+  recap?: SessionRecap | null;
 
   get workerStatus(): WorkerStatus | undefined {
     return this._workerStatus;
@@ -1827,6 +1864,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this.statusReport = parseStatusReport(entity.status_report) ?? null;
     }
     this.queue = entity.queue ?? null;
+    // Declared fields are reset by their own (empty) initializers after ``super`` landed the payload,
+    // so each one the UI reads from a first load is set here — only when the payload carries it.
+    const wire = entity as Partial<AgenticProcess>;
+    if ('recap' in wire) this.recap = wire.recap ?? null;
+    if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
+    if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
   }
 
   // NOTE: project_id projection moved server-side. The base Python
@@ -3246,23 +3289,33 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * @param options - Optional instruction to execute
    * @returns Shell session ID and session ID
    */
-  async start(
-    options?: {
-      instruction?: string;
-      visible?: boolean;
-      ptyTimeout?: number;
-      /** Initial PTY dimensions. Authoritative resize is issued by the
-       * InteractiveTerminal once xterm has fitted; this seed exists so the
-       * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
-      cols?: number;
-      rows?: number;
-      /** Explicit user retry of a failed-to-start process: clears the
-       * server-side `start_failure` latch before launching. Without it the
-       * backend refuses to respawn a latched process. */
-      retry?: boolean;
-    },
-    hooks?: { beforeAttach?: () => void },
-  ): Promise<boolean> {
+  /**
+   * `open` and `switch-mode` are the two calls that start or end this session's
+   * worker. They run ONE AT A TIME, in the order asked: an `open` sent while a
+   * switch was still in flight (a Retry, a second panel) started a worker beside
+   * the one being ended. A call that is alone runs at once; each keeps its own
+   * result, and a failed one does not hold up the next.
+   */
+  private lifecycleTail: Promise<void> | null = null;
+
+  private inLifecycleOrder<T>(call: () => Promise<T>): Promise<T> {
+    const result = this.lifecycleTail ? this.lifecycleTail.then(call) : call();
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.lifecycleTail = settled;
+    void settled.then(() => {
+      if (this.lifecycleTail === settled) this.lifecycleTail = null;
+    });
+    return result;
+  }
+
+  start(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
+    return this.inLifecycleOrder(() => this.startNow(options, hooks));
+  }
+
+  private async startNow(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
     // No client-side STOPPING guard. The server's ``open`` action runs
     // ``reap_if_orphaned()`` at entry: if the row is stuck in STOPPING with
     // a dead worker, it's reset to STOPPED and the start proceeds normally.
@@ -3431,7 +3484,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   async restart(): Promise<void> {
     if (this.shell_id) await this.stop();
     // Same order as `switchMode`: the terminal's forced attach is the one `start` joins.
-    await this.start(undefined, { beforeAttach: () => this.emit('restarted', { process: this }) });
+    // A person asked for it, so it is a retry: a worker that died on arrival is refused a plain start.
+    await this.start({ retry: true }, { beforeAttach: () => this.emit('restarted', { process: this }) });
   }
 
   /**
@@ -3441,7 +3495,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Only pre/post work differs: Interactive attaches via {@link adoptOpenPayload}
    * and emits `restarted`; CLI must NOT (it would re-attach a dead PTY).
    */
-  async switchMode(mode: WorkerMode): Promise<void> {
+  switchMode(mode: WorkerMode): Promise<void> {
+    return this.inLifecycleOrder(() => this.switchModeNow(mode));
+  }
+
+  private async switchModeNow(mode: WorkerMode): Promise<void> {
     const wantPty = mode === WorkerMode.Interactive;
     const shell = !wantPty && this.shell_id ? Shell.getByIdFromCache(this.shell_id) : null;
     const shellStatus = shell?.status;
@@ -3836,9 +3894,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // `state_change` listeners (ProcessToolbar, useProcessState, useActiveTerminals)
     // would re-render at the broadcast frequency even when nothing changed.
     let statusEnteredFailed = false;
+    let statusChanged = false;
     if (data.status && data.status !== this.status) {
       const oldStatus = this.status;
       this.status = data.status as string;
+      statusChanged = true;
       statusEnteredFailed = isSessionError(this.status);
       this.emit('state_change', {
         field: 'status',
@@ -3910,7 +3970,10 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if (
       this._turnOutcome !== 'complete' &&
       this._turnOutcome !== 'error' &&
-      (wasBusy || workerStatusChanged) &&
+      // The saved status entering a needs-you state is an edge of its own: a turn the backend
+      // learns of late goes ``ready`` → ``ready.done`` without ever being ``working``, and its
+      // worker status arrives in an earlier frame.
+      (wasBusy || workerStatusChanged || statusChanged) &&
       needsYou(this.status)
     ) {
       const error = this.completionError();

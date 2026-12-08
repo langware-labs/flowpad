@@ -16,6 +16,7 @@ import textwrap
 import pytest
 
 from flow_sdk.core.compute_op import runner
+from tests.long_tests import _llm_default
 from tests.test_settings import test_service_config
 from tests.unit.test_call_returns_snippets import LONG_TIER, _scope, fences, with_assertions
 from tests.utils.snippets import record_run
@@ -43,8 +44,14 @@ async def _skip_unless_the_box_can_answer_a_prompt() -> None:
 
 @pytest.mark.parametrize("index", range(len(LIVE)), ids=["agent-executor", "prompt"])
 @pytest.mark.asyncio
-async def test_every_live_fence_runs_as_written(index, tmp_path, bootstrapped_client):
+async def test_every_live_fence_runs_as_written(index, tmp_path, bootstrapped_client, monkeypatch):
     if "subkind=\"prompt\"" in LIVE[index]:
+        if (default := _llm_default.local_endpoint()) is not None:
+            # The fence runs as written; only which source the box answers from is the long tests' default.
+            async def the_default():
+                return default
+
+            monkeypatch.setattr(runner, "_box_llm", the_default)
         await _skip_unless_the_box_can_answer_a_prompt()
     body, asserted = with_assertions(LIVE[index])
     assert asserted
@@ -66,9 +73,11 @@ async def test_a_prompt_op_answers_through_a_real_endpoint(tmp_path, monkeypatch
     from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec, PromptOp
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, PromptResult
 
-    if not os.environ.get("OPENROUTER_API_KEY"):
-        pytest.skip("OPENROUTER_API_KEY is not set")
-    endpoint = LLMEndpoint(provider="openrouter")
+    endpoint = _llm_default.local_endpoint()
+    if endpoint is None:
+        if not os.environ.get("OPENROUTER_API_KEY"):
+            pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
+        endpoint = LLMEndpoint(provider="openrouter")
 
     async def this_endpoint():
         return endpoint

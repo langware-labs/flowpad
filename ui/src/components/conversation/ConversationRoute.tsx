@@ -27,7 +27,8 @@ import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
-import { ConversationMembersLine } from './ConversationMembersLine';
+import { HelpTurnChip } from '@src/components/help/help-request';
+import { ParticipantsLine } from './ParticipantsLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
 import { TicketHeaderSlot } from './ticket-header-slot';
@@ -250,7 +251,7 @@ export function ConversationRoute() {
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}
       {conversation?.isChannel ? (
-        <ChannelParticipants conversation={conversation} noChip={staffTicket} />
+        !staffTicket && <ChannelParticipants conversation={conversation} />
       ) : (
         // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
         cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
@@ -277,7 +278,7 @@ export function ConversationRoute() {
         {staffTicket && (
           <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-header-chips">
             <span ref={setTicketSlot} className="flex items-center" />
-            {conversation?.isChannel && <ChannelParticipants conversation={conversation} chipOnly />}
+            {conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
           </span>
         )}
         <EditableConversationTitle
@@ -287,6 +288,7 @@ export function ConversationRoute() {
         />
         {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
         {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+        {conversationId && <HelpTurnChip conversationId={conversationId} />}
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>
@@ -357,7 +359,7 @@ export function ConversationRoute() {
   return (
     <div className="flex h-full flex-col">
       {header}
-      {!isMobile && !conversation.isChannel && convTypeId && <ConversationMembersLine typeId={convTypeId} />}
+      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <TicketHeaderSlot.Provider value={ticketSlot}>
           <ConversationPanel

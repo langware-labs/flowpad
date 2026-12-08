@@ -13,6 +13,7 @@ from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
@@ -100,7 +101,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count"}
 )
 
 
@@ -217,6 +218,8 @@ class Conversation(ProjectedFields, Entity):
     # message time: a call ends on hang-up, a chat when its source's thread timeout retires it; an
     # email topic or a Slack thread stays open. PRIVATE: third parties' addresses, facts of this machine.
     address: List[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The same people as ``address``, each with the name the channel gave: what the participants line draws.
+    participants: List[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
     started_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
@@ -233,6 +236,8 @@ class Conversation(ProjectedFields, Entity):
     # Files attached across the conversation's messages — the StreamInbox row's paperclip. Projected
     # with ``message_count``, so the row shows it without loading a single message.
     attachment_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Senders with a message held for the user's approval (``stream_inbox.trust``) — the row's "N untrusted".
+    untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -1001,7 +1006,13 @@ class Conversation(ProjectedFields, Entity):
     async def _owed_messages(self, *, force: bool = False) -> list:
         """My messages here the hub does not fully have, in conversation order — less the ones it
         refused, unless the person asked again (``force``)."""
-        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
+            BodyStatus,
+            DeliveryStatus,
+            FlowMessage,
+            delivery_rank,
+        )
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
         from flow_sdk.fs_store.operations.conversation import (  # noqa: PLC0415
             default_jsonl_path,
             from_jsonl,
@@ -1009,10 +1020,38 @@ class Conversation(ProjectedFields, Entity):
         )
         from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
 
+        # One query for the rows that can still be owed, not one read per message: a lookup per
+        # pointer made every send cost a read of the whole thread (900 messages: ~2s a send).
+        unsent = [s.value for s in DeliveryStatus if delivery_rank(s.value) < delivery_rank(DeliveryStatus.SENT)]
+        candidates = await FlowMessage.get_all(
+            QueryFilter(
+                type=EntityType.FLOW_MESSAGE.value,
+                match=ExpressionNode(
+                    op=QueryOp.AND,
+                    operands=[
+                        ExpressionNode(op=QueryOp.EQ, operands=["conversation_id", self.id]),
+                        ExpressionNode(
+                            op=QueryOp.OR,
+                            operands=[
+                                ExpressionNode(op=QueryOp.IN, operands=["delivery_status", unsent]),
+                                ExpressionNode(op=QueryOp.IS_NULL, operands=["delivery_status"]),
+                                ExpressionNode(
+                                    op=QueryOp.IN,
+                                    operands=["body_status", [BodyStatus.UPLOADING.value, BodyStatus.FAILED.value]],
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            )
+        )
+        by_id = {fm.id: fm for fm in candidates}
+        if not by_id:
+            return []
         rec = from_jsonl(default_jsonl_path(self.id), parent_id="", record_id=self.id, parent_type=RecordType.PROJECT)
         owed = []
         for ptr in message_pointers(rec):
-            fm = await FlowMessage.get_one({"id": ptr.id})
+            fm = by_id.get(ptr.id)
             if fm is None or not fm.owes_delivery:
                 continue
             refused = fm.delivery_failure is not None and not fm.delivery_failure.kind.stays_owed

@@ -10,6 +10,8 @@ hits — no business logic lives here (mirrors ``flow record``). Commands:
     flow conversation send <id> <message>        — add a message (--file / --prompt / --form)
     flow conversation live-session <id>          — start (or show) the live session on the other's machine
     flow conversation new <who> <message>        — start one with an email / contact (`flow contacts find`)
+    … send / new --task "<title>"                — also open a task for the person, carried by the message
+                                                   (the app's "Create task" calls, repeated here in its order)
     flow conversation attach <id> <target> <msg> — add a message + attachment
 
 ``attach`` auto-detects ``<target>``: a ``<type>-<uuid>`` TypeId becomes an
@@ -428,6 +430,7 @@ def _emit_send_result(conversation_id: str, data: dict) -> None:
             "attachment": data.get("attachment") or [],
             **({"invited": data["invited"]} if data.get("invited") else {}),
             **({"waiting": data["waiting"]} if data.get("waiting") else {}),
+            **({"task_id": data["task_id"]} if data.get("task_id") else {}),
         }
     )
 
@@ -463,6 +466,84 @@ def _form_attachment(arg: str) -> dict:
     except ValidationError as e:
         problems = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--form: {problems}")
+
+
+_TASK_HELP = (
+    "Open a task with this title for the person the message goes to. The message carries it, so they get it "
+    "in their tasks, and this conversation becomes the task's conversation. The message text is its description."
+)
+_TASK_OWNER_HELP = "Who gets the --task when several people are in the conversation: the email or name of one of them."
+_TASK_TITLE_TRIES = 20  # the app's own limit ("Create task" in the New conversation dialog)
+
+
+def _task_title(task: Optional[str], task_owner: Optional[str]) -> Optional[str]:
+    """``--task`` as the title to use, or ``None`` without it; the two flags are checked together."""
+    if task is None:
+        if task_owner:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task-owner needs --task")
+        return None
+    if not task.strip():
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task needs a title")
+    return task.strip()
+
+
+def _task_owner(people: list[dict], task_owner: Optional[str]) -> dict:
+    """The one person the task goes to: the only one with an email, else the one ``--task-owner`` names."""
+    from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
+
+    owners = [p for p in people if p.get("email")]
+    if task_owner:
+        owners = match(owners, task_owner)
+    if len(owners) == 1:
+        return owners[0]
+    if not owners:
+        who = f"{task_owner!r} is not" if task_owner else "nobody with an email is"
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--task needs a person to own it: {who} in this conversation")
+    names = ", ".join(f"{p.get('name') or ''} <{p['email']}>".strip() for p in owners)
+    _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"--task needs one owner; pass --task-owner with one of: {names}")
+
+
+def _open_task(port: int, title: str, description: str, owner: dict) -> str:
+    """Create the task and hand it to ``owner``; its id. The app's "Create task" calls, in its order:
+    the task under the working directory's project (a taken title becomes "title (2)"), then ``assign-task``."""
+    from flow_sdk.cli.commands._common import project_for_path  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+
+    cwd = os.getcwd()
+    project_id = project_for_path(port, cwd, create=False) if is_valid_project_cwd(cwd, include_temp=True) else None
+    url = _graph_url(port, f"project/{project_id}/task" if project_id else "task")
+    for n in range(1, _TASK_TITLE_TRIES + 1):
+        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description}
+        try:
+            resp = _local_post(url, json=body, timeout=30)
+        except requests.exceptions.RequestException as e:
+            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
+        if resp.status_code != 409:
+            break
+    task_id = str(_envelope(resp).get("id") or "")
+    if not task_id:
+        _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "the task was not created")
+    _post_json(
+        _graph_url(port, f"task/{task_id}/assign-task"),
+        {"email": owner["email"], **({"name": owner["name"]} if owner.get("name") else {})},
+    )
+    return task_id
+
+
+def _task_chip(task_id: Optional[str]) -> dict:
+    """The send-body fields that make a message carry the task (the app's ``Task.carriedBy``); none without one."""
+    if not task_id:
+        return {}
+    ref = f"task-{task_id}"
+    return {"asset_references": [ref], "shared_context_entities": ref}
+
+
+def _link_task(port: int, task_id: Optional[str], conversation_id: str, sent: dict) -> None:
+    """Make ``conversation_id`` the task's conversation and name the task in the answer ``sent``."""
+    if not task_id:
+        return
+    _post_json(_graph_url(port, f"task/{task_id}/link-conversation"), {"conversation_id": conversation_id})
+    sent["task_id"] = task_id
 
 
 @conversation_app.command(
@@ -545,10 +626,17 @@ def send_message(
             "--private", help="Show it in the conversation to the user only; they share it with everyone or dismiss it."
         ),
     ] = False,
+    task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
+    task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
+    task_title = _task_title(task, task_owner)
+    if task_title and private:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task cannot ride a --private message: nobody would receive it")
+    if task_title and not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
     port = _discover_port()
     body: dict = {"text": message, **_origin_session()}
     if private:
@@ -593,13 +681,35 @@ def send_message(
     if form:
         body["attachment"] = [_form_attachment(form)]
     body.update(_on_reply_fields(on_reply, wait))
+    attached = _read_files(file or [])
+    # Last before the send: everything above can still refuse, and a refused send must leave no task.
+    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner)) if task_title else None
+    body.update(_task_chip(task_id))
     data = _post_json(
         _add_message_url(port, cid),
         body,
         not_found_hint=f"Conversation not found: {cid}",
-        files=_read_files(file or []),
+        files=attached,
     )
+    _link_task(port, task_id, cid, data)
     _emit_send_result(cid, data)
+
+
+def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -> dict:
+    """Who ``send --task`` gives the task to: a person in the conversation other than you."""
+    from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
+    from flow_sdk.cli.commands.contacts_cmd import _me  # noqa: PLC0415
+
+    def refuse(status: int, body: dict) -> None:
+        if status == 404:
+            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Conversation not found: {conversation_id}")
+        _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", str(body.get("message") or f"HTTP {status}"))
+
+    conversation = get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    me = _me(port)
+    return _task_owner(
+        [m for m in conversation.get("members") or [] if not (me and m.get("user_id") == me)], task_owner
+    )
 
 
 def _signed_in() -> bool:
@@ -708,9 +818,12 @@ def new_conversation(
     wait: Annotated[
         Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
     ] = None,
+    task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
+    task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
 ) -> None:
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
+    task_title = _task_title(task, task_owner)
     form_att = _form_attachment(form) if form else None
     reply_fields = _on_reply_fields(on_reply, wait)
     wanted = split_people(who)
@@ -728,6 +841,8 @@ def new_conversation(
     contacts = load_contacts(port)
     people = list({_handle(p): p for p in (_resolve_contact(contacts, w) for w in wanted)}.values())
     invitees = [_handle(p) for p in people]
+    # Picked before anything is written: an unclear owner stops the whole call.
+    owner = _task_owner(people, task_owner) if task_title else None
 
     default_title = ", ".join(p.get("name") or _handle(p) for p in people)
     created = _post_json(_graph_url(port, "conversation"), {"title": title or default_title, "members": people})
@@ -751,8 +866,12 @@ def new_conversation(
     if form_att:
         first["attachment"] = [form_att]
     first.update(reply_fields)
+    # The task goes to its owner before the opening message, which carries it.
+    task_id = _open_task(port, task_title, message, owner) if owner else None
+    first.update(_task_chip(task_id))
     data = _post_json(_add_message_url(port, cid), first)
     data["invited"] = invitees
+    _link_task(port, task_id, cid, data)
     _emit_send_result(cid, data)
 
 

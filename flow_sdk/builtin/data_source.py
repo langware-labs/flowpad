@@ -156,6 +156,10 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
     return parsed, None
 
 
+#: A source in one of these states is not picked for a channel on its own (``pick``).
+_UNUSABLE_HEALTH = ("config_error", "auth_error")
+_NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
+
 #: What a data source that arrived as a file waits for.
 #: Set by ``save_runtime``: the one suppressed save whose runtime fields are the news.
 _RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
@@ -1778,23 +1782,68 @@ class DataSource(SetupSkippable, Entity):
     async def items_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/items — this source's records, newest first.
 
-        Body: ``{"limit"?}`` (default 20). Item bodies are ``PREVIEW_CHARS``-character previews;
+        Body: ``{"limit"?, "text"?, "since"?}`` (limit default 20). ``text`` keeps the records whose body,
+        title or sender contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
+        ``PREVIEW_CHARS``-character previews;
         ``body_truncated`` and ``full_body_length`` describe that preview, not storage.
         ``name`` is complete, including original ellipses and newlines. GET each item's
         ``full_record_path`` on this worker's local instance for its complete stored body;
         use instance discovery and the cookie-gated transport (see ``flow source items --help``),
         not the hub or a host from legacy CLI configuration."""
         body = await self._body()
-        return ApiSuccessResponse(data={"items": await self.recent_items(int(body.get("limit") or 20))})
+        since, problem = parse_since(str(body.get("since") or ""))
+        if problem:
+            return ApiFailResponse(message=problem, status_code=400)
+        items = await self.recent_items(int(body.get("limit") or 20), text=str(body.get("text") or "").strip(), since=since)
+        return ApiSuccessResponse(data={"items": items})
 
-    async def recent_items(self, limit: int = 20) -> list[dict]:
+    @core_action.post(action_name="pick")
+    async def pick_action(cls) -> ApiResponse:
+        """POST /api/v1/graph/data_source/pick — the one source to use on a channel, by its name.
+
+        Body: ``{"channel", "source_id"?, "sending"?}``. ``source_id`` names it outright. Otherwise the
+        only usable source (not broken, not paused, not waiting on setup) — and a send asks whenever the
+        channel has several accounts, broken or not: it must never go out from an account the person did
+        not mean just because the other one is down. A refusal carries ``data.error_code`` (``NO_CHANNEL``
+        / ``AMBIGUOUS_SOURCE`` / ``CHANNEL_BROKEN`` / ``NOT_FOUND``) and the channel's ``sources``."""
+        body = await cls._body()
+        name = str(body.get("channel") or "").strip().lower()
+        source_id = str(body.get("source_id") or "")
+        rows = await cls.get_all({"channel": name}) if name else []
+        choices = [{"source_id": str(r.id), "name": r.name, "health": r.health, "error_detail": r.error_detail} for r in rows]
+
+        def refuse(code: str, message: str, status: int = 409) -> ApiResponse:
+            return ApiFailResponse(message=message, status_code=status, data={"error_code": code, "sources": choices})
+
+        if source_id:
+            at = next((i for i, r in enumerate(rows) if str(r.id) == source_id), None)
+            if at is None:
+                return refuse("NOT_FOUND", f"no data source {source_id} on channel {name!r}", 404)
+            return ApiSuccessResponse(data={"source": choices[at]})
+        if not rows:
+            return refuse("NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404)
+        usable = [i for i, r in enumerate(rows) if r.health not in _UNUSABLE_HEALTH and r.status not in _NOT_RUNNING]
+        if len(usable) == 1 and not (body.get("sending") and len(rows) > 1):
+            return ApiSuccessResponse(data={"source": choices[usable[0]]})
+        if not usable:
+            return refuse("CHANNEL_BROKEN", f"every {name!r} source needs fixing first")
+        return refuse("AMBIGUOUS_SOURCE", f"{name!r} has several sources — pass --source")
+
+    async def recent_items(self, limit: int = 20, *, text: str = "", since: "Optional[datetime]" = None) -> list[dict]:
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
+        terms = [ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)])]
+        if text:
+            likes = [ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"]) for f in ("body", "name", "author_display", "author_external_id")]
+            terms.append(ExpressionNode(op=QueryOp.OR, operands=likes))
+        if since is not None:
+            terms.append(ExpressionNode(op=QueryOp.GE, operands=["occurred_at", since.isoformat()]))
+        match = terms[0] if len(terms) == 1 else ExpressionNode(op=QueryOp.AND, operands=terms)
         rows = (
             await SourceItem.get_all(
                 QueryFilter(
-                    match=ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)]),
+                    match=match,
                     order_by=[{"occurred_at": "desc"}, {"created_date": "desc"}],
                     limit=max(limit, 0),
                 )

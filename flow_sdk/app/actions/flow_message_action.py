@@ -2176,10 +2176,6 @@ async def _process_single_hub_message(raw: dict) -> str | None:
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
         return None
-    if existing is None:
-        from flow_sdk.app.actions.help_task_status import follow_message  # noqa: PLC0415
-
-        await follow_message(fm)  # a new message pulled in: a help task here follows who spoke last
     conv_id = (raw.get("conversation_id") or "").strip()
     if conv_id:
         # Set before the edge block so the announcement below is well-defined
@@ -2617,47 +2613,56 @@ async def handle_stream_inbox_bulk_update(
     someone_typeid: str,
     *,
     allowed_flow_message_ids: frozenset[str] | None = None,
+    flow_message_ids: list[str] | None = None,
 ) -> ApiResponse:
-    """Apply is_read / is_archived patch to all FlowMessages."""
-    from flow_sdk.db.drivers.query import QueryFilter
-
-    flt = QueryFilter(type=BuiltinEntityType.FLOW_MESSAGE.value)
-    messages = await FlowMessage.get_all(flt)
+    """Apply is_read / is_archived patch to the FlowMessages named by ``flow_message_ids``
+    (all when None), within ``allowed_flow_message_ids`` — one query, and only changed rows saved."""
+    ids = None if flow_message_ids is None else set(flow_message_ids)
     if allowed_flow_message_ids is not None:
-        messages = [message for message in messages if message.id in allowed_flow_message_ids]
+        ids = set(allowed_flow_message_ids) if ids is None else ids & allowed_flow_message_ids
+    if ids is not None and not ids:
+        return ApiSuccessResponse(data={"updated": 0})
+    flt: dict = {"type": BuiltinEntityType.FLOW_MESSAGE.value}
+    if ids is not None:
+        flt["match"] = {"op": "$IN", "operands": ["id", list(ids)]}
+    messages = await FlowMessage.get_all(flt)
     count = 0
     marked = []
     for fm in messages:
         changed = False
-        if "is_read" in patch:
-            if bool(fm.is_read) != bool(patch["is_read"]):
-                marked.append(fm)
+        if "is_read" in patch and bool(fm.is_read) != bool(patch["is_read"]):
             fm.is_read = bool(patch["is_read"])
+            marked.append(fm)
             changed = True
-        if "is_archived" in patch:
+        if "is_archived" in patch and bool(fm.is_archived) != bool(patch["is_archived"]):
             fm.is_archived = bool(patch["is_archived"])
             changed = True
         if changed:
             await fm.save(someone_typeid)
             count += 1
-    stream_inbox.touch("stream-inbox-bulk-update")
-    write_back(marked)
+    if count:
+        stream_inbox.touch("stream-inbox-bulk-update")
+        write_back(marked)
     return ApiSuccessResponse(data={"updated": count})
 
 
 @action.post(action_name="stream-inbox-bulk-update", types=None)
 async def stream_inbox_bulk_update() -> ApiResponse:
-    """Bulk update is_read / is_archived across all FlowMessages."""
+    """Bulk update is_read / is_archived across the given ``flow_message_ids``, or all FlowMessages."""
     try:
         request_info = get_current_request_info()
         if not request_info or not request_info.someone_typeid:
             return ApiFailResponse(message="Authentication required")
         patch = await request_info.get_post_data() or {}
         scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
+        ids = patch.pop("flow_message_ids", None)
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)):
+            return ApiFailResponse(message="flow_message_ids must be a list of strings", status_code=400)
         return await handle_stream_inbox_bulk_update(
             patch,
             request_info.someone_typeid,
             allowed_flow_message_ids=scope.flow_message_ids,
+            flow_message_ids=ids,
         )
     except AgentStreamInboxScopeError as e:
         return ApiFailResponse(message=str(e), status_code=e.status_code)
@@ -5083,6 +5088,35 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
 
     runs = (await _post_body()).get("run_automations") is True
     return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
+
+
+@action.post(action_name="run-once", types=["flow_message"])
+async def message_run_once(self: FlowMessage) -> ApiResponse:
+    """The user lets this held message run. Its sender stays untrusted."""
+    from flow_sdk.stream_inbox.trust import release
+
+    return ApiSuccessResponse(data=_tag_state(await release(str(self.id)) or self))
+
+
+@action.post(action_name="run-always", types=["flow_message"])
+async def message_run_always(self: FlowMessage) -> ApiResponse:
+    """The user trusts whoever wrote this message: they become a trusted contact (added when new), and
+    every message held from them runs."""
+    from flow_sdk.builtin.user import User
+
+    if not await User.trust_senders([(self.sender, self.sender_name)]):
+        return ApiFailResponse(message="This message names no sender to trust.", status_code=400)
+    return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
+
+
+@action.post(action_name="trust-senders", types=["conversation"])
+async def conversation_trust_senders(self: Conversation) -> ApiResponse:
+    """The user trusts every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders
+
+    await User.trust_senders(await held_senders(str(self.id)))
+    return ApiSuccessResponse(data=None)
 
 
 @action.post(action_name="apply-classification", types=["flow_message"])

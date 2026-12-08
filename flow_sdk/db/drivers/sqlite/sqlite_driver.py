@@ -3262,6 +3262,18 @@ class SQLiteDBDriver(DBDriver):
             return dt.replace(tzinfo=UTC)
         return dt
 
+    async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
+        """See the base. ``match`` must run in SQL: a Python post-filter would need the entities after all."""
+        column = getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
+        query = select(column).where(EntitySchema.type.in_(list(entity_types))).distinct()
+        if match is not None:
+            cond, complete = self._expr_to_sql(match, [0])
+            if cond is None or not complete:
+                raise ValueError(f"field_values needs a match that runs in SQL: {match!r}")
+            query = query.where(cond)
+        async with self._session_ctx(write=False) as session:
+            return [value for (value,) in (await session.execute(query)).all() if value is not None]
+
     async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
         ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.

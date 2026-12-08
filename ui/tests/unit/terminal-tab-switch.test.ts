@@ -75,6 +75,7 @@ describe('TabbedTerminal – tab switching contract (FLOWPAD-1645)', () => {
     // re-activation is instant and PTY/canvas state is preserved. The DOM-level
     // proof lives in terminal-survives-layout-swap / terminal_tab_switch_keeps_xterm_mounted.
     expect(terminalPoolSource).toContain('snapshot.mounted.has(tabKey(tab))');
-    expect(tabbedTerminalSource).toContain('terminalPool.show(slot, shownKey, host)');
+    const slotSource = readFileSync(resolve(__dirname, '../../src/components/terminal/TerminalSlot.tsx'), 'utf-8');
+    expect(slotSource).toContain('terminalPool.show(slot, tabKey, host)');
   });
 });

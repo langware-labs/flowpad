@@ -953,9 +953,10 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
-        page = await asyncio.to_thread(browsers.setup_url, browser, self.id) if setup else ""
+        in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
+        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else ""
         # A driver set up in a Flowpad tab: the page comes back for the app to show.
-        if page and browser_drivers.setup_in_flowpad(browser):
+        if in_flowpad:
             return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
         try:
             await asyncio.to_thread(browsers.open_browser, browser, page)

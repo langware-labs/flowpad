@@ -862,3 +862,13 @@
 .milkdown-editor-wrapper .lw-card-row.lw-card-drop {
   box-shadow: inset 0 2px 0 hsl(var(--primary));
 }
+
+/* Where a dragged block will land: a line between two top-level blocks. */
+.fence-render-drop-marker {
+  position: fixed;
+  height: 2px;
+  border-radius: 1px;
+  background: hsl(var(--primary));
+  pointer-events: none;
+  z-index: 50;
+}

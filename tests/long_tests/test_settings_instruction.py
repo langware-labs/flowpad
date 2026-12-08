@@ -57,6 +57,7 @@ _WORKERS = [
     pytest.param(WorkerType.CLAUDE_CODE, "claude", id="claude"),
     pytest.param(WorkerType.CODEX, "codex", id="codex"),
     pytest.param(WorkerType.COPILOT, "copilot", id="copilot"),
+    pytest.param(WorkerType.OPENCODE, "opencode", id="opencode"),  # funded by ``_fund_opencode_rows``
 ]
 
 # A live turn that couldn't actually run (auth/login/rate-limit) is external

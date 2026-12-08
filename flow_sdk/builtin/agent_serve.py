@@ -371,7 +371,7 @@ class TurnEngine:
             _last_turn_assistant_text,
             conversation_turn_lock,
         )
-        from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import build_run_result  # noqa: PLC0415
         from flow_sdk.builtin.deployment import AgentUnavailable  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
@@ -472,7 +472,7 @@ class TurnEngine:
                 return
             # How the WORKER ended, read the one way AgenticProcess.run reads it:
             # an error or an interrupt is NOT_YET, whatever text it left behind.
-            answer = _build_run_result(ap).model_copy(update={"text": text or ""})
+            answer = (await build_run_result(ap)).model_copy(update={"text": text or ""})
             started = turns_of(ap).get(turn.key)
             if answer.ok:
                 answer = answer.model_copy(update={"detail": "The turn was answered."})
@@ -1137,6 +1137,27 @@ async def may_speak_in(agent, conversation_id: str) -> bool:
     source_id = str(getattr(conversation, "channel_source_id", "") or "")
     source = await DataSource.get_by_id(source_id) if source_id else None
     return source is None or await may_speak(agent, source, str(conversation_id))
+
+
+async def channel_send_refusal(conversation_id: str) -> Optional[str]:
+    """What an agent's ``flow conversation send`` is answered in a conversation on a data source's channel (WhatsApp,
+    email ...): that command writes Flowpad's own chat, so the person would get nothing -- and, counted as the
+    agent's answer, it would keep the turn's own text from going out too. ``None`` where ``send`` does reach the
+    person: Flowpad's own chat, and a conversation the hub mirrors (a help desk ticket)."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport  # noqa: PLC0415
+
+    conversation = await Conversation.get_by_id(str(conversation_id or ""))
+    if (
+        conversation is None
+        or conversation.remote
+        or conversation.channel_spec.transport != ChannelTransport.SOURCE
+    ):
+        return None
+    return (
+        f"not sent: this conversation is on {conversation.channel or 'a channel'}, which `send` does not reach. "
+        f'Answer the person with: flow conversation reply {conversation_id} "<text>"'
+    )
 
 
 def _said_mark(conversation_id: str):

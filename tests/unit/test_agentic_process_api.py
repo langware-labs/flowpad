@@ -4,6 +4,7 @@ Tests construction, lifecycle methods, classmethods, and state properties.
 No real Claude CLI required — PTYs are plain shell sessions.
 """
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,7 +12,7 @@ import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result
+from flow_sdk.builtin.agentic_process.agentic_process import build_run_result
 from flow_sdk.fs_store.record_paths import (
     get_default_records_data_root,
     get_default_records_root,
@@ -465,7 +466,7 @@ async def test_set_session_id_updates_field():
 def _answer_when(status: WorkerStatus) -> "tuple[AgenticProcess, PromptResult]":
     proc = _proc()
     with patch.object(AgenticProcess, "fetch_worker_status", return_value=status):
-        return proc, _build_run_result(proc)
+        return proc, asyncio.run(build_run_result(proc))
 
 
 def test_a_finished_turn_is_ok_and_names_its_process():
