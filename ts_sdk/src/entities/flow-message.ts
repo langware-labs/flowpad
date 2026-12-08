@@ -76,6 +76,12 @@ export interface SteerMeta {
   status: SteerStatus;
 }
 
+/** An act on a help-desk ticket (`metadata.ticket_event`); the message's `sender_id` is who did it. */
+export interface TicketEventMeta {
+  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved';
+  by: string;
+}
+
 /** A Monitoring message's issue, as the hub stamps it (`metadata.issue`) and keeps it current. */
 export interface IssueReplyMeta {
   issue_typeid: string;
@@ -500,6 +506,8 @@ export interface IFlowMessage extends IEntity {
   guest_message?: GuestMessageMeta | null;
   /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
@@ -571,6 +579,16 @@ export function steerOf(metadata: Record<string, unknown> | null | undefined): S
   return steer && typeof steer === 'object' && typeof steer.ticket === 'string' && steer.ticket
     ? (steer as SteerMeta)
     : null;
+}
+
+/** The act a ticket event's `metadata.ticket_event` names (a line from before `event` names only its `status`). */
+export function ticketEventOf(metadata: Record<string, unknown> | null | undefined): TicketEventMeta | null {
+  const raw = metadata?.ticket_event as { event?: unknown; status?: unknown; by?: unknown } | undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const event = raw.event ?? (raw.status === 'open' ? 'reopened' : raw.status);
+  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved'];
+  const act = known.find((k) => k === event);
+  return act ? { event: act, by: typeof raw.by === 'string' ? raw.by : 'desk' } : null;
 }
 
 /** The Issue a Monitoring message's `metadata.issue` carries (it names `issue_typeid`), else null. */
@@ -649,6 +667,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   issue_reply?: IssueReplyMeta | null;
   guest_message?: GuestMessageMeta | null;
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -831,6 +851,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
     this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
+    this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
     this.app = entity.app ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;

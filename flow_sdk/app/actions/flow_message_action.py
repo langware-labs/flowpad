@@ -2167,11 +2167,17 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         fm = FlowMessage.model_validate(payload)
         # The same derived fields materialize_flow_message fills on every other arrival path: this pull is the
         # one a reply takes when it lands before the live push (an IT machine answering within a second).
-        from flow_sdk.builtin.flow_message import derive_guest_message, derive_it_reply, derive_steer  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
+            derive_guest_message,
+            derive_it_reply,
+            derive_steer,
+            derive_ticket_event,
+        )
 
         derive_it_reply(fm, raw)
         derive_guest_message(fm, raw)
         derive_steer(fm, raw)
+        derive_ticket_event(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)

@@ -24,7 +24,7 @@ from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sha
 from flow_sdk.core import Entity
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef
+from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef, TicketEventRef
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure
 from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
 from flow_sdk.schema.data_spec.message_draft_spec import MessageDraftOptions
@@ -128,8 +128,9 @@ class FlowMessageKind(str, Enum):
     #: What an automation answered (the Daily usage summary): its text the headline, a ``<kind>.value.json`` the
     #: details. Local only -- an automation's conversation is private to this computer.
     AUTOMATION_RESULT = "automation_result"
-    #: A help-desk ticket was closed or reopened: the hub writes this line into the ticket, which is how the other
-    #: side learns of it (``metadata.ticket_event`` = ``{status, by}``; the text is the plain fallback).
+    #: An act on a help-desk ticket (picked up, returned, closed, reopened, solved): the hub writes this line into the
+    #: ticket, which is how everyone learns of it (``metadata.ticket_event`` = ``{event, by}``, kept as
+    #: ``ticket_event``). Its text names the desk, never a staffer; its ``sender_id`` is who did it.
     TICKET_EVENT = "ticket_event"
     #: What the support agent (untrusted) writes to a ticket's team side: the hub screens it in a queue and the team
     #: conversation holds only a reference (``metadata.guest_message`` = ``{id, status, reasons}``) whose text fills in
@@ -565,14 +566,18 @@ def issue_of(payload: dict) -> "dict | None":
     return dict(issue) if isinstance(issue, dict) and issue.get("issue_typeid") else None
 
 
-def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef]":
+def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef | TicketEventRef]":
     """The hub-written references in a message's ``metadata`` (a guest message's, a steer's), by the kind each makes
     the message -- whose name is also the field and the metadata key that carry it."""
     metadata = payload.get("metadata")
     if not isinstance(metadata, dict):
         return {}
     found = {}
-    for kind, spec in ((FlowMessageKind.GUEST_MESSAGE, GuestMessageRef), (FlowMessageKind.STEER, SteerRef)):
+    for kind, spec in (
+        (FlowMessageKind.GUEST_MESSAGE, GuestMessageRef),
+        (FlowMessageKind.STEER, SteerRef),
+        (FlowMessageKind.TICKET_EVENT, TicketEventRef),
+    ):
         ref = spec.from_hub(metadata.get(kind.value))
         if ref is not None:
             found[kind] = ref
@@ -594,6 +599,14 @@ def derive_steer(fm: "FlowMessage", payload: dict) -> None:
     if steer is not None:
         fm.steer = steer
         fm.kind = FlowMessageKind.STEER
+
+
+def derive_ticket_event(fm: "FlowMessage", payload: dict) -> None:
+    """Carry a ticket event's ``metadata.ticket_event`` (hub-written) onto ``ticket_event``. Idempotent."""
+    ref = hub_refs(payload).get(FlowMessageKind.TICKET_EVENT)
+    if ref is not None:
+        fm.ticket_event = ref
+        fm.kind = FlowMessageKind.TICKET_EVENT
 
 
 def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
@@ -997,6 +1010,8 @@ class FlowMessage(Entity):
     # ``metadata.guest_message`` / ``metadata.steer``. PRIVATE, re-derived like ``issue_reply``.
     guest_message: Optional[GuestMessageRef] = APIField(None, sharing=Sharing.PRIVATE)
     steer: Optional[SteerRef] = APIField(None, sharing=Sharing.PRIVATE)
+    # An act on a help-desk ticket: the hub's ``metadata.ticket_event``. PRIVATE, re-derived like ``steer``.
+    ticket_event: Optional[TicketEventRef] = APIField(None, sharing=Sharing.PRIVATE)
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)

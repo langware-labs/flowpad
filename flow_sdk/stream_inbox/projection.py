@@ -845,6 +845,9 @@ async def _place_message(
     }
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
+    # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.
+    if isinstance(raw := getattr(item, "raw", None), dict) and isinstance(raw.get("metadata"), dict):
+        payload["metadata"] = raw["metadata"]
     if item.reply_to_external_id:
         # Two lookups, no derivation: the parent item by its natural key, then
         # its message row by the reference column. A parent that has not
