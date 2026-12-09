@@ -178,9 +178,12 @@ git, never on the hub (`tests/fixtures/cloud_share_contract.json`). The rules:
 - One room or profile can be attached to several projects. Attach and detach are idempotent
   (`Project.set_stakeholder`).
 
-The address book is one list of people and rooms (`GET graph/contacts?project=&text=`), the project's members and
-stakeholders first. `flow contacts list|find [--project]` reads it; `flow contacts attach|detach <channel>
-<address> [--room]` changes a project's stakeholders. A search that finds nothing asks the channels for their rooms.
+The address book is one list of people and rooms (`GET graph/contacts?project=&text=&discover=&kind=room`), the
+project's members and stakeholders first. Each line is an `AddressBookPerson` or an `AddressBookRoom`
+(`flow_sdk/schema/data_spec/address_book_spec.py`); a room's `conversation_id` is empty while it has no conversation.
+`flow contacts list|find [--project]` reads it; `flow contacts attach|detach <channel> <address> [--room]` changes a
+project's stakeholders. `discover`, and a search that finds nothing, ask the channels for their rooms — through the
+running sources that can open a room (`DataSource.posting_to_rooms`), the same ones a room's first message goes out by.
 
 In the app: the room is a chip on the Stream Inbox row and on the conversation's participants line (its menu attaches
 it to the project); the project's home has a **People** tab (`/dock/project/<id>/project-people`) with members

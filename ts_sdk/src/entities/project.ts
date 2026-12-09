@@ -1310,9 +1310,10 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up; with `setup`, on its setup page (names it, marks it with its id). */
-  async openBrowser(browser: string, setup = false) {
-    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup });
+  /** Bring a browser's window up — on `url` when given (a channel's sign-in page); with `setup`, on its
+   *  setup page (names it, marks it with its id). */
+  async openBrowser(browser: string, setup = false, url = '') {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

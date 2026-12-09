@@ -18,6 +18,10 @@ PATTERN = re.compile(r"os\.walk\(|\.rglob\(|\.walk\(\)")
 
 #: file → why a raw recursive walk is acceptable there.
 ALLOWED: dict[str, str] = {
+    "flow_sdk/cards/tree.py": (
+        "lists the .md files under one docs folder to report the ones the root index does not reach; "
+        "reads nothing, skips dot-folders"
+    ),
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit/scripts/fetch_item.py": (
         "a skill script: hashes and copies the one original it is fetching into notes/; not product code"
     ),

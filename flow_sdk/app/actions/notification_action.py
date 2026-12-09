@@ -1612,6 +1612,16 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     sender_id = sender.get("user_id") or None
     sender_name = sender.get("name") or ""
     open_session = await RemoteWorkerSession.open_for_conversation(conv.id, sender_id)
+    if body.get("status_only"):
+        # A read: the open session, else the caller's newest in any state (ended / declined show), else "none".
+        # It never requests one -- checking a status must not knock on someone's machine.
+        if open_session is None and sender_id:
+            mine = await RemoteWorkerSession.get_all({"conversation_id": conv.id, "guest_user_id": sender_id})
+            mine = [r for r in mine if not r.is_prompt_request]
+            open_session = max(mine, key=lambda r: r.started_at or r.last_activity_at or "") if mine else None
+        if open_session is None:
+            return ApiSuccessResponse(data={"id": None, "status": "none"})
+        return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
     if open_session is not None:
         return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
 

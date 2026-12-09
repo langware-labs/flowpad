@@ -11,7 +11,7 @@ import logging
 import time
 
 from flow_sdk import toplog
-from flow_sdk.builtin.agentic_process.recap_run import NoRecap, forget_agent, runs_root, write_recap
+from flow_sdk.builtin.agentic_process.recap_run import TIMEOUT_STATUS, NoRecap, forget_agent, runs_root, write_recap
 from flow_sdk.request_context.detached import create_detached_task
 
 _log = logging.getLogger(__name__)
@@ -26,6 +26,31 @@ _CLEARS: set[asyncio.Task] = set()
 _slots: asyncio.Semaphore | None = None
 #: Off until the server turns it on (``start``): a script or a test that moves a status launches no agent.
 _on = False
+#: A timed-out turn the recap judged still working gets this many more looks; then it is stuck.
+MAX_RECHECKS = 3
+
+
+class _Extension:
+    """A timed-out turn given more time: how many looks it had, until when, and the task that looks again."""
+
+    def __init__(self, looks: int, until: float, recheck: asyncio.Task) -> None:
+        self.looks, self.until, self.recheck = looks, until, recheck
+
+
+#: session id -> the extra time its timed-out turn was given in this turn.
+_EXTENDED: dict[str, _Extension] = {}
+
+
+def _end_extension(process_id: str) -> None:
+    held = _EXTENDED.pop(process_id, None)
+    if held is not None and held.recheck is not asyncio.current_task():
+        held.recheck.cancel()
+
+
+def in_grace(process_id: str) -> bool:
+    """The recap gave this turn more time: a tail that still reads "timed out" is not believed yet."""
+    held = _EXTENDED.get(process_id)
+    return held is not None and time.monotonic() < held.until
 
 
 def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, launch_failure: dict | None = None) -> None:
@@ -33,6 +58,8 @@ def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, lau
     cannot run, when that is the reason: the row that says so is saved only after this call."""
     if not _on:
         return
+    if status not in (TIMEOUT_STATUS, "working"):
+        _end_extension(process_id)
     held = _RUNS.get(process_id)
     if needs_you:
         if held is not None and held[0] == status:
@@ -89,8 +116,12 @@ async def _run(process_id: str, status: str, launch_failure: dict | None) -> Non
                 toplog.log("needs_you", "recap run skip process=%s reason=%s", process_id, "gone" if process is None else "hub_route")
                 return
             recap = await write_recap(process, status=status, launch_failure=launch_failure)
-        toplog.log("needs_you", "recap written process=%s ms=%.0f suggestions=%d",
-                   process_id, (time.monotonic() - t0) * 1000, len(recap.suggestions or []))
+        toplog.log("needs_you", "recap written process=%s ms=%.0f suggestions=%d verdict=%s",
+                   process_id, (time.monotonic() - t0) * 1000, len(recap.suggestions or []), recap.verdict)
+        if status == TIMEOUT_STATUS:
+            recap = await _judge_timeout(process, recap)
+            if recap is None:
+                return
         await _store(process_id, recap.model_dump(mode="json"), for_status=status)
     except asyncio.CancelledError:
         toplog.log("needs_you", "recap run cancelled process=%s status=%s", process_id, status)
@@ -104,6 +135,45 @@ async def _run(process_id: str, status: str, launch_failure: dict | None) -> Non
     finally:
         if _RUNS.get(process_id, (None, None))[1] is asyncio.current_task():
             _RUNS.pop(process_id, None)
+
+
+async def _judge_timeout(process, recap):
+    """Act on the recap's verdict on a turn that read as timed out. Returns the recap to store while
+    the session still needs its person (stuck), None when it was moved off the list."""
+    from flow_sdk.builtin.agentic_process.session_status import StatusEvent  # noqa: PLC0415
+
+    process_id = str(process.id)
+    held = _EXTENDED.get(process_id)
+    looks = (held.looks if held else 0) + 1
+    verdict = recap.verdict or "stuck"
+    if verdict == "working" and looks > MAX_RECHECKS:
+        verdict = "stuck"
+    toplog.log("needs_you", "timeout judged %s process=%s look=%d", verdict, process_id, looks)
+    if verdict == "stuck":
+        return recap.model_copy(update={"verdict": "stuck", "extra_minutes": None})
+    if _RUNS.get(process_id, (None, None))[1] is asyncio.current_task():
+        _RUNS.pop(process_id)  # the status this moves would otherwise cancel the task moving it
+    if verdict == "working":
+        seconds = (recap.extra_minutes or 5) * 60
+        _end_extension(process_id)
+        task = create_detached_task(_recheck(process_id, seconds), name=f"timeout-recheck-{process_id[:8]}")
+        _EXTENDED[process_id] = _Extension(looks, time.monotonic() + seconds, task)
+        await process.transition(StatusEvent.TURN_STARTED)
+    else:  # done: the turn ended and the tail misread it; through working, the one way to a turn's end
+        await process.transition(StatusEvent.TURN_STARTED, notify=False)
+        await process.transition(StatusEvent.TURN_ENDED, goal_met=process._goal_met())
+    return None
+
+
+async def _recheck(process_id: str, after: float) -> None:
+    """The extra time is up: read the worker again. Still quiet → timed out again → a new recap judges it."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415 -- cycle
+
+    await asyncio.sleep(after)
+    process = await AgenticProcess.get_by_id(process_id)
+    if process is not None and process.status == "working":
+        toplog.log("needs_you", "timeout recheck process=%s", process_id)
+        await process.follow_worker()
 
 
 async def start() -> None:
@@ -130,6 +200,8 @@ async def stop() -> None:
     _on, _slots = False, None  # the limiter belongs to the loop that ran it
     tasks = [task for _status, task in _RUNS.values()]
     _RUNS.clear()
+    for pid in list(_EXTENDED):
+        _end_extension(pid)
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)

@@ -43,7 +43,7 @@ newest first: `author_display`, `occurred_at`, `name`, `body` (a 500-character p
 offer a wider `--since`; don't guess.
 
 - "Check my LinkedIn", "what's new on Gmail" → leave the text out: the newest messages.
-- "Check my messages" names no channel → ask which, from `flow channels list`.
+- "Check my messages" names no channel → those are Flowpad messages (`flowpad-assistance`), not a channel.
 - "Find Dana" → the name. "What did Dana say about the contract" → the name, then read her hits
   for the subject.
 

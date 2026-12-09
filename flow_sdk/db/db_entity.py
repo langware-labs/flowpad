@@ -431,7 +431,7 @@ class DBEntity(DBBaseRecord):
             # here — mirrors the DBEntity→typeid coercion above.
             owner = TypeId(owner)
 
-        notify_created = not self.exist_in_db
+        self._inserted = False  # before the early return: a skipped save inserted nothing
         if not self.dirty:
             return self
 
@@ -445,10 +445,8 @@ class DBEntity(DBBaseRecord):
 
         # Must notify after the entity is saved to the DB and the children are saved
         if notify:
-            if notify_created:
-                op = OperationType.CREATE
-            else:
-                op = OperationType.UPDATE
+            # What the write DID, not ``exist_in_db``: a row received from the hub has no creator stamp.
+            op = OperationType.CREATE if self._inserted else OperationType.UPDATE
             # from_entity = the save's owner — rides the notification so the
             # unified-bus adapter can stamp containment scope (phase 3).
             # Announced once the write is DURABLE. Inside a caller's transaction

@@ -27,7 +27,7 @@
  * that channel. It is the absence of a source, not a state of one, so it never filters.
  */
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Agent, DataSource, type DataDriver, TypeId, User } from '@sdk';
+import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId, User } from '@sdk';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
@@ -52,9 +52,12 @@ import {
   isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
+  offerOf,
   sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
+import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
+import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
@@ -72,8 +75,8 @@ import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store
 import { useSourcePull } from '@src/components/data-sources/source-parts';
 import {
   AUTOMATIONS_CHANNEL,
+  BUILT_IN_CHANNELS,
   channelKeyOf,
-  sourceHasConversationRequest,
   DIAGNOSIS_CHANNEL,
   FLOWPAD_CHANNEL,
   ownerOf,
@@ -173,6 +176,9 @@ interface Props {
   /** The owner's message sources and their spec lookup — from ONE
    *  `useAttachedChannels` in the mount, which also filters its list by them. */
   rows: DataSource[];
+  /** Every channel the owner added, for the details list — one that has not delivered yet is not a mark,
+   *  but its row (and the browser it reads through) is still there to see and change. Absent: `rows`. */
+  listed?: DataSource[];
   specFor: SpecFor;
   /** Channels still to connect, drawn after the attached ones (`useAttachedChannels().offers`). */
   offers?: ChannelOffer[];
@@ -181,6 +187,9 @@ interface Props {
   added?: ReadonlyMap<string, string>;
   /** Whether the hub can give an agent its built-in email (`useAttachedChannels().builtInOffered`). */
   builtInOffered?: boolean;
+  /** The built-in channels (Flowpad, Diagnosis, Automations) to draw for a person; all when omitted. The stream
+   *  inbox passes only those with a live conversation, so a new user's line starts empty. */
+  builtIns?: readonly string[];
   /** Channel keys (`channelKeyOf`) the list is narrowed to; empty = everything. Absent with
    *  `onSelectedChange` where there is no list to narrow (the agent page). */
   selected?: ReadonlySet<string>;
@@ -196,9 +205,11 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 export function AttachedChannelsBar({
   owner,
   rows,
+  listed,
   specFor,
   offers = NO_OFFERS,
   builtInOffered = true,
+  builtIns = BUILT_IN_CHANNELS,
   added,
   selected = NO_SELECTION,
   onSelectedChange,
@@ -226,10 +237,11 @@ export function AttachedChannelsBar({
   // Every mark is lit (shown) by default. A click shows only that channel, or all again when it is
   // already the only one; ⌘/Ctrl-click adds or removes it. `selected` holds the lit ones while
   // filtering — empty means all lit, so removing the last one shows all again.
+  const shows = (channel: string) => owner.type !== Agent.type && builtIns.includes(channel);
   const allKeys = [
-    ...(owner.type !== Agent.type ? [FLOWPAD_CHANNEL] : []),
+    ...(shows(FLOWPAD_CHANNEL) ? [FLOWPAD_CHANNEL] : []),
     ...groups.map((g) => g.key),
-    ...(owner.type !== Agent.type ? [DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL] : []),
+    ...[DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL].filter(shows),
   ];
   const lit = (key: string) => !filtering || selected.has(key);
   const pick = (key: string, e: MouseEvent) => {
@@ -271,7 +283,7 @@ export function AttachedChannelsBar({
         <ChannelWarningsChip sources={flagged} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
       )}
       {leading}
-      {owner.type !== Agent.type && (
+      {shows(FLOWPAD_CHANNEL) && (
         <BuiltInMark
           channel={FLOWPAD_CHANNEL}
           label={t`Flowpad — standard messages`}
@@ -295,7 +307,7 @@ export function AttachedChannelsBar({
         />
       ))}
       {/* A person's own StreamInbox also narrows to Diagnosis: Diagnose & fix and the help desk it may go to. */}
-      {owner.type !== Agent.type && (
+      {shows(DIAGNOSIS_CHANNEL) && (
         <BuiltInMark
           channel={DIAGNOSIS_CHANNEL}
           label={t`Diagnosis — diagnoses and the help desk`}
@@ -306,7 +318,7 @@ export function AttachedChannelsBar({
           hint={markHint}
         />
       )}
-      {owner.type !== Agent.type && (
+      {shows(AUTOMATIONS_CHANNEL) && (
         <BuiltInMark
           channel={AUTOMATIONS_CHANNEL}
           label={t`Automations — what your automations report`}
@@ -352,7 +364,13 @@ export function AttachedChannelsBar({
               saves, focus falls to the body, and Radix would read that as
               "clicked elsewhere" and close the list mid-action. */}
         <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-          <ChannelList title={t`Channels`} sources={rows} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
+          <ChannelList
+            title={t`Channels`}
+            sources={listed ?? rows}
+            specFor={specFor}
+            onDelete={setDeleting}
+            footer={seeAll}
+          />
         </PopoverContent>
       </Popover>
       {adding && (
@@ -721,20 +739,22 @@ export function ConnectChannelPrompt({
   );
 }
 
-/** Reports whether one source has any conversation; draws nothing. One per source, as a hook cannot loop. */
+/** Reports whether `request` (a limit-1 query) finds a conversation, under `id`; draws nothing. One per channel,
+ *  as a hook cannot loop. */
 export function ConversationProbe({
-  sourceId,
+  id,
+  request,
   onResult,
 }: {
-  sourceId: string;
-  onResult: (sourceId: string, has: boolean) => void;
+  id: string;
+  request: QueryRequest;
+  onResult: (id: string, has: boolean) => void;
 }) {
-  const request = useMemo(() => sourceHasConversationRequest(sourceId), [sourceId]);
   const { data = [], isSuccess } = useEntitiesQuery(request);
   const has = data.length > 0;
   useEffect(() => {
-    if (isSuccess) onResult(sourceId, has);
-  }, [isSuccess, has, sourceId, onResult]);
+    if (isSuccess) onResult(id, has);
+  }, [isSuccess, has, id, onResult]);
   return null;
 }
 
@@ -800,6 +820,9 @@ function ChannelRow({
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
+  // A channel read through a browser shows that browser, live, and its problems with their own fix.
+  const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
+  const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
     setup: { label: t`Setup`, run: () => openSourceSetup(source), busy: false },
     verify: { label: t`Verify`, run: verify, busy: verifying },
@@ -821,7 +844,10 @@ function ChannelRow({
             {source.account_key}
           </span>
         )}
-        {flagged && (
+        {readsThroughBrowser && (
+          <ChannelBrowserLine source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
+        )}
+        {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
           <button
             type="button"
             onClick={() => void recover.run()}

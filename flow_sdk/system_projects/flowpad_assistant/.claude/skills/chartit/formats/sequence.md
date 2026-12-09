@@ -6,9 +6,13 @@ chart is indexed, linked, shown and verified. This file adds only what a `sequen
 The file: `chart.json`, checked against `chartit.sequence` (`DM check`, data-management skill):
 
 ```json
-{"participants": [{"id": "app", "label": "Acme App", "sublabel": "Flutter app", "icon": "lucide.app-window", "note": "app/frontend"}],
+{"participants": [{"id": "app", "label": "Acme App", "sublabel": "Flutter app", "icon": "lucide.app-window",
+   "note": "The mobile app; starts the OAuth link from Settings › Speakers (app/frontend/settings).",
+   "files": [{"path": "app/frontend/settings/speakers.dart", "about": "the Connect button"}]}],
  "messages": [
-   {"id": "m1", "from": "app", "to": "tenant", "label": "POST …/oauth/init", "note": "locations-routes.js:182"},
+   {"id": "m1", "from": "app", "to": "tenant", "label": "POST …/oauth/init",
+    "note": "Asks the tenant for a signed authorize URL; body {locationId}, answers {redirectUrl}.",
+    "files": [{"path": "server/locations-routes.js", "line": 182, "about": "oauthInit handler"}]},
    {"id": "m2", "from": "tenant", "to": "app", "label": "{redirectUrl}", "style": "dashed"},
    {"id": "m3", "from": "conn", "to": "conn", "label": "buildAuthorizeUrl()"},
    {"id": "m4", "from": "conn", "to": "vauth", "label": "Token refresh", "ref": "token-refresh", "returns": "fresh access token"}]}
@@ -22,7 +26,9 @@ The file: `chart.json`, checked against `chartit.sequence` (`DM check`, data-man
 - Messages top to bottom, ids `m1, m2…`; `from == to` is a self-call;
   `style: "dashed"` for a reply. Labels short (a route or a verb); detail goes in `note` (hover).
 - Copy names exactly as the source has them (typos included — ask before fixing).
-- Where the facts come from code, cite `file:line` in `note`.
+- `note` is the next level of detail for a person (what, why, the interface, the folder); the code goes
+  in `files` (`SKILL.md` §2), never in `note`. Every participant and message that stands for code
+  gets its `files`.
 
 **Sequence sets: never draw a repeated flow twice.** List every flow first; a run of steps that
 recurs (token refresh, a proxy hop, "select sources") is its own chart, and each place it happens is

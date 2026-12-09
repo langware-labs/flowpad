@@ -17,7 +17,7 @@ def test_blanks_and_repeats_are_dropped_in_order():
     assert split_people(" , ; ") == []
 
 
-def _run_new(monkeypatch, *, signed_in: bool):
+def _run_new(monkeypatch, *, signed_in: bool, process: dict | None = None, args: tuple = ()):
     """Enter through the real `flow conversation new`; record every backend URL it posts to."""
     from typer.testing import CliRunner
 
@@ -33,7 +33,8 @@ def _run_new(monkeypatch, *, signed_in: bool):
     monkeypatch.setattr(cc, "_post_json", fake_post)
     monkeypatch.setattr(cc, "_signed_in", lambda: signed_in)
     monkeypatch.setattr("flow_sdk.cli.commands.contacts_cmd.load_contacts", lambda port: [])
-    result = CliRunner().invoke(cc.conversation_app, ["new", "nobody@x.io", "hi"])
+    monkeypatch.setattr(cc, "_calling_process", lambda port: process or {})
+    result = CliRunner().invoke(cc.conversation_app, ["new", "nobody@x.io", "hi", *args])
     return result, posted
 
 
@@ -48,3 +49,25 @@ def test_new_signed_out_fails_auth_required_before_any_call(monkeypatch):
     assert result.exit_code != 0
     assert "AUTH_REQUIRED" in result.output
     assert posted == []
+
+
+def test_a_session_started_from_a_conversation_does_not_open_another(monkeypatch):
+    """The ticket session that hit a refusal opened a second conversation with the requester. Now it is told why
+    not, and where the message goes."""
+    attached = {"target_typeid_str": "conversation-ticket-1"}
+    result, posted = _run_new(monkeypatch, signed_in=True, process=attached)
+    assert result.exit_code == 7 and "ATTACHED" in result.output
+    assert 'flow conversation send ticket-1 "<text>"' in result.output and "--force" in result.output
+    assert posted == []
+
+
+def test_force_starts_it_when_the_user_asked(monkeypatch):
+    result, posted = _run_new(monkeypatch, signed_in=True, process={"target_typeid_str": "conversation-t"}, args=("--force",))
+    assert "ATTACHED" not in result.output
+    assert any(u.endswith("/conversation") for u in posted), "the guard let it through: the conversation was made"
+
+
+def test_a_session_on_a_document_or_a_plain_shell_is_not_attached(monkeypatch):
+    for process in ({"target_typeid_str": "markdown-abc"}, {}):
+        result, posted = _run_new(monkeypatch, signed_in=True, process=process)
+        assert "ATTACHED" not in result.output and any(u.endswith("/conversation") for u in posted)

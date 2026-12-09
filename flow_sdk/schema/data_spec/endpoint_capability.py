@@ -10,8 +10,11 @@ from __future__ import annotations
 from flow_sdk.schema.data_spec.decision_spec import DecisionResult, DecisionSpec
 from flow_sdk.schema.data_spec.media_spec import (
     FILE_UPLOAD,
+    IMAGE_EDIT,
     IMAGE_GENERATE,
     VIDEO_GENERATE,
+    ImageEditRequest,
+    ImageEditResult,
     ImageRequest,
     ImageResult,
     VideoRequest,
@@ -26,7 +29,8 @@ DECISION = "decision"
 CAPABILITIES: dict[str, tuple[type[DataSpec], type[DataSpec]]] = {
     DECISION: (DecisionSpec, DecisionResult),
     IMAGE_GENERATE: (ImageRequest, ImageResult),
+    IMAGE_EDIT: (ImageEditRequest, ImageEditResult),
     VIDEO_GENERATE: (VideoRequest, VideoResult),
 }
 
-__all__ = ["CAPABILITIES", "DECISION", "FILE_UPLOAD", "IMAGE_GENERATE", "VIDEO_GENERATE"]
+__all__ = ["CAPABILITIES", "DECISION", "FILE_UPLOAD", "IMAGE_EDIT", "IMAGE_GENERATE", "VIDEO_GENERATE"]

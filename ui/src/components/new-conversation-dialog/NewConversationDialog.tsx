@@ -159,7 +159,18 @@ export function NewConversationDialog({
     ? !busy && initialMessage.trim().length > 0
     : !busy && (isRemote || !!projectId) && participants.length > 0;
 
-  const create = async () => {
+  // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
+  // slow hub left Create clickable for seconds — every extra click made another task ("… (2)").
+  const handleCreate = async () => {
+    if (!canCreate) return;
+    setSubmitting(true);
+    try {
+      await createOnce();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  const createOnce = async () => {
     const effectiveTitle = title.trim() || autofillTitle;
     if (destination) {
       setDestError(null);
@@ -218,17 +229,6 @@ export function NewConversationDialog({
       }
     }
     onClose();
-  };
-
-  // Locked for the whole create, not only the send: the task is saved before it.
-  const handleCreate = async () => {
-    if (!canCreate) return;
-    setSubmitting(true);
-    try {
-      await create();
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (

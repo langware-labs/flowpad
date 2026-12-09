@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+
+import { animateGlow } from '@src/lib/animate-glow';
 import { cn } from '@src/lib/utils';
 
 /**
@@ -12,14 +15,35 @@ import { cn } from '@src/lib/utils';
  * The default placement is the rail's 20px glyph. `className` exists for a
  * tighter host — the bar's star is 14px, where the rail's inset would put the
  * chip in the middle of the icon.
+ *
+ * `glowOnIncrease` plays the one-shot notification glow (the one a shown tab
+ * gets) each time the count goes up.
  */
-export function NavBadge({ count, className, testId }: { count: number; className?: string; testId?: string }) {
+export function NavBadge({
+  count,
+  className,
+  testId,
+  glowOnIncrease,
+}: {
+  count: number;
+  className?: string;
+  testId?: string;
+  glowOnIncrease?: boolean;
+}) {
+  const chip = useRef<HTMLSpanElement>(null);
+  const previous = useRef(count);
+  useEffect(() => {
+    const rose = count > previous.current;
+    previous.current = count;
+    if (glowOnIncrease && rose && chip.current) animateGlow(chip.current);
+  }, [count, glowOnIncrease]);
   if (count <= 0) return null;
   return (
     <span
+      ref={chip}
       data-testid={testId}
       className={cn(
-        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-0.5 text-[9px] font-bold leading-none text-destructive-foreground',
+        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-0.5 text-[9px] font-bold leading-none text-white',
         className,
       )}
     >

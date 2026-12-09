@@ -872,3 +872,70 @@
   pointer-events: none;
   z-index: 50;
 }
+
+/* ── card: a typed block drawn as its kind's form (renderers/card.ts) ───────── */
+
+.milkdown-editor-wrapper .card-block-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.milkdown-editor-wrapper .card-block-id {
+  font-family: monospace;
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}
+
+.milkdown-editor-wrapper .card-block-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) 1fr;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.milkdown-editor-wrapper .card-block-row[data-problem='true'] {
+  border-left: 2px solid hsl(var(--destructive));
+  padding-left: 0.5rem;
+  background: hsl(var(--destructive) / 0.06);
+}
+
+.milkdown-editor-wrapper .card-block-select {
+  padding: 0.125rem 0.375rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.25rem;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-size: 13px;
+}
+
+.milkdown-editor-wrapper .card-block-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.milkdown-editor-wrapper .card-block-link {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.milkdown-editor-wrapper .card-block-raw {
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.milkdown-editor-wrapper .card-block-problems {
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid hsl(var(--destructive));
+  border-radius: 0.25rem;
+  background: hsl(var(--destructive) / 0.06);
+  font-size: 12px;
+  color: hsl(var(--foreground));
+}

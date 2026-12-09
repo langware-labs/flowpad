@@ -744,6 +744,11 @@ msgstr "{0} נמסרו"
 msgid "{0} detached"
 msgstr ""
 
+#. placeholder {0}: name(trouble.source)
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{0} did not answer"
+msgstr ""
+
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
 msgid "{0} disconnect failed"
@@ -773,6 +778,7 @@ msgstr "{0} משוערות · {1} ללא תמחור"
 #: src/components/account/user-info.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/conversation/ConversationActions.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "{0} failed"
 msgstr "{0} נכשל"
@@ -826,6 +832,11 @@ msgstr "ל-{0} אין קישור לכספת — יש לפתוח אותה באפ�
 #: src/components/automations/automation-words.ts
 msgid "{0} in {folder}"
 msgstr "{0} בתוך {folder}"
+
+#. placeholder {0}: read?.in_use ?? 0
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{0} in use · the limit starts when one is free"
+msgstr ""
 
 #. placeholder {0}: row.done - row.skipped
 #: src/components/search-index/ActivityIndicator.tsx
@@ -1006,9 +1017,17 @@ msgid "{0} msgs"
 msgstr "{0} הודעות"
 
 #. placeholder {0}: report.created
+#. placeholder {0}: result.created
 #: src/components/data-sources/source-parts.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} new"
 msgstr "{0} חדשות"
+
+#. placeholder {0}: result?.created ?? 0
+#. placeholder {1}: result?.unchanged ?? 0
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{0} new · {1} unchanged"
+msgstr ""
 
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
@@ -1085,6 +1104,12 @@ msgstr "{0} בעיות פתוחות"
 msgid "{0} open live sessions"
 msgstr "{0} סשנים חיים פתוחים"
 
+#. placeholder {0}: options.length
+#. placeholder {1}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "{0} options · {1} · pick one"
+msgstr ""
+
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -1124,6 +1149,16 @@ msgstr "ספירת רשומות"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "records_on_disk"
 msgstr "רשומות בדיסק"
+
+#. placeholder {0}: files.length
+#: src/components/assets/editor/chart/chartControls.tsx
+msgid "{0} refs"
+msgstr ""
+
+#. placeholder {0}: hot.info.files.length
+#: src/components/assets/editor/chart/SequenceChartView.tsx
+msgid "{0} refs · click to open"
+msgstr ""
 
 #. placeholder {0}: report.removed
 #: src/components/data-sources/source-parts.tsx
@@ -1201,6 +1236,11 @@ msgstr "{0} עם ברירת מחדל · {toFill} למילוי"
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "{0} shared {name} with you"
 msgstr "{name} שותף איתך על ידי {0}"
+
+#. placeholder {0}: name(trouble.source)
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{0} stopped"
+msgstr ""
 
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
@@ -1368,6 +1408,10 @@ msgstr "התשובות של {answererName} — עודכנו"
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "{applied} applied · no automation started"
 #~ msgstr ""
+
+#: src/components/conversation/TicketPage.tsx
+msgid "{asked} · ended"
+msgstr ""
 
 #: src/components/help/help-request.tsx
 msgid "{asker} asked you for help"
@@ -1572,6 +1616,14 @@ msgstr "{filesWord} ללא סנכרון עדכני · {sourcesWord} ללא סנ�
 #: src/components/git/RepoPicker.tsx
 msgid "{filteredCount} of {totalCount} repos"
 msgstr "{filteredCount} מתוך {totalCount} מאגרים"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{finished} of {total} · {stillReading} still reading"
+msgstr ""
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{finished} of {total} · {troubleText}"
+msgstr ""
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #~ msgid "{first}–{0} of {1}"
@@ -1836,6 +1888,10 @@ msgstr "{n} דולגו: לא הופעלו, לא נגישות או לא זמינ�
 msgid "{n} skipped: unavailable."
 msgstr "{n} דולגו: לא זמינות."
 
+#: src/components/data-sources/channel-browser.ts
+msgid "{name} · default"
+msgstr ""
+
 #: src/components/help/help-request.tsx
 msgid "{name} asks you to check the fix"
 msgstr "{name} מבקש/ת שתבדוק/י את התיקון"
@@ -1868,6 +1924,10 @@ msgstr "{name} נוסף. נדרש <0>דבר אחד מכם</0> לפני שיוכ�
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is added. Setting it up…"
 msgstr "{name} נוסף. מגדירים אותו…"
+
+#: src/components/data-sources/channel-browser.ts
+msgid "{name} is another channel's"
+msgstr ""
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
@@ -1904,6 +1964,18 @@ msgstr "{name} לא מחובר במחשב הזה."
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} names no support queue"
 msgstr "ל-{name} לא הוגדר תור תמיכה"
+
+#: src/components/data-sources/channel-browser.ts
+msgid "{name} needs setup"
+msgstr ""
+
+#: src/components/data-sources/channel-browser.ts
+msgid "{name} not connected"
+msgstr ""
+
+#: src/components/data-sources/channel-browser.ts
+msgid "{name} not found"
+msgstr ""
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but another desk answers first"
@@ -2038,6 +2110,10 @@ msgstr "{provider} משמש {0} פרויקט(ים): {list}. המחיקה תסי�
 msgid "{questions} questions · {0} steps"
 msgstr "{questions} שאלות · {0} שלבים"
 
+#: src/components/data-sources/DataSourceDialog.tsx
+msgid "{readLimit} · {channelTitle} default"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "{registeredCount, plural, one {# watcher active.} other {# watchers active.}}"
 msgstr "{registeredCount, plural, one {צופה אחד פעיל.} other {# צופים פעילים.}}"
@@ -2155,6 +2231,11 @@ msgstr "{title} › המספר של Flowpad"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "{title} › Your own number"
 msgstr "{title} › המספר שלך"
+
+#. placeholder {0}: clock(limit)
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "{title} limit {0}"
+msgstr ""
 
 #: src/components/data-sources/source-attention.ts
 msgid "{title} sign-in needs renewing"
@@ -2358,8 +2439,8 @@ msgid "← Channels"
 msgstr "← ערוצים"
 
 #: src/components/conversation/TicketPage.tsx
-msgid "← sent to {asker}"
-msgstr "← נשלח אל {asker}"
+#~ msgid "← sent to {asker}"
+#~ msgstr "← נשלח אל {asker}"
 
 #. placeholder {0}: el.absRow
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -2557,15 +2638,13 @@ msgstr "▶ הורץ מחדש בתור {shortId}"
 msgid "● Your turn"
 msgstr "● התור שלך"
 
-#. placeholder {0}: forMe.length
 #: src/components/help/help-request.tsx
-msgid "☑ {0} tasks for you"
-msgstr "☑ {0} משימות בשבילך"
+#~ msgid "☑ {0} tasks for you"
+#~ msgstr "☑ {0} משימות בשבילך"
 
-#. placeholder {0}: forMe[0].title
 #: src/components/help/help-request.tsx
-msgid "☑ 1 task for you · {0}"
-msgstr "☑ משימה אחת בשבילך · {0}"
+#~ msgid "☑ 1 task for you · {0}"
+#~ msgstr "☑ משימה אחת בשבילך · {0}"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "⚠ missing"
@@ -2725,6 +2804,11 @@ msgstr "הודעה אחת · {0}"
 msgid "1 new change in the cloud — pull it"
 msgstr "שינוי חדש אחד בענן — משכו אותו"
 
+#. placeholder {0}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "1 option · {0}"
+msgstr ""
+
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "בעיה אחת"
@@ -2855,6 +2939,10 @@ msgstr "קריאה שלא מתאימה לאף שורה היא בחינם. קרי
 #: src/components/token-plan/AllocateDialog.tsx
 msgid "A capped sub-budget of yours, for an agent or app."
 msgstr "תת-תקציב מוגבל שלך, עבור סוכן או אפליקציה."
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/card.ts
+msgid "A card is a YAML mapping with an id and a kind."
+msgstr ""
 
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "a command in the project folder"
@@ -3024,8 +3112,12 @@ msgid "A port is a whole number from 1 to 65535."
 msgstr "יציאה היא מספר שלם בין 1 ל-65535."
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
-msgid "A price multiplier is a request field, optionally with =default."
-msgstr "מכפיל מחיר הוא שדה בבקשה, אפשר עם ‎=ברירת מחדל."
+msgid "A price multiplier is a request field, optionally with =default and a {value:factor} map."
+msgstr ""
+
+#: src/components/llm-endpoints/api-endpoint-draft.ts
+#~ msgid "A price multiplier is a request field, optionally with =default."
+#~ msgstr "מכפיל מחיר הוא שדה בבקשה, אפשר עם ‎=ברירת מחדל."
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "A price must be a non-negative number."
@@ -4001,6 +4093,10 @@ msgstr "מתקדם: מגבלות לכל חלון זמן, תקרות קצב וס�
 msgid "Advanced: per-window limits, rate caps and filters (view only)"
 msgstr "מתקדם: מגבלות לכל חלון זמן, תקרות קצב וסינונים (צפייה בלבד)"
 
+#: src/components/image-editor/EditorStage.tsx
+msgid "After"
+msgstr ""
+
 #. placeholder {0}: seconds / 60
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "After {0} min idle"
@@ -4207,7 +4303,6 @@ msgstr "הכל"
 #: src/components/asset-counters/issue-counters.tsx
 #: src/components/asset-counters/placement.tsx
 #: src/components/automations/AutomationsList.tsx
-#: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/cost-dashboard/constants.ts
 #: src/components/explorer-view/ExplorerNavigator.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -5429,6 +5524,10 @@ msgstr "בקשו מ-Flowpad Assistant לשנות את {displayName}"
 msgid "Ask for help"
 msgstr "בקשו עזרה"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Ask for more"
+msgstr ""
+
 #. placeholder {0}: account || t`your account`
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "Ask its owner to share the project with {0}."
@@ -5482,6 +5581,15 @@ msgstr "יש לבקש ממי ששיתף אותו להפעיל אותו, או ל�
 #: src/pages/entry/InvitePage.tsx
 msgid "Ask whoever shared this for a new link."
 msgstr "בקשו קישור חדש ממי ששיתף אותו."
+
+#: src/components/conversation/TicketPage.tsx
+msgid "asked {asker} for a live session"
+msgstr ""
+
+#. placeholder {0}: activity.kinds.join(', ')
+#: src/components/conversation/TicketPage.tsx
+msgid "asked {asker} for a live session ({0})"
+msgstr ""
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Asked before? Your open requests are in the help desk."
@@ -6033,6 +6141,7 @@ msgstr "אזור AWS עבור Bedrock"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/git/GitSetupWizard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
@@ -6114,9 +6223,18 @@ msgstr "חזרה לתצוגה הפשוטה"
 msgid "Backend server is not responding. Please try again later."
 msgstr "שרת הסיוג לא מגיב. אנא נסו שוב מאוחר יותר."
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Background"
+msgstr ""
+
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Background image"
 msgstr "תמונת רקע"
+
+#. placeholder {0}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Background removed · transparent PNG · {0}"
+msgstr ""
 
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Background tasks"
@@ -6181,6 +6299,10 @@ msgstr "התקדמות bash"
 #: src/components/settings-view/settings-utils.ts
 msgid "Bash Timeout (ms)"
 msgstr "פסק זמן ל-Bash (ms)"
+
+#: src/components/image-editor/EditorStage.tsx
+msgid "Before"
+msgstr ""
 
 #: src/components/automations/KindGallery.tsx
 msgid "Before a tool runs, when a turn ends. Written as code."
@@ -6411,6 +6533,14 @@ msgstr "שם הדפדפן"
 #: src/components/links/BrowserProfileMenu.tsx
 msgid "Browser profile"
 msgstr "פרופיל דפדפן"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Brush"
+msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Brush size"
+msgstr ""
 
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
@@ -7032,6 +7162,7 @@ msgstr "שרשרת"
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/inbound/InboundView.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/pages/hub-home/NewSandboxDialog.tsx
 msgid "Change"
@@ -7122,6 +7253,10 @@ msgstr "השתנה"
 msgid "Changed"
 msgstr "השתנה"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Changed only the selection"
+msgstr ""
+
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Changed since publish"
 msgstr "השתנה מאז הפרסום"
@@ -7204,6 +7339,10 @@ msgstr "ערוצים"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Channels — added by Flowpad, read-only"
 msgstr "ערוצים — נוסף על ידי Flowpad, לקריאה בלבד"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Charged to your image budget"
+msgstr ""
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -7335,9 +7474,13 @@ msgstr "יש לבדוק את החיבור ולנסות שוב."
 msgid "Checked"
 msgstr "נבדק"
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Checked channels · {total} of {total} done"
+msgstr ""
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
-msgid "Checked for new messages"
-msgstr "נבדקו הודעות חדשות"
+#~ msgid "Checked for new messages"
+#~ msgstr "נבדקו הודעות חדשות"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Checking"
@@ -7355,6 +7498,10 @@ msgstr "בודק את {0}"
 msgid "Checking {0}…"
 msgstr ""
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Checking {total} channels · 0 of {total}"
+msgstr ""
+
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 msgid "Checking access…"
 msgstr "בודקים את הגישה…"
@@ -7362,6 +7509,10 @@ msgstr "בודקים את הגישה…"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Checking again"
 msgstr "בודק שוב"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Checking channels · {finished} of {total} done"
+msgstr ""
 
 #: src/pages/entry/OpenInFlowpadActions.tsx
 msgid "Checking FlowPad…"
@@ -7756,6 +7907,7 @@ msgstr "ניקוי"
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/hooks/EventListPanel.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
@@ -8208,6 +8360,10 @@ msgstr "סגורה · ההצטרפות הושלמה"
 #: src/components/conversation/IssueReplyLine.tsx
 msgid "Closed after {took}"
 msgstr "נסגר אחרי {took}"
+
+#: src/components/conversation/TicketPage.tsx
+msgid "closed the ticket"
+msgstr ""
 
 #: src/components/help/help-request.tsx
 msgid "Closed this request."
@@ -8895,6 +9051,7 @@ msgstr "חיבור פעיל למכונה של {hostName}."
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Connecting"
 msgstr "מתחבר"
 
@@ -9590,6 +9747,10 @@ msgstr "לא ניתן היה לשנות תגיות"
 msgid "Could not change the allocation"
 msgstr "לא ניתן לשנות את ההקצאה"
 
+#: src/components/data-sources/ChannelBrowserLine.tsx
+msgid "Could not change the browser"
+msgstr ""
+
 #: src/components/tags/MessageTags.tsx
 msgid "Could not change the color"
 msgstr ""
@@ -9800,6 +9961,11 @@ msgstr "לא ניתן היה להוריד את הקובץ"
 msgid "Could not download this message."
 msgstr "לא ניתן היה להוריד את ההודעה הזו."
 
+#. placeholder {0}: f.reason
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not edit the image ({0})."
+msgstr ""
+
 #: src/components/account/secrets-section.tsx
 msgid "Could not enable secrets"
 msgstr "לא ניתן להפעיל סודות"
@@ -9877,6 +10043,10 @@ msgstr "לא ניתן היה להזמין את {email}"
 #: src/components/assets/editor/task/DelegationBlock.tsx
 msgid "Could not keep the task"
 msgstr "לא ניתן לשמור את המשימה"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not keep this option"
+msgstr ""
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Could not launch the agent"
@@ -10033,7 +10203,9 @@ msgstr "לא ניתן היה לתת שמות להזמנות"
 #~ msgstr ""
 
 #. placeholder {0}: a.label
+#. placeholder {0}: line.name
 #: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 msgid "Could not open {0}"
 msgstr "לא ניתן היה לפתוח את {0}"
 
@@ -11653,6 +11825,7 @@ msgstr "ברירת מחדל"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -11667,6 +11840,10 @@ msgstr "ברירת מחדל — נזרק אלא אם כלל מתאים"
 #: src/components/inbound/use-inbound.ts
 msgid "Default — the number's fallback"
 msgstr "ברירת מחדל — הגיבוי של המספר"
+
+#: src/components/data-sources/ChannelBrowserLine.tsx
+msgid "Default · {selectedName}"
+msgstr ""
 
 #: src/components/account/database-section.tsx
 msgid "Default ({defaultDbPath})"
@@ -12344,6 +12521,10 @@ msgstr "בעיבוד משימה…"
 msgid "Deriving with Claude…"
 msgstr "בעיבוד עם Claude…"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Describe a change… e.g. “add a boat on the sea”"
+msgstr ""
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "Describe the issue to analyze and improve…"
 msgstr "תיאור הבעיה לניתוח ושיפור…"
@@ -12702,6 +12883,7 @@ msgstr "כלים אסורים"
 
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 #: src/components/image-annotator/ImageAnnotator.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Discard"
@@ -12974,6 +13156,7 @@ msgstr "הושלם"
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
@@ -12988,6 +13171,10 @@ msgstr "בוצע"
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Done — access given"
 msgstr "בוצע — הגישה ניתנה"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Done · {troubleText}"
+msgstr ""
 
 #: src/components/automations/AutomationRow.tsx
 msgid "Done · ran {runs}"
@@ -13205,6 +13392,15 @@ msgstr "משיכה ממקור שזמין לכם"
 msgid "Draw with the pen or arrow, add text boxes, add a caption, then Save to attach the annotated copy."
 msgstr "ציירו עם העט או החץ, הוסיפו תיבות טקסט וכיתוב, ואז שמרו כדי לצרף את ההעתק עם ההערות."
 
+#. placeholder {0}: lastRequest?.n ?? OPTION_COUNT
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Drawing {0} options…"
+msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Drawing…"
+msgstr ""
+
 #: src/components/llm-endpoints/SourcePicker.tsx
 msgid "Draws from"
 msgstr "נשען על"
@@ -13386,6 +13582,7 @@ msgstr "קצוות לפי סוג"
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
+#: src/components/media-viewer/MediaViewer.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -13614,6 +13811,10 @@ msgstr "ריק"
 msgid "Empty"
 msgstr "ריק"
 
+#: src/components/data-sources/DataSourceDialog.tsx
+msgid "Empty — {channelTitle}'s own limit. A read that runs longer fails, and the channel can be pulled again."
+msgstr ""
+
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Empty folder"
 msgstr "תיקייה ריקה"
@@ -13771,6 +13972,10 @@ msgstr "הסתיים · {when}"
 msgid "Ended · ran {runs}"
 msgstr "הסתיים · הרצות: {runs}"
 
+#: src/components/conversation/TicketPage.tsx
+msgid "ended the live session"
+msgstr ""
+
 #: src/notifications/error-detail.ts
 msgid "Endpoint"
 msgstr "נקודת קצה"
@@ -13910,6 +14115,10 @@ msgstr "משתני סביבה"
 #: src/components/settings-view/settings-utils.ts
 msgid "Environment Variables"
 msgstr "משתני סביבה"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Erase"
+msgstr ""
 
 #: src/components/conversation/PromptCallCard.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -14369,6 +14578,7 @@ msgstr "יציאה מהמצב המקומי"
 #: src/components/browseable-tree/BrowseableTree.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/data-sources/DataSourceRow.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Expand"
@@ -14535,6 +14745,7 @@ msgstr "נכשל"
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Failed"
 msgstr "נכשל"
@@ -15033,6 +15244,7 @@ msgid "Fetched automatically wherever this project opens — Flowpad warns when 
 msgstr "נמשכת אוטומטית בכל מקום שבו הפרויקט נפתח. Flowpad מתריעה כשהדבר לא מתאפשר."
 
 #: src/components/entity-execution-panel/current-activity.ts
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Fetching"
 msgstr "מביא"
 
@@ -15943,6 +16155,10 @@ msgstr "מאת {senderName}"
 msgid "from @{inviter}"
 msgstr "מאת @{inviter}"
 
+#: src/components/tabs/TabStrip.tsx
+msgid "From <0>{from}</0> · not in {here}"
+msgstr ""
+
 #: src/components/assets/editor/wizard/WizardDebugger.tsx
 msgid "From a previous version of this document"
 msgstr "מגרסה קודמת של המסמך הזה"
@@ -16109,6 +16325,10 @@ msgstr "אזור GCP עבור Vertex AI"
 #: src/i18n/pref-labels.ts
 msgid "General"
 msgstr "כללי"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Generate"
+msgstr ""
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Generate {keyName}"
@@ -16441,6 +16661,10 @@ msgstr "טוב"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Google Cloud project"
 msgstr "פרויקט Google Cloud"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Google refused this edit."
+msgstr ""
 
 #: src/components/llm-endpoints/endpoint-catalog.ts
 msgid "Google Vertex AI"
@@ -16899,6 +17123,7 @@ msgstr "הדגישו שינויים מאז הלהט האחרון"
 msgid "Hint"
 msgstr "טקסט עזר"
 
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/journey/JourneyViewer.tsx
@@ -17353,6 +17578,10 @@ msgid "Image"
 msgstr "תמונה"
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
+msgid "Image edits"
+msgstr ""
+
+#: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "Images"
 msgstr "תמונות"
 
@@ -17416,6 +17645,10 @@ msgstr "משפר…"
 #: src/components/links/LinkMenu.tsx
 msgid "in a new Flowpad terminal"
 msgstr "בטרמינל חדש של Flowpad"
+
+#: src/components/milkdown-editor/MilkdownEditor.tsx
+msgid "In a table"
+msgstr ""
 
 #: src/components/links/LinkMenu.tsx
 msgid "in an external terminal window"
@@ -18487,6 +18720,7 @@ msgstr "לשמור"
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 msgid "Keep"
@@ -20166,6 +20400,10 @@ msgstr "צרו סוכן תוך 60 שניות — איפה תדברו איתו?"
 msgid "Make default"
 msgstr "הגדרה כברירת מחדל"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Make it 2K"
+msgstr ""
+
 #: src/pages/flow-page/vibe-new-chat.tsx
 #~ msgid "Make me an agent"
 #~ msgstr ""
@@ -20324,6 +20562,10 @@ msgstr "MarkdownIndex {0} בתהליך בנייה מחדש."
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "MarkdownIndex has no vault_root — set the source path first."
 msgstr "MarkdownIndex אין לו vault_root — הגדירו תחילה את נתיב המקור."
+
+#: src/components/conversation/TicketPage.tsx
+msgid "marked it solved"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Marketplaces"
@@ -20605,7 +20847,6 @@ msgstr "קוד Mermaid"
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/AttachmentDownloadWarning.tsx
-#: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
@@ -21928,6 +22169,11 @@ msgstr "עדיין אין ניתוח — בצעו ניתוח כדי ליצור t
 msgid "No annotations yet"
 msgstr "עדיין אין הערות"
 
+#. placeholder {0}: clock(limit)
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "No answer in {0}"
+msgstr ""
+
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "No API keys on this machine yet."
 msgstr "עדיין אין מפתחות API במחשב הזה."
@@ -21988,6 +22234,10 @@ msgstr "אין דפדפן"
 #: src/components/footer/BrowserChip.tsx
 msgid "No browser is selected. Set one up and the agent will use it."
 msgstr "לא נבחר דפדפן. הגדירו אחד והסוכן ישתמש בו."
+
+#: src/components/data-sources/channel-browser.ts
+msgid "No browser selected"
+msgstr ""
 
 #: src/components/token-plan/TokenPlanChip.tsx
 msgid "no budget"
@@ -22737,8 +22987,8 @@ msgid "No one added yet"
 msgstr "עוד לא נוספו משתתפים"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "No open tasks."
-msgstr "אין משימות פתוחות."
+#~ msgid "No open tasks."
+#~ msgstr "אין משימות פתוחות."
 
 #: src/components/hooks-manager/TriggerForm.tsx
 msgid "No Operation (Trace Only)"
@@ -23837,6 +24087,7 @@ msgstr "לא משותף"
 msgid "not signed in"
 msgstr "לא מחובר"
 
+#: src/components/data-sources/channel-browser.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Not signed in"
 msgstr "לא מחובר"
@@ -24684,7 +24935,6 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
-#: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/InviteCard.tsx
@@ -24692,6 +24942,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/data-sources/channel-browser.ts
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
@@ -25078,6 +25329,10 @@ msgstr "פתיחת דסק עזרה"
 #: src/tabs/doc-tab-card.tsx
 msgid "Open in"
 msgstr "פתיחה ב-"
+
+#: src/components/tabs/TabStrip.tsx
+msgid "Open in {from}"
+msgstr ""
 
 #: src/components/assets/editor/deck/DeckViewer.tsx
 msgid "Open in a new browser tab"
@@ -25657,6 +25912,10 @@ msgstr "פתיחה עם סוכן הקוד המועדף עליכם"
 msgid "Open with:"
 msgstr "פתיחה באמצעות:"
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Open worker"
+msgstr ""
+
 #: src/components/machine-overview/shared-machine.tsx
 msgid "Open workspace"
 msgstr "פתיחת סביבת עבודה"
@@ -26121,6 +26380,11 @@ msgstr "ברירת המחדל של הבעלים"
 msgid "Owner:"
 msgstr "אחראי:"
 
+#. placeholder {0}: owner.includes('@') ? nameFromEmail(owner) : owner
+#: src/components/conversation/ConversationTasksPanel.tsx
+msgid "Owner: {0}"
+msgstr ""
+
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Owner: {assigned}"
 msgstr "בעלים: {assigned}"
@@ -26161,6 +26425,12 @@ msgstr "חבילות"
 #: src/components/version-popover/version-popover.tsx
 msgid "Page"
 msgstr "דף"
+
+#. placeholder {0}: Math.max(1, read?.page ?? 0)
+#. placeholder {1}: read?.checked ?? 0
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Page {0} · {1} checked so far"
+msgstr ""
 
 #: src/components/assets/AssetDataTable.tsx
 msgid "Page {page} of {totalPages}"
@@ -26648,6 +26918,10 @@ msgstr "בחרו לפחות פעילות סוכן אחת."
 msgid "Pick branch"
 msgstr "בחירת ענף"
 
+#: src/components/data-sources/channel-browser.ts
+msgid "Pick browser"
+msgstr ""
+
 #: src/components/llm-setup/LlmSetupView.tsx
 msgid "Pick Flowpad, an assistant you already pay for, or paste an API key."
 msgstr "אפשר לבחור ב-Flowpad, בעוזר שכבר משלמים עליו, או להדביק מפתח API."
@@ -26720,6 +26994,10 @@ msgstr "בחרו היכן תשוחחו איתו, תארו אותו והפעיל�
 #: src/components/automations/MessageRulePage.tsx
 msgid "Pick who handles it."
 msgstr "בחרו מי יטפל בזה."
+
+#: src/components/conversation/TicketPage.tsx
+msgid "picked up"
+msgstr ""
 
 #: src/components/conversation/conversation-category.ts
 #: src/components/helpdesk/HelpDeskPage.tsx
@@ -27870,6 +28148,10 @@ msgstr "משכו"
 msgid "Pull {0}"
 msgstr "משכו את {0}"
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Pull {title} now"
+msgstr ""
+
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Pull & Open"
 msgstr "משכו ופתחו"
@@ -28135,6 +28417,10 @@ msgstr "קראו את הפרומפט המלא"
 msgid "Read the result in FlowPad"
 msgstr "קריאת התוצאה ב-FlowPad"
 
+#: src/components/data-sources/DataSourceDialog.tsx
+msgid "Read time limit (seconds)"
+msgstr ""
+
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Read-only"
@@ -28188,6 +28474,14 @@ msgstr "קריאה…"
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "Reads and updates setup/recovery.md and setup/webapp_handlings.json."
 msgstr "קורא ומעדכן את setup/recovery.md ואת setup/webapp_handlings.json."
+
+#: src/components/data-sources/channel-browser.ts
+msgid "Reads through {name}, the browser selected on this computer. Click to change."
+msgstr ""
+
+#: src/components/data-sources/channel-browser.ts
+msgid "Reads through {name}. Click to change."
+msgstr ""
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -28482,6 +28776,10 @@ msgstr "שחזור נכשל"
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 msgid "Redirected to"
 msgstr "הופנה אל"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Redo"
+msgstr ""
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Reduce animations and motion effects"
@@ -28845,6 +29143,10 @@ msgstr "הסרת קובץ מצורף"
 msgid "Remove avatar"
 msgstr "הסירו תמונת פרופיל"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Remove background"
+msgstr ""
+
 #: src/components/spec-editor/SpecEditor.tsx
 msgid "Remove bookmark"
 msgstr "הסר סימנייה"
@@ -28954,6 +29256,10 @@ msgstr "הסירו מספר"
 #: src/components/project-home/ProjectDependenciesCard.tsx
 msgid "Remove package"
 msgstr "הסרת חבילה"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Remove people"
+msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Remove Project"
@@ -29184,6 +29490,10 @@ msgstr "פתיחה מחדש ל…"
 msgid "Reopen this ticket"
 msgstr "פתיחה מחדש של הפנייה"
 
+#: src/components/conversation/TicketPage.tsx
+msgid "reopened the ticket"
+msgstr ""
+
 #: src/components/conversation/MessageFormCard.tsx
 msgid "reopened with what you sent"
 msgstr "נפתח מחדש עם מה ששלחתם"
@@ -29196,8 +29506,13 @@ msgstr "תיקון באמצעות סוכן"
 msgid "Repeats"
 msgstr ""
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Rephrase"
+msgstr ""
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/conversation/SealedTypedCard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Replace"
 msgstr "החלפה"
@@ -29217,6 +29532,10 @@ msgstr "החלפת המפתח השמור"
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Replace with a file"
 msgstr "החלפה בקובץ"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Replaced {saved}"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
@@ -29251,6 +29570,10 @@ msgstr "הפעילו מחדש החל מ-{since}"
 #: src/components/data-sources/SourceMenu.tsx
 msgid "Replay…"
 msgstr "הפעלה חוזרת…"
+
+#: src/components/conversation/TicketPage.tsx
+msgid "replied"
+msgstr ""
 
 #: src/components/conversation/message-lifecycle.tsx
 #: src/components/conversation/message-lifecycle.tsx
@@ -29349,6 +29672,10 @@ msgstr "דיווח על שגיאות בדף"
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Reported by"
 msgstr "דווח על ידי"
+
+#: src/components/conversation/ConversationTasksPanel.tsx
+msgid "Reported by: {reporter}"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Repos"
@@ -29681,6 +30008,7 @@ msgstr "נדרש הפעלה מחדש — {changedCount} {0} השתנו"
 msgid "Restart required — settings changed since start"
 msgstr "נדרשת הפעלה מחדש — ההגדרות השתנו מאז ההתחלה"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/terminal/interactive-terminal/RestartButton.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/terminal/TerminalPanel.tsx
@@ -29744,6 +30072,10 @@ msgstr "משחזר…"
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Restrict beta headers"
 msgstr "הגבלת כותרות בטא"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Restyle"
+msgstr ""
 
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/automations/RunsView.tsx
@@ -29820,6 +30152,11 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 msgid "Retry"
 msgstr "נסו שוב"
 
+#. placeholder {0}: retryMinutes(source)
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "retry in {0} min"
+msgstr ""
+
 #: src/components/data-sources/health-style.ts
 msgid "Retrying"
 msgstr "מנסה שוב"
@@ -29835,6 +30172,10 @@ msgstr "חזרה ל-Flowpad.ai"
 #: src/components/assets/editor/wizard/WizardStepInspector.tsx
 msgid "Returned"
 msgstr "הוחזר"
+
+#: src/components/conversation/TicketPage.tsx
+msgid "returned it to the queue"
+msgstr ""
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 msgid "Returns"
@@ -30754,6 +31095,10 @@ msgstr "שמרו והריצו פעם אחת עכשיו"
 msgid "Save as a quick prompt"
 msgstr "שמירה כפרומפט מהיר"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Save as new file"
+msgstr ""
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Save budget"
 msgstr "שמירת התקציב"
@@ -30780,6 +31125,7 @@ msgstr "שמרו פרטים"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/code-editor/AssetCompareView.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Save failed"
 msgstr "השמירה נכשלה"
@@ -30832,6 +31178,10 @@ msgstr "נשמר {0} v{1}"
 msgid "Saved after the endpoint is created. Never shown again."
 msgstr "נשמר לאחר יצירת נקודת הקצה. לא יוצג שוב."
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Saved as {saved}"
+msgstr ""
+
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Saved Contexts"
 msgstr "הקשרים שנשמרו"
@@ -30864,6 +31214,10 @@ msgstr "נשמר בפרטי הגישה שלכם"
 #: src/components/credentials/VariableDetails.tsx
 msgid "Saved with the form. One-of requires at least two variables in the same credential."
 msgstr "נשמר עם הטופס. ״אחד מתוך קבוצה״ דורש לפחות שני משתנים באותם פרטי גישה."
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Saving"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/RunsOnPicker.tsx
 msgid "Saving moves this schedule: it is deleted where it runs now and created on the new place."
@@ -31468,6 +31822,7 @@ msgid "See all settings"
 msgstr "הצגת כל ההגדרות"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "See all sources"
 msgstr "הצגת כל המקורות"
 
@@ -31499,6 +31854,7 @@ msgid "Segment dur"
 msgstr "משך המקטע"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 msgid "Select"
 msgstr "בחירה"
 
@@ -31674,6 +32030,11 @@ msgstr "נכסים נבחרים"
 msgid "Selected channels · {0}"
 msgstr ""
 
+#. placeholder {0}: Math.max(1, Math.round(coverage * 100))
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Selection · {0}% of image"
+msgstr ""
+
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Selection toolbar"
 msgstr "סרגל כלים בחירה"
@@ -31737,6 +32098,11 @@ msgstr "לשלוח יחד"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Send anyway"
 msgstr "שלחו בכל זאת"
+
+#: src/components/notes/NoteViews.tsx
+#: src/components/notes/NoteViews.tsx
+msgid "Send as prompt and remove"
+msgstr ""
 
 #: src/components/account/system-diagnoses.tsx
 msgid "Send failed."
@@ -32222,6 +32588,7 @@ msgstr "יש להגדיר את הערך בכרטיסייה «משתני סביב
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -32811,6 +33178,10 @@ msgstr "הציגו קואורדינטות"
 msgid "Show detail panel"
 msgstr "הציגו לוח פרטים"
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Show each channel"
+msgstr ""
+
 #: src/components/runs/RunFilters.tsx
 msgid "show every run"
 msgstr "הצגת כל ההרצות"
@@ -33062,6 +33433,7 @@ msgstr "תצוגת גרף Sigma"
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/data-sources/channel-browser.ts
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -33265,6 +33637,10 @@ msgstr "מחובר כ{loggedInUser}"
 #: src/navigation/smart-ask.ts
 msgid "Signed in as {who}"
 msgstr "מחוברים כ-{who}"
+
+#: src/components/data-sources/channel-browser.ts
+msgid "Signed in as another account"
+msgstr ""
 
 #: src/components/connections-manager/machine-wide-cell.tsx
 msgid "Signed in on this computer, so every project here can use it"
@@ -33625,8 +34001,8 @@ msgid "Some assets could not be read."
 msgstr "לא ניתן היה לקרוא חלק מהנכסים."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
-msgid "Some channels could not be checked"
-msgstr "לא ניתן היה לבדוק חלק מהערוצים"
+#~ msgid "Some channels could not be checked"
+#~ msgstr "לא ניתן היה לבדוק חלק מהערוצים"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Some contexts could not be deleted"
@@ -34053,6 +34429,7 @@ msgid "Start the automations on the tags it adds"
 msgstr ""
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Start the session again; its conversation is kept"
 msgstr ""
 
@@ -34403,6 +34780,10 @@ msgstr "עצירת חוקים"
 msgid "Stop reading {0}"
 msgstr "הפסיקו לקרוא את {0}"
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Stop reading {title}"
+msgstr ""
+
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Stop recording"
@@ -34433,6 +34814,23 @@ msgstr "נעצר — נדרש תיקון"
 #: src/components/code-editor/SnippetView.tsx
 msgid "stopped after {0}"
 msgstr "נעצר אחרי {0}"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Stopped by you"
+msgstr ""
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Stopped while connecting · nothing saved"
+msgstr ""
+
+#. placeholder {0}: (read?.page ?? 0) + 1
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Stopped while fetching page {0} · nothing saved"
+msgstr ""
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Stopped while waiting · nothing saved"
+msgstr ""
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -34643,6 +35041,10 @@ msgstr "סכמו מה השתנה מאז אתמול ורשמו מה דורש את
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Summary"
 msgstr "סיכום"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Sunset light"
+msgstr ""
 
 #: src/components/conversation/conversation-category.ts
 msgid "Support"
@@ -35003,15 +35405,30 @@ msgid "Tasked: {0}"
 msgstr "הפכה למשימה: {0}"
 
 #: src/components/conversation/ConversationPanel.tsx
+#: src/components/conversation/ConversationTasksButton.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptStats.tsx
 #: src/components/stream-inbox-view/OpenTasksButton.tsx
 #: src/types/ViewType.ts
 msgid "Tasks"
 msgstr "משימות"
 
+#. placeholder {0}: tasks.length
+#: src/components/conversation/ConversationTasksButton.tsx
+msgid "Tasks · {0}"
+msgstr ""
+
+#. placeholder {0}: conversationTasks.length
 #: src/components/conversation/ConversationPanel.tsx
-msgid "Tasks {openTaskCount}"
-msgstr "משימות {openTaskCount}"
+msgid "Tasks {0}"
+msgstr ""
+
+#: src/components/conversation/ConversationPanel.tsx
+#~ msgid "Tasks {openTaskCount}"
+#~ msgstr "משימות {openTaskCount}"
+
+#: src/components/conversation/ConversationTasksButton.tsx
+msgid "Tasks of this conversation"
+msgstr ""
 
 #: src/components/account/organization-panel.tsx
 #: src/components/contact-picker/ContactPicker.tsx
@@ -35230,6 +35647,10 @@ msgstr "נבדק כאן: הספק מקבל את המפתח."
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "text"
 msgstr "טקסט"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Text"
+msgstr ""
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Thank the customer at once, then follow the ticket."
@@ -35466,6 +35887,10 @@ msgstr "השינוי לא נשמר."
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 msgid "The changes did not finish"
 msgstr "השינויים לא הסתיימו"
+
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "The channel could not be read"
+msgstr ""
 
 #: src/components/data-sources/use-source-verify.ts
 msgid "The check did not run."
@@ -35972,6 +36397,10 @@ msgstr "השאילתה נכשלה"
 msgid "The quoted text is no longer in the doc."
 msgstr "הטקסט המצוטט כבר לא נמצא במסמך."
 
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "The read failed"
+msgstr ""
+
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "The receiver"
@@ -36188,6 +36617,10 @@ msgstr "האשף מופעל."
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 msgid "The wizard reported an error."
 msgstr "קוסם הניקיון דיווח על שגיאה."
+
+#: src/components/data-sources/channel-browser.ts
+msgid "The worker cannot use {name}"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "The worker exited immediately after launch, so auto-relaunch is paused. Retry to launch it again."
@@ -36416,8 +36849,8 @@ msgid "This asset has no file path."
 msgstr "לנכס זה אין נתיב קובץ."
 
 #: src/tabs/tab-row-item.tsx
-msgid "This asset is not part of this project"
-msgstr "הנכס הזה אינו שייך לפרויקט"
+#~ msgid "This asset is not part of this project"
+#~ msgstr "הנכס הזה אינו שייך לפרויקט"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "This browser cannot keep a device key. Open the link in Safari or Chrome."
@@ -36827,6 +37260,10 @@ msgstr "זהו שדה חובה. בלעדיו ההגדרה תסתיים ללא ה
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 msgid "This op does not ship with Flowpad. Running it runs its commands on this computer."
 msgstr "הפעולה הזו אינה מגיעה עם Flowpad. הרצתה מריצה את הפקודות שלה במחשב הזה."
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "This option changed nothing"
+msgstr ""
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization draws its budget from Flowpad's shared pool. Bringing your own key isn't offered for an organization already set up this way."
@@ -37879,6 +38316,7 @@ msgstr "ניסיון"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/task-receive/LaunchDialog.tsx
@@ -38086,6 +38524,7 @@ msgstr "תחת OAuth & Permissions הוסיפו את ה-bot scopes channels:hist
 
 #: src/components/conversation/task-it.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/notifications-view/NotificationsView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
@@ -38323,6 +38762,7 @@ msgid "up to date"
 msgstr "עדכני"
 
 #: src/components/data-sources/source-parts.tsx
+#: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Up to date"
 msgstr "מעודכן"
@@ -38837,6 +39277,17 @@ msgstr "שימוש במיומנות"
 msgid "Using skill: {skillName}"
 msgstr "שימוש בכישור: {skillName}"
 
+#. placeholder {0}: latest.v + 1
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "v{0} (not kept)"
+msgstr ""
+
+#. placeholder {0}: latest.v
+#. placeholder {1}: picked + 1
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "v{0} → option {1}"
+msgstr ""
+
 #. placeholder {0}: verdict.models_count
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Valid ({0} models)"
@@ -39225,6 +39676,10 @@ msgstr "ממתין ל-{other}"
 #: src/components/conversation/MessageFormCard.tsx
 msgid "Waiting for {otherName} to answer"
 msgstr "בהמתנה לתשובה מ-{otherName}"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Waiting for a free worker"
+msgstr ""
 
 #: src/components/conversation/InviteCard.tsx
 msgid "Waiting for an answer"
@@ -39909,6 +40364,10 @@ msgstr "מי שמפעיל את ה-hub יכול להדליק אותו. בינתי
 msgid "Whole computer"
 msgstr "כל המחשב"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Whole image"
+msgstr ""
+
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Whose it is"
 msgstr "של מי זה"
@@ -40036,6 +40495,14 @@ msgstr "העובד מחיל שינוי אחד"
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 msgid "Worker options{0}"
 msgstr "אפשרויות עובד{0}"
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Worker reading"
+msgstr ""
+
+#: src/components/stream-inbox-view/RefreshStatus.tsx
+msgid "Worker started · reading new messages"
+msgstr ""
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Worker: {workerLabel}"
@@ -40599,6 +41066,10 @@ msgstr "דוח הסטטוס הקבוצתי שלכם מוכן"
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "בקשות העזרה שלך"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Your image budget is used."
+msgstr ""
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Your local value of {credential} is copied into the vault, and the credential records where it is."

@@ -11,6 +11,7 @@ from flow_sdk.app.actions.notification_action import _mentions_of, handle_add_me
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.notifications import desktop
+from tests.pytest_plugin import async_context
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -85,16 +86,19 @@ async def test_a_tagged_message_never_takes_the_text_only_fast_path(monkeypatch)
     assert fast.await_count == plain_tried, "a tagged message goes the full way"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("mentioned, title", [(True, "Dana mentioned you"), (False, "Dana")])
+@async_context
 async def test_the_arrival_says_when_it_tags_you(monkeypatch, mentioned, title):
     raised = AsyncMock()
     monkeypatch.setattr(desktop, "notify_desktop", raised)
+    conv = await Conversation(title="Pricing").save(None)
+    fm = FlowMessage(conversation_id=conv.id, text="check this", sender_id="u-dana")
+    await fm.save()
 
-    await desktop.notify_message_arrival("c-1", "m-1", sender_name="Dana", text="check this", mentioned=mentioned)
+    await desktop.notify_message_arrival(conv.id, fm.id, sender_name="Dana", text="check this", mentioned=mentioned)
 
     assert raised.await_args.kwargs["title"] == title
-    assert raised.await_args.kwargs["click_target"]["pointer"] == "c-1/message/m-1"
+    assert raised.await_args.kwargs["click_target"]["pointer"] == f"{conv.id}/message/{fm.id}"
 
 
 @pytest.mark.asyncio

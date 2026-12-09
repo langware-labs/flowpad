@@ -1,19 +1,7 @@
 ---
 id: 3f8618bb-02a2-48c1-905e-47f10f0a7329
 name: chartit
-description: 'Builds and edits Flowpad Charts — one entity for every kind of chart,
-  opened in Flowpad''s own chart editor: a sequence (message flow between participants,
-  with sub-flow blocks that open other charts), a flowchart (a decision flow of short
-  questions and outcomes, with state and notes beside it), a C4 architecture diagram
-  (context to deployment views), an architecture chart (services, stores and clients in
-  grouped boxes), an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes
-  the chart''s files, indexes it, and shows it. For review comments on charts, show them in
-  a mockify mock.
-  Use for "chart this flow", "draw the network flow", "sequence diagram of X", "flowchart /
-  decision flow of X", "C4 diagram", "software architecture of X", "services / db diagram",
-  "make a whiteboard / board / diagram", "mermaid diagram", or converting a chart between
-  formats. NOT for a clickable UX journey (mockify), a data dashboard or report with numbers
-  (html-builder + dataviz), or slides (decker).'
+description: 'Builds and edits Flowpad Charts in Flowpad''s own chart editor: a sequence (message flow, with sub-flow blocks that open other charts), a flowchart (a decision flow), a C4 architecture diagram, an architecture chart (services, stores and clients in grouped boxes), a timeline (a session, run or incident over time, with its waits and problems), an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes the chart''s files, indexes it, and shows it. Use for "chart this flow", "sequence diagram of X", "flowchart of X", "C4 diagram", "software architecture of X", "timeline of X" / "the journey of this session", "make a whiteboard / diagram", "mermaid diagram", or converting a chart between formats. NOT for a clickable UX journey or review comments (mockify), a data dashboard (html-builder + dataviz), or slides (decker).'
 ---
 
 # chartit — every chart is one Chart entity
@@ -30,6 +18,7 @@ and its drawing rules — **read that one file before you write the chart**.
 | `sequence` | who calls whom, in order: protocols, auth flows, request paths, integrations | `chart.json` (kind `chartit.sequence`) | `formats/sequence.md` |
 | `flowchart` | a decision flow: which way a request goes and what decides it | `flowchart.json` (kind `chartit.flowchart`) | `formats/flowchart.md` |
 | `component_tree` | what things are made of: building blocks (with their properties) on the left, each column right built from the ones before | `component_tree.json` (kind `chartit.component_tree`) | `formats/component_tree.md` |
+| `timeline` | a journey over time: who acted when, how long each step took, where someone waited, what went wrong — a person's session in an app, an agent's run, an incident | `timeline.json` (kind `chartit.timeline`) | `formats/timeline.md` |
 | `c4` | software architecture: people, systems, containers, stores, components, and how they talk — at one C4 level per chart | `c4.json` (kind `chartit.c4`) | `formats/c4.md` |
 | `architecture` | the real deployment in one picture: services, databases, clients and where each runs, with numbered steps of one request | `architecture.json` (kind `chartit.architecture`) | `formats/architecture.md` |
 | `excalidraw` | a free sketch: architecture boxes, a layout, a rough idea | `board.json` (Excalidraw scene) | `formats/excalidraw.md` |
@@ -54,6 +43,8 @@ sequence set's repeated sub-flow is real.
 - The real deployment in one picture — which services, stores and clients run where, and the steps of
   one request through them → `architecture`.
 - What a thing is made of — its building blocks, their fields, and what nests in what → `component_tree`.
+- What happened over time — a session, a run, an incident, with its waits and problems → `timeline`.
+- A catalogue of typed records you browse and edit (rows linking to docs of fields) → not a chart: `index.md` tables and `card` blocks (`flow cards tree|check`, `docs/glossary.md`).
 - Free layout → `excalidraw`. A state machine, ER, class diagram or gantt → `mermaid`.
 
 ## 2. The base: what every chart type shares
@@ -64,8 +55,12 @@ feel: the same tokens, the same controls, the same behaviour. A chart type adds 
 - **The file holds facts only** — never a colour, a size or a position. The editor owns the look:
   shared tokens with their own dark set, hairline and recessive structure, colour for identity only
   while text stays in ink. A review asking for a colour or a layout is answered by changing the data.
-- **Labels are short; detail is a `note`.** A note shows on hover, never on the canvas. Where the facts
-  come from code, cite `file:line` in the note. Copy names exactly as the source has them (typos
+- **Three levels, each for a person.** The **label** is short (a verb, a route). The **note** (hover, never
+  on the canvas) is the next level down: what happens and why, the interface (function, route or event
+  with its input and output), the folder or module it lives in — sentences a reader learns from, never
+  `file:line`. The **files** (where the format takes them; `sequence` today) are the code behind it:
+  `[{"path": "<project-relative>", "line": 42, "about": "<what is there>"}]`, never listed up front: hover shows a
+  "N refs" label, a click pins the card, and only its "N refs" link opens the list (each opens its file). Copy names exactly as the source has them (typos
   included — ask before fixing).
 - **Numbers link things.** Steps, questions and badges are numbered by the editor; side panels and the
   Table view use the same numbers. Never write a number into a label.
@@ -120,7 +115,7 @@ flow show entity chart-<uuid>
 ```
 
 **The copy that opens anywhere — one HTML file.** A format that has `templates/<format>/export_html.py`
-(today: `sequence`, `flowchart`, `component_tree`) also gets `$D/<name>.html`, next to its source file:
+(today: `sequence`, `flowchart`, `component_tree`, `timeline`) also gets `$D/<name>.html`, next to its source file:
 
 ```bash
 python3 -I <this skill>/templates/<format>/export_html.py "$D"
@@ -155,7 +150,7 @@ Never invent a second link format.
   ```bash
   flow dep add chart-<uuid> --asset data_source-<uuid> --label "Auth flow"
   ```
-- A participant that IS an asset carries its id in `note` (`"note": "data_source-<uuid> · server.js:211"`)
+- A participant that IS an asset carries its id in `note` (`"note": "data_source-<uuid>"`; its code goes in `files`)
   so a reader can jump to it.
 - A **chart set** (an overview with sub-flows) is a tree: the overview chart depends on each flow chart,
   each flow chart on the shared sub-flow charts it opens. Shared sub-flows are leaves many charts point

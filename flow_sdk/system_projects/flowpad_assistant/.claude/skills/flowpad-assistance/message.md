@@ -108,28 +108,22 @@ GATE="X-Cookie-Gate: $(flow auth get-cookie-gate 2>/dev/null)"   # the backend r
 
 If `server.json` is missing, that instance's backend is not running — stop and tell the user.
 
-## Step 1 — resolve the conversation id
+## Step 1 — find the conversation
 
-If the user gave an explicit conversation id (or a `conversation-<uuid>` TypeId), use it.
-Otherwise resolve by participant or title from the local conversation list:
+Where a message goes is the "Sending a message" rule of your instructions; this is how to find it.
 
-```bash
-curl -s -H "$GATE" --max-time 15 "$BASE/graph/conversation" | python3 -c "
-import json,sys
-needle = 'NEEDLE'.lower()   # participant email/name fragment or title fragment
-for c in json.load(sys.stdin)['data']:
-    parts = c.get('members') or []
-    hay = ' '.join([c.get('title') or ''] + [p.get('email','')+' '+p.get('name','') for p in parts]).lower()
-    if needle in hay:
-        print(c['id'], '|', c.get('title'), '|', c.get('updated_date'), '|', [p.get('email') for p in parts])
-"
-```
+1. **The conversation this session was started from** (named in your launch prompt or the user's first
+   message: a help request, a ticket, a message you were asked to answer). An answer, status or fix about it
+   goes THERE, as a reply to the message that raised it. `flow conversation new` from such a session is refused
+   (`ATTACHED`) and names this conversation; `--force` only when the user asked for a new one.
+2. A conversation the user named, or one they opened about the same subject in this session.
+3. Otherwise `flow conversation list`, and pick by participants and title: just you and that person, about
+   this subject. A group, or one about something else, is not a match — everyone in it would read it. Never pick
+   one only because it is the most recent; several plausible → list them and ask.
+4. None → `flow contacts find <name>`, then `flow conversation new <email|user_id> "<text>" --title "<subject>"`;
+   not in the address book → ask the user for the email.
 
-- "my latest conversation with Y" → among the matches, pick the **max `updated_date`**.
-- Multiple plausible matches with similar recency → list them and ask the user; do not guess.
-- A reply to a message the user received, or a follow-up on it, goes in that message's own conversation (`--reply-to <msg-id>`), whatever its title. Only an explicit request from the user starts a new conversation for it.
-- For a message that answers nothing: a group conversation, or one about another subject, is not a match: everyone in it would read the message.
-- No match → never post into another conversation: `flow contacts find <name>`, then `flow conversation new <email|user_id> "<text>" --title "<subject>"` starts one; not in the address book → ask the user for the email.
+Take a `--reply-to` id from `flow conversation show <id>`; never type a message id from memory.
 
 ## Step 2 — check cloud login (sends require it)
 
@@ -162,8 +156,8 @@ A runnable prompt has one too: `flow conversation send <conversation> "<what the
 `agentic-assets/prompt/` — private chat text one `git add` away from a push. Send the text
 inline (`--prompt` / `prompt_text`). `flow conversation attach <conv> prompt-<uuid>` is only for
 sharing a prompt the user already keeps in their library.
-On a source channel (email, Slack, WhatsApp …) answer through the channel instead:
-`flow conversation reply <conversation> "<text>" --reply-to <msg-id>`.
+On a channel conversation (email, Slack, WhatsApp …) `send` is refused and names the command that
+reaches the person: `flow conversation reply <conversation> "<text>" --reply-to <msg-id>`.
 
 Multipart when the send uploads files:
 
@@ -229,6 +223,16 @@ Report the message id and what the recipient can now do with it (download, run t
 If `delivery_status` stays `created` or `body_status` stays `uploading`, report that honestly —
 do not mark the send verified.
 
+## A help request's task
+
+A help request ("Asked of you") has a task in its conversation. A plain reply moves nothing; a help
+form moves it (the check form → their turn; their answer → done or back to you). When your message
+changes whose turn it is without a form, set it right after the send:
+
+- it closes the request: `flow task status done --conversation <conversation id>`
+- an ack, you are still on it: `flow task status in_progress --conversation <conversation id>`
+- waiting on them: `flow task status waiting --conversation <conversation id>`
+
 ## Error map
 
 | Symptom | Meaning | Do |
@@ -237,4 +241,6 @@ do not mark the send verified.
 | `Conversation not found: <id>` | wrong id / wrong instance | re-run Step 1; confirm `FLOW_INSTANCE` |
 | connection refused on `$BASE` | backend down | tell the user; do not start servers yourself |
 | `message, prompt, files, or asset_references required` | empty send | provide at least one of `message`/`text`, `files`, `asset_references`, `prompt_text` |
-
+| `ATTACHED` (`flow conversation new`) | this session works in another conversation | send there (the error names it); `--force` only when the user asked for a new conversation |
+| `not sent: this conversation is on <channel>` | `send` does not reach a channel's person | use the command the error names (`flow conversation reply …`) |
+| any other failure | — | tell the user the error as it is and stop (the "Sending a message" rule) |

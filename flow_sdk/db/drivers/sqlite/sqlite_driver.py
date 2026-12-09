@@ -1497,6 +1497,7 @@ class SQLiteDBDriver(DBDriver):
         """Save entity (create or update)."""
         async with self._session_ctx() as session:
             if PROVEN_NEW_ROW.get() == str(entity.id):
+                entity._inserted = True
                 return await self._create_entity(entity, owner, session)
             # Check if entity exists by ID
             result = await session.execute(select(EntitySchema).where(EntitySchema.id == entity.id))
@@ -1512,6 +1513,7 @@ class SQLiteDBDriver(DBDriver):
                 return await self._update_entity(entity, session, stored=existing.data)
 
             # Create new entity - _create_entity checks unique constraints
+            entity._inserted = True
             return await self._create_entity(entity, owner, session)
 
     async def _stamp_data_field(

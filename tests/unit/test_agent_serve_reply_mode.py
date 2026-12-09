@@ -386,7 +386,7 @@ def test_an_agents_chat_send_on_a_source_channel_is_refused_and_does_not_count_a
     from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
 
     async def body():
-        return {"text": "hi"}
+        return {"text": "hi", "origin_process": "p-1"}
 
     async def agent_of(process_id):
         return SimpleNamespace(reply_mode=None)
@@ -416,3 +416,40 @@ def test_an_agents_chat_send_on_a_source_channel_is_refused_and_does_not_count_a
     refused = asyncio.run(share_action.conversation_add_message())
     assert 'flow conversation reply chat-on-whatsapp "<text>"' in refused.message
     assert not serve.agent_said_since("chat-on-whatsapp", began)
+
+
+@pytest.mark.parametrize("origin, refused", [("p-person", True), ("", False)])
+def test_a_persons_session_send_on_a_source_channel_is_refused_the_send_box_is_not(monkeypatch, origin, refused):
+    """A person's own session wrote into a WhatsApp conversation with `send`: saved here, the person got nothing.
+    Every session's send is refused there now; the app's send box (no process) is not."""
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.responses.response import ApiSuccessResponse
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
+
+    async def body():
+        return {"text": "hi", **({"origin_process": origin} if origin else {})}
+
+    async def no_agent(process_id):
+        return None
+
+    async def on_whatsapp(conversation_id):
+        return SimpleNamespace(remote=False, channel="whatsapp", channel_spec=SimpleNamespace(transport=ChannelTransport.SOURCE))
+
+    async def added(*_a, **_kw):
+        return ApiSuccessResponse(data={})
+
+    async def linked(*_a, **_kw):
+        return None
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="wa"), someone_typeid="user-1", get_post_data=body
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", no_agent)
+    monkeypatch.setattr(Conversation, "get_by_id", on_whatsapp)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    monkeypatch.setattr(notification_action, "link_origin_session", linked, raising=False)
+    answer = asyncio.run(share_action.conversation_add_message())
+    assert ("flow conversation reply wa" in (getattr(answer, "message", "") or "")) is refused

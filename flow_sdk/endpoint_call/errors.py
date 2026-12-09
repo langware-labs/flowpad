@@ -14,6 +14,7 @@ EndpointCallFailure = Literal[
     "unavailable",  # the hub or the vendor could not be reached
     "bad_response",  # an answer that is not the vendor's documented shape
     "failed",  # the vendor took the job and reported that it failed
+    "refused",  # the vendor would not make this (its safety or content rules)
     "timed_out",  # the job did not finish in the time allowed
 ]
 

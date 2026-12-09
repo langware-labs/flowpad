@@ -11,7 +11,7 @@
     },
     "note": {
       "shape": "?string",
-      "description": "Shown on hover."
+      "description": "Shown on hover: the next level of detail for a person — what happens and why, the interface (function, route, event, its input and output), the folder or module. Never a file:line; that goes in files."
     },
     "sublabel": {
       "shape": "?string",
@@ -24,6 +24,10 @@
     "ref": {
       "shape": "?string",
       "description": "Another chart (by name, any format — e.g. this system's C4 chart); drawn as Open ↗ under the card."
+    },
+    "files": {
+      "shape": "?[chartit.file_ref]",
+      "description": "The code behind it, as a list a click opens. Never drawn, never in note."
     }
   }
 }

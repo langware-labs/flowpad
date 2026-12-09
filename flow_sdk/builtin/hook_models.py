@@ -516,6 +516,28 @@ def _repeat_words(trigger: Any) -> str:
     return f"{run}, {every}"
 
 
+async def _still_waiting(trigger: Any, process: Any) -> str:
+    """The session's other callbacks, so it turns each off once everything it waited for is handled."""
+    from flow_sdk.builtin.trigger import callback_ids, pending_callbacks  # noqa: PLC0415
+
+    if not set(callback_ids(process)) - {str(trigger.id)}:
+        return ""
+    rows = [t for t in await pending_callbacks(process) if str(t.id) != str(trigger.id)]
+    if not rows:
+        return ""
+    listed = "; ".join(f"{t.id} ({_kind(t)}): {t.name}" for t in rows)
+    return (
+        f"Your other triggers still waiting: {listed}. When every outcome they wait for is handled, turn "
+        "each off with `flow process unschedule <id>`; keep only the ones still awaited."
+    )
+
+
+def _kind(trigger: Any) -> str:
+    if trigger.awaits_reply:
+        return "reply"
+    return "repeat" if trigger.sched_trigger_type in ("interval", "cron") else "once"
+
+
 class PromptProcessActionHandler(TriggerActionHandler):
     """Handler for PROMPT_PROCESS — call back into the session that set the trigger.
 
@@ -544,6 +566,7 @@ class PromptProcessActionHandler(TriggerActionHandler):
             from flow_sdk.builtin.reply_callbacks import reply_text  # noqa: PLC0415
 
             text = f"{text}\n{await reply_text(trigger, event)}".strip()
+        text = f"{text}\n{await _still_waiting(trigger, process)}".strip()
         from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
 
         return await process.deliver_when_idle(text, source=CALLBACK_SOURCE, trigger=trigger)

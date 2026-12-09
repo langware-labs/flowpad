@@ -63,6 +63,19 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getByTestId('attached-channels-details')).toBeTruthy();
   });
 
+  it('draws only the built-in channels it is given: a new user with no conversation sees none', () => {
+    const builtIn = () =>
+      screen
+        .queryAllByTestId('attached-channel')
+        .filter((e) => ['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+    const { rerender } = render(
+      <AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={[]} />,
+    );
+    expect(builtIn()).toEqual([]);
+    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis']} />);
+    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis']);
+  });
+
   it('with onMarkPress a mark press goes to the caller and never touches the filter', () => {
     const onMarkPress = vi.fn();
     const onSelectedChange = vi.fn();

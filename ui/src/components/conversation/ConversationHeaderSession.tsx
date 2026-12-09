@@ -31,11 +31,14 @@ export function ConversationHeaderSession({
   task,
   buildPrompt: buildPromptOverride,
   testIdPrefix = 'conversation',
+  hideSessionName = false,
 }: {
   conversation: Conversation | null;
   task?: Task | null;
   buildPrompt?: () => string;
   testIdPrefix?: string;
+  /** A narrow row (a list item): "Open" alone, so the session's name does not crowd out the row's own title. */
+  hideSessionName?: boolean;
 }) {
   const { t } = useLingui();
   const { project, dialogProps } = useConversationProject(task ?? undefined, conversation ?? undefined);
@@ -60,7 +63,7 @@ export function ConversationHeaderSession({
         hasProcess={!!conversationProcess}
         onOpen={open}
         openTitle={t`Open the conversation session`}
-        sessionName={conversationProcess ? resolveProcessDisplayName(conversationProcess) : undefined}
+        sessionName={conversationProcess && !hideSessionName ? resolveProcessDisplayName(conversationProcess) : undefined}
         starting={starting}
         testIdPrefix={testIdPrefix}
       />

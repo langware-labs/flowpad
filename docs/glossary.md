@@ -256,6 +256,11 @@ Three words were used for neighbours. Say which:
   it today (none = it passes); a **requirement** is one sentence of implementation in the
   `requirements` list of the same block. Blocks are named and
   linked by tag (the second sense above); neither has an id. Written by the `langit` skill.
+- **card / index table** — ours (`flow_sdk/cards/`, `flow cards check|tree|show|put|drop`). A
+  **card** is a fenced `card` block in a plain markdown doc — `id`, `kind` (a `data_schema` kind)
+  and that kind's fields; a doc may hold several. An **index table** is an `index.md` holding
+  exactly one GitHub-style table and no YAML, whose rows' first-cell links point to a doc of cards
+  or a child folder's `index.md`; the folders are the tree. Not an lw block, and not a dataset row.
   Not the agent **requirements / readiness** below, which are what an agent needs to run.
 - **icon pack** — a namespace of icons (`IconPackSpec`): its `kind` is the tag's parent
   segment, so `acme-vendors.sonos` is the `sonos` icon of the `acme-vendors` pack. Built-in

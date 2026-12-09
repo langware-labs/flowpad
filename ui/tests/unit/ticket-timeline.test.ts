@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ticketTimeline, timelineKey } from '@src/components/conversation/ticket-timeline';
+import { activityOf, ticketTimeline, timelineKey } from '@src/components/conversation/ticket-timeline';
 
 const at = (key: string, sortAt: number) => ({ key, sortAt });
 
@@ -53,5 +53,22 @@ describe('ticketTimeline — a ticket and its team conversation on one timeline'
     const both = ticketTimeline(ticket, { items: [at('note', 20)], hasOlder: false, loaded: true });
     expect(both.ready).toBe(true);
     expect(both.rowOf.get(timelineKey('customer', 'answer'))).toBe(3);
+  });
+});
+
+describe('activityOf', () => {
+  it("draws every act of the desk's side by real name, and nothing for the requester's own", () => {
+    const who = 'Gadi Tunes';
+    expect(activityOf({ fromAsker: false, who, ticketEvent: 'picked_up' })).toEqual({ who, act: 'picked_up' });
+    expect(activityOf({ fromAsker: false, who, sessionAsk: ['commands'] })).toEqual({
+      who,
+      act: 'session_asked',
+      kinds: ['commands'],
+      ended: false,
+    });
+    expect(activityOf({ fromAsker: false, who, sessionEvent: 'ended' })).toEqual({ who, act: 'session_ended' });
+    expect(activityOf({ fromAsker: false, who, sessionEvent: 'approved' })).toBeNull();
+    expect(activityOf({ fromAsker: false, who })).toEqual({ who, act: 'replied' });
+    expect(activityOf({ fromAsker: true, who: 'Ami Levy', ticketEvent: 'reopened' })).toBeNull();
   });
 });

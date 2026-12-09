@@ -81,6 +81,7 @@ import { SideTabTooltipContent } from './LastPromptTooltip';
 import { TabbedSideDrawer, type TabDescriptor } from '@src/components/ui/side-drawer';
 import { ShellTerminal } from './ShellTerminal';
 import { TerminalBottomRibbon } from './TerminalBottomRibbon';
+import { bracketedPaste, sendPromptToShell } from '@src/terminal/send-prompt';
 import { TerminalSearchBar } from './TerminalSearchBar';
 import { calcTimeGutterWidth, TimeGutter } from './TimeGutter';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -119,7 +120,6 @@ import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 // An empty bracketed paste (RFC 6093 start+end markers, no payload) — the exact
 // signal an image paste delivers to the PTY, which the CLI reads the system
 // clipboard on. Re-emitted after annotation so the CLI inlines the annotated image.
-const bracketedPaste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 import {
   XTERM_BASE_OPTIONS,
   applyRtlGridContract,
@@ -658,7 +658,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     (text: string) => {
       const shell = shellRef.current;
       if (!shell || !text.trim()) return;
-      void shell.sendInput(bracketedPaste(text)).then(() => shell.sendInput('\r'));
+      void sendPromptToShell(shell, text);
       scheduleEnterRefetch();
     },
     [scheduleEnterRefetch],

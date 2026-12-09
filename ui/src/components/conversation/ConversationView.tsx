@@ -139,7 +139,10 @@ import {
   promptTextOf,
   sentResultOf,
   sentRunSummaryOf,
+  sessionEventOf,
 } from './session-turns';
+import { participantLabelByUserId } from './participant-display';
+import { activityOf, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
 import { useRetryFailedPrompt } from './useRetryFailedPrompt';
@@ -187,14 +190,14 @@ interface ConversationViewProps {
 
 /** One side's feed, as its host needs it to lay both sides out by time. */
 export interface EmbeddedFeed {
-  /** `fromAsker`: the item is a message the conversation's initiator wrote (on a ticket, the person asking). */
-  items: { key: string; sortAt: number; fromAsker: boolean }[];
+  /** `activity`: on a ticket, what the desk's side did at that moment (null for the requester's own items). */
+  items: { key: string; sortAt: number; activity: TicketActivity | null }[];
   hasOlder: boolean;
   loadOlder: () => Promise<void>;
   /** The message window has landed (or failed): an empty `items` then means "no messages". */
   loaded: boolean;
-  /** Who wrote the earliest message here -- on a ticket, the person asking. */
-  firstSender: string | null;
+  /** The conversation's initiator by name -- on a ticket, the person asking. */
+  requester: string | null;
 }
 
 export interface ConversationEmbed {
@@ -837,6 +840,8 @@ export function ConversationView({
             !!getFm(it.messageId)?.issue_reply?.follow_up)
         ),
     );
+    // A help-desk ticket is one thread: its messages are never folded into threads of their own.
+    if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
     if (threadId) {
       const inThread = feed.filter((it) => itemThreadId(it, getFm) === threadId);
       return anchorSessionItems(inThread, getFm, sessionAnchors);
@@ -859,6 +864,7 @@ export function ConversationView({
     itSends,
     diagnosisCardId,
     embed,
+    conversation?.kind,
   ]);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
@@ -980,6 +986,19 @@ export function ConversationView({
     }
     return null;
   }, [orderedItems, messagesById]);
+  // A ticket names no staffer on its side: a line a staffer wrote names them as the desk (the hub masks the copy it
+  // relays; this masks the one written here before the hub had answered).
+  const asTheRequesterReadsIt = (fm: FlowMessage): string => {
+    const text = fm.text ?? '';
+    if (!isHelpdeskConversation || !deskName || !fm.sender_id || fm.sender_id === conversation?.initiated_by)
+      return text;
+    const names = [
+      participantLabelByUserId(participants, fm.sender_id),
+      selfIds.includes(fm.sender_id) ? localUser?.name?.trim() : null,
+      fm.sender_name?.trim(),
+    ].filter((n): n is string => !!n && n !== deskName);
+    return names.reduce((said, name) => said.split(name).join(deskName), text);
+  };
   const renderConversationItem = (item: ConversationItem, threadTask: Task | null = null, continuation = false) => {
     if (item.kind === ConversationItemKind.POINTER) {
       const id = item.messageId;
@@ -988,9 +1007,9 @@ export function ConversationView({
       // arrives every bubble would fetch itself and flash "Loading message…".
       if (!fm && !messagesLoaded && !messagesError) return null;
       if (fm?.kind === FlowMessageKind.SESSION_EVENT) {
-        return <SessionEventLine key={item.key} text={fm.text ?? ''} />;
+        return <SessionEventLine key={item.key} text={asTheRequesterReadsIt(fm)} />;
       }
-      // A ticket's close or reopen: a line, not a bubble. The person who asked can reopen from the line
+      // An act on a ticket (picked up, returned, closed, reopened, solved): a line, not a bubble. The person who asked can reopen from the line
       // that says it is closed (they have no ticket controls of their own).
       if (fm?.kind === FlowMessageKind.TICKET_EVENT) {
         // The person who asked is told by the bar that takes the composer's place (``TicketClosedBar``), not by a line.
@@ -1064,6 +1083,8 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
+          requesterId={conversation?.initiated_by ?? null}
+          deskName={deskName}
           conversationTitle={conversation?.title}
           diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
@@ -1215,6 +1236,16 @@ export function ConversationView({
   // the guest's (redacted) roster — so the bubble must not flag it as an
   // unknown sender. See HelpdeskConfig / the hub sender_name masking.
   const isHelpdeskConversation = isHelpdeskKind(conversation?.kind);
+  // The desk's name as the requester reads it: the hub writes it on its own ticket events, and on every staff reply.
+  const deskName = useMemo(() => {
+    if (!isHelpdeskConversation) return null;
+    for (const fm of messagesById.values()) {
+      if (fm.kind === FlowMessageKind.TICKET_EVENT && fm.ticket_event?.by !== 'requester' && fm.sender_name?.trim()) {
+        return fm.sender_name.trim();
+      }
+    }
+    return null;
+  }, [isHelpdeskConversation, messagesById]);
   const { project: currentProject } = useProject();
   const attachmentProjectId = resolveAttachmentProjectId(task, conversation, currentProject?.id);
   // "Task it": the tasks made from this conversation's messages (one query), and the one-click create.
@@ -1270,6 +1301,9 @@ export function ConversationView({
     !!cloudUserId &&
     ((!!conversation?.initiated_by && conversation.initiated_by === cloudUserId) ||
       (participants ?? []).some((p) => p.user_id === cloudUserId && p.roles?.includes('owner')));
+  // On a ticket, this account is the person asking: everyone on the desk's side reads as the desk.
+  const iAmTheRequester =
+    isHelpdeskConversation && !!conversation?.initiated_by && selfIds.includes(conversation.initiated_by);
 
   // Open-to-read (URL-first): viewing a conversation marks its latest received message read —
   // the mutation lives on the mounted view, so the Stream Inbox row click / banner click / direct
@@ -1449,23 +1483,65 @@ export function ConversationView({
   const onFeed = embed?.onFeed;
   useEffect(() => {
     if (!onFeed) return;
-    const first = groupedItems.find((it) => it.kind === ConversationItemKind.POINTER);
-    const firstFm = first?.kind === ConversationItemKind.POINTER ? messagesById.get(first.messageId) : undefined;
     const asker = conversation?.initiated_by ?? null;
-    const fromAsker = (item: (typeof groupedItems)[number]) => {
-      const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : undefined;
-      return !fm || !asker || fm.sender_id === asker || fm.kind === FlowMessageKind.TICKET_EVENT;
+    // The real name behind a sender: the roster, else this account's own name, else what the wire says.
+    const realName = (senderId: string | null | undefined, wire: string | null | undefined) =>
+      (senderId && participantLabelByUserId(participants, senderId)) ||
+      (senderId && selfIds.includes(senderId)
+        ? (cloudUserId && participantLabelByUserId(participants, cloudUserId)) || localUser?.name?.trim()
+        : null) ||
+      wire?.trim() ||
+      '';
+    const activity = (item: (typeof groupedItems)[number]) => {
+      if (!isHelpdeskConversation || !asker) return null;
+      if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
+        const session = sessionsById.get(item.sessionId);
+        return session
+          ? activityOf({
+              fromAsker: false,
+              who: session.guest_name ?? '',
+              sessionAsk: session.requested_turn_kinds ?? [],
+              sessionEnded: isSessionTerminal(session.status),
+            })
+          : null;
+      }
+      if (item.kind !== ConversationItemKind.POINTER) return null;
+      const fm = messagesById.get(item.messageId);
+      if (!fm) return null;
+      return activityOf({
+        fromAsker: fm.sender_id === asker || fm.ticket_event?.by === 'requester',
+        who: realName(fm.sender_id, fm.sender_name),
+        ticketEvent: fm.kind === FlowMessageKind.TICKET_EVENT ? (fm.ticket_event?.event ?? null) : null,
+        sessionEvent: fm.kind === FlowMessageKind.SESSION_EVENT ? sessionEventOf(fm) : null,
+      });
     };
     onFeed({
-      items: groupedItems.map((item) => ({ key: item.key, sortAt: item.sortAt, fromAsker: fromAsker(item) })),
+      items: groupedItems.map((item) => ({ key: item.key, sortAt: item.sortAt, activity: activity(item) })),
       hasOlder,
       loadOlder,
       loaded: feedLoaded,
-      firstSender: firstFm?.sender_name ?? null,
+      requester:
+        (asker &&
+          (participantLabelByUserId(participants, asker) ||
+            [...messagesById.values()].find((fm) => fm.sender_id === asker)?.sender_name)) ||
+        null,
     });
     // `loadOlder` changes with every loaded page; the feed it pages is what matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onFeed, groupedItems, hasOlder, feedLoaded, messagesById, conversation?.initiated_by]);
+  }, [
+    onFeed,
+    groupedItems,
+    hasOlder,
+    feedLoaded,
+    messagesById,
+    conversation?.initiated_by,
+    isHelpdeskConversation,
+    participants,
+    selfIds,
+    localUser?.name,
+    sessionsById,
+    cloudUserId,
+  ]);
 
   const handlePickup = useCallback(async () => {
     setPickingUp(true);
@@ -1562,7 +1638,7 @@ export function ConversationView({
 
   const feed = (
     <>
-      {threadId && (
+      {threadId && !isHelpdeskConversation && (
         <ThreadHeader
           title={currentThread?.title ?? ''}
           messageCount={currentThread?.message_count ?? null}
@@ -1632,6 +1708,7 @@ export function ConversationView({
                     sessionId={item.sessionId}
                     session={session}
                     role={role}
+                    otherName={iAmTheRequester ? deskName : null}
                     promptCount={item.promptCount}
                     replyCount={item.replyCount}
                     onOpen={() => openLiveSession(item.sessionId)}

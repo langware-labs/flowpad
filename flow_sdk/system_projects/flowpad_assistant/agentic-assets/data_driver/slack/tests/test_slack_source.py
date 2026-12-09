@@ -558,10 +558,11 @@ async def test_a_listed_root_reaches_a_consumer_once_and_its_reply_next(serve):
     root = _message(root_ts, "are you there?")
     threaded = {**root, "thread_ts": root_ts, "reply_count": 1, "latest_reply": reply_ts}
     reply = _message(reply_ts, "in the thread", thread_ts=root_ts)
+    me = {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad-bot"}  # every read asks who it reads as first
     serve([
-        {"ok": True, "messages": [root]},
-        {"ok": True, "messages": [root]},
-        {"ok": True, "messages": [threaded]}, {"ok": True, "messages": [threaded, reply]},
+        me, {"ok": True, "messages": [root]},
+        me, {"ok": True, "messages": [root]},
+        me, {"ok": True, "messages": [threaded]}, {"ok": True, "messages": [threaded, reply]},
     ])
     source = _source(channel=_saved_channel())
     await source.save()

@@ -100,6 +100,17 @@ describe('NewConversationDialog — Create task', () => {
     expect(payload).toMatchObject({ text: 'review the copy', carried: 'task-1' });
   });
 
+  it('creates one task however many times Create is clicked while the first is still going', async () => {
+    fill([BOB]);
+    let finish: (t: typeof stable.task) => void = () => undefined;
+    stable.create.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    tick();
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('new-conversation-submit'));
+    finish(stable.task);
+    await waitFor(() => expect(stable.task.linkConversation).toHaveBeenCalled());
+    expect(stable.create).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for the owner among several participants, the first by default', async () => {
     fill([BOB, DANA]);
     tick();

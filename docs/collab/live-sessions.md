@@ -81,7 +81,8 @@ collaborator's machine, and it is a session.
      session. No tab open fails the turn.
    - **Never replayed:** a command or script interrupted by a host restart is reported
      once; only a prompt is given back to the queue.
-   - **CLI:** `flow conversation live-session <conv> [--kinds prompt,command]`,
+   - **CLI:** `flow conversation live-session <conv> [--kinds prompt,command]` asks for one;
+     `--status` reads your newest one (any state, or `none`) and asks for nothing; `--end` ends the open one;
      `flow conversation send <conv> "<text>" --session <id> --command "<shell>" | --script "<js>"`.
      The assistant's `live-session-helper` skill is the guide for an agent on the guest side.
 

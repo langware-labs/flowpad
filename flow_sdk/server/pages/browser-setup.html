@@ -8,34 +8,124 @@
   <style>
     body { background: hsl(var(--background)); color: hsl(var(--foreground)); font: 15px system-ui; max-width: 28rem; margin: 4rem auto; padding: 0 1rem; }
     .muted { color: hsl(var(--muted-foreground)); }
-    input, button { font: inherit; padding: .4rem .6rem; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: inherit; }
+    input, button, a.btn { font: inherit; padding: .4rem .6rem; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: inherit; text-decoration: none; }
+    .steps { list-style: none; padding: 0; margin: 1.5rem 0; display: flex; flex-direction: column; gap: .75rem; }
+    .steps li { display: flex; gap: .75rem; align-items: flex-start; padding: .75rem; border: 1px solid hsl(var(--border)); border-radius: 8px; }
+    .steps li.wait { opacity: .55; }
+    .steps li.fail { border-color: hsl(0 72% 51%); background: hsl(0 72% 51% / .1); }
+    .mark { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 999px; display: grid; place-items: center; font-size: .8rem; border: 1px solid hsl(var(--border)); }
+    .done .mark { background: hsl(142 71% 45%); border-color: transparent; color: #fff; }
+    .fail .mark { background: hsl(0 72% 51%); border-color: transparent; color: #fff; }
+    .now .mark { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
+    .steps b { display: block; } .steps p { margin: .2rem 0 0; } .act { margin-top: .5rem; }
+    .spin { display: inline-block; width: .8rem; height: .8rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 999px; vertical-align: -1px; margin-inline-end: .4rem; animation: spin 1s linear infinite; }
+    .ok { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; border-radius: 10px; border: 1px solid hsl(142 71% 45%); background: hsl(142 71% 45% / .12); }
+    .ok .mark { width: 2rem; height: 2rem; font-size: 1rem; background: hsl(142 71% 45%); border-color: transparent; color: #fff; }
+    .ok b { font-size: 1.05rem; } .ok button { margin-inline-start: auto; }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <h2>Set up this browser</h2>
   <p class="muted" id="id"></p>
-  <form id="form"><input id="name" placeholder="Name this browser" autofocus required> <button>Save</button></form>
+  <ol class="steps" id="steps"></ol>
+  <div id="done"></div>
   <p class="muted" id="said"></p>
   <script type="module">
     // Opened by Set up inside the browser being set up; the backend already marked it with its id.
+    // Three steps: the person names it; Flowpad checks it reaches this browser; then it opens a
+    // test page through that transport and reads back which browser answered (the round trip).
     import * as sdk from '/sdk/flowpad-sdk.js';
     sdk.applyHostTheme();
     await sdk.initSdk();
     const q = new URLSearchParams(location.search);
     const browser = q.get('browser');
-    document.getElementById('id').textContent = browser;
-    document.getElementById('name').value = q.get('name') || '';
-    document.getElementById('form').onsubmit = async (e) => {
-      e.preventDefault();
-      const said = document.getElementById('said');
-      try {
-        const project = await sdk.Project.getById(q.get('project'));
-        await project.renameBrowser(browser, document.getElementById('name').value);
-        said.textContent = 'Saved. You can close this tab.';
-      } catch (err) {
-        said.textContent = err?.message || 'Not saved';
+    const project = q.get('project');
+    // The key this page was opened with: its own calls present it.
+    const headers = { 'Content-Type': 'application/json', 'X-Flowpad-State': q.get('state') || '' };
+    const CHECK = '/api/v1/browser-setup/check';
+    const $ = (id) => document.getElementById(id);
+    $('id').textContent = browser;
+    let check = null;
+    let name = q.get('name') || '';
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const step = (state, n, title, body = '', extra = '') =>
+      `<li class="${state}"><span class="mark">${{ done: '✓', fail: '✕' }[state] || n}</span><div><b>${title}</b>` +
+      `${body ? `<p class="muted">${body}</p>` : ''}${extra}</div></li>`;
+    const spinning = (text) => `<span class="spin"></span>${text}`;
+
+    function render() {
+      const items = [];
+      if (!name) {
+        items.push(step('now', 1, 'Name', 'What do you call this browser?',
+          `<form id="form" class="act"><input id="name" placeholder="Name this browser" required> <button>Save</button></form>`));
+      } else items.push(step('done', 1, 'Name', esc(name)));
+      const c = check?.connect || 'pending', v = check?.verify || 'pending';
+      if (!name || c === 'pending') items.push(step('wait', 2, 'Connect the browser', `${esc(check?.via || 'Flowpad')} checks that it can reach this browser.`));
+      else if (c === 'running') items.push(step('now', 2, 'Connect the browser', spinning(`Checking whether ${esc(check.via)} reaches this browser…`)));
+      else if (c === 'missing' || c === 'no_answer') {
+        const add = c === 'missing' && check.install_url
+          ? `<div class="act"><a class="btn" id="add" href="${esc(check.install_url)}">Add extension</a></div>`
+          : `<div class="act"><button id="again">Check again</button></div>`;
+        items.push(step('now', 2, 'Connect the browser',
+          c === 'missing' ? 'The Claude extension does not answer in this browser. Add it here, then Flowpad checks again.' : esc(check.error), add));
+      } else items.push(step('done', 2, 'Connect the browser', check.managed ? 'Connected through its debugging port' : 'Connected through the Claude extension'));
+      if (c !== 'ok' || v === 'pending') items.push(step('wait', 3, 'Verify', 'Flowpad opens a test page and checks it lands in this browser.'));
+      else if (v === 'running') items.push(step('now', 3, 'Verify', spinning('Verifying… opening a test page through ' + (check.managed ? 'its debugging port' : 'the extension'))));
+      else if (v === 'ok') items.push(step('done', 3, 'Verify', `Verified: ${esc(check.via)} reaches this browser.`));
+      else items.push(step('fail', 3, 'Verify', esc(check.error), '<div class="act"><button id="again">Verify again</button></div>'));
+      $('steps').innerHTML = items.join('');
+      $('done').innerHTML = v === 'ok'
+        ? `<div class="ok" data-testid="browser-setup-ready"><span class="mark">✓</span><div><b>You're good to go</b>` +
+          `<p class="muted" style="margin:.1rem 0 0">${esc(name)} is set up.</p></div><button id="close">Close tab</button></div>`
+        : '';
+      if ($('close')) $('close').onclick = () => {
+        window.close();
+        // A tab the page did not open itself may refuse to close: say so instead of doing nothing.
+        setTimeout(() => { $('said').textContent = 'Close this tab yourself.'; }, 300);
+      };
+      if ($('form')) {
+        $('name').value = q.get('name') || '';
+        $('form').onsubmit = save;
       }
-    };
+      if ($('again')) $('again').onclick = start;
+    }
+
+    async function read() {
+      const r = await fetch(`${CHECK}?browser=${encodeURIComponent(browser)}`, { headers });
+      check = (await r.json()).data;
+      // A browser that needs no name (Flowpad's own window, or one named before) starts at step 2.
+      if (!name && check && check.needs !== 'name') name = check.name;
+      render();
+      if (check && [check.connect, check.verify].includes('running')) setTimeout(read, 1000);
+    }
+
+    async function start() {
+      await fetch(CHECK, { method: 'POST', headers, body: JSON.stringify({ browser }) });
+      await read();
+    }
+
+    async function save(e) {
+      e.preventDefault();
+      try {
+        const p = await sdk.Project.getById(project);
+        await p.renameBrowser(browser, $('name').value);
+        name = $('name').value;
+        await start();  // the round trip runs by itself once the browser is named
+      } catch (err) {
+        $('said').textContent = err?.message || 'Not saved';
+      }
+    }
+
+    // Back from the store (or any other tab): a browser that was not reached is checked again.
+    window.addEventListener('focus', () => {
+      if (name && check && ['missing', 'no_answer'].includes(check.connect)) start();
+    });
+
+    await read();
+    // Named before: the check runs as soon as the page opens (Set up on a set-up browser checks it again).
+    if (name && check?.verify === 'pending' && check?.connect === 'pending') await start();
   </script>
 </body>
 </html>
