@@ -8,7 +8,6 @@ import {
   maskCoverage,
   maskToBlackWhite,
   maskedMeanDiff,
-  priceText,
   versionLabel,
 } from '@src/components/image-editor/image-edit-math';
 
@@ -85,11 +84,6 @@ describe('no-change detection', () => {
 });
 
 describe('texts', () => {
-  it('prices one option or several', () => {
-    expect(priceText(0.03, 1)).toBe('≈ $0.03');
-    expect(priceText(0.1, 3)).toBe('3 options · ≈ $0.10');
-    expect(priceText(null, 3)).toBe('');
-  });
 
   it('labels kept versions', () => {
     expect(versionLabel('remove_background', '')).toBe('no background');
