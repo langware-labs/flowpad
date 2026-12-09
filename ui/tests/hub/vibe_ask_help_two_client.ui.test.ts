@@ -145,7 +145,13 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     // The Help desk moved from the footer into the first card -- same icon, same action.
     expect(await page.getByTestId('footer-helpdesk-button').count(), 'no Help desk in the footer').toBe(0);
     await ask.click();
-    await page.getByTestId('ask-for-help-helpdesk-button').waitFor({ state: 'visible', timeout: 10_000 });
+    // Help requests are not per project: with open ones anywhere on this machine (earlier runs), the
+    // button lists them first, and "New request" opens the same dialog.
+    const helpDesk = page.getByTestId('ask-for-help-helpdesk-button');
+    const newRequest = page.getByTestId('vibe-help-new');
+    await helpDesk.or(newRequest).first().waitFor({ state: 'visible', timeout: 10_000 });
+    if (await newRequest.isVisible()) await newRequest.click();
+    await helpDesk.waitFor({ state: 'visible', timeout: 10_000 });
 
     // One screen — what is wrong.
     const notes = page.getByTestId('vibe-assign-notes');
