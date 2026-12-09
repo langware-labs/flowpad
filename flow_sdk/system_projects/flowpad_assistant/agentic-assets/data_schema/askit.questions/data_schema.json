@@ -1,0 +1,29 @@
+{
+  "type": "data_schema",
+  "id": "9d618d4f-b9a2-4167-8865-0c4f13d8f841",
+  "name": "askit.questions",
+  "fields": {
+    "title": {
+      "shape": "string",
+      "description": "What the questions are about, in a few words: the page's title."
+    },
+    "slug": {
+      "shape": "?string",
+      "description": "The page's file name part; derived from the title when absent."
+    },
+    "questions": {
+      "shape": [
+        {
+          "id": "string",
+          "question": "string",
+          "why": "?string",
+          "options": [
+            "string"
+          ],
+          "recommended": "?string"
+        }
+      ],
+      "description": "The questions, in order. `options` are the answers to pick ONE from (Other is added by the page); `recommended` is one of them, word for word; `why` is one line of context."
+    }
+  }
+}

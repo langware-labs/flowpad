@@ -24,7 +24,7 @@ window.MOCK_BAR_AT = 'bottom';
 
 `build_mock.py` validates the row's `tree` (`scripts/tree.py`), compiles it and writes it into the page as
 `MOCKIFY.tree`: the screens **in DFS order**, each with `num`, `depth`, `parent`, `via` / `via_kind`, `when` and
-`state`. It inlines `assets/mock-tree.js` before the bar, which exposes the walk:
+`state`. It inlines `assets/mock-tree.js` and the flow-js skill's `assets/session-link.js` (send to the session, copy) before the bar. The first exposes the walk:
 
 ```js
 mock.next()   mock.back()   mock.reset()   mock.go('<screen id>')   // each returns false when it cannot move
