@@ -109,6 +109,22 @@ async def test_edits_on_both_sides_are_a_conflict_and_nothing_moves(world, tmp_p
     assert (asset / "SKILL.md").read_text() == "desk version\n"
 
 
+async def test_build_junk_in_the_folder_is_not_a_second_edit_when_the_hub_holds_the_same_files(world, tmp_path):
+    """The project publish (which drops ``__pycache__``) put the agent's new files on the hub; the
+    desk folder holds the same files plus the ``.pyc`` its own run left behind. Same content: no conflict."""
+    hub, _, asset, mirror = world
+    first = await _publish(mirror, asset, None)
+    (asset / "SKILL.md").write_text("v2\n")
+    (asset / "__pycache__").mkdir()
+    (asset / "__pycache__" / "check.cpython-311.pyc").write_bytes(b"\0junk")
+    _hub_edit(tmp_path, hub, "v2\n")
+
+    second = await _publish(mirror, asset, first.tree)
+
+    assert not second.pushed
+    assert "__pycache__" not in _git(hub, "ls-tree", "-r", "--name-only", "main")
+
+
 async def test_local_tree_matches_the_published_tree_until_the_folder_changes(world):
     _, project, asset, mirror = world
     first = await _publish(mirror, asset, None)

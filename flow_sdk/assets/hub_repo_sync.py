@@ -264,11 +264,14 @@ def _replace(source: Path, target: Path, *, is_file: bool, ignored: set[Path] | 
         return
     if target.exists():
         shutil.rmtree(target)
+    from flow_sdk.assets.transfer import _ASSET_PACK_PATTERNS  # noqa: PLC0415
     from flow_sdk.utils.git_ignore import ignored_under, is_under  # noqa: PLC0415
 
     if ignored is None:
         ignored = ignored_under(source) - {Path(source).resolve()}
-    base = shutil.ignore_patterns(".git", KEEP_FILE)
+    # The cruft the project publish already drops (``__pycache__``, ``*.pyc``, …): a run on this
+    # desk leaves it in the folder, and it must not make the folder differ from the hub's copy.
+    base = shutil.ignore_patterns(".git", KEEP_FILE, *_ASSET_PACK_PATTERNS)
 
     def _ignore(directory: str, names: list[str]) -> set[str]:
         skipped = set(base(directory, names))
