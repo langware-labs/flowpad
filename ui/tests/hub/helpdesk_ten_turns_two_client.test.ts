@@ -115,7 +115,9 @@ beforeEach((context: any) => {
 
 const rowsOf = queryConversationMessages;
 
-const hubMessages = (convId: string): Promise<any[]> => hubJson(helperToken, `/graph/conversation/${convId}/messages`);
+// The hub's own ``ticket_event`` lines (a pickup, a close) are the ticket's log, not what people said.
+const hubMessages = async (convId: string): Promise<any[]> =>
+  ((await hubJson(helperToken, `/graph/conversation/${convId}/messages`)) as any[]).filter((m) => m.kind !== 'ticket_event');
 
 const sameLine = (text: string | undefined, line: string): boolean =>
   text === line || text === `${line}\n\nDiagnosis: not requested`;
