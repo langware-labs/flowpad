@@ -254,7 +254,7 @@ async def test_an_agent_owned_desk_answers_a_stranger(hub_session, bob_token, de
 
     nonce = f"okra{uuid.uuid4().hex[:8]}"
     ticket = await _open_ticket(base, bob_token, desk, f"Reply with exactly this word and nothing else: {nonce}")
-    await _pick_up(base, token, ticket)
+    # No pickup by the owner here: a person's pickup means a person handles the ticket, and the agent keeps quiet.
     guest_id = str((await _hub_messages(base, token, ticket))[0].get("sender_id") or "")
     try:
         # One poll drives the chain: pool → ingest → project → announce → turn → reply.

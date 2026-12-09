@@ -127,9 +127,16 @@ async def fail_unless_a_turn_really_ran(no_process_reason: str) -> None:
 @pytest.fixture
 async def real_claude_turn():
     """Everything a hub test needs for a real, funded ``claude`` turn (see the module doc)."""
+    from tests.long_tests import _llm_default  # noqa: PLC0415
+
     with real_home_for_the_cli():
         inject_claude_harness()
         await forget_login_verdicts()
+        # The tests' one default budget (vertex on the local hub), never whatever the test account holds.
+        model = _llm_default.model_for("claude")
+        typeid = _llm_default.default_endpoint(model)
+        if typeid:
+            await _llm_default.bind("claude", typeid, model)
         try:
             yield
         finally:
