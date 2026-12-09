@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from flow_sdk import stream_inbox
 from flow_sdk.builtin.flow_message import has_session_carrier
+from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
 from flow_sdk.preferences import message_status_sharing_enabled
 from flow_sdk.tags.envelope import parse_target
@@ -71,13 +72,6 @@ def _has_asset_typeid_attachment(attachments: Any) -> bool:
     return False
 
 
-def _is_session_traffic(payload: dict) -> bool:
-    """A live-session message that lives only in the session view (``should_notify.is_session_traffic``)."""
-    from flow_sdk.notifications.should_notify import is_session_traffic  # noqa: PLC0415
-
-    return is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id"))
-
-
 async def _tags_me(payload: dict) -> bool:
     """Whether an inbound message tags the person this computer belongs to: ``mentions`` carries hub user ids, and
     this machine's person has more than one id (``User.self_ids``)."""
@@ -111,6 +105,19 @@ def _attachment_only_body(payload: dict) -> str:
             return f"Sent you: {entity_type}"
     filename = (payload.get("attachment_filename") or "").strip()
     return filename if filename and filename != BODY_FILENAME else "Sent you a message"
+
+
+def _carries_nano_app(attachments: Any) -> bool:
+    """True iff ``attachments`` carry a nano-app (``app.html``): the conversation draws it in place of the text, so its
+    bytes are pulled on arrival rather than behind a Download button."""
+    from flow_sdk.builtin.flow_message import APP_FILE  # noqa: PLC0415
+
+    for att in attachments or []:
+        att_type = att.get("attachment_type") if isinstance(att, dict) else getattr(att, "attachment_type", None)
+        data = att.get("data") if isinstance(att, dict) else getattr(att, "data", None)
+        if att_type == "file" and isinstance(data, str) and data.rsplit("/", 1)[-1] == APP_FILE:
+            return True
+    return False
 
 
 def _has_prompt_attachment(attachments: Any) -> bool:
@@ -157,8 +164,8 @@ async def _maybe_eager_pull_bundle(
     body_status: Any = None,
 ) -> None:
     """Pull the .flowmsg bundle in the background when the FM carries an
-    asset-entity TYPE_ID attachment. No-op otherwise — keeps media-bearing
-    FMs on the manual-download path.
+    asset-entity TYPE_ID attachment, a live-session carrier or a nano-app. No-op
+    otherwise — keeps media-bearing FMs on the manual-download path.
 
     Intentionally swallows exceptions: the eager pull is best-effort. If it
     fails the user can still trigger the manual download from the file chip
@@ -166,7 +173,9 @@ async def _maybe_eager_pull_bundle(
     """
     if not attachment_filename:
         return
-    if not (_has_asset_typeid_attachment(attachments) or has_session_carrier(attachments)):
+    if not (
+        _has_asset_typeid_attachment(attachments) or has_session_carrier(attachments) or _carries_nano_app(attachments)
+    ):
         return
     if fm_id in _INFLIGHT_BUNDLE_PULLS:
         return
@@ -700,7 +709,7 @@ class HubWsBridge:
                         # sync already materialized the row, so the open conversation
                         # ``on('message')`` listener still fires.
                         emit_live_create=True,
-                        classify_message=not _is_session_traffic(payload),
+                        classify_message=not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")),
                         # Inbound from the hub: this row mirrors a hub counterpart.
                         remote=True,
                     )
@@ -737,10 +746,18 @@ class HubWsBridge:
                     # rule's subject reads it. Our own echoes are refused by the subject.
                     from flow_sdk.stream_inbox.trust import held
 
-                    if not _is_session_traffic(payload) and not held(materialized):   # a held message is announced on its release
-                        from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
+                    if not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")):
+                        if held(materialized):  # announced to automations on its release
+                            # The sources reading this conversation (a help desk's queue) still read it now:
+                            # their scheduled read takes it anyway, minutes later.
+                            from flow_sdk.ingest.bus_sources import nudge_message_sources
+                            from flow_sdk.request_context.detached import create_detached_task
 
-                        emit_conversation_message_tag(fm_id, conversation_id)
+                            create_detached_task(nudge_message_sources(), name=f"held-nudge:{fm_id}")
+                        else:
+                            from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
+
+                            emit_conversation_message_tag(fm_id, conversation_id)
 
                     # The new-message notification -- emitted HERE, after the row landed: the unread count is
                     # recomputed from persisted rows. Whether this message gets one (not our own echo, not

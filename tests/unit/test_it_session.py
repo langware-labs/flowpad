@@ -98,7 +98,7 @@ def test_a_remote_control_node_refuses_it_whatever_the_preference(box):
 
     it_session.set_it_sessions(True)
     assert it_session.refusal() is None
-    access_keys.set_node("compute_node-1", "@box", locked=True, path=box.settings.flow_home / access_keys.STORE_FILE)
+    access_keys.set_node("compute_node-1", "@box", locked=True, path=access_keys.store_path())
     assert it_session.refusal() == it_session.LOCKED
     box.login["block"] = PERSON
     assert it_session.refusal() == it_session.LOCKED

@@ -66,6 +66,10 @@ async def fast_scan() -> int:
             # look at until the process adopts it; its driver finds it.
             if not row.session_id and not row.shell_mode:
                 await row.adopt_discovered_session()
+            elif row.session_id:
+                # A harness that moved its worker to another session id (claude: a resume under
+                # another account, a typed ``/branch``) says so itself; the process follows.
+                await row.adopt_live_session()
             # Off the loop: a driver may rebuild its transcript to answer (opencode), and the
             # comparison is a stat.
             path = await asyncio.to_thread(_ahead, row)

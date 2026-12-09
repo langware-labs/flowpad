@@ -50,8 +50,10 @@ def _source(principal: str, email: str = "") -> TaskManagerSource:
     return TaskManagerSource(SourceBinding(account_key=principal, config=config))
 
 
-async def _task(**fields) -> Task:
-    return await Task(placement="instance", **{"title": f"task {mint_uuid()[:8]}", **fields}).save()
+async def _task(conversation_id: str = "", **fields) -> Task:
+    task = Task(placement="instance", **{"title": f"task {mint_uuid()[:8]}", **fields})
+    task.link_conversation(conversation_id)
+    return await task.save()
 
 
 async def _keys(source: TaskManagerSource) -> list[str]:
@@ -124,10 +126,10 @@ async def test_a_new_task_is_just_its_root():
     assert keys == [f"{task.id}:created"]
 
 
-async def test_a_task_in_a_conversation_has_no_thread_here():
+async def test_a_help_request_in_a_conversation_has_no_thread_here():
     """That conversation is its one thread, on both sides — no second Stream Inbox row with the same title."""
     me = f"{mint_uuid()[:8]}@example.test"
-    linked = await _task(reporter=me, assignee=me, origin_conversation=mint_uuid())
+    linked = await _task(reporter=me, assignee=me, conversation_id=mint_uuid(), kind="vibe")
     keys = await _keys(_source("user:local", me))
     assert not [k for k in keys if k.startswith(linked.id)]
 

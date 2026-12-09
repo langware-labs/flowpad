@@ -26,8 +26,10 @@ For reusable typed processing, read the [FlowCall block recipe](../../../docs/Ge
 
 ## Routing
 
-**MCP UI / MCP Apps / interactive chat forms** → the **mcp-ui** skill, which owns the
-`.mcp.html` format and the submission protocol.
+**Questions for the person** (two or more choices, decisions, "open questions") → the **askit** skill: one
+page, answers come back to this session.
+
+**MCP UI / MCP Apps** → the **mcp-ui** skill, which owns the `.mcp.html` format and the submission protocol.
 
 **Agent** — a Flowpad agent the user chats with, puts beside a page, calls from code or
 deploys to a channel (`agentic-assets/agent/<name>/`), including "an assistant / helper /

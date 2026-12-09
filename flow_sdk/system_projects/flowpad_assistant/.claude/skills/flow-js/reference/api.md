@@ -50,6 +50,8 @@ served file, its URL goes through `framed()` (SKILL.md §4).
 | the agent process this page belongs to | MCP-UI: `(await sdk.htmlPage()).process` (a TypeId); page-aware: `__FLOWPAD_PROCESS_ID__` |
 | tell the agent what the page shows | `await proc.setDisplayContext(state)` (replaces it; under 64 KB) |
 | send the agent a message | `await proc.enqueue(text, 'page')` |
+| send the agent a long text (answers, feedback) | inline `assets/session-link.js`, then `await FlowpadSessionLink.sendFile(sdk, processId, {name, text, note: (path) => 'one line naming ' + path})` — a file in the session's input folder plus ONE line; `processId` is written into the page by its builder |
+| copy text (the preview frame has no clipboard permission) | `await FlowpadSessionLink.copyText(text)` |
 | open an agent's chat | `await agent.openChat(projectId)` → `AgenticProcess`, then `navigateHost({typeid})` |
 | fork / open / close a session | `sdk.apiClient.post('/graph/agentic_process/<id>/fork', {visible})` → `{id}`; `…/<id>/open` `{instruction}`; `…/<id>/close` |
 | show its terminal | `<iframe src="${framed('/win/shell/agentic_process-' + id)}">` |

@@ -34,6 +34,7 @@ async def should_notify(fm: Any) -> bool:
     - the note that a session's reply wait was answered (the session waking IS the result);
     - a message this machine's own person wrote (an echo of their send).
     Yes for anything else: a person's message, and every other automation result."""
+    from flow_sdk.app.automation_message import trigger_id_of  # noqa: PLC0415
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
         SESSION_START_MARKER_KEY,
@@ -55,8 +56,8 @@ async def should_notify(fm: Any) -> bool:
     if channel == REMOTE_CONTROL.name:
         return False
     if channel == AUTOMATIONS.name:  # Flowpad wrote it, under the automation's name
-        trigger_id = str(conv.channel_source_id or "").removeprefix("trigger-")
-        rule = await Trigger.get_by_id(trigger_id) if trigger_id else None
-        answered = (fm.card() or {}).get("status") == "done"
-        return not (rule is not None and rule.awaits_reply and answered)
+        if (fm.card() or {}).get("status") != "done":
+            return True
+        rule = await Trigger.get_by_id(trigger_id_of(conv)) if trigger_id_of(conv) else None
+        return not (rule is not None and rule.awaits_reply)
     return str(fm.sender_id or "") not in await User.self_ids()

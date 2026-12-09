@@ -649,7 +649,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
         ) : (
           !iconOnly && (
             <>
-              {item.guest && <GuestProjectBadge projectId={item.guest.projectId} />}
               <span
                 // The active chip's close button is persistent (overlay) — keep
                 // the title clear of it; inactive titles reclaim the full width.
@@ -943,22 +942,6 @@ function guestChipStyle(isActive: boolean): React.CSSProperties {
     background: `hsl(var(--guest) / ${isActive ? 0.28 : 0.18})`,
     borderTopColor: 'hsl(var(--guest))',
   };
-}
-
-/** The content project's name, in the guest accent, before a guest chip's title. */
-function GuestProjectBadge({ projectId }: { projectId: string }): React.ReactElement | null {
-  const name = useProjectName(projectId);
-  if (!name) return null;
-  return (
-    <span
-      className="max-w-[70%] shrink-0 truncate rounded px-1 text-[10px] font-medium leading-4 text-white"
-      style={{ background: 'hsl(var(--guest))' }}
-      title={name}
-      data-testid="tab-guest-project"
-    >
-      {name}
-    </span>
-  );
 }
 
 /** The guest line in a tab's card: whose content it is, and a way to open it there. */

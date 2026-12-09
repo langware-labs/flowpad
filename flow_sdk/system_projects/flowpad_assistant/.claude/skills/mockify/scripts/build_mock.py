@@ -260,6 +260,7 @@ def main() -> None:
     states = pathlib.Path(a.states).read_text() + STATES_RUNNER if a.states else ""
     bar = (HERE.parent / "assets" / "journey-bar.js").read_text()
     walker = (HERE.parent / "assets" / "mock-tree.js").read_text()
+    link = (HERE.parent.parent / "flow-js" / "assets" / "session-link.js").read_text()   # send to the session, copy
     config = json.dumps({"key": a.key, "project": a.project, "tree": compiled,
                          "schemas": str(pathlib.Path(a.mock_dir).resolve().parents[1] / "data_schema"),
                          "personas": row.get("personas") or [], "persona": row.get("persona") or "",
@@ -287,6 +288,7 @@ section[data-step] *,section[data-step] *::before,section[data-step] *::after{{a
 <script>window.MOCKIFY = {config}; window.MOCK_BAR_AT = "bottom";</script>
 {f"<script>{states}</script>" if states else ""}
 <script>{walker}</script>
+<script>{link}</script>
 <script>{bar}</script>
 </body></html>"""
     (mock / "index.html").write_text(html)

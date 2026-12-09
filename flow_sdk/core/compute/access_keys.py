@@ -35,6 +35,7 @@ from typing import Any, Callable, Optional, TypeVar
 from flow_sdk.instances.atomic import locked, read_json, write_json_atomic
 
 STORE_FILE = "remote_control.json"
+MACHINE_ID_FILE = "remote_control_machine_id"
 REQUEST_TTL = timedelta(minutes=10)
 PENDING_TTL = timedelta(minutes=10)
 CHALLENGE_TTL = timedelta(minutes=5)
@@ -86,9 +87,18 @@ class DeviceOfferRefused(Exception):
 
 
 def store_path() -> Path:
+    """This instance's store: Remote control is the instance's, never every instance's on the computer."""
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    return get_instance_settings().flow_home / STORE_FILE
+    return get_instance_settings().instance_dir / STORE_FILE
+
+
+def machine_id() -> str:
+    """The id this instance registers on the hub with: each instance is its own machine there."""
+    from flow_sdk.core.compute import hub_node  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    return hub_node.machine_id(get_instance_settings().instance_dir / MACHINE_ID_FILE)
 
 
 def utc_now() -> datetime:

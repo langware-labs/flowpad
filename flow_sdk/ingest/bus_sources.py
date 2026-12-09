@@ -127,10 +127,21 @@ async def deliver(provider: str, tag: str, data: dict[str, Any]) -> int:
     return polled
 
 
+async def nudge_message_sources() -> None:
+    """Every source fed by arriving conversation messages pulls once, now — for news that is not announced on the
+    bus (a held message, messages missed while the hub was away)."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG  # noqa: PLC0415
+
+    for driver in bus_fed_drivers():
+        if CONVERSATION_MESSAGE_TAG in driver.cls.bus_topics:
+            await DataSource.nudge(driver.provider)
+
+
 async def settle() -> None:
     """Wait for every delivery in flight — a test's (or a shutdown's) barrier."""
     while _INFLIGHT:
         await asyncio.gather(*list(_INFLIGHT), return_exceptions=True)
 
 
-__all__ = ["bus_fed_drivers", "deliver", "principal_channel_for", "settle", "start", "stop"]
+__all__ = ["bus_fed_drivers", "deliver", "nudge_message_sources", "principal_channel_for", "settle", "start", "stop"]

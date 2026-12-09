@@ -9,24 +9,35 @@ import {
   AlertCircle,
   Brush,
   Check,
+  Download,
   Eraser,
   Expand,
   Image as ImageIcon,
   Loader2,
+  Menu,
   Palette,
   Redo2,
   Sparkles,
   SquareDashedMousePointer,
   Type,
   Undo2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
 import type { Stroke } from '@src/components/image-annotator/types';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@src/components/ui/dropdown-menu';
 import { Slider } from '@src/components/ui/slider';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { useFS } from '@src/hooks/useFS';
+import { withStateKey } from '@sdk/page-state';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 
@@ -35,14 +46,14 @@ import { CompareSplit, FittedStage, MaskOverlay } from './EditorStage';
 import {
   keepOption,
   listVersions,
-  quoteEdit,
+  deleteVersion,
   runEdit,
   saveVersion,
   uploadPng,
   type EditRequest,
   type ImageVersion,
 } from './image-edit-api';
-import { editsFolder, featherWeights, maskCoverage, OPTION_COUNT, priceText, usd, versionLabel } from './image-edit-math';
+import { editsFolder, featherWeights, maskCoverage, OPTION_COUNT, versionLabel } from './image-edit-math';
 
 type ToolKey = 'select' | 'brush' | 'erase' | 'bg' | 'expand' | 'restyle' | 'text';
 
@@ -99,6 +110,7 @@ function Notice({ tone, children }: { tone: 'warn' | 'ok' | 'info'; children: Re
 }
 
 export function SmartImageEditor({ path }: { path: string }) {
+  const { navigation } = useDockNavigation();
   const navigate = useNavigate();
   const { url: originalUrl, subPath, typeId } = useDownloadUrl(path);
   const fs = useFS(typeId);
@@ -114,11 +126,9 @@ export function SmartImageEditor({ path }: { path: string }) {
   const [redoStack, setRedoStack] = useState<Stroke[]>([]);
   const [brushSize, setBrushSize] = useState(40);
   const [prompt, setPrompt] = useState('');
-  const [price, setPrice] = useState<number | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [options, setOptions] = useState<Option[]>([]);
   const [picked, setPicked] = useState(0);
-  const [cost, setCost] = useState(0);
   const [lastRequest, setLastRequest] = useState<EditRequest | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,17 +160,6 @@ export function SmartImageEditor({ path }: { path: string }) {
     img.src = viewedUrl;
   }, [viewedUrl]);
 
-  const optionCount = hasMask || prompt.trim() ? OPTION_COUNT : 1;
-  useEffect(() => {
-    if (!node) return;
-    let live = true;
-    quoteEdit(node, optionCount)
-      .then((amount) => live && setPrice(amount))
-      .catch(() => live && setPrice(null));
-    return () => {
-      live = false;
-    };
-  }, [node, optionCount]);
 
   // The painted selection at natural size, rasterized once per stroke change: coverage, mask and paste-back read it.
   const painted = useMemo(
@@ -203,7 +202,6 @@ export function SmartImageEditor({ path }: { path: string }) {
         } else {
           drawn = result.files.map((file) => ({ url: fileUrl(file), file, noChange: false }));
         }
-        setCost(result.cost_usd);
         setOptions(drawn);
         setPicked(0);
         setPhase(request.operation === 'remove_background' ? 'background' : 'options');
@@ -274,6 +272,33 @@ export function SmartImageEditor({ path }: { path: string }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const remove = async (version: number) => {
+    if (!node) return;
+    setBusy(true);
+    try {
+      const list = await deleteVersion(node, image, version);
+      setVersions(list);
+      if (!list.some((v) => v.v === viewV)) setViewV(list[list.length - 1].v);
+    } catch (err) {
+      notify.error({ title: t`Could not delete v${version}`, message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const download = async () => {
+    const url = urlOf(viewed);
+    if (!url) return;
+    const blob = await (await fetch(withStateKey(url), { credentials: 'include' })).blob();
+    const ext = viewed.file.slice(viewed.file.lastIndexOf('.'));
+    const stem = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = viewed.v === 1 ? name : `${stem}-v${viewed.v}${ext}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const undo = () => {
@@ -417,6 +442,28 @@ export function SmartImageEditor({ path }: { path: string }) {
             </button>
           </>
         )}
+        <button
+          type="button"
+          className={BTN}
+          data-testid="image-editor-download"
+          title={t`Download this version`}
+          onClick={() => void download()}
+        >
+          <Download className="h-3.5 w-3.5" />
+          <Trans>Download</Trans>
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={BTN_GHOST} title={t`More`} data-testid="image-editor-menu">
+              <Menu className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem data-testid="image-editor-open-folder" onSelect={() => navigation.openFolder(editsFolder(image))}>
+              <Trans>Open generation folder</Trans>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-1.5 text-[11.5px] text-muted-foreground">
@@ -439,6 +486,22 @@ export function SmartImageEditor({ path }: { path: string }) {
             <span>
               v{v.v} · {v.label}
             </span>
+            {v.v > 1 && v.v <= latest.v && phase === 'idle' && (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={t`Delete v${v.v}`}
+                title={t`Delete v${v.v}`}
+                data-testid={`image-editor-delete-${v.v}`}
+                className="ml-0.5 rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void remove(v.v);
+                }}
+              >
+                <X className="h-3 w-3" />
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -502,8 +565,8 @@ export function SmartImageEditor({ path }: { path: string }) {
             <Notice tone="info">
               <span className="flex-1">
                 {options.length > 1
-                  ? t`${options.length} options · ${usd(cost)} · pick one`
-                  : t`1 option · ${usd(cost)}`}
+                  ? t`${options.length} options · pick one`
+                  : t`1 option`}
               </span>
               <button
                 type="button"
@@ -519,7 +582,7 @@ export function SmartImageEditor({ path }: { path: string }) {
           {phase === 'background' && (
             <Notice tone="ok">
               <Check className="h-4 w-4" />
-              <span className="flex-1">{t`Background removed · transparent PNG · ${usd(cost)}`}</span>
+              <span className="flex-1">{t`Background removed · transparent PNG`}</span>
               <button type="button" className={BTN} data-testid="image-editor-discard" onClick={discard}>
                 <Trans>Discard</Trans>
               </button>
@@ -608,13 +671,6 @@ export function SmartImageEditor({ path }: { path: string }) {
                     if (e.key === 'Enter') onGenerate();
                   }}
                 />
-                <span
-                  className="whitespace-nowrap text-[11.5px] text-muted-foreground"
-                  data-testid="image-editor-price"
-                  title={t`Charged to your image budget`}
-                >
-                  {priceText(price, optionCount)}
-                </span>
                 <button
                   type="button"
                   className={BTN_PRIMARY}

@@ -92,6 +92,11 @@ async def automation_conversation(automation: AutomationRef, someone: str) -> Co
     return await conv.save(someone)
 
 
+def trigger_id_of(conv: Any) -> str:
+    """The automation (trigger id) a conversation on the Automations channel belongs to; "" for any other."""
+    return str(getattr(conv, "channel_source_id", "") or "").removeprefix("trigger-")
+
+
 async def find_automation_conversation(trigger_id: str) -> Optional[Conversation]:
     """The automation's conversation when it has one; a lookup, nothing is written."""
     return await Conversation.get_one({"channel": AUTOMATIONS.name, "channel_source_id": f"trigger-{trigger_id}"})

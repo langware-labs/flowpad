@@ -16,7 +16,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal,
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, func, literal_column, or_, select, text, true, update
+from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -39,7 +39,7 @@ from flow_sdk.db.drivers.db_driver import (
     _lifecycle_in_progress,
 )
 from flow_sdk.db.drivers.path_model import NodeConnection, NodesPath
-from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp, order_terms
+from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp, order_terms
 from flow_sdk.db.load_context import lenient_entity_load
 from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
@@ -77,7 +77,6 @@ class TransactionHandler:
 
 from dataclasses import dataclass
 
-from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
 from .connection import (
     Base,
     EntitySchema,
@@ -87,6 +86,7 @@ from .connection import (
     get_database_url,
     install_pragmas_and_immediate,
 )
+from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
 
 _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
@@ -2299,6 +2299,9 @@ class SQLiteDBDriver(DBDriver):
                 parts.append(cond)
             return (or_(*parts), True) if parts else (None, False)
 
+        if expr.op == QueryOp.EDGE:
+            return self._edge_to_sql(EdgeTest.of(expr)), True
+
         # Leaf node. The null-test ops are unary — ``operands=[field]`` is the
         # canonical wire shape (a trailing JSON null does not survive axios GET
         # param serialization); a legacy ``[field, None]`` is also accepted.
@@ -2324,6 +2327,19 @@ class SQLiteDBDriver(DBDriver):
             cond = self._json_op_to_sql(field_name, expr.op, value, n)
 
         return cond, cond is not None
+
+    @staticmethod
+    def _edge_to_sql(test: EdgeTest):
+        """``$EDGE`` as a correlated EXISTS on the relationships table (``from_id`` / ``to_id`` are indexed)."""
+        rel = RelationshipSchema
+        mine, other_id, other_type = (rel.from_id, rel.to_id, rel.to_type) if test.out else (rel.to_id, rel.from_id, rel.from_type)
+        conds = [rel.type == test.type, mine == EntitySchema.id, other_id == test.other_id, other_type == test.other_type]
+        if test.type == "role":
+            if test.kind == "child":
+                conds.append(rel.is_child.is_(True))
+        elif test.kind:
+            conds.append(func.json_extract(rel.data, "$.kind") == test.kind)
+        return exists().where(*conds)
 
     def _col_op_to_sql(self, field_name: str, op: QueryOp, value: Any, n: int):
         """Translate a column-level leaf to a SQLAlchemy condition."""
@@ -3476,6 +3492,11 @@ class SQLiteDBDriver(DBDriver):
                 self._evaluate_expression(op, attributes) if isinstance(op, ExpressionNode) else False
                 for op in expression.operands
             )
+
+        if expression.op == QueryOp.EDGE:
+            # An edge is not a property of the row: it is answered in SQL only (an $OR that mixes an edge
+            # test with a test SQL cannot express ends here).
+            raise ValueError("$EDGE cannot be combined with this filter")
 
         # Null-test ops are unary: [field] is canonical, [field, None] accepted.
         if expression.op in (QueryOp.IS_NULL, QueryOp.IS_NOT_NULL):

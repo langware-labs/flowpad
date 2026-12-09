@@ -44,22 +44,21 @@ def envelope(resp) -> Any:
 def get(path: str, **params: Any) -> Any:
     """GET a graph path. `params` are FILTERED SERVER-SIDE.
 
-    The list routes parse a `filter` JSON param and honour a top-level `limit`,
-    so asking for one source's rows costs one source's rows. Pulling the whole
-    collection and filtering here would scale with everything the instance has
-    ever ingested — and `observe` reads on a loop.
+    The list routes parse a `filter` JSON param; paging lives INSIDE it, next to
+    a `match` (a top-level `limit` is refused with a FAIL envelope, which read
+    back as "no rows"). So asking for one source's rows costs one source's rows.
+    Pulling the whole collection and filtering here would scale with everything
+    the instance has ever ingested — and `observe` reads on a loop.
     """
     from urllib.parse import urlencode  # noqa: PLC0415
 
     from flow_sdk.cli.commands._common import local_get  # noqa: PLC0415
 
     limit = params.pop("limit", None)
-    query = {}
-    if params:
-        query["filter"] = json.dumps(params)
+    spec: dict = {"match": params} if params else {}
     if limit is not None:
-        query["limit"] = str(limit)
-    url = f"{api_base()}{path}" + (f"?{urlencode(query)}" if query else "")
+        spec["limit"] = int(limit)
+    url = f"{api_base()}{path}" + (f"?{urlencode({'filter': json.dumps(spec)})}" if spec else "")
     return envelope(local_get(url))
 
 

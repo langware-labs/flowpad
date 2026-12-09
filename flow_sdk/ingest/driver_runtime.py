@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.capsules.atomic import atomic_write
-from flow_sdk.ingest.acting_agent import acting_agent_for
+from flow_sdk.ingest.acting_agent import acting_agent_for, speaks_as_agent_later
 from flow_sdk.ingest.envelope_lift import envelope_of
 from flow_sdk.sources.base import Family, Source, account_check, report_progress
 from flow_sdk.sources.binding import Persona, SourceBinding
@@ -1101,6 +1101,9 @@ class DriverRuntime:
         the read reports through ``reads_as``); a row that knows is held to it: a source signed in as
         another account raises ``AccountChanged`` before anything is read. A source that cannot say who
         it is (no ``whoami``) is checked by its read's own ``reads_as``, if it reports one."""
+        if await speaks_as_agent_later(row, self.cls):
+            account_check.set(None)  # read as the person only until the desk names the agent: not its account
+            return
         account_check.set(lambda found: self._confirm(row, found))
         if not issubclass(self.cls, Identified):
             return
@@ -1141,7 +1144,7 @@ class DriverRuntime:
 
     async def _stamp(self, row: Any, source: Source) -> bool:
         """Record who the source reads and posts as, once. True when this call wrote it."""
-        if identity_stamped(row):
+        if identity_stamped(row) or await speaks_as_agent_later(row, self.cls):
             return False
         try:
             profiles = await source.whoami()  # type: ignore[attr-defined]

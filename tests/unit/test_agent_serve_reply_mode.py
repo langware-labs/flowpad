@@ -343,6 +343,34 @@ def test_a_channel_that_answers_once_sends_the_first_turns_text_only(rig, monkey
     assert len(later.replies) == 1, "an agent that says always carries the conversation on"
 
 
+def test_a_team_members_opening_turn_does_not_use_up_the_customers_one_answer(rig, monkeypatch):
+    """A welcome ticket opens with the desk's own message: the agent's turn on it answers no one, so the customer's
+    first message still gets the agent's text."""
+
+    class Once(serve.driver_class(None)):
+        answers_once = True
+
+        @classmethod
+        def team_author(cls, data):
+            return data.from_team
+
+    class Recording(_Engine):
+        async def run(self, turn, *, process=None):
+            outcome = await super().run(turn, process=process)
+            await serve.stamp_turn(self.ap, turn.key, serve.done_record(None, outcome.text))
+            return outcome
+
+    monkeypatch.setattr(serve, "driver_class", lambda source: Once)
+    agent, ap = SimpleNamespace(reply_mode=None, name="a"), _Process()
+    welcome, customer = _Message(), _Message()
+    welcome.data, customer.data = SimpleNamespace(quiet=False, from_team=True), SimpleNamespace(quiet=False, from_team=False)
+    customer.external_id = "m2"
+    assert asyncio.run(serve.answer_one(Recording(agent, ap), welcome, session="conversation-1", process=ap))
+    assert welcome.replies == []
+    asyncio.run(serve.answer_one(Recording(agent, ap), customer, session="conversation-1", process=ap))
+    assert [r["body"] for r in customer.replies] == ["We are on it."]
+
+
 def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch):
     from flow_sdk.app.actions import notification_action, share_action
     from flow_sdk.responses.response import ApiSuccessResponse

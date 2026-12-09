@@ -90,16 +90,6 @@ class ImageEditResult(DataSpec):
     latency_ms: float = 0.0
 
 
-#: Published price of one 1K image on Nano Banana 3, and what a size costs relative to it.
-IMAGE_USD_1K = 0.034
-SIZE_FACTOR: dict[str, float] = {"1K": 1.0, "2K": 1.5, "4K": 3.4}
-
-
-def estimate_usd(image_size: str = "1K", n: int = 1) -> float:
-    """What drawing ``n`` options at ``image_size`` is expected to cost, before the call."""
-    return round(IMAGE_USD_1K * SIZE_FACTOR.get(image_size, max(SIZE_FACTOR.values())) * max(n, 1), 4)
-
-
 class VideoRequest(DataSpec):
     spec_kind: ClassVar[str] = "video.request"
 
@@ -147,6 +137,5 @@ __all__ = [
     "ImageResult",
     "VideoRequest",
     "VideoResult",
-    "estimate_usd",
     "is_url",
 ]

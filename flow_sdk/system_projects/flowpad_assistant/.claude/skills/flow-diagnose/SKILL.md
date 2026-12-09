@@ -157,6 +157,12 @@ DESKTOP=~/.flow/logs/main_desktop      # Electron shell — global, NOT per-inst
 ls ~/.flow/instances                   # the real list on this machine
 ```
 
+**Search inside `~/.flow/instances/$INST/` only — never across `~/.flow/instances/` or `~/.flow/`.**
+Every other instance is someone else's data and is not what you are diagnosing; a `grep -r` over
+all of them takes minutes on a real machine. Listing the instance names is fine; reading, grepping
+or `find`-ing into another instance is not. Scope every search to `$LOGS`, `~/.flow/instances/$INST/`
+or the project the person named.
+
 The global `~/.flow/logs/server/` and `~/.flow/logs/monitor/` are **dead directories** — empty
 since the backend moved to per-instance logging. Reading them yields nothing and will make you
 conclude "no evidence" while hundreds of MB sit in `$LOGS/`. See the `flowpad_logs` skill.

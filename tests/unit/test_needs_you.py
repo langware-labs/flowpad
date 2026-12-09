@@ -56,12 +56,21 @@ async def test_a_stale_copy_cannot_save_an_old_status_back(initialize_test_db):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kwargs", [{"process_type": ProcessKind.EXECUTION}, {"visible": False}], ids=["run", "background"])
-async def test_a_run_nobody_chats_with_never_needs_you(initialize_test_db, kwargs):
+@pytest.mark.parametrize(
+    ("kwargs", "needs_you"),
+    [
+        ({"process_type": ProcessKind.EXECUTION}, False),
+        ({"visible": False}, False),
+        ({"process_type": ProcessKind.CONVERSATION, "visible": False}, False),
+        ({"process_type": ProcessKind.CONVERSATION}, True),
+    ],
+    ids=["run", "background", "conversation-worker", "conversation-in-a-tab"],
+)
+async def test_only_a_session_its_person_has_open_needs_you(initialize_test_db, kwargs, needs_you):
     proc = await _session(**kwargs)
     await proc.transition(StatusEvent.TURN_STARTED)
     await proc.transition(StatusEvent.TURN_ENDED)
-    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is needs_you
 
 
 @pytest.mark.asyncio

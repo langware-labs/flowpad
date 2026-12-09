@@ -1052,18 +1052,10 @@
     return `Mock feedback on "${data.mock?.input.title || CFG.key}" (${CFG.key}): ${rows.length} comment(s) on ${screens} screen(s). `
       + `File ${name} is available here: ${path} — read it and follow the mockify skill, "Reading feedback".`;
   };
+  // The file-then-one-line send is shared with every page a skill writes (flow-js/assets/session-link.js).
   async function sendText(rows) {
-    const proc = await sessionOf();
-    if (!proc) throw new Error(data.mock?.input.session ? `session ${data.mock.input.session} not found` : 'the mock row names no session');
-    const sdk = data.sdk;
-    const dir = await sdk.dataManager.callAction(new sdk.ActionInfo('input-dir', 'agentic_process', proc.id, 'GET'));
-    if (!dir?.abs_path || !dir?.compute_node_id) throw new Error("could not find the session's input folder");
-    const name = `mock-feedback-${CFG.key}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.md`;
-    const file = new File([feedbackMarkdown(rows)], name, { type: 'text/markdown' });
-    const uploads = await sdk.fsStore.getState().uploadFiles(new sdk.TypeId(dir.compute_node_id), dir.abs_path, [file]);
-    await Promise.all(uploads.map((u) => u.waitForCompletion()));
-    // submit = type the line, then a discrete Enter: a queued line can land in a terminal's input box unsent.
-    await proc.submit(noteFor(rows, name, `${dir.abs_path}/${name}`));
+    const name = window.FlowpadSessionLink.stampedName(`mock-feedback-${CFG.key}`);
+    await window.FlowpadSessionLink.sendFile(data.sdk, data.mock?.input.session, { name, text: feedbackMarkdown(rows), note: (path) => noteFor(rows, name, path) });
   }
 
   async function submitAll() {
@@ -1175,10 +1167,7 @@
     if (t.closest('.copy-md')) {
       const b = t.closest('.copy-md'), md = feedbackMarkdown(b.dataset.which === 'sent' ? sentRows() : openRows());
       const done = () => { b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = '⧉ Copy'; }, 1500); };
-      navigator.clipboard?.writeText(md).then(done, () => {
-        const ta = Object.assign(document.createElement('textarea'), { value: md });
-        document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
-      });
+      window.FlowpadSessionLink.copyText(md).then(done);
       return;
     }
     if (t.closest('.open-folder')) {

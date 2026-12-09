@@ -44,7 +44,6 @@ export function DelegationBlock({ task }: { task: Task }) {
     [t`Asked by`, whoIs(task.creator)],
     [t`Owner`, whoIs(task.owner)],
     [t`Status`, statusLabel(task.status ?? undefined)],
-    ...(task.process_id ? ([[t`Run`, String(task.process_id).replace(/^agentic_process-/, '').slice(0, 8)]] as [string, string][]) : []),
     ...(task.cost_usd ? ([[t`Cost`, `$${Number(task.cost_usd).toFixed(2)}`]] as [string, string][]) : []),
   ];
 

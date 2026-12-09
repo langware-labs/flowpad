@@ -1,7 +1,9 @@
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
+import { QueryFilter, QueryRequest } from '../FlowSync/query';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { ActionInfo } from '../models/ActionInfo';
+import { TypeId } from '../models/TypeId';
 import { DockPointerData } from '../models/DockPointer';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { GitOrigin } from '../models/GitOrigin';
@@ -103,9 +105,6 @@ export interface ITask extends IEntity {
   // A delegated task (the task ledger): who asked, who does it, what came of it, where it lives.
   creator?: string | null;
   owner?: string | null;
-  origin_conversation?: string | null;
-  origin_message?: string | null;
-  origin_session?: string | null;
   budget_usd?: number | null;
   budget_turns?: number | null;
   cost_usd?: number | null;
@@ -178,9 +177,6 @@ export class Task extends APIEntity<Task> implements ITask {
   // A delegated task (the task ledger): who asked, who does it, what came of it, where it lives.
   creator?: string | null;
   owner?: string | null;
-  origin_conversation?: string | null;
-  origin_message?: string | null;
-  origin_session?: string | null;
   budget_usd?: number | null;
   budget_turns?: number | null;
   cost_usd?: number | null;
@@ -247,9 +243,6 @@ export class Task extends APIEntity<Task> implements ITask {
     this.worker_session_id = entity.worker_session_id;
     this.creator = entity.creator;
     this.owner = entity.owner;
-    this.origin_conversation = entity.origin_conversation;
-    this.origin_message = entity.origin_message;
-    this.origin_session = entity.origin_session;
     this.budget_usd = entity.budget_usd;
     this.budget_turns = entity.budget_turns;
     this.cost_usd = entity.cost_usd;
@@ -331,7 +324,7 @@ export class Task extends APIEntity<Task> implements ITask {
    *
    * Then, unless `notify: false`, a notification conversation goes out carrying
    * the task chip and any `files` (pass `transcript` to include the session), and
-   * the task keeps it as `origin_conversation` — the conversation it lives in.
+   * the task is linked to it — the conversation it lives in.
    *
    * `person` may be a bare email or a picker participant (member / contact /
    * free-form email). Assigning to yourself only stamps `assignee` locally.
@@ -396,23 +389,46 @@ export class Task extends APIEntity<Task> implements ITask {
     };
   }
 
-  /** Make `conversationId` the conversation this task lives in (`origin_conversation`), on both sides. */
+  /**
+   * The one conversation this task lives in: the `conversation-<id>` entry of its shared context, which
+   * travels with the task and which the backend keeps as a context edge (docs/collab/task-model.md).
+   */
+  get conversationId(): string | null {
+    return this.firstContextOfType('conversation', 'shared')?.id ?? null;
+  }
+
+  /** The message the task was made from ("Task it"), linked the same way. */
+  get messageId(): string | null {
+    return this.firstContextOfType('flow_message', 'shared')?.id ?? null;
+  }
+
+  /** The tasks of a conversation: the ones with a context edge to it. Answered by the server only. */
+  static ofConversation(conversationId: string): QueryRequest {
+    return new QueryRequest({
+      type: Task.type,
+      name: `tasksOfConversation:${conversationId}`,
+      query: new QueryFilter({
+        match: QueryFilter.edge('context', 'shared', 'out', new TypeId('conversation', conversationId)),
+      }),
+    });
+  }
+
+  /** Make `conversationId` the conversation this task lives in, on both sides. */
   async linkConversation(conversationId: string): Promise<void> {
     const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
     link.bodyParameters = { conversation_id: conversationId };
     await dataManager.callAction(link);
-    this.origin_conversation = conversationId;
   }
 
   /**
    * "Task it": the task a conversation message asks for — the one-click follow-up on a message,
    * received or sent. Assigned to `me`; the message text is the description, its first line the
-   * title. `origin_conversation` / `origin_message` point back at the message (PRIVATE local ids —
-   * a new task is not on the hub yet, so a plain save keeps them), which is how the bubble finds it.
+   * title. Its shared context names the message and its conversation, which is how the bubble and the
+   * conversation find it.
    */
   static async fromMessage(
     message: TaskableMessage,
-    opts: { me?: string | null; project?: { typeId?: import('../models/TypeId').TypeId } | null } = {},
+    opts: { me?: string | null; project?: { typeId?: TypeId } | null } = {},
   ): Promise<Task> {
     const text = (message.text ?? '').trim();
     const base = taskTitleFromText(text) || (message.sender_name ? `Message from ${message.sender_name}` : 'Message');
@@ -424,8 +440,10 @@ export class Task extends APIEntity<Task> implements ITask {
         assignee: opts.me || undefined,
         reporter: opts.me || undefined,
         sender_name: message.sender_name ?? null,
-        origin_conversation: message.conversation_id ?? null,
-        origin_message: message.id ?? null,
+        shared_context_entities: [
+          ...(message.conversation_id ? [new TypeId('conversation', message.conversation_id).toString()] : []),
+          ...(message.id ? [new TypeId('flow_message', message.id).toString()] : []),
+        ],
       },
       scope,
     );
@@ -438,7 +456,7 @@ export class Task extends APIEntity<Task> implements ITask {
    */
   static async createWithFreeTitle(
     fields: ConstructorParameters<typeof Task>[0] & { title: string },
-    scope: import('../models/TypeId').TypeId[] = [],
+    scope: TypeId[] = [],
   ): Promise<Task> {
     for (let n = 1; ; n++) {
       const task = new Task({ ...fields, title: n === 1 ? fields.title : `${fields.title} (${n})` });
@@ -455,7 +473,7 @@ export class Task extends APIEntity<Task> implements ITask {
    * Create a file-backed task in the selected scope and optional exact destination.
    */
   static async createInProject(
-    project: { typeId?: import('../models/TypeId').TypeId } | null,
+    project: { typeId?: TypeId } | null,
     name: string,
     destination?: import('../fs/FSRef').FSRefJson,
   ): Promise<Task> {
