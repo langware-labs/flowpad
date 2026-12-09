@@ -29,7 +29,7 @@ def connection() -> dict | None:
     or None when there is nothing to serve: no locked node here, no hub, or no working hub key."""
     from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
     from flow_sdk.cloud_client.client import ApiConfig  # noqa: PLC0415
-    from flow_sdk.core.compute import access_keys, hub_node  # noqa: PLC0415
+    from flow_sdk.core.compute import access_keys  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
     state = access_keys.read_state()
@@ -42,7 +42,7 @@ def connection() -> dict | None:
         return None
     return {
         "node_id": node_typeid.removeprefix(f"{EntityType.COMPUTE_NODE.value}-"),
-        "machine_id": hub_node.machine_id(),
+        "machine_id": access_keys.machine_id(),
         "api_base_url": api_base_url,
         "api_key": api_key,
     }
