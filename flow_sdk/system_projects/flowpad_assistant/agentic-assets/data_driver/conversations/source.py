@@ -1,6 +1,7 @@
 """``ConversationsSource`` — the hub conversations an agent's Identity was invited to, as a message source.
 
-The agent's creator adds this source to the agent, as they would Slack or Telegram. A person invites the
+Every deployed agent has this source: the machine signed in as the agent makes it (``ensure_sources``), so
+nobody adds it by hand. A person invites the
 agent to an ordinary hub conversation. The answering deployment's machine is signed in as the deployment's
 Identity, which holds no role on the conversation: it reaches the agent's conversations only through the
 Agent's ``conversation_router`` action (``agent/<id>/conversation_router[/<conversation>/messages|add_message]``),
@@ -50,6 +51,8 @@ class ConversationsSource(HubConversationSource):
     cursor_prefix = "conversations:"
     #: The hub admitted every member of a conversation: an empty allowlist admits each of them.
     open_inbound = True
+    #: The agent Identity's channel on the machine signed in as it: never a file in the project's checkout.
+    principal_channel = True
     #: The Agent this machine answers as, read when a session opens (``HubTransport.agent``); "" for none.
     _agent_id: str = ""
 
@@ -59,11 +62,10 @@ class ConversationsSource(HubConversationSource):
 
     @classmethod
     async def ensure_sources(cls) -> int:
-        """Makes no source -- the agent's creator adds this one -- but, as the help desk's does, wakes the ones
-        parked by a login that could not read: signed out or signed in as a person (``require_ready``), or refused
-        by the hub (a 401). Runs on sign-in and start (``ensure_driver_sources``). Once this machine reads the
-        agent's conversation router again, that is no longer a configuration error; without this a source
-        parked once never answers again, though a box signs in afresh on every resume. Returns 0."""
+        """Gives the agent this machine is signed in as its conversations source, and wakes the ones parked by a
+        login that could not read: signed out or signed in as a person (``require_ready``), or refused by the hub (a
+        401) -- without this a source parked once never answers again, though a box signs in afresh on every resume.
+        Runs on sign-in, start and a deployment's start (``ensure_driver_sources``). Returns how many were made."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
@@ -78,7 +80,30 @@ class ConversationsSource(HubConversationSource):
             # longer a configuration error.
             if held.health == SourceHealth.CONFIG_ERROR.value and held.error_code in (ACCESS_DENIED, REJECTED):
                 await held.poll_now()
-        return 0
+        return await cls._ensure_agent_source(agent)
+
+    @classmethod
+    async def _ensure_agent_source(cls, agent_id: str) -> int:
+        """Make the agent's one source, unless it has one already (its own, or one that came with the project)."""
+        from flow_sdk.assets.creation import AssetPathCollisionError  # noqa: PLC0415
+        from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        agent = await Agent.get_by_id(agent_id)
+        driver = DataDriver.loaded(cls.provider)
+        if agent is None or driver is None:
+            return 0
+        if any(held.provider == cls.provider for held in await DataSource.find_owned(agent.typeid)):
+            return 0
+        # The id: these folders share the user scope, where two agents may have one name.
+        name = f"{agent.name or 'agent'} conversations {str(agent.id)[:8]}"
+        source = driver.create_source({}, name=name, owner=agent.typeid, made_for=str(agent.typeid))
+        try:
+            await source.save()
+        except AssetPathCollisionError:
+            return 0  # another process made it a moment ago
+        return 1
 
     async def _open(self) -> None:
         # Without a transport every call is ``SourceUnavailable``; opening is not one of them.

@@ -1001,6 +1001,8 @@ export function EntityExecutionPanel({
                 worker={activeProcess?.worker_type ?? undefined}
                 agent={launchingAgent}
                 onWorkerChange={workerLocked ? undefined : handleWorkerChange}
+                process={activeProcess}
+                turnActive={activity.active}
               />
               {activeProcess && (
                 <ChatActivityLine process={activeProcess} trailing={<TurnEventChip events={liveEvents} />} />

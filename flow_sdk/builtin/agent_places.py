@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.builtin.agent_schedule import ScheduleError, agent_folder
+from flow_sdk.config import ComputeProviderType
 from flow_sdk.schema.data_spec.agent_spec import PLACE_OVERRIDABLE_FIELDS
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -327,6 +328,23 @@ async def _project_here(record: dict[str, Any]):
     return None
 
 
+async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
+    """A person's own machine brings its own worker and tools: refuse the deployment, saying what is missing,
+    while the main agent cannot run here. Nothing is installed. A machine the hub made carries its worker with
+    its image, and installs the tools itself (``readiness.prepare_tools``). Here they are the project setup's to install."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import tools_blocker, worker_blocker  # noqa: PLC0415
+
+    agent = await Agent.get_by_id(main.removeprefix("agent-"))
+    if agent is None:
+        return
+    worker = (record.get("main_agent_overrides") or {}).get("worker_type") or agent.worker_type or ""
+    if why := await worker_blocker(worker, project, hub_funds=bool(record.get("llm_endpoint_typeid"))):
+        raise PlaceError(why, status_code=409)
+    if why := await tools_blocker(agent):
+        raise PlaceError(f"{why}, then deploy again.", status_code=409)
+
+
 async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     """``POST deployment/<id>/adopt`` on a cloud machine: make this machine's local deployment of the
     record's project carry the hub's id, main agent and environment. One deployment, one id everywhere —
@@ -336,7 +354,6 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     environment as its agent runs."""
     from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.instance_settings.environment import set_default_environment  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_contract import normalize_environment  # noqa: PLC0415
 
@@ -356,6 +373,7 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
         "main_agent_overrides": dict(record.get("main_agent_overrides") or {}),
         "identity": record.get("identity") or ("agent" if main else "none"),
         "serving": bool(main),
+        "machine_provider": str((record.get("target") or {}).get("provider") or ""),
         **{k: record[k] for k in ("source_kind", "source_ref", "source_revision") if record.get(k)},
         # A placement made by a message answers from that message (``agent_serve.bound_at``).
         **({"answers_from": record["answers_from"]} if record.get("answers_from") else {}),
@@ -363,13 +381,18 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     }
     existing = await Deployment.get_by_id(deployment_id)
     project = await _project_here(record)
+    # Before anything is written: a refused redeploy leaves what runs here as it was.
+    provider = (record.get("target") or {}).get("provider")
+    if main and project is not None and provider == ComputeProviderType.USER_MACHINE.value:
+        await _require_worker(main, project, record)
     if existing is not None:
-        if project is None or existing.parent_type_id != str(project.typeid):
+        # The record's own parent counts too: a row holding the hub's project id is this very placement.
+        if project is None or existing.parent_type_id not in (str(project.typeid), parent):
             raise PlaceError(f"{deployment_id} places a different project", status_code=409)
         if not existing.is_local:
             raise PlaceError(f"{deployment_id} is not a deployment on this machine", status_code=409)
         # The hub's record, verbatim -- not a client PUT: a cleared main agent (None) must clear it here too.
-        for name, value in changes.items():
+        for name, value in {**changes, "parent_type_id": str(project.typeid)}.items():
             setattr(existing, name, value)
         await existing.save()
         adopted = existing

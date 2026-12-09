@@ -31,6 +31,7 @@ import sys
 from typing import Any, NamedTuple, Optional
 
 from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV
+from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
 
 logger = logging.getLogger("agent_loop")
 
@@ -48,6 +49,8 @@ class _State(NamedTuple):
     sources: list
     #: What the loop depends on — a change to it restarts the loop over the new sources.
     key: frozenset
+    #: The command-line tools the agent declares.
+    tools: frozenset = frozenset()
 
 
 async def _state(deployment_id: str) -> Optional[_State]:
@@ -62,7 +65,8 @@ async def _state(deployment_id: str) -> Optional[_State]:
     if agent is None or not agent.enabled:
         return None
     sources = await answered_sources(agent, deployment)
-    return _State(agent, deployment, sources, frozenset(serving_key(s) for s in sources))
+    tools = frozenset(r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL)
+    return _State(agent, deployment, sources, frozenset(serving_key(s) for s in sources), tools)
 
 
 async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=None) -> None:
@@ -70,16 +74,22 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
 
     The deployment's turns run in THIS process, so the app's keep-alive cannot see them: this
     process reports its own, or a hub sandbox pauses under an agent working with nobody watching."""
+    from flow_sdk.builtin.readiness import prepare_tools  # noqa: PLC0415
     from flow_sdk.compute.keep_alive import run_keep_alive_loop  # noqa: PLC0415
 
     stop = stop or asyncio.Event()
     keep_alive = asyncio.create_task(run_keep_alive_loop(), name="keep-alive")
+    prepared: Optional[frozenset] = None  # the first generation always prepares: it clears what no longer holds
     try:
         while not stop.is_set():
             state = await _state(deployment_id)
             if state is None:
                 logger.info("deployment %s: no longer runs here — the loop ends", deployment_id)
                 return
+            if state.tools != prepared:  # before it answers: a turn must find what the agent declares
+                await prepare_tools(state.agent, state.deployment)
+                prepared = state.tools
+                continue  # an install takes minutes: serve what holds now
             await _serve_until_changed(deployment_id, state, stop, loop)
     finally:
         keep_alive.cancel()
@@ -120,7 +130,7 @@ async def _serve_until_changed(deployment_id: str, state: _State, stop: asyncio.
             if stopping in done:
                 return
             now = await _state(deployment_id)
-            if now is None or now.key != state.key:
+            if now is None or (now.key, now.tools) != (state.key, state.tools):
                 return
     finally:
         stopping.cancel()

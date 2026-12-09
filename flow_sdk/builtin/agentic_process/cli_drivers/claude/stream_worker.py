@@ -74,7 +74,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.event_to_flowdata impor
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.launch_screen import classify_auth
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import get_session_jsonl_path
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
-    worker_spawned,
     STREAM_JSON_LINE_LIMIT_BYTES,
     AgenticContext,
     AgenticWorker,
@@ -84,6 +83,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     stamp_cli_run_id,
     terminate_asyncio_process_tree,
     wait_for_asyncio_process_or_kill_tree,
+    worker_spawned,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
@@ -213,6 +213,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         #: The self-paced /loop's one pending wakeup (``scheduledFor``, epoch seconds), or None.
         self._pending_wakeup: float | None = None
         self._result_seen = False
+        self._result_ok = False  # the turn's result came back without is_error
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
         self._auth_failure, self._failure_taken = None, False  # (code, message): a 401/403 or "Not logged in"
 
@@ -305,7 +306,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._cron_jobs = await self._restored_cron_jobs(context)
         self._schedule_calls = {}
         self._pending_wakeup = None
-        self._result_seen = False
+        self._result_seen = self._result_ok = False
         self._auth_failure, self._failure_taken = None, False
         self._stderr_tail.clear()
         # A turn must never start on a token we already know is dead — the CLI
@@ -696,6 +697,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         if failure and self._auth_failure is None:
             self._auth_failure = failure
 
+    def turn_succeeded(self) -> bool:
+        return self._result_ok
+
     def turn_failure(self):
         """Taken once: a refused credential, or exit ≠ 0 before any result (not a user stop, not killed from outside)."""
         from flow_sdk.builtin.agentic_process.launch_health import LaunchError  # noqa: PLC0415
@@ -707,7 +711,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             and not ended
             and not _killed_from_outside(proc.returncode)
         )
-        if self._failure_taken or not (self._auth_failure or crashed):
+        # A 401 the CLI retried past (a token renewed mid-turn) is not a failure: the turn answered.
+        if self._failure_taken or self._result_ok or not (self._auth_failure or crashed):
             return None
         self._failure_taken = True
         code, message = self._auth_failure or (
@@ -733,6 +738,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             return
         if event.get("type") == "result":
             self._result_seen = True
+            self._result_ok = not event.get("is_error")
         self._fail_auth(classify_auth(event))
         subtype = event.get("subtype")
         if subtype == "session_state_changed":

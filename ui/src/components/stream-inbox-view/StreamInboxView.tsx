@@ -122,8 +122,8 @@ import {
   isDeskTicket,
   isViewer,
 } from '@src/components/conversation/conversation-category';
-import { authoredBy, senderOf } from '@sdk/models/MessageSender';
-import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
+import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { TrustChip } from '@src/components/conversation/trust-marks';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
@@ -559,6 +559,9 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
+  const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
+  const AgentIcon = iconForType('agent');
   // The stream inbox subject is the conversation's own user-set / hub-synced title
   // (NewConversationDialog at creation; carried in the bundle on cross-user
   // send). A task that happens to sit in the conversation's shared context is
@@ -679,6 +682,13 @@ export const ConversationListRow = memo(function ConversationListRow({
         className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${isUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
       >
         {isInvitationRow && <MailPlus className="h-3.5 w-3.5 flex-shrink-0 text-violet-500" aria-label="invitation" />}
+        {agentSpoke && (
+          <AgentIcon
+            className="h-3.5 w-3.5 flex-shrink-0 text-primary"
+            aria-label={t`Agent`}
+            data-testid="stream-inbox-row-agent"
+          />
+        )}
         <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
         {!isInvitationRow && count > 1 && (
           <span className="ms-1 shrink-0 font-normal text-muted-foreground">({count})</span>

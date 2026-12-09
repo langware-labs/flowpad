@@ -151,6 +151,14 @@ describe('deployment header', () => {
       expect(header).toHaveTextContent('Procurement agent · Claude · sm → google/gemini-3.1-pro-preview'),
     );
   });
+
+  it('says which declared tools the machine lacks', () => {
+    h.chain.mockReturnValue({ data: undefined });
+    h.deployment = Object.assign(deployment(FUNDING), { tool_problems: { gcloud: 'gcloud is not installed' } });
+    h.agent = agent;
+    wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
+    expect(screen.getByTestId('deployment-tool-problems')).toHaveTextContent('gcloud is not installed');
+  });
 });
 
 describe('Change allocation', () => {
@@ -173,6 +181,7 @@ describe('Change allocation', () => {
       model: 'google/gemini-3.1-pro-preview',
     });
     // The plan re-casts the named row: it keeps its own sign-in, never the hub's default.
-    expect(plan.mock.calls[0][0]?.identity).toBe('deployment');
+    // Unsent: the hub keeps the placement's own.
+    expect(plan.mock.calls[0][0]?.identity).toBeUndefined();
   });
 });

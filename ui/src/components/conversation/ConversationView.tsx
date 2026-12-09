@@ -519,13 +519,14 @@ export function ConversationView({
   const mobile = useIsMobile();
   // A machine's Remote control conversation. Seen from another device (the hub page on a phone) it carries the
   // strip that says open / locked and unlocks; at the machine itself the top bar says it, and there is no strip.
-  const isRemoteControl =
-    isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
+  const isRemoteControl = isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
   const ownNode = useRemoteControlOwnNode();
   const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
   const namedNode = isRemoteControl ? dockNode : null;
   // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
-  const lookedUpNode = useRemoteControlMachine(isRemoteControl && !namedNode && !dataContext.caps.localFiles ? conversationId : null);
+  const lookedUpNode = useRemoteControlMachine(
+    isRemoteControl && !namedNode && !dataContext.caps.localFiles ? conversationId : null,
+  );
   const remoteNode = namedNode ?? lookedUpNode;
   const drivenNode =
     remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;
@@ -845,6 +846,8 @@ export function ConversationView({
       const inThread = feed.filter((it) => itemThreadId(it, getFm) === threadId);
       return anchorSessionItems(inThread, getFm, sessionAnchors);
     }
+    // A ticket reads top to bottom: a reply must not fold the customer's request into a thread row.
+    if (embed) return anchorSessionItems(feed, getFm, sessionAnchors);
     const { threaded, plain } = partitionThreaded(feed, getFm, flatThreadIds);
     return [
       ...groupThreadItems(threaded, getFm, threadCounts),
@@ -860,6 +863,7 @@ export function ConversationView({
     calls,
     itSends,
     diagnosisCardId,
+    embed,
     conversation?.kind,
   ]);
 
@@ -986,7 +990,8 @@ export function ConversationView({
   // relays; this masks the one written here before the hub had answered).
   const asTheRequesterReadsIt = (fm: FlowMessage): string => {
     const text = fm.text ?? '';
-    if (!isHelpdeskConversation || !deskName || !fm.sender_id || fm.sender_id === conversation?.initiated_by) return text;
+    if (!isHelpdeskConversation || !deskName || !fm.sender_id || fm.sender_id === conversation?.initiated_by)
+      return text;
     const names = [
       participantLabelByUserId(participants, fm.sender_id),
       selfIds.includes(fm.sender_id) ? localUser?.name?.trim() : null,
@@ -1008,7 +1013,7 @@ export function ConversationView({
       // that says it is closed (they have no ticket controls of their own).
       if (fm?.kind === FlowMessageKind.TICKET_EVENT) {
         // The person who asked is told by the bar that takes the composer's place (``TicketClosedBar``), not by a line.
-        if (isClosed && isConversationOwner && id === lastTicketEventId) return null;
+        if (isClosed && isHelpdeskConversation && isConversationOwner && id === lastTicketEventId) return null;
         return (
           <div
             key={item.key}
@@ -1348,10 +1353,12 @@ export function ConversationView({
     // A ticket the hub does not hold yet was written here: I am the one who asked, not desk staff.
     isOwner: isConversationOwner || !isHubHeld(conversation),
     isParticipant,
+    pickedByOther: (conversation?.picked_up_by ?? []).some((id) => id !== cloudUserId),
   });
+  const outsideStaff = canSettle && !isParticipant;
   useEffect(() => {
-    if (replyPickedUp(canPickup, lastMessageSenderId, cloudUserId)) void refreshMembers();
-  }, [canPickup, lastMessageSenderId, cloudUserId, refreshMembers]);
+    if (replyPickedUp(outsideStaff, lastMessageSenderId, cloudUserId)) void refreshMembers();
+  }, [outsideStaff, lastMessageSenderId, cloudUserId, refreshMembers]);
 
   const showSoloNotice = shouldShowSoloSendNotice({
     remote: conversation?.remote === true,
@@ -1430,7 +1437,7 @@ export function ConversationView({
   // The asker of a closed ticket: who closed it (the desk by its name, else the asker) and when.
   const closedEvent = lastTicketEventId ? messagesById.get(lastTicketEventId) : undefined;
   const closedNotice =
-    isClosed && isConversationOwner && closedEvent
+    isClosed && isHelpdeskConversation && isConversationOwner && closedEvent
       ? {
           closedBy:
             closedEvent.sender_id === conversation?.initiated_by ? null : closedEvent.sender_name || t`The help desk`,

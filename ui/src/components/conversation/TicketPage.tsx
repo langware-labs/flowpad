@@ -5,7 +5,7 @@
  * on the right can reach them. One view, on the hub page and the desktop. On a narrow screen the two sides
  * are two tabs of the same page.
  */
-import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf } from '@sdk';
+import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf, ticketViewed } from '@sdk';
 import type { ConversationParticipant } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -89,6 +89,12 @@ export function TicketPage(props: TicketPageProps) {
     movesSeen.current = null;
     return lookUp();
   }, [lookUp]);
+  // Opening the ticket tells the team who looked at it; the hub may open the team conversation for that note.
+  useEffect(() => {
+    void ticketViewed(conversationId)
+      .then(() => lookUp())
+      .catch((err) => console.warn('[ticket] could not tell the team it was viewed', conversationId, err));
+  }, [conversationId, lookUp]);
   useEffect(() => {
     if (teamId || !customer?.loaded) return;
     // The first load is what the ask on open already covers; only a later move asks again.

@@ -19,10 +19,12 @@ from typing import NamedTuple, Optional
 
 import pytest
 
+from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_serve import is_own_outgoing
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.deployment import Deployment
+from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.ingest.driver_registry import asset_module
@@ -402,7 +404,7 @@ class TestRecoveryOnSignIn:
         source = await self._park_source(code)
         self._sign_in_as(monkeypatch, AGENT)
 
-        assert await ConversationsSource.ensure_sources() == 0, "it makes no source: the creator adds it"
+        assert await ConversationsSource.ensure_sources() == 0, "no agent row here: nothing to give a source to"
         assert await self._health_of(source) != SourceHealth.CONFIG_ERROR.value
 
     async def test_a_signed_out_machine_leaves_it_parked(self, monkeypatch: pytest.MonkeyPatch):
@@ -428,3 +430,17 @@ class TestRecoveryOnSignIn:
         await ConversationsSource.ensure_sources()
 
         assert await self._health_of(source) == SourceHealth.CONFIG_ERROR.value
+
+    async def test_the_agent_this_machine_is_signed_in_as_gets_one_source_of_its_own(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        project = await Project(name=f"p-{uuid.uuid4().hex[:6]}", fs_storage_mount_path=str(tmp_path)).save()
+        agent = await Agent(name=f"watcher-{uuid.uuid4().hex[:6]}", project_id=project.id).save()
+        self._sign_in_as(monkeypatch, str(agent.id))
+
+        assert await ConversationsSource.ensure_sources() == 1
+        assert await ConversationsSource.ensure_sources() == 0, "a second run finds it"
+        [source] = await agent.channels()
+        assert source.provider == "conversations"
+        assert not Path(source.asset_ref).is_relative_to(tmp_path), "no new folder in the project's checkout"
+        assert source.made_for == str(agent.typeid), "the machine's own making: it leaves with the placement"

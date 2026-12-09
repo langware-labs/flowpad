@@ -130,6 +130,31 @@ FAILING_AFTER = 2
 #: What the person is told, once per conversation per outage, when their message could not be answered.
 #: A module constant, not an agent field: a field on ``Agent`` is a schema change (the hub mirrors it).
 UNAVAILABLE_REPLY = "I can't answer right now — the owner has been notified. I'll get back to you as soon as I can."
+#: Why a turn failed, in words a stranger on the channel may read (never the raw error), by the code the
+#: session already carries: its ``error.turn.<reason>`` / ``error.<code>`` status, its launch failure, or the
+#: limit its error names.
+_WHY = {
+    **dict.fromkeys(("limit", "quota_exhausted", "budget_used"), "the AI model it runs on reached its usage limit"),
+    **dict.fromkeys(("rate_limited", "budget_not_ready"), "the AI model it runs on is busy"),
+    **dict.fromkeys(("signed_out", "not_authenticated", "key_rejected"), "the AI model it runs on is signed out"),
+    **dict.fromkeys(("not_installed", "cli_crashed", "cli_outdated"), "the program it runs on is missing or broken"),
+    **dict.fromkeys(("model_unavailable", "pinned_source_unavailable"), "the AI model it is set to is unavailable"),
+}
+
+
+def unavailable_reply(ap, detail: str) -> str:
+    """:data:`UNAVAILABLE_REPLY`, naming why when the failed turn's session says (``_WHY``)."""
+    from flow_sdk.transcript_analyzer.entries.worker_unavailable import classify_limit_reason  # noqa: PLC0415
+
+    codes = (
+        classify_limit_reason(detail),
+        str(getattr(ap, "status", "") or "").rsplit(".", 1)[-1],
+        (getattr(ap, "launch_failure", None) or {}).get("code"),
+    )
+    why = next((_WHY[code] for code in codes if code in _WHY), "")
+    return f"{UNAVAILABLE_REPLY} (Reason: {why}.)" if why else UNAVAILABLE_REPLY
+
+
 #: On a FAILED turn record: the message it failed to answer — ``{"source": <data source id>, "row": <source item id>}``
 #: — answered when a turn on the deployment succeeds again.
 HELD = "held"
@@ -281,17 +306,22 @@ class TurnEngine:
         self.deployment = deployment
         self.workdir = workdir
 
-    async def find_process(self, session: str):
-        """The session's process on this placement — the newest one not failed — or None."""
+    async def processes_of(self, session: str) -> list:
+        """Every process the session had on this placement, newest first — the failed ones too."""
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
 
-        existing = await AgenticProcess.local_rows(
+        return await AgenticProcess.local_rows(
             {
                 "match": {"target_typeid_str": session, "deployment_id": self.deployment.id},
                 "order_by": {"created_date": "desc"},
             }
         )
+
+    async def find_process(self, session: str):
+        """The session's process on this placement — the newest one not failed — or None."""
+        from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
+
+        existing = await self.processes_of(session)
         return next((p for p in existing if not is_session_error(str(getattr(p, "status", "")))), None)
 
     async def _current_model(self) -> Optional[str]:
@@ -770,6 +800,7 @@ async def _made_chat_source(driver, agent, deployment):
         name=f"{agent.name or agent.id} chat {deployment.id}",
         owner=agent.typeid,
         **_deployment_binding(deployment),
+        made_for=str(deployment.typeid),
         status=SourceStatus.ACTIVE.value,
     )
     try:
@@ -812,6 +843,8 @@ async def _adopt_chat_source(driver, agent, deployment):
     source.config = {**source.config, key: str(deployment.id)}
     for name, value in _deployment_binding(deployment).items():
         setattr(source, name, value)
+    if source.made_for:  # still this machine's own making, now for this placement
+        source.made_for = str(deployment.typeid)
     await source.save()
     return source
 
@@ -867,6 +900,23 @@ async def ensure_chat_channel(agent, deployment):
             existing=existing,
         )
     return row
+
+
+async def remove_made_sources(deployment) -> None:
+    """Remove the sources this machine made by itself for *deployment*, which is going: its chat, and its agent's
+    conversations unless another deployment serving here runs that agent. Each undoes what it set up at its
+    provider (``DataSource.delete``). A source a person made carries no ``made_for`` and is never touched."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+    gone = {str(deployment.typeid)}
+    agent_ref = str(deployment.main_agent_id or "")
+    if agent_ref and not any(
+        str(d.id) != str(deployment.id) and str(d.main_agent_id or "") == agent_ref for d in await serving_deployments()
+    ):
+        gone.add(agent_ref)
+    for made_for in gone:
+        for source in await DataSource.get_all({"match": {"made_for": made_for}}):
+            await source.delete()
 
 
 # ── the serve loop: every channel the agent answers here ─────────────────────
@@ -1150,11 +1200,7 @@ async def channel_send_refusal(conversation_id: str) -> Optional[str]:
     from flow_sdk.schema.data_spec.channel_spec import ChannelTransport  # noqa: PLC0415
 
     conversation = await Conversation.get_by_id(str(conversation_id or ""))
-    if (
-        conversation is None
-        or conversation.remote
-        or conversation.channel_spec.transport != ChannelTransport.SOURCE
-    ):
+    if conversation is None or conversation.remote or conversation.channel_spec.transport != ChannelTransport.SOURCE:
         return None
     return (
         f"not sent: this conversation is on {conversation.channel or 'a channel'}, which `send` does not reach. "
@@ -1438,7 +1484,8 @@ async def after_turn(engine: TurnEngine, session: str, outcome, attended: Option
     if attended is not None and getattr(outcome, "ran", True):
         await count_unattended(process or await engine.find_process(session), attended)
     if outcome.ok and engine.deployment is not None:
-        await _outage_over(process or await engine.find_process(session))
+        for ap in [process] if process is not None else await engine.processes_of(session):
+            await _outage_over(ap)
 
 
 async def _mark_team_turn(ap, key: str) -> None:
@@ -1455,10 +1502,13 @@ async def _hold_failed(
     turn succeeds again), and the person is told — once in this conversation until a turn there succeeds.
 
     A timed-out turn is not held: it may still be running, and its STARTED stamp already settles a redelivery."""
-    ap = process or await engine.find_process(session)
+    # The newest of all of them: a worker that could not start leaves its session failed, and it is the one
+    # that ran this turn.
+    processes = [process] if process is not None else await engine.processes_of(session)
     row = getattr(message, "_row", None)
-    if ap is None:
+    if not processes:
         return
+    ap = processes[0]
     data = dict(getattr(ap, "context_data", None) or {})
     turns = dict(turns_of(ap))
     record = dict(turns.get(key) or {})
@@ -1470,7 +1520,8 @@ async def _hold_failed(
         record[HELD] = {"source": str(source.id), "row": str(row.id)}
     turns[key] = record
     data[TURNS] = turns
-    notify = tell and not data.get(NOTICE_SENT)
+    # Once per conversation per outage, whichever of its sessions was told.
+    notify = tell and not any((getattr(p, "context_data", None) or {}).get(NOTICE_SENT) for p in processes)
     if notify:
         data[NOTICE_SENT] = True
     ap.context_data = data
@@ -1481,10 +1532,9 @@ async def _hold_failed(
         # Sent straight through the source, not ``message.reply``: that would record the message as replied
         # to, and the held answer sent later would then be taken for a resend and never go out.
         make = getattr(message, "reply_spec", None)
+        body = unavailable_reply(ap, str(getattr(outcome, "detail", "") or ""))
         spec = (
-            await make(body=UNAVAILABLE_REPLY, quote=False)
-            if callable(make)
-            else source.reply_spec(message, body=UNAVAILABLE_REPLY, quote=False)
+            await make(body=body, quote=False) if callable(make) else source.reply_spec(message, body=body, quote=False)
         )
         await source.send(spec)
         console.info("→ %s  the person was told the agent cannot answer right now", source.channel or source.provider)
@@ -1871,6 +1921,13 @@ class AgentServer:
         if str(deployment.id) in self._running and deployment_process.alive(deployment):
             return
         await ensure_chat_channel(agent, deployment)
+        # The sources a login brings: a box signed in before its deployment arrived could not tell its agent yet.
+        # Only an agent's login: a person's start never waits on the hub for this.
+        from flow_sdk.sources.hub_conversations import try_read_agent_login  # noqa: PLC0415
+        from flow_sdk.stream_inbox.catchup import ensure_driver_sources  # noqa: PLC0415
+
+        if try_read_agent_login() is not None:
+            await ensure_driver_sources("deployment")
         if not deployment_process.alive(deployment):
             labels = await deployment_process.start(deployment)
             if labels != {k: (deployment.provider_labels or {}).get(k) for k in labels}:
