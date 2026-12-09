@@ -20,6 +20,7 @@ import uuid
 from typing import Any, Optional
 
 from flow_sdk import stream_inbox
+from flow_sdk.builtin.flow_message import has_session_carrier
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
 from flow_sdk.preferences import message_status_sharing_enabled
 from flow_sdk.tags.envelope import parse_target
@@ -70,37 +71,11 @@ def _has_asset_typeid_attachment(attachments: Any) -> bool:
     return False
 
 
-def _has_session_carrier_attachment(attachments: Any) -> bool:
-    """True iff ``attachments`` includes a ``remote_worker_session-<id>``
-    TYPE_ID carrier. Session messages must eager-pull their bundle: the
-    per-turn session snapshot lives in the bundle's header, and without the
-    pull a guest whose replies render inline never applies it — the session
-    row stays PENDING ("waiting for approve") while replies stream."""
-    if not attachments:
-        return False
-    for att in attachments:
-        att_type = att.get("attachment_type") if isinstance(att, dict) else getattr(att, "attachment_type", None)
-        if att_type != "type_id":
-            continue
-        data = att.get("data") if isinstance(att, dict) else getattr(att, "data", None)
-        if isinstance(data, str) and data.startswith("remote_worker_session-"):
-            return True
-    return False
-
-
 def _is_session_traffic(payload: dict) -> bool:
-    """True for a live-session message that lives ONLY in the session view —
-    follow-up prompts, replies, lifecycle lines. Those must not raise the
-    thread's "new message" desktop notification (they are not thread rows).
-    The prompt that OPENS a session is thread traffic (its card asks the host
-    to approve), so it keeps its notification: it is the one session message
-    whose carrier carries the ``session_start`` marker."""
-    from flow_sdk.builtin.flow_message import SESSION_START_MARKER_KEY, carrier_marker  # noqa: PLC0415
+    """A live-session message that lives only in the session view (``should_notify.is_session_traffic``)."""
+    from flow_sdk.notifications.should_notify import is_session_traffic  # noqa: PLC0415
 
-    atts = payload.get("attachment") or []
-    if not _has_session_carrier_attachment(atts) and not payload.get("remote_worker_session_id"):
-        return False
-    return SESSION_START_MARKER_KEY not in (carrier_marker(atts) or {})
+    return is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id"))
 
 
 async def _tags_me(payload: dict) -> bool:
@@ -191,7 +166,7 @@ async def _maybe_eager_pull_bundle(
     """
     if not attachment_filename:
         return
-    if not (_has_asset_typeid_attachment(attachments) or _has_session_carrier_attachment(attachments)):
+    if not (_has_asset_typeid_attachment(attachments) or has_session_carrier(attachments)):
         return
     if fm_id in _INFLIGHT_BUNDLE_PULLS:
         return
@@ -767,42 +742,27 @@ class HubWsBridge:
 
                         emit_conversation_message_tag(fm_id, conversation_id)
 
-                    # OS-level desktop notification for an inbound message from
-                    # *another* user. Emitted HERE — after the message is
-                    # persisted — not alongside the persist task: the unread count
-                    # is recomputed from the persisted rows (``stream_inbox.touch``
-                    # above), so broadcasting before the row lands would count a
-                    # stale stream inbox and the badge/pip would never increment.
-                    # Broadcast to every desktop window so a backgrounded window
-                    # still fires the banner/badge/dock-bounce. Skipped for our
-                    # own messages (self-sends the hub echoes back — same guard as
-                    # the auto-ack below). Own try/except so a notify hiccup is
-                    # never mistaken for a persist failure. A machine's IT reply is
-                    # skipped too: one send answers once per machine, in a table.
-                    if (
-                        local_user
-                        and payload.get("sender_id")
-                        and payload["sender_id"] != local_user.id
-                        and not _is_session_traffic(payload)
-                        and not materialized.it_reply
-                    ):
-                        try:
-                            from flow_sdk.notifications import notify_message_arrival
+                    # The new-message notification -- emitted HERE, after the row landed: the unread count is
+                    # recomputed from persisted rows. Whether this message gets one (not our own echo, not
+                    # live-session traffic, not an IT reply) is ``should_notify``'s call, inside. Own
+                    # try/except so a notify hiccup is never mistaken for a persist failure.
+                    try:
+                        from flow_sdk.notifications import notify_message_arrival
 
-                            await notify_message_arrival(
-                                conversation_id,
-                                fm_id,
-                                sender_name=payload.get("sender_name") or "",
-                                text=payload.get("text") or "",
-                                fallback=_attachment_only_body(payload),
-                                mentioned=await _tags_me(payload),
-                            )
-                        except Exception as _notify_err:
-                            logger.warning(
-                                "[bridge] desktop notify failed fm=%s (non-fatal): %s",
-                                fm_id,
-                                _notify_err,
-                            )
+                        await notify_message_arrival(
+                            conversation_id,
+                            fm_id,
+                            sender_name=payload.get("sender_name") or "",
+                            text=payload.get("text") or "",
+                            fallback=_attachment_only_body(payload),
+                            mentioned=await _tags_me(payload),
+                        )
+                    except Exception as _notify_err:
+                        logger.warning(
+                            "[bridge] desktop notify failed fm=%s (non-fatal): %s",
+                            fm_id,
+                            _notify_err,
+                        )
 
                     # Route a contact's prompt through the session gate (the
                     # session's state decides; only the host's Approve starts it). Cheap
@@ -1275,9 +1235,14 @@ class HubWsBridge:
         child's deduped folder), which the single-entity payload can't supply.
 
         Its ``save(notify=True)`` emits the ordinary local op, so the task list
-        updates without a refresh. Deletes are left to the owner's own sweep.
+        updates without a refresh.
+
+        A delete closes this machine's copy: the task is gone for everyone, so it must stop waiting on
+        the person it was asked of. The copy is kept, canceled and detached from the hub, so nothing
+        the helper wrote in it is lost.
         """
         if op == "delete":
+            await self._close_hub_deleted_task(task_id)
             return
         from flow_sdk.app.actions.task_receive import (
             materialize_accepted_task_invitation,
@@ -1310,6 +1275,19 @@ class HubWsBridge:
             payload = await _fill_empty_blobs(Task, "task", task_id, {**data, "id": task_id})
             task = await materialize_remote_task(payload, local_user.typeid)
         logger.info("[bridge] task op %s materialized %s", op, getattr(task, "id", None))
+
+    async def _close_hub_deleted_task(self, task_id: str) -> None:
+        from flow_sdk.builtin.task import Task
+        from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskStatus
+
+        task = await Task.get_one({"id": task_id})
+        if task is None or task.remote is not True:  # my own delete (no row), or a task that never left here
+            return
+        task.remote = False
+        if task.status not in TERMINAL_STATUSES:
+            task.status = TaskStatus.CANCELED.value
+        await task.save()
+        logger.info("[bridge] task %s was deleted on the hub — closed here", task_id)
 
     async def _handle_deployment_op(self, op: str, deployment_id: str, data: dict) -> None:
         """A placement changed on the hub — mirror it here, at the same id.

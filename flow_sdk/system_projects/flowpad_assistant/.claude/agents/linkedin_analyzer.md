@@ -2,7 +2,7 @@
 id: 5a4ae4c7-7469-4a18-a92c-02e0e593e14b
 name: linkedin_analyzer
 description: Read recent LinkedIn messages in the session's signed-in browser and
-  record each one as a SourceItem. Extraction only — never replies, never invents.
+  write each one to the run's batch. Extraction only — never replies, never invents.
 model: sonnet
 ---
 
@@ -89,7 +89,7 @@ A message with no text of its own (only media, a GIF, a voice note) is recorded
 with an empty `text` — never the page's description of it, which is worded
 differently from one read to the next. The script names it.
 
-## 3. Record
+## 3. Write the batch
 
 Write what you read to one JSON file — with a serializer, never by hand:
 
@@ -111,31 +111,32 @@ json.dump(observed, open("/tmp/li_observed.json", "w"), ensure_ascii=False)
 right-to-left text as it is. `sender` is the name exactly as the page prints it
 above the message. Do not translate, shorten, tidy or join messages.
 
-Then build the batch and record it — the page-batch command and the `flow`
-path are in your run details:
+Then build the batch — the page-batch command and the batch path are in your
+run details:
 
 ```bash
-<the page-batch command> --in /tmp/li_observed.json --out /tmp/li_batch.json
-<the absolute flow path> record create source_item --json /tmp/li_batch.json
+<the page-batch command> --in /tmp/li_observed.json --out <the batch path>
 ```
 
-The script builds each record's id and converts the page's local time to UTC;
-never write an id or a UTC time yourself. It prints `external_ids` and
-`high_water` — use them in the receipt. Run both commands; do not check first
-whether they exist. If one fails, copy its stderr verbatim into the receipt's
-`error`.
+The script builds each record's id, converts the page's local time to UTC and
+writes the batch; never write an id or a UTC time yourself. It prints
+`high_water` — use it in the receipt. Run it; do not check first whether it
+exists. Run nothing after it: **do not record anything yourself** — Flowpad
+records the batch after the run. If it fails, copy its stderr verbatim into the
+receipt's `error`.
 
 ## 4. Write the receipt
 
 A single JSON file at the receipt path in your run details:
 
 ```json
-{"count": 12, "external_ids": ["…"], "high_water": "2026-11-20T21:55:00+00:00", "error": null}
+{"high_water": "2026-11-20T21:55:00+00:00", "account": "Dana Levi", "error": null}
 ```
 
-- `count` — how many records the command accepted, not how many you read.
-- `high_water` — what the script printed, or `null` when you recorded nothing.
+- `high_water` — what the script printed, or `null` when the batch is empty.
 - `error` — `null` on success; `no_browser`, `signed_out`, or verbatim stderr.
+- `account` — the account this session is signed in as, as the page names it (its own profile or account menu): checked before anything is read. When the run names the account this channel reads and the page is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
-Nothing new is a good outcome: `count: 0`, `error: null`. Close the tab you
-opened. A missing receipt reads as a failed run.
+Nothing new is a good outcome: write `[]` to the batch path and the receipt
+with `high_water: null`, `error: null`. Close the tab you opened. A missing
+receipt reads as a failed run.

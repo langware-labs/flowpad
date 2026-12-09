@@ -1,7 +1,10 @@
 """Filesystem contracts independent of application entities."""
+
+import re
 from typing import Optional
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -47,3 +50,16 @@ class TriggerAction(DataSpec):
     target_type_id: Optional[str] = None
     # RUN_AGENT / PROMPT_PROCESS delivery: the prompt the agent runs with.
     prompt: Optional[str] = None
+
+
+#: An email with nothing a shell reads: it is pasted into a command line the agent is told to run.
+_EMAIL = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+
+def delivery_address(value: object) -> str:
+    """*value* as who a run's result goes to — an email or a hub user id; ``""`` for nobody.
+    Raises ``ValueError`` for anything else."""
+    address = str(value or "").strip()
+    if not address or _EMAIL.fullmatch(address) or is_valid_entity_id(address):
+        return address
+    raise ValueError(f"deliver_to must be an email or a hub user id, not {address!r}")

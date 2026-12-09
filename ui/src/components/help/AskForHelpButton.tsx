@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, settleTicket, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -12,7 +12,7 @@ import { Badge } from '@src/components/ui/badge';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { isWaitingForReply, needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -50,7 +50,9 @@ export function AskForHelpButton({
   const { rows, incoming, unread } = useMyVibeTasks();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const requests = useHelpRequests(`${listOpen}:${dialogOpen}`);
+  // Bumped after a ticket is closed from the list, so the list is read again.
+  const [closedCount, setClosedCount] = useState(0);
+  const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
   const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
   const total = rows.length + incoming.length + tickets.length;
   const hasList = total > 0;
@@ -108,10 +110,10 @@ export function AskForHelpButton({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block truncate text-xs text-foreground/75">
           {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
         </span>
-        {direction === 'outgoing' && row.conversationId && needsMe(row, direction) && (
+        {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
           <HelpAsk conversationId={row.conversationId} task={row.task} />
         )}
       </span>
@@ -172,6 +174,11 @@ export function AskForHelpButton({
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
                   }}
+                  onClose={(row) =>
+                    void settleTicket(row.conversation_id, 'close')
+                      .catch((err) => console.error('[help] close ticket failed', row.conversation_id, err))
+                      .then(() => setClosedCount((n) => n + 1))
+                  }
                 />
               </>
             )}
@@ -222,7 +229,7 @@ function TaskContextWorker({ conversationId, task }: { conversationId: string; t
   return (
     // The row navigates on click; the launcher is its own action.
     <span className="shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} />
+      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} hideSessionName />
     </span>
   );
 }

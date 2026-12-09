@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from flow_sdk.schema.data_spec.recap_spec import RecapSpec
 from flow_sdk.transcript_analyzer.entries.todo_update import TodoUpdateEntry
-from flow_sdk.transcript_analyzer.recap import recap_digest, recap_from_reply, recap_prompt
+from flow_sdk.transcript_analyzer.recap import recap_digest, recap_from_reply, recap_prompt, timeout_facts
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
 
 _RESOURCES = Path(__file__).resolve().parent.parent / "resources" / "transcripts"
@@ -78,3 +78,25 @@ def test_a_suggestion_that_breaks_its_limits_is_dropped_and_the_recap_kept():
 def test_a_reply_that_is_not_a_recap_is_refused(reply):
     with pytest.raises(ValueError):
         recap_from_reply(reply)
+
+
+def test_a_timed_out_turn_gets_its_facts_and_its_verdict_reads_back(tmp_path):
+    lines = [
+        '{"type":"assistant","timestamp":"2026-12-08T20:29:44Z","message":{"content":[{"type":"tool_use","name":"Bash",'
+        '"input":{"command":"pytest","run_in_background":true}}]}}',
+        '{"type":"user","timestamp":"2026-12-08T20:29:44Z","message":{"content":[{"type":"tool_result",'
+        '"content":"Command running in background with ID: b1"}]}}',
+        '{"type":"user","timestamp":"2026-12-08T20:10:55Z","message":{"content":"A session-scoped Stop hook is now active"}}',
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(lines) + "\n")
+    facts = timeout_facts(transcript)
+    assert "last tool call: Bash" in facts
+    assert "stop hook (goal) holds the turn: yes" in facts
+    prompt = recap_prompt("user: run tests", status="error.turn.timeout", timeout=facts)
+    assert "<timeout>" in prompt and '"verdict"' in prompt
+    assert recap_prompt("x") == recap_prompt("x", timeout="")  # no verdict asked of an ordinary recap
+
+    working = recap_from_reply('{"summary": "Waits on pytest.", "verdict": "working", "extra_minutes": 99}')
+    assert (working.verdict, working.extra_minutes) == ("working", 30)
+    assert recap_from_reply('{"summary": "Hung.", "verdict": "stuck"}').extra_minutes is None

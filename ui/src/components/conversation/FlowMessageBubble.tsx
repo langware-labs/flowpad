@@ -29,6 +29,7 @@ import {
   type GitOrigin,
   type WorkerStatus,
   type AnyEntity,
+  isRemoteControlAssistant,
 } from '@sdk';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
@@ -96,6 +97,7 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import type { SendTarget } from '@src/hooks/use-send-to-conversation';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
+import { RemoteControlOptions } from '@src/components/remote-control/RemoteControlOptions';
 import { cn } from '@src/lib/utils';
 import { openArtifact } from '@src/components/artifacts/open-artifact';
 import { useOpenGitShare, type OpenShareOutcome } from './asset-review/use-open-git-share';
@@ -249,6 +251,10 @@ interface FlowMessageBubbleProps {
    *  responder's `sender_id` is intentionally absent from the guest's roster,
    *  so we suppress the unresolved-sender alert and its telemetry. */
   isHelpdesk?: boolean;
+  /** On a help-desk ticket: the person asking. Every other sender shows as the desk, to everyone. */
+  requesterId?: string | null;
+  /** On a help-desk ticket: the desk's name, as the hub wrote it on its own lines. */
+  deskName?: string | null;
   /** The parent conversation's title — names a new conversation this message is forwarded into. */
   conversationTitle?: string | null;
   /** This message carries the conversation's diagnosis card (DiagnosisCard) in place of its text. */
@@ -266,7 +272,7 @@ interface FlowMessageBubbleProps {
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
   channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
-  /** Start a rule on messages like this one (the quick ⚡ and the ⋮ item). Channel messages only. */
+  /** Start a rule on messages like this one (the ⋮ item). Channel messages only. */
   onAutomate?: (fm: FlowMessage) => void;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
   automationSession?: AgenticProcess | null;
@@ -303,6 +309,13 @@ interface FlowMessageBubbleProps {
   continuation?: boolean;
   /** The feed's last message: its Reply / Forward stay under it (an earlier one shows them on hover). */
   latest?: boolean;
+  /**
+   * A Remote control conversation: each line is who its `sender_name` says. On the machine the
+   * owner's lines and the assistant's carry the same sender id, so the id cannot tell them apart.
+   */
+  honourSenderName?: boolean;
+  /** The assistant's question: its options as buttons, the picked one filled; a click answers with it. */
+  remoteControlQuestion?: { options: string[]; picked: string | null; onPick?: (option: string) => void } | null;
 }
 
 export function FlowMessageBubble({
@@ -327,6 +340,8 @@ export function FlowMessageBubble({
   participants,
   rosterReady = false,
   isHelpdesk = false,
+  requesterId = null,
+  deskName = null,
   conversationTitle,
   diagnosisCard = false,
   viewerCloudUserId = null,
@@ -343,6 +358,8 @@ export function FlowMessageBubble({
   callPeerName = null,
   continuation = false,
   latest = true,
+  honourSenderName = false,
+  remoteControlQuestion = null,
   showEmailHeaders = false,
   channelTraits = null,
   lifecycle = null,
@@ -517,11 +534,15 @@ export function FlowMessageBubble({
     );
   }
 
-  const isCurrentUser = isViewer(fm.sender_id, {
-    email: '',
-    cloudUserId: viewerCloudUserId,
-    localUserId: localUser?.id ?? null,
-  });
+  // In a Remote control conversation the assistant's line is never mine, whatever id it was written under.
+  const fromAssistant = honourSenderName && isRemoteControlAssistant(fm);
+  const isCurrentUser =
+    !fromAssistant &&
+    isViewer(fm.sender_id, {
+      email: '',
+      cloudUserId: viewerCloudUserId,
+      localUserId: localUser?.id ?? null,
+    });
   // The conversation owner deletes any message; its sender, their own — on a hub conversation only
   // while it is fresh. `selfIds`, not `isCurrentUser`: a message a channel projected as ours names
   // the backend's local user, which `localUser` is not while signed in.
@@ -554,10 +575,14 @@ export function FlowMessageBubble({
   //      sender_id at all, etc.)
   const rosterLabel = fm.sender_id ? participantLabelByUserId(participants, fm.sender_id) : null;
   const wireSenderName = fm.sender_name?.trim() || null;
-  const deskBrand = isHelpdesk && !isCurrentUser ? wireSenderName : null;
+  // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk.
+  const deskBrand =
+    isHelpdesk && (requesterId ? fm.sender_id !== requesterId : !isCurrentUser) ? deskName || wireSenderName : null;
   let displayName: string;
   if (overrideName) {
     displayName = overrideName;
+  } else if (honourSenderName && wireSenderName) {
+    displayName = wireSenderName;
   } else if (deskBrand) {
     displayName = deskBrand;
   } else if (rosterLabel) {
@@ -1046,6 +1071,9 @@ export function FlowMessageBubble({
         mentionedNames={mentionedNames}
         latest={latest}
       />
+      {remoteControlQuestion && (
+        <RemoteControlOptions question={remoteControlQuestion} onPick={remoteControlQuestion.onPick} />
+      )}
       {fm.invite && (
         <div className="ms-10" data-testid="message-invite">
           <InviteCard
@@ -1450,7 +1478,7 @@ export function MessageEntityChip({
   if (state === 'staged') {
     return (
       <>
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <EntityChip
             entity={{ typeId, type: typeId.type, id: typeId.id, name: attachment!.name ?? typeId.type }}
             staged
@@ -1493,7 +1521,7 @@ export function MessageEntityChip({
   const autoInstalled = dataManager.getTypeInfo?.(typeId.type)?.receive_policy === 'auto';
   return (
     <>
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
         <ContextEntityChip
           typeId={hereTypeId}
           inside={{ type: 'conversation', id: conversationId }}

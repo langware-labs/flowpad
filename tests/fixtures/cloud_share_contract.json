@@ -17,7 +17,7 @@
       "last_session_at",
       "presence",
       "session_code",
-      "session_count"
+      "session_count", "stakeholders"
     ],
     "withheld_by_declaration": [
       "asset_occurrences",

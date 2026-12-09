@@ -956,6 +956,9 @@ class AgenticWorker(ABC):
     def turn_failure(self):  # (LaunchError, evidence) a turn ended with — taken once per turn; None by default
         return None
 
+    def turn_succeeded(self) -> bool:  # the turn just ended answered without error; False when unknown
+        return False
+
     #: The process-local JSONL tee this worker writes, when it keeps one.
     #: Declared here (not just on the workers that have one) so callers can ask
     #: every worker without a hasattr dance — claude has no tee and leaves it
@@ -1039,8 +1042,8 @@ class AgentOptions:
     # text another way (developer_instructions / custom dirs / generated config).
     SYSTEM_PROMPT_FILE_FLAG: str | None = None
     # How this worker renders the session's browser (``browser_choice``) — CLI switches only,
-    # declared per worker. None: the worker has no such switch (the browser falls back to the
-    # agent browser; the MCP set is additive).
+    # declared per worker. None: the worker has no such switch (a browser that rides one is
+    # not for this worker; the MCP set is additive).
     EXTENSION_FLAG: str | None = None
     #: The browser extension's store id — to find the browser profiles it is installed in.
     EXTENSION_ID: str | None = None
@@ -1634,8 +1637,16 @@ async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
             await note_budget_used(process)
         except Exception:  # reporting a refusal must not become one
             logger.warning("AgenticProcess %s: could not note the spent budget", process.id, exc_info=True)
-    if fd.attributes.get("element-type") == "end" and (failure := worker.turn_failure()):
+    if fd.attributes.get("element-type") != "end":
+        return
+    if failure := worker.turn_failure():
         await latch_credential_failure(process, *failure)
+    elif worker.turn_succeeded() and (process.launch_failure or {}).get("code") in CREDENTIAL_CODES:
+        process.clear_launch_failure(worker_alive=True)  # the worker answered, so the credential works
+        await process.save()
+
+
+CREDENTIAL_CODES = ("signed_out", "not_authenticated", "key_rejected")
 
 
 async def latch_credential_failure(process: "AgenticProcess", error, evidence: str) -> None:

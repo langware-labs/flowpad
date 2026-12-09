@@ -34,6 +34,7 @@ import { Button } from '@src/components/ui/button';
 
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
+import { AgentDeployWatch } from './AgentDeployWatch';
 import { AgentPlacesColumn } from './AgentPlacesColumn';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { AgentRequestLine } from './AgentRequestLine';
@@ -170,13 +171,12 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
 
   // A deploy publishes the agent without touching its row, so the header follows the deployments too:
   // without this it still said "Not published yet" after a cloud deploy, until the page was reopened.
-  const { places } = useAgentPlaces(agent);
+  const { places, reload: reloadPlaces } = useAgentPlaces(agent);
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;
   const cloudPlaces = plainPlaces.filter((p) => !p.is_local).length;
   const localPlace = places?.find((p) => p.is_local) ?? null;
-  const deployPage = agent.deployPagePointer;
   const placesKey = places
     ? places
         .map(
@@ -458,6 +458,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               </Button>
             )}
           </div>
+          {canDeploy && <AgentDeployWatch agent={agent} reload={reloadPlaces} />}
           {wizardOpen && (
             <NewDeploymentWizard
               agent={agent}
@@ -837,17 +838,15 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                       t`${cloudPlaces} cloud deployments`
                     )}
                   </span>
-                  {deployPage && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigation.openDock(deployPage)}
-                      data-testid="agent-summary-new-deployment"
-                    >
-                      <Plus className="me-1.5 h-3.5 w-3.5" />
-                      <Trans>Deploy</Trans>
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setWizardOpen(true)}
+                    data-testid="agent-summary-new-deployment"
+                  >
+                    <Plus className="me-1.5 h-3.5 w-3.5" />
+                    <Trans>Deploy</Trans>
+                  </Button>
                 </div>
               )}
             </TabsContent>

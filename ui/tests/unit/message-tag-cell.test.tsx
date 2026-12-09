@@ -13,7 +13,10 @@ vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => (
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support.billing', color: '#8b5cf6' }] }),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined }) }));
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: undefined }),
+  useMutation: () => ({ mutateAsync: vi.fn() }),
+}));
 const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
@@ -73,6 +76,31 @@ describe('MessageTags compact cell', () => {
     const message = { id: 'm1', conversation_id: 'c1', tags: ['stream_inbox.support.bug'], message_processing: { queue } };
     render(<MessageTags message={message as unknown as FlowMessage} compact />);
     expect(screen.getByTestId('stream-inbox-row-failed').getAttribute('title')).toBe('Bug → open a ticket failed');
+  });
+});
+
+describe('MessageTags on a message bubble', () => {
+  afterEach(cleanup);
+
+  it('shows ⚡ only when it asks for something: yellow on a failure, counted while automations wait', () => {
+    const strip = (...statuses: string[]) => {
+      cleanup();
+      const queue = statuses.map((status, i) => ({ id: `e${i}`, trigger_id: `t${i}`, automation_name: `Rule ${i}`, tag: 'a', status }));
+      render(<MessageTags message={{ id: 'm1', tags: ['a'], message_processing: { queue } } as unknown as FlowMessage} />);
+      return screen.queryByTestId('message-automation-queue');
+    };
+    expect(strip()).toBeNull();
+    expect(strip('succeeded', 'skipped', 'cancelled')).toBeNull();
+    const failed = strip('succeeded', 'failed')!;
+    expect(failed.textContent).toBe('');
+    expect(failed.hasAttribute('data-failed')).toBe(true);
+    expect(failed.getAttribute('title')).toBe('Rule 1 failed');
+    const pending = strip('succeeded', 'running', 'queued')!;
+    expect(pending.textContent).toBe('2');
+    expect(pending.hasAttribute('data-failed')).toBe(false);
+    const both = strip('interrupted', 'queued')!;
+    expect(both.textContent).toBe('1');
+    expect(both.hasAttribute('data-failed')).toBe(true);
   });
 });
 

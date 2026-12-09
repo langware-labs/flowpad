@@ -21,7 +21,11 @@ import { useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
 import { useFavorites } from '@src/hooks/use-favorites';
 import { conversationFavoriteRef } from '@src/components/favorites/favorite-target';
-import { pullNow } from '@src/components/data-sources/source-parts';
+import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { errorMessage } from '@src/lib/error-message';
+import { ViewType } from '@src/types/ViewType';
+import { RefreshStatus, type RefreshBatch, refreshSummary } from './RefreshStatus';
+import { useChannelReads } from './useChannelReads';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 import {
@@ -45,6 +49,7 @@ import {
   isSessionError,
   isWorking,
   type AgenticProcess,
+  type DataSource,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
@@ -95,6 +100,8 @@ import { onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import {
   BUILT_IN_CHANNELS,
+  channelHasConversationRequest,
+  sourceHasConversationRequest,
   FLOWPAD_CHANNEL,
   channelKeyOf,
   channelsOwnerFor,
@@ -115,8 +122,8 @@ import {
   isDeskTicket,
   isViewer,
 } from '@src/components/conversation/conversation-category';
-import { authoredBy, senderOf } from '@sdk/models/MessageSender';
-import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
+import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { TrustChip } from '@src/components/conversation/trust-marks';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
@@ -552,6 +559,9 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
+  const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
+  const AgentIcon = iconForType('agent');
   // The stream inbox subject is the conversation's own user-set / hub-synced title
   // (NewConversationDialog at creation; carried in the bundle on cross-user
   // send). A task that happens to sit in the conversation's shared context is
@@ -672,6 +682,13 @@ export const ConversationListRow = memo(function ConversationListRow({
         className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${isUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
       >
         {isInvitationRow && <MailPlus className="h-3.5 w-3.5 flex-shrink-0 text-violet-500" aria-label="invitation" />}
+        {agentSpoke && (
+          <AgentIcon
+            className="h-3.5 w-3.5 flex-shrink-0 text-primary"
+            aria-label={t`Agent`}
+            data-testid="stream-inbox-row-agent"
+          />
+        )}
         <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
         {!isInvitationRow && count > 1 && (
           <span className="ms-1 shrink-0 font-normal text-muted-foreground">({count})</span>
@@ -727,7 +744,7 @@ export const ConversationListRow = memo(function ConversationListRow({
             {automationMark.name}
           </button>
         )}
-        <SourceChip attribution={attribution} className="me-1" expandOnHover />
+        <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
         <ConversationMarkChips marks={conv.marks} />
         {/* Accepted is the normal ending — only an unanswered or refused share earns a chip. */}
         {latestMessage?.invite && latestMessage.invite.state !== 'accepted' && (
@@ -896,6 +913,24 @@ export function StreamInboxView({
       ),
     [ownerChannels, specFor, withConversations],
   );
+  // One limit-1 probe per source and per built-in channel: a channel is drawn once it holds a live conversation.
+  const probes = useMemo<[string, QueryRequest][]>(
+    () =>
+      channelsOwner
+        ? [
+            ...ownerChannels.flatMap((s): [string, QueryRequest][] =>
+              s.id ? [[s.id, sourceHasConversationRequest(s.id)]] : [],
+            ),
+            ...BUILT_IN_CHANNELS.map((c): [string, QueryRequest] => [
+              c,
+              channelHasConversationRequest(channelsOwner, c),
+            ]),
+          ]
+        : [],
+    [ownerChannels, channelsOwner],
+  );
+  // A built-in channel is drawn, like a source, once it holds a live (not archived) conversation.
+  const builtInsShown = useMemo(() => BUILT_IN_CHANNELS.filter((c) => withConversations.has(c)), [withConversations]);
   // Every added channel, for the add dialog and the empty list: disabled, saying whether it has delivered yet.
   const addedTips = useMemo(
     () =>
@@ -1232,29 +1267,76 @@ export function StreamInboxView({
   const { unread: streamInboxUnread, unclassified } = useStreamInboxManager();
   const ownStreamInbox = !agentId && !sourceId;
 
-  // Refresh = read every channel of this stream inbox NOW (the same `pullNow` a source's own ↻ runs), then the list.
-  // A channel waiting on setup or paused is not read; it says so on its own strip.
+  // Refresh = ask every channel of this stream inbox to read NOW, and come back at once: each read runs on its
+  // own, under its channel's time limit, and reports itself (`useChannelReads`). The block in the toolbar is the
+  // report — no toast. A channel waiting on setup or paused is not read; it says so on its own strip.
+  const reads = useChannelReads(ownerChannels);
+  const [readBatch, setReadBatch] = useState<RefreshBatch>(() => new Map());
+  const [limitFor, setLimitFor] = useState<DataSource | null>(null);
+  const refresh = useMemo(() => refreshSummary(readBatch, reads, ownerChannels), [readBatch, reads, ownerChannels]);
+  // The block shows on the press itself: each channel counts from the press, then from when the engine took
+  // its request; one the engine did not take leaves the list.
+  const startReads = useCallback(
+    (sources: DataSource[], fresh = false) => {
+      const pressed = new Date().toISOString();
+      setReadBatch((prev) => new Map([...(fresh ? [] : prev), ...sources.map((s) => [s.id, pressed] as const)]));
+      const settle = (source: DataSource, at: string | null) =>
+        setReadBatch((prev) => {
+          const next = new Map(prev);
+          if (at) next.set(source.id, at);
+          else next.delete(source.id);
+          return next;
+        });
+      for (const source of sources) {
+        source.startRead().then(
+          (answer) => settle(source, answer.admitted ? (answer.requested_at ?? pressed) : null),
+          (error: unknown) => {
+            settle(source, null);
+            notify.error({
+              title: source.name || source.provider,
+              message: errorMessage(error, t`The channel could not be read`),
+            });
+          },
+        );
+      }
+    },
+    [t],
+  );
   const handleRefresh = useCallback(async () => {
     setFetching(true);
     try {
-      // Pulling the channels and the hub into the local copy is the desktop's; the hub page reads the hub.
+      // Reading the channels into the local copy is the desktop's; the hub page reads the hub.
       if (desktopStreamInbox) {
-        const runnable = ownerChannels.filter((source) => source.status === 'active' || source.status === 'new');
-        const answers = await Promise.all(
-          runnable.map(async (source) => ({ name: source.name || source.provider, ...(await pullNow(source)) })),
+        startReads(
+          ownerChannels.filter((source) => source.status === 'active' || source.status === 'new'),
+          true,
         );
-        await fetchConversations(agentId);
-        if (answers.length) {
-          const line = answers.map((a) => `${a.name}: ${a.text}`).join(' · ');
-          if (answers.every((a) => a.ok)) notify.success({ title: t`Checked for new messages`, message: line });
-          else notify.error({ title: t`Some channels could not be checked`, message: line });
-        }
       }
-      void refetch();
+      await refetch();
     } finally {
       setFetching(false);
     }
-  }, [agentId, desktopStreamInbox, refetch, ownerChannels, t]);
+  }, [desktopStreamInbox, refetch, ownerChannels, startReads]);
+  // The list follows each channel as its read lands something new, not after the slowest one.
+  const landed = useRef(new Set<string>());
+  useEffect(() => {
+    let fresh = false;
+    for (const row of refresh.rows) {
+      if (row.outcome !== 'done' || !row.read || landed.current.has(row.read.run_id)) continue;
+      landed.current.add(row.read.run_id);
+      fresh ||= (row.read.result?.created ?? 0) + (row.read.result?.updated ?? 0) > 0;
+    }
+    if (fresh) {
+      void fetchConversations(agentId);
+      void refetch();
+    }
+  }, [refresh, agentId, refetch]);
+  // Every channel answered: the toolbar comes back at once. One stopped, past its limit or failed: the block
+  // stays until its list has been seen (`onSeen`) or ↻ is pressed again.
+  useEffect(() => {
+    if (readBatch.size && refresh.running.length === 0 && refresh.troubled.length === 0) setReadBatch(new Map());
+  }, [readBatch, refresh]);
+  const showReadStatus = readBatch.size > 0 && refresh.total > 0;
 
   const handleArchive = useCallback(
     async (convId: string) => {
@@ -1643,13 +1725,17 @@ export function StreamInboxView({
     <>
       {channelsOwner && !embedded ? (
         <>
-          {ownerChannels.map((s) => s.id && <ConversationProbe key={s.id} sourceId={s.id} onResult={onProbe} />)}
+          {probes.map(([id, request]) => (
+            <ConversationProbe key={id} id={id} request={request} onResult={onProbe} />
+          ))}
           <AttachedChannelsBar
             owner={channelsOwner}
             rows={barChannels}
+            listed={ownerChannels}
             added={addedTips}
             offers={channelOffers}
             builtInOffered={builtInOffered}
+            builtIns={builtInsShown}
             specFor={specFor}
             selected={channelFilter}
             onSelectedChange={setChannelFilter}
@@ -1742,60 +1828,81 @@ export function StreamInboxView({
             </div>
             {/* RIGHT — actions for the current view */}
             <div className="flex flex-1 items-center justify-end gap-1" data-testid="stream-inbox-action-bar">
-              <>
-                {desktopStreamInbox && !inArchivedView && !embedded && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => void handleMarkAllRead()}
-                      disabled={isLoading || visibleCount === 0}
-                    >
-                      <Trans>Mark all read</Trans>
-                    </Button>
-                    {/* Archive all archives every conversation regardless of read state;
-                    hide it in the Archived view where it makes no sense. */}
-                    {!inUnreadView && !inStarredView && (
+              {showReadStatus ? (
+                <RefreshStatus
+                  summary={refresh}
+                  onSeen={() => setReadBatch(new Map())}
+                  specFor={specFor}
+                  onPull={(source) => startReads([source])}
+                  onStop={(source) => void source.stopRead().catch(() => {})}
+                  onChangeLimit={setLimitFor}
+                  onOpenWorker={(workerId) => navigation.openDock(DockPointer.forSession(workerId))}
+                  onSeeAll={() => navigation.openTab(ViewType.DATA_SOURCES)}
+                />
+              ) : (
+                <>
+                  {desktopStreamInbox && !inArchivedView && !embedded && (
+                    <>
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => void handleArchiveAll()}
+                        className="h-7 text-xs"
+                        onClick={() => void handleMarkAllRead()}
                         disabled={isLoading || visibleCount === 0}
-                        data-testid="stream-inbox-archive-all-button"
                       >
-                        <Trans>Archive all</Trans>
+                        <Trans>Mark all read</Trans>
                       </Button>
-                    )}
-                  </>
-                )}
-                {inArchivedView && (
+                      {/* Archive all archives every conversation regardless of read state;
+                    hide it in the Archived view where it makes no sense. */}
+                      {!inUnreadView && !inStarredView && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => void handleArchiveAll()}
+                          disabled={isLoading || visibleCount === 0}
+                          data-testid="stream-inbox-archive-all-button"
+                        >
+                          <Trans>Archive all</Trans>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {inArchivedView && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => void handleDeleteArchived()}
+                      disabled={isLoading || visibleCount === 0}
+                      data-testid="stream-inbox-delete-archived-button"
+                    >
+                      <Trash2 className="me-1 h-3.5 w-3.5" />
+                      <Trans>Delete all</Trans>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => void handleDeleteArchived()}
-                    disabled={isLoading || visibleCount === 0}
-                    data-testid="stream-inbox-delete-archived-button"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => void handleRefresh()}
+                    // A press before the channels load would read none of them, silently.
+                    disabled={fetching || channelsLoading}
+                    title={t`Check for new messages`}
                   >
-                    <Trash2 className="me-1 h-3.5 w-3.5" />
-                    <Trans>Delete all</Trans>
+                    <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={() => void handleRefresh()}
-                  // A press before the channels load would read none of them, silently.
-                  disabled={fetching || channelsLoading}
-                  title={t`Check for new messages`}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
-                </Button>
-              </>
+                </>
+              )}
             </div>
+            {limitFor && (
+              <DataSourceDialog
+                open
+                onOpenChange={(next) => !next && setLimitFor(null)}
+                editing={limitFor}
+                focus="read_limit"
+              />
+            )}
           </div>
         </div>
         {selectedCount > 0 && (

@@ -51,7 +51,10 @@ function streamInboxRow(page: Page, id = conversationId) {
   return page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${id}"]`);
 }
 async function openQueue(page: Page) {
-  await tags(page).getByTestId('message-automation-queue').click();
+  // ⚡ shows only on a failure or while automations wait, so the panel opens by its URL whatever the queue holds.
+  const url = new URL(page.url());
+  url.searchParams.set('message_tags', `${messageId}:queue`);
+  await page.goto(url.toString());
   await expect(page.getByTestId('message-automation-queue-panel')).toBeVisible();
 }
 async function picker(page: Page) {
@@ -341,8 +344,8 @@ test('an unclassified arrival shows the crossed tag and allows manual correction
     await row.click();
     const bubble = page.getByTestId(`message-bubble-${arrived!.id}`);
     await expect(bubble).toContainText(text);
-    // The queue holds the classifier's own entry only: it ran and no tag fitted.
-    await expect(bubble.getByTestId('message-automation-queue')).toHaveText('1');
+    // The queue holds the classifier's own entry only: it ran and no tag fitted, so nothing asks for a look.
+    await expect(bubble.getByTestId('message-automation-queue')).toHaveCount(0);
     await bubble.getByTestId('message-tags-menu').click();
     const menu = page.getByTestId('message-tags-picker');
     await expect(menu).toContainText('No tags yet');
@@ -375,7 +378,7 @@ test('FIFO chaining is visible, cycles are suppressed, exact rule and run links 
     await expect(page.getByTestId('message-rule-page')).toHaveAttribute('data-automation-id', rules[index].id);
     await coverage.screen(screen, page, info);
     await openMessage(page);
-    await tags(page).getByTestId('message-automation-queue').click();
+    await openQueue(page);
   }
   await coverage.action('once', 'history', async () => {
     await page.getByTestId(`queue-history-${queue[0].id}`).click();
@@ -536,7 +539,7 @@ for (const [screen, index] of [['automation', 0], ['automation-test', 0], ['auto
     const definition = approvedMock.screens.find((item) => item.id === screen)!;
     for (const action of definition.actions.filter((item) => viewerNames[item.to] || item.id === 'save')) {
       await openMessage(page);
-      await tags(page).getByTestId('message-automation-queue').click();
+      await openQueue(page);
       await page.getByTestId(`queue-entry-${rules[index].id}`).getByRole('button').first().click();
       await expect(page.getByTestId('message-rule-page')).toHaveAttribute('data-automation-id', rules[index].id);
       if (screen === 'automation-test') {

@@ -58,6 +58,8 @@ from flow_sdk.request_context.methods import (
 )
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom, Stakeholders
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.data_spec.share_request_spec import ShareVia
 from flow_sdk.schema.data_spec.share_result_spec import (
     ShareFailedSpec,
@@ -68,6 +70,8 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedSpec,
     ShareSkippedTeamSpec,
 )
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
@@ -443,6 +447,9 @@ def _with_hosted_origin(row: dict) -> dict:
     return row
 
 
+_STAKEHOLDERS_LOCKS = new_registry()
+
+
 async def _hub_roster(project_id: str) -> list[dict]:
     """A hub project's role roster in the client shape (``name``/``email``/``role``);
     empty when the hub can't be asked."""
@@ -559,6 +566,9 @@ class Project(SetupSkippable, Entity):
         description="Local collaboration presence: [{member_id, name, joined_at, last_seen_at}] (session-code join, no roles). Renamed from ``members`` to free that name for the hub role roster now on the Entity base.",
         sharing=Sharing.PRIVATE,
     )
+    #: The rooms and people attached to this project without being its members. PRIVATE: third parties'
+    #: addresses, kept in this machine's record of the project — never in its files, never on the hub.
+    stakeholders: Stakeholders = APIField(default_factory=Stakeholders, sharing=Sharing.PRIVATE)
     # ── Hub collaboration (Project as a shared unit — mirrors Conversation) ──
     # The project's own (uuid4) id IS the shared hub identity: on share the hub
     # row and the recipient's local mirror both live under it (no separate cloud
@@ -814,35 +824,28 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"env_files": spec.env_files})
 
     @action.post(action_name="set-browser")
-    async def set_browser_action(self, browser: str = "agent") -> "ApiResponse":
-        """`POST /project/<id>/set-browser {browser}` — the project default on THIS computer (a
-        browser's id or a driver's name; "" goes back to what the project recommends).
-        Saved on this instance, never in ``project_manifest.json``; a session reads it at its
-        next launch."""
+    async def set_browser_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/set-browser {browser}` — the browser selected on THIS computer, for
+        every project (a browser's id from the list; "" selects none). Saved on this instance; a
+        session reads it at its first launch and keeps it. Selecting a browser ends a failure
+        reported on it."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
 
         try:
-            await asyncio.to_thread(browser_choice.set_browser_pick, self.id, browser)
+            selected = await asyncio.to_thread(browser_choice.set_selected_browser, browser)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        return ApiSuccessResponse(data={"browser": browser_choice.browser_pick(self.id)})
+        return ApiSuccessResponse(data={"browser": selected})
 
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
-        """`GET /project/<id>/browser-status?process_id=` — the browsers of this machine, the one in
-        use (for a session: what it resolves to; else what a new session here would get), which
-        rung decided it (``source``), and a session's last browser call. Polled by the footer chip, so the file and CDP reads run
-        off the event loop."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk import browsers  # noqa: PLC0415
-        from flow_sdk.assets.project_manifest import read_browser  # noqa: PLC0415
+        """`GET /project/<id>/browser-status?process_id=` — this machine's browsers, the one selected
+        on it, the browser a session has (``session``: for a session, what it launches with; else
+        what a new session here would get) with who decided it or why it has none, and a session's
+        last browser call. Polled by the footer chip, so the file and CDP reads run off the event loop."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-        setting = (
-            read_browser(Path(self.fs_storage_mount_path)) if self.fs_storage_mount_path else browser_drivers.DEFAULT
-        )
         process = None
         if process_id:
             from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
@@ -852,22 +855,13 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
 
         worker_type = process.worker_type if process is not None else await resolve_default_worker_type()
-        worker = browser_choice.worker_key(worker_type)
-        pick = browser_choice.browser_pick(self.id)
-        launch = (
-            await browser_choice.resolve_for(process, setting)
-            if process is not None
-            else browser_choice.decide(
-                pick=pick,
-                override=None,
-                legacy_chrome=False,
-                project_browser=setting,
-                worker=worker,
-                has_switch=browser_choice.has_switch(worker_type),
-            )
-        )
+        data = (process.context_data or {}) if process is not None else {}
 
-        def _probe() -> tuple[dict | None, list]:
+        def _probe() -> tuple[Any, dict | None, list, str]:
+            scan = browser_choice.machine_scan()
+            selected = browser_choice.selected_browser()
+            found = browser_choice.machine_view(unlisted=True, scan=scan)
+            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected)
             last_use = None
             if process is not None:
                 from flow_sdk.builtin.agentic_process.transcript_cache import transcript_path  # noqa: PLC0415
@@ -877,27 +871,22 @@ class Project(SetupSkippable, Entity):
                 paths = [transcript_path(process), *process._record_dir().glob("*transcript*.jsonl")]
                 uses = [u for u in (browser_choice.last_browser_use(p, unnamed=launch.kind) for p in paths) if u]
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
-            return last_use, browsers.list_browsers(
-                worker_type, include_hidden=True, in_use=launch.kind, chosen=launch.chosen, last_use=last_use
-            )
+            proven = browser_choice.proof(process, launch, last_use) if process is not None else ("", "")
+            if proven[0]:  # only a proof changes a row: the list is built again with it
+                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan)
+            # The session's own browser is shown even when no list holds it (one it was given by name).
+            rows = [b for b in found if browser_drivers.listed(b.id) or b.id == launch.browser]
+            # The selected one first, then the ones set up, then the ones used last: with nothing
+            # selected, the first row is the browser the person most likely means.
+            rows.sort(key=lambda b: b.last_used or "", reverse=True)
+            rows.sort(key=lambda b: (b.id != selected, not b.pickable))
+            return launch, last_use, rows, selected
 
-        last_use, rows = await asyncio.to_thread(_probe)
-        # The one browser in use: the profile that was chosen, else the first the session's driver
-        # reaches. A hidden one is never fallen back to; one chosen by name still stands.
-        mine = [b for b in rows if any(t.driver == launch.kind and t.usable for t in b.transports)]
-        shown = [b for b in mine if not b.hidden] or mine
-        effective = next((b.id for b in mine if b.id == launch.chosen), shown[0].id if shown else "")
-        asked = browser_drivers.get(launch.requested)
+        launch, last_use, rows, selected = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
-                "setting": setting,
-                "pick": pick,
-                "effective": launch.kind,
-                "effective_browser": effective,
-                "source": launch.source,
-                # What was asked for but this worker cannot use; "" when the choice stood.
-                "requested": (asked.title or asked.name) if asked is not None else "",
-                "worker": worker,
+                "selected": selected,
+                "session": launch.model_dump(mode="json"),
                 # One per browser profile: what the menu lists and `flow browser list` prints.
                 "browsers": [b.model_dump(mode="json") for b in rows],
                 "last_use": last_use,
@@ -906,8 +895,8 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="select-browser")
     async def select_browser_action(self, process_id: str = "", browser: str = "") -> "ApiResponse":
-        """`POST /project/<id>/select-browser {process_id, browser}` — the browser of ONE session: a
-        browser's id or a driver's name; "" gives the choice back to the project. The session
+        """`POST /project/<id>/select-browser {process_id, browser}` — the person's order for ONE
+        session: a browser's id; "" gives the choice back to the selected browser. The session
         reads it at its next launch. Selecting a browser ends a failure reported on it."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
@@ -917,12 +906,11 @@ class Project(SetupSkippable, Entity):
         if process is None:
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
-            chosen = await asyncio.to_thread(
-                browser_choice.known_browser, browser
-            )  # it reads this machine's saved names
+            # It reads this machine's saved names. A session may be given a browser no list shows.
+            chosen = await asyncio.to_thread(browser_choice.known_browser, browser, unlisted=True)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        if browser_choice.keep_choice(process, chosen):
+        if browser_choice.keep_choice(process, chosen, "user"):
             await process.save()
         if chosen:
             await asyncio.to_thread(browser_drivers.report_error, chosen, "")
@@ -940,11 +928,11 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "", setup: bool = False) -> "ApiResponse":
-        """`POST /project/<id>/browser-open {browser, setup}` — bring that browser's window up on this
-        computer; with ``setup``, on its setup page (names it and marks it with its id) — for
-        Flowpad's own browser that page is returned as ``url`` for a Flowpad tab instead. Refused on
-        a machine nobody is looking at."""
+    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
+        computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
+        (names it and marks it with its id) — for Flowpad's own browser that page is returned as
+        ``url`` for a Flowpad tab instead. Refused on a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -954,7 +942,9 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
-        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else ""
+        if url and not url.startswith(("https://", "http://")):
+            return ApiFailResponse(message=f"not a web page: {url!r}", status_code=400)
+        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else url
         # A driver set up in a Flowpad tab: the page comes back for the app to show.
         if in_flowpad:
             return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
@@ -968,16 +958,34 @@ class Project(SetupSkippable, Entity):
     async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":
         """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
         this computer. Naming a browser of their own is what sets it up, so that name cannot be
-        cleared; "" on one of Flowpad's goes back to its title. Its id never changes."""
+        cleared; "" on one of Flowpad's goes back to its title. Its id never changes. With no
+        browser selected on this computer yet, the one this name sets up becomes it."""
         from flow_sdk import browsers  # noqa: PLC0415
 
         if refused := self._not_a_browser(browser):
             return refused
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+
+        def save() -> str:
+            from flow_sdk.core import browser_drivers  # noqa: PLC0415
+
+            sets_it_up = browser_drivers.needs_name(browser)
+            browsers.rename_browser(browser, name)
+            selected = browser_choice.selected_browser()
+            # The first browser a person sets up is the one they mean: it becomes the selected one.
+            # Renaming one that is already set up selects nothing.
+            if selected or not sets_it_up:
+                return selected
+            try:
+                return browser_choice.set_selected_browser(browser)
+            except ValueError:
+                return ""
+
         try:
-            await asyncio.to_thread(browsers.rename_browser, browser, name)
+            selected = await asyncio.to_thread(save)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        return ApiSuccessResponse(data={"browser": browser, "name": name.strip()})
+        return ApiSuccessResponse(data={"browser": browser, "name": name.strip(), "selected": selected})
 
     @action.post(action_name="browser-hidden")
     async def browser_hidden_action(self, browser: str = "", hidden: bool = True) -> "ApiResponse":
@@ -2208,6 +2216,50 @@ class Project(SetupSkippable, Entity):
             raise GitShareError("This project's folder has no GitHub origin to share")
         return origin
 
+    @classmethod
+    async def holding_stakeholders(cls) -> "list[Project]":
+        """The projects that hold a room or a person as a stakeholder (every held entry stores its ``address``)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["stakeholders", "%address%"]))
+        )
+        return [p for p in rows or [] if p.stakeholders.rooms or p.stakeholders.profiles]
+
+    async def set_stakeholder(
+        self, kind: str, channel: str, address: str, name: Optional[str] = None, *, attached: bool = True
+    ) -> "Project":
+        """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
+        A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        channel, address = (channel or "").strip(), (address or "").strip()
+        if kind not in ("room", "person") or not channel or not address:
+            raise ValueError("A stakeholder is a room or a person, with a channel and an address.")
+        if attached and kind == "person":
+            contact = await User.find_by_profile(channel, address)
+            if contact is None or not contact.trusted:
+                raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
+            name = name or contact.name
+        async with keyed_loop_lock(
+            _STAKEHOLDERS_LOCKS, str(self.id)
+        ):  # two attaches at once: each reads what the other wrote
+            project = await Project.get_one({"id": self.id}) or self
+            held, field = project.stakeholders, "rooms" if kind == "room" else "profiles"
+            current = getattr(held, field)
+            if attached != held.has(kind, channel, address):
+                if attached:
+                    entry = (ChatRoom if kind == "room" else ContactProfile)(
+                        channel=channel, address=address, name=name or None
+                    )
+                    kept = (*current, entry)
+                else:
+                    kept = tuple(e for e in current if not e.is_same(channel, address))
+                project.stakeholders = held.model_copy(update={field: kept})
+                await project.save()
+        self.stakeholders = project.stakeholders
+        return self
+
     async def invite(
         self,
         invitees: Optional[List["ShareInvitee"]] = None,
@@ -3299,7 +3351,8 @@ class Project(SetupSkippable, Entity):
     ) -> "Any":
         """The cloud placement of this project on ``provider`` in ``environment`` — the hub's row, adopted
         here — before it has a machine. ``main_agent`` answers on it: its webhooks and help desks go along
-        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again.
+        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again; what
+        ``mode_fields`` does not say, the hub keeps from that row.
         ``token_allocation``: the placement's own budget (``None`` releases it; omitted leaves it)."""
         from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
         from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
@@ -3317,7 +3370,11 @@ class Project(SetupSkippable, Entity):
         }
         # The desks it staffs (an empty list un-staffs the ones it dropped). A private template staffs none, and the
         # hub refuses being asked: a private plan names no desks.
-        if (mode_fields or {}).get("agent_mode") != "private":
+        mode = (mode_fields or {}).get("agent_mode")
+        if mode is None and deployment_id:
+            row = await Deployment.get_by_id(deployment_id)
+            mode = row.agent_mode if row is not None else None
+        if mode != AgentMode.PRIVATE:
             body["help_desks"] = await main_agent.hub_desks() if main_agent else []
         if token_allocation is not _UNSET:
             body["token_allocation"] = token_allocation.model_dump(mode="json") if token_allocation else None
@@ -3392,7 +3449,7 @@ class Project(SetupSkippable, Entity):
         it answers; the machine starts after, reported on the project's ``deploy`` activity.
         """
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.builtin.agent_cloud_deploy import DeployRunning  # noqa: PLC0415
+        from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployRunning  # noqa: PLC0415
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3423,6 +3480,12 @@ class Project(SetupSkippable, Entity):
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})
+        except AlreadyPlaced as exc:
+            return ApiFailResponse(
+                status_code=409,
+                message=str(exc),
+                data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
+            )
         except NotReady as exc:
             return ApiFailResponse(
                 status_code=409,
@@ -3473,14 +3536,14 @@ class Project(SetupSkippable, Entity):
     @action.get(action_name="requirements")
     async def requirements_action(self) -> "ApiResponse":
         """`GET /project/<id>/requirements?main_agent_id=` — what a deployment with that main agent needs."""
-        from flow_sdk.builtin.readiness import requirements  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import describe_tools, requirements  # noqa: PLC0415
 
         try:
             main, _ = await self._main_from_query()
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         rows = await requirements(main, self) if main is not None else []
-        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in rows])
+        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in await describe_tools(rows)])
 
     @action.get(action_name="readiness")
     async def readiness_action(self) -> "ApiResponse":
@@ -3503,7 +3566,7 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="plan_deployment")
     async def plan_deployment_action(self) -> "ApiResponse":
         """`POST /project/<id>/plan_deployment {environment, provider, deployment_id, main_agent_id,
-        token_allocation}` — the cloud placement before its machine, and its readiness."""
+        token_allocation, identity, agent_mode, ...}` — the cloud placement before its machine, and its readiness."""
         from flow_sdk.builtin.agent import _token_allocation_of  # noqa: PLC0415
         from flow_sdk.builtin.readiness import readiness  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3512,6 +3575,7 @@ class Project(SetupSkippable, Entity):
         body = (await request_info.get_post_data() if request_info else None) or {}
         try:
             allocation = _token_allocation_of(body)
+            mode_fields = DeployRequest.model_validate(body).mode_fields
             main = await self.main_agent_for(body.get("main_agent_id"), given="main_agent_id" in body)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
@@ -3522,6 +3586,7 @@ class Project(SetupSkippable, Entity):
                 token_allocation=allocation,
                 deployment_id=str(body.get("deployment_id") or "").strip() or None,
                 main_agent=main,
+                mode_fields=mode_fields,
             )
         except Exception as exc:  # noqa: BLE001
             return ApiFailResponse(message=f"plan failed: {exc}", status_code=502)

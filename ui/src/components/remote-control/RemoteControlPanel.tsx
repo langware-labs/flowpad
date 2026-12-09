@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Cast, ExternalLink, Fingerprint, KeyRound } from 'lucide-react';
+import { Cast, KeyRound, Lock, Smartphone } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   decodeAssertion,
-  formatAccessKeyCode,
   remoteControlService,
-  type MachineAccessKey,
+  type MachineDevice,
+  type RemoteControlDeviceRequest,
   type RemoteControlStatus,
   type RemoteControlUnavailableReason,
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
-import { SEGMENTED_ACTIVE, SEGMENTED_GROUP, SEGMENTED_IDLE } from '@src/components/ui/segmented';
 import { Switch } from '@src/components/ui/switch';
 import { useClock } from '@src/hooks/useActivity';
 import { errorDetail } from '@src/lib/error-message';
-import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
+import { ROW_BUTTON } from './UnlockFailureText';
 
-const ROW_BUTTON = 'h-7 shrink-0 px-2.5 text-xs';
+/** How often a machine set up for remote control is read while something shows its state: it is opened and
+ * locked from elsewhere (the phone, the time ending). */
+const FOLLOW_MS = 5000;
 
 /**
  * This machine's remote-control status: ONE copy for everything that shows it — the top bar and its panel
@@ -28,6 +30,20 @@ const statusListeners = new Set<() => void>();
 let sharedStatus: RemoteControlStatus | null = null;
 // Only the call started last may write the status: a slow earlier read must not undo a later one.
 let latestCall = 0;
+let following: number | null = null;
+
+/** The store follows the machine by itself while it is read AND set up: one interval, whoever shows the state. */
+function syncFollowing(): void {
+  const wanted = statusListeners.size > 0 && !!sharedStatus?.available && !!sharedStatus.locked_node;
+  if (wanted && following === null) {
+    following = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void readRemoteControlStatus();
+    }, FOLLOW_MS);
+  } else if (!wanted && following !== null) {
+    window.clearInterval(following);
+    following = null;
+  }
+}
 
 function subscribeToStatus(listener: () => void): () => void {
   statusListeners.add(listener);
@@ -37,19 +53,32 @@ function subscribeToStatus(listener: () => void): () => void {
     // Nobody reads it any more: the next reader starts from nothing, and a call still out writes nothing.
     sharedStatus = null;
     latestCall += 1;
+    syncFollowing();
   };
 }
 
 const getStatus = (): RemoteControlStatus | null => sharedStatus;
 
 function publishStatus(next: RemoteControlStatus | null): void {
-  sharedStatus = next;
-  for (const listener of statusListeners) listener();
+  // An answer that says what is already held changes nothing: its readers are not rendered again.
+  const same = !!next && !!sharedStatus && JSON.stringify(next) === JSON.stringify(sharedStatus);
+  if (!same) {
+    sharedStatus = next;
+    for (const listener of statusListeners) listener();
+  }
+  syncFollowing();
 }
 
 /** This machine's remote-control status as last read by anyone on the page; null until first read. */
 export function useRemoteControlStatus(): RemoteControlStatus | null {
   return useSyncExternalStore(subscribeToStatus, getStatus, getStatus);
+}
+
+const getOwnNode = (): string | null => sharedStatus?.node_typeid ?? null;
+
+/** This machine's own node typeid, for a reader that needs nothing else of the status (it never changes). */
+export function useRemoteControlOwnNode(): string | null {
+  return useSyncExternalStore(subscribeToStatus, getOwnNode, getOwnNode);
 }
 
 /** Read the machine's own state (no hub call) into the shared status. A failed read keeps what is held. */
@@ -63,50 +92,71 @@ export async function readRemoteControlStatus(): Promise<void> {
   }
 }
 
-/** A key may still be on its way from the hub: one was asked for, or none is accepted yet. */
-function awaitsKey(status: RemoteControlStatus): boolean {
-  return status.available && (!!status.request || !status.keys.some((key) => key.state === 'accepted'));
-}
+/** How often the machine is read while a phone is being added: the scan and the offer happen elsewhere. */
+const ADDING_POLL_MS = 2000;
+
+/** What the panel says once, after a device left the list or was refused. */
+export type RemoteControlNotice = { kind: 'denied' } | { kind: 'removed'; label: string };
 
 /** Remote control of this machine, as the panel and the menu row read and change it. */
 export interface RemoteControl {
   /** Null until first read. */
   status: RemoteControlStatus | null;
   failed: boolean;
-  /** What the machine answered when it refused the fingerprint (its own words), until the next act. */
+  /** What the machine answered when it refused (its own words), until the next act. */
   refusal: string | null;
-  /** A key was accepted with Allow in this session — not through this machine's own request. */
-  allowedByHand: boolean;
   busy: boolean;
+  /** The code a phone scans, while "Add a device" is open. */
+  scan: RemoteControlDeviceRequest | null;
+  notice: RemoteControlNotice | null;
   /** The machine's own state, no hub call. */
   reload: () => Promise<void>;
-  /** The panel opened: the machine's own state, and the hub's keys only while one may still be on its way. */
-  opened: () => Promise<void>;
-  addKey: () => Promise<void>;
-  allow: (credentialId: string) => Promise<void>;
-  /** Ask for `hours` of remote control: opens the hub page that asks for the fingerprint. Nothing is on yet. */
-  turnOn: (hours: number) => Promise<void>;
+  /** Add a device: ask the machine for the address to show as a code. */
+  addDevice: () => Promise<void>;
+  /** Close the code without adding anything. */
+  cancelAdd: () => void;
+  approve: (device: MachineDevice) => Promise<void>;
+  deny: (device: MachineDevice) => Promise<void>;
+  removeDevice: (device: MachineDevice) => Promise<void>;
   /** Give the machine the signed answer the hub page handed back (still encoded, as the address carries it). */
   confirm: (encodedAssertion: string) => Promise<void>;
   /** Lock now: off at once. */
   lock: () => Promise<void>;
 }
 
+/** Remote control is on: open, or locked with a device that may unlock it. */
+export function isArmed(status: RemoteControlStatus): boolean {
+  return status.on || (devicesOf(status).approved.length > 0 && status.locked_node !== false);
+}
+
+/** The devices on the machine's list (none on a machine that does not report them). */
+export function devicesOf(status: RemoteControlStatus | null): {
+  approved: MachineDevice[];
+  pending: MachineDevice | null;
+} {
+  const devices = status?.devices ?? [];
+  return {
+    approved: devices.filter((device) => device.state === 'approved'),
+    pending: devices.find((device) => device.state === 'pending') ?? null,
+  };
+}
+
 /**
  * The state behind the Remote control panel. Reads nothing by itself: the owner says when
- * (`reload` for the menu row, `opened` when the panel opens) — except at the end of an open
- * window, when it reads once so the bar stops saying "on" the moment the machine turned itself off.
+ * (`reload`) — except while a phone is being added, when the machine is read every two seconds
+ * (the scan and the phone's offer happen on the phone), and at the end of an open window, when it
+ * reads once so the bar stops saying "being controlled" the moment the machine locked itself.
  *
- * A key is added, and a turn-on confirmed, on the hub page in the browser: `addKey` / `turnOn` ask
- * the machine for the address and open it. While an add request is open the keys are read again
- * each time the person comes back to the window.
+ * A device is added in three places: this machine shows a code (`addDevice`), the phone scans it
+ * and offers itself on the hub page, and the person approves it here against the same short code.
  */
 export function useRemoteControl(): RemoteControl {
   const status = useRemoteControlStatus();
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [allowedByHand, setAllowedByHand] = useState(false);
   const [inFlight, setInFlight] = useState(0);
+  const [scan, setScan] = useState<RemoteControlDeviceRequest | null>(null);
+  const [notice, setNotice] = useState<RemoteControlNotice | null>(null);
 
   // One call to the machine: counted while it is out, and said when it failed (`onRefused` says it instead).
   // `onDone` gets the answer of the call started last only.
@@ -132,92 +182,86 @@ export function useRemoteControl(): RemoteControl {
   );
 
   const reload = useCallback(() => run(() => remoteControlService.status(), publishStatus), [run]);
-  // The account's keys read from the hub first; the machine's own state when it cannot be reached.
-  const refresh = useCallback(
-    () => run(() => remoteControlService.refresh().catch(() => remoteControlService.status()), publishStatus),
-    [run],
-  );
-  const opened = useCallback(
-    () =>
-      run(async () => {
-        const own = await remoteControlService.status();
-        return awaitsKey(own) ? remoteControlService.refresh().catch(() => own) : own;
-      }, publishStatus),
-    [run],
-  );
-  const allow = useCallback(
-    (id: string) => {
+  // An act at the machine: the last refusal is no longer said, and the Status it answers is the one shown.
+  const act = useCallback(
+    (call: () => Promise<RemoteControlStatus>, after?: () => void, onRefused?: (error: unknown) => void) => {
       setRefusal(null);
-      setAllowedByHand(true);
-      return run(() => remoteControlService.allow(id), publishStatus);
+      return run(
+        call,
+        (next) => {
+          after?.();
+          publishStatus(next);
+        },
+        onRefused,
+      );
     },
     [run],
   );
-  const lock = useCallback(() => {
-    setRefusal(null);
-    return run(() => remoteControlService.lock(), publishStatus);
-  }, [run]);
+  const lock = useCallback(() => act(() => remoteControlService.lock()), [act]);
   const confirm = useCallback(
-    (encodedAssertion: string) => {
-      setRefusal(null);
-      return run(
+    (encodedAssertion: string) =>
+      // An answer the machine refused (or text that is no answer at all) is said in its own words.
+      act(
         async () => remoteControlService.confirm(decodeAssertion(encodedAssertion)),
-        publishStatus,
-        // An answer the machine refused (or text that is no answer at all) is said in its own words.
+        undefined,
         (error) => {
           const message = errorDetail(error);
           if (message) setRefusal(message);
           else setFailed(true);
         },
-      );
-    },
-    [run],
+      ),
+    [act],
   );
 
-  // The two acts that continue in the browser: the machine names the page, nothing is on or accepted here yet.
-  const addKey = useCallback(() => {
+  const addDevice = useCallback(() => {
     setRefusal(null);
-    return run(
-      async () => {
-        const request = await remoteControlService.request();
-        openExternal(request.url);
-        return request;
-      },
-      (request) =>
-        publishStatus(
-          sharedStatus && { ...sharedStatus, request: { id: request.request_id, expires_at: request.expires_at } },
-        ),
-    );
+    setNotice(null);
+    return run(() => remoteControlService.deviceRequest(), setScan);
   }, [run]);
-
-  const turnOn = useCallback(
-    (hours: number) => {
-      setRefusal(null);
-      return run(async () => openExternal((await remoteControlService.turnOn(hours)).url));
-    },
-    [run],
+  const cancelAdd = useCallback(() => setScan(null), []);
+  const approve = useCallback(
+    (device: MachineDevice) =>
+      act(
+        () => remoteControlService.deviceApprove(device.device_id),
+        () => setScan(null),
+      ),
+    [act],
+  );
+  const deny = useCallback(
+    (device: MachineDevice) =>
+      act(
+        () => remoteControlService.deviceDeny(device.device_id),
+        () => {
+          setScan(null);
+          setNotice({ kind: 'denied' });
+        },
+      ),
+    [act],
+  );
+  const removeDevice = useCallback(
+    (device: MachineDevice) =>
+      act(
+        () => remoteControlService.deviceRemove(device.device_id),
+        () => setNotice({ kind: 'removed', label: device.label }),
+      ),
+    [act],
   );
 
-  // While a request is open the key is being added in the browser: read again when the person returns.
-  const requestOpen = !!status?.request;
+  // While the code is up, or a phone waits for Approve, the next step happens on the phone: follow it.
+  const adding = !!scan || !!devicesOf(status).pending;
   useEffect(() => {
-    if (!requestOpen) return;
-    let last = 0;
-    const refreshIfActive = () => {
-      if (document.visibilityState !== 'visible') return;
-      // `focus` and `visibilitychange` both land on a return; one read is enough.
-      const now = Date.now();
-      if (now - last < 100) return;
-      last = now;
-      void refresh();
-    };
-    document.addEventListener('visibilitychange', refreshIfActive);
-    window.addEventListener('focus', refreshIfActive);
-    return () => {
-      document.removeEventListener('visibilitychange', refreshIfActive);
-      window.removeEventListener('focus', refreshIfActive);
-    };
-  }, [requestOpen, refresh]);
+    if (!adding) return;
+    const id = window.setInterval(() => void readRemoteControlStatus(), ADDING_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [adding]);
+
+  // The code lives ten minutes: after that it adds nothing, so it is taken down.
+  const scanEnds = scan?.expires_at ?? null;
+  useEffect(() => {
+    if (!scanEnds) return;
+    const id = window.setTimeout(() => setScan(null), Math.max(0, Date.parse(scanEnds) - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [scanEnds]);
 
   // The window closes by itself at its deadline: read once then, so the bar and the panel follow.
   const openUntil = status?.on ? status.open_until : null;
@@ -232,56 +276,37 @@ export function useRemoteControl(): RemoteControl {
     status,
     failed,
     refusal,
-    allowedByHand,
     busy: inFlight > 0,
+    scan,
+    notice,
     reload,
-    opened,
-    addKey,
-    allow,
-    turnOn,
+    addDevice,
+    cancelAdd,
+    approve,
+    deny,
+    removeDevice,
     confirm,
     lock,
   };
 }
 
-/**
- * Whole minutes from `now` until `until`, never below zero. Rounded up for a deadline someone must beat (a
- * pending key), down for a window that is running out ("59 min left" a second after an hour was opened) — but
- * never 0 while any time is left.
- */
-function minutesLeft(until: string, now: number, round: 'up' | 'down'): number {
+/** Whole minutes from `now` until `until`, never below zero, and never 0 while any time is left. */
+function minutesLeft(until: string, now: number): number {
   const ms = Date.parse(until) - now;
   if (!(ms > 0)) return 0;
-  return round === 'up' ? Math.ceil(ms / 60_000) : Math.max(1, Math.floor(ms / 60_000));
-}
-
-/** The minutes until `until`, on the app's one ticking clock — which this keeps running only while time is left. */
-function useMinutesLeft(until: string, round: 'up' | 'down' = 'up'): number {
-  const running = Date.parse(until) > Date.now();
-  const now = useClock(running);
-  // Past the deadline the clock is no longer followed, and its last value may be older than the deadline.
-  return running ? minutesLeft(until, now, round) : 0;
-}
-
-/** "7 min left", counting down — its own component so the panel does not re-render with the clock. */
-function MinutesLeft({ expiresAt, onExpired }: { expiresAt: string; onExpired: () => void }) {
-  const { t } = useLingui();
-  const minutes = useMinutesLeft(expiresAt);
-  useEffect(() => {
-    if (minutes === 0) onExpired();
-    // Once, when the count reaches zero — not on every new `onExpired` identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [minutes]);
-  return <span data-testid="remote-control-key-expiry">{t`${minutes} min left`}</span>;
+  return Math.max(1, Math.floor(ms / 60_000));
 }
 
 /**
- * How long remote control stays on: "59 min left", or "2 h 5 min left" above an hour. Ticks by
+ * How long remote control stays open: "59 min left", or "2 h 5 min left" above an hour. Ticks by
  * itself, so neither the panel nor the bar re-renders with the clock.
  */
 export function RemoteControlTimeLeft({ until }: { until: string }) {
   const { t } = useLingui();
-  const minutes = useMinutesLeft(until, 'down');
+  const running = Date.parse(until) > Date.now();
+  const now = useClock(running);
+  // Past the deadline the clock is no longer followed, and its last value may be older than the deadline.
+  const minutes = running ? minutesLeft(until, now) : 0;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return (
@@ -291,77 +316,65 @@ export function RemoteControlTimeLeft({ until }: { until: string }) {
   );
 }
 
-/** One key: icon, its label, then "accepted · code …" or "new · code … · N min left" with Allow. */
-function KeyRow({
-  accessKey,
-  busy,
-  onAllow,
-  onExpired,
-}: {
-  accessKey: MachineAccessKey;
-  busy: boolean;
-  onAllow: () => void;
-  onExpired: () => void;
-}) {
+/** "added just now", "added 5 min ago", "added 3 h ago", "added 2 d ago". */
+function AddedAgo({ at }: { at: string | null }) {
   const { t } = useLingui();
-  const pending = accessKey.state === 'pending';
-  const code = formatAccessKeyCode(accessKey.code);
+  const minutes = at ? Math.floor((Date.now() - Date.parse(at)) / 60_000) : 0;
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const text = !(minutes >= 1)
+    ? t`added just now`
+    : hours < 1
+      ? t`added ${minutes} min ago`
+      : days < 1
+        ? t`added ${hours} h ago`
+        : t`added ${days} d ago`;
+  return <span className="ms-1.5 text-muted-foreground">{text}</span>;
+}
+
+/** The short code, one character per cell — the same box the phone shows. */
+export function DeviceCode({ code, dashed = false }: { code: string; dashed?: boolean }) {
   return (
-    <li
-      className="flex items-center gap-2 px-1 py-1"
-      data-testid="remote-control-key-row"
-      data-state={accessKey.state}
-      data-credential-id={accessKey.credential_id}
-    >
-      <KeyRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-        <span className="min-w-0 truncate font-medium text-foreground">{accessKey.label}</span>
-        <span className="text-muted-foreground">
-          {pending ? t`new · code ${code}` : t`accepted · code ${code}`}
-          {pending && accessKey.expires_at && (
-            <>
-              {' · '}
-              <MinutesLeft expiresAt={accessKey.expires_at} onExpired={onExpired} />
-            </>
-          )}
-        </span>
-      </span>
-      {pending && (
-        <Button size="sm" className={ROW_BUTTON} onClick={onAllow} disabled={busy} data-testid="remote-control-allow">
-          <Trans>Allow</Trans>
-        </Button>
+    <div
+      className={cn(
+        'flex items-center justify-center gap-3 rounded-md border px-3 py-2 font-mono text-lg font-semibold tracking-widest text-foreground',
+        dashed ? 'border-dashed border-border' : 'border-border bg-muted/40',
       )}
-    </li>
+      aria-label={code}
+      data-testid="remote-control-device-code"
+    >
+      {code.split('').map((char, i) => (
+        <span key={i} aria-hidden>
+          {char}
+        </span>
+      ))}
+    </div>
   );
 }
 
+const SECTION_TITLE = 'text-[11px] font-semibold uppercase tracking-wide text-foreground';
+
 /**
  * Remote control of THIS machine, as the panel that drops from the top bar's menu: whether it is
- * on and until when, and the access keys the machine accepted. Content only — `TopBarMoreMenu`
- * owns the popover and the state (`useRemoteControl`), so its menu row can say "on" / "off" from
- * the same read.
+ * on, locked or open, and the devices that may unlock it. Content only — `TopBarMoreMenu` owns the
+ * popover and the state (`useRemoteControl`), so its menu row says the same from the same read.
  *
- * Turning on IS the fingerprint step: Turn on (and the switch, when off) asks the machine for the
- * chosen hours and opens the hub page that runs the passkey prompt; the answer comes back through
- * the address the page hands the app (`TopBarMoreMenu`). It then stays on until its deadline or
- * Lock now (the switch, when on). There is no "on" without a fingerprint, and no key is removed
- * here — that is the hub page's Remove.
+ * The machine is unlocked from an allowed device, never here: this panel adds a device (a code the
+ * phone scans, then Approve against the short code both screens show), removes one, and locks.
  */
 export function RemoteControlPanel({ control, className }: { control: RemoteControl; className?: string }) {
   const { t } = useLingui();
   const { currentUser } = useAuth();
-  const { status, failed, refusal, busy, opened, reload } = control;
-  // The window length the person picked; until they pick, the first one the machine offers.
-  const [hours, setHours] = useState<number | null>(null);
+  const { status, failed, refusal, busy, reload, scan, notice } = control;
 
   useEffect(() => {
-    void opened();
-  }, [opened]);
+    void reload();
+  }, [reload]);
 
   const title = (
     <>
       <Cast className="h-3 w-3 shrink-0 text-foreground" aria-hidden />
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-foreground">
+      <span className={SECTION_TITLE}>
         <Trans>Remote control</Trans>
       </span>
     </>
@@ -388,52 +401,58 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
     );
   }
 
-  const accepted = status.keys.filter((key) => key.state === 'accepted');
-  const hasKey = accepted.length > 0;
-  const requestOpen = !!status.request;
-  const state = status.on ? 'on' : hasKey ? 'off' : status.keys.length ? 'pending' : 'no-key';
-  const hoursOptions = status.hours_options;
-  const chosenHours = hours !== null && hoursOptions.includes(hours) ? hours : hoursOptions[0];
-  const lastHours = status.hours;
-  // Never turned on yet, and the key did not need Allow: it came back from this machine's own request.
-  const fresh = hasKey && !status.last_off && lastHours === null && !control.allowedByHand;
+  const { approved, pending } = devicesOf(status);
+  const hasDevice = approved.length > 0;
+  // On while a device may unlock it; open only between an unlock and its deadline.
+  const armed = isArmed(status);
+  const view = pending ? 'approve' : scan ? 'scan' : 'devices';
+  const state = status.on ? 'on' : pending ? 'approve' : scan ? 'scan' : hasDevice ? 'locked' : 'no-device';
 
-  // What the panel says under its header while off; nothing while on (the open row says it).
-  const hint = status.on ? null : !hasKey ? (
-    <Trans>Add an access key to turn this on.</Trans>
-  ) : status.last_off === 'expired' && lastHours !== null ? (
-    lastHours === 1 ? (
-      <Trans>Off. It turned itself off after 1 hour. Turning it on needs your fingerprint again.</Trans>
-    ) : (
-      <Trans>Off. It turned itself off after {lastHours} hours. Turning it on needs your fingerprint again.</Trans>
-    )
-  ) : status.last_off ? (
-    <Trans>Off. Turning it on needs your fingerprint again.</Trans>
-  ) : fresh ? (
-    <Trans>Your new key was added from this machine, so it is accepted here.</Trans>
-  ) : null;
+  const error = (refusal || failed) && (
+    <p className="px-1 text-destructive" role="alert" data-testid="remote-control-error">
+      {refusal ?? <Trans>That did not work. Try again.</Trans>}
+    </p>
+  );
 
   return (
     <section className={cn('space-y-2', className)} data-testid="remote-control-section" data-state={state}>
       <div className="flex items-center gap-1.5">
         {title}
         <span className="text-[11px] text-muted-foreground" data-testid="remote-control-state">
-          {status.on ? t`on` : t`off`}
+          {status.on ? t`on` : armed ? t`on · locked` : t`off`}
         </span>
         <Switch
           id="remote-control-switch"
           className="ms-auto"
-          checked={status.on}
-          disabled={busy || (!hasKey && !status.on)}
-          // Off → the same as Turn on, for the chosen hours; on → Lock now.
-          onCheckedChange={(on) => void (on === true ? control.turnOn(chosenHours) : control.lock())}
+          checked={armed}
+          // It is on while a device may unlock it; there is nothing to switch without one.
+          disabled={busy || !armed}
+          // Turning it down locks at once. It stays on, locked, until its devices are removed.
+          onCheckedChange={() => void control.lock()}
           aria-label={t`Remote control`}
           data-testid="remote-control-switch"
         />
       </div>
-      {hint && (
+
+      {view === 'devices' && notice?.kind === 'denied' && (
+        <p className="text-foreground" data-testid="remote-control-notice" data-kind="denied">
+          <Trans>The phone was not added.</Trans>
+        </p>
+      )}
+      {view === 'devices' && notice?.kind === 'removed' && (
+        <p className="text-foreground" data-testid="remote-control-notice" data-kind="removed">
+          <Trans>{notice.label} was removed. It can no longer control this machine.</Trans>
+        </p>
+      )}
+      {view === 'devices' && !hasDevice && notice?.kind !== 'removed' && (
         <p className="text-muted-foreground" data-testid="remote-control-hint">
-          {hint}
+          <Trans>Add a device to turn this on.</Trans>
+        </p>
+      )}
+      {view === 'devices' && hasDevice && !status.on && (
+        <p className="flex items-center gap-1.5 text-muted-foreground" data-testid="remote-control-locked">
+          <Lock className="size-3.5 shrink-0" aria-hidden />
+          <Trans>Locked. Unlock it from an allowed device.</Trans>
         </p>
       )}
       {status.on && (
@@ -460,97 +479,141 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
         </div>
       )}
 
-      <div className="space-y-1 border-t border-border pt-2">
-        <div className="flex items-center gap-1.5">
-          <KeyRound className="h-3 w-3 shrink-0 text-foreground" aria-hidden />
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-foreground">
-            <Trans>Access keys</Trans>
-          </span>
-          <span className="text-[11px] text-muted-foreground" data-testid="remote-control-key-count">
-            {status.keys.length}
-          </span>
-        </div>
-        {status.keys.length > 0 ? (
-          <ul>
-            {status.keys.map((key) => (
-              <KeyRow
-                key={key.credential_id}
-                accessKey={key}
-                busy={busy}
-                onAllow={() => void control.allow(key.credential_id)}
-                onExpired={() => void reload()}
+      {view === 'scan' && scan && (
+        <div className="space-y-2 border-t border-border pt-2" data-testid="remote-control-scan">
+          <div className="flex items-center gap-1.5">
+            <Smartphone className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            <span className={SECTION_TITLE}>
+              <Trans>Add a device</Trans>
+            </span>
+          </div>
+          <div className="flex justify-center py-2">
+            {/* Black on white in both themes: a code a camera reads. */}
+            <div className="rounded-md bg-white p-2">
+              <QRCodeSVG
+                value={scan.url}
+                size={144}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                title={t`Code to scan`}
+                data-testid="remote-control-scan-code"
+                data-url={scan.url}
               />
-            ))}
-          </ul>
-        ) : (
+            </div>
+          </div>
+          <p className="text-center text-sm font-medium text-foreground">
+            <Trans>Scan with your phone</Trans>
+          </p>
+          <p className="text-center text-muted-foreground">
+            <Trans>The phone must be signed in to Flowpad</Trans>
+          </p>
+          {error}
+          <div className="flex justify-end px-1 py-1">
+            <Button
+              size="sm"
+              variant="outline"
+              className={ROW_BUTTON}
+              onClick={control.cancelAdd}
+              data-testid="remote-control-scan-cancel"
+            >
+              <Trans>Cancel</Trans>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {view === 'approve' && pending && (
+        <div className="space-y-2 border-t border-border pt-2" data-testid="remote-control-approve">
+          <div className="flex items-center gap-1.5">
+            <Smartphone className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            <span className={SECTION_TITLE}>
+              <Trans>Approve this phone?</Trans>
+            </span>
+          </div>
+          <div className="flex items-center gap-2 px-1 text-sm text-foreground">
+            <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 truncate" data-testid="remote-control-approve-label">
+              {pending.label}
+            </span>
+          </div>
+          <DeviceCode code={pending.code} dashed />
+          <p className="px-1 text-muted-foreground">
+            <Trans>The phone shows the same code.</Trans>
+          </p>
+          {error}
+          <div className="flex justify-end gap-2 px-1 py-1">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void control.deny(pending)}
+              disabled={busy}
+              data-testid="remote-control-deny"
+            >
+              <Trans>Deny</Trans>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void control.approve(pending)}
+              disabled={busy}
+              data-testid="remote-control-approve-button"
+            >
+              <Trans>Approve</Trans>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {view === 'devices' && (
+        <div className="space-y-1 border-t border-border pt-2">
+          <div className="flex items-center gap-1.5">
+            <KeyRound className="h-3 w-3 shrink-0 text-foreground" aria-hidden />
+            <span className={SECTION_TITLE}>
+              <Trans>Devices</Trans>
+            </span>
+            <span className="text-[11px] text-muted-foreground" data-testid="remote-control-device-count">
+              {approved.length}
+            </span>
+          </div>
+          {approved.map((device) => (
+            <div
+              key={device.device_id}
+              className="flex items-center gap-2 px-1 py-1"
+              data-testid="remote-control-device-row"
+              data-device-id={device.device_id}
+            >
+              <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-foreground">
+                {device.label}
+                <AddedAgo at={device.added_at} />
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                className={ROW_BUTTON}
+                onClick={() => void control.removeDevice(device)}
+                disabled={busy}
+                data-testid="remote-control-device-remove"
+              >
+                <Trans>Remove</Trans>
+              </Button>
+            </div>
+          ))}
           <div className="flex items-center gap-2 px-1 py-1">
-            <span className="min-w-0 flex-1 text-muted-foreground" data-testid="remote-control-no-keys">
-              <Trans>No access keys</Trans>
+            <span className="min-w-0 flex-1 text-muted-foreground" data-testid="remote-control-no-devices">
+              {!hasDevice && <Trans>No devices</Trans>}
             </span>
             <Button
               size="sm"
-              className="shrink-0"
-              onClick={() => void control.addKey()}
+              variant={hasDevice ? 'outline' : 'default'}
+              className={hasDevice ? ROW_BUTTON : 'shrink-0'}
+              onClick={() => void control.addDevice()}
               disabled={busy}
-              data-testid="remote-control-add-key"
+              data-testid="remote-control-add-device"
             >
-              <Trans>Add access key</Trans>
-              <ExternalLink className="!size-3" aria-hidden />
+              <Trans>Add a device</Trans>
             </Button>
           </div>
-        )}
-        {/* Only while the key has not come back: an older request still open says nothing once one is accepted. */}
-        {requestOpen && !hasKey && (
-          <p className="px-1 text-muted-foreground" data-testid="remote-control-request-open">
-            <Trans>Finish adding the key in your browser, then come back here.</Trans>
-          </p>
-        )}
-        {(refusal || failed) && (
-          <p className="px-1 text-destructive" role="alert" data-testid="remote-control-error">
-            {refusal ?? <Trans>That did not work. Try again.</Trans>}
-          </p>
-        )}
-      </div>
-
-      {hasKey && !status.on && (
-        <div className="flex items-center gap-2 border-t border-border pt-2">
-          <span className="shrink-0 text-muted-foreground" id="remote-control-window-label">
-            <Trans>Stay on for</Trans>
-          </span>
-          <div
-            role="radiogroup"
-            aria-labelledby="remote-control-window-label"
-            className={cn(SEGMENTED_GROUP, 'rounded-full')}
-            data-testid="remote-control-window"
-          >
-            {hoursOptions.map((option) => (
-              <button
-                key={option}
-                type="button"
-                role="radio"
-                aria-checked={option === chosenHours}
-                disabled={busy}
-                onClick={() => setHours(option)}
-                className={cn(
-                  'flex h-5 items-center justify-center rounded-full px-2 text-[11px] tabular-nums transition-colors',
-                  option === chosenHours ? SEGMENTED_ACTIVE : SEGMENTED_IDLE,
-                )}
-                data-testid={`remote-control-window-${option}`}
-              >
-                {t`${option} h`}
-              </button>
-            ))}
-          </div>
-          <Button
-            size="sm"
-            className="ms-auto shrink-0"
-            onClick={() => void control.turnOn(chosenHours)}
-            disabled={busy}
-            data-testid="remote-control-turn-on"
-          >
-            <Fingerprint className="!size-3.5" aria-hidden />
-            <Trans>Turn on</Trans>
-          </Button>
+          {error}
         </div>
       )}
     </section>

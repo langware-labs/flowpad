@@ -21,6 +21,7 @@ import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { PhoneMenuButton, TOUCH } from '@src/components/phone-shell/PhoneTopBar';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
 import { ItOperationChip } from './ItOperationChip';
@@ -35,6 +36,7 @@ import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
+import { useConversationTasks } from './task-it';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 function conversationHasPrivateProject(conversation: Conversation | null | undefined): boolean {
@@ -175,6 +177,7 @@ export function ConversationRoute() {
   }, [agentId, conversationId, scopeKey]);
 
   const { conversation, task, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
+  const conversationTasks = useConversationTasks(conversationId, task?.id);
 
   // Stable TypeId for the members stack — useMembers' fetch effect depends on
   // the typeid by reference, so an inline `new TypeId(...)` would re-arm it on
@@ -289,6 +292,7 @@ export function ConversationRoute() {
         {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
         {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
         {conversationId && <HelpTurnChip conversationId={conversationId} />}
+        <ConversationTasksButton tasks={conversationTasks} title={conversation?.title} />
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>

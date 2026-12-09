@@ -29,6 +29,7 @@ from flow_sdk.builtin.flow_message import (
     derive_it_reply,
     derive_session_fields,
     derive_steer,
+    derive_ticket_event,
     session_snapshot_from_header,
 )
 from flow_sdk.core.entity.entity_model import remote_reflection
@@ -258,6 +259,13 @@ async def materialize_flow_message(
             except Exception:  # noqa: BLE001 — the next sync tries again
                 logger.debug("hub-only stray row %s not removed yet", payload.get("id"), exc_info=True)
         return None
+    if remote:
+        from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
+        # The hub's copy of a Remote control conversation is not kept on the machine it drives: that machine
+        # writes its own, and two would show the same exchange twice.
+        if await hub_only_conversation(conversation_id):
+            return None
     payload = dict(payload)  # don't mutate caller's dict
     payload.setdefault("conversation_id", conversation_id)
     if conversation_id:
@@ -290,6 +298,7 @@ async def materialize_flow_message(
             derive_issue_reply(fm, payload)
             derive_guest_message(fm, payload)
             derive_steer(fm, payload)
+            derive_ticket_event(fm, payload)
             # Pure reflection: preserve the hub's created_by/updated_by/dates
             # verbatim, never the local sync user.
             with remote_reflection():
@@ -322,6 +331,7 @@ async def materialize_flow_message(
         derive_issue_reply(fm, payload)
         derive_guest_message(fm, payload)
         derive_steer(fm, payload)
+        derive_ticket_event(fm, payload)
         if classify_message:
             from flow_sdk.stream_inbox.message_tags import enroll
 

@@ -331,6 +331,9 @@ export interface SessionRecapSuggestion {
 export interface SessionRecap {
   summary: string;
   suggestions?: SessionRecapSuggestion[];
+  /** Only on a turn that read as timed out: the recap's judgement of it (`stuck` offers a restart). */
+  verdict?: 'stuck' | 'working' | 'done' | null;
+  extra_minutes?: number | null;
 }
 
 export interface IAgenticProcess extends IEntity {

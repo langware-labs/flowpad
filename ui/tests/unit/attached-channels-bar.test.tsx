@@ -61,7 +61,19 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
     expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     expect(screen.getByTestId('attached-channels-details')).toBeTruthy();
-    expect(screen.queryByTestId('attached-channels-clear')).toBeNull();
+  });
+
+  it('draws only the built-in channels it is given: a new user with no conversation sees none', () => {
+    const builtIn = () =>
+      screen
+        .queryAllByTestId('attached-channel')
+        .filter((e) => ['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+    const { rerender } = render(
+      <AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={[]} />,
+    );
+    expect(builtIn()).toEqual([]);
+    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis']} />);
+    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis']);
   });
 
   it('with onMarkPress a mark press goes to the caller and never touches the filter', () => {
@@ -144,6 +156,7 @@ describe('AttachedChannelsBar', () => {
     const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
     const [gmail, slack] = channelMarks();
     expect([gmail, slack].map((e) => e.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     fireEvent.click(slack, { ctrlKey: true });
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set(['gmail|gmail', 'slack|slack']));
     fireEvent.click(slack);
@@ -152,14 +165,6 @@ describe('AttachedChannelsBar', () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
     fireEvent.click(gmail);
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
-  });
-
-  it('while filtering, a chip says what is shown and its × shows everything again; the + stays', () => {
-    const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
-    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
-    expect(screen.getByTestId('attached-channels-showing').textContent).toContain('Showing:');
-    fireEvent.click(screen.getByTestId('attached-channels-clear'));
-    expect(onSelectedChange).toHaveBeenCalledWith(new Set());
   });
 
   it('a channel row that is not listening says why — "Setup required", or the error that parked it', () => {

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessagesSquare, User as UserIcon } from 'lucide-react';
 import { ActionInfo, type User } from '@sdk';
+import { StakeholderProjects } from '@src/components/stakeholders/StakeholderProjects';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Button } from '@src/components/ui/button';
@@ -23,6 +24,7 @@ function ContactDetails({ user }: { user: User }) {
   const { attributionFor } = useChannelAttribution();
   const [adding, setAdding] = useState(false);
   const canAddProfile = useProfileChannels().length > 0;
+  // Stakeholders are kept on the person's own machine: a hub page has none to show.
   // The actions answer the fresh row into `user`; this re-renders the card on it.
   const [, redraw] = useState(0);
   const act = (work: Promise<void>) => work.then(() => redraw((n) => n + 1));
@@ -95,6 +97,7 @@ function ContactDetails({ user }: { user: User }) {
           </button>
         )}
       </div>
+      <StakeholderProjects kind="person" entries={user.profiles} trusted={user.trusted} />
     </div>
   );
 }

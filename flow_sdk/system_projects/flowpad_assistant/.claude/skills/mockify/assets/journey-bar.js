@@ -222,6 +222,7 @@
     .execute { height: 32px; padding: 0 14px; font-weight: 700; border-radius: 999px; background: var(--mk-accent); color: var(--mk-accent-fg); }
     .execute:disabled { opacity: .45; cursor: default; }
     .ptools { display: flex; gap: 4px; margin: -2px 28px 8px 0; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--mk-muted) 35%, transparent); }
+    .pupdated { font-size: 11px; color: var(--mk-muted); margin: -4px 2px 8px; }
     .ptools .tb.on { border-color: var(--mk-accent); color: var(--mk-accent); }
     [hidden] { display: none !important; }
     .chg { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border: 1.5px solid #1F6FEB; border-radius: 999px; color: #1F6FEB; font-weight: 700; }
@@ -632,7 +633,16 @@
   // Every panel opens with the same toolbar: the screen's feedback, the review of what is sent, approving, saving to the repo.
   const TOOLS = GUIDE ? [] : [['feedback', '💬 Feedback'], ['send', 'Review'], ['approve', '✓ Approve'], ['save', '💾 Save to repo']];
   const head = () => '<button class="close" title="Close (Esc)" aria-label="Close">✕</button><div class="ptools">'
-    + TOOLS.map(([p, l]) => `<button class="tb ptool${open === p ? ' on' : ''}" data-panel="${p}">${l}</button>`).join('') + '</div>';
+    + TOOLS.map(([p, l]) => `<button class="tb ptool${open === p ? ' on' : ''}" data-panel="${p}">${l}</button>`).join('') + '</div>' + updatedLine();
+  // When the mock page was last built: the file's own mtime (file://) or the server's Last-Modified.
+  const BUILT = new Date(document.lastModified);
+  const BUILT_STAMP = isNaN(BUILT) ? '' : BUILT.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  function updatedLine() {
+    if (!BUILT_STAMP) return '';
+    const s = Math.max(0, (Date.now() - BUILT) / 1000);
+    const ago = s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+    return `<div class="pupdated" title="${esc(BUILT.toISOString())}">Last updated ${esc(BUILT_STAMP)} · ${ago}</div>`;
+  }
   function renderPanel() {
     panel.hidden = !open;
     panelKey = panelState();

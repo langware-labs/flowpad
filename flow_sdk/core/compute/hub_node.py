@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 
 WORKSPACE_FLAVOR = "workspace"
+#: ``node_config`` key of a node created by Remote control setup.
+LOCKED_KEY = "locked"
 
 MACHINE_ID_FILE = Path.home() / ".flow" / "machine_id"
 
@@ -92,8 +94,8 @@ async def find_existing_node(machine_id: str) -> Optional[dict[str, Any]]:
     return _matching_node(await HubProxy.try_call("GET", EntityType.COMPUTE_NODE), machine_id)
 
 
-def _node_config(machine_id: str, workspace_port: int) -> dict[str, Any]:
-    return {
+def _node_config(machine_id: str, workspace_port: int, locked: bool = False) -> dict[str, Any]:
+    config: dict[str, Any] = {
         "machine_id": machine_id,
         "flavor": WORKSPACE_FLAVOR,
         "hostname": platform.node(),
@@ -101,10 +103,15 @@ def _node_config(machine_id: str, workspace_port: int) -> dict[str, Any]:
         # The hub talks to the box's OWN app on this port (`flow` instances differ).
         "workspace_port": workspace_port,
     }
+    if locked:
+        # A Remote control node: privileged access needs the owner's passkey, checked on the machine. What the
+        # hub shows; the machine's own store (``access_keys.is_locked_node``) is what enforces it.
+        config[LOCKED_KEY] = True
+    return config
 
 
 async def create_node(
-    machine_id: str, name: str, workspace_port: int, *, hub: HubCalls | None = None
+    machine_id: str, name: str, workspace_port: int, *, hub: HubCalls | None = None, locked: bool = False
 ) -> dict[str, Any]:
     from flow_sdk.config import ComputeProviderType
     from flow_sdk.schema.types import EntityType
@@ -112,7 +119,7 @@ async def create_node(
     payload = {
         "name": name,
         "node_provider": ComputeProviderType.USER_MACHINE.value,
-        "node_config": _node_config(machine_id, workspace_port),
+        "node_config": _node_config(machine_id, workspace_port, locked),
     }
     created = await _hub(hub).call("POST", EntityType.COMPUTE_NODE, payload=payload)
     if not created or not created.get("id"):
@@ -155,12 +162,17 @@ async def ensure_node(machine_id: str, name: str | None, workspace_port: int) ->
     return node, created
 
 
-async def ensure_node_strict(machine_id: str, workspace_port: int, *, hub: HubCalls | None = None) -> dict[str, Any]:
+async def ensure_node_strict(
+    machine_id: str, workspace_port: int, *, hub: HubCalls | None = None, locked: bool = False
+) -> dict[str, Any]:
     """:func:`ensure_node` for the backend: the lookup RAISES when the hub could not answer it. Answers the node.
 
     Nothing is created unless the hub itself listed this account's nodes and none is this machine's. A reused
     node keeps its config: registering for Remote control runs no worker, so it has no port to re-stamp — and it
     must not move the port of a node a real ``flow connect`` is serving from another instance.
+
+    ``locked`` goes into the creation config of a NEW node only (Remote control setup); a reused node's config
+    is not rewritten.
     """
     from flow_sdk.schema.types import EntityType
 
@@ -175,7 +187,7 @@ async def ensure_node_strict(machine_id: str, workspace_port: int, *, hub: HubCa
         raise RuntimeError("hub did not answer a list of compute nodes")
     node = _matching_node(nodes, machine_id)
     if node is None:
-        node = await create_node(machine_id, default_node_name(), workspace_port, hub=hub)
+        node = await create_node(machine_id, default_node_name(), workspace_port, hub=hub, locked=locked)
     if not node_is_set_up(node):
         await setup_node(str(node["id"]), hub=hub)
     return node

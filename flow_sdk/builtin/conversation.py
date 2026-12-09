@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, ClassVar, FrozenSet, List, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
 
@@ -13,10 +13,11 @@ from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
-from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -80,6 +81,16 @@ class ConversationKind(StrEnum):
     MONITORING = "monitoring"
     #: A help-desk ticket's private team conversation: the desk's staff and its agents. Stamped by the hub.
     HELPDESK_TEAM = "helpdesk_team"
+    #: The owner of a connected machine talking to the assistant on it. Stamped by the hub.
+    REMOTE_CONTROL = "remote_control"
+
+
+class CreateInviteStatus(StrEnum):
+    """What the hub says about each invitation of a create that carried ``members``."""
+
+    OK = "ok"
+    SKIPPED = "skipped"
+    FAILED = "failed"
 
 
 class ConversationStatus(StrEnum):
@@ -220,6 +231,8 @@ class Conversation(ProjectedFields, Entity):
     address: List[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
     #: The same people as ``address``, each with the name the channel gave: what the participants line draws.
     participants: List[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The room it is held in (a Slack channel, a WhatsApp group), named; ``None`` for email and a one-to-one chat.
+    room: Optional[ChatRoom] = APIField(default=None, sharing=Sharing.PRIVATE)
     started_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
@@ -331,6 +344,18 @@ class Conversation(ProjectedFields, Entity):
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
 
+    @classmethod
+    async def mirror_from_hub(
+        cls, hub_row: dict, someone_typeid: Optional[str] = None, **kwargs: Any
+    ) -> Optional["Entity"]:
+        """As every type, except the hub's copy of a Remote control conversation on a machine that is
+        remote-controlled: that machine writes its own (``core/compute/remote_control_mirror``)."""
+        from flow_sdk.core.compute.remote_control_mirror import note_hub_row  # noqa: PLC0415
+
+        if not (hub_row or {}).get("deleted_at") and await note_hub_row(hub_row or {}):
+            return None
+        return await super().mirror_from_hub(hub_row, someone_typeid, **kwargs)
+
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
         """A conversation that lands here from the hub starts at the hub's clock and in the local
         project its shared entity lives in (the hub carries no local ``project_id``)."""
@@ -386,8 +411,27 @@ class Conversation(ProjectedFields, Entity):
         """What this conversation's channel is — the traits every surface reads."""
         return channel_spec(self.channel, self.channel_provider)
 
-    async def send(self, body: str, *, reply_to=None, in_thread=None, files=()):
+    async def send(
+        self,
+        body: str,
+        *,
+        reply_to=None,
+        in_thread=None,
+        files=(),
+        by=None,
+        on_reply=None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Continue this conversation on its channel — Flowpad's own chat or a data source's.
+
+        ``by`` (a session, or its id) says a session wrote it: the message is linked to that session, and
+        with ``on_reply`` the session is called back with that prompt when someone answers — once, within
+        ``wait`` (a ``timedelta``; three days when left out), or with ``follow`` on every answer until then.
+        ``form`` (a ``MessageForm``) is answered with one Submit; ``mentions`` are the hub user ids the
+        message tags, and the only people whose answer ends the wait. All of these: Flowpad's own chat only.
 
         ``reply_to`` (one of ``messages()``, or its id) answers that message: it quotes it where the
         channel quotes (WhatsApp, Telegram, Flowpad) and lands in its thread when it has one — on
@@ -409,7 +453,19 @@ class Conversation(ProjectedFields, Entity):
             if in_thread is not None and reply_id is None:
                 thread = await self.resolve_thread(in_thread)
                 root = thread.thread_key if thread else str(getattr(in_thread, "id", in_thread))
-            return await self._send_native(body, reply_to_id=reply_id, thread_root_id=root)
+            return await self._send_native(
+                body,
+                reply_to_id=reply_id,
+                thread_root_id=root,
+                by=by,
+                on_reply=on_reply,
+                wait=wait,
+                follow=follow,
+                form=form,
+                mentions=mentions,
+            )
+        if by is not None or on_reply or form is not None or mentions:
+            raise ValueError("by / on_reply / form / mentions are for Flowpad's own chat, not a channel send")
         thread = await self._thread_of(in_thread) if in_thread is not None and reply_id is None else None
 
         from flow_sdk.stream_inbox.outbound import (  # noqa: PLC0415
@@ -439,9 +495,24 @@ class Conversation(ProjectedFields, Entity):
             raise ValueError(f"no thread {ref!r} in this conversation")
         return thread
 
-    async def _send_native(self, body: str, *, reply_to_id: Optional[str], thread_root_id: Optional[str]):
+    async def _send_native(
+        self,
+        body: str,
+        *,
+        reply_to_id: Optional[str],
+        thread_root_id: Optional[str],
+        by=None,
+        on_reply: Optional[str] = None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Flowpad's own chat: the same handler and gate the composer's send reaches
         (``add_message``) — queued as ``pending_send`` without cloud login, refused in Local mode."""
+        session_id = str(getattr(by, "id", by) or "") or None
+        if on_reply and not session_id:
+            raise ValueError("Only a session can wait for a reply: pass by=<the session>.")
         from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
         from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
@@ -452,14 +523,27 @@ class Conversation(ProjectedFields, Entity):
             request["reply_to_id"] = reply_to_id
         elif thread_root_id:
             request["thread_root_id"] = thread_root_id
+        if form is not None:
+            from flow_sdk.schema.data_spec.message_form_spec import form_attachment  # noqa: PLC0415
+
+            request["attachment"] = [form_attachment(form)]
+        if mentions:
+            request["mentions"] = [str(who) for who in mentions]
         blocked, pending_send = add_message_gate(request)
         if blocked:
             raise PermissionError(blocked)
         me = await get_or_create_local_user()
-        response = await handle_add_message(request, str(me.typeid), pending_send=pending_send)
+        response = await handle_add_message(
+            request, str(me.typeid), pending_send=pending_send, origin_process=session_id
+        )
         if getattr(response, "status", "") != "SUCCESS":
             raise ValueError(getattr(response, "message", None) or "send refused")
-        return await FlowMessage.get_one({"id": response.data["flow_message_id"]})
+        sent = await FlowMessage.get_one({"id": response.data["flow_message_id"]})
+        if on_reply:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
+        return sent
 
     async def messages_by_edge(self) -> list:
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and
@@ -528,6 +612,47 @@ class Conversation(ProjectedFields, Entity):
         from flow_sdk.stream_inbox.reactions import unreact  # noqa: PLC0415
 
         return await unreact(message, emoji)
+
+    @classmethod
+    async def in_rooms(cls, naming: str = "address") -> "list[Conversation]":
+        """Every conversation held in a room; ``naming`` narrows the scan to rooms whose stored value holds it
+        (every room's does hold its ``address`` key)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["room", f"%{naming}%"])))
+        return [c for c in rows or [] if c.room is not None]
+
+    @classmethod
+    async def in_room(cls, room: ChatRoom) -> "list[Conversation]":
+        """The conversations held in ``room`` — the lookup on a room's natural key."""
+        return [c for c in await cls.in_rooms(room.address) if c.room.is_same(room.channel, room.address)]
+
+    @classmethod
+    async def start_in_room(cls, room: ChatRoom, text: str, *, project_id: Optional[str] = None) -> "Conversation":
+        """Open the conversation of a room that has none: post ``text`` there through the room's channel and
+        answer the conversation our own copy landed in (the channel's echo joins it), placed in ``project_id``."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        if await cls.in_room(room):
+            raise ValueError(f"{room.name or room.address} already has a conversation: write there")
+        sources = await DataSource.posting_to_rooms(room.channel)
+        if len(sources) > 1:
+            listed = await asyncio.gather(*(s.rooms() for s in sources))
+            sources = [
+                s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)
+            ] or sources
+        if len(sources) != 1:
+            raise ValueError(f"no single {room.channel} source can post in {room.name or room.address}")
+        conversation = await sources[0].start(to=room.address, body=text)
+        if (
+            conversation.room is None
+            or not conversation.room.name
+            or (project_id and conversation.project_id != project_id)
+        ):
+            conversation.room = room if room.name else (conversation.room or room)
+            conversation.project_id = project_id or conversation.project_id
+            await conversation.save()
+        return conversation
 
     def adopt_channel(self, channel: str, source_id: str, provider: str = "") -> bool:
         """Name the data source channel this conversation replies through. Returns whether
@@ -776,11 +901,12 @@ class Conversation(ProjectedFields, Entity):
         ONE request (hub ``conversation_create_with_members``) — instead of create, add_message and
         one ``members`` call per person. False when the hub's answer shows it does not take them
         (an older hub drops the unknown keys and creates the row alone): the row exists either way,
-        so the caller sends the rest the old way without creating it again. A refused invitation
-        fails the whole create on the hub.
+        so the caller sends the rest the old way without creating it again. An invitation the hub refuses
+        raises ``HubError``; one refused by its permission check fails the whole create.
         """
         from flow_sdk.app.actions.notification_action import message_header_kwargs  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import BodyStatus  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         owed = await self._owed_messages() if deliver_messages else []
         first = owed[0] if owed else None
@@ -802,6 +928,11 @@ class Conversation(ProjectedFields, Entity):
         if deliver_messages:
             await self.deliver(bodies=False)  # anything owed after the first, in order
             self.kick_delivery()
+        # A refused invitation does not fail the create: the hub marks it in the answer, and it is
+        # raised here, after the conversation's own steps, like a refused ``members`` call.
+        refused = next((i for i in answer["invitations"] if i["status"] == CreateInviteStatus.FAILED), None)
+        if refused is not None:
+            raise HubError(refused.get("status_code", 0), refused["message"])
         return True
 
     async def _link_context_to_conversation(self, refs=None, someone_typeid: str | None = None) -> None:

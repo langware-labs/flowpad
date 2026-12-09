@@ -186,6 +186,7 @@ async def assign_task() -> ApiResponse:
     message = str(body.get("message") or "").strip() or None
 
     previous = normalize_email(task.assignee)
+    held = (task.assignee, task.reporter)
     task.assignee = email
     task.reporter = task.reporter or owner_email
 
@@ -197,9 +198,22 @@ async def assign_task() -> ApiResponse:
             await revoke_on_hub(task, previous)
         return ApiSuccessResponse(data={"self": True, "assignee": email})
 
+    if task.remote and email == normalize_email(held[1]):
+        # Handed back to the person who asked: they own the hub row already, so there is nobody to
+        # invite (the hub refuses a helper's invite) — the new assignee is the whole change.
+        await task.save(request_info.someone_typeid)
+        await push_hub_fields(task, ("assignee",))
+        return ApiSuccessResponse(data={"self": False, "assignee": email})
+
     try:
         await assign_on_hub(task, email=email, message=message, someone_typeid=request_info.someone_typeid)
     except HubError as e:
+        # Refused: nothing changed. The assignee was already written (and pushed) before the hub's
+        # answer, so it is put back on both.
+        task.assignee, task.reporter = held
+        await task.save(request_info.someone_typeid)
+        if task.remote:
+            await push_hub_fields(task, ("assignee", "reporter"))
         return e.fail_response("Could not assign the task")
     if previous and previous not in (email, owner_email):
         await revoke_on_hub(task, previous)

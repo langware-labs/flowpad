@@ -1,6 +1,7 @@
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ConversationParticipant, hasRemoteParticipant, Task } from '@sdk';
+import { ConversationParticipant, hasRemoteParticipant, startInRoom, Task, type IChatRoom } from '@sdk';
+import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
@@ -22,7 +23,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { SendProgressNotice } from '@src/components/conversation/SendProgressNotice';
 import { errorMessage } from '@src/lib/error-message';
 import { Check, ChevronDown, Loader2, MessageSquarePlus, Pencil, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Textarea } from '@src/components/ui/textarea';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
@@ -53,22 +54,42 @@ interface NewConversationDialogProps {
   open: boolean;
   onClose: () => void;
   destination?: ConversationDestination | null;
+  /** Participants the draft starts with (e.g. the agent whose "New conversation" button opened it). */
+  initialParticipants?: ConversationParticipant[];
 }
 
-export function NewConversationDialog({ open, onClose, destination = null }: NewConversationDialogProps) {
+export function NewConversationDialog({
+  open,
+  onClose,
+  destination: given = null,
+  initialParticipants,
+}: NewConversationDialogProps) {
   const { t } = useLingui();
+  // A room picked from the address book: the room IS the conversation, so it stands in for the participants.
+  const [room, setRoom] = useState<IChatRoom | null>(null);
+  const [projectId, setProjectId] = useState<string>('');
+  const { attributionForChannel } = useChannelAttribution();
+  const destination = useMemo<ConversationDestination | null>(
+    () =>
+      given ??
+      (room && {
+        label: room.name || room.address,
+        title: room.name || room.address,
+        send: async ({ text }) => (await startInRoom(room, text, projectId || null)).id ?? null,
+      }),
+    [given, room, projectId],
+  );
   const { navigation } = useDockNavigation();
   const ctx = useDataContext();
   const { projects = [] } = useProjects();
   const { cloudUser, localUser } = useAuth();
   const { send, busy: sending, error: sendError, resetDraft } = useSendToConversation();
-  const [destBusy, setDestBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [destError, setDestError] = useState<string | null>(null);
-  const busy = sending || destBusy;
+  const busy = sending || submitting;
   const [taskError, setTaskError] = useState<string | null>(null);
   const error = destination ? destError : (sendError ?? taskError);
 
-  const [projectId, setProjectId] = useState<string>('');
   const [projectOpen, setProjectOpen] = useState(false);
   const selectedProject = projects.find((p) => p.id === projectId);
   const [participants, setParticipants] = useState<ConversationParticipant[]>([]);
@@ -93,7 +114,8 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (open && !wasOpenRef.current) {
-      setParticipants([]);
+      setParticipants(initialParticipants ?? []);
+      setRoom(null);
       setInitialMessage('');
       setTitle('');
       setFiles([]);
@@ -137,11 +159,20 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
     ? !busy && initialMessage.trim().length > 0
     : !busy && (isRemote || !!projectId) && participants.length > 0;
 
+  // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
+  // slow hub left Create clickable for seconds — every extra click made another task ("… (2)").
   const handleCreate = async () => {
     if (!canCreate) return;
+    setSubmitting(true);
+    try {
+      await createOnce();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  const createOnce = async () => {
     const effectiveTitle = title.trim() || autofillTitle;
     if (destination) {
-      setDestBusy(true);
       setDestError(null);
       try {
         const conversationId = await destination.send({ title: effectiveTitle, text: initialMessage.trim(), files });
@@ -151,8 +182,6 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
         }
       } catch (e) {
         setDestError(errorMessage(e, t`Could not send.`));
-      } finally {
-        setDestBusy(false);
       }
       return;
     }
@@ -297,7 +326,7 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
           {/* Project — required for project-local conversations, optional for
               cross-user bundle conversations (stamped on the local Conversation
               and shipped as remote_project_id for the receiver's mapping). */}
-          {!destination && (
+          {!given && (
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
                 {isRemote ? <Trans>Project (optional)</Trans> : <Trans>Project</Trans>}
@@ -355,12 +384,30 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
                 className="flex flex-wrap items-center gap-1 rounded-md border border-input px-2 py-1.5"
                 data-testid="participant-input"
               >
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] leading-4 text-foreground"
-                  data-testid="conversation-destination"
-                >
-                  {destination.label}
-                </span>
+                {room ? (
+                  <>
+                    <SourceChip attribution={attributionForChannel(room.channel)} room={room.name || room.address} />
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground"
+                      onClick={() => setRoom(null)}
+                      aria-label={t`Remove`}
+                      data-testid="conversation-room-remove"
+                    >
+                      <X className="size-3" />
+                    </button>
+                    <span className="text-xs text-muted-foreground">
+                      <Trans>A room is the conversation: nobody else to add</Trans>
+                    </span>
+                  </>
+                ) : (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] leading-4 text-foreground"
+                    data-testid="conversation-destination"
+                  >
+                    {destination.label}
+                  </span>
+                )}
                 {destination.note && <span className="text-xs text-muted-foreground">{destination.note}</span>}
               </div>
             ) : (
@@ -382,6 +429,8 @@ export function NewConversationDialog({ open, onClose, destination = null }: New
                   excludeUserId={cloudUser?.id ?? ctx.user?.id}
                   enabled={open}
                   disabled={busy}
+                  projectId={projectId || null}
+                  onPickRoom={setRoom}
                 />
               </div>
             )}

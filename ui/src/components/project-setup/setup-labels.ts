@@ -32,5 +32,6 @@ const STEP_KIND: Record<string, MessageDescriptor> = {
   source: msg`Data source`,
   webapp: msg`Web app`,
   dependency: msg`Package`,
+  tool: msg`Tool`,
   automation: msg`Automation`,
 };

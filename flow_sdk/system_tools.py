@@ -654,7 +654,8 @@ async def archive() -> ArchiveResult:
 async def restore(backup_path: str) -> RestoreResult:
     """Restore the SQLite DB from a backup file.
 
-    Clears the index after restore so it reflects the restored DB state.
+    The backup carries its own rows and search index: never clear the index afterwards — that deletes
+    every record-backed row the restore just put back.
     """
     src = Path(backup_path)
     if not src.exists():
@@ -669,7 +670,7 @@ async def restore(backup_path: str) -> RestoreResult:
     # under the shared lifecycle lock so a restore can't straddle a concurrent
     # clear/path-switch (or a fresh session open) and leave an engine bound to
     # the just-overwritten file. The guard flags this coroutine so the nested
-    # init_db / clear_index session opens bypass the non-reentrant lock.
+    # init_db session open bypasses the non-reentrant lock.
     async def _swap_and_reinit() -> None:
         async with db_lifecycle_guard():
             await close_db()
@@ -683,14 +684,11 @@ async def restore(backup_path: str) -> RestoreResult:
 
             await init_db()
 
-            # Clear index — it no longer reflects the restored DB
-            await clear_index()
-
     # Same cancellation exposure as clear_all_data: a client disconnect
     # mid-swap must not strand a half-restored DB. Run to completion.
     await asyncio.shield(_swap_and_reinit())
 
-    return RestoreResult(message=f"Database restored from {src.name}. Index cleared.")
+    return RestoreResult(message=f"Database restored from {src.name}.")
 
 
 # ---------------------------------------------------------------------------

@@ -188,7 +188,10 @@ from an OS file event: the fast scan (`agentic_process/transcript_scan.py`) stat
 that has a worker every 5 s against the size and mtime last consumed, and the full scan
 (`transcript_streamer/catch_up.full_scan`) does the same for every transcript on the machine
 once a minute. A status can therefore trail its transcript by up to ~6 s; a question or a plan
-does not, since its hook moves the status at once. The flush:
+does not, since its hook moves the status at once. Claude keeps a pending `AskUserQuestion` /
+`ExitPlanMode` out of its transcript until it is answered, so that hook is the only signal: every
+person's session (`is_persons_session`) gets `PreToolUse` + `Stop` at launch
+(`prepare_process_assets` → `enable_worker_report_hooks`). The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
@@ -238,7 +241,7 @@ Python contract tests: `tests/unit/test_agentic_process_status.py`. TS:
 ## 8. Recap — what a session that needs its person says
 
 While a session is in "Needs you" it carries a **recap**: a `session.recap` value
-(`flow_sdk/schema/data_spec/recap_spec.py`) with one status line and at most three
+(`flow_sdk/schema/data_spec/recap_spec.py`) with one summary line and at most three
 suggestions. Four parts, each usable alone:
 
 | part | where | what it does |

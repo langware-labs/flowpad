@@ -160,3 +160,32 @@ statements:
 requirements:
   - text: A team gets a local `trusted` mark set by the user, and a sender who is a member of a trusted team, by the hub's roster, counts as trusted.
 ```
+
+## Rooms and project stakeholders
+
+A **room** is a place on a channel that several people write in — a Slack channel, a WhatsApp group. It is a
+`ChatRoom` value (`contacts.room`: `channel`, `address`, `name`; `flow_sdk/schema/data_spec/chat_room_spec.py`),
+like a `ContactProfile` is for a person. A conversation held in a room carries it as `Conversation.room`; its
+`participants` are the people who wrote there, never the room. A driver lists its rooms with `rooms()`
+(`flow_sdk/sources/families.py`, default none).
+
+A project has **members** (the hub's roster: who has access) and **stakeholders** (who it is about): rooms and
+contact profiles attached to it, `Project.stakeholders`. Stakeholders are kept on this computer only — never in
+git, never on the hub (`tests/fixtures/cloud_share_contract.json`). The rules:
+
+- A room attaches freely; attaching it does not attach the people in it.
+- A person attaches only once trusted (`UNTRUSTED` otherwise).
+- One room or profile can be attached to several projects. Attach and detach are idempotent
+  (`Project.set_stakeholder`).
+
+The address book is one list of people and rooms (`GET graph/contacts?project=&text=&discover=&kind=room`), the
+project's members and stakeholders first. Each line is an `AddressBookPerson` or an `AddressBookRoom`
+(`flow_sdk/schema/data_spec/address_book_spec.py`); a room's `conversation_id` is empty while it has no conversation.
+`flow contacts list|find [--project]` reads it; `flow contacts attach|detach <channel> <address> [--room]` changes a
+project's stakeholders. `discover`, and a search that finds nothing, ask the channels for their rooms — through the
+running sources that can open a room (`DataSource.posting_to_rooms`), the same ones a room's first message goes out by.
+
+In the app: the room is a chip on the Stream Inbox row and on the conversation's participants line (its menu attaches
+it to the project); the project's home has a **People** tab (`/dock/project/<id>/project-people`) with members
+beside stakeholders; New conversation offers a room that has no conversation yet and opens it with the first
+message (`Conversation.start_in_room`). The hub shows none of this.

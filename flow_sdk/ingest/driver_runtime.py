@@ -32,11 +32,11 @@ from flow_sdk._compat import StrEnum
 from flow_sdk.capsules.atomic import atomic_write
 from flow_sdk.ingest.acting_agent import acting_agent_for
 from flow_sdk.ingest.envelope_lift import envelope_of
-from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.base import Family, Source, account_check, report_progress
 from flow_sdk.sources.binding import Persona, SourceBinding
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
-from flow_sdk.sources.errors import Rejected, SourceError, Unsupported
+from flow_sdk.sources.errors import AccountChanged, OutcomeUnknown, Rejected, SourceError, Unsupported
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import LOCAL_KIND, extension_of, plan_parts, resolve_files, safe_name
 from flow_sdk.sources.protocols import (
@@ -588,10 +588,13 @@ class DriverRuntime:
             if cursor is None and floor is not None and isinstance(query, MessageQuery) and query.since is None:
                 narrow = {"since": floor}
             items, removed, moved, resume, pages = [], [], [], None, 0
+            # The session is open: the read is now asking the outside system, page by page.
+            report_progress(stage="fetching", page=0, checked=0)
             while True:
                 page = await source.fetch(cursor, narrow=narrow)
                 pages += 1
                 items.extend(page.items)
+                report_progress(page=pages, checked=len(items))
                 if isinstance(page, ChangePage):
                     removed.extend(page.removed)
                     moved.extend(page.moved)
@@ -836,7 +839,8 @@ class DriverRuntime:
         parts = plan_parts(self.cls.files, text, files, quote=bool(answering))
         source = await self.open(row, persona=True)
         sents = []
-        try:
+
+        async def send_parts() -> None:
             async with source:
                 for i, part in enumerate(parts):
                     data, answered = source.message_for(  # type: ignore[attr-defined]
@@ -854,6 +858,16 @@ class DriverRuntime:
                             raise ValueError(f"{self.provider} sends no Cc or HTML")
                         data = data.model_copy(update={"cc": source.people(cc) if cc else (), "html": html or None})
                     sents.append(await (source.reply(answered, data) if answered is not None else source.send(data)))  # type: ignore[attr-defined]
+
+        from flow_sdk.ingest.read_run import limited_send  # noqa: PLC0415 — the engine's send limit and slots
+
+        try:
+            await limited_send(self, row, send_parts)
+        except OutcomeUnknown as exc:
+            # Past the send limit: the outcome is unknown, never "refused" -- the person must check first.
+            if not sents:
+                raise ValueError(f"{self.provider} {exc}") from exc
+            logger.warning("[ingest] %s: part %d of %d unknown: %s", self.provider, len(sents) + 1, len(parts), exc)
         except SourceError as exc:
             if not sents:
                 raise ValueError(f"{self.provider} refused the message: {exc}") from exc
@@ -1082,20 +1096,48 @@ class DriverRuntime:
         return verdict
 
     async def identify(self, row: Any) -> None:
-        """Record who the source reads as, if it does not know yet — before its first sync lands a
-        record, so a row only ever synced (never verified, never sent from) still tells our own
-        posts from a stranger's. Asked once per row per process: a source that cannot say is not
-        re-asked on every poll (``send`` and ``verify`` still stamp it)."""
-        key = str(getattr(row, "id", "") or "")
-        if identity_stamped(row) or not issubclass(self.cls, Identified) or key in _IDENTIFY_ASKED:
+        """Who the source reads as -- checked at the start of EVERY read, so two accounts never mix in
+        one channel. A row that does not know yet is stamped from the first answer (``whoami``, or what
+        the read reports through ``reads_as``); a row that knows is held to it: a source signed in as
+        another account raises ``AccountChanged`` before anything is read. A source that cannot say who
+        it is (no ``whoami``) is checked by its read's own ``reads_as``, if it reports one."""
+        account_check.set(lambda found: self._confirm(row, found))
+        if not issubclass(self.cls, Identified):
             return
-        _IDENTIFY_ASKED.add(key)
+        key = str(getattr(row, "id", "") or "")
+        if not identity_stamped(row):
+            if key in _IDENTIFY_ASKED:  # a source that could not say is not re-asked on every poll
+                return
+            _IDENTIFY_ASKED.add(key)
         try:
             source = await self.open(row)
         except Rejected:
             return  # the sync that follows reports the refusal
         async with source:
-            await self._stamp(row, source)
+            try:
+                profiles = await source.whoami()  # type: ignore[attr-defined]
+            except SourceError:
+                raise  # the outside system's own answer: classified like any read failure
+            except Exception:  # noqa: BLE001 -- a driver bug never parks a channel as "another account"
+                logger.debug("[ingest] %s whoami failed", self.provider, exc_info=True)
+                return
+            found = [p.origin.key for p in profiles or ()] + [p.name for p in profiles or () if p.name]
+            await self._confirm(row, found)
+
+    async def _confirm(self, row: Any, found: Any) -> None:
+        """``found`` (who the outside system says it is signed in as) against who this row reads as.
+        The identities are adopted on first sight -- a row a sign-in named (``account_key``) but never
+        compared keeps its key -- and from then on a read must name one of them."""
+        found = [str(f) for f in found if f]
+        if not found:
+            return
+        known = {str(v).strip().casefold() for v in getattr(row, "account_identities", None) or [] if v}
+        if not known:
+            await stamp_identity(row, account_key=str(getattr(row, "account_key", "") or found[0]), identities=found)
+            return
+        if not known & {f.strip().casefold() for f in found}:
+            expected = str(getattr(row, "account_key", "") or (getattr(row, "account_identities", None) or [""])[0])
+            raise AccountChanged(expected=expected, found=found[0], provider=self.provider)
 
     async def _stamp(self, row: Any, source: Source) -> bool:
         """Record who the source reads and posts as, once. True when this call wrote it."""

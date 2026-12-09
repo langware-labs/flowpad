@@ -5,7 +5,7 @@
  * on the right can reach them. One view, on the hub page and the desktop. On a narrow screen the two sides
  * are two tabs of the same page.
  */
-import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf } from '@sdk';
+import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf, ticketViewed } from '@sdk';
 import type { ConversationParticipant } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -26,7 +26,7 @@ import { LatestScroll } from './LatestScroll';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { MessageComposer } from './MessageComposer';
 import { TicketHeaderSlot } from './ticket-header-slot';
-import { ticketTimeline, timelineKey, type TicketSide } from './ticket-timeline';
+import { ticketTimeline, timelineKey, type TicketActivity, type TicketSide } from './ticket-timeline';
 
 const SPLIT_KEY = 'flowpad.ticket-page.split';
 const SPLIT_MIN = 28;
@@ -89,6 +89,12 @@ export function TicketPage(props: TicketPageProps) {
     movesSeen.current = null;
     return lookUp();
   }, [lookUp]);
+  // Opening the ticket tells the team who looked at it; the hub may open the team conversation for that note.
+  useEffect(() => {
+    void ticketViewed(conversationId)
+      .then(() => lookUp())
+      .catch((err) => console.warn('[ticket] could not tell the team it was viewed', conversationId, err));
+  }, [conversationId, lookUp]);
   useEffect(() => {
     if (teamId || !customer?.loaded) return;
     // The first load is what the ask on open already covers; only a later move asks again.
@@ -165,7 +171,7 @@ export function TicketPage(props: TicketPageProps) {
     [timeline, writing, narrow],
   );
 
-  const asker = customer?.firstSender || t`the customer`;
+  const asker = customer?.requester || t`the customer`;
   // ONE id object per team conversation: the roster is refetched whenever it is handed a new one, and this
   // page re-renders on every feed change -- a fresh object each render asked the hub in a loop.
   const teamTypeId = useMemo(() => (teamId ? new TypeId(Conversation.type, teamId) : null), [teamId]);
@@ -202,10 +208,33 @@ export function TicketPage(props: TicketPageProps) {
   );
   const loadOlder = () =>
     void Promise.all([customer?.hasOlder && customer.loadOlder(), team?.hasOlder && team.loadOlder()]);
-  const noNotes = timeline.ready && (teamId === null || team?.items.length === 0);
-  // What the desk sent, marked on the team side: the answer left the building at this point of the story. With no
-  // team notes there is no story to mark, and the marker would sit on the empty-side text.
-  const sent = narrow || noNotes ? [] : (customer?.items ?? []).filter((item) => !item.fromAsker);
+  // Who did what on the desk's side, by real name, level with the moment on the ticket's side.
+  const acts = narrow ? [] : (customer?.items ?? []).filter((item) => item.activity);
+  const noNotes = timeline.ready && (teamId === null || team?.items.length === 0) && acts.length === 0;
+  const actText = (activity: TicketActivity): string => {
+    switch (activity.act) {
+      case 'picked_up':
+        return t`picked up`;
+      case 'returned':
+        return t`returned it to the queue`;
+      case 'closed':
+        return t`closed the ticket`;
+      case 'reopened':
+        return t`reopened the ticket`;
+      case 'solved':
+        return t`marked it solved`;
+      case 'replied':
+        return t`replied`;
+      case 'session_ended':
+        return t`ended the live session`;
+      case 'session_asked': {
+        const asked = activity.kinds?.length
+          ? t`asked ${asker} for a live session (${activity.kinds.join(', ')})`
+          : t`asked ${asker} for a live session`;
+        return activity.ended ? t`${asked} · ended` : asked;
+      }
+    }
+  };
   const teamCount = team?.items.length ?? 0;
 
   return (
@@ -338,16 +367,18 @@ export function TicketPage(props: TicketPageProps) {
                   </Trans>
                 </div>
               ))}
-            {sent.map((item) => {
+            {acts.map((item) => {
               const row = timeline.rowOf.get(timelineKey('customer', item.key));
-              return row ? (
+              return row && item.activity ? (
                 <div
-                  key={`sent-${item.key}`}
+                  key={`act-${item.key}`}
                   style={{ gridColumn: 2, gridRow: row }}
                   className="flex items-center gap-2 self-start px-4 pt-3 text-[11px] text-muted-foreground"
-                  data-testid="ticket-sent-marker"
+                  data-testid="ticket-activity"
                 >
-                  <Trans>← sent to {asker}</Trans>
+                  <span aria-hidden>←</span>
+                  <span className="font-medium text-foreground/80">{item.activity.who}</span>
+                  <span>{actText(item.activity)}</span>
                   <span className="flex-1 border-t border-dashed border-border" />
                 </div>
               ) : null;

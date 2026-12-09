@@ -406,8 +406,11 @@ async def project_source_item(
         conversation.channel_answered = answered
         changed = True
     ours = item.is_ours(source)
+    unroomed = conversation.room is None
     if stamp_conversation(conversation, item, ours=ours):
         changed = True
+    if unroomed and conversation.room is not None:  # asked once, when the room is first seen
+        conversation.room = await source.named_room(conversation.room)
     if _follow_ending(conversation, item):
         changed = True
     if _follow_marks(conversation, item, source):
@@ -533,7 +536,8 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     ``started_at`` is the first message's time (message time, not ingest). ``address`` is who the
     conversation is with as the channel addresses them: each other side's sender joins it; a message
     WE wrote first names them through its recipients — so a conversation we started can be continued.
-    A message posted in a room (``room_of``: a group) names the room instead — never the member who wrote.
+    A message posted in a room (``room_of``: a group) names the room instead — never the member who wrote:
+    the room is ``conversation.room``, and its ``participants`` are the people who wrote there.
     Answers whether anything changed (the caller saves)."""
     from email.utils import getaddresses  # noqa: PLC0415
 
@@ -544,6 +548,12 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     room = _room_of(item)
     if room:
         who = [(room, "")]
+        if conversation.room is None:
+            from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom  # noqa: PLC0415
+
+            conversation.room, changed = ChatRoom(channel=conversation.channel, address=room), True
+            # A conversation stamped before rooms listed its room as a person: it is the room now.
+            conversation.participants = [p for p in conversation.participants if _fold(p.address) != _fold(room)]
     elif not ours:
         address = str(item.author_external_id or "").strip()
         who = [(address, display_name_of(item.author_display or "", ""))] if address else []
@@ -554,11 +564,17 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     known = {_fold(a) for a in conversation.address or []}
     joined = [(w, name) for w, name in who if _fold(w) not in known]
     if joined:
+        conversation.address, changed = [*(conversation.address or []), *(w for w, _name in joined)], True
+    # Who is drawn on the participants line: the people the conversation is with — in a room, those who wrote there.
+    writer = str(item.author_external_id or "").strip()
+    people = joined if not room else [] if ours or not writer else [(writer, display_name_of(item.author_display or "", ""))]
+    drawn = {_fold(p.address) for p in conversation.participants}
+    people = [(w, name) for w, name in people if _fold(w) not in drawn]
+    if people:
         from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile  # noqa: PLC0415
 
-        conversation.address = [*(conversation.address or []), *(w for w, _name in joined)]
         conversation.participants = [*conversation.participants, *(
-            ContactProfile(channel=conversation.channel, address=w, name=name.strip() or None) for w, name in joined)]
+            ContactProfile(channel=conversation.channel, address=w, name=name.strip() or None) for w, name in people)]
         changed = True
     return changed
 
@@ -829,6 +845,9 @@ async def _place_message(
     }
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
+    # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.
+    if isinstance(raw := getattr(item, "raw", None), dict) and isinstance(raw.get("metadata"), dict):
+        payload["metadata"] = raw["metadata"]
     if item.reply_to_external_id:
         # Two lookups, no derivation: the parent item by its natural key, then
         # its message row by the reference column. A parent that has not

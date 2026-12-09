@@ -26,3 +26,4 @@ source_hash: 5cf41e9794e4e22d
 
 ## Fixed
 - An offline server no longer blocks a page — a small closeable tag says Flowpad isn't running.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

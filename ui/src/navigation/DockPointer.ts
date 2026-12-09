@@ -3,7 +3,13 @@ import {
   automationsPointer,
   type AutomationsRoute,
 } from '@src/components/automations/automations-pointer';
-import { PROJECT_DEPLOY_MAIN_AGENT_PARAM, PROJECT_DEPLOYMENT_PARAM, UUID_SOURCE, pointerForWebUrl, webUrlFromPointer } from '@sdk';
+import {
+  PROJECT_DEPLOY_MAIN_AGENT_PARAM,
+  PROJECT_DEPLOYMENT_PARAM,
+  UUID_SOURCE,
+  pointerForWebUrl,
+  webUrlFromPointer,
+} from '@sdk';
 import {
   Agent,
   AgenticProcess,
@@ -169,15 +175,7 @@ export const CHILD_PARAM = 'child';
 export const CHILD_SECTION_PARAM = 'child_section';
 const CHILD_SEGMENT = 'child';
 /** The sections a child can be opened from. */
-export const CHILD_SECTIONS = [
-  'channel',
-  'data_source',
-  'schedule',
-  'mcp',
-  'skill',
-  'doc',
-  'credential',
-] as const;
+export const CHILD_SECTIONS = ['channel', 'data_source', 'schedule', 'mcp', 'skill', 'doc', 'credential'] as const;
 export type ChildSection = (typeof CHILD_SECTIONS)[number];
 
 function isChildSection(value: string | undefined): value is ChildSection {
@@ -350,6 +348,15 @@ export const CAPABILITY_PARAM = 'capability';
  * added) and is excluded from `tabHash`. Pairs with `DockPointer.accessKeyRequest`.
  */
 export const ACCESS_KEY_REQUEST_PARAM = 'access-key-request';
+
+/**
+ * URL query-param key carrying a machine's request for a new DEVICE onto the hub's Machines page
+ * (`/dock/hub/machines?device-request=<id>&node=<compute_node typeid>`). The machine mints the id
+ * (it lives 10 minutes) and shows that URL as a code; the phone that scans it offers itself to the
+ * machine with the id, and waits there for Approve. Travels with {@link NODE_PARAM}. Rides in
+ * `options` and is excluded from `tabHash`. Pairs with `DockPointer.deviceRequest`.
+ */
+export const DEVICE_REQUEST_PARAM = 'device-request';
 
 /**
  * URL query-param key asking the app to open the Remote control panel — the one that drops from
@@ -852,6 +859,16 @@ export class DockPointer implements IDockPointer {
    */
   get accessKeyRequest(): { id: string; node: string } | null {
     const id = this.options?.[ACCESS_KEY_REQUEST_PARAM];
+    const node = this.options?.[NODE_PARAM];
+    return id && node ? { id, node } : null;
+  }
+
+  /**
+   * The device request this dock carries — its id and the machine (a compute_node typeid) that
+   * shows the code — or null. Both or nothing. See {@link DEVICE_REQUEST_PARAM}.
+   */
+  get deviceRequest(): { id: string; node: string } | null {
+    const id = this.options?.[DEVICE_REQUEST_PARAM];
     const node = this.options?.[NODE_PARAM];
     return id && node ? { id, node } : null;
   }
@@ -1391,6 +1408,14 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** Project Home's People tab, rebased onto `/dock/project/<projectId>/project-people`. */
+  static forProjectPeople(projectId: string, layout: Layout = Layout.DOCK): DockPointer {
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_PEOPLE, undefined, layout),
+      projectId,
+    );
+  }
+
   /**
    * The project's Deployments page, rebased onto `/dock/project/<projectId>/project-deployments`: on one
    * deployment (`deploymentId`), or with New deployment open and `mainAgentId` (an agent id) preset as main.
@@ -1404,7 +1429,12 @@ export class DockPointer implements IDockPointer {
     if (opts.deploymentId) options[PROJECT_DEPLOYMENT_PARAM] = opts.deploymentId;
     if (opts.mainAgentId) options[PROJECT_DEPLOY_MAIN_AGENT_PARAM] = opts.mainAgentId;
     return DockPointer.rebaseAssetsOntoProject(
-      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_DEPLOYMENTS, Object.keys(options).length ? options : undefined, layout),
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_DEPLOYMENTS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
       projectId,
     );
   }
@@ -2627,6 +2657,19 @@ export class DockPointer implements IDockPointer {
     return this.toJSON() ?? (this.isRoot ? this.plainJSON : null);
   }
 
+  /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
+   *  project — a project pointer is re-rooted at `projectId`, any other dock drops
+   *  its presenting project. */
+  inOwnProject(projectId: string): DockPointer {
+    const pointer =
+      this.viewType === ViewType.PROJECT
+        ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+        : this.pointer;
+    const copy = new DockPointer(this.viewType, pointer, this.options, this.layout, this.page);
+    copy.storedWorkspaceContent = this.storedWorkspaceContent;
+    return copy;
+  }
+
   /** This dock, presented in `projectId` (see {@link presentedIn}). */
   presentedInProject(projectId: string): DockPointer {
     const copy = new DockPointer(this.viewType, this.pointer, this.options, this.layout, this.page);
@@ -2697,7 +2740,10 @@ export class DockPointer implements IDockPointer {
     // ASSETS scope-folding above, and the same reduction `tabHash` keys on.
     const folded = this.foldedPointer;
     if (folded !== null) {
-      return JSON.stringify({ viewType: this.viewType, pointer: folded });
+      // A project page held by a workspace keeps its address: its chip reopens the page, not the project,
+      // and the backend can tell it from the project anchor.
+      const pointer = this.projectLandingPage && this.workspaceHost ? this.pointer : folded;
+      return JSON.stringify({ viewType: this.viewType, pointer });
     }
     return this.plainJSON;
   }

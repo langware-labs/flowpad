@@ -10,7 +10,7 @@
  */
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
-import type { APIEndpoint, APIEndpointPriceRule, LLMEndpointKind } from '@sdk';
+import type { APIEndpoint, APIEndpointPriceFactor, APIEndpointPriceRule, LLMEndpointKind } from '@sdk';
 
 import { emptyDraft, type EndpointDraft } from './endpoint-catalog';
 import {
@@ -26,10 +26,14 @@ import {
 /** What a root can be said to serve; anything else is typed (`Other`). */
 export const API_KINDS = [
   { id: 'image.generate', label: msg`Images` },
+  { id: 'image.edit', label: msg`Image edits` },
   { id: 'video.generate', label: msg`Video` },
 ] as const;
 
-/** One price rule as the form holds it. `times` is `field` or `field=default`, comma separated. */
+/**
+ * One price rule as the form holds it. `times` is `field`, `field=default`, optionally followed by a
+ * value map in braces (`image_size=1{1K:1,2K:1.5,4K:3.4}`), comma separated.
+ */
 export interface PriceRuleRow {
   path: string;
   usd: string;
@@ -76,12 +80,61 @@ export function emptyApiEndpointDraft(kind: LLMEndpointKind = 'root'): EndpointD
   };
 }
 
-function timesText(rule: APIEndpointPriceRule): string {
-  return (rule.times ?? [])
-    .map((factor) =>
-      factor.default === undefined || factor.default === 1 ? factor.field : `${factor.field}=${factor.default}`,
-    )
-    .join(', ');
+function factorText(factor: APIEndpointPriceFactor): string {
+  const head =
+    factor.default === undefined || factor.default === 1 ? factor.field : `${factor.field}=${factor.default}`;
+  const map = factor.map && Object.keys(factor.map).length ? factor.map : null;
+  if (!map) return head;
+  return `${head}{${Object.entries(map)
+    .map(([key, value]) => `${key}:${value}`)
+    .join(',')}}`;
+}
+
+/** The form text of a rule's multipliers; `parseTimes` reads it back. */
+export function timesText(rule: APIEndpointPriceRule): string {
+  return (rule.times ?? []).map(factorText).join(', ');
+}
+
+/** Split on commas that are not inside a `{…}` value map. */
+function splitFactors(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of text) {
+    if (ch === '{') depth += 1;
+    if (ch === '}') depth = Math.max(0, depth - 1);
+    if (ch === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+function parseFactor(part: string): APIEndpointPriceFactor {
+  const brace = part.indexOf('{');
+  const head = (brace === -1 ? part : part.slice(0, brace)).trim();
+  const [field, fallback] = head.split('=').map((s) => s.trim());
+  const factor: APIEndpointPriceFactor = { field };
+  if (fallback !== undefined && fallback !== '') factor.default = Number(fallback);
+  if (brace !== -1) {
+    const body = part.slice(brace + 1, part.lastIndexOf('}') === -1 ? undefined : part.lastIndexOf('}'));
+    const map: Record<string, number> = {};
+    for (const entry of body.split(',')) {
+      const [key, value] = entry.split(':').map((s) => s.trim());
+      if (key) map[key] = Number(value);
+    }
+    if (Object.keys(map).length) factor.map = map;
+  }
+  return factor;
+}
+
+/** Read the form's multiplier text back into the hub's factors (`timesText` writes it). */
+export function parseTimes(text: string): APIEndpointPriceFactor[] {
+  return splitFactors(text).map(parseFactor);
 }
 
 export function apiEndpointDraftFrom(entity: APIEndpoint, kind?: LLMEndpointKind | null): EndpointDraft {
@@ -126,14 +179,7 @@ export function priceRules(rows: readonly PriceRuleRow[]): APIEndpointPriceRule[
     .map((row) => ({
       path: row.path.trim(),
       usd: Number(row.usd.trim() || '0'),
-      times: row.times
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((part) => {
-          const [field, fallback] = part.split('=').map((s) => s.trim());
-          return fallback !== undefined && fallback !== '' ? { field, default: Number(fallback) } : { field };
-        }),
+      times: parseTimes(row.times),
     }));
 }
 
@@ -151,10 +197,15 @@ export function validateApiEndpointDraft(draft: EndpointDraft): MessageDescripto
       problems.push(msg`A price must be a non-negative number.`);
     if (
       rules.some((rule) =>
-        (rule.times ?? []).some((f) => !f.field || (f.default !== undefined && !Number.isFinite(f.default))),
+        (rule.times ?? []).some(
+          (f) =>
+            !f.field ||
+            (f.default !== undefined && !Number.isFinite(f.default)) ||
+            Object.values(f.map ?? {}).some((value) => !Number.isFinite(value)),
+        ),
       )
     ) {
-      problems.push(msg`A price multiplier is a request field, optionally with =default.`);
+      problems.push(msg`A price multiplier is a request field, optionally with =default and a {value:factor} map.`);
     }
   } else if (!draft.id && !draft.source) {
     problems.push(msg`Choose the endpoint this one draws from.`);

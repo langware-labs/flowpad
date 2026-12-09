@@ -4,15 +4,16 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Conversation, dataContext, User } from '@sdk';
+import { Conversation, dataContext, Project, User } from '@sdk';
 
-const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[] }));
+const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[], projects: [] as unknown[] }));
 vi.mock('@src/components/contact-picker/use-contacts', () => ({ useContacts: () => ({ contacts: state.contacts }) }));
 vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: state.members }) }));
+vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: state.projects }) }));
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: null }) }));
 vi.mock('@src/components/conversation/channel-attribution', () => ({
   useChannelAttribution: () => ({ attributionForConversation: () => null }),
-  SourceChip: () => null,
+  SourceChip: ({ room }: { room?: string }) => room ?? null,
 }));
 vi.mock('@sdk/react/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -36,7 +37,7 @@ const people = () => screen.getAllByTestId('participant');
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  Object.assign(state, { contacts: [], members: [] });
+  Object.assign(state, { contacts: [], members: [], projects: [] });
 });
 
 describe('ParticipantsLine', () => {
@@ -103,5 +104,36 @@ describe('ParticipantsLine', () => {
     expect(people()).toHaveLength(2);
     expect(screen.queryByTestId('untrusted-badge')).toBeNull();
     expect(screen.queryByTestId('trust-button')).toBeNull();
+  });
+
+  it('a room conversation: the room is a chip of its own, and its project is named on what it holds', () => {
+    const room = { channel: 'slack', address: 'C1', name: '#acme-dev' };
+    const yossi = { channel: 'slack', address: 'U1', name: 'Yossi Katz' };
+    state.projects = [
+      new Project({ id: '55555555-5555-4555-8555-555555555555', name: 'acme', stakeholders: { rooms: [room], profiles: [yossi] } }),
+    ];
+    state.contacts = [new User({ id: '66666666-6666-4666-8666-666666666666', trusted: true, profiles: [yossi] })];
+    render(
+      <ParticipantsLine
+        conversation={
+          new Conversation({
+            id: '77777777-7777-4777-8777-777777777777',
+            channel: 'slack',
+            channel_spec: { transport: 'source' } as never,
+            address: 'C1',
+            project_id: '55555555-5555-4555-8555-555555555555',
+            room,
+            participants: [yossi, { channel: 'slack', address: 'U2', name: 'Maya Stern' }],
+          })
+        }
+        typeId={null}
+      />,
+    );
+    expect(screen.getByTestId('room-chip').textContent).toContain('#acme-dev');
+    const [first, second] = people();
+    expect(people()).toHaveLength(2); // the room is not one of the people
+    expect(screen.getAllByTestId('stakeholder-project-chip')).toHaveLength(2); // the room's, and Yossi's
+    expect(within(first).getByTestId('stakeholder-project-chip').textContent).toBe('acme');
+    expect(within(second).queryByTestId('stakeholder-project-chip')).toBeNull();
   });
 });

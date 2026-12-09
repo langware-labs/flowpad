@@ -31,7 +31,9 @@ SHAPE = {
 @pytest.fixture
 def box(tmp_path, monkeypatch):
     """An instance folder of its own (never the real one), signed out, IT Sessions at its default."""
-    settings = SimpleNamespace(instance_dir=tmp_path / "instance", records_root=tmp_path / "records")
+    settings = SimpleNamespace(
+        instance_dir=tmp_path / "instance", records_root=tmp_path / "records", flow_home=tmp_path / "flow_home"
+    )
     settings.instance_dir.mkdir()
     monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: settings)
     login = {"block": NOBODY}
@@ -88,6 +90,18 @@ def test_setting_writes_the_preference_file(box):
     prefs = json.loads((box.settings.instance_dir / "preferences.json").read_text())
     assert prefs[it_session.PREF_IT_SESSIONS] is True
     assert it_session.refusal() is None
+
+
+def test_a_remote_control_node_refuses_it_whatever_the_preference(box):
+    """A machine set up from Remote control is its owner's own, behind a passkey: IT never runs on it."""
+    from flow_sdk.core.compute import access_keys
+
+    it_session.set_it_sessions(True)
+    assert it_session.refusal() is None
+    access_keys.set_node("compute_node-1", "@box", locked=True, path=box.settings.flow_home / access_keys.STORE_FILE)
+    assert it_session.refusal() == it_session.LOCKED
+    box.login["block"] = PERSON
+    assert it_session.refusal() == it_session.LOCKED
 
 
 def test_signed_in_person_refuses(box):

@@ -48,13 +48,13 @@ def _sender_key(message) -> str:
 
 
 async def recount_untrusted(conversation_id: str) -> None:
-    """Stamp ``Conversation.untrusted_count``: the distinct senders with a held message in it."""
+    """Stamp ``Conversation.untrusted_count``: how many :func:`held_senders` it has."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
 
     if not conversation_id:
         return
-    senders = {_sender_key(m) for m in await _blocked_messages(str(conversation_id))}
+    senders = await held_senders(str(conversation_id))
     conversation = await Conversation.get_by_id(str(conversation_id))
     if conversation is not None and int(conversation.untrusted_count or 0) != len(senders):
         conversation._set_projection("untrusted_count", len(senders), PROJECTION_SENTINEL)
@@ -97,10 +97,11 @@ async def release_contacts(contacts: list) -> None:
 
 
 async def held_senders(conversation_id: str) -> list[tuple]:
-    """Everyone a message of this conversation is held from, once each: (sender, the name they wrote under)."""
+    """Everyone a message of this conversation is held from, once each: (sender, the name they wrote under).
+    A held message that names nobody (a channel's own notice) has no sender to trust; "Run once" releases it."""
     senders = {}
     for message in await _blocked_messages(str(conversation_id)):
-        if message.sender is not None:
+        if message.sender is not None and message.sender.names_someone:
             senders.setdefault(_sender_key(message), (message.sender, message.sender_name))
     return list(senders.values())
 

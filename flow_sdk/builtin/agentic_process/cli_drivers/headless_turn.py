@@ -185,6 +185,9 @@ async def run_headless_turn(
             finally:
                 from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
+                if hasattr(process, "take_stored_links"):  # a callback set during the turn survives the tail's saves
+                    await process.take_stored_links()
+
                 cleanup(process)
                 turns.discard()
                 unregister_prompt_worker(process.id, worker)

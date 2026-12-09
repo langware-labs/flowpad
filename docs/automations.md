@@ -154,6 +154,30 @@ A recommended undecided rule is a row of the project's setup (`automation` requi
 (`POST project/<id>/setup-automation {typeid, on}`), and the "Setup required" button counts it. The
 Automations screen's switch writes the same machine-local value.
 
+## An agent's schedules, and who gets the result
+
+A schedule is a trigger asset inside the agent's folder (`agentic-assets/trigger/<slug>/trigger.json`, one
+`run_agent` action; writer `builtin/agent_schedule.py`).
+
+**`deliver_to` says who gets each run's result** — an email or a hub user id, checked by `delivery_address`
+because it is pasted into a command line. It is opt-in: without it the result stays in the run's own transcript.
+It is **never in `trigger.json`** (the file is committed, the address is one person's): locally it is the row's
+private `deliver_to`, written only by `set_trigger_delivery`, so it does not travel with the project. A Flowpad
+cloud schedule keeps it on the hub row's action.
+
+| Who runs the schedule | A run with `deliver_to` |
+| --- | --- |
+| this machine, signed in as a person | is told to open a NEW conversation with them (`flow conversation new`) |
+| this machine, signed in as an agent | fails: an agent may not open a conversation |
+| Flowpad cloud, on a machine signed in as an agent | writes into the schedule's one conversation, which the hub makes. Only the schedule's owner may receive it |
+
+**A deployed agent schedules itself** with `flow agent schedule <agent> "<prompt>" --name … --cron …
+[--timezone …] [--deliver-to …]`; its system prompt tells it to (`schedule_block`). The row is made on Flowpad
+cloud, whose clock wakes a paused machine; it belongs to the person who deployed the agent. The hub limits how
+many it may have and how often they run. **It cancels only what it made** (`flow agent unschedule`).
+`flow agent schedules` also lists the schedules that came as files with the project, marked `cancellable: false`:
+a person wrote them, and only a person switches them off.
+
 ## A callback into a session
 
 A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --at <ISO time> | --in 2h` (`schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
@@ -182,9 +206,27 @@ session id is one machine's, so no `trigger.json` can say it.
   same callback woken by the reply instead of a clock (`builtin/reply_callbacks.py`): a TAG rule on
   `entity.child_created` for the conversation (every write path emits it), `awaits_reply` = the message,
   `fire_once`, `expires_at` (default 3 days). The first later message written by a person — not a session, not
-  an agent; quoted or not — fires it, and the session reads the callback line plus the reply. Arming checks the
-  conversation once, so a reply that landed while nothing listened still fires. Unanswered at `expires_at`: a
-  message in the rule's Automations conversation says so, and it never fires.
+  an agent — fires it, with two limits: a message that quotes another question a session asked answers that
+  one, and a question that tags people is answered only by them. `--follow` keeps it firing on every such
+  message until `expires_at`. The session reads the callback line, then the reply quoted under it and marked
+  as the other side's words, with the text of what was asked. Arming checks the conversation once, so a reply
+  that landed while nothing listened still fires. Unanswered at `expires_at`: a message in the rule's
+  Automations conversation says so, the session is told, and it never fires. The session is also told when a
+  person cancels the wait, and when the hub refuses the message it waits on.
+- **Or when a live session is decided.** `flow conversation live-session <id> --on-reply "<prompt>"` waits on
+  the request: only its approval or decline fires it — nothing the host chats meanwhile. A wait on a turn sent
+  into a live session is fired by the line that says the host could not run it.
+- **One wake-up per idle moment.** Callbacks that pile up behind a running turn are handed over as one prompt.
+  A terminal session gets the next queued prompt at its ready edge, never straight after the last one was typed.
+- **The same moves from Python.** `Conversation.send(text, by=session, on_reply="<prompt>", wait=<timedelta>)`
+  is the session asking and waiting (`follow=True` for every answer, `form=` a `MessageForm`, `mentions=` the
+  people tagged);
+  `AgenticProcess.call_back(prompt, at=<time>)` or `(prompt, every="10m", times=N | until=<time>)` sets a
+  clock and `callbacks()` lists what still waits; `Trigger.fire()` is the scheduler's tick and `cancel()` the
+  end by hand (`tell_session=True` when it is not the session's own); `forked()` is a sibling that takes none of the callbacks; `session.queue.prompts` is what the
+  session was handed. `tests/unit/automations/test_conversation_scenarios.py` walks the 30 scenarios of
+  `docs/plans/conversation-trigger-scenarios.md` on these, one `test_<nn>_…` each, and a turn is run by a Python function standing in for the model (`Agent` in
+  `tests/unit/automations/_helpers.py`).
 - **What an automation posts is a card.** Every message an automation writes into its own conversation
   carries an `automation.result` (`AutomationResult`) as its `card.value.json`: `status` (done · expired ·
   cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The

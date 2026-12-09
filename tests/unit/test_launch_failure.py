@@ -120,6 +120,7 @@ def test_headless_turn_failure():
     retry401 = {"type": "system", "subtype": "api_retry", "error_status": 401, "error": "authentication_failed"}
     for events, returncode, code in (
         ([retry401], None, "key_rejected"),
+        ([retry401, {"type": "result", "is_error": False, "result": "done"}], None, None),  # retried past it
         ([], 1, "cli_crashed"),
         ([{"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}], 1, "signed_out"),
         ([{"type": "result", "is_error": True, "result": "API Error: 500"}], 1, None),
@@ -163,6 +164,15 @@ async def test_headless_crash_latches_before_end_once():
     for frame, code in ((status_frame("exit-error", "x"), None), (final_end_frame(), "cli_crashed")):
         await base.latch_turn_failure(proc, worker, frame)
         assert ((await AgenticProcess.get_by_id(proc.id)).launch_failure or {}).get("code") == code
+
+
+async def test_an_answered_turn_clears_a_stale_sign_in_card():
+    await (proc := AgenticProcess(id=str(uuid.uuid4()), status="running", pty_mode=False)).save()
+    proc.latch_launch_failure(LaunchError.of(LaunchErrorCode.SIGNED_OUT, "401"), phase="first_turn")
+    worker = ClaudeCLIStreamWorker()
+    worker._observe_session_events({"type": "result", "is_error": False, "result": "done"})
+    await base.latch_turn_failure(proc, worker, final_end_frame())
+    assert (await AgenticProcess.get_by_id(proc.id)).launch_failure is None
 
 
 async def test_cli_killed_mid_turn_by_quitting_flowpad_is_not_a_crash(monkeypatch, tmp_path):
@@ -239,7 +249,11 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
     got._make_pty_exit_callback()(1)  # "No, exit"
     await coros[0]
     got = await AgenticProcess.get_by_id(proc.id)
-    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == ("error.bypass_warning", "bypass_warning", None)
+    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == (
+        "error.bypass_warning",
+        "bypass_warning",
+        None,
+    )
 
 
 @pytest.mark.parametrize("kind, code", [("api_key", "key_rejected"), ("device", "signed_out")])

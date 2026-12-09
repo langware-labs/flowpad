@@ -194,4 +194,18 @@ const eq = (a, b, msg) => { assert.deepStrictEqual(a, b, msg); passed++; };
   ok(['/REMOVEENGINE', '/DELETEAPPDATA', '/DELETEDATA'].every((s) => init.includes(`"${s}"`)), 'silent switches are documented and parsed');
 }
 
+// ── a release build refuses to package without the generated licence notices (FLOWPAD-2345) ──
+{
+  const fs = require('fs');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notices-'));
+  const release = { RELEASE_VERSION: 'v9.9.9', FLOWPAD_NOTICES_DIR: dir };
+  const none = load({ env: release });
+  ok(!none.ok && /release build without THIRD_PARTY_LICENSES\.txt/.test(none.error), 'a release without THIRD_PARTY_LICENSES.txt fails');
+  fs.writeFileSync(path.join(dir, 'THIRD_PARTY_LICENSES.txt'), 'x');
+  fs.writeFileSync(path.join(dir, 'LICENSES.chromium.html'), 'x');
+  ok(load({ env: release }).ok, 'a release with its notices loads');
+  ok(load({ env: { FLOWPAD_NOTICES_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'notices-')) } }).ok, 'a non-release build (no RELEASE_VERSION) is not gated');
+}
+
 console.log(`${path.basename(__filename)}: ${passed} assertions passed`);

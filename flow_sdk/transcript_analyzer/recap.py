@@ -8,6 +8,10 @@ Pure parsing, any worker; the model that reads the digest is the caller's busine
 
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
+
 from flow_sdk.core.compute.declared_value import value_from_reply
 from flow_sdk.schema.data_spec.recap_spec import MAX_SUGGESTIONS, RecapSpec, RecapSuggestion
 
@@ -104,7 +108,54 @@ def recap_digest(transcript: AgentTranscriptFile, *, max_chars: int = _DEFAULT_M
 RECAP_AGENT = "recap"
 
 
-def recap_prompt(digest: str, *, status: str = "", failure: str = "") -> str:
+_TAIL_BYTES = 64_000
+_STOP_HOOK = "session-scoped Stop hook is now active"
+
+
+def timeout_facts(path: "str | Path | None", *, now: float | None = None) -> str:
+    """What a recap needs to tell a hung turn from a slow one; "" without a transcript.
+
+    The tail reads "timed out" from one fact — a user line older than the limit in a file still being
+    written — so these are the facts that fact misses: how long the FILE has been quiet, what the last
+    tool call was, whether background work still runs, whether a stop hook (a goal) holds the turn.
+    Read with the same scan the status came from (``_scan_reversed``), so the two never disagree.
+    """
+    from .worker_status import _scan_reversed, running_background_tasks  # noqa: PLC0415
+
+    if not path:
+        return ""
+    now = now or time.time()
+    try:
+        stat = Path(path).stat()
+        with open(path, "rb") as f:
+            f.seek(max(0, stat.st_size - _TAIL_BYTES))
+            chunk = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    _type, _subtype, stop_reason, user_ts, _boundary = _scan_reversed(chunk)
+    call = None
+    for line in reversed(chunk.splitlines()):
+        if '"tool_use"' not in line:
+            continue
+        try:
+            content = json.loads(line).get("message", {}).get("content") or []
+        except (ValueError, AttributeError):
+            continue
+        call = next((c for c in reversed(content) if isinstance(c, dict) and c.get("type") == "tool_use"), None)
+        if call:
+            break
+    facts = [f"transcript file last written {int(now - stat.st_mtime)}s ago"]
+    if user_ts is not None:
+        facts.append(f"last user/tool-result line stamped {int(now - user_ts)}s ago")
+    if call is not None:
+        facts.append(f"last tool call: {call.get('name')} {json.dumps(call.get('input'))[:300]}")
+    facts.append(f"background work still running: {'yes' if running_background_tasks(path) else 'no'}")
+    facts.append(f"a stop hook (goal) holds the turn: {'yes' if _STOP_HOOK in chunk else 'no'}")
+    facts.append(f"the worker's last turn ended with: {stop_reason or 'nothing yet'}")
+    return "\n".join(facts)
+
+
+def recap_prompt(digest: str, *, status: str = "", failure: str = "", timeout: str = "") -> str:
     """The one prompt the recap agent gets: everything travels in it, so there is nothing to open.
 
     ``status`` is the session's saved status (``waiting.plan``, ``error.crashed``…) and ``failure``
@@ -112,10 +163,14 @@ def recap_prompt(digest: str, *, status: str = "", failure: str = "") -> str:
     """
     state = f"<status>{status}</status>\n" if status else ""
     state += f"<failure>\n{failure}\n</failure>\n" if failure else ""
+    state += f"<timeout>\n{timeout}\n</timeout>\n" if timeout else ""
+    shape = '{"summary": "...", "suggestions": [{"label": "...", "description": "..."}]'
+    if timeout:
+        shape += ', "verdict": "stuck|working|done", "extra_minutes": 5'
     return (
         "Write the recap of the session whose digest follows.\n\n"
         f"{state}<digest>\n{digest}\n</digest>\n\n"
-        'Answer with the JSON object only: {"summary": "...", "suggestions": [{"label": "...", "description": "..."}]}'
+        f"Answer with the JSON object only: {shape}}}"
     )
 
 
@@ -123,7 +178,7 @@ def recap_from_reply(reply: str) -> RecapSpec:
     """The recap in the agent's reply; ``ValueError`` when the reply has no summary.
 
     A suggestion that breaks its limits (a four-word label) is dropped, not the recap:
-    the status line is what the person came for.
+    the summary line is what the person came for.
     """
     value = value_from_reply(reply)
     if not isinstance(value, dict):
@@ -135,4 +190,9 @@ def recap_from_reply(reply: str) -> RecapSpec:
         except ValueError:
             continue
     # A pydantic ValidationError is a ValueError.
-    return RecapSpec(summary=value.get("summary") or "", suggestions=suggestions[:MAX_SUGGESTIONS])
+    return RecapSpec(
+        summary=value.get("summary") or "",
+        suggestions=suggestions[:MAX_SUGGESTIONS],
+        verdict=value.get("verdict"),
+        extra_minutes=value.get("extra_minutes"),
+    )

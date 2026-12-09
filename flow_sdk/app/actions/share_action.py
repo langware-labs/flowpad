@@ -365,6 +365,7 @@ async def conversation_add_message() -> ApiResponse:
     # `--on-reply`: the session waits for the reply to this message (builtin/reply_callbacks.py).
     on_reply = str(body.pop("on_reply", "") or "").strip()
     wait_seconds = body.pop("wait_seconds", None)
+    follow = bool(body.pop("follow", False))
     if on_reply and not origin_process:
         return ApiFailResponse(
             message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
@@ -381,7 +382,9 @@ async def conversation_add_message() -> ApiResponse:
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
-    if agent is not None and not (body.get("is_draft") or body.get("private")):
+    # Any session's `send` (it names its process), not only an agent's: on a channel conversation it reaches nobody.
+    # The app's own send box names no process and is not refused.
+    if origin_process and not (body.get("is_draft") or body.get("private")):
         wrong_command = await channel_send_refusal(body["conversation_id"])
         if wrong_command:
             return ApiFailResponse(message=wrong_command, status_code=409)
@@ -407,6 +410,7 @@ async def conversation_add_message() -> ApiResponse:
                 str(message_id),
                 on_reply,
                 timedelta(seconds=float(wait_seconds)) if wait_seconds else None,
+                follow=follow,
             )
         except ValueError as exc:
             response.data["waiting"] = {"error": str(exc)}
@@ -483,7 +487,7 @@ async def conversation_send_external() -> ApiResponse:
 
     Returns as soon as the send is DISPATCHED, not when it lands: an agent turn
     is tens of seconds and the conversation must stay usable. The reply appears
-    by the ordinary ingest route once the worker records it, sorted into place
+    by the ordinary ingest route once the send records it, sorted into place
     by its own timestamp — there is no outbound rendering path.
     """
     from flow_sdk.stream_inbox.outbound import dispatch_channel_reply  # noqa: PLC0415

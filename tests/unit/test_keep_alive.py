@@ -44,6 +44,7 @@ def hub(monkeypatch):
 
     monkeypatch.setattr(runtime.app_config, "get_config", lambda key: NODE if key == "compute_node_typeid" else None)
     monkeypatch.setattr(HubProxy, "call", staticmethod(_hub_post))
+    monkeypatch.setattr(runtime, "get_node_key", lambda: None)
     return sent
 
 
@@ -196,3 +197,74 @@ async def test_detached_work_keeps_the_machine_alive(hub, monkeypatch):
 
     assert await keep_alive.send_keep_alive_if_in_use() is True
     assert hub == [("compute_node", NODE_ID, "keep-alive")]
+
+
+# -- the machine's own key (hub ``machine_principal``) --------------------------------------------
+
+
+@pytest.fixture
+def machine_key_hub(hub, monkeypatch):
+    """A box the hub gave its own key: what keep-alive presents."""
+    seen: list = []
+
+    async def _call(method, entity_type, entity_id=None, action=None, *_, bearer=None, quiet=False, **__):
+        seen.append({"to": (entity_type, entity_id, action), "bearer": bearer, "quiet": quiet})
+        return {}
+
+    monkeypatch.setattr(runtime, "get_node_key", lambda: "fpk_live_machine")
+    monkeypatch.setattr(HubProxy, "call", staticmethod(_call))
+    return seen
+
+
+async def test_keep_alive_presents_the_machines_own_key(machine_key_hub):
+    keep_alive.note_user_activity()
+
+    assert await keep_alive.send_keep_alive_if_in_use() is True
+    assert machine_key_hub == [{"to": ("compute_node", NODE_ID, "keep-alive"), "bearer": "fpk_live_machine", "quiet": True}]
+
+
+async def test_a_bearer_call_never_touches_the_login(monkeypatch):
+    """``bearer`` goes out as the only Authorization, marked anonymous so the hooks neither add a login
+    nor sign anyone out or record the key on the answer."""
+    import httpx
+
+    sent: list = []
+
+    async def _send(method, url, **kwargs):
+        sent.append(kwargs)
+        return httpx.Response(200, json={"status": "SUCCESS", "data": {}}, request=httpx.Request(method, url))
+
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy._require_url", lambda *a, **k: "https://hub.test/x")
+    monkeypatch.setattr(HubProxy, "send", staticmethod(_send))
+
+    await HubProxy.call("POST", "compute_node", NODE_ID, "keep-alive", payload={}, bearer="fpk_live_machine")
+
+    assert sent[0]["headers"] == {"Authorization": "Bearer fpk_live_machine"} and sent[0]["anonymous"] is True
+
+
+@pytest.fixture
+def instance_dir(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk import instance_settings
+
+    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: SimpleNamespace(instance_dir=tmp_path))
+    return tmp_path
+
+
+def test_the_node_key_round_trips_and_is_private(instance_dir):
+    import os
+    import stat
+
+    assert runtime.get_node_key() is None
+    runtime.set_node_key("fpk_live_one")
+    runtime.set_node_key("fpk_live_two\n")
+
+    assert runtime.get_node_key() == "fpk_live_two"
+    assert stat.S_IMODE(os.stat(instance_dir / ".node_key").st_mode) == 0o600
+
+
+@pytest.mark.parametrize("bad", ["", "   "])
+def test_an_empty_node_key_is_refused(bad, instance_dir):
+    with pytest.raises(ValueError):
+        runtime.set_node_key(bad)

@@ -22,3 +22,4 @@ source_hash: 5eb85305262e99ed
 - Editing inside a list no longer crashes the markdown editor.
 - Setting up a desk agent that exists but isn't running starts it again instead of failing.
 - A teammate writing in a shared conversation writes as themselves.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

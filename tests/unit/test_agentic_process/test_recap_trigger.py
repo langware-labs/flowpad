@@ -19,11 +19,12 @@ class _Writer:
     def __init__(self) -> None:
         self.runs, self.release = 0, asyncio.Event()
         self.release.set()
+        self.recap = RECAP
 
     async def __call__(self, _process, **_known) -> RecapSpec:
         self.runs += 1
         await self.release.wait()
-        return RECAP
+        return self.recap
 
 
 @pytest.fixture
@@ -186,3 +187,38 @@ async def test_the_agent_that_wrote_a_recap_is_deleted_and_never_listed_under_th
         await recap_run.write_recap(proc)
     await recap_run.write_recap(proc, status="error.crashed", launch_failure={"detail": "Worker exited 1.5s after launch."})
     assert "Worker exited 1.5s" in seen["prompt"]
+
+
+async def _timed_out(writer, verdict: str, **more) -> AgenticProcess:
+    writer.recap = RecapSpec(summary="Waits on the test run.", verdict=verdict, **more)
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_FAILED, reason="timeout")
+    await _settled()
+    return await AgenticProcess.get_by_id(proc.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("verdict", "status", "needs_you"), [
+    ("working", "working", False),
+    ("done", "ready.done", True),
+    ("stuck", "error.turn.timeout", True),
+])
+async def test_the_recap_of_a_timed_out_turn_decides_where_it_goes(writer, verdict, status, needs_you):
+    proc = await _timed_out(writer, verdict, **({"extra_minutes": 7} if verdict == "working" else {}))
+    assert (proc.status, proc.needs_you) == (status, needs_you)
+    assert recap_trigger.in_grace(str(proc.id)) is (verdict == "working")
+    if verdict == "stuck":
+        assert proc.recap["verdict"] == "stuck"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_judged_working_too_often_is_stuck(writer):
+    writer.recap = RecapSpec(summary="Still running.", verdict="working", extra_minutes=1)
+    proc = await _session()
+    recap_trigger._EXTENDED[str(proc.id)] = recap_trigger._Extension(recap_trigger.MAX_RECHECKS, 0.0, asyncio.create_task(asyncio.sleep(0)))
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_FAILED, reason="timeout")
+    await _settled()
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert stored.status == "error.turn.timeout" and stored.recap["verdict"] == "stuck"

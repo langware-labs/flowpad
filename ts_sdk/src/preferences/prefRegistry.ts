@@ -39,6 +39,8 @@ export enum PrefKey {
   /** Signed out, a search-line request asks whether to sign in for smart navigation: 'ask' | 'skip'.
    *  The prompt's "Don't ask again" writes 'skip' (ui/src/navigation/smart-ask.ts). */
   SMART_NAVIGATION_SIGNIN = 'preferences.notifications.smart_navigation_signin',
+  /** Hours a live-session invitation we send waits for Approve (flow_sdk/preferences.py reads it). */
+  LIVE_SESSION_INVITE_HOURS = 'preferences.notifications.live_session_invite_hours',
   SCROLLBACK_LINES = 'preferences.advanced.scrollback_lines',
   EXPERIMENTAL_FLAGS = 'preferences.advanced.experimental_flags',
   DISKIO_BACKEND = 'preferences.advanced.diskio_backend',
@@ -345,6 +347,15 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
       { value: 'ask', label: 'Ask every time' },
       { value: 'skip', label: "Don't ask" },
     ],
+  },
+  [PrefKey.LIVE_SESSION_INVITE_HOURS]: {
+    key: PrefKey.LIVE_SESSION_INVITE_HOURS,
+    surfaced: true,
+    category: 'notifications',
+    label: 'Live session invitation validity (hours)',
+    description: 'How long a live session invitation you send waits for approval.',
+    dataType: PrefDataType.NUMBER,
+    defaultValue: 24,
   },
   [PrefKey.SMART_NAVIGATION_LOG]: {
     key: PrefKey.SMART_NAVIGATION_LOG,

@@ -59,6 +59,20 @@ class FieldType(StrEnum):
     BOOL = "bool"
 
 
+class DriverLimitsSpec(DataSpec):
+    """A driver's own limits, declared in its ``data_driver.json``. Blank = the engine's default for its
+    family (a message channel's read and send: 30s; any other family: none), and no cap on how many at once."""
+
+    #: Seconds one read of the outside system may take before it is stopped (``read_stopped``).
+    read_seconds: Optional[int] = Field(default=None, ge=1)
+    #: Seconds one send may take before it is stopped; its outcome is then unknown.
+    send_seconds: Optional[int] = Field(default=None, ge=1)
+    #: How many reads of this driver run at once, across every source; a read past it waits (``queued``).
+    concurrent_reads: Optional[int] = Field(default=None, ge=1)
+    #: How many sends of this driver run at once, across every source.
+    concurrent_sends: Optional[int] = Field(default=None, ge=1)
+
+
 class ManifestError(ValueError):
     """A manifest folder that cannot be loaded. The message is shown to an author."""
 
@@ -178,6 +192,8 @@ class DriverOfferSpec(DataSpec):
     fields: list[str] = Field(default_factory=list)
     #: Offered among the message channels (an empty stream inbox, "Add a channel"), as ``featured`` is.
     featured: bool = False
+    #: Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there.
+    sign_in_url: str = ""
 
 
 class DataDriverSpec(DataSpec):
@@ -266,6 +282,9 @@ class DataDriverSpec(DataSpec):
     default_name: str = ""
     #: Channels of this driver that are choices of their own in the picker (``DriverOfferSpec``).
     offers: list[DriverOfferSpec] = Field(default_factory=list)
+    #: How long one read or send may take and how many may run at once. The engine enforces them
+    #: (``ingest/read_run.py``); a driver never holds its own deadline or slot pool.
+    limits: DriverLimitsSpec = Field(default_factory=lambda: DriverLimitsSpec())
 
     @model_validator(mode="after")
     def _offers_name_real_fields(self) -> "DataDriverSpec":

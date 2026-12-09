@@ -9,11 +9,14 @@ only — the sync runtime (``flow_sdk.ingest``), the stream inbox and the pipes 
 built on it, never dependencies of it. See ``docs/data-management/source-contract-boundary.md``.
 """
 
-from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source
+from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source, on_stop, reads_as, report_progress
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import (
     AccessDenied,
+    AccountChanged,
+    BrowserRefused,
+    BrowserUnavailable,
     Conflict,
     InvalidCursor,
     NotFound,
@@ -82,6 +85,9 @@ from flow_sdk.sources.values import (
 )
 
 __all__ = [
+    "AccountChanged",
+    "BrowserRefused",
+    "BrowserUnavailable",
     "FileKind",
     "MessageFileData",
     "ReactionData",
@@ -147,6 +153,9 @@ __all__ = [
     "RecordSource",
     "Rejected",
     "Source",
+    "on_stop",
+    "reads_as",
+    "report_progress",
     "SourceBinding",
     "SourceError",
     "SourceItemSpec",

@@ -21,16 +21,18 @@ def _item(namespace: str, author: str):
 
 
 def test_a_group_message_addresses_the_group_not_its_writer():
-    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp")
+    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp", room=None)
     assert stamp_conversation(conversation, _item(f"123/groups/{GROUP}", "972500000001"), ours=False)
     stamp_conversation(conversation, _item(f"123/groups/{GROUP}", "972500000002"), ours=False)
     assert conversation.address == [GROUP]
+    assert conversation.room.is_same("whatsapp", GROUP), "the conversation knows the room it is held in"
+    assert [p.address for p in conversation.participants] == ["972500000001", "972500000002"], "drawn: who wrote there"
 
 
 def test_a_one_to_one_message_still_addresses_its_writer():
-    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp")
+    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp", room=None)
     stamp_conversation(conversation, _item("123/messages/972500000001", "972500000001"), ours=False)
-    assert conversation.address == ["972500000001"]
+    assert conversation.address == ["972500000001"] and conversation.room is None
 
 
 def _source(config, allowed=()):

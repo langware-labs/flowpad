@@ -79,6 +79,8 @@ def shipped_layers(tmp_path, monkeypatch):
     root.mkdir()
     (root / "common.md").write_text(f"---\nid: {uuid.uuid4()}\n---\n{MARKERS[L.COMMON]}\n", encoding="utf-8")
     (root / "common_ui.md").write_text(MARKERS[L.COMMON_UI] + "\n", encoding="utf-8")
+    for name in ("browser", "browser_none"):  # a session with a browser, and one with none
+        (root / f"{name}.md").write_text(MARKERS[L.BROWSER] + "\n", encoding="utf-8")
     monkeypatch.setattr(system_prompt, "SHIPPED_INSTRUCTIONS_DIR", root)
     return root
 
@@ -148,7 +150,7 @@ class Row:
     sites: tuple[str, ...] = ()
 
     def __post_init__(self):
-        # Every session has a browser, so every row carries its block — at its place in the order.
+        # Every session is told its browser, or that it has none: every row carries the block.
         object.__setattr__(self, "layers", tuple(sorted({*self.layers, L.BROWSER}, key=list(L).index)))
 
 
@@ -195,6 +197,14 @@ async def _live_session(e: Env) -> AgenticProcess:
     from flow_sdk.app.actions.execute_prompt import _reuse_or_spawn_headless
 
     process = await _reuse_or_spawn_headless(f"conversation-{uuid.uuid4()}", e.workdir())
+    process.worker_type = e.worker_type
+    return await process.save()
+
+
+async def _remote_control_chat(e: Env) -> AgenticProcess:
+    from flow_sdk.core.compute.remote_control_chat import _assistant_process
+
+    process = await _assistant_process(f"conversation-{uuid.uuid4()}")
     process.worker_type = e.worker_type
     return await process.save()
 
@@ -330,6 +340,7 @@ ROWS: tuple[Row, ...] = (
     Row("chief_of_staff", partial(_agent_deployment, chief_of_staff=True), (L.COMMON, L.INSTRUCTIONS, L.COS_TASKS)),
     Row("task_dispatch", _task_dispatch, (L.COMMON, L.INSTRUCTIONS), sites=("flow_sdk/tasks/dispatch.py",)),
     Row("live_session", _live_session, (L.COMMON,), sites=("flow_sdk/app/actions/execute_prompt.py",)),
+    Row("remote_control_chat", _remote_control_chat, (L.COMMON,), sites=("flow_sdk/core/compute/remote_control_chat.py",)),
     Row("graph_workflow_agent", _graph_workflow_agent, (L.COMMON,),
         sites=("flow_sdk/graph_workflow_manager/manager.py",)),
     Row("trigger", _trigger, (L.COMMON,), sites=("flow_sdk/automations/compat.py",)),
@@ -511,6 +522,7 @@ async def test_the_shipped_layers_load_from_the_wheel_path(monkeypatch):
     common_ui = system_prompt.shipped_layer("common_ui")
     assert common and not common.startswith("---")
     assert common_ui and "**Language:**" in common_ui and "flow show" in common_ui
+    assert all(system_prompt.shipped_layer(name).startswith(MARKERS[L.BROWSER]) for name in ("browser", "browser_none"))
 
 
 async def test_session_adopted_from_the_app_is_an_app_launch(tmp_path, monkeypatch, tmp_records_root):

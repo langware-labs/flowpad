@@ -1053,10 +1053,13 @@ class AgenticProcess(Entity):
 
     # ── Status: one writer ────────────────────────────────────────────────────
 
+    def is_persons_session(self) -> bool:
+        """A session someone answers: it has a tab and is not a run, analysis, wizard or conversation
+        worker. A background session (no tab, never shown) is nobody's to answer."""
+        return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
+
     def _needs_you(self, status: str, dismissed: bool) -> bool:
-        # A background session (no tab, never shown) is nobody's to answer.
-        return (not dismissed and ss.needs_you(status) and bool(self.visible)
-                and self.process_type not in _NOT_A_PERSONS_SESSION)
+        return not dismissed and ss.needs_you(status) and self.is_persons_session()
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
@@ -1141,9 +1144,14 @@ class AgenticProcess(Entity):
                 background_work=raw is WorkerStatus.BACKGROUND_WORK,
                 fresh_turn=self._turn_ran_unseen(),
             )
-        if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
-            reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
+        if raw is WorkerStatus.API_TIMEOUT:
+            from flow_sdk.builtin.agentic_process.recap_trigger import in_grace  # noqa: PLC0415 -- cycle
+
+            if in_grace(str(self.id)):  # the recap judged this quiet turn still working; its recheck decides
+                return False
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
+        if raw is WorkerStatus.ERROR:
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=self._turn_error_reason(raw))
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -2831,25 +2839,31 @@ class AgenticProcess(Entity):
             visible = bool((body or {}).get("visible", False))
             owner = request_info.someone_typeid if request_info else None
 
-            # The fork establishes its own name from its prompt/provider evidence.
-            new_proc = AgenticProcess.fork(
-                session_id=self.session_id,
-                workdir=self.workdir,
-                worker_type=self.worker_type,
-                cli_config=self.cli_config,
-                project_id=self.project_id,
-                visible=visible,
-                # A chat (headless) fork stays headless: its first prompt boots the
-                # forked worker through ``headless_prompt`` instead of a PTY.
-                pty_mode=self.pty_mode,
-                shared_context_entities=list(self.shared_context_entities or []),
-                name=None,
-            )
-            await new_proc.save(owner)
+            new_proc = await self.forked(visible=visible, owner=owner)
             return ApiSuccessResponse(data={"id": new_proc.id, "type": new_proc.type})
         except Exception as e:
             logger.exception("AgenticProcess %s fork_action error: %s", self.id, e)
             return ApiFailResponse(message=str(e))
+
+    async def forked(self, *, visible: bool = False, owner: Any = None) -> "AgenticProcess":
+        """A saved sibling that starts from this session's history (the provider's own fork). It takes
+        the history and the context, never the callbacks: those keep calling this session."""
+        # The fork establishes its own name from its prompt/provider evidence.
+        new_proc = AgenticProcess.fork(
+            session_id=self.session_id,
+            workdir=self.workdir,
+            worker_type=self.worker_type,
+            cli_config=self.cli_config,
+            project_id=self.project_id,
+            visible=visible,
+            # A chat (headless) fork stays headless: its first prompt boots the
+            # forked worker through ``headless_prompt`` instead of a PTY.
+            pty_mode=self.pty_mode,
+            shared_context_entities=list(self.shared_context_entities or []),
+            name=None,
+        )
+        await new_proc.save(owner)
+        return new_proc
 
     async def wait(
         self,
@@ -3102,7 +3116,7 @@ class AgenticProcess(Entity):
                 )
                 return
             q.log("drain_check", source, reason="ok")
-            head = q.pop(source=source)  # persists removal + logs "pop"
+            head = q.pop_turn(source=source)  # persists removal + logs "pop"
             if head is None:
                 return
             q.log("inject", source, entry_id=head.get("id"), prompt=str(head.get("prompt", ""))[:200])
@@ -3135,8 +3149,10 @@ class AgenticProcess(Entity):
             # until some later external submit — turns submitted faster than they
             # run (slow codex/copilot) pile up undrained. One drain per completed
             # turn keeps the queue aligned with output/turn completion.
+            # Not into a terminal: what was just typed has not reached its transcript, so the worker
+            # still reads idle and the next entry would be typed on top of it. Its ready edge drains.
             try:
-                if not self.queue.is_empty:
+                if not self.queue.is_empty and not self.pty_mode:
                     self._schedule_queue_drain("chain")
             except Exception:
                 pass
@@ -3161,6 +3177,20 @@ class AgenticProcess(Entity):
         self._schedule_queue_drain("enqueue")
         return entry
 
+    async def call_back(self, prompt: str, **when: Any) -> Any:
+        """Set a callback into this session (``Trigger.call_back``): ``at=<time>`` once, or
+        ``every='10m'`` with ``times`` / ``until``."""
+        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+        return await Trigger.call_back(self, prompt, **when)
+
+    async def callbacks(self) -> list:
+        """The callbacks this session set that still wait — a time, a repeat, a reply — read from the
+        stored row, so a rule linked after this instance was loaded is counted."""
+        from flow_sdk.builtin.trigger import pending_callbacks  # noqa: PLC0415
+
+        return await pending_callbacks(await type(self).get_by_id(self.id) or self)
+
     async def deliver_when_idle(self, prompt: str, *, source: str, trigger: Any = None) -> "PromptResult":
         """Hand *prompt* to this session whatever it is doing: bring its tab back, queue the prompt
         (the queue injects it at the next idle edge), and start the session when it is stopped.
@@ -3172,7 +3202,9 @@ class AgenticProcess(Entity):
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         executor = str(self.typeid)
-        if source == "trigger" and trigger is not None and await self.is_detached():
+        from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
+
+        if source == CALLBACK_SOURCE and trigger is not None and await self.is_detached():
             # A worker still runs this session with no terminal: a trigger does not end it on its own.
             # The run is missed, said in the rule's Automations conversation with Run now (which does).
             from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415
@@ -6409,8 +6441,8 @@ class AgenticProcess(Entity):
         ``USER_INPUT_TOOLS``), and the background work still running when a turn
         ends (``Stop``).
 
-        Set at creation, before the first launch, so it never flips
-        ``restart_required``.
+        Set by every launch of a person's session (``prepare_process_assets``),
+        before the restart snapshot is taken, so it never flips ``restart_required``.
         """
         from flow_sdk.builtin.hooks.types import HookScope  # noqa: PLC0415
 
@@ -6443,7 +6475,9 @@ class AgenticProcess(Entity):
         Every turn end reports the whole current list, and the end of each piece
         of work wakes the worker for a turn of its own, so the list empties by
         itself. It is stamped with the worker that reported it: work never
-        outlives its worker.
+        outlives its worker. A ``!`` command the person ran is theirs, not the
+        worker's: one left hanging (a login waiting on a browser) must not keep a
+        finished session out of "Needs you".
         """
         tasks = [
             {
@@ -6454,6 +6488,9 @@ class AgenticProcess(Entity):
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
+        if any(t["type"] == "shell" for t in tasks):
+            by_person = await asyncio.to_thread(self._person_task_ids)
+            tasks = [t for t in tasks if t["id"] not in by_person]
         if tasks == self.background_tasks():
             return
         context = dict(self.context_data or {})
@@ -7095,6 +7132,18 @@ class AgenticProcess(Entity):
             if k in latest_context:
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt
+
+    async def take_stored_links(self) -> None:
+        """Take the context links stored meanwhile. A turn holds this row from its start and saves it at
+        its end; a callback the session set during the turn linked itself to the STORED row, and the
+        tail's save would drop that link (``flow process schedules`` then shows nothing)."""
+        try:
+            stored = await type(self).get_by_id(self.id)
+        except Exception:  # noqa: BLE001 — keep what we hold
+            logger.debug("take_stored_links: could not read %s", self.id, exc_info=True)
+            return
+        if stored is not None:
+            self.shared_context_entities = stored.shared_context_entities
 
     async def save(self, owner=None, notify: bool = True):
         """Override to maintain ``restart_required`` automatically.
@@ -7814,6 +7863,12 @@ class AgenticProcess(Entity):
         self._goal_met()
         self.pending_user_input()
         self._worker_status_detail(status)
+
+    def _person_task_ids(self) -> frozenset[str]:
+        """Background tasks the person started (a ``!`` command), not the worker. Only Claude answers."""
+        check = getattr(self.driver, "person_task_ids", None)
+        path = transcript_cache.transcript_path(self) if check else None
+        return check(path) if path else frozenset()
 
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""

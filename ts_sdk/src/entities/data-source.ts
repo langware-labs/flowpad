@@ -64,6 +64,7 @@ export interface IDataSource extends IEntity {
   poll_interval_seconds?: number;
   window_days?: number;
   thread_timeout_seconds?: number | null;
+  read_limit_seconds?: number | null;
   /** Where a file source's payload lands locally: `record` | `none` | `copy` | `symlink`. */
   reflect?: string;
   /** The folder a `copy`/`symlink` source places into. */
@@ -200,6 +201,8 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
   window_days: number = 7;
   /** A thread quiet this long is over: the next message starts a new thread. Null = never. */
   thread_timeout_seconds: number | null = null;
+  /** Seconds one read may take before it is stopped; null = the channel's own limit (`driver.limits`). */
+  read_limit_seconds: number | null = null;
   /** The provider's opaque resume token — one per source, since a source is ONE
    *  stream. Null until the first pass completes, and after `reset`. */
   cursor: string | null = null;
@@ -237,6 +240,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.poll_interval_seconds = entity.poll_interval_seconds ?? this.poll_interval_seconds;
     this.window_days = entity.window_days ?? this.window_days;
     this.thread_timeout_seconds = entity.thread_timeout_seconds ?? this.thread_timeout_seconds;
+    this.read_limit_seconds = entity.read_limit_seconds ?? this.read_limit_seconds;
     this.cursor = entity.cursor ?? this.cursor;
     this.manifest = entity.manifest ?? this.manifest;
     this.high_water = entity.high_water ?? this.high_water;
@@ -472,6 +476,22 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.post('sync');
   }
 
+  /** Start a read NOW and answer at once. The answer is admission only: how the read goes and ends arrives as
+   *  `ingest.<provider>.sync.progress` events (and `readStatus`). Not admitted: in setup or paused (`detail`). */
+  async startRead(): Promise<ReadAdmission> {
+    return this.post('start_read');
+  }
+
+  /** This source's running read, or how its last one ended; null when it has not been read since the app started. */
+  async readStatus(): Promise<ReadProgress | null> {
+    return (await this.get<ReadProgress | null>('read_status')) ?? null;
+  }
+
+  /** Stop the running read, as its time limit would: nothing it read is saved; the next check reads again. */
+  async stopRead(): Promise<{ stopped: boolean }> {
+    return this.post('stop');
+  }
+
   /** Stop polling, or resume it. A resumed source returns to where it stood and its driver re-checks
    *  it; this row takes where it landed — `active`, or `setup` with what it still waits on. */
   async setEnabled(enabled: boolean): Promise<void> {
@@ -497,6 +517,38 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
 }
 
 /** What one Pull answered (`POST data_source/<id>/sync`): the cycle's counts, or why it did not run. */
+export interface ReadAdmission {
+  admitted: boolean;
+  requested_at?: string;
+  detail: string;
+  status?: SourceStatus;
+}
+
+/** Where a read is (`ReadStage` in `read_progress_spec.py`). */
+export type ReadStage = 'queued' | 'connecting' | 'fetching' | 'saving' | 'done' | 'failed' | 'stopped';
+
+/** One read of one source (`ingest.read_progress`): as it runs, and how it ended. */
+export interface ReadProgress {
+  source_id: string;
+  provider: string;
+  run_id: string;
+  trigger: string;
+  stage: ReadStage;
+  started_at: string | null;
+  ended_at: string | null;
+  limit_s: number | null;
+  page: number;
+  checked: number;
+  in_use: number;
+  worker_id: string | null;
+  result: { created: number; updated: number; unchanged: number; removed: number } | null;
+  reason: 'timeout' | 'user' | null;
+  stopped_in: ReadStage | null;
+  error_code: string | null;
+  error_detail: string | null;
+  seconds: number | null;
+}
+
 export interface SyncReport {
   /** False when the source was not runnable (in setup, or paused); `detail` says why. */
   ran?: boolean;

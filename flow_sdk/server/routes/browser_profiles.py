@@ -16,6 +16,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from flow_sdk.schema.data_spec.spec import DataSpec
 
 from flow_sdk.builtin.faas.serve_static import inject_api_origin
 from flow_sdk.core.browser_command import grammar_of, with_browser
@@ -109,11 +110,82 @@ def _setup_page() -> str:
 
 
 @router.get(f"{SETUP_PATH}/whoami")
-def browser_whoami(request: Request):
+async def browser_whoami(request: Request, process: str = Query(""), check: str = Query("")):
     """Which browser this is: the id its setup page left in a cookie, None when it was never set
-    up here (or the cookie was cleared). An agent opens this in its own tab to know its browser."""
+    up here (or the cookie was cleared). A session opens this in its own tab with ``process`` (its
+    id): the answer then says whether that is the session's browser (``match``), and the result is
+    recorded here — the proof that makes its row ``connected``, or the failure shown on it. Setup's
+    round trip opens it with ``check`` (its token): the result goes on that check
+    (``core/browser_check.py``)."""
     browser = browser_id_of(request.cookies.get(_browser_cookie(request), "")) or None
-    return ApiSuccessResponse(data={"browser_id": browser, "name": name_of(browser) if browser else None})
+    data: dict = {"browser_id": browser, "name": name_of(browser) if browser else None}
+    if check:
+        from flow_sdk.core import browser_check  # noqa: PLC0415
+
+        data["checked"] = browser_check.answered(check, browser)
+    if process and not check:
+        from flow_sdk.core import browser_check  # noqa: PLC0415
+
+        # A session that is setup's check turn: its answer is the check's too.
+        browser_check.answered_by_process(process, browser)
+    if process:
+        data.update(await _check_session(process.removeprefix("agentic_process-"), browser))
+    return ApiSuccessResponse(data=data)
+
+
+async def _check_session(process_id: str, browser: str | None) -> dict:
+    """Compare the browser a tab is in with the one session ``process_id`` has, and record it."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
+
+    session = await AgenticProcess.get_by_id(process_id)
+    if session is None:
+        return {"expected": "", "match": False}
+    launch = await browser_choice.resolve_for(session)
+    before = session.context_data or {}
+    match = await asyncio.to_thread(browser_choice.record_check, session, launch, browser, utc_now_iso())
+    if session.context_data != before:
+        await session.save()
+    return {"expected": launch.browser, "match": match}
+
+
+class BrowserCheckRequest(DataSpec):
+    browser: str
+
+
+@router.post(f"{SETUP_PATH}/check")
+def browser_check_start(req: BrowserCheckRequest):
+    """Start setup's round trip for a browser (``core/browser_check.py``); the setup page polls
+    ``GET`` for its answer."""
+    from flow_sdk.core import browser_check  # noqa: PLC0415
+
+    if refused := _not_local():
+        return refused
+    try:
+        return ApiSuccessResponse(data=browser_check.start(browser_id_of(req.browser) or req.browser).model_dump(mode="json"))
+    except ValueError as exc:
+        return _fail(404, "UNKNOWN_BROWSER", str(exc))
+
+
+@router.get(f"{SETUP_PATH}/check")
+def browser_check_status(browser: str = Query("")):
+    """The browser's round trip as it stands, with what the page shows beside it: its name and
+    where its extension comes from."""
+    from flow_sdk import browsers  # noqa: PLC0415
+    from flow_sdk.core import browser_check  # noqa: PLC0415
+
+    browser = browser_id_of(browser) or browser
+    row = browsers.get_browser(browser)
+    if row is None:
+        return _fail(404, "UNKNOWN_BROWSER", f"{browser!r} is not a browser on this computer")
+    return ApiSuccessResponse(data={**browser_check.status(browser).model_dump(mode="json"),
+                                    "name": row.name, "needs": row.needs, "state": row.state, "install_url": row.install_url,
+                                    "managed": row.owner == "flowpad",
+                                    # Who reaches it: the worker driving its extension, else Flowpad's own window.
+                                    "via": "Flowpad" if row.owner == "flowpad" else "Claude Code"})
 
 
 @router.get(SETUP_PATH)

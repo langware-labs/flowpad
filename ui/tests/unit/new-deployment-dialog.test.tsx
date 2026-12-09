@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, Project } from '@sdk';
+import { Agent, Deployment, Project } from '@sdk';
 import { notify } from '@src/notifications';
 
 vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', () => ({
@@ -49,6 +49,7 @@ function renderDialog(presetMainAgentId: string | null = null, recommended: stri
   const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
   projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true })];
   const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment: { id: 'dep-1' } } as never);
+  vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
   vi.spyOn(project, 'deployDefaults').mockResolvedValue({
     environment: 'production',
     environments: ['production'],
@@ -113,7 +114,9 @@ describe('New deployment', () => {
     expect(screen.getByTestId('new-deployment-steps')).toHaveTextContent('Medium · $0.28 / hour');
     expect(screen.getByTestId('mock-checklist')).toBeInTheDocument();
     expect(screen.getByTestId('new-deployment-environment')).toHaveTextContent('production');
-    await waitFor(() => expect(screen.getByTestId('new-deployment-source-ref')).toHaveAttribute('placeholder', 'abc123'));
+    await waitFor(() =>
+      expect(screen.getByTestId('new-deployment-source-ref')).toHaveAttribute('placeholder', 'abc123'),
+    );
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     // The size travels with the deploy; nothing is written into agent.json (it would dirty the checkout).
     await waitFor(() =>
@@ -180,7 +183,9 @@ describe('New deployment', () => {
     pick('hourly', 'sm');
     expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
-    await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ mainAgentId: `agent-${AGENT_ID}` })));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ mainAgentId: `agent-${AGENT_ID}` })),
+    );
     cleanup();
     const second = renderDialog(null, `agent-${AGENT_ID}`);
     pick('hourly', 'sm');
@@ -207,6 +212,19 @@ describe('New deployment', () => {
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ sourceKind: 'tag', sourceRef: 'v1.2' })),
+    );
+  });
+
+  it('a bare variable gets a field of its own and travels with Launch; the mode starts Shared', async () => {
+    const { deploy, requirements } = renderDialog(AGENT_ID);
+    requirements.mockResolvedValue([{ kind: 'variable', name: 'GCP_KEY', vars: [] }] as never);
+    pick('hourly', 'sm');
+    fireEvent.change(await screen.findByTestId('new-deployment-value-GCP_KEY'), { target: { value: 'v' } });
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(
+        expect.objectContaining({ agentMode: 'shared', values: { GCP_KEY: { GCP_KEY: 'v' } } }),
+      ),
     );
   });
 });

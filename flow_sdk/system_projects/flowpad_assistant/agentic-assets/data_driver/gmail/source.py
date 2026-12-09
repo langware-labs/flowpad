@@ -24,6 +24,7 @@ import base64
 import imaplib
 import re
 import smtplib
+import socket
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -34,7 +35,7 @@ from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parseda
 from functools import partial
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Sequence
 
-from flow_sdk.sources.base import positive_int
+from flow_sdk.sources.base import on_stop, positive_int
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, calendar_part
@@ -446,14 +447,52 @@ def endpoint(spec: str, default_host: str, default_port: int) -> tuple[str, int,
     return host or default_host, int(port) if port.isdigit() else default_port, scheme.lower() not in ("imap", "smtp")
 
 
+def _free_on_stop(sock: socket.socket) -> socket.socket:
+    """Let the engine free this connection when it stops the read or send it is part of (its limit, a
+    person's Stop): shutting the socket returns a call blocked on it -- the TLS handshake, the greeting, a
+    FETCH the server never answers. The read limit is the one deadline; the socket gets none of its own."""
+
+    def shut() -> None:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    on_stop(shut)
+    return sock
+
+
+class IMAP_PLAIN(imaplib.IMAP4):
+    def _create_socket(self, timeout):
+        return _free_on_stop(super()._create_socket(timeout))
+
+
+class IMAP_TLS(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        # Registered BEFORE the handshake: a server that accepts and never answers blocks right there.
+        sock = _free_on_stop(imaplib.IMAP4._create_socket(self, timeout))
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
+class SMTP_PLAIN(smtplib.SMTP):
+    def _get_socket(self, host, port, timeout):
+        return _free_on_stop(super()._get_socket(host, port, timeout))
+
+
+class SMTP_TLS(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        sock = _free_on_stop(smtplib.SMTP._get_socket(self, host, port, timeout))
+        return self.context.wrap_socket(sock, server_hostname=self._host)
+
+
 def imap_client(host_spec: str = "") -> imaplib.IMAP4:
     host, port, tls = endpoint(host_spec, IMAP_HOST, IMAP_SSL_PORT)
-    return imaplib.IMAP4_SSL(host, port) if tls else imaplib.IMAP4(host, port)
+    return IMAP_TLS(host, port) if tls else IMAP_PLAIN(host, port)
 
 
 def smtp_client(host_spec: str = "") -> smtplib.SMTP:
     host, port, tls = endpoint(host_spec, SMTP_HOST, SMTP_SSL_PORT)
-    return smtplib.SMTP_SSL(host, port) if tls else smtplib.SMTP(host, port)
+    return SMTP_TLS(host, port) if tls else SMTP_PLAIN(host, port)
 
 
 def list_inbox(mailbox: Mailbox, saved_validity: str, floor: int, since: Optional[datetime], limit: int, modseq: int = 0) -> Snapshot:

@@ -1,0 +1,9 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "id": {"shape": "string", "description": "Unique id; events name it in `lane`."},
+    "label": {"shape": "string", "description": "The row's name: short (a person, an agent, a tool)."},
+    "kind": {"shape": "?enum:person|agent|tool|model|system", "description": "What acts on this lane; sets the colour of its marks."},
+    "note": {"shape": "?string", "description": "Shown on hover and in the Table view."}
+  }
+}

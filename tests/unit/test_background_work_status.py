@@ -8,12 +8,13 @@ background command or subagent the turn launched is still going. Claude's
 
 from __future__ import annotations
 
+import json
 from unittest.mock import patch
 
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcessContextKey
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -79,3 +80,31 @@ async def test_background_work_does_not_outlive_its_worker_or_hide_a_running_tur
         assert process.background_tasks() == []
         assert process.fetch_worker_status() is WorkerStatus.COMPLETE
     assert AgenticProcessContextKey.WORKER_STARTED_AT.value in process.context_data
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("no_side_effects")
+async def test_a_command_the_person_ran_is_not_the_workers_background_work(tmp_path):
+    # The person's ``! gcloud auth application-default login`` hung on its browser redirect and Claude
+    # moved it to the background; Claude's own ``Stop`` still lists it as running.
+    transcript = tmp_path / "session.jsonl"
+    bash_stdout = (
+        "<bash-stdout>Your browser has been opened to visit: …\n"
+        "Command did not complete within its 120s timeout and was moved to the background (ID: bjb5qbws8)."
+        "</bash-stdout><bash-stderr></bash-stderr>"
+    )
+    record = {"type": "user", "message": {"role": "user", "content": bash_stdout}}
+    transcript.write_text(json.dumps(record, separators=(",", ":")) + "\n")  # compact, as Claude writes it
+    login = {"id": "bjb5qbws8", "type": "shell", "status": "running", "description": "gcloud auth application-default login"}
+
+    process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", status="running", pty_mode=True)
+    process.enable_worker_report_hooks()
+    with (
+        patch.object(transcript_cache, "transcript_path", return_value=transcript),
+        patch.object(AgenticProcess, "_discover_status_from_transcript", return_value=WorkerStatus.COMPLETE),
+    ):
+        await process.on_hook(_stop(str(process.id), [login, RUNNING[1]]))
+        assert [t["id"] for t in process.background_tasks()] == ["b09jt2leb"]  # the worker's own still counts
+
+        await process.on_hook(_stop(str(process.id), [login]))
+        assert process.fetch_worker_status() is WorkerStatus.COMPLETE

@@ -1394,7 +1394,9 @@ async def handle_add_message(
         # Session messages always ride the HTTP slow path: the WS bridge body
         # is text-only and would drop the session-snapshot carrier attachment.
         and not remote_worker_session_id
-        # So do replies: the WS body has no room for the quote / thread root.
+        # So do replies: the WS body has no room for the quote / thread root. A quote of a message
+        # outside any thread has no root, so the quote is asked about by itself.
+        and not reply_to_id
         and not thread_root_id
         # So do tags: the WS body is text-only, and the hub must read who was tagged.
         and not mentions
@@ -1610,6 +1612,16 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     sender_id = sender.get("user_id") or None
     sender_name = sender.get("name") or ""
     open_session = await RemoteWorkerSession.open_for_conversation(conv.id, sender_id)
+    if body.get("status_only"):
+        # A read: the open session, else the caller's newest in any state (ended / declined show), else "none".
+        # It never requests one -- checking a status must not knock on someone's machine.
+        if open_session is None and sender_id:
+            mine = await RemoteWorkerSession.get_all({"conversation_id": conv.id, "guest_user_id": sender_id})
+            mine = [r for r in mine if not r.is_prompt_request]
+            open_session = max(mine, key=lambda r: r.started_at or r.last_activity_at or "") if mine else None
+        if open_session is None:
+            return ApiSuccessResponse(data={"id": None, "status": "none"})
+        return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
     if open_session is not None:
         return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
 
@@ -1636,6 +1648,9 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         return ApiFailResponse(
             message="turn_kinds must name one or more of: " + ", ".join(ALL_TURN_KINDS), status_code=400
         )
+    from flow_sdk.preferences import live_session_invite_hours  # noqa: PLC0415
+
+    invite_hours = live_session_invite_hours()
     session = RemoteWorkerSession(
         conversation_id=conv.id,
         guest_user_id=sender_id,
@@ -1644,6 +1659,7 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         host_name=host_name,
         reply_policy=reply_policy,
         requested_turn_kinds=asked,
+        invite_valid_hours=invite_hours,
         status=RemoteWorkerSessionStatus.PENDING,
     )
     session.mark_activity()
@@ -1652,18 +1668,24 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     # snapshot that brought that here would be overwritten by this stale copy.
     # The line anchors the session in the chat as its first message; the host
     # records it as the starting message when the request lands.
-    await emit_session_event(
+    requested = await emit_session_event(
         session,
         "requested",
         someone_typeid,
         # Read on BOTH sides (the guest's session view shows it too): no "your".
         text=f"{sender_name or 'Your collaborator'} asks {host_name or 'the host'} for a live session",
         marker_extra={
-            SESSION_START_MARKER_KEY: SessionStartSettings(reply_policy=reply_policy, turn_kinds=asked).model_dump(
-                exclude_none=True
-            )
+            SESSION_START_MARKER_KEY: SessionStartSettings(
+                reply_policy=reply_policy, turn_kinds=asked, invite_valid_hours=invite_hours
+            ).model_dump(exclude_none=True)
         },
     )
+    origin_process, on_reply = str(body.get("origin_process") or "").strip(), str(body.get("on_reply") or "").strip()
+    if requested and origin_process and on_reply:
+        # The session that asked waits on the request: its approval or decline wakes it (reply_callbacks).
+        from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+        await reply_callbacks.create(origin_process, str(conv.id), requested, on_reply)
     return ApiSuccessResponse(data=session.model_dump(mode="json"))
 
 

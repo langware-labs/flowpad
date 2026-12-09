@@ -657,7 +657,16 @@ async def _post_draft_waiting_feed_entry(reply: str, conversation_id: str, draft
 
 
 def _peer_of(conv: "Conversation", user_id: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    """(user_id, name, email) of the first roster member that is not ``user_id``."""
+    """(user_id, name, email) of the other side: on a help-desk ticket the person who asked for help
+    (``initiated_by`` — staff answering it are not its members, and the support account is), else
+    the first roster member that is not ``user_id``."""
+    requester = getattr(conv, "initiated_by", None) if getattr(conv, "kind", None) == "helpdesk" else None
+    if requester and requester != user_id:
+        for p in [*(getattr(conv, "members", None) or []), *(getattr(conv, "participants", None) or [])]:
+            p = p if isinstance(p, dict) else p.model_dump()
+            if requester in (p.get("user_id"), p.get("address")):
+                return requester, p.get("name") or p.get("email"), p.get("email")
+        return requester, None, None
     for p in getattr(conv, "members", None) or []:
         if not isinstance(p, dict):
             continue
@@ -700,7 +709,13 @@ async def resolve_or_mint_session(
     sender = getattr(fm, "sender_id", None)
     if session is not None and not session.admits(sender):
         # Someone else's session: the sender gets one of their own, waiting for its own Approve.
-        logger.warning("[session] fm=%s from %s names %s's session %s — not joined", fm.id, sender, session.guest_user_id, session.id)
+        logger.warning(
+            "[session] fm=%s from %s names %s's session %s — not joined",
+            fm.id,
+            sender,
+            session.guest_user_id,
+            session.id,
+        )
         session, sid = None, None
     if session is None and not sid:
         # A re-delivered opening prompt finds its own row; any other unstamped
@@ -725,6 +740,7 @@ async def resolve_or_mint_session(
             reply_policy=(start.reply_policy if start else None),
             prompt_limit=(start.prompt_limit if start else None),
             requested_turn_kinds=(start.turn_kinds if start else None),
+            invite_valid_hours=(start.invite_valid_hours if start else None),
         )
     else:
         # Fill-only: an existing row keeps what it has; save only when a field
@@ -745,6 +761,7 @@ async def resolve_or_mint_session(
             _fill("reply_policy", start.reply_policy)
             _fill("prompt_limit", start.prompt_limit)
             _fill("requested_turn_kinds", start.turn_kinds)
+            _fill("invite_valid_hours", start.invite_valid_hours)
         _fill("guest_user_id", getattr(fm, "sender_id", None))
         _fill("guest_name", getattr(fm, "sender_name", None))
         _fill("host_user_id", host_user_id)
@@ -1585,9 +1602,7 @@ async def _local_is_guest_of(fm: "FlowMessage", local_id: Optional[str]) -> bool
     return session.guest_user_id in {i for i in (local_id, cloud_id) if i}
 
 
-async def _host_session_for(
-    fm: "FlowMessage", conv: "Conversation", local_id: Optional[str]
-) -> "RemoteWorkerSession":
+async def _host_session_for(fm: "FlowMessage", conv: "Conversation", local_id: Optional[str]) -> "RemoteWorkerSession":
     """The host side of an inbound session message: its resolved-or-minted session.
 
     The host's identity on the session is the CLOUD user id — the id the guest's

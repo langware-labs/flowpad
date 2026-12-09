@@ -1,53 +1,69 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
-import type { Task } from '@sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { type Task, TypeId } from '@sdk';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { ConversationTasksPanel } from '@src/components/conversation/ConversationTasksPanel';
 
-/** The conversation drawer's Tasks tab: open tasks by default, every task on request. */
+vi.mock('@src/hooks/use-my-email', () => ({ useMyEmail: () => 'eran@x.com' }));
+
+/** Every task of one conversation — the drawer's Tasks tab and the header's Tasks dialog. */
 describe('ConversationTasksPanel', () => {
   const task = (id: string, title: string, status: string, extra: Partial<Task> = {}) =>
-    ({ id, title, status, created_date: `2026-10-04T10:00:0${id}Z`, ...extra }) as unknown as Task;
+    ({
+      id,
+      title,
+      status,
+      created_date: `2026-10-04T10:00:0${id}Z`,
+      dockPointer: DockPointer.forAssetEditorByTypeId(
+        'task',
+        new TypeId('task', `0000000${id}-0000-4000-8000-000000000000`),
+      ),
+      ...extra,
+    }) as unknown as Task;
   const tasks = [
-    task('1', 'Ship the renderer', 'to_do', { assignee: 'ron@x.com' }),
-    task('2', 'Dark-mode check', 'in_progress'),
-    task('3', 'Copy button', 'done'),
-    task('4', 'Old idea', 'to_do', { archived_at: '2026-10-01T00:00:00Z' }),
+    task('1', 'Ship the renderer', 'to_do', { assignee: 'ron@x.com', reporter: 'eran@x.com' }),
+    task('2', 'Copy button', 'done', { assignee: 'eran@x.com' }),
+    task('3', 'Fix the 403', 'to_do', { assignee: 'eran@x.com', reporter: 'ami.levy@x.com' }),
+    task('4', 'Dark-mode check', 'in_progress'),
   ];
-  const titles = () => screen.getAllByTestId('conversation-task-row').map((r) => r.textContent ?? '');
-
-  it('shows only the open tasks by default, newest first', () => {
+  const panel = (props: Partial<Parameters<typeof ConversationTasksPanel>[0]> = {}) =>
     render(
       <MemoryRouter>
-        <ConversationTasksPanel tasks={tasks} />
+        <ConversationTasksPanel tasks={tasks} {...props} />
       </MemoryRouter>,
     );
-    expect(titles().map((t) => t.split('New')[0].split('In progress')[0])).toEqual([
+  const rows = () => screen.getAllByTestId('conversation-task-row');
+
+  it('lists every task: open ones assigned to me first, then other open ones, then closed ones dimmed', () => {
+    panel();
+    expect(rows().map((r) => r.querySelector('.font-medium')?.textContent)).toEqual([
+      'Fix the 403',
       'Dark-mode check',
       'Ship the renderer',
+      'Copy button',
     ]);
-    expect(screen.getByRole('button', { name: /^Open/ }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('2');
-    expect(screen.getByRole('button', { name: /^All/ }).textContent).toContain('4');
+    expect(rows()[3].className).toContain('opacity-60');
+    expect(rows()[0].className).not.toContain('opacity-60');
   });
 
-  it('shows every task once "All" is picked', () => {
-    render(
-      <MemoryRouter>
-        <ConversationTasksPanel tasks={tasks} />
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /^All/ }));
-    expect(titles()).toHaveLength(4);
+  it('says who reported it and who owns it, leaving out a person it does not have', () => {
+    panel();
+    expect(rows()[0].textContent).toContain('Reported by: Ami Levy · Owner: Eran');
+    expect(rows()[3].textContent).toContain('Owner: Eran');
+    expect(rows()[3].textContent).not.toContain('Reported by');
+  });
+
+  it('tells its host a row opened its task', () => {
+    const onOpen = vi.fn();
+    panel({ onOpen });
+    fireEvent.click(screen.getAllByTitle('Open task')[0]);
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 
   it('says so when the conversation has no tasks', () => {
-    render(
-      <MemoryRouter>
-        <ConversationTasksPanel tasks={[]} />
-      </MemoryRouter>,
-    );
+    panel({ tasks: [] });
     expect(screen.queryByTestId('conversation-task-row')).toBeNull();
-    expect(screen.getByTestId('conversation-tasks-panel').textContent).toContain('No tasks yet');
+    expect(document.body.textContent).toContain('No tasks yet');
   });
 });

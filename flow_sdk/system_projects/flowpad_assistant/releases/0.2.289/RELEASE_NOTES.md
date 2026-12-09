@@ -29,3 +29,4 @@ source_hash: 8fe4292e7eaa9961
 - **Previews** — a received HTML preview no longer opens blank the second time.
 - **Browser** — opening a managed browser brings its window forward on macOS; the integrated browser setup page works inside a Flowpad tab.
 - **Sleep** — waking the machine is no longer reported as a frozen app.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

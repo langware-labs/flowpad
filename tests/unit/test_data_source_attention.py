@@ -129,7 +129,7 @@ class TestAttentionFastLane:
     async def test_a_declaring_driver_arms_the_lease(self, monkeypatch):
         from flow_sdk.ingest import poller
 
-        async def _no_poll(source, now):
+        async def _no_poll(source, now, trigger="schedule"):
             poller._inflight.discard(str(source.id))
 
         monkeypatch.setattr(poller, "_run_poll", _no_poll)  # no network in a unit test
@@ -160,7 +160,7 @@ class TestAttentionFastLane:
         src = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         polled: list[str] = []
 
-        async def _fake_run_poll(source, now):
+        async def _fake_run_poll(source, now, trigger="schedule"):
             polled.append(str(source.id))
             poller._inflight.discard(str(source.id))
 
@@ -192,7 +192,7 @@ class TestAttentionFastLane:
         from flow_sdk.ingest import poller
         from flow_sdk.ingest.health import SourceHealth
 
-        async def _no_poll(source, now):
+        async def _no_poll(source, now, trigger="schedule"):
             poller._inflight.discard(str(source.id))
 
         monkeypatch.setattr(poller, "_run_poll", _no_poll)  # no network in a unit test
@@ -242,7 +242,7 @@ class TestAttentionFastLane:
 
         polled: list[str] = []
 
-        async def _fake_run_poll(source, now):
+        async def _fake_run_poll(source, now, trigger="schedule"):
             polled.append(str(source.id))
             poller._inflight.discard(str(source.id))
 

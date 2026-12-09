@@ -71,7 +71,12 @@ export const PREF_GROUPS: PrefGroup[] = [
     tabs: [
       {
         id: 'sharing',
-        keys: [PrefKey.SHARE_MESSAGE_STATUS, PrefKey.SHARE_CLOUD_LINK, PrefKey.SMART_NAVIGATION_SIGNIN],
+        keys: [
+          PrefKey.SHARE_MESSAGE_STATUS,
+          PrefKey.SHARE_CLOUD_LINK,
+          PrefKey.SMART_NAVIGATION_SIGNIN,
+          PrefKey.LIVE_SESSION_INVITE_HOURS,
+        ],
       },
       { id: 'this-machine', keys: [PrefKey.IT_SESSIONS] },
     ],

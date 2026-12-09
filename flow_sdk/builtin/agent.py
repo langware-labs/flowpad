@@ -1432,12 +1432,17 @@ class Agent(Entity):
 
     @action.post(action_name="add_schedule")
     async def add_schedule_action(self):
-        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled}`
-        — write a schedule under this agent; indexed and armed before returning."""
+        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled, deliver_to?}`
+        — write a schedule under this agent; indexed and armed before returning. On a deployment of the agent
+        the schedule is made on Flowpad cloud instead (``add_cloud_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         body = await self._body()
-        return await self._place_answer(lambda: agent_schedule.add_schedule(self, body))
+
+        async def run():
+            return await agent_schedule.add_cloud_schedule(self, body) or await agent_schedule.add_schedule(self, body)
+
+        return await self._place_answer(run)
 
     @action.post(action_name="update_schedule")
     async def update_schedule_action(self):
@@ -1449,15 +1454,24 @@ class Agent(Entity):
         trigger_id = str(body.get("trigger_id") or "")
         return await self._place_answer(lambda: agent_schedule.update_schedule(self, trigger_id, body))
 
+    @action.get(action_name="schedules")
+    async def schedules_action(self):
+        """`GET /agent/<id>/schedules` — see ``agent_schedule.list_schedules``."""
+        from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
+
+        return await self._place_answer(lambda: agent_schedule.list_schedules(self))
+
     @action.post(action_name="remove_schedule")
     async def remove_schedule_action(self):
-        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row."""
+        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row. On a deployment of
+        the agent only what the agent made is cancelled (``remove_deployed_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         trigger_id = str((await self._body()).get("trigger_id") or "")
 
         async def remove():
-            await agent_schedule.remove_schedule(self, trigger_id)
+            if not await agent_schedule.remove_deployed_schedule(self, trigger_id):
+                await agent_schedule.remove_schedule(self, trigger_id)
             return {"deleted": True, "trigger_id": trigger_id}
 
         return await self._place_answer(remove)

@@ -24,6 +24,7 @@ from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.person_tasks import person_task_ids
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     load_session_history as _claude_load_session_history,
 )
@@ -718,6 +719,10 @@ class ClaudeDriver:
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""
         return goal_met(transcript_path)
+
+    def person_task_ids(self, transcript_path: Path) -> frozenset[str]:
+        """Background tasks the person's own ``!`` commands left running (``person_tasks``)."""
+        return person_task_ids(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session
