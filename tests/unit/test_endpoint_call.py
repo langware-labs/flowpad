@@ -72,9 +72,17 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """A signed-in box whose hub lists ONE endpoint serving both kinds. ``state`` steers the answers and
     records every ``invoke`` as ``(endpoint id, method, sub path, kind header, json, params)``."""
     decision_double.install(monkeypatch, tmp_path, instance="endpointcall")
-    from flow_sdk.instance_settings.api_endpoint import _serves_cache
+    from flow_sdk.instance_settings.api_endpoint import invalidate_api_endpoint_listing
 
-    _serves_cache.clear()
+    import flow_sdk.builtin.credential_resolver as credential_resolver
+
+    async def _no_placed_secrets(*_args, **_kwargs):
+        return {}
+
+    # A sealed endpoint is read from the env OR the machine's secret store: keep the real store out, or a
+    # budget another instance placed on this box answers first and the call goes out to a real hub.
+    monkeypatch.setattr(credential_resolver, "resolve_project_secrets", _no_placed_secrets)
+    invalidate_api_endpoint_listing()
     state: dict[str, Any] = {
         "rows": [ALLOCATION],
         "serves": dict(SERVES),
@@ -125,7 +133,7 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(kie, "POLL_SECONDS", 0.0)
     monkeypatch.setattr(veo, "POLL_SECONDS", 0.0)
     yield state
-    _serves_cache.clear()
+    invalidate_api_endpoint_listing()
     decision_double.release()
 
 
