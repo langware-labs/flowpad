@@ -1054,8 +1054,8 @@ class AgenticProcess(Entity):
     # ── Status: one writer ────────────────────────────────────────────────────
 
     def is_persons_session(self) -> bool:
-        """A session someone answers: it has a tab and is not a run, analysis, wizard or conversation
-        worker. A background session (no tab, never shown) is nobody's to answer."""
+        """A session someone answers: it has a tab and is not a run, analysis or wizard.
+        A background session (no tab, never shown) is nobody's to answer."""
         return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
 
     def _needs_you(self, status: str, dismissed: bool) -> bool:
@@ -9836,11 +9836,10 @@ class AgenticProcess(Entity):
 
 #: The saved status and the two flags written with it (``_project_status``).
 _STATUS_FIELDS = ("status", "dismissed", "needs_you")
-#: Sessions no person chats with: their results arrive elsewhere (a run, a conversation message, a wizard).
+#: Sessions no person chats with: their results arrive elsewhere (a run, an analysis, a wizard).
+#: Not CONVERSATION: a background one has no tab (``visible`` keeps it out); one opened from a message is.
 #: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
-_NOT_A_PERSONS_SESSION = frozenset(
-    {ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION}
-)
+_NOT_A_PERSONS_SESSION = frozenset({ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD})
 
 
 def _session_ended(status: str | None) -> bool:
