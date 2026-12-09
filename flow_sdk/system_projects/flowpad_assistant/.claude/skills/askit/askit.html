@@ -12,45 +12,45 @@
 .dark{--ok:142 60% 55%}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:hsl(var(--background));color:hsl(var(--foreground));font:13px/1.45 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:hsl(var(--background));color:hsl(var(--foreground));font:15px/1.5 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 .aq{display:flex;flex-direction:column;height:100%;min-height:0}
 .aq-top{padding:14px 24px 10px;border-bottom:1px solid hsl(var(--border))}
 /* the right 96px stay free: Flowpad's preview draws its reload and open-in-browser buttons there */
 .aq-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding-right:96px}
-.aq-h h1{font-size:16px;font-weight:600;margin:0}
-.aq-h .from{color:hsl(var(--muted-foreground));font-size:12px}
+.aq-h h1{font-size:20px;font-weight:600;margin:0}
+.aq-h .from{color:hsl(var(--muted-foreground));font-size:14px}
 .aq-h .acts{margin-left:auto;display:flex;gap:8px}
 .aq-ctl{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-.aq-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--muted-foreground));font:inherit;font-size:12px;cursor:pointer}
+.aq-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--muted-foreground));font:inherit;font-size:14px;cursor:pointer}
 .aq-chip.on{background:hsl(var(--muted));color:hsl(var(--foreground))}
 .aq-chip b{font-weight:600;color:hsl(var(--foreground))}
-.aq-keys{margin-left:auto;white-space:nowrap;color:hsl(var(--muted-foreground));font-size:11px}
+.aq-keys{margin-left:auto;white-space:nowrap;color:hsl(var(--muted-foreground));font-size:13px}
 .aq-keys kbd{border:1px solid hsl(var(--border));border-radius:4px;padding:0 4px;font:inherit}
 .aq-list{flex:1;min-height:0;overflow:auto;padding:6px 24px 16px}
 .aq-empty{padding:40px 0;text-align:center;color:hsl(var(--muted-foreground))}
-.aq-q{display:grid;grid-template-columns:28px 1fr;gap:2px 8px;padding:10px;border-radius:8px;border-left:2px solid transparent}
+.aq-q{display:grid;grid-template-columns:32px 1fr;gap:2px 8px;padding:10px;border-radius:8px;border-left:2px solid transparent}
 .aq-q+.aq-q{border-top:1px solid hsl(var(--border)/.6)}
 .aq-q.cur{background:hsl(var(--muted)/.35)}
 .aq-q.chg{border-left-color:hsl(var(--primary))}
 .aq-n{color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums;padding-top:1px}
 .aq-t{font-weight:500}
-.aq-t .tag{margin-left:8px;font-size:10px;font-weight:600;color:hsl(var(--primary));border:1px solid hsl(var(--primary)/.5);border-radius:999px;padding:0 6px}
-.aq-why{grid-column:2;color:hsl(var(--muted-foreground));font-size:12px}
+.aq-t .tag{margin-left:8px;font-size:12px;font-weight:600;color:hsl(var(--primary));border:1px solid hsl(var(--primary)/.5);border-radius:999px;padding:0 6px}
+.aq-why{grid-column:2;color:hsl(var(--muted-foreground));font-size:14px}
 .aq-o{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.aq-opt{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px;border-radius:6px;border:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));cursor:pointer;background:transparent;font:inherit;font-size:12px;text-align:left}
+.aq-opt{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:6px;border:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));cursor:pointer;background:transparent;font:inherit;font-size:14px;text-align:left}
 .aq-opt.rec1{border-style:dashed;border-color:hsl(var(--ok)/.6);color:hsl(var(--foreground))}
 .aq-opt.sel{border-style:solid;border-color:hsl(var(--primary));background:hsl(var(--primary)/.14);color:hsl(var(--foreground))}
-.aq-opt .rec{font-size:10px;color:hsl(var(--ok))}
+.aq-opt .rec{font-size:12px;color:hsl(var(--ok))}
 .aq-note{grid-column:2;margin-top:6px}
-.aq-note button{border:0;background:transparent;padding:0;color:hsl(var(--muted-foreground));font:inherit;font-size:12px;cursor:pointer}
+.aq-note button{border:0;background:transparent;padding:0;color:hsl(var(--muted-foreground));font:inherit;font-size:14px;cursor:pointer}
 .aq-note textarea{width:100%;min-height:32px;resize:vertical;border:1px solid hsl(var(--border));border-radius:6px;padding:6px 8px;background:hsl(var(--background));color:hsl(var(--foreground));font:inherit}
-.aq-foot{padding:10px 24px;border-top:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));font-size:12px}
-.aq-btn{white-space:nowrap;height:32px;padding:0 14px;border-radius:6px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--foreground));font:inherit;font-size:13px;cursor:pointer}
+.aq-foot{padding:10px 24px;border-top:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));font-size:14px}
+.aq-btn{white-space:nowrap;height:36px;padding:0 16px;border-radius:6px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--foreground));font:inherit;font-size:15px;cursor:pointer}
 .aq-btn.pri{background:hsl(var(--primary));border-color:hsl(var(--primary));color:hsl(var(--primary-foreground));font-weight:600}
 .aq-btn:disabled{opacity:.45;cursor:default}
 .aq-ban{margin:10px 24px 0;padding:10px 12px;border-radius:8px;border:1px solid hsl(var(--ok)/.5);background:hsl(var(--ok)/.1);display:flex;align-items:center;gap:10px}
 .aq-ban.bad{border-color:hsl(var(--bad));background:hsl(var(--bad)/.1)}
-.aq-pre{margin:10px 24px 0;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--muted)/.3);padding:10px 12px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;user-select:all}
+.aq-pre{margin:10px 24px 0;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--muted)/.3);padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;user-select:all}
 .aq-ban .sp{margin-left:auto;display:flex;gap:8px}
 </style>
 </head>
