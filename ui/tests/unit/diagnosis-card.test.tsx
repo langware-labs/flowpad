@@ -94,4 +94,14 @@ describe('DiagnosisCard', () => {
     expect(await screen.findByTestId('diagnosis-status')).toHaveTextContent(chip);
     expect(screen.queryByTestId('diagnosis-fix')).toBeNull();
   });
+
+  it("a received request reads its diagnosis again when the message's body lands", async () => {
+    sdk.diagnosis.mockResolvedValueOnce({ ...answer({ state: 'help_requested' }), diagnosis: null });
+    const { rerender } = render(<DiagnosisCard conversationId="c1" isMine={false} bodyDownloaded={false} />);
+    expect(await screen.findByText('The diagnosis could not run.')).toBeInTheDocument();
+
+    sdk.diagnosis.mockResolvedValueOnce(answer({ state: 'help_requested' }));
+    rerender(<DiagnosisCard conversationId="c1" isMine={false} bodyDownloaded />);
+    expect(await screen.findByText('The folder of demo was deleted')).toBeInTheDocument();
+  });
 });
