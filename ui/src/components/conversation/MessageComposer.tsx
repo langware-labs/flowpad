@@ -46,6 +46,7 @@ import { imageFilesFromClipboardData, isImageFile } from '@src/utils/clipboard-i
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { isMobile, submitOnEnter } from '@src/hooks/use-mobile';
+import { useTextDirection } from '@src/hooks/use-text-direction';
 import type { ConversationParticipant } from '@sdk/entities/conversation';
 import { insertMention, mentionOptions, mentionQueryAt, mentionedIn, type MentionPick } from './mentions';
 
@@ -255,6 +256,8 @@ export function MessageComposer({
   // Prompt call on send: a second box takes a one-shot prompt the receiver approves and runs once.
   const [promptCallOn, setPromptCallOn] = useState(false);
   const [promptText, setPromptText] = useState('');
+  const textDir = useTextDirection(text);
+  const promptDir = useTextDirection(promptText);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const [sending, setSending] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -914,6 +917,7 @@ export function MessageComposer({
           >
             <textarea
               ref={textareaRef}
+              dir={textDir}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -1076,6 +1080,7 @@ export function MessageComposer({
           )}
           <textarea
             ref={textareaRef}
+            dir={textDir}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -1121,6 +1126,7 @@ export function MessageComposer({
               </span>
               <textarea
                 ref={promptRef}
+                dir={promptDir}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
                 onKeyDown={handleKeyDown}
