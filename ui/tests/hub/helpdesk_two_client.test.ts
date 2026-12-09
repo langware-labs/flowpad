@@ -76,14 +76,14 @@ beforeAll(async () => {
     if (!probe?.conversation_id) {
       skipReason = 'help desk project advertised but a guest could not open a ticket';
     }
-  } catch {
+  } catch (e) { console.error("PROBE open", e);
     skipReason =
       'help desk project not usable on this hub (start_guest_conversation failed) — ' +
       'restart the hub from source with HELPDESK_STAFF_EMAILS to run the help desk suite';
   }
 }, 30_000);
 
-beforeEach((context: any) => {
+beforeEach((context: any) => { console.error("PROBE skip", skipReason);
   if (skipReason) context.skip();
 });
 

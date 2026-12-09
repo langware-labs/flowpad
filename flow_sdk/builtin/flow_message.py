@@ -1724,6 +1724,7 @@ class FlowMessage(Entity):
         from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
 
+        logger.warning("RCAPROBE upload fm=%s transfer_mode=%s", self.id, transfer_mode, stack_info=True)
         zip_path = await self.to_file(transfer_mode=transfer_mode, create_bookmark=create_bookmark)
         try:
             content = zip_path.read_bytes()
