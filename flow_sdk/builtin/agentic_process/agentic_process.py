@@ -6477,7 +6477,12 @@ class AgenticProcess(Entity):
         tool_use_id = raw.get("tool_use_id")
         if tool_name not in USER_INPUT_TOOLS or not tool_use_id:
             return
-        pending = {"tool_use_id": tool_use_id, "tool_name": tool_name, "input": raw.get("tool_input") or {}}
+        pending = {
+            "tool_use_id": tool_use_id,
+            "tool_name": tool_name,
+            "input": raw.get("tool_input") or {},
+            "session_id": self.session_id,  # its answer lands in this session's transcript, not a later one's
+        }
         path = self.transcript_path
         try:
             pending["offset"] = path.stat().st_size if path is not None else 0  # the answer lands after this
@@ -6542,6 +6547,9 @@ class AgenticProcess(Entity):
             return pending  # waits until the screen watcher sees the prompt leave
         if not isinstance(pending, dict) or not pending.get("tool_use_id"):
             return None
+        # Asked in an earlier session (or before the stamp existed): the next session never answers it.
+        if pending.get("session_id") != self.session_id:
+            return None
         path = self.transcript_path
         if path is not None:
             needle, offset = f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
@@ -6549,7 +6557,7 @@ class AgenticProcess(Entity):
                 path, ("answered", needle, offset), lambda: _transcript_has_after(path, needle, offset)
             ):
                 return None
-        return {k: v for k, v in pending.items() if k != "offset"}
+        return {k: pending[k] for k in ("tool_use_id", "tool_name", "input") if k in pending}
 
     async def on_hook(self, data: AgentHookData):
         """Emit and dispatch one canonical, process-targeted hook event.
