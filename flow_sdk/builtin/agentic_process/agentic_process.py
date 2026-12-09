@@ -2245,7 +2245,10 @@ class AgenticProcess(Entity):
                 if _shell_compute_is_local(shell):
                     await apply_worker_secret_env(spawn_env, self)
                 spawned = await shell.start_pty(
-                    on_exit=on_exit_cleanup(self, on_exit), spawn_args=spawn_argv, extra_env=spawn_env
+                    on_exit=on_exit_cleanup(self, on_exit),
+                    spawn_args=spawn_argv,
+                    extra_env=spawn_env,
+                    live_session_id=await self.live_session_id(shell),
                 )
                 toplog.log(
                     "agentic_process.load",
@@ -6069,13 +6072,40 @@ class AgenticProcess(Entity):
         if descriptor is None or not descriptor.session_id:
             return None
         # Discovery can match by cwd and launch time, which finds a sibling's
-        # session as readily as our own. A session another process already
-        # owns is never ours.
-        owners = await AgenticProcess.local_owners_of_session(descriptor.session_id)
-        if any(owner.id != self.id for owner in owners):
+        # session as readily as our own.
+        if await self._another_process_owns(descriptor.session_id):
             return None
         await self._persist_transcript_session_id(descriptor)
         return self.session_id if self.session_id == descriptor.session_id else None
+
+    async def _another_process_owns(self, session_id: str) -> bool:
+        """A session another process already owns is never ours to adopt."""
+        owners = await AgenticProcess.local_owners_of_session(session_id)
+        return any(owner.id != self.id for owner in owners)
+
+    async def live_session_id(self, shell: "Shell | None" = None) -> str | None:
+        """The session this process's running worker reports now, or None when its harness does
+        not say (``live_session_id`` is optional on a driver) or no worker runs."""
+        report = getattr(self.driver, "live_session_id", None)
+        if report is None:
+            return None
+        shell = shell or await self.shell()
+        if shell is None or not shell.worker_pid:
+            return None
+        return await asyncio.to_thread(report, shell.worker_pid)
+
+    async def adopt_live_session(self) -> None:
+        """Follow the worker when its harness moved it to another session id.
+
+        Claude does it by itself: resuming under another account, or a typed ``/branch``, copies
+        the conversation into a new session and the worker goes on there. A process left on the
+        old id shows a transcript that stopped, and its next ``--resume`` copies the session again.
+        """
+        live = await self.live_session_id()
+        if not live or live == self.session_id or await self._another_process_owns(live):
+            return
+        if self.adopt_worker_session(live):
+            await self.save()
 
     async def _persist_transcript_session_id(self, descriptor) -> None:
         """Adopt a session id discovered in the on-disk transcript (PTY resume

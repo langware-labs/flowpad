@@ -480,8 +480,13 @@ class Shell(Entity):
 
         return True
 
-    def _live_pty_matches_spawn_args(self, spawn_args: list[str]) -> bool:
-        """True if the current live PTY already runs the requested direct worker."""
+    def _live_pty_matches_spawn_args(self, spawn_args: list[str], live_session_id: str | None = None) -> bool:
+        """True if the current live PTY already runs the requested direct worker.
+
+        ``live_session_id`` is the session the live worker reports now. A harness can move a
+        worker off the id it was launched with; when the requested session is that one, the
+        launch-time id on its argv is not a mismatch.
+        """
         if not self.compute_node_id or not spawn_args:
             return False
 
@@ -498,6 +503,8 @@ class Shell(Entity):
         expected_session_id = self._argv_flag_value(spawn_args, "--session-id") or self._argv_flag_value(
             spawn_args, "--resume"
         )
+        if live_session_id and live_session_id == expected_session_id:
+            expected_session_id = None
         return self._cmdline_matches_expected(
             cmdline,
             expected_exe=spawn_args[0],
@@ -614,6 +621,7 @@ class Shell(Entity):
         connection_id: str | None = None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        live_session_id: str | None = None,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -639,7 +647,7 @@ class Shell(Entity):
             existing = cn.get_pty(self.id)
 
             if existing and existing.is_alive:
-                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args):
+                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args, live_session_id):
                     await existing.kill()
                     existing = None
                 else:
@@ -766,7 +774,9 @@ class Shell(Entity):
         return await asyncio.to_thread(self._session_worker_procs, session_id, set())
 
     def _session_id(self) -> str | None:
-        """The worker session this shell last launched (``--session-id``/``--resume``), or None."""
+        """The worker session this shell last launched (``--session-id``/``--resume``), or None.
+        It is the id on the worker's argv and stays so when the harness moves the worker to
+        another session: the process follows the live id, the shell keeps the launch id."""
         launch_cmd = getattr(self, "last_launch_cmd", None)
         return launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
 

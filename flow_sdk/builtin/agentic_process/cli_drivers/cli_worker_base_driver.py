@@ -2008,6 +2008,10 @@ class WorkerDriver(Protocol):
     # ``getattr`` with a False default, so a vendor that does not declare it keeps
     # resolving on every read.
 
+    # Optional ``live_session_id(pid) -> str | None``: the session the running worker
+    # ``pid`` reports now, for a harness that can move a worker off the id it was
+    # launched with. Read via ``getattr``; without it the launch id stands.
+
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         """Where this driver's worker writes its JSONL/event log for the
         given process — or None if no session id is yet assigned."""
