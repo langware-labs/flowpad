@@ -28,6 +28,7 @@ import {
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
+import { stateKey } from '@sdk/page-state';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -2683,8 +2684,14 @@ export class DockPointer implements IDockPointer {
     // backend reconciles by this hash (`_pointer_to_hash`), so it is the row's identity.
     const host = this.workspaceHost ? { tabHash: this.tabHash } : null;
     const presented = this.presentedIn ? { presentedIn: this.presentedIn } : null;
-    if (!json || (!host && !presented)) return json;
-    return JSON.stringify({ ...JSON.parse(json), ...host, ...presented });
+    // A page an agent showed runs with the key its session minted, and that key is how the page finds
+    // the session: the tab keeps it, or reopening the tab hands the page the app's own key instead.
+    const pageKey = this.options?.[STATE_KEY_PARAM];
+    const keyed = pageKey && pageKey !== stateKey() ? pageKey : null;
+    if (!json || (!host && !presented && !keyed)) return json;
+    const stored = JSON.parse(json) as { options?: Record<string, string> };
+    const options = keyed ? { options: { ...stored.options, [STATE_KEY_PARAM]: keyed } } : null;
+    return JSON.stringify({ ...stored, ...options, ...host, ...presented });
   }
 
   private baseJSON(): string | null {
