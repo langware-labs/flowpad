@@ -1,0 +1,380 @@
+{
+  "_comment": "Upstream license texts for bundled npm packages that publish none in their npm package. Read by scripts/third-party-licenses.js. A text applies only to a package@version listed under its entry; any other version is reported missing and fails the build. Each source is the license file at the commit the version was published from (npm gitHead, or a release tag, or the last commit before the npm publish date). Verified 2026-12-07.",
+  "entries": [
+    {
+      "match": "@excalidraw/excalidraw",
+      "file": "excalidraw.txt",
+      "versions": {
+        "@excalidraw/excalidraw@0.18.1": {
+          "source": "https://github.com/excalidraw/excalidraw/blob/v0.18.1/LICENSE",
+          "how": "tag v0.18.1"
+        }
+      }
+    },
+    {
+      "match": "@mcp-ui/client",
+      "file": "mcp-ui.txt",
+      "versions": {
+        "@mcp-ui/client@7.1.1": {
+          "source": "https://github.com/MCP-UI-Org/mcp-ui/blob/33de6b6e450dd8a42966fc6726a8df8412125002/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "@radix-ui/*",
+      "file": "radix-ui-primitives.txt",
+      "versions": {
+        "@radix-ui/number@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/primitive@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/primitive@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/3c5e05fab070dfa68212230e85baf0879269c57d/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-arrow@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-collection@1.0.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/3ead2147159bf81a100376079b4ab04ccc381cd1/LICENSE",
+          "how": "last commit before npm publish 2022-10-17"
+        },
+        "@radix-ui/react-compose-refs@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-compose-refs@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/3c5e05fab070dfa68212230e85baf0879269c57d/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-compose-refs@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-context@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-context@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/157415ed1f34c53b5afbf53a047895ed6a7f957f/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-context@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-direction@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-direction@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-dismissable-layer@1.1.5": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-focus-guards@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/157415ed1f34c53b5afbf53a047895ed6a7f957f/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-focus-scope@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-id@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-id@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-id@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-popover@1.1.6": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-popper@1.2.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-portal@1.1.4": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-presence@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-presence@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/3c5e05fab070dfa68212230e85baf0879269c57d/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-primitive@1.0.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/3ead2147159bf81a100376079b4ab04ccc381cd1/LICENSE",
+          "how": "last commit before npm publish 2022-10-17"
+        },
+        "@radix-ui/react-primitive@2.0.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-roving-focus@1.0.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/f85d5e98d65bc05e1c05651dc728e6142e8864a5/LICENSE",
+          "how": "last commit before npm publish 2023-01-17"
+        },
+        "@radix-ui/react-slot@1.0.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/3ead2147159bf81a100376079b4ab04ccc381cd1/LICENSE",
+          "how": "last commit before npm publish 2022-10-17"
+        },
+        "@radix-ui/react-slot@1.1.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/e1bdb77ea2445407b239558f2902c2e1950586fe/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-tabs@1.0.2": {
+          "source": "https://github.com/radix-ui/primitives/blob/f85d5e98d65bc05e1c05651dc728e6142e8864a5/LICENSE",
+          "how": "last commit before npm publish 2023-01-17"
+        },
+        "@radix-ui/react-use-callback-ref@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-use-callback-ref@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-callback-ref@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-controllable-state@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-use-controllable-state@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-escape-keydown@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-escape-keydown@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-layout-effect@1.0.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/511ca883b41f63ab99b135c6f29d0937ff0cbef0/LICENSE",
+          "how": "last commit before npm publish 2022-07-20"
+        },
+        "@radix-ui/react-use-layout-effect@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-layout-effect@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-previous@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-size@1.1.0": {
+          "source": "https://github.com/radix-ui/primitives/blob/704069ee4c40c3b6f342c104dff5ad873ee39c43/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@radix-ui/react-use-size@1.1.1": {
+          "source": "https://github.com/radix-ui/primitives/blob/fcef0668a5c827e5a4baac405474d75680f9a4eb/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "@xterm/*",
+      "file": "xterm.js.txt",
+      "versions": {
+        "@xterm/addon-serialize@0.14.0": {
+          "source": "https://github.com/xtermjs/xterm.js/blob/f447274f430fd22513f6adbf9862d19524471c04/LICENSE",
+          "how": "npm gitHead"
+        },
+        "@xterm/headless@6.0.0": {
+          "source": "https://github.com/xtermjs/xterm.js/blob/f447274f430fd22513f6adbf9862d19524471c04/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "dagre-d3-es",
+      "file": "dagre-es.txt",
+      "versions": {
+        "dagre-d3-es@7.0.10": {
+          "source": "https://github.com/tbo47/dagre-es/blob/6fcb947af659adc9cbb4d50b3d6e7530f2367c89/LICENSE.md",
+          "how": "see note",
+          "note": "The repository had no license file at this version (npm gitHead f14d9a1a, published 2023-03-11); this is its first LICENSE.md, added 2023-03-12."
+        }
+      }
+    },
+    {
+      "match": "embla-carousel-react",
+      "file": "embla-carousel.txt",
+      "versions": {
+        "embla-carousel-react@8.6.0": {
+          "source": "https://github.com/davidjerleke/embla-carousel/blob/0fe65834136f1aa35e4c1a4a477e5ccb4bb5ee54/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "input-otp",
+      "file": "input-otp.txt",
+      "versions": {
+        "input-otp@1.4.2": {
+          "source": "https://github.com/guilhermerodz/input-otp/blob/81ccdb48c010d800b24942aa231909f0c971b1ca/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "lazy-val",
+      "file": "lazy-val.txt",
+      "versions": {
+        "lazy-val@1.0.5": {
+          "source": null,
+          "how": "see note",
+          "note": "No license file and no copyright notice published upstream (npm package or repository history). Declared license from package.json; standard MIT terms reproduced."
+        }
+      }
+    },
+    {
+      "match": "micromark",
+      "file": "micromark.txt",
+      "versions": {
+        "micromark@3.2.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "micromark-*",
+      "file": "micromark.txt",
+      "versions": {
+        "micromark-core-commonmark@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-factory-destination@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-factory-label@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-factory-space@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-factory-title@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-factory-whitespace@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-character@1.2.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-chunked@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-classify-character@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-combine-extensions@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-decode-numeric-character-reference@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-decode-string@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-html-tag-name@1.2.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-normalize-identifier@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-resolve-all@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        },
+        "micromark-util-subtokenize@1.1.0": {
+          "source": "https://github.com/micromark/micromark/blob/94b7679646bc0221899bba034f52f4abb3700f81/license",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "react-remove-scroll-bar",
+      "file": "react-remove-scroll-bar.txt",
+      "versions": {
+        "react-remove-scroll-bar@2.3.8": {
+          "source": "https://github.com/theKashey/react-remove-scroll-bar/blob/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE",
+          "how": "see note",
+          "note": "The repository had no license file at this version (published 2024-12-15; README: \"License MIT\"); this is its first LICENSE, added by the author 2025-05-21."
+        }
+      }
+    },
+    {
+      "match": "react-resizable-panels",
+      "file": "react-resizable-panels.txt",
+      "versions": {
+        "react-resizable-panels@3.0.6": {
+          "source": "https://github.com/bvaughn/react-resizable-panels/blob/43a071df6bb96d54e8b81a6be0e2d453af45cc4b/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "survey-core",
+      "file": "survey-library.txt",
+      "versions": {
+        "survey-core@2.5.5": {
+          "source": "https://github.com/surveyjs/survey-library/blob/v2.5.5/LICENSE",
+          "how": "tag v2.5.5"
+        }
+      }
+    },
+    {
+      "match": "survey-react-ui",
+      "file": "survey-library.txt",
+      "versions": {
+        "survey-react-ui@2.5.5": {
+          "source": "https://github.com/surveyjs/survey-library/blob/v2.5.5/LICENSE",
+          "how": "tag v2.5.5"
+        }
+      }
+    }
+  ]
+}

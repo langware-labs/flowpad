@@ -3,7 +3,7 @@ name = "flowpad_diskio"
 version = "0.1.0"
 edition = "2021"
 description = "Flowpad disk-I/O kernel: the stage-1 scan child (tree walk + declared scan) over NDJSON"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 # A crate of its own (docs/data-management/diskio.md, decision 4): never part of
 # the keychain crate in ../, whose signing identity is bound to a keychain ACL.

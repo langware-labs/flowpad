@@ -25,7 +25,7 @@ BEGIN
       VALUE "FileDescription",  "Flowpad installer launcher"
       VALUE "FileVersion",      "1.0.0.0"
       VALUE "InternalName",     "flowpad-install"
-      VALUE "LegalCopyright",   "Copyright (c) Langware Labs"
+      VALUE "LegalCopyright",   "Copyright Langware Inc."
       VALUE "OriginalFilename", "Flowpad-Setup.exe"
       VALUE "ProductName",      "Flowpad"
       VALUE "ProductVersion",   "1.0.0.0"

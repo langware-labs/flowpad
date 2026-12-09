@@ -445,6 +445,10 @@ if [[ "$NO_PYPI" == false ]]; then
         fi
         echo -e "${GREEN}Asset check passed: ${HTML_JS}${NC}"
 
+        # License texts of the npm and Rust dependencies bundled into the wheel (license-files in pyproject.toml)
+        rm -f THIRD_PARTY_LICENSES.txt
+        node scripts/third-party-licenses.js wheel
+
         # Build wheel + sdist (prefer uv, fall back to python3 -m build)
         if command -v uv &> /dev/null; then
             uv build
