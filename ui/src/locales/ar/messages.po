@@ -1104,10 +1104,13 @@ msgstr "{0} مشكلات مفتوحة"
 msgid "{0} open live sessions"
 msgstr "{0} جلسة حية مفتوحة"
 
-#. placeholder {0}: options.length
-#. placeholder {1}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "{0} options · {1} · pick one"
+#~ msgid "{0} options · {1} · pick one"
+#~ msgstr ""
+
+#. placeholder {0}: options.length
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "{0} options · pick one"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2800,10 +2803,13 @@ msgstr "رسالة واحدة · {0}"
 msgid "1 new change in the cloud — pull it"
 msgstr "تغيير جديد واحد في السحابة — يمكن سحبه"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "1 option · {0}"
+msgid "1 option"
 msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "1 option · {0}"
+#~ msgstr ""
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
@@ -6210,10 +6216,13 @@ msgstr ""
 msgid "Background image"
 msgstr "صورة الخلفية"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Background removed · transparent PNG · {0}"
+msgid "Background removed · transparent PNG"
 msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "Background removed · transparent PNG · {0}"
+#~ msgstr ""
 
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Background tasks"
@@ -7319,8 +7328,8 @@ msgid "Channels — added by Flowpad, read-only"
 msgstr "القنوات — أضافها Flowpad، للقراءة فقط"
 
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Charged to your image budget"
-msgstr ""
+#~ msgid "Charged to your image budget"
+#~ msgstr ""
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -9889,6 +9898,10 @@ msgstr "تعذّر حذف النشر"
 msgid "Could not delete the recording"
 msgstr "تعذّر حذف التسجيل"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not delete v{version}"
+msgstr ""
+
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Could not deny"
 msgstr "تعذّر الرفض"
@@ -12297,6 +12310,12 @@ msgstr "حذف هذه العبارة"
 msgid "Delete this step"
 msgstr "حذف هذه الخطوة"
 
+#. placeholder {0}: v.v
+#: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Delete v{0}"
+msgstr ""
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Deleted {ok} conversations"
@@ -13163,6 +13182,7 @@ msgstr "مفصولة بنقاط؛ * يطابق جزءًا واحدًا، و* ف�
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -13287,6 +13307,10 @@ msgstr "تنزيل الحزمة مع المحادثة."
 #: src/pages/entry/MessageLanding.tsx
 msgid "Download the bundle with the task details."
 msgstr "تنزيل الحزمة مع تفاصيل المهمة."
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Download this version"
+msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Downloaded"
@@ -21191,6 +21215,7 @@ msgstr "المزيد"
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -25239,6 +25264,10 @@ msgstr "فتح التقرير الكامل"
 #: src/pages/home-landing/InlineSearchResults.tsx
 msgid "Open full search"
 msgstr "فتح البحث الكامل"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Open generation folder"
+msgstr ""
 
 #: src/components/git/RepoPicker.tsx
 msgid "Open GitHub settings"

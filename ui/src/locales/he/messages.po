@@ -1104,10 +1104,13 @@ msgstr "{0} בעיות פתוחות"
 msgid "{0} open live sessions"
 msgstr "{0} סשנים חיים פתוחים"
 
-#. placeholder {0}: options.length
-#. placeholder {1}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "{0} options · {1} · pick one"
+#~ msgid "{0} options · {1} · pick one"
+#~ msgstr ""
+
+#. placeholder {0}: options.length
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "{0} options · pick one"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2800,10 +2803,13 @@ msgstr "הודעה אחת · {0}"
 msgid "1 new change in the cloud — pull it"
 msgstr "שינוי חדש אחד בענן — משכו אותו"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "1 option · {0}"
+msgid "1 option"
 msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "1 option · {0}"
+#~ msgstr ""
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
@@ -6210,10 +6216,13 @@ msgstr ""
 msgid "Background image"
 msgstr "תמונת רקע"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Background removed · transparent PNG · {0}"
+msgid "Background removed · transparent PNG"
 msgstr ""
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "Background removed · transparent PNG · {0}"
+#~ msgstr ""
 
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Background tasks"
@@ -7319,8 +7328,8 @@ msgid "Channels — added by Flowpad, read-only"
 msgstr "ערוצים — נוסף על ידי Flowpad, לקריאה בלבד"
 
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Charged to your image budget"
-msgstr ""
+#~ msgid "Charged to your image budget"
+#~ msgstr ""
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -9889,6 +9898,10 @@ msgstr "לא ניתן למחוק את הפריסה"
 msgid "Could not delete the recording"
 msgstr "לא ניתן היה למחוק את ההקלטה"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not delete v{version}"
+msgstr ""
+
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Could not deny"
 msgstr "לא ניתן היה לדחות"
@@ -12297,6 +12310,12 @@ msgstr "מחיקת ההיגד הזה"
 msgid "Delete this step"
 msgstr "מחיקת השלב הזה"
 
+#. placeholder {0}: v.v
+#: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Delete v{0}"
+msgstr ""
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Deleted {ok} conversations"
@@ -13163,6 +13182,7 @@ msgstr "מופרד בנקודות; * תואם חלק אחד, * בסוף תואם
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -13287,6 +13307,10 @@ msgstr "הורידו את החבילה יחד עם השיחה."
 #: src/pages/entry/MessageLanding.tsx
 msgid "Download the bundle with the task details."
 msgstr "הורידו את החבילה יחד עם פרטי המשימה."
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Download this version"
+msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Downloaded"
@@ -21191,6 +21215,7 @@ msgstr "עוד"
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -25239,6 +25264,10 @@ msgstr "פתחו דוח מלא"
 #: src/pages/home-landing/InlineSearchResults.tsx
 msgid "Open full search"
 msgstr "פתחו חיפוש מלא"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Open generation folder"
+msgstr ""
 
 #: src/components/git/RepoPicker.tsx
 msgid "Open GitHub settings"

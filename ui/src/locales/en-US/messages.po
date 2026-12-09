@@ -1104,11 +1104,14 @@ msgstr "{0} open issues"
 msgid "{0} open live sessions"
 msgstr "{0} open live sessions"
 
-#. placeholder {0}: options.length
-#. placeholder {1}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "{0} options · {1} · pick one"
-msgstr "{0} options · {1} · pick one"
+#~ msgid "{0} options · {1} · pick one"
+#~ msgstr "{0} options · {1} · pick one"
+
+#. placeholder {0}: options.length
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "{0} options · pick one"
+msgstr "{0} options · pick one"
 
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
@@ -2800,10 +2803,13 @@ msgstr "1 message · {0}"
 msgid "1 new change in the cloud — pull it"
 msgstr "1 new change in the cloud — pull it"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "1 option · {0}"
-msgstr "1 option · {0}"
+msgid "1 option"
+msgstr "1 option"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "1 option · {0}"
+#~ msgstr "1 option · {0}"
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
@@ -6210,10 +6216,13 @@ msgstr "Background"
 msgid "Background image"
 msgstr "Background image"
 
-#. placeholder {0}: usd(cost)
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Background removed · transparent PNG · {0}"
-msgstr "Background removed · transparent PNG · {0}"
+msgid "Background removed · transparent PNG"
+msgstr "Background removed · transparent PNG"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+#~ msgid "Background removed · transparent PNG · {0}"
+#~ msgstr "Background removed · transparent PNG · {0}"
 
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Background tasks"
@@ -7319,8 +7328,8 @@ msgid "Channels — added by Flowpad, read-only"
 msgstr "Channels — added by Flowpad, read-only"
 
 #: src/components/image-editor/SmartImageEditor.tsx
-msgid "Charged to your image budget"
-msgstr "Charged to your image budget"
+#~ msgid "Charged to your image budget"
+#~ msgstr "Charged to your image budget"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -9889,6 +9898,10 @@ msgstr "Could not delete the deployment"
 msgid "Could not delete the recording"
 msgstr "Could not delete the recording"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not delete v{version}"
+msgstr "Could not delete v{version}"
+
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Could not deny"
 msgstr "Could not deny"
@@ -12297,6 +12310,12 @@ msgstr "Delete this statement"
 msgid "Delete this step"
 msgstr "Delete this step"
 
+#. placeholder {0}: v.v
+#: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Delete v{0}"
+msgstr "Delete v{0}"
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Deleted {ok} conversations"
@@ -13163,6 +13182,7 @@ msgstr "Dot-separated; * matches one part, a trailing * matches the rest (task.*
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -13287,6 +13307,10 @@ msgstr "Download the bundle with the conversation."
 #: src/pages/entry/MessageLanding.tsx
 msgid "Download the bundle with the task details."
 msgstr "Download the bundle with the task details."
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Download this version"
+msgstr "Download this version"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Downloaded"
@@ -21191,6 +21215,7 @@ msgstr "more"
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -25239,6 +25264,10 @@ msgstr "Open full report"
 #: src/pages/home-landing/InlineSearchResults.tsx
 msgid "Open full search"
 msgstr "Open full search"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Open generation folder"
+msgstr "Open generation folder"
 
 #: src/components/git/RepoPicker.tsx
 msgid "Open GitHub settings"
