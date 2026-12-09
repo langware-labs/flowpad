@@ -71,6 +71,7 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedTeamSpec,
 )
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
@@ -2220,11 +2221,14 @@ class Project(SetupSkippable, Entity):
         """The projects that hold a room or a person as a stakeholder (every held entry stores its ``address``)."""
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["stakeholders", "%address%"])))
+        rows = await cls.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["stakeholders", "%address%"]))
+        )
         return [p for p in rows or [] if p.stakeholders.rooms or p.stakeholders.profiles]
 
-    async def set_stakeholder(self, kind: str, channel: str, address: str, name: Optional[str] = None, *,
-                              attached: bool = True) -> "Project":
+    async def set_stakeholder(
+        self, kind: str, channel: str, address: str, name: Optional[str] = None, *, attached: bool = True
+    ) -> "Project":
         """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
         A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
         from flow_sdk.builtin.user import User  # noqa: PLC0415
@@ -2237,13 +2241,17 @@ class Project(SetupSkippable, Entity):
             if contact is None or not contact.trusted:
                 raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
             name = name or contact.name
-        async with keyed_loop_lock(_STAKEHOLDERS_LOCKS, str(self.id)):  # two attaches at once: each reads what the other wrote
+        async with keyed_loop_lock(
+            _STAKEHOLDERS_LOCKS, str(self.id)
+        ):  # two attaches at once: each reads what the other wrote
             project = await Project.get_one({"id": self.id}) or self
             held, field = project.stakeholders, "rooms" if kind == "room" else "profiles"
             current = getattr(held, field)
             if attached != held.has(kind, channel, address):
                 if attached:
-                    entry = (ChatRoom if kind == "room" else ContactProfile)(channel=channel, address=address, name=name or None)
+                    entry = (ChatRoom if kind == "room" else ContactProfile)(
+                        channel=channel, address=address, name=name or None
+                    )
                     kept = (*current, entry)
                 else:
                     kept = tuple(e for e in current if not e.is_same(channel, address))
@@ -3343,7 +3351,8 @@ class Project(SetupSkippable, Entity):
     ) -> "Any":
         """The cloud placement of this project on ``provider`` in ``environment`` — the hub's row, adopted
         here — before it has a machine. ``main_agent`` answers on it: its webhooks and help desks go along
-        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again.
+        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again; what
+        ``mode_fields`` does not say, the hub keeps from that row.
         ``token_allocation``: the placement's own budget (``None`` releases it; omitted leaves it)."""
         from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
         from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
@@ -3361,7 +3370,11 @@ class Project(SetupSkippable, Entity):
         }
         # The desks it staffs (an empty list un-staffs the ones it dropped). A private template staffs none, and the
         # hub refuses being asked: a private plan names no desks.
-        if (mode_fields or {}).get("agent_mode") != "private":
+        mode = (mode_fields or {}).get("agent_mode")
+        if mode is None and deployment_id:
+            row = await Deployment.get_by_id(deployment_id)
+            mode = row.agent_mode if row is not None else None
+        if mode != AgentMode.PRIVATE:
             body["help_desks"] = await main_agent.hub_desks() if main_agent else []
         if token_allocation is not _UNSET:
             body["token_allocation"] = token_allocation.model_dump(mode="json") if token_allocation else None
@@ -3436,7 +3449,7 @@ class Project(SetupSkippable, Entity):
         it answers; the machine starts after, reported on the project's ``deploy`` activity.
         """
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.builtin.agent_cloud_deploy import DeployRunning  # noqa: PLC0415
+        from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployRunning  # noqa: PLC0415
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3467,6 +3480,12 @@ class Project(SetupSkippable, Entity):
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})
+        except AlreadyPlaced as exc:
+            return ApiFailResponse(
+                status_code=409,
+                message=str(exc),
+                data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
+            )
         except NotReady as exc:
             return ApiFailResponse(
                 status_code=409,
@@ -3517,14 +3536,14 @@ class Project(SetupSkippable, Entity):
     @action.get(action_name="requirements")
     async def requirements_action(self) -> "ApiResponse":
         """`GET /project/<id>/requirements?main_agent_id=` — what a deployment with that main agent needs."""
-        from flow_sdk.builtin.readiness import requirements  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import describe_tools, requirements  # noqa: PLC0415
 
         try:
             main, _ = await self._main_from_query()
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         rows = await requirements(main, self) if main is not None else []
-        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in rows])
+        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in await describe_tools(rows)])
 
     @action.get(action_name="readiness")
     async def readiness_action(self) -> "ApiResponse":
@@ -3547,7 +3566,7 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="plan_deployment")
     async def plan_deployment_action(self) -> "ApiResponse":
         """`POST /project/<id>/plan_deployment {environment, provider, deployment_id, main_agent_id,
-        token_allocation}` — the cloud placement before its machine, and its readiness."""
+        token_allocation, identity, agent_mode, ...}` — the cloud placement before its machine, and its readiness."""
         from flow_sdk.builtin.agent import _token_allocation_of  # noqa: PLC0415
         from flow_sdk.builtin.readiness import readiness  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3556,6 +3575,7 @@ class Project(SetupSkippable, Entity):
         body = (await request_info.get_post_data() if request_info else None) or {}
         try:
             allocation = _token_allocation_of(body)
+            mode_fields = DeployRequest.model_validate(body).mode_fields
             main = await self.main_agent_for(body.get("main_agent_id"), given="main_agent_id" in body)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
@@ -3566,6 +3586,7 @@ class Project(SetupSkippable, Entity):
                 token_allocation=allocation,
                 deployment_id=str(body.get("deployment_id") or "").strip() or None,
                 main_agent=main,
+                mode_fields=mode_fields,
             )
         except Exception as exc:  # noqa: BLE001
             return ApiFailResponse(message=f"plan failed: {exc}", status_code=502)

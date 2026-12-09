@@ -223,6 +223,11 @@ export async function openTeamConversation(ticketId: string, text: string, menti
   return team.id;
 }
 
+/** A staffer opened the ticket: its team conversation says so (once per person; the hub opens one if needed). */
+export async function ticketViewed(ticketId: string): Promise<void> {
+  await dataManager.callAction(hubAction('viewed', 'conversation', ticketId, 'POST'));
+}
+
 /** Which side of a ticket a desk's agent works. Mirrors the backend's `HelpdeskAgentSide`. */
 export enum HelpDeskAgentSide {
   /** Answers the customer. */

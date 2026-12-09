@@ -8,6 +8,7 @@ import asyncio
 import inspect
 import logging
 import os
+import re
 import stat
 import sys
 import time
@@ -50,11 +51,6 @@ def _kill_script_tree(proc) -> None:
     kill_process_tree(proc)
 
 
-
-
-
-
-
 class RelationshipSubAction(StrEnum):
     """Sub-actions for relationship operations."""
 
@@ -84,9 +80,6 @@ class SuccessMessage(StrEnum):
     TRIGGER_DISCONNECTED = "Trigger disconnected successfully"
 
 
-
-
-
 class ExecutedAction(BaseModel):
     """Result of executing a trigger action."""
 
@@ -96,8 +89,6 @@ class ExecutedAction(BaseModel):
     counter: int
     # Keep invocation evidence out of the existing hook wire response.
     _execution: Any = PrivateAttr(default=None)
-
-
 
 
 class WebhookHandleResult(BaseModel):
@@ -132,7 +123,9 @@ class TriggerActionHandler(ABC):
 class NopActionHandler(TriggerActionHandler):
     """Handler for NOP action - does nothing."""
 
-    async def execute(self, trigger: Any, action: Optional["TriggerAction"] = None, changes: Optional[list["ChangeEvent"]] = None) -> None:
+    async def execute(
+        self, trigger: Any, action: Optional["TriggerAction"] = None, changes: Optional[list["ChangeEvent"]] = None
+    ) -> None:
         pass
 
 
@@ -146,7 +139,9 @@ class NotifyEntityActionHandler(TriggerActionHandler):
     batch refactor would have amplified to `2 * len(changes)`.
     """
 
-    async def execute(self, trigger: Any, action: Optional["TriggerAction"] = None, changes: Optional[list["ChangeEvent"]] = None) -> None:
+    async def execute(
+        self, trigger: Any, action: Optional["TriggerAction"] = None, changes: Optional[list["ChangeEvent"]] = None
+    ) -> None:
         if changes is None:
             trigger.counter += 1
 
@@ -226,9 +221,7 @@ async def _exec_script(
     # tempfile setup or json.dump/flush raises midway.
     changes_json_path: str | None = None
     try:
-        tmp = tempfile.NamedTemporaryFile(
-            mode="w", suffix=".json", delete=False, encoding="utf-8"
-        )
+        tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8")
         # tmp.name is valid as soon as NamedTemporaryFile returns; capture it
         # before the dump so a json.dump / flush failure still hits cleanup.
         changes_json_path = tmp.name
@@ -343,9 +336,7 @@ class RunScriptActionHandler(TriggerActionHandler):
         if action.script_path:
             ext = await _script_at(action.script_path, trigger)
             if ext is not None:
-                return await _exec_script(
-                    ext, trigger, changes, timeout_seconds=timeout_seconds
-                )
+                return await _exec_script(ext, trigger, changes, timeout_seconds=timeout_seconds)
             # External path was set but file is missing — fall through to embedded.
 
         # Resolution mode 2: embedded script in trigger's data folder.
@@ -358,9 +349,7 @@ class RunScriptActionHandler(TriggerActionHandler):
                 return missing(f"embedded script {action.script_filename} does not exist in {data_dir}.", str(embedded))
             # Ensure +x before exec (embedded files won't have it from write_file).
             _ensure_executable(embedded)
-            return await _exec_script(
-                embedded, trigger, changes, timeout_seconds=timeout_seconds
-            )
+            return await _exec_script(embedded, trigger, changes, timeout_seconds=timeout_seconds)
 
         return missing("no script_path on disk and no script_filename.", action.script_path or "")
 
@@ -434,6 +423,17 @@ class RunAgentActionHandler(TriggerActionHandler):
                 f"RUN_AGENT on {getattr(trigger, 'name', '?')!r}: agent {agent.name!r} is disabled "
                 f"on place {deployment.id}."
             )
+        deliver_to = str(getattr(trigger, "deliver_to", "") or "")
+        if deliver_to:
+            from flow_sdk.sources.hub_conversations import try_read_agent_login  # noqa: PLC0415
+
+            if try_read_agent_login() is not None:
+                # An Identity may not open a conversation; only a Flowpad cloud schedule gets one made for it.
+                raise ValueError(
+                    f"RUN_AGENT on {getattr(trigger, 'name', '?')!r}: this machine is signed in as an agent, which "
+                    "cannot open a conversation to deliver into. Make it a Flowpad cloud schedule."
+                )
+            prompt = scheduled_delivery_prompt(prompt, deliver_to, str(getattr(trigger, "name", "") or agent.name))
         answer = await agent.launch(
             prompt,
             deployment=deployment,
@@ -455,6 +455,26 @@ class RunAgentActionHandler(TriggerActionHandler):
         if process is not None:
             create_detached_task(_finish_agent_run(process), name=f"run-agent-finish-{str(process.id)[:8]}")
         return answer
+
+
+def scheduled_delivery_prompt(prompt: str, deliver_to: str, title: str) -> str:
+    """*prompt* plus where the result goes: a NEW conversation with *deliver_to* for this run. The agent chooses
+    the format -- a plain message on a quiet day, an app or a file on a busy one.
+
+    For a machine signed in as a person; both values are pasted into a command line, so *deliver_to* must be an
+    address (``ValueError``) and *title* loses what a shell reads."""
+    from flow_sdk.schema.data_spec.trigger_action import delivery_address  # noqa: PLC0415
+
+    deliver_to = delivery_address(deliver_to)
+    title = re.sub(r'["`$\\\r\n]+', " ", title).strip()
+    return (
+        f"{prompt}\n\n"
+        f"(This is a scheduled run, started by the clock, not by a person. Deliver the result as a NEW "
+        f'conversation with {deliver_to}: `flow conversation new {deliver_to} "<result>" --title "{title} · <date>"`. '
+        "You decide the format: short text when there is little to say; when there is a lot, send a small app "
+        "(one self-contained file named app.html, attached with `--file app.html` to `flow conversation send`) "
+        "or a file. Do not post into an older conversation.)"
+    )
 
 
 async def _finish_agent_run(process: Any) -> None:
@@ -485,7 +505,7 @@ def callback_text(trigger_id: str, prompt: str, repeat: str = "") -> str:
 
 
 def _repeat_words(trigger: Any) -> str:
-    """"run 2 of 3, every 10s" for a repeating schedule; "" for anything that runs once."""
+    """ "run 2 of 3, every 10s" for a repeating schedule; "" for anything that runs once."""
     from flow_sdk.automations.lifecycle import run_limit  # noqa: PLC0415
 
     limit = run_limit(trigger)

@@ -96,6 +96,9 @@ _META_TYPES = frozenset(
         "data-flow-records",
         "data-flow-incomplete",
         "derived-from",
+        # `{"type":"api-request-route",…}` — Claude 2.1.337 writes it after the turn's
+        # `last-prompt`; unclassified, a finished turn read UNKNOWN and never ended.
+        "api-request-route",
     }
 )
 

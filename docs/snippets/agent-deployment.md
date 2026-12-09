@@ -302,13 +302,51 @@ the agent is switched off. `run_locally(snippet=path)` runs that file instead. P
 `tests/long_tests/test_local_deployment_process.py` (two agents' deployments, two terminals, each
 answering its own chat) and live in a browser by `tests/e2e/deployment_process_validate.cjs`.
 
+## 8. Your own machine
+
+A deployment can go on a machine you enrolled (`flow connect`) instead of one the hub makes:
+
+```bash
+uv tool install flowpad && flow connect        # on that machine: shows a code you approve in the app
+```
+
+Then deploy naming it: `POST /project/<id>/deploy {node_id, main_agent_id, identity}`. A node is only ever
+*named*: the hub accepts it for a machine you own and an agent that is not open to others, and a private agent
+is refused. A redeploy continues the placement already on that machine.
+
+An agent already running elsewhere is **moved**, once you confirm it (`{confirm_move: true}`; the deploy dialogs
+ask, and so does `flow agent deploy` in a terminal, else pass `--move`): the same deployment, with its schedules, stored values and conversations, is set up on the new
+machine, and the old one is cleaned only once the new one runs. A failed move leaves it where it was. What lived on
+the old machine itself (its run history) does not move.
+
+That machine is yours, so nothing is installed on it. It refuses the deployment (409), saying what to do,
+while the agent's worker CLI is missing or signed out, or a `tool` requirement Flowpad can install is not
+there (run `flow project setup` on it). A machine the hub makes installs the declared tools itself before the
+agent answers. What is still missing either way is on the deployment (`tool_problems`, which the hub reads from
+the machine on its health sweep, so every computer sees it), and its chat reads
+`failing` until the tool is there.
+
+Deleting the deployment leaves the machine standing. The hub wipes the values it placed and calls
+`POST /deployment/<id>/unadopt` on it — the inverse of `adopt`: the agent's process stops, the sources the
+machine made for it by itself are removed (its chat, its conversations; never one you added), and the row goes.
+A machine that is off is asked again when it next attaches.
+
+## 9. Schedules, and who gets the result
+
+A deployed agent schedules itself (`flow agent schedule`, listed by `flow agent schedules`, cancelled by
+`flow agent unschedule`); those run on Flowpad cloud, whose clock wakes a paused machine. `--deliver-to` names
+who gets each run's result and is never written into the project's files. The rules are in
+[automations](../automations.md) "An agent's schedules, and who gets the result".
+
 ## From TypeScript and HTTP
 
 | verb | TS (`ts_sdk/src/entities/agent.ts`) | HTTP |
 | --- | --- | --- |
 | run once | `agent.run(prompt)` → `{process_id, deployment_id, compute_node_id}` | `POST /agent/<id>/run {prompt}` |
 | open a session | `agent.use(projectId?)` | `POST /agent/<id>/use {project_id}` |
-| own machine | `project.deploy({mainAgentId})` | `POST /project/<id>/deploy {provider, main_agent_id}` |
+| a machine of its own | `project.deploy({mainAgentId})` | `POST /project/<id>/deploy {provider, main_agent_id}` |
+| your own machine | `project.deploy({nodeId, mainAgentId, identity})` | `POST /project/<id>/deploy {node_id, main_agent_id, identity}` |
+| drop it from that machine | — | `POST /deployment/<id>/unadopt` (the hub calls it) |
 | stop the machine | `deployment.pause()` | `POST /deployment/<id>/pause` |
 
 `examples/deployed-agent-chat/index.html` is the whole TS surface in one page —

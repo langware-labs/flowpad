@@ -21,6 +21,14 @@ import {
   worstHealth,
 } from './service-endpoint';
 
+/** How a deployment's main agent answers people. `Private`: a template, one placement per person.
+ *  `Public`: invite boxes, never named by a request. */
+export enum AgentMode {
+  Shared = 'shared',
+  Private = 'private',
+  Public = 'public',
+}
+
 export type ArtifactLinkSource = 'manual' | 'gcp_label';
 export type DeploymentSyncState = 'current' | 'stale' | 'partial' | 'error';
 export type DeploymentObservationKind = 'cost' | 'size' | 'activity';
@@ -129,12 +137,14 @@ export interface IDeployment extends Omit<IEntity, 'status'> {
   environment?: string;
   llm_endpoint_typeid?: string;
   /** `private`: a template; each person who talks to the agent gets their own placement of it. */
-  agent_mode?: 'shared' | 'private';
+  agent_mode?: AgentMode;
   channels?: string[];
   idle_pause_seconds?: number | null;
   /** On a person's placement: the private template it was made from, and whose it is. */
   template_deployment_id?: string | null;
   person_key?: string | null;
+  /** Declared command-line tools the machine lacks, by name: why, and what to do. Known on that machine only. */
+  tool_problems?: Record<string, string>;
 }
 
 // `implements IDeployment` only checks the class; it contributes no members, so every
@@ -293,11 +303,12 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
   environment: string;
   /** Its own token allocation on the hub (an `llm_endpoint` typeid); '' = its agent spends its owner's default. */
   llm_endpoint_typeid: string;
-  agent_mode: 'shared' | 'private';
+  agent_mode: AgentMode;
   channels: string[];
   idle_pause_seconds: number | null;
   template_deployment_id: string | null;
   person_key: string | null;
+  tool_problems: Record<string, string>;
 
   constructor(entity: Partial<IDeployment> | IEntity = {}) {
     super(entity);
@@ -336,11 +347,12 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     this.project_id = deployment.project_id ?? null;
     this.environment = deployment.environment || DEFAULT_CREDENTIAL_ENVIRONMENT;
     this.llm_endpoint_typeid = deployment.llm_endpoint_typeid ?? '';
-    this.agent_mode = deployment.agent_mode ?? 'shared';
+    this.agent_mode = deployment.agent_mode ?? AgentMode.Shared;
     this.channels = deployment.channels ?? [];
     this.idle_pause_seconds = deployment.idle_pause_seconds ?? null;
     this.template_deployment_id = deployment.template_deployment_id ?? null;
     this.person_key = deployment.person_key ?? null;
+    this.tool_problems = deployment.tool_problems ?? {};
     this.validateStructure();
   }
 

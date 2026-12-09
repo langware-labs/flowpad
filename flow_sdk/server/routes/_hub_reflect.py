@@ -20,9 +20,9 @@ from starlette.responses import JSONResponse, Response
 
 from flow_sdk.builtin.user import person_name
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.cloud_client.shared.errors import HubError
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +231,7 @@ def parse_graph_path(path: str) -> GraphPath | None:
     segs = [s for s in path[len(prefix) :].split("/")]
     while segs and segs[-1] == "":
         segs.pop()
+
     def is_type(seg: str) -> bool:
         # ``is_entity_type`` alone misses the ``_hub_only`` types (no local storage).
         return SchemaRegistry.is_entity_type(seg) or SchemaRegistry.get_entity_cls(seg) is not None
@@ -291,7 +292,7 @@ async def decide(
             except Exception:  # noqa: BLE001 — an unreadable row is a missing row
                 entity = None
 
-    if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs"):
+    if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs") and not _watches_this_desk(gp):
         return Route.PROXY, gp, entity
     if not reflecting:
         return Route.LOCAL, gp, entity
@@ -304,6 +305,11 @@ async def decide(
             return Route.LOCAL, gp, entity
         return Route.PROXY, gp, entity
     return Route.PROXY, gp, None
+
+
+def _watches_this_desk(gp: GraphPath) -> bool:
+    """``fs/watch`` / ``fs/unwatch`` name a socket of THIS desk: the hub has never seen it."""
+    return len(gp.rest) > 1 and gp.rest[1] in ("watch", "unwatch")
 
 
 def _admits_locally(method: str, gp: GraphPath, entity: Entity | None) -> bool:
@@ -438,6 +444,19 @@ async def route_ws_to_hub(
         return answer.status_code, answer.content.decode("utf-8", "replace")
 
 
+async def _without_repo_definition(local: Entity, row: dict) -> dict:
+    """``row`` as a READ may land on ``local``. An asset published into its project's repo takes its definition from
+    that repo: the hub's row can be older than the file here, and saving it would write the old values back."""
+    from flow_sdk.core.entity.entity_model import _definition_travels_by_repo  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    info = SchemaRegistry.get(local.get_type())
+    if info is None or info.asset_spec is None or not await _definition_travels_by_repo(local):
+        return row
+    held = info.asset_spec.model_fields.keys() - {"id"}
+    return {name: value for name, value in row.items() if name not in held}
+
+
 async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: bytes) -> None:
     """Fold a hub answer into the rows this box keeps — never changes the answer itself.
 
@@ -471,6 +490,8 @@ async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: 
         if entity is not None:
             if isinstance(data, dict) and data.get("id") == entity.id:
                 before = entity.model_copy()
+                if method.upper() == "GET":  # the answer to this desk's own write lands whole
+                    data = await _without_repo_definition(entity, data)
                 mirrored = await type(entity).mirror_from_hub(data, existing=entity, nulls_clear=True)
                 if mirrored is not None and _is_bare_update(method, gp, entity):
                     await mirrored.after_own_hub_update(before)
@@ -483,6 +504,8 @@ async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: 
                 continue
             local = await cls.get_by_id(row["id"])
             if local is not None and getattr(local, "remote", False) is True:
+                if method.upper() == "GET":
+                    row = await _without_repo_definition(local, row)
                 await cls.mirror_from_hub(row, existing=local, nulls_clear=True)
     except Exception as e:  # noqa: BLE001 — a mirror miss is a stale row, never a failed call
         logger.warning("[hub-proxy] mirror of %s failed: %s", gp, e)

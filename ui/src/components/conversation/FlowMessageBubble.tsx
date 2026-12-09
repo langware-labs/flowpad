@@ -1478,7 +1478,7 @@ export function MessageEntityChip({
   if (state === 'staged') {
     return (
       <>
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <EntityChip
             entity={{ typeId, type: typeId.type, id: typeId.id, name: attachment!.name ?? typeId.type }}
             staged
@@ -1521,7 +1521,7 @@ export function MessageEntityChip({
   const autoInstalled = dataManager.getTypeInfo?.(typeId.type)?.receive_policy === 'auto';
   return (
     <>
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
         <ContextEntityChip
           typeId={hereTypeId}
           inside={{ type: 'conversation', id: conversationId }}
