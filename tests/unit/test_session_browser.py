@@ -388,7 +388,7 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     # and that it is hidden. What was saved under the old kind id is the same browser's.
     saved[bd.PREF_NAMES] = {"chrome.extension.name.Profile 2": "LinkedIn"}
     bd.rename_browser("chrome:Default", "Home PC")
-    assert (shape()[work][3:], shape()["chrome:Default"][3:]) == (("ready", "", "open", True), ("setup_required", "extension", "install", False)), \
+    assert (shape()[work][3:], shape()["chrome:Default"][3:]) == (("ready", "", "open", True), ("setup_required", "extension", "setup", False)), \
         "named: what is left is what its driver needs"
     assert bc.known_browser(work) == work
     saved[bd.PREF_HIDDEN] = {"chrome.extension.name.Default": True}

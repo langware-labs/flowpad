@@ -251,6 +251,10 @@ interface FlowMessageBubbleProps {
    *  responder's `sender_id` is intentionally absent from the guest's roster,
    *  so we suppress the unresolved-sender alert and its telemetry. */
   isHelpdesk?: boolean;
+  /** On a help-desk ticket: the person asking. Every other sender shows as the desk, to everyone. */
+  requesterId?: string | null;
+  /** On a help-desk ticket: the desk's name, as the hub wrote it on its own lines. */
+  deskName?: string | null;
   /** The parent conversation's title — names a new conversation this message is forwarded into. */
   conversationTitle?: string | null;
   /** This message carries the conversation's diagnosis card (DiagnosisCard) in place of its text. */
@@ -336,6 +340,8 @@ export function FlowMessageBubble({
   participants,
   rosterReady = false,
   isHelpdesk = false,
+  requesterId = null,
+  deskName = null,
   conversationTitle,
   diagnosisCard = false,
   viewerCloudUserId = null,
@@ -569,7 +575,9 @@ export function FlowMessageBubble({
   //      sender_id at all, etc.)
   const rosterLabel = fm.sender_id ? participantLabelByUserId(participants, fm.sender_id) : null;
   const wireSenderName = fm.sender_name?.trim() || null;
-  const deskBrand = isHelpdesk && !isCurrentUser ? wireSenderName : null;
+  // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk.
+  const deskBrand =
+    isHelpdesk && (requesterId ? fm.sender_id !== requesterId : !isCurrentUser) ? deskName || wireSenderName : null;
   let displayName: string;
   if (overrideName) {
     displayName = overrideName;

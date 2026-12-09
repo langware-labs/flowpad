@@ -714,15 +714,11 @@ export class DataManager<T extends Manageable> extends EventEmitter {
           });
         }
       }
-    } else if (op === 'update') {
-      // An update can move an entity OUT of (or INTO) a match-filtered live
-      // query — e.g. a Tab whose `visible` flips false on close must drop out of
-      // the `visible:true` strip query. `create`/`delete` already maintain
-      // membership; updates did not, so a soft-closed entity lingered in stale
-      // results until some unrelated refetch happened to re-run the query (the
-      // intermittent "tab won't close" symptom). Reconcile per query: drop rows
-      // that no longer match (local splice, no network); refetch only when a row
-      // newly matches so the server still applies scope.
+    } else if (op === 'create' || op === 'update') {
+      // A create or update can move an entity into or out of a match-filtered live query, or
+      // change a row a list already holds (delivery is at-least-once; a received row's saves
+      // arrived as creates). Drop rows that no longer match, merge+notify held rows, refetch
+      // only when an UPDATE newly matches — a new create is spliced in by `case 'create'`.
       const watchedQueries = this.watchedQueries.getWatchCallbacksByType(typeId.type);
       for (const watchedQuery of watchedQueries) {
         if (!watchedQuery.results) continue;
@@ -732,7 +728,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         if (!matches && inResults) {
           watchedQuery.results.splice(index, 1);
           watchedQuery.notifyCallbacks();
-        } else if (matches && !inResults) {
+        } else if (matches && !inResults && op === 'update') {
           void this._query(watchedQuery.request).then((queryResult) => {
             watchedQuery.updateResults(queryResult);
           });

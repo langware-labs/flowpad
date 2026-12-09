@@ -91,6 +91,17 @@ async def resolve_reply_target(conversation_id: str, *, source_id: str | None = 
             if message.origin_local and message.origin_local.data_source_id == source_id
         ]
     if not channel_messages:
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+        conversation = await Conversation.get_by_id(conversation_id)
+        channel = (conversation.channel if conversation else "") or ""
+        if channel and channel != "flowpad":
+            # A channel conversation nobody wrote in from the channel yet: nothing to answer, so the reply has no
+            # thread to go to -- a first message on the channel is a send there.
+            raise ChannelSendUnavailable(
+                f"no {channel} message in this conversation to answer yet: a first {channel} message goes out with "
+                f'`flow channels send {channel} --to <who> --text "<text>"`'
+            )
         raise ChannelSendUnavailable("this conversation did not come from a channel")
 
     # Reply to the last person who wrote to US, not simply to the last message.

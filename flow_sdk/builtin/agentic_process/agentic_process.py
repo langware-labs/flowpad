@@ -1053,10 +1053,13 @@ class AgenticProcess(Entity):
 
     # ── Status: one writer ────────────────────────────────────────────────────
 
+    def is_persons_session(self) -> bool:
+        """A session someone answers: it has a tab and is not a run, analysis, wizard or conversation
+        worker. A background session (no tab, never shown) is nobody's to answer."""
+        return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
+
     def _needs_you(self, status: str, dismissed: bool) -> bool:
-        # A background session (no tab, never shown) is nobody's to answer.
-        return (not dismissed and ss.needs_you(status) and bool(self.visible)
-                and self.process_type not in _NOT_A_PERSONS_SESSION)
+        return not dismissed and ss.needs_you(status) and self.is_persons_session()
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
@@ -1141,9 +1144,14 @@ class AgenticProcess(Entity):
                 background_work=raw is WorkerStatus.BACKGROUND_WORK,
                 fresh_turn=self._turn_ran_unseen(),
             )
-        if raw in (WorkerStatus.ERROR, WorkerStatus.API_TIMEOUT):
-            reason = "timeout" if raw is WorkerStatus.API_TIMEOUT else self._turn_error_reason(raw)
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
+        if raw is WorkerStatus.API_TIMEOUT:
+            from flow_sdk.builtin.agentic_process.recap_trigger import in_grace  # noqa: PLC0415 -- cycle
+
+            if in_grace(str(self.id)):  # the recap judged this quiet turn still working; its recheck decides
+                return False
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
+        if raw is WorkerStatus.ERROR:
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=self._turn_error_reason(raw))
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -6433,8 +6441,8 @@ class AgenticProcess(Entity):
         ``USER_INPUT_TOOLS``), and the background work still running when a turn
         ends (``Stop``).
 
-        Set at creation, before the first launch, so it never flips
-        ``restart_required``.
+        Set by every launch of a person's session (``prepare_process_assets``),
+        before the restart snapshot is taken, so it never flips ``restart_required``.
         """
         from flow_sdk.builtin.hooks.types import HookScope  # noqa: PLC0415
 
@@ -6467,7 +6475,9 @@ class AgenticProcess(Entity):
         Every turn end reports the whole current list, and the end of each piece
         of work wakes the worker for a turn of its own, so the list empties by
         itself. It is stamped with the worker that reported it: work never
-        outlives its worker.
+        outlives its worker. A ``!`` command the person ran is theirs, not the
+        worker's: one left hanging (a login waiting on a browser) must not keep a
+        finished session out of "Needs you".
         """
         tasks = [
             {
@@ -6478,6 +6488,9 @@ class AgenticProcess(Entity):
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
+        if any(t["type"] == "shell" for t in tasks):
+            by_person = await asyncio.to_thread(self._person_task_ids)
+            tasks = [t for t in tasks if t["id"] not in by_person]
         if tasks == self.background_tasks():
             return
         context = dict(self.context_data or {})
@@ -7119,6 +7132,18 @@ class AgenticProcess(Entity):
             if k in latest_context:
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt
+
+    async def take_stored_links(self) -> None:
+        """Take the context links stored meanwhile. A turn holds this row from its start and saves it at
+        its end; a callback the session set during the turn linked itself to the STORED row, and the
+        tail's save would drop that link (``flow process schedules`` then shows nothing)."""
+        try:
+            stored = await type(self).get_by_id(self.id)
+        except Exception:  # noqa: BLE001 — keep what we hold
+            logger.debug("take_stored_links: could not read %s", self.id, exc_info=True)
+            return
+        if stored is not None:
+            self.shared_context_entities = stored.shared_context_entities
 
     async def save(self, owner=None, notify: bool = True):
         """Override to maintain ``restart_required`` automatically.
@@ -7838,6 +7863,12 @@ class AgenticProcess(Entity):
         self._goal_met()
         self.pending_user_input()
         self._worker_status_detail(status)
+
+    def _person_task_ids(self) -> frozenset[str]:
+        """Background tasks the person started (a ``!`` command), not the worker. Only Claude answers."""
+        check = getattr(self.driver, "person_task_ids", None)
+        path = transcript_cache.transcript_path(self) if check else None
+        return check(path) if path else frozenset()
 
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""

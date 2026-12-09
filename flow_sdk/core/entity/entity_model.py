@@ -3070,8 +3070,8 @@ class Entity(DBEntity):
         # asset_ref / parent_path on the entity BEFORE the DB write, so the
         # row carries them on first save. After this call, ``store()`` only
         # has to upsert main_ref and sync_from_entity.
-        # Captured before the write flips ``exist_in_db``: a fresh entity can't yet
-        # have a Tab pointing at it, so the project-reconcile below is update-only.
+        # What the CALLER believes, captured before the write; whether the row was really
+        # inserted is ``self._inserted`` after it (a hub-received row has no creator stamp).
         was_create = not self.exist_in_db
         # ONLY on the anomalous create-over-existing-row: the caller believes it
         # is creating, but a row is already there. That is the shape that loses
@@ -3161,7 +3161,7 @@ class Entity(DBEntity):
             # check so the disk→DB adopt / bulk-indexer path never triggers it.
             # Best-effort — the Tab type may be absent (e.g. a pytest env without
             # register_all), so a failure here must never block the save.
-            if not was_create and self.type != "tab" and hasattr(self, "project_id"):
+            if not self._inserted and self.type != "tab" and hasattr(self, "project_id"):
                 try:
                     from flow_sdk.builtin.tab import reconcile_tab_project
 

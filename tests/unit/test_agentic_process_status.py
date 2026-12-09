@@ -283,6 +283,23 @@ def test_tail_status_a_stop_report_is_not_a_prompt_the_agent_owes_an_answer(tmp_
     assert _tail_status(f) == WorkerStatus.COMPLETE
 
 
+def test_tail_status_the_goal_notice_rewritten_after_a_turn_is_not_a_prompt(tmp_path: Path):
+    """With a ``/goal`` active, Claude Code writes the goal's notice again after every finished turn, as an
+    ``isMeta`` user row carrying its ORIGINAL timestamp. Read as a prompt it was already past the timeout,
+    so every finished turn of a goal session read ``api_timeout`` and sat in Needs you as "Timed out"."""
+    f = tmp_path / "session.jsonl"
+    goal = {
+        "type": "user",
+        "isMeta": True,
+        "timestamp": "2026-12-08T13:44:41.461Z",
+        "message": {"role": "user", "content": "A session-scoped Stop hook is now active with condition: \"x\"."},
+    }
+    _write_jsonl(f, [*_answered_turn(), {"type": "system", "subtype": "stop_hook_summary"}, goal])
+    assert _tail_status(f) == WorkerStatus.COMPLETE
+    _write_jsonl(f, [*_answered_turn(), goal, {"type": "last-prompt", "sessionId": "s"}])
+    assert _tail_status(f) == WorkerStatus.COMPLETE
+
+
 def test_tail_status_a_killed_report_is_not_a_prompt_either(tmp_path: Path):
     f = tmp_path / "session.jsonl"
     _write_jsonl(f, [*_answered_turn(), _task_notification("killed", 'Background command "x" was stopped')])

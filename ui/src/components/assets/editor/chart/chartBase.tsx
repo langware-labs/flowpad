@@ -8,9 +8,11 @@ import { AssetEditorHeader } from '@src/components/assets/editor/AssetEditorHead
 import { chartFolder, writeChartMermaid } from './chartDoc';
 import { ChartHeading } from './ChartHeading';
 import { chartTokens } from './chartTheme';
+import type { ChartFileRef } from './sequenceToMermaid';
 import {
   ChangeWholeChart,
   ChartChangeBox,
+  ChartFiles,
   ChartTooltip,
   ViewToggle,
   ZoomControls,
@@ -31,6 +33,8 @@ export interface ChartPick {
   id: string;
   label: string;
   at: { x: number; y: number };
+  /** The code behind the element (its `files`), listed in the box. */
+  files?: ChartFileRef[];
 }
 
 type Point = { clientX: number; clientY: number };
@@ -100,10 +104,10 @@ export function useChartView<T, I>(
     moveTip(target, info, b.left + b.width / 2, b.top);
   };
   const markClass = (id: string) => `${hot?.target === id ? ' hot' : ''}${picked?.id === id ? ' picked' : ''}`;
-  const pick = (id: string, label: string, e: Point) => {
-    if (!changes) return;
+  const pick = (id: string, label: string, e: Point, files?: ChartFileRef[]) => {
+    if (!changes && !files) return;
     setHot(null);
-    setPicked((cur) => (cur?.id === id ? null : { id, label, at: { x: e.clientX + 12, y: e.clientY + 12 } }));
+    setPicked((cur) => (cur?.id === id ? null : { id, label, files, at: { x: e.clientX + 12, y: e.clientY + 12 } }));
   };
   const marksOf = (id: string, label: string) => changes?.marks.get(elementQuote(id, label));
   /** The handlers of one pickable, hoverable element. */
@@ -115,7 +119,7 @@ export function useChartView<T, I>(
     onPointerMove: (e: React.PointerEvent) => showTip(id, info, e),
     onFocus: (e: React.FocusEvent<Element>) => focusTip(id, info, e.currentTarget),
     onBlur: () => setHot(null),
-    onClick: (e: React.MouseEvent) => pick(id, label, e),
+    onClick: (e: React.MouseEvent) => pick(id, label, e, (info as { files?: ChartFileRef[] }).files),
   });
   const regenerate = useCallback(
     (mermaid: string, note: string) => writeChartMermaid(docRef, chart, mermaid, note),
@@ -261,15 +265,19 @@ export function ChartFrame({
           </div>
         </div>
 
-        {picked && changes && (
+        {picked && (
           <ChartChangeBox
             label={picked.label}
             at={picked.at}
+            files={picked.files && <ChartFiles files={picked.files} chartPath={fsRef.path} />}
             onClose={() => onPicked(null)}
-            onSubmit={(instruction, runNow) => {
-              changes.request({ quote: elementQuote(picked.id, picked.label), instruction, runNow });
-              onPicked(null);
-            }}
+            onSubmit={
+              changes &&
+              ((instruction, runNow) => {
+                changes.request({ quote: elementQuote(picked.id, picked.label), instruction, runNow });
+                onPicked(null);
+              })
+            }
           />
         )}
 

@@ -41,6 +41,7 @@ DataSource  (config → query; cursor, manifest, high_water on the row)
 |---|---|---|
 | dispatch | `ingest/poller.py` | One heartbeat task, never a job per source |
 | one cycle | `ingest/sync.py` | One traversal from the stored position, records before cursor, failure as health |
+| one read's clock and stop | `ingest/read_run.py` | The read runs under its limit; a stop — the limit's or a person's — saves nothing |
 | the write | `ingest/ingestor.py` | **The single chokepoint** for `SourceItem` — record, index, emit, in that order |
 
 **Why a heartbeat and not a scheduled job per source.** Per-entity jobstore rows
@@ -52,6 +53,21 @@ heartbeat ticks on — a raw `now + interval` carries the dispatcher's
 millisecond jitter, and a tick firing a few ms before the stamp would silently
 skip the source for a whole minute, turning a one-tick interval into a
 60/120s coin flip.
+
+**Read limits and Stop.** A cycle is reading (`identify`, `verify`, the traverse — outside the system)
+then saving (`_place`, `write_back`, the cursor — ours). Only the reading is limited: a `ReadRun`
+(`ingest/read_run.py`) runs it under the limit and returns, whatever the reason, through ONE stop —
+cancel, a 2s grace for the driver to free what it holds (`on_stop`), then stop waiting. The cycle
+records health `transient` with code `read_stopped`, the per-source lock is released, the cursor does
+not move, and a late result is never placed (placing is on the cycle's own path). The limit comes from
+`limits_for(source, driver)`: the source's `read_limit_seconds`, else the manifest's
+`limits.read_seconds`, else 30s for a `MessageSource` — a non-message driver with no declaration has
+none. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
+and its clock starts at the slot (the agent driver: 120s, 2 at a time). Sends follow the same rule
+with `send_seconds` / `concurrent_sends`; one past its limit raises `OutcomeUnknown` — *"the message
+may or may not have been sent"*. The engine writes one line per read, quiet ones too:
+`[ingest] read gmail/Gmail trigger=pull 1.62s done created=0 unchanged=3`. The last run per source
+stays in memory (`read_status`), never in the database: a quiet read stays at zero writes.
 
 **Attention.** While someone is actually looking at a source's output (a
 conversation view has it selected), the UI fires the `request_poll` action on
@@ -99,6 +115,7 @@ behave):
 |---|---|---|
 | `ingest.<provider>.item.created` / `.updated` | `source_item:<id>` | one per changed row, `INCREMENTAL` only; `unchanged` is silent |
 | `ingest.<provider>.sync.started` / `.completed` / `.failed` | `data_source:<id>` | once per cycle; `completed` carries the counts and `changed_ids` |
+| `ingest.<provider>.sync.progress` | `data_source:<id>` | each stage (queued, connecting, fetching, saving) and page of a read, and its end (done, failed, stopped); data is the whole `ingest.read_progress` value |
 
 The `sync.*` lane is the one a flow should subscribe to — one event per cycle,
 with the ids to fan out on. Subscribing to `item.*` is opting into the per-item
@@ -222,8 +239,8 @@ it without waiting for the next poll. When the provider echoes it back, the echo
 has the same natural key, so it updates that row and the mark stays. Every "did we
 write this" check reads `SourceItem.is_ours`: the drain's self-filter, crash-recovery
 redelivery, and the projection's sender. A draft is never recorded. A send whose
-transport records its own copy (the agent-worker driver) is not recorded again, and
-that copy is not marked: it reads as ours only by its author. For transports
+transport hands its copy back (the agent-worker driver: what its worker wrote to the run's batch) is
+recorded the same way. For transports
 with reply headers, `DataSource.expect_reply(outcome)` returns when a received
 item references the sent provider id; a driver may use its targeted lookup or
 session-level wait instead of a mailbox backfill. The caller owns the outer
@@ -274,11 +291,14 @@ coerces `config` by the spec's field types, and re-derives `origin` via the
 type's `origin_for`.
 
 **Operator controls** (`core_action`s on `DataSource`; all asynchronous — they
-make the source due, the heartbeat does the work within a minute — except `sync`, which runs the cycle now):
+make the source due, the heartbeat does the work within a minute — except `start_read`, `stop` and `sync`, which act now):
 
 | Verb | Does | Note |
 |---|---|---|
-| `sync` | **one cycle NOW**, reported (`created/updated/unchanged/removed`, `ran`) | what a person's Pull / ↻ runs, for every family; un-latches `config_error` like `poll_now`; a source in `setup` or `disabled` is not read (`ran: false`, the `poll_refusal` sentence). Shares the per-source cycle lock with the poller |
+| `start_read` | **starts one cycle NOW** and answers with admission (`admitted`, `requested_at`) | what the Stream Inbox ↻ runs; the outcome arrives as `sync.progress` events and `read_status`. A source already reading reads once more after it. In `setup` or `disabled`: `admitted: false` with the `poll_refusal` sentence |
+| `read_status` | the running read, or how the last one ended (`ingest.read_progress`) | null when not read since the app started |
+| `stop` | stops the running read, as its limit would | `stopped: false` when nothing was reading (or it was already saving) |
+| `sync` | **one cycle NOW**, reported (`created/updated/unchanged/removed`, `ran`) | what a source's own Pull runs, and the CLI, for every family; un-latches `config_error` like `poll_now`; a source in `setup` or `disabled` is not read (`ran: false`, the `poll_refusal` sentence). Shares the per-source cycle lock with the poller |
 | `poll_now` | make due | **the only un-latch** for `config_error` besides `replay` (`_make_due`); for automation that should only queue |
 | `request_poll` | make due, arm the fast lane | never un-latches, never wakes `disabled`/`setup` — see *Attention* |
 | `reset` | clear `cursor`, `manifest` and `high_water`, keep the records | alone it is invisible: the digest gate suppresses re-delivery. `last_synced_at` survives |

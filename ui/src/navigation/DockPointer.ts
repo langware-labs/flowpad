@@ -2654,6 +2654,19 @@ export class DockPointer implements IDockPointer {
     return this.toJSON() ?? (this.isRoot ? this.plainJSON : null);
   }
 
+  /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
+   *  project — a project pointer is re-rooted at `projectId`, any other dock drops
+   *  its presenting project. */
+  inOwnProject(projectId: string): DockPointer {
+    const pointer =
+      this.viewType === ViewType.PROJECT
+        ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+        : this.pointer;
+    const copy = new DockPointer(this.viewType, pointer, this.options, this.layout, this.page);
+    copy.storedWorkspaceContent = this.storedWorkspaceContent;
+    return copy;
+  }
+
   /** This dock, presented in `projectId` (see {@link presentedIn}). */
   presentedInProject(projectId: string): DockPointer {
     const copy = new DockPointer(this.viewType, this.pointer, this.options, this.layout, this.page);

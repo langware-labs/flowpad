@@ -89,6 +89,7 @@ function draftFrom(source: DataSource, spec?: DataDriver): SourceDraft {
     poll_interval_seconds: source.poll_interval_seconds,
     window_days: source.window_days,
     thread_timeout_seconds: source.thread_timeout_seconds,
+    read_limit_seconds: source.read_limit_seconds ?? null,
     read_only: source.read_only ?? false,
     gitignored: source.gitignored ?? true,
     fields,
@@ -106,6 +107,7 @@ export function DataSourceDialog({
   added,
   initial,
   variant = 'source',
+  focus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -125,6 +127,8 @@ export function DataSourceDialog({
   initial?: SourceChoice;
   /** Copy follows the resource being added, not whether providers are filtered. */
   variant?: 'source' | 'channel';
+  /** Open on this setting: its Advanced box shown, the field focused ("Change" on a stopped read). */
+  focus?: 'read_limit';
 }) {
   const { t } = useLingui();
   // Whatever is INSTALLED, not a hardcoded list: a source added as an asset
@@ -139,7 +143,7 @@ export function DataSourceDialog({
   const offered = offeredSpecs(installed, !!ownerAgentId);
   const specs = only ? offered.filter(only) : offered;
   const [draft, setDraft] = useState<SourceDraft>(() => emptyDraft());
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(focus === 'read_limit');
   // A driver group being chosen ("WhatsApp"): its setup phase shows a card per way to connect.
   const [group, setGroup] = useState('');
   // Where the person is: each step REPLACES the body (``SteppedDialogContent``) — the provider grid, a group's
@@ -188,11 +192,14 @@ export function DataSourceDialog({
       setStep(editing ? 'form' : 'provider');
     }
     setPlacePick(null);
-    setShowAdvanced(false);
+    setShowAdvanced(focus === 'read_limit');
     setTried(false);
-  }, [open, editing]);
+  }, [open, editing, focus]);
 
   const spec = specFor(draft.provider);
+  // The driver's own read limit (family default filled); a driver with none has no field to override.
+  const readLimit = spec?.applied_limits?.read_seconds ?? null;
+  const channelTitle = spec?.title || draft.provider;
   // One tile per driver group (its first member stands for it), one per ungrouped driver.
   const tiles = onlyChoice ? sourceChoices(specs).filter(onlyChoice) : sourceChoices(specs);
   // The channel this source is one of, when its driver offers it as a choice of its own: the form then
@@ -303,6 +310,7 @@ export function DataSourceDialog({
           editing.poll_interval_seconds !== draft.poll_interval_seconds ||
           editing.window_days !== draft.window_days ||
           editing.thread_timeout_seconds !== draft.thread_timeout_seconds ||
+          (editing.read_limit_seconds ?? null) !== draft.read_limit_seconds ||
           (editing.read_only ?? false) !== draft.read_only ||
           (editing.gitignored ?? true) !== draft.gitignored ||
           JSON.stringify(editing.allowed_senders ?? []) !== JSON.stringify(allowedSenders);
@@ -312,6 +320,7 @@ export function DataSourceDialog({
         editing.poll_interval_seconds = draft.poll_interval_seconds;
         editing.window_days = draft.window_days;
         editing.thread_timeout_seconds = draft.thread_timeout_seconds;
+        editing.read_limit_seconds = draft.read_limit_seconds;
         editing.read_only = draft.read_only;
         editing.gitignored = draft.gitignored;
         editing.allowed_senders = allowedSenders;
@@ -332,6 +341,7 @@ export function DataSourceDialog({
           poll_interval_seconds: draft.poll_interval_seconds,
           window_days: draft.window_days,
           thread_timeout_seconds: draft.thread_timeout_seconds,
+          read_limit_seconds: draft.read_limit_seconds,
           read_only: draft.read_only,
           gitignored: draft.gitignored,
           owner: owner ? owner.toString() : null,
@@ -394,7 +404,10 @@ export function DataSourceDialog({
       <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
-          {fieldRules(spec, key, offer?.fields).required && <span className="ms-1 text-destructive">*</span>}
+          {/* A field that starts on its own default is never left empty: no star. */}
+          {fieldRules(spec, key, offer?.fields).required && fieldRules(spec, key).default === undefined && (
+            <span className="ms-1 text-destructive">*</span>
+          )}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -408,6 +421,7 @@ export function DataSourceDialog({
             picked={pickedIn(draft, key, field)}
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
+            value={draft.fields[key] ?? ''}
           />
         ) : (
           input
@@ -729,6 +743,34 @@ export function DataSourceDialog({
                         <Trans>Minimum 60 — the heartbeat only ticks once a minute.</Trans>
                       </p>
                     </div>
+                    {readLimit !== null && (
+                      <div className="space-y-1">
+                        <Label htmlFor="ds-read-limit">
+                          <Trans>Read time limit (seconds)</Trans>
+                        </Label>
+                        <Input
+                          id="ds-read-limit"
+                          type="number"
+                          min={1}
+                          autoFocus={focus === 'read_limit'}
+                          value={draft.read_limit_seconds ?? ''}
+                          placeholder={t`${readLimit} · ${channelTitle} default`}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              read_limit_seconds: e.target.value === '' ? null : Math.round(Number(e.target.value)),
+                            }))
+                          }
+                          data-testid="ds-read-limit"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          <Trans>
+                            Empty — {channelTitle}&apos;s own limit. A read that runs longer fails, and the channel can
+                            be pulled again.
+                          </Trans>
+                        </p>
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <Label htmlFor="ds-window">
                         <Trans>Window (days)</Trans>

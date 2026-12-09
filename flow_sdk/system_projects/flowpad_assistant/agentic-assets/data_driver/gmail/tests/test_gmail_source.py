@@ -195,8 +195,8 @@ def credentials(monkeypatch):
 @pytest.fixture
 def gmail(monkeypatch):
     fake = _Gmail()
-    monkeypatch.setattr(gmail_source.imaplib, "IMAP4_SSL", fake.imap)
-    monkeypatch.setattr(gmail_source.smtplib, "SMTP_SSL", fake.smtp)
+    monkeypatch.setattr(gmail_source, "IMAP_TLS", fake.imap)
+    monkeypatch.setattr(gmail_source, "SMTP_TLS", fake.smtp)
     monkeypatch.setenv("GMAIL_APP_PASSWORD", PASSWORD)
     return fake
 
@@ -209,8 +209,26 @@ def _view(prior=None, *, cursor=None, window_start=None):
     return position(prior, cursor=cursor, window_start=window_start)
 
 
+@pytest.fixture
+def black_hole():
+    """A server that accepts a connection and never says a word."""
+    import socket
+
+    server = socket.create_server(("127.0.0.1", 0))
+    yield server
+    server.close()
+
+
+def _silent_binding(server):
+    port = server.getsockname()[1]
+    return SourceBinding(
+        config={"address": ADDRESS, "imap_host": f"imap://127.0.0.1:{port}"},
+        credentials=ResolvedSecrets(shape=AuthShape.ENV, values={"GMAIL_APP_PASSWORD": SecretStr(PASSWORD)}),
+    )
+
+
 @pytest.mark.parametrize("check", checks_for(GmailSource), ids=str)
-async def test_conformance(check, gmail):
+async def test_conformance(check, gmail, black_hole):
     for n in (1, 2, 3):
         gmail.deliver(_raw(message_id=f"<m{n}@x>", in_reply_to="", date=f"Tue, {n} Sep 2025 12:00:00 +0000"), "9988")
     gmail.deliver(_raw(message_id="<files@x>", in_reply_to="", files=(LOG, MAP)), "9989", sent=True)
@@ -223,6 +241,7 @@ async def test_conformance(check, gmail):
         # Handed out by an earlier session: `open` finds the message again in All Mail.
         inbound_file=_attachment(probe, "<files@x>", 1),
         inbound_bytes=MAP[2],
+        silent=lambda: GmailSource(_silent_binding(black_hole)),
     ))
 
 
@@ -365,7 +384,7 @@ async def test_reply_lookup_fetches_only_the_newest_matching_header(monkeypatch)
             return "BYE", []
 
     client = Client()
-    monkeypatch.setattr(gmail_source.imaplib, "IMAP4_SSL", lambda host, port: client)
+    monkeypatch.setattr(gmail_source, "IMAP_TLS", lambda host, port: client)
     snapshot = gmail_source.find_reply_inbox(gmail_source.Mailbox("captain@gmail.com", "password"), "<sent@example.com>")
     assert snapshot.uid_validity == "44" and [m.uid for m in snapshot.messages] == [8]
     assert client.calls == [
@@ -647,3 +666,23 @@ async def test_answering_an_invite_mails_its_organizer_an_itip_reply(gmail):
     assert calendar.get_param("method") == "REPLY"
     body = calendar.get_content()
     assert "UID:voyage-1@example.com" in body and "ATTENDEE;PARTSTAT=ACCEPTED:mailto:captain@gmail.com" in body
+
+
+async def test_a_stopped_read_frees_a_connection_the_server_never_answers(black_hole):
+    """The hang the read limit exists for, through the engine: the stop shuts the socket, so the thread
+    blocked on the greeting returns at once instead of holding the source for hours."""
+    import asyncio
+
+    from flow_sdk.ingest.read_run import ReadRun, ReadStopped, enter, leave
+
+    run = ReadRun(SimpleNamespace(id="black-hole", provider="gmail"), trigger="pull", register=False)
+    run.limit_s = 0.2
+    token = enter(run)
+    try:
+        async with GmailSource(_silent_binding(black_hole)) as source:
+            with pytest.raises(ReadStopped):
+                await run.read(source.fetch)
+    finally:
+        leave(token)
+    conn, _ = await asyncio.to_thread(black_hole.accept)
+    assert await asyncio.to_thread(conn.recv, 1) == b""  # the client shut its side; a hang here is the bug

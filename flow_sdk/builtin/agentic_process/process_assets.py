@@ -436,6 +436,10 @@ class ProcessAssets:
         if launch.browser:
             keep_choice(self.process, launch.browser, launch.source)
         instructions = await self._prepare_system_instruction_assets(launch)
+        # A person's session tells Flowpad when it blocks on them: Claude keeps a pending question or
+        # plan out of its transcript, so the PreToolUse hook is the only way it reaches "Needs you".
+        if self.process.is_persons_session():
+            self.process.enable_worker_report_hooks()
         hook_runtime = ProcessHookRuntime()
         supports_hooks = bool(getattr(self.process.driver, "supports_process_hooks", False))
         if self.process.process_hook_events or supports_hooks:

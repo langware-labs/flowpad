@@ -7,6 +7,7 @@ not runnable (waiting on a setup step, or paused by a person) is not read: ``ran
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -93,3 +94,35 @@ async def test_a_source_with_no_window_keeps_a_message_older_than_the_window(win
         src = await _source(MESSAGES)
         answer = await _pull(src)
     assert answer["created"] == kept
+
+
+async def test_a_read_answers_with_admission_and_its_outcome_arrives_as_its_status():
+    """``read`` does not wait for the read: the outcome is the run's, read from ``read_status``."""
+    from flow_sdk.ingest.read_run import last_run  # noqa: PLC0415
+
+    with scripted_provider(MESSAGES, pages=[[{"key": "m1", "text": "hello"}]]):
+        src = await _source(MESSAGES)
+        answer = (await src.start_read_action()).data
+        while (run := last_run(src.id)) is None or run.stage.value != "done":
+            await asyncio.sleep(0.005)
+        status = (await src.read_status_action()).data
+        stopped = (await src.stop_action()).data
+        src.status = SourceStatus.DISABLED.value
+        await src.save_runtime()
+        refused = (await src.start_read_action()).data
+
+    assert answer["admitted"] is True
+    assert (status["trigger"], status["result"]["created"]) == ("pull", 1)
+    assert stopped == {"stopped": False}  # nothing running
+    assert refused["admitted"] is False and refused["detail"] == src.poll_refusal()
+
+
+async def test_a_pause_made_during_a_read_survives_the_read_ending():
+    with scripted_provider(MESSAGES, pages=[[]]):
+        held = await _source(MESSAGES)  # the engine's copy, held for the whole read
+        paused = await DataSource.get_by_id(str(held.id))
+        paused.status = SourceStatus.DISABLED.value
+        await paused.save_runtime()
+        held.consecutive_failures = 0
+        await held.save_runtime()  # the read ends
+        assert (await DataSource.get_by_id(str(held.id))).status == SourceStatus.DISABLED.value

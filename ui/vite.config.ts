@@ -267,8 +267,9 @@ export default defineConfig(({ mode }) => {
         ...sharedAliases(__dirname),
         // @xterm/headless 6.0.0 declares module:"lib/xterm.mjs" but ships
         // lib-headless/xterm-headless.mjs — Node resolves via main, Vite via
-        // module and fails. Point straight at the shipped ESM build.
-        '@xterm/headless': path.resolve(__dirname, 'node_modules/@xterm/headless/lib-headless/xterm-headless.mjs'),
+        // module and fails. Use `main` (CJS): the minifier breaks the .mjs's
+        // requestMode into an undeclared write that throws on Codex's DECRQM.
+        '@xterm/headless': path.resolve(__dirname, 'node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
       },
       dedupe: SHARED_DEDUPE,
     },

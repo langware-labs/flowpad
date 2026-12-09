@@ -51,6 +51,7 @@ import { ExternalLink, Maximize2, Plus, X, type LucideIcon } from 'lucide-react'
 import { StickyNoteShape } from '@src/components/notes/StickyNoteShape';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
+import { useProjectName } from '@src/hooks/use-project-name';
 import { toplog } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 
@@ -100,8 +101,9 @@ export interface TabStripItem {
   hasError?: boolean;
   statusReason?: string;
   /** Set on a GUEST tab — its content belongs to another project than the tab.
-   *  The chip gets a green underline and this line in its tip. */
-  guestNote?: string;
+   *  The chip is drawn in the guest accent with the content project's name, and
+   *  its card offers to open the content in that project. */
+  guest?: { projectId: string; homeProjectId: string; open?: () => void };
   /** Rename capability — present iff the tab has a target entity (Part 3 §3). */
   renameable?: boolean;
   /** What this chip DISPLAYS while standing in for something else — the ancestor
@@ -540,6 +542,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
     const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
     const tint = mark && !isDisabled && !hasError ? noteColor(mark.data?.color) : null;
+    // A guest chip wears the guest accent unless the person gave it a color of their own.
+    const guestPaper = !!item.guest && !tint && !isDisabled && !hasError;
 
     // Chrome model: equal flex share for every chip — all tabs stay visible and
     // shrink in lockstep; the strip never scrolls. Inline style (not Tailwind
@@ -558,7 +562,13 @@ export const TabStrip: React.FC<TabStripProps> = ({
         }}
         // Only the SELECTED colored chip is filled with its paper (3px border in the fold shade);
         // an unselected one shows its color as a line along its bottom edge, so a fill always means selected.
-        style={tint && isActive ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 } : sizing}
+        style={
+          tint && isActive
+            ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 }
+            : guestPaper
+              ? { ...sizing, ...guestChipStyle(isActive) }
+              : sizing
+        }
         data-tab-color={tint?.token}
         // `border-t-2` on EVERY state, colored only when active: the accent has
         // to follow the `rounded-t-lg` curve, and a border does that natively.
@@ -638,18 +648,21 @@ export const TabStrip: React.FC<TabStripProps> = ({
           />
         ) : (
           !iconOnly && (
-            <span
-              // The active chip's close button is persistent (overlay) — keep
-              // the title clear of it; inactive titles reclaim the full width.
-              className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive && chipNotes.length === 0 ? 'pe-4' : ''} ${item.titleClassName ?? ''}`}
-              onDoubleClick={(e) => {
-                if (!item.renameable) return;
-                e.stopPropagation();
-                startRename(key, item.title);
-              }}
-            >
-              {displayTitle}
-            </span>
+            <>
+              {item.guest && <GuestProjectBadge projectId={item.guest.projectId} />}
+              <span
+                // The active chip's close button is persistent (overlay) — keep
+                // the title clear of it; inactive titles reclaim the full width.
+                className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive && chipNotes.length === 0 ? 'pe-4' : ''} ${item.titleClassName ?? ''}`}
+                onDoubleClick={(e) => {
+                  if (!item.renameable) return;
+                  e.stopPropagation();
+                  startRename(key, item.title);
+                }}
+              >
+                {displayTitle}
+              </span>
+            </>
           )
         )}
         {!iconOnly && chipNotes.length > 0 && (
@@ -658,7 +671,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           </span>
         )}
 
-        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, !!tint && isActive)}
+        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, (!!tint && isActive) || !!item.guest)}
         {tint && !isActive && (
           // The unselected tab's color: a line along its whole bottom edge.
           <span
@@ -666,13 +679,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
             data-testid="tab-color-underline"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
             style={{ background: tint.fold }}
-          />
-        )}
-        {item.guestNote && (
-          <span
-            aria-hidden
-            data-testid="tab-guest-underline"
-            className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-500"
           />
         )}
       </div>
@@ -733,11 +739,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                           ExternalLink,
                         )}
                     </div>
-                    {item.guestNote && (
-                      <p className="text-[11px] text-emerald-500" data-testid="tab-guest-note">
-                        {item.guestNote}
-                      </p>
-                    )}
+                    {item.guest && <GuestNote guest={item.guest} />}
                   </div>
                 )}
                 {noteTarget && (
@@ -934,3 +936,61 @@ export const TabStrip: React.FC<TabStripProps> = ({
 };
 
 export default TabStrip;
+
+/** The guest chip's paper: the one guest accent, stronger on the selected chip. */
+function guestChipStyle(isActive: boolean): React.CSSProperties {
+  return {
+    background: `hsl(var(--guest) / ${isActive ? 0.28 : 0.18})`,
+    borderTopColor: 'hsl(var(--guest))',
+  };
+}
+
+/** The content project's name, in the guest accent, before a guest chip's title. */
+function GuestProjectBadge({ projectId }: { projectId: string }): React.ReactElement | null {
+  const name = useProjectName(projectId);
+  if (!name) return null;
+  return (
+    <span
+      className="max-w-[70%] shrink-0 truncate rounded px-1 text-[10px] font-medium leading-4 text-white"
+      style={{ background: 'hsl(var(--guest))' }}
+      title={name}
+      data-testid="tab-guest-project"
+    >
+      {name}
+    </span>
+  );
+}
+
+/** The guest line in a tab's card: whose content it is, and a way to open it there. */
+function GuestNote({ guest }: { guest: NonNullable<TabStripItem['guest']> }): React.ReactElement {
+  const from = useProjectName(guest.projectId) ?? '…';
+  const here = useProjectName(guest.homeProjectId) ?? '…';
+  const { open } = guest;
+  return (
+    <p className="text-[11px] text-foreground" data-testid="tab-guest-note">
+      <Trans>
+        From{' '}
+        <span className="font-medium" style={{ color: 'hsl(var(--guest))' }}>
+          {from}
+        </span>{' '}
+        · not in {here}
+      </Trans>
+      {open && (
+        <>
+          {' · '}
+          <button
+            type="button"
+            className="underline hover:text-primary"
+            data-testid="tab-guest-open"
+            onClick={(e) => {
+              e.stopPropagation();
+              open();
+            }}
+          >
+            <Trans>Open in {from}</Trans>
+          </button>
+        </>
+      )}
+    </p>
+  );
+}

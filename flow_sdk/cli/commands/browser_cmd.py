@@ -173,7 +173,6 @@ def browser_error(
 
 @browser_app.command("verify", help="Print this session's browser id and the page that tells which browser a tab is in: open `whoami_url` in your own tab. It answers `match`; a mismatch is reported on the browser's row for you.")
 def verify_browser(process: ProcessOpt = None) -> None:
-    from flow_sdk.cli.auth.cloud_urls import wrap_url_auth_gate  # noqa: PLC0415
     from flow_sdk.core.browser_drivers import SETUP_PATH  # noqa: PLC0415
 
     target = _target(process)
@@ -181,4 +180,5 @@ def verify_browser(process: ProcessOpt = None) -> None:
     base = f"http://127.0.0.1:{port}"
     query = f"?process={process_id}" if process_id else ""
     expected = (_status(process, target).get("session") or {}).get("browser") or ""
-    ok({"expected": expected, "whoami_url": wrap_url_auth_gate(f"{base}{SETUP_PATH}/whoami{query}", base)})
+    # Opened directly, the page passes the local gate as it is: no token in a link an agent is handed.
+    ok({"expected": expected, "whoami_url": f"{base}{SETUP_PATH}/whoami{query}"})

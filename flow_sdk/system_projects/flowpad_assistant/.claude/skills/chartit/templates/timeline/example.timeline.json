@@ -1,0 +1,65 @@
+{
+ "title": "Noa makes her first movie",
+ "start": "2026-12-08T16:26:00+00:00",
+ "lanes": [
+  {
+   "id": "noa",
+   "label": "Noa",
+   "kind": "person"
+  },
+  {
+   "id": "agent",
+   "label": "Spielberg",
+   "kind": "agent"
+  },
+  {
+   "id": "studio",
+   "label": "Studio tools",
+   "kind": "tool"
+  }
+ ],
+ "phases": [
+  {
+   "label": "The method",
+   "from": "0:00",
+   "to": "4:00"
+  },
+  {
+   "label": "8-second test",
+   "from": "4:00",
+   "to": "24:00"
+  }
+ ],
+ "events": [
+  {
+   "at": "4:01",
+   "lane": "noa",
+   "label": "Wants anime",
+   "kind": "action"
+  },
+  {
+   "at": "7:08",
+   "lane": "studio",
+   "label": "Frame: opening",
+   "kind": "work",
+   "seconds": 19
+  },
+  {
+   "at": "20:44",
+   "lane": "studio",
+   "label": "Film test clip",
+   "kind": "work",
+   "seconds": 126,
+   "status": "slow",
+   "note": "Veo connection dropped once and was retried · server.log 16:46:42"
+  },
+  {
+   "at": "39:56",
+   "lane": "studio",
+   "label": "Frame 3 refused",
+   "kind": "work",
+   "status": "problem",
+   "note": "image.generate rate_limited; retried after 60 s"
+  }
+ ]
+}

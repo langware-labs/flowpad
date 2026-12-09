@@ -296,7 +296,7 @@ function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; n
             className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
           >
             <Icon className="h-5 w-5" />
-            <NavBadge count={item.badge ?? 0} testId="rail-chats-needs-you" />
+            <NavBadge count={item.badge ?? 0} testId="rail-chats-needs-you" glowOnIncrease />
           </SidebarMenuButton>
         </PopoverAnchor>
         <PopoverContent

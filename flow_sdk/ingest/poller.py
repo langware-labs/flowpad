@@ -16,8 +16,9 @@ anyway — one slow feed would then starve every other housekeeping task. So the
 task selects what is due, hands each source to its own background task, and
 returns in milliseconds.
 
-``_inflight`` is the entire concurrency control: one poll per source at a time.
-No locks, no timeouts, no backoff.
+``_inflight`` is the concurrency control here: one poll per source at a time. No locks, no
+backoff. How long a poll may read is not this file's: every cycle reads under its source's
+limit (``read_run.py``), so a silent provider frees its slot instead of holding it forever.
 """
 from __future__ import annotations
 
@@ -155,7 +156,9 @@ async def _attention_loop() -> None:
                 continue
             if not _claim(source_id):
                 continue
-            create_detached_task(_run_poll(source, datetime.now(timezone.utc)), name=f"ingest-poll:{source_id}")
+            create_detached_task(
+                _run_poll(source, datetime.now(timezone.utc), trigger="attention"), name=f"ingest-poll:{source_id}"
+            )
         # Wait to the nearest upcoming edge (a due round or a lease expiry)
         # instead of a fixed 1s spin — most wakeups were dead time under a 5s
         # cadence. Clamped so a renewal arming a fresh "due now" round never
@@ -289,7 +292,9 @@ async def _run_heartbeat_poll(source: DataSource, now: datetime) -> None:
         await _run_poll(source, now)
 
 
-async def poll_source(source: DataSource, now: Optional[datetime] = None, *, follow_up: bool = False) -> bool:
+async def poll_source(
+    source: DataSource, now: Optional[datetime] = None, *, follow_up: bool = False, trigger: str = "change"
+) -> bool:
     """Poll one source NOW, under the same in-flight guard as the tick lanes.
 
     Returns whether it ran. The one entry point for an out-of-band poll — a
@@ -308,11 +313,11 @@ async def poll_source(source: DataSource, now: Optional[datetime] = None, *, fol
         if follow_up:
             _again.add(source.id)
         return False
-    await _run_poll(source, now or datetime.now(timezone.utc))
+    await _run_poll(source, now or datetime.now(timezone.utc), trigger=trigger)
     return True
 
 
-async def _run_poll(source: DataSource, now: datetime) -> None:
+async def _run_poll(source: DataSource, now: datetime, *, trigger: str = "schedule") -> None:
     """Owns its own slot: whatever happens, the source is released."""
     try:
         # Push the next due time out BEFORE any I/O. If this process dies
@@ -332,10 +337,10 @@ async def _run_poll(source: DataSource, now: datetime) -> None:
 
         from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
 
-        await sync_source(source, now=now)
+        await sync_source(source, now=now, trigger=trigger)
         while source.id in _again:  # the row object carries the cursor the last pass wrote
             _again.discard(source.id)
-            await sync_source(source, now=datetime.now(timezone.utc))
+            await sync_source(source, now=datetime.now(timezone.utc), trigger=trigger)
     except Exception:  # noqa: BLE001 — sync_source classifies its own failures;
         # anything reaching here is a bug, and it must not kill the poller.
         logger.warning("[ingest] poll failed for %s", source.id, exc_info=True)

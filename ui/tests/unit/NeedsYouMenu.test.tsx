@@ -52,4 +52,17 @@ describe('NeedsYouMenu — recap', () => {
     await userEvent.click(within(item).getByTestId('needs-you-dismiss'));
     expect(dismiss).toHaveBeenCalled();
   });
+
+  it('offers Restart session only when the recap judged a timed-out turn stuck', async () => {
+    const stuck = session({ status: 'error.turn.timeout', recap: { summary: 'Nothing runs.', verdict: 'stuck' } });
+    const restart = vi.fn(() => Promise.resolve());
+    stuck.restart = restart as never;
+    const unsure = session({ status: 'error.turn.timeout' });
+
+    render(<NeedsYouMenu sessions={[stuck, unsure]} onDone={() => {}} />);
+    const [first, second] = screen.getAllByTestId('needs-you-item');
+    expect(within(second).queryByRole('button', { name: 'Restart session' })).toBeNull();
+    await userEvent.click(within(first).getByRole('button', { name: 'Restart session' }));
+    expect(restart).toHaveBeenCalled();
+  });
 });

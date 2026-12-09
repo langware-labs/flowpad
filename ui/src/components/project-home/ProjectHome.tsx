@@ -122,7 +122,6 @@ const Overview: React.FC<{ project: Project | null; panelProps: PanelHandlers; d
         onOpenChange={setNewOpen}
         panelProps={panelProps}
         project={project}
-        sections={['build', 'write', 'connect', 'project']}
         showAddExisting
         allUserTypes
       />

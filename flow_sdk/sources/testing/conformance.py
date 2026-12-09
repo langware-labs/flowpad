@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
-from flow_sdk.sources.base import Source
+from flow_sdk.sources.base import Source, read_context
 from flow_sdk.sources.errors import InvalidCursor, NotFound, Unsupported
 from flow_sdk.sources.families import MessageSource, ObjectSource, RecordSource
 from flow_sdk.sources.files import FileSupport
@@ -66,6 +66,9 @@ class Subject:
     #: A file the source handed out after seeding and its bytes, for ``Openable`` message sources.
     inbound_file: Optional[FileItem] = None
     inbound_bytes: bytes = b""
+    #: A NEW source whose outside system accepts and never answers (a black-hole server), for the stop
+    #: check; ``None`` when the subject cannot make it go silent.
+    silent: Optional[Callable[[], Source]] = None
 
     async def opened(self) -> Source:
         s = self.source()
@@ -245,6 +248,44 @@ async def a_message_source_lists_messages_and_can_answer(subject: Subject) -> No
     assert issubclass(type(subject.source()), Messaging), "a message source sends and replies"
     for item in await _first_page(subject):
         assert isinstance(item.data, MessageData), f"{type(item.data).__name__} is not a message"
+
+
+class _Stopping:
+    """The engine's handle on a read, as ``_blocking`` reads it (``sources.base.read_context``)."""
+
+    stopping = False
+
+    def update(self, **fields: Any) -> None:
+        pass
+
+
+#: How long a stopped read may take to return: the engine's grace (``ingest/read_run.STOP_GRACE_SECONDS``).
+STOP_GRACE_SECONDS = 2
+
+
+@check(Listable)
+async def a_stopped_read_returns_at_once_from_a_silent_server(subject: Subject) -> None:
+    """The engine owns the read limit; a source cooperates by freeing what it blocks on (``on_stop``) or by
+    being cancellable. A read the engine stops must return, never wait out a server that never answers."""
+    if subject.silent is None:
+        return
+    handle = _Stopping()
+    source = subject.silent()
+    token = read_context.set(handle)
+    try:
+        await source.__aenter__()
+        task = asyncio.ensure_future(source.fetch())  # type: ignore[attr-defined]
+    finally:
+        read_context.reset(token)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=0.1)
+        assert not done, "the silent server answered: the subject's ``silent`` must never answer"
+        handle.stopping = True
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=STOP_GRACE_SECONDS)
+        assert task in done, f"a stopped read did not return within {STOP_GRACE_SECONDS}s"
+    finally:
+        await source.__aexit__(None, None, None)
 
 
 # ── reading backwards ──────────────────────────────────────────────────────

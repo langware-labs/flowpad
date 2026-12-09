@@ -87,13 +87,19 @@ export function sourceConversationsRequest(sourceId: string): QueryRequest {
   return new QueryRequest({ type: Conversation.type, query: new QueryFilter({ match: sourceMatch(sourceId) }) });
 }
 
-/** Whether ONE source has delivered any conversation: a single row is enough to know. */
+/** Whether ONE source has a live (not archived, not deleted) conversation: a single row is enough to know. */
 export function sourceHasConversationRequest(sourceId: string): QueryRequest {
   return new QueryRequest({
     type: Conversation.type,
     name: `stream-inbox:source-has:${sourceId}`,
-    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notDeleted()]), limit: 1 }),
+    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notArchived(), notDeleted()]), limit: 1 }),
   });
+}
+
+/** Whether the owner has a live conversation on ONE built-in channel (Flowpad, Diagnosis, Automations). */
+export function channelHasConversationRequest(owner: TypeId, channel: string): QueryRequest {
+  const clauses = [...scopeClauses({ owner, channels: [channel] }), notArchived(), notDeleted()];
+  return recentConversationsRequest(clauses, 1, `stream-inbox:channel-has:${owner.toString()}:${channel}`);
 }
 
 /** `invites` lists every invite the user received (shares of machines, teams, projects, conversations),

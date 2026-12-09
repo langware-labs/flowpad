@@ -84,46 +84,28 @@ export function HelpTurnChip({ conversationId }: { conversationId: string }) {
   const tasks = useConversationTasks(conversationId);
   const help = tasks.find((task) => task.kind === TaskKind.VIBE);
   const { last } = useHelpForms(help ? conversationId : null);
-  const forMe = tasks.filter(
-    (task) => task.kind !== TaskKind.VIBE && !finished(task) && normalizeEmail(task.assignee) === me,
-  );
+  if (!help) return null;
   const lastLine = last ? `${last.sender_name ?? ''} · ${time(last)}` : '';
-  const chips = [];
-  if (help) {
-    const turn = helpTurn(help, me);
-    const other = normalizeEmail(help.assignee) === me ? help.reporter : help.assignee;
-    const label =
-      turn === 'done' ? t`✓ Request done` : turn === 'mine' ? t`● Your turn` : t`Waiting for ${nameFromEmail(other)}`;
-    chips.push(
-      <span
-        key="help"
-        title={lastLine}
-        data-testid="help-turn-chip"
-        data-turn={turn}
-        className={cn(
-          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs',
-          turn === 'mine' && 'border-amber-500/40 text-amber-500',
-          turn === 'theirs' && 'text-muted-foreground',
-          turn === 'done' && 'border-emerald-500/40 text-emerald-500',
-        )}
-      >
-        {label}
-        {lastLine && <span className="text-muted-foreground">· {lastLine}</span>}
-      </span>,
-    );
-  }
-  if (forMe.length) {
-    chips.push(
-      <span
-        key="tasks"
-        data-testid="conversation-tasks-for-me-chip"
-        className="inline-flex max-w-[22rem] shrink-0 items-center gap-1 truncate rounded-full border border-amber-500/40 px-2 py-0.5 text-xs text-amber-500"
-      >
-        {forMe.length === 1 ? t`☑ 1 task for you · ${forMe[0].title}` : t`☑ ${forMe.length} tasks for you`}
-      </span>,
-    );
-  }
-  return chips.length ? <>{chips}</> : null;
+  const turn = helpTurn(help, me);
+  const other = normalizeEmail(help.assignee) === me ? help.reporter : help.assignee;
+  const label =
+    turn === 'done' ? t`✓ Request done` : turn === 'mine' ? t`● Your turn` : t`Waiting for ${nameFromEmail(other)}`;
+  return (
+    <span
+      title={lastLine}
+      data-testid="help-turn-chip"
+      data-turn={turn}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs',
+        turn === 'mine' && 'border-amber-500/40 text-amber-500',
+        turn === 'theirs' && 'text-muted-foreground',
+        turn === 'done' && 'border-emerald-500/40 text-emerald-500',
+      )}
+    >
+      {label}
+      {lastLine && <span className="text-muted-foreground">· {lastLine}</span>}
+    </span>
+  );
 }
 
 /** "Fixed / Need info / Close" — above the composer, for the person a request was asked of, on their turn. */

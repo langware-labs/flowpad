@@ -122,7 +122,7 @@ def cancel(task_id: str, reason: Annotated[str, typer.Argument(help="Why.")] = "
 @task_app.command(
     "status",
     help="A person's task (a help request): waiting | open | in_progress | done | canceled. "
-    "Replying in its conversation sets waiting by itself; use this when your message means something else.",
+    "A plain reply moves nothing (only a help form does): set it when your message changes whose turn it is.",
 )
 def status(
     value: Annotated[str, typer.Argument(help="waiting | open | in_progress | done | canceled")],

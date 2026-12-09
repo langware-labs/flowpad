@@ -94,6 +94,12 @@ async def notify_message_arrival(
     Results and next steps are messages; their arrival is announced here and nowhere else. The click
     opens the same ``/conversation/<id>/message/<id>`` pointer an in-app bubble click does. ``mentioned``: the
     message tags the person this computer belongs to -- the title says so; it is still the one notification."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.notifications.should_notify import should_notify  # noqa: PLC0415
+
+    message = await FlowMessage.get_by_id(message_id)
+    if message is None or not await should_notify(message):
+        return
     flat = " ".join((text or "").split())
     preview = (flat if len(flat) <= 80 else flat[:77] + "...") or fallback
     await notify_desktop(

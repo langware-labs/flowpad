@@ -125,7 +125,8 @@ def classify(exc: BaseException) -> tuple[SourceHealth, str, str]:
         return exc.health, exc.code, exc.detail
     family = _contract_health(exc)
     if family is not None:
-        return family, re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower(), str(exc)
+        code = getattr(exc, "code", "") or re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()
+        return family, code, str(exc)
     return SourceHealth.TRANSIENT_ERROR, type(exc).__name__, str(exc)
 
 

@@ -61,3 +61,54 @@ export function ticketTimeline(customer: SideFeed, team: SideFeed): TicketTimeli
   });
   return { rowOf, teamRuns, ready: true };
 }
+
+/** What a staffer did at one moment of a ticket. */
+export type TicketAct =
+  | 'picked_up'
+  | 'returned'
+  | 'closed'
+  | 'reopened'
+  | 'solved'
+  | 'replied'
+  | 'session_asked'
+  | 'session_ended';
+
+/** A team-side row, level with its moment: who did it, by real name, and what. */
+export interface TicketActivity {
+  who: string;
+  act: TicketAct;
+  /** `session_asked`: the kinds of turn it asked for. */
+  kinds?: string[];
+  /** `session_asked`: the session is over (its end is folded into its card on the ticket's side). */
+  ended?: boolean;
+}
+
+/** One item of the ticket's side, as much as its activity row needs. */
+export interface ActivitySource {
+  /** The item is the requester's own, or nobody's: it has no team row. */
+  fromAsker: boolean;
+  /** The real name of who did it (the roster, never the desk's name the requester reads). */
+  who: string;
+  /** `metadata.ticket_event.event`, when the item is a ticket event. */
+  ticketEvent?: string | null;
+  /** A live-session lifecycle line's event ("ended", …), when it is one. */
+  sessionEvent?: string | null;
+  /** The item is a live session's card: the kinds of turn it asked for. */
+  sessionAsk?: string[] | null;
+  /** The live session's card: the session is over. */
+  sessionEnded?: boolean;
+}
+
+const TICKET_EVENTS: TicketAct[] = ['picked_up', 'returned', 'closed', 'reopened', 'solved'];
+
+/** The team-side row of one ticket item, or null: every act of the desk's side, read from typed fields only. */
+export function activityOf(item: ActivitySource): TicketActivity | null {
+  if (item.fromAsker) return null;
+  if (item.ticketEvent) {
+    const act = TICKET_EVENTS.find((e) => e === item.ticketEvent);
+    return act ? { who: item.who, act } : null;
+  }
+  if (item.sessionAsk) return { who: item.who, act: 'session_asked', kinds: item.sessionAsk, ended: !!item.sessionEnded };
+  if (item.sessionEvent) return item.sessionEvent === 'ended' ? { who: item.who, act: 'session_ended' } : null;
+  return { who: item.who, act: 'replied' };
+}

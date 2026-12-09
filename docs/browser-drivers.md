@@ -125,8 +125,9 @@ A row has one state word:
 | `connected` | proof only | a window of Flowpad's that answers; for a browser of the person's own, the session's check of which profile it is in |
 | `failing` | a session reported it (`error`), and nothing has proven it since | `flow browser error`, or a failed check |
 
-A row also carries `action`, the one thing a person can do on it: `setup`, `install`, `open`, or `show` for a
-connected browser (its window is up already; the button brings it forward).
+A row also carries `action`, the one thing a person can do on it: `setup` (it needs a name or the
+extension: the setup page does both and checks the round trip), `install` (only the browser app itself
+is missing), `open`, or `show` for a connected browser (its window is up already; the button brings it forward).
 `pickable` is `state != setup_required`. Whether a session's *worker* can use a browser is said on
 the session (`reason`), not on a row.
 
@@ -177,6 +178,25 @@ itself. A match is kept on the session (`context_data["browser_verified"]`), whi
 the row `connected`; a tab in another profile, or in one never set up, is reported on the row
 (`WRONG_PROFILE`). A session on the extension is told to open that page (`flow browser verify`
 prints it) before its first browser action.
+
+### Setup's round trip
+
+The setup page proves the browser without a session (`flow_sdk/core/browser_check.py`): it steps
+through **Name → Connect the browser → Verify**, and starts the check by itself once the browser is
+named (`POST /api/v1/browser-setup/check {browser}`; it polls `GET …/check?browser=`, a
+`browser.check` value: `connect`, `verify`, `found`, `error`, plus the row's `name`, `state`, `via`).
+The check opens `whoami?check=<one-use token>` through the browser's own transport:
+
+* a window of Flowpad's (`managed`): the backend asks its debugging port for a tab on the page
+  (`PUT /json/new`) and closes it after; no model is involved;
+* a browser of the person's own: the extension must be in that profile (else `connect: missing`, and
+  the page links to its store entry), then one headless `claude_code_cli` turn on haiku, given that
+  browser (`--chrome`), opens the page. Its session's own startup check (`whoami?process=`) answers
+  the check too.
+
+A match is saved per machine (`preferences.browser.verified {<browser>: at}`), clears the row's
+error, and selects the browser when none is selected; the row is `connected`. Any other answer is
+`wrong_profile` and reported on the row (`WRONG_PROFILE`).
 
 ## Settings are this machine's
 
