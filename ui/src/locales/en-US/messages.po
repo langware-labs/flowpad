@@ -1104,6 +1104,12 @@ msgstr "{0} open issues"
 msgid "{0} open live sessions"
 msgstr "{0} open live sessions"
 
+#. placeholder {0}: options.length
+#. placeholder {1}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "{0} options · {1} · pick one"
+msgstr "{0} options · {1} · pick one"
+
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -2794,6 +2800,11 @@ msgstr "1 message · {0}"
 msgid "1 new change in the cloud — pull it"
 msgstr "1 new change in the cloud — pull it"
 
+#. placeholder {0}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "1 option · {0}"
+msgstr "1 option · {0}"
+
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "1 problem"
@@ -3097,8 +3108,12 @@ msgid "A port is a whole number from 1 to 65535."
 msgstr "A port is a whole number from 1 to 65535."
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
-msgid "A price multiplier is a request field, optionally with =default."
-msgstr "A price multiplier is a request field, optionally with =default."
+msgid "A price multiplier is a request field, optionally with =default and a {value:factor} map."
+msgstr "A price multiplier is a request field, optionally with =default and a {value:factor} map."
+
+#: src/components/llm-endpoints/api-endpoint-draft.ts
+#~ msgid "A price multiplier is a request field, optionally with =default."
+#~ msgstr "A price multiplier is a request field, optionally with =default."
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "A price must be a non-negative number."
@@ -4073,6 +4088,10 @@ msgstr "Advanced: per-window limits, rate caps and filters"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 msgid "Advanced: per-window limits, rate caps and filters (view only)"
 msgstr "Advanced: per-window limits, rate caps and filters (view only)"
+
+#: src/components/image-editor/EditorStage.tsx
+msgid "After"
+msgstr "After"
 
 #. placeholder {0}: seconds / 60
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
@@ -5484,6 +5503,10 @@ msgstr "Ask Flowpad Assistant to change {displayName}"
 msgid "Ask for help"
 msgstr "Ask for help"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Ask for more"
+msgstr "Ask for more"
+
 #. placeholder {0}: account || t`your account`
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "Ask its owner to share the project with {0}."
@@ -6097,6 +6120,7 @@ msgstr "AWS region for Bedrock"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/git/GitSetupWizard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
@@ -6178,9 +6202,18 @@ msgstr "Back to the simple view"
 msgid "Backend server is not responding. Please try again later."
 msgstr "Backend server is not responding. Please try again later."
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Background"
+msgstr "Background"
+
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Background image"
 msgstr "Background image"
+
+#. placeholder {0}: usd(cost)
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Background removed · transparent PNG · {0}"
+msgstr "Background removed · transparent PNG · {0}"
 
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Background tasks"
@@ -6245,6 +6278,10 @@ msgstr "bash progress"
 #: src/components/settings-view/settings-utils.ts
 msgid "Bash Timeout (ms)"
 msgstr "Bash Timeout (ms)"
+
+#: src/components/image-editor/EditorStage.tsx
+msgid "Before"
+msgstr "Before"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Before a tool runs, when a turn ends. Written as code."
@@ -6475,6 +6512,14 @@ msgstr "Browser name"
 #: src/components/links/BrowserProfileMenu.tsx
 msgid "Browser profile"
 msgstr "Browser profile"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Brush"
+msgstr "Brush"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Brush size"
+msgstr "Brush size"
 
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
@@ -7186,6 +7231,10 @@ msgstr "changed"
 msgid "Changed"
 msgstr "Changed"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Changed only the selection"
+msgstr "Changed only the selection"
+
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Changed since publish"
 msgstr "Changed since publish"
@@ -7268,6 +7317,10 @@ msgstr "Channels"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Channels — added by Flowpad, read-only"
 msgstr "Channels — added by Flowpad, read-only"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Charged to your image budget"
+msgstr "Charged to your image budget"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -7831,6 +7884,7 @@ msgstr "clear"
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/hooks/EventListPanel.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/organization/budgets/EndpointControls.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
@@ -9877,6 +9931,11 @@ msgstr "Could not download the file"
 msgid "Could not download this message."
 msgstr "Could not download this message."
 
+#. placeholder {0}: f.reason
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not edit the image ({0})."
+msgstr "Could not edit the image ({0})."
+
 #: src/components/account/secrets-section.tsx
 msgid "Could not enable secrets"
 msgstr "Could not enable secrets"
@@ -9954,6 +10013,10 @@ msgstr "Could not invite {email}"
 #: src/components/assets/editor/task/DelegationBlock.tsx
 msgid "Could not keep the task"
 msgstr "Could not keep the task"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Could not keep this option"
+msgstr "Could not keep this option"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Could not launch the agent"
@@ -12418,6 +12481,10 @@ msgstr "Deriving task…"
 msgid "Deriving with Claude…"
 msgstr "Deriving with Claude…"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Describe a change… e.g. “add a boat on the sea”"
+msgstr "Describe a change… e.g. “add a boat on the sea”"
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "Describe the issue to analyze and improve…"
 msgstr "Describe the issue to analyze and improve…"
@@ -12776,6 +12843,7 @@ msgstr "Disallowed tools"
 
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 #: src/components/image-annotator/ImageAnnotator.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Discard"
@@ -13284,6 +13352,15 @@ msgstr "Draw from a source you can use"
 msgid "Draw with the pen or arrow, add text boxes, add a caption, then Save to attach the annotated copy."
 msgstr "Draw with the pen or arrow, add text boxes, add a caption, then Save to attach the annotated copy."
 
+#. placeholder {0}: lastRequest?.n ?? OPTION_COUNT
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Drawing {0} options…"
+msgstr "Drawing {0} options…"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Drawing…"
+msgstr "Drawing…"
+
 #: src/components/llm-endpoints/SourcePicker.tsx
 msgid "Draws from"
 msgstr "Draws from"
@@ -13465,6 +13542,7 @@ msgstr "Edges by kind"
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
+#: src/components/media-viewer/MediaViewer.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -13998,6 +14076,10 @@ msgstr "Environment variables"
 msgid "Environment Variables"
 msgstr "Environment Variables"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Erase"
+msgstr "Erase"
+
 #: src/components/conversation/PromptCallCard.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -14456,6 +14538,7 @@ msgstr "Exit local"
 #: src/components/browseable-tree/BrowseableTree.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/data-sources/DataSourceRow.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Expand"
@@ -16202,6 +16285,10 @@ msgstr "GCP region for Vertex AI"
 msgid "General"
 msgstr "General"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Generate"
+msgstr "Generate"
+
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Generate {keyName}"
 msgstr "Generate {keyName}"
@@ -16533,6 +16620,10 @@ msgstr "good"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Google Cloud project"
 msgstr "Google Cloud project"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Google refused this edit."
+msgstr "Google refused this edit."
 
 #: src/components/llm-endpoints/endpoint-catalog.ts
 msgid "Google Vertex AI"
@@ -16991,6 +17082,7 @@ msgstr "Highlight changes since the last stamp"
 msgid "Hint"
 msgstr "Hint"
 
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/journey/JourneyViewer.tsx
@@ -17435,6 +17527,10 @@ msgstr "Ignored"
 #: src/components/ui/agent-avatar-picker.tsx
 msgid "Image"
 msgstr "Image"
+
+#: src/components/llm-endpoints/api-endpoint-draft.ts
+msgid "Image edits"
+msgstr "Image edits"
 
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "Images"
@@ -18571,6 +18667,7 @@ msgstr "keep"
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 msgid "Keep"
@@ -20241,6 +20338,10 @@ msgstr "Make an agent in 60 seconds — where will you talk to it?"
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Make default"
 msgstr "Make default"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Make it 2K"
+msgstr "Make it 2K"
 
 #: src/pages/flow-page/vibe-new-chat.tsx
 #~ msgid "Make me an agent"
@@ -28591,6 +28692,10 @@ msgstr "Recovery failed"
 msgid "Redirected to"
 msgstr "Redirected to"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Redo"
+msgstr "Redo"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Reduce animations and motion effects"
 msgstr "Reduce animations and motion effects"
@@ -28953,6 +29058,10 @@ msgstr "Remove attachment"
 msgid "Remove avatar"
 msgstr "Remove avatar"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Remove background"
+msgstr "Remove background"
+
 #: src/components/spec-editor/SpecEditor.tsx
 msgid "Remove bookmark"
 msgstr "Remove bookmark"
@@ -29062,6 +29171,10 @@ msgstr "Remove number"
 #: src/components/project-home/ProjectDependenciesCard.tsx
 msgid "Remove package"
 msgstr "Remove package"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Remove people"
+msgstr "Remove people"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Remove Project"
@@ -29308,8 +29421,13 @@ msgstr "Repair with an agent"
 msgid "Repeats"
 msgstr "Repeats"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Rephrase"
+msgstr "Rephrase"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/conversation/SealedTypedCard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Replace"
 msgstr "Replace"
@@ -29329,6 +29447,10 @@ msgstr "Replace the stored key"
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Replace with a file"
 msgstr "Replace with a file"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Replaced {saved}"
+msgstr "Replaced {saved}"
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
@@ -29865,6 +29987,10 @@ msgstr "Restoring…"
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Restrict beta headers"
 msgstr "Restrict beta headers"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Restyle"
+msgstr "Restyle"
 
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/automations/RunsView.tsx
@@ -30879,6 +31005,10 @@ msgstr "Save and run once now"
 msgid "Save as a quick prompt"
 msgstr "Save as a quick prompt"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Save as new file"
+msgstr "Save as new file"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Save budget"
 msgstr "Save budget"
@@ -30905,6 +31035,7 @@ msgstr "Save details"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/code-editor/AssetCompareView.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Save failed"
 msgstr "Save failed"
@@ -30956,6 +31087,10 @@ msgstr "Saved {0} v{1}"
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Saved after the endpoint is created. Never shown again."
 msgstr "Saved after the endpoint is created. Never shown again."
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Saved as {saved}"
+msgstr "Saved as {saved}"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Saved Contexts"
@@ -31629,6 +31764,7 @@ msgid "Segment dur"
 msgstr "Segment dur"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 msgid "Select"
 msgstr "Select"
 
@@ -31803,6 +31939,11 @@ msgstr "Selected assets"
 #: src/components/automations/MessageRulePage.tsx
 msgid "Selected channels · {0}"
 msgstr "Selected channels · {0}"
+
+#. placeholder {0}: Math.max(1, Math.round(coverage * 100))
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Selection · {0}% of image"
+msgstr "Selection · {0}% of image"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Selection toolbar"
@@ -34811,6 +34952,10 @@ msgstr "Summarize what changed since yesterday and list what needs me."
 msgid "Summary"
 msgstr "Summary"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Sunset light"
+msgstr "Sunset light"
+
 #: src/components/conversation/conversation-category.ts
 msgid "Support"
 msgstr "Support"
@@ -35408,6 +35553,10 @@ msgstr "Tested here: the provider takes the key."
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "text"
 msgstr "text"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Text"
+msgstr "Text"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Thank the customer at once, then follow the ticket."
@@ -37002,6 +37151,10 @@ msgstr "This one is required. Without it, setup will end unfinished."
 msgid "This op does not ship with Flowpad. Running it runs its commands on this computer."
 msgstr "This op does not ship with Flowpad. Running it runs its commands on this computer."
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "This option changed nothing"
+msgstr "This option changed nothing"
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization draws its budget from Flowpad's shared pool. Bringing your own key isn't offered for an organization already set up this way."
 msgstr "This organization draws its budget from Flowpad's shared pool. Bringing your own key isn't offered for an organization already set up this way."
@@ -38048,6 +38201,7 @@ msgstr "Try"
 
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/task-receive/LaunchDialog.tsx
@@ -38255,6 +38409,7 @@ msgstr "Under OAuth & Permissions add the bot scopes channels:history, groups:hi
 
 #: src/components/conversation/task-it.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/notifications-view/NotificationsView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
@@ -39002,6 +39157,17 @@ msgstr "Using skill"
 #: src/components/entity-execution-panel/MetaMessageChip.tsx
 msgid "Using skill: {skillName}"
 msgstr "Using skill: {skillName}"
+
+#. placeholder {0}: latest.v + 1
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "v{0} (not kept)"
+msgstr "v{0} (not kept)"
+
+#. placeholder {0}: latest.v
+#. placeholder {1}: picked + 1
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "v{0} → option {1}"
+msgstr "v{0} → option {1}"
 
 #. placeholder {0}: verdict.models_count
 #: src/components/llm-endpoints/CredentialField.tsx
@@ -40075,6 +40241,10 @@ msgstr "Whoever runs the hub can turn it on. Gmail works here meanwhile."
 msgid "Whole computer"
 msgstr "Whole computer"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Whole image"
+msgstr "Whole image"
+
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Whose it is"
 msgstr "Whose it is"
@@ -40773,6 +40943,10 @@ msgstr "Your group status report is ready"
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "Your help requests"
+
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Your image budget is used."
+msgstr "Your image budget is used."
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Your local value of {credential} is copied into the vault, and the credential records where it is."

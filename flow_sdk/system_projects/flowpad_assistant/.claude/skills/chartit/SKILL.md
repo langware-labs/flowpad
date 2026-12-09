@@ -1,20 +1,7 @@
 ---
 id: 3f8618bb-02a2-48c1-905e-47f10f0a7329
 name: chartit
-description: 'Builds and edits Flowpad Charts — one entity for every kind of chart,
-  opened in Flowpad''s own chart editor: a sequence (message flow between participants,
-  with sub-flow blocks that open other charts), a flowchart (a decision flow of short
-  questions and outcomes, with state and notes beside it), a C4 architecture diagram
-  (context to deployment views), an architecture chart (services, stores and clients in
-  grouped boxes), a timeline (a journey over time — a session, a run, an incident — with its waits and problems),
-  an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes
-  the chart''s files, indexes it, and shows it. For review comments on charts, show them in
-  a mockify mock.
-  Use for "chart this flow", "draw the network flow", "sequence diagram of X", "flowchart /
-  decision flow of X", "C4 diagram", "software architecture of X", "timeline of X" / "the journey of this session", "services / db diagram",
-  "make a whiteboard / board / diagram", "mermaid diagram", or converting a chart between
-  formats. NOT for a clickable UX journey (mockify), a data dashboard or report with numbers
-  (html-builder + dataviz), or slides (decker).'
+description: 'Builds and edits Flowpad Charts in Flowpad''s own chart editor: a sequence (message flow, with sub-flow blocks that open other charts), a flowchart (a decision flow), a C4 architecture diagram, an architecture chart (services, stores and clients in grouped boxes), a timeline (a session, run or incident over time, with its waits and problems), an Excalidraw whiteboard, or a Mermaid diagram. Picks the format, writes the chart''s files, indexes it, and shows it. Use for "chart this flow", "sequence diagram of X", "flowchart of X", "C4 diagram", "software architecture of X", "timeline of X" / "the journey of this session", "make a whiteboard / diagram", "mermaid diagram", or converting a chart between formats. NOT for a clickable UX journey or review comments (mockify), a data dashboard (html-builder + dataviz), or slides (decker).'
 ---
 
 # chartit — every chart is one Chart entity
