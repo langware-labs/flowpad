@@ -175,6 +175,10 @@ async def ask_for_help() -> ApiResponse:
     if running:
         pass
     elif background:
+        # The person is told at once: the task goes to them and the conversation is shared now; only the
+        # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
+        for conv, _task, opening in answers:
+            await _open_person_ask_early(conv, opening)
         _in_background(_diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), answers[0][0].id)
     else:
         for conv, _task, _opening in answers:
@@ -468,6 +472,20 @@ async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, so
             logger.warning("[ask-for-help] posting the diagnosis into %s failed", conv_id, exc_info=True)
         if conv.hub_bound:
             await _first_delivery(conv, "ask-for-help")
+
+
+async def _open_person_ask_early(conv: Conversation, opening: FlowMessage) -> None:
+    """Stage 0 of a person ask before its diagnosis: assign the task and share the conversation, without
+    sending the opening message (it is still waiting for the diagnosis). A desk ticket opens WITH its opening
+    message, so it waits. A failure lands on the message; the later delivery tries stage 0 again."""
+    if not (conv.hub_bound and conv.awaits_hub) or _is_ticket(conv):
+        return
+    try:
+        failure = await open_on_hub(conv, opening)
+        if failure is not None:
+            await opening.record_delivery_failure(failure)
+    except Exception as e:  # noqa: BLE001 — the delivery after the diagnosis retries
+        logger.warning("[ask-for-help] early open of %s failed: %s", conv.id, e, exc_info=True)
 
 
 async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> bool:
