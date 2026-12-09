@@ -731,10 +731,18 @@ class HubWsBridge:
                     # rule's subject reads it. Our own echoes are refused by the subject.
                     from flow_sdk.stream_inbox.trust import held
 
-                    if not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")) and not held(materialized):   # a held message is announced on its release
-                        from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
+                    if not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")):
+                        if held(materialized):  # announced to automations on its release
+                            # The sources reading this conversation (a help desk's queue) still read it now:
+                            # their scheduled read takes it anyway, minutes later.
+                            from flow_sdk.ingest.bus_sources import nudge_message_sources
+                            from flow_sdk.request_context.detached import create_detached_task
 
-                        emit_conversation_message_tag(fm_id, conversation_id)
+                            create_detached_task(nudge_message_sources(), name=f"held-nudge:{fm_id}")
+                        else:
+                            from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
+
+                            emit_conversation_message_tag(fm_id, conversation_id)
 
                     # The new-message notification -- emitted HERE, after the row landed: the unread count is
                     # recomputed from persisted rows. Whether this message gets one (not our own echo, not
