@@ -10,6 +10,7 @@ class TagAssignment(DataSpec):
     source: Literal["manual", "classification", "automation"] = "manual"
     trigger_id: str | None = None
     run_id: str | None = None
+    applied_at: str | None = None  # ISO time the tag was put on the message
 
 
 class MessageAutomationEntry(BaseModel):
@@ -22,16 +23,23 @@ class MessageAutomationEntry(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed", "skipped", "cancelled", "interrupted"] = "queued"
     run_id: str | None = None
     error: str = ""
+    #: When the entry was queued (ISO, UTC). Empty on entries queued before it was recorded.
+    queued_at: str = ""
 
 
 class MessageProcessing(BaseModel):
     # This is a transactional row snapshot, not an immutable FlowCall input spec.
     model_config = ConfigDict(extra="forbid")
     spec_kind: ClassVar[str] = "stream_inbox.message.processing"
-    classification: Literal["pending", "running", "succeeded", "failed", "skipped"] = "skipped"
+    #: ``blocked``: the sender is not trusted, so nothing runs on the message until the user lets it
+    #: (``stream_inbox.trust``). Never set once a classification started.
+    classification: Literal["pending", "running", "succeeded", "failed", "skipped", "blocked"] = "skipped"
     classification_error: str = ""
     #: A person asked for this classification ("Classify now"): it runs whatever the switch says.
     classification_forced: bool = False
+    #: Whether the classification under way starts the automations on the tags it adds. Arrival: yes;
+    #: a person's "Classify now" only when they ticked "Run automations".
+    classification_runs: bool = True
     assignments: dict[str, TagAssignment] = Field(default_factory=dict)
     queue: list[MessageAutomationEntry] = Field(default_factory=list)
     # A classifier finishing after a person's removal must not restore that tag.

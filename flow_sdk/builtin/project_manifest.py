@@ -10,12 +10,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from typing import Optional
 
 from flow_sdk.actions.action_registry import action as _action_registry
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity
 from flow_sdk.schema.data_spec.project_manifest_spec import (
     PROJECT_MANIFEST_SCHEMA,
+    CloudLinkSpec,
     ProjectSubkind,
     PublishedAssetSpec,
     split_typeid,
@@ -53,6 +55,14 @@ class ProjectManifest(Entity):
     secret_vaults: dict[str, SecretVaultSpec] = APIField(
         default_factory=dict,
         description="The project's named secret vaults {name: {manager, config}} — where its shared values live. Empty = none.",
+    )
+    default_secret_vault: str = APIField(
+        default="",
+        description="The vault the project's agents and shares use by default. Empty = the first of secret_vaults by name.",
+    )
+    cloud: Optional[CloudLinkSpec] = APIField(
+        default=None,
+        description="The cloud project this project is linked to {provider: gcp|aws|azure, project_id}. None = not linked.",
     )
     browser: str = APIField(
         default="agent",

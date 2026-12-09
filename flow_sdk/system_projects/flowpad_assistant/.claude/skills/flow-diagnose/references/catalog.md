@@ -39,6 +39,14 @@ platform, repair class, and repair action or workaround.
 
 ---
 
+### A5 Computer low on memory
+- **Cause**: the machine is out of memory (available < 1.5 GB or < 10 %, or page file/swap ≥ 90 % used),
+  so it pages hard and the Flowpad window stops answering. Not a Flowpad bug.
+- **Detection**: the sweep's `A5.memory_low` finding (psutil: available memory, page file, the biggest
+  processes). On Windows Electron's `swapTotal`/`swapFree` are the commit limit, not the page file.
+- **Repair**: none on the machine. Tell the user which processes hold the most memory and to close
+  what they are not using (many Claude sessions / terminals left open add up), then restart Flowpad.
+
 ## B. Packaging (pip path) — REINSTALL
 
 ### B5 Blank page / 404 on /assets/*.js or *.css
@@ -153,6 +161,17 @@ platform, repair class, and repair action or workaround.
   use, cleaning up..."` / `"[uv] Killed PID … on port 9007"` (overlaps **A1**); `"[uv] could not
   create backend cwd"`.
 - **Repair**: per **A1/A2** (free the port / clear stale lock), then relaunch.
+
+### G18 Window freezes and is restarted ("Flowpad stopped responding and was restarted")
+- **Detection**: the sweep's `G18.renderer_hangs` finding, from `~/.flow/logs/main_desktop/renderer-failures/*_hang.json`,
+  and `main_desktop` log lines `[hang] renderer hung (heartbeat, silent Ns)` →
+  `[renderer] process gone: crashed` → `[hang] clean restart done`. Each report has `systemMemory`
+  (KB), `visibility.page`, `detail.probes`, `heartbeatGaps` and `machineProcesses`.
+- **Root cause**: read the reports. Low free memory at the freezes → **A5** (the machine, not Flowpad).
+  `visibility.page: "hidden"` → a covered window whose timers were throttled; desktop builds before the
+  visibility-aware watchdog misread that as a hang — advise updating Flowpad. A JS stack in
+  `jsCallStack` → a real UI freeze: report it as a Flowpad bug with the stack.
+- **Repair**: nothing to change on disk. Memory → A5 advice. Old desktop → update. Real freeze → bug report.
 
 > Build-side desktop issues (unsigned installer, notarization, wrong-arch / broken auto-update
 > manifests) are **D7/D8/E10–E12** — not fixable on the machine; advise + point at the

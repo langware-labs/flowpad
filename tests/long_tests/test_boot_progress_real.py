@@ -68,11 +68,17 @@ def test_a_slow_import_phase_keeps_reporting_growth(tmp_path):
 
     lines = _boot_lines(_run_reporting_import(tmp_path, "slowpkg"))
 
-    assert len(lines) >= 4, [m.group(0) for m in lines]
-    counts = [int(m["modules"]) for m in lines]
-    assert counts == sorted(counts) and len(set(counts)) == len(counts), "every line is a strictly larger count"
     assert lines[0]["t"] == "0.0"
     assert lines[-1]["phase"] == "done"
+    # Every `import` tick only fires when the module count grew; the final `done`
+    # line is forced by `stop()` on phase transition, so it may repeat the count
+    # if the last 1s tick already ran while the 40th module was sleeping.
+    import_counts = [int(m["modules"]) for m in lines if m["phase"] == "import"]
+    assert len(import_counts) >= 4, [m.group(0) for m in lines]
+    assert import_counts == sorted(import_counts) and len(set(import_counts)) == len(import_counts), (
+        "every import tick is a strictly larger count"
+    )
+    assert int(lines[-1]["modules"]) >= import_counts[-1]
 
 
 def test_a_hung_import_goes_silent_and_the_last_line_names_it(tmp_path):

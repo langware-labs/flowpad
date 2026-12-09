@@ -3,6 +3,7 @@ MIME, reply routing and the targeted reply lookup — with the way in (a Google 
 password) reaching the source only as the ``gmail`` credential."""
 from __future__ import annotations
 
+import base64
 import imaplib
 import json
 import os
@@ -194,8 +195,8 @@ def credentials(monkeypatch):
 @pytest.fixture
 def gmail(monkeypatch):
     fake = _Gmail()
-    monkeypatch.setattr(gmail_source.imaplib, "IMAP4_SSL", fake.imap)
-    monkeypatch.setattr(gmail_source.smtplib, "SMTP_SSL", fake.smtp)
+    monkeypatch.setattr(gmail_source, "IMAP_TLS", fake.imap)
+    monkeypatch.setattr(gmail_source, "SMTP_TLS", fake.smtp)
     monkeypatch.setenv("GMAIL_APP_PASSWORD", PASSWORD)
     return fake
 
@@ -208,8 +209,26 @@ def _view(prior=None, *, cursor=None, window_start=None):
     return position(prior, cursor=cursor, window_start=window_start)
 
 
+@pytest.fixture
+def black_hole():
+    """A server that accepts a connection and never says a word."""
+    import socket
+
+    server = socket.create_server(("127.0.0.1", 0))
+    yield server
+    server.close()
+
+
+def _silent_binding(server):
+    port = server.getsockname()[1]
+    return SourceBinding(
+        config={"address": ADDRESS, "imap_host": f"imap://127.0.0.1:{port}"},
+        credentials=ResolvedSecrets(shape=AuthShape.ENV, values={"GMAIL_APP_PASSWORD": SecretStr(PASSWORD)}),
+    )
+
+
 @pytest.mark.parametrize("check", checks_for(GmailSource), ids=str)
-async def test_conformance(check, gmail):
+async def test_conformance(check, gmail, black_hole):
     for n in (1, 2, 3):
         gmail.deliver(_raw(message_id=f"<m{n}@x>", in_reply_to="", date=f"Tue, {n} Sep 2025 12:00:00 +0000"), "9988")
     gmail.deliver(_raw(message_id="<files@x>", in_reply_to="", files=(LOG, MAP)), "9989", sent=True)
@@ -222,6 +241,7 @@ async def test_conformance(check, gmail):
         # Handed out by an earlier session: `open` finds the message again in All Mail.
         inbound_file=_attachment(probe, "<files@x>", 1),
         inbound_bytes=MAP[2],
+        silent=lambda: GmailSource(_silent_binding(black_hole)),
     ))
 
 
@@ -364,7 +384,7 @@ async def test_reply_lookup_fetches_only_the_newest_matching_header(monkeypatch)
             return "BYE", []
 
     client = Client()
-    monkeypatch.setattr(gmail_source.imaplib, "IMAP4_SSL", lambda host, port: client)
+    monkeypatch.setattr(gmail_source, "IMAP_TLS", lambda host, port: client)
     snapshot = gmail_source.find_reply_inbox(gmail_source.Mailbox("captain@gmail.com", "password"), "<sent@example.com>")
     assert snapshot.uid_validity == "44" and [m.uid for m in snapshot.messages] == [8]
     assert client.calls == [
@@ -557,7 +577,8 @@ async def test_the_forward_read_is_unchanged_by_backward_paging(gmail):
 
 async def test_mail_in_a_charset_python_does_not_know_still_syncs(gmail):
     # Hebrew mail often declares iso-8859-8-i, which Python has no codec for.
-    hebrew = (b"From: Dana <dana@example.com>\r\nTo: captain@gmail.com\r\nSubject: Shalom\r\n"
+    hebrew = (b"From: Dana <dana@example.com>\r\nTo: captain@gmail.com\r\n"
+              b"Subject: =?iso-8859-8-i?B?" + base64.b64encode("שלום - בדיקה".encode("iso-8859-8")) + b"?=\r\n"
               b"Message-ID: <hebrew@gmail.test>\r\nDate: Tue, 2 Sep 2025 12:00:00 +0000\r\n"
               b'Content-Type: text/plain; charset="iso-8859-8-i"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n'
               + "שלום".encode("iso-8859-8"))
@@ -565,6 +586,7 @@ async def test_mail_in_a_charset_python_does_not_know_still_syncs(gmail):
     gmail.deliver(hebrew, "2", uid=8)
     result = await DataDriver.loaded("gmail").traverse(_row(), _view(cursor=GmailSource.resume_at("44", 6)))
     assert sorted(item.body.strip() for item in result.items) == ["The treasure is under the mast.", "שלום"]
+    assert "שלום - בדיקה" in [item.name for item in result.items]
 
 
 # ── read state ──────────────────────────────────────────────────────────────
@@ -604,3 +626,63 @@ async def test_a_read_made_here_is_stored_in_gmail_only_when_the_source_says_so(
     assert await driver.mark_read(row, target, False) is True and uid not in gmail.seen
     with pytest.raises(NotFound):
         await driver.mark_read(row, GmailSource(_binding()).origin("<gone@x>"), True)
+
+
+# ── calendar invites ────────────────────────────────────────────────────────
+
+INVITE_ICS = (
+    "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:voyage-1@example.com\r\nSEQUENCE:2\r\n"
+    "ORGANIZER;CN=Chair:mailto:chair@example.com\r\nDTSTART:20261203T050000Z\r\nDTEND:20261203T053000Z\r\n"
+    "SUMMARY:Voyage planning\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:captain@gmail.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+)
+
+
+def _invite_raw() -> bytes:
+    message = EmailMessage()
+    message["From"], message["To"], message["Subject"] = "Chair <chair@example.com>", "captain@gmail.com", "Invitation: Voyage planning"
+    message["Message-ID"], message["Date"] = "<invite@gmail.test>", "Tue, 2 Sep 2025 12:00:00 +0000"
+    message.set_content("You are invited.")
+    message.add_alternative(INVITE_ICS, subtype="calendar", params={"method": "REQUEST"})
+    return message.as_bytes()
+
+
+def test_an_inline_invite_is_kept_as_a_calendar_file():
+    message = BytesParser(policy=gmail_source.policy.default).parsebytes(_invite_raw())
+    assert [(name, media) for name, media, _ in gmail_source.message_attachments(message)] == [("invite.ics", "text/calendar")]
+
+
+async def test_answering_an_invite_mails_its_organizer_an_itip_reply(gmail):
+    from flow_sdk.sources.calendar import parse_invite, reply_ics
+
+    gmail.deliver(_invite_raw(), "77")
+    invite = parse_invite(INVITE_ICS.encode())
+    target = GmailSource(_binding()).origin("<invite@gmail.test>")
+    await DataDriver.loaded("gmail").answer_invite(
+        _row(), target, reply_ics(invite, "captain@gmail.com", "accepted"), "Accepted: Voyage planning", invite.organizer
+    )
+    (sent,) = gmail.sent
+    assert (sent["To"], sent["In-Reply-To"], sent["Subject"]) == ("chair@example.com", "<invite@gmail.test>", "Accepted: Voyage planning")
+    (calendar,) = [part for part in sent.walk() if part.get_content_type() == "text/calendar"]
+    assert calendar.get_param("method") == "REPLY"
+    body = calendar.get_content()
+    assert "UID:voyage-1@example.com" in body and "ATTENDEE;PARTSTAT=ACCEPTED:mailto:captain@gmail.com" in body
+
+
+async def test_a_stopped_read_frees_a_connection_the_server_never_answers(black_hole):
+    """The hang the read limit exists for, through the engine: the stop shuts the socket, so the thread
+    blocked on the greeting returns at once instead of holding the source for hours."""
+    import asyncio
+
+    from flow_sdk.ingest.read_run import ReadRun, ReadStopped, enter, leave
+
+    run = ReadRun(SimpleNamespace(id="black-hole", provider="gmail"), trigger="pull", register=False)
+    run.limit_s = 0.2
+    token = enter(run)
+    try:
+        async with GmailSource(_silent_binding(black_hole)) as source:
+            with pytest.raises(ReadStopped):
+                await run.read(source.fetch)
+    finally:
+        leave(token)
+    conn, _ = await asyncio.to_thread(black_hole.accept)
+    assert await asyncio.to_thread(conn.recv, 1) == b""  # the client shut its side; a hang here is the bug

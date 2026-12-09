@@ -8,6 +8,10 @@ dynamic = ["version"]
 description = "A local-first AI development environment powered by Claude Code"
 readme = "README.md"
 requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+]
 authors = [
     {name = "Langware Labs", email = "diagnosis@langware.ai"},
 ]
@@ -82,6 +86,9 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=3.1,<4",
     # NOT langchain's own MCPAdapter: it needs fastmcp>=4, and this project pins fastmcp<4.
     "langchain-mcp-adapters>=0.3,<1",
+    # Remote control: this machine verifies the owner's passkey answer itself
+    # (``flow_sdk/core/compute/access_key_verify.py``). Brings cbor2 and pyOpenSSL.
+    "webauthn>=2.8.0",
 ]
 
 [project.urls]
@@ -107,6 +114,11 @@ dev = [
     "pandas>=2.0.0",
 ]
 
+[tool.setuptools]
+# Shipped in the wheel's dist-info. THIRD_PARTY_LICENSES.txt is generated at release
+# time by scripts/third-party-licenses.js (see scripts/deploy_to_github.sh).
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_LICENSES.txt"]
+
 [tool.setuptools.dynamic]
 version = {attr = "flow_sdk._version.__version__"}
 
@@ -123,6 +135,8 @@ include = ["flow_sdk*"]
     "system_projects/**/.claude/skills/*/template*/**/.*",
     "system_projects/**/.claude/skills/*/template*/**/.*/**/*",
     "server/static/**/*",
+    # Plain SDK pages the backend serves itself (the browser setup page).
+    "server/pages/**/*",
     # Builtin asset editors (SDK apps declared through TypeMetadata.editors).
     "assets/editors/**/*",
     # Type icons addressed by path from TypeInfo.icon — see server/icons/README.

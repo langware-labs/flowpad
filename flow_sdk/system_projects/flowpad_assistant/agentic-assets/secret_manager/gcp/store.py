@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import re
 import shutil
@@ -27,6 +28,9 @@ import httpx
 from pydantic import AliasChoices, ConfigDict, Field, SecretStr
 
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
+from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryCheckSpec as Check
+from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as Choice
+from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection
 from flow_sdk.secrets.store import SecretStore, plain_values, register_store
@@ -38,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 #: The API root. Tests point it at a loopback server; it is not configuration a user sets.
 API_ROOT = "https://secretmanager.googleapis.com/v1"
+SERVICE_USAGE_ROOT = "https://serviceusage.googleapis.com/v1"
 CLOUD_PLATFORM = "https://www.googleapis.com/auth/cloud-platform"
 _SECRET_ID = re.compile(r"^[A-Za-z0-9_-]{1,255}$")
 _PAGE_SIZE = 250
@@ -45,12 +50,13 @@ _PAGE_SIZE = 250
 _CONCURRENCY = 8
 
 async def gcloud_token() -> Optional[str]:
-    """An access token for the account signed in to ``gcloud`` on this machine, or None (no CLI, or
-    nobody signed in). The token is never logged."""
+    """An access token for this machine's Google application default credentials (``gcloud auth
+    application-default login``), or None (no CLI, or not signed in). Those and not the person's own
+    ``gcloud`` login: closing the vault revokes them and leaves every other terminal signed in. Never logged."""
     if shutil.which("gcloud") is None:
         return None
     proc = await asyncio.create_subprocess_exec(
-        "gcloud", "auth", "print-access-token",
+        "gcloud", "auth", "application-default", "print-access-token",
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
     out, _ = await proc.communicate()
@@ -58,10 +64,19 @@ async def gcloud_token() -> Optional[str]:
     return token if proc.returncode == 0 and token else None
 
 
+async def _run_gcloud(args: list[str]) -> tuple[int, str, str]:
+    """Run ``gcloud`` with ``args``: ``(exit code, stdout, stderr)``. Used for discovery only — never a value."""
+    proc = await asyncio.create_subprocess_exec(
+        "gcloud", *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate()
+    return proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
+
+
 def gcloud_not_signed_in(store: str, providers: list[str]) -> StoreNeedsConnection:
     """No bound connection and nobody signed in to ``gcloud`` here: what the person does next."""
     error = StoreNeedsConnection(store, providers)
-    SecretStoreError.__init__(error, "GCP needs a sign-in: run `gcloud auth login` (or bind a google connection)")
+    SecretStoreError.__init__(error, "GCP needs a sign-in: run `gcloud auth application-default login` (or bind a google connection)")
     return error
 
 
@@ -94,6 +109,60 @@ class GcpVaultStore(SecretStore):
     }
     config: GcpVaultConfig
 
+    #: Discovery's command runner and token reader — tests replace them.
+    run = staticmethod(_run_gcloud)
+    token = staticmethod(gcloud_token)
+
+    # ── setting itself up ───────────────────────────────────────────────────
+    @classmethod
+    async def discover(cls, *, project_name: str, cloud: Any = None) -> ManagerDiscoverySpec:
+        """``gcloud`` installed, signed in (application default — what the store reads with), and the GCP
+        project: the one the Flowpad project is linked to (or this machine's default). With none, the
+        projects are listed and the pick links the Flowpad project. Prefix: the Flowpad project's name."""
+        if shutil.which("gcloud") is None:
+            return ManagerDiscoverySpec(needs="install", checks=[
+                Check(id="cli", label="Google Cloud CLI", state="missing", detail="not installed"),
+                Check(id="signin", label="Signed in", state="pending"), Check(id="project", label="Project", state="pending")])
+        # Three independent CLI starts: run together, decide after.
+        (_, out, _), token, (_, account, _) = await asyncio.gather(
+            cls.run(["version", "--format=json"]), cls.token(), cls.run(["config", "get", "account"]))
+        version = str(_json(out, {}).get("Google Cloud SDK") or "")
+        checks = [Check(id="cli", label="Google Cloud CLI", detail=version)]
+        if not token:
+            return ManagerDiscoverySpec(needs="sign_in", checks=[
+                *checks, Check(id="signin", label="Not signed in", state="signed_out"),
+                Check(id="project", label="Project", state="pending", detail="continues after sign-in")])
+        checks.append(Check(id="signin", label="Signed in", detail=account.strip()))
+        if cloud is not None and getattr(cloud, "provider", "") == "gcp":
+            project = cloud.project_id
+            prefix = re.sub(r"[^A-Za-z0-9_-]", "_", project_name) + "_" if project_name else ""
+            checks.append(Check(id="project", label="Project", detail=f"{project} · linked to this project"))
+            return ManagerDiscoverySpec(checks=checks, name=project, config={"project": project, **({"prefix": prefix} if prefix else {})})
+        choices = await cls._projects()
+        label = f"Cloud project for {project_name}" if project_name else "Cloud project"
+        return ManagerDiscoverySpec(checks=checks, needs="pick", choices=choices, links_cloud="gcp", pick_label=label)
+
+    @classmethod
+    async def _projects(cls) -> list[Choice]:
+        """The signed-in account's projects, the ones with Secret Manager on first. One ``gcloud`` call
+        lists them; whether the API is on is asked over REST with the account's token, all at once —
+        a ``gcloud services list`` per project costs the CLI's start-up each time (41 projects: 14.5 s → ~2 s)."""
+        (code, out, _), (_, token, _) = await asyncio.gather(
+            cls.run(["projects", "list", "--format=json(projectId)"]), cls.run(["auth", "print-access-token"]),
+        )
+        ids = [str(p.get("projectId")) for p in _json(out, []) if isinstance(p, dict) and p.get("projectId")] if code == 0 else []
+        on: list[bool] = [False] * len(ids)
+        if ids and token.strip():
+            async with httpx.AsyncClient(headers={"Authorization": f"Bearer {token.strip()}"}) as client:
+                async def enabled(project: str) -> bool:
+                    r = await client.get(f"{SERVICE_USAGE_ROOT}/projects/{project}/services/secretmanager.googleapis.com")
+                    return r.status_code == 200 and r.json().get("state") == "ENABLED"
+
+                # One request per project, all at once on one client: the pool bounds the connections.
+                on = list(await asyncio.gather(*(enabled(p) for p in ids)))
+        choices = [Choice(value=p, label=p, detail="Secret Manager on" if o else "") for p, o in zip(ids, on)]
+        return sorted(choices, key=lambda c: not c.detail)
+
     # ── addressing ──────────────────────────────────────────────────────────
     def secret_id(self, name: str) -> str:
         secret = f"{self.config.prefix}{name}"
@@ -112,6 +181,9 @@ class GcpVaultStore(SecretStore):
     @property
     def where(self) -> str:
         return f"GCP project {self.config.project}" + (f" · {self.config.prefix}*" if self.config.prefix else "")
+
+    async def open_url(self) -> str:
+        return f"https://console.cloud.google.com/security/secret-manager?project={self.config.project}"
 
     async def load(self, names: Iterable[str]) -> dict[str, SecretStr]:
         wanted = self._secret_ids(names)
@@ -276,6 +348,13 @@ class LegacyGcpSecretManagerStore(GcpVaultStore):
     """A ref saved under the old SDK type name keeps resolving to the same store."""
 
     type_name: ClassVar[str] = "gcp_secret_manager"
+
+
+def _json(text: str, empty: Any) -> Any:
+    try:
+        return json.loads(text) if text.strip() else empty
+    except ValueError:
+        return empty
 
 
 __all__ = ["API_ROOT", "GcpVaultConfig", "GcpVaultStore", "LegacyGcpSecretManagerStore"]

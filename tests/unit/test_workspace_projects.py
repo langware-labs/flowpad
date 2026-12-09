@@ -732,6 +732,9 @@ async def test_a_session_inside_an_existing_project_mints_no_project(project_db,
     import flow_sdk.fs_store.operations.all_projects as ap
     monkeypatch.setattr(ap, "get_instance_settings", lambda: patched)
     monkeypatch.setattr(isettings, "get_instance_settings", lambda: patched)
+    # The workspace root follows ``user_home`` only on the prod instance; any other instance name keeps it
+    # in the run's instance dir, shared by every test. This test scans its own.
+    monkeypatch.setattr("flow_sdk.config.agent_workspace_root", lambda: home / "Flowpad workspace")
 
     projects = await ap.get_all_projects(include_temp=True, create_missing=True)
 
@@ -787,3 +790,23 @@ def test_non_prod_instance_also_scans_prod_workspace(tmp_path, monkeypatch):
 
     names = {Path(cwd).name for cwd in ap.scan_project_cwds(include_temp=True)}
     assert {"mine", "prod_proj"} <= names, names
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_a_project_is_refused_where_flowpad_never_loads_one(project_db):
+    """A project under Flowpad's own state (``flow_home``) is refused at create: the startup sweep
+    (``ensure_project_namespace``) skips it, so its kinds would vanish on the next restart."""
+    from flow_sdk.builtin.project import Project, UnloadableProjectPathError
+    from flow_sdk.fs_store.path_utils import canonical_posix_path
+    from flow_sdk.instance_settings import get_instance_settings
+
+    def project_at(path):
+        project = Project(name=path.name, fs_storage_mount_path=canonical_posix_path(path))
+        project.id = Project.allocate_id(project.model_dump())
+        return project
+
+    inside_state = get_instance_settings().flow_home / f"unloadable-{uuid.uuid4().hex[:8]}"
+    with pytest.raises(UnloadableProjectPathError, match="never loaded as a project"):
+        await project_at(inside_state).save()
+    assert not inside_state.exists()

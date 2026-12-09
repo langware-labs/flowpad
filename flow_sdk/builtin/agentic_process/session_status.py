@@ -1,0 +1,208 @@
+"""Session status — the ONE saved status of an ``AgenticProcess``.
+
+A dot path whose first segment is the family; the rest picks the action:
+
+    starting · working · waiting.question · waiting.plan
+    ready · ready.done · ready.goal · ready.interrupted · ready.background
+    error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
+    error.<launch code>   the session is down (fix, then restart) — ``LaunchErrorCode``
+    error.crashed
+    closing · closed
+
+It changes only when something happens (``StatusEvent``), through ``next_status``.
+Nobody derives it: every consumer reads the saved value, and "is a turn in flight"
+is ``is_working(status)``. The worker's own raw state (``WorkerStatus``) is a
+diagnostic and feeds nothing here. Truth table: ``test_fixtures/session_status_cases.json``.
+"""
+
+from __future__ import annotations
+
+from flow_sdk._compat import StrEnum
+
+STARTING = "starting"
+WORKING = "working"
+WAITING_QUESTION = "waiting.question"
+WAITING_PLAN = "waiting.plan"
+READY = "ready"
+READY_DONE = "ready.done"
+READY_GOAL = "ready.goal"
+READY_INTERRUPTED = "ready.interrupted"
+#: The turn ended, but work it launched (a background command, a monitor, a subagent) still runs
+#: and will wake the worker. Not done, not the person's to act on.
+READY_BACKGROUND = "ready.background"
+ERROR_CRASHED = "error.crashed"
+CLOSING = "closing"
+CLOSED = "closed"
+
+_ERROR_TURN = "error.turn"
+#: Why a turn failed — a closed set, so the statuses can be listed in a query.
+TURN_ERROR_REASONS = ("signed_out", "limit", "refused", "timeout")
+#: Resting results a person has not looked at yet — with waiting/error, the "Requiring your action"
+#: list (``needs_you``). ONLY statuses the person must act on belong here. A session whose own work
+#: still runs (background tasks, monitors, subagents) is ``ready.background`` and stays OUT; it joins
+#: the list once that work wakes it and the resulting turn ends. Do not add a status here unless the
+#: person must act on it.
+_UNREVIEWED = frozenset({READY_DONE, READY_GOAL, READY_INTERRUPTED})
+
+
+class StatusEvent(StrEnum):
+    """What happened to the session. The only inputs that move its status."""
+
+    START_REQUESTED = "start_requested"
+    WORKER_UP = "worker_up"
+    TURN_STARTED = "turn_started"
+    QUESTION_ASKED = "question_asked"
+    PLAN_PRESENTED = "plan_presented"
+    TURN_ENDED = "turn_ended"
+    TURN_INTERRUPTED = "turn_interrupted"
+    TURN_FAILED = "turn_failed"
+    LAUNCH_FAILED = "launch_failed"
+    LAUNCH_CLEARED = "launch_cleared"
+    CRASHED = "crashed"
+    EXIT_REQUESTED = "exit_requested"
+    WORKER_EXITED = "worker_exited"
+    #: The backend restarted: every worker it ran is gone, and with it any turn in flight.
+    BACKEND_RESTARTED = "backend_restarted"
+
+
+def family(status: str | None) -> str:
+    return (status or CLOSED).split(".", 1)[0]
+
+
+def error_turn(reason: str = "") -> str:
+    return f"{_ERROR_TURN}.{reason}" if reason in TURN_ERROR_REASONS else _ERROR_TURN
+
+
+#: Every status in which a terminal (PTY) session's worker is alive — for queries.
+LIVE_STATUSES = (
+    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_INTERRUPTED, READY_BACKGROUND,
+    _ERROR_TURN, *(f"{_ERROR_TURN}.{reason}" for reason in TURN_ERROR_REASONS),
+)
+
+
+def error_launch(code: str) -> str:
+    return f"error.{code}"
+
+
+def is_turn_error(status: str | None) -> bool:
+    """The last turn failed and the worker is still usable."""
+    return status == _ERROR_TURN or (status or "").startswith(_ERROR_TURN + ".")
+
+
+def is_session_error(status: str | None) -> bool:
+    """The session itself is down: a launch failure or a crash."""
+    return family(status) == "error" and not is_turn_error(status)
+
+
+def is_working(status: str | None) -> bool:
+    """A turn is in flight — the one meaning of "busy"."""
+    return status == WORKING
+
+
+def needs_you(status: str | None) -> bool:
+    """The session waits for its person (before the ``dismissed`` flag is applied)."""
+    return family(status) in ("waiting", "error") or status in _UNREVIEWED
+
+
+def is_unreviewed(status: str | None) -> bool:
+    """A resting result the person has not looked at yet (opening the session is looking)."""
+    return status in _UNREVIEWED
+
+
+def worker_up(status: str | None) -> bool:
+    """A terminal (PTY) session's worker is alive. A chat session keeps none between turns."""
+    return family(status) in ("working", "waiting", "ready") or is_turn_error(status)
+
+
+def has_worker(status: str | None, *, pty_mode: bool) -> bool:
+    """An OS worker exists or is coming up / going down. A chat session has one only during a turn."""
+    if status in (STARTING, CLOSING):
+        return True
+    return worker_up(status) if pty_mode else is_working(status)
+
+
+def is_startable(status: str | None) -> bool:
+    return status == CLOSED or is_session_error(status)
+
+
+def accepts_prompt(status: str | None, *, pty_mode: bool, has_session: bool = False) -> bool:
+    """A new prompt can be sent now."""
+    if family(status) in ("ready", "waiting") or is_turn_error(status):
+        return True
+    return status == CLOSED and not pty_mode and has_session
+
+
+def next_status(
+    current: str | None,
+    event: StatusEvent,
+    *,
+    pty_mode: bool = False,
+    worker_alive: bool = False,
+    goal_met: bool = False,
+    background_work: bool = False,
+    fresh_turn: bool = False,
+    reason: str = "",
+    code: str = "",
+) -> str:
+    """The status after *event*. Returns *current* when the event does not apply."""
+    current = current or CLOSED
+    fam = family(current)
+    in_turn = fam in ("working", "waiting")
+    if event is StatusEvent.LAUNCH_FAILED:
+        return error_launch(code or "unknown")
+    if event is StatusEvent.CRASHED:
+        return ERROR_CRASHED
+    if event is StatusEvent.LAUNCH_CLEARED:
+        # A terminal whose worker is still at its prompt (a launch prompt answered) needs no restart.
+        return (READY if worker_alive or not pty_mode else CLOSED) if is_session_error(current) else current
+    if event is StatusEvent.START_REQUESTED:
+        # A respawn under a live status (recovery, chat -> terminal) keeps what the session was doing.
+        return STARTING if current in (CLOSED, CLOSING, READY) or is_session_error(current) else current
+    if event is StatusEvent.WORKER_UP:
+        return READY if current == STARTING else current
+    if event is StatusEvent.EXIT_REQUESTED:
+        return CLOSING if current != CLOSED else current
+    if event is StatusEvent.BACKEND_RESTARTED:
+        # A turn in flight was cut short — a question or plan with it: the worker that asked is gone, and
+        # a respawned one (``--resume``) does not ask again. An exit under way is done. A terminal's
+        # resting status is otherwise kept for the watchdog that respawns it; a chat keeps no worker.
+        if current == WORKING or fam == "waiting" or (current == STARTING and not pty_mode):
+            return READY_INTERRUPTED
+        return CLOSED if current == CLOSING else current
+    if event is StatusEvent.WORKER_EXITED:
+        # A session-level error already says why the worker is gone.
+        return current if is_session_error(current) else CLOSED
+    if current in (CLOSING, CLOSED) and event is not StatusEvent.TURN_STARTED:
+        return current
+    if event is StatusEvent.TURN_STARTED:
+        return current if current == CLOSING else WORKING
+    if event is StatusEvent.QUESTION_ASKED:
+        return current if is_session_error(current) else WAITING_QUESTION
+    if event is StatusEvent.PLAN_PRESENTED:
+        return current if is_session_error(current) else WAITING_PLAN
+    # A late or repeated turn end never rewrites a resting status — unless the worker wrote this turn
+    # after it started (``fresh_turn``): a turn that started and ended between two looks.
+    # Background work that ended without waking the worker settles into the result it was holding.
+    if current == READY_BACKGROUND and event is StatusEvent.TURN_ENDED and not background_work:
+        return READY_GOAL if goal_met else READY_DONE
+    if not in_turn and current != STARTING and not (fresh_turn and current == READY):
+        return current
+    if event is StatusEvent.TURN_ENDED:
+        if background_work:
+            return READY_BACKGROUND
+        return READY_GOAL if goal_met else READY_DONE
+    if event is StatusEvent.TURN_INTERRUPTED:
+        return READY_INTERRUPTED
+    if event is StatusEvent.TURN_FAILED:
+        return error_turn(reason)
+    return current
+
+
+#: A remote machine on an older version still sends the lifecycle words it used before.
+_OLD_LIFECYCLE = {"new": READY, "starting": STARTING, "running": READY, "stopping": CLOSING, "stopped": CLOSED,
+                  "failed": ERROR_CRASHED}
+
+
+def from_remote(status: str | None) -> str:
+    """A status a remote machine reported, in this vocabulary."""
+    return _OLD_LIFECYCLE.get(status or "", status or CLOSED)

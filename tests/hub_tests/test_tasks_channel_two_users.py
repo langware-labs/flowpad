@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -124,11 +126,11 @@ def _says(c, be, task_id, body: str, author: Optional[str] = None, *, mine: bool
 
 
 def _task_it(c: httpx.Client, people: dict, text: str) -> dict:
-    """What ``Task.fromMessage`` posts: a plain task, mine, the message's first line its title."""
+    """A plain task, mine, its first line the title. Not tied to a conversation: one that is lives in that
+    conversation and has no thread here (``lives_in_conversation``)."""
     me = people["owner_email"]
     return _u(c.post(f"{people['owner']}{GRAPH}/task", json={
         "type": "task", "title": text.splitlines()[0], "description": text, "assignee": me, "reporter": me,
-        "origin_conversation": f"conv-{uuid.uuid4().hex[:8]}", "origin_message": f"msg-{uuid.uuid4().hex[:8]}",
     }))
 
 
@@ -178,6 +180,36 @@ def test_s4_the_owners_reply_reaches_the_assignee_in_the_thread_and_on_the_task(
     _until("the reply in the assignee's thread", _says(c, people["assignee"], task["id"], reply, author=people["owner_email"]))
     comments = _list(c, people["assignee"], "comment", parent_type_id=f"task-{task['id']}")
     assert any((cm.get("data") or {}).get("text") == reply for cm in comments), comments
+
+
+def test_the_cli_opens_a_task_for_the_other_person_in_a_new_conversation(people, c):
+    """``flow conversation new --task`` on the owner's machine (an agent's way to do the app's "Create
+    task"): the assignee has the task, the message that carries it, and the same conversation behind it."""
+    title = f"Review pricing {uuid.uuid4().hex[:6]}"
+    # The owner instance lives under the real HOME; pytest's is a sandbox.
+    env = {**os.environ, "FLOW_INSTANCE": OWNER_INSTANCE, "HOME": os.environ.get("FLOWPAD_PRE_SANDBOX_HOME", "")}
+    env.pop("FLOW_HOME", None)
+    argv = ["conversation", "new", people["assignee_email"], "Please review it", "--title", title, "--task", title]
+    ran = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "flow_sdk.cli.flow_cli", *argv], env=env, capture_output=True, text=True, check=False
+    )
+    answers = [line for line in ran.stdout.splitlines() if line.startswith("{")]
+    assert ran.returncode == 0 and answers, ran.stderr[-600:]
+    sent = json.loads(answers[-1])
+    chip, conversation = f"task-{sent['task_id']}", f"conversation-{sent['conversation_id']}"
+
+    def linked_task() -> Optional[dict]:
+        """The assignee's task once its conversation has arrived too (the link follows the hand-over)."""
+        rows = _list(c, people["assignee"], "task", id=sent["task_id"])
+        return rows[0] if rows and conversation in rows[0]["shared_context_entities"] else None
+
+    theirs = _until("the task, with its conversation, reaching the assignee", linked_task)
+    assert (theirs["title"], theirs["assignee"]) == (title, people["assignee_email"])
+    message = _until(
+        "the message reaching the assignee",
+        lambda: _list(c, people["assignee"], "flow_message", conversation_id=sent["conversation_id"]),
+    )[0]
+    assert chip in [a["data"] for a in message["attachment"]], message["attachment"]
 
 
 # ── round 2: history both read, the other direction, reopen, rename, reassignment ─────────────────────

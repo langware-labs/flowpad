@@ -16,7 +16,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, NamedTuple, Optional
 from weakref import WeakValueDictionary
 
 from flow_sdk import stream_inbox
@@ -1697,7 +1697,7 @@ async def _team_conversation_via_hub(method: str, action_name: str, refused: str
 
 @action.post(action_name="open_team_conversation", types=["conversation"])
 async def conversation_open_team_conversation() -> ApiResponse:
-    """``POST conversation/<ticket id>/open_team_conversation {title, text}`` — the hub's action, answered
+    """``POST conversation/<ticket id>/open_team_conversation {title, text, mentions}`` — the hub's action, answered
     here. The desk opens the private conversation where its staff consult each other about a ticket the
     caller works (a deployed agent may not create a conversation itself; the hub does it). The hub decides
     who is in it and answers one conversation per ticket; it lands here, with its messages, so the team's
@@ -1705,7 +1705,12 @@ async def conversation_open_team_conversation() -> ApiResponse:
     try:
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() or {}) if request_info else {}
-        payload = {"title": str(body.get("title") or ""), "text": str(body.get("text") or "")}
+        mentions = body.get("mentions")
+        payload = {
+            "title": str(body.get("title") or ""),
+            "text": str(body.get("text") or ""),
+            "mentions": mentions if isinstance(mentions, list) else [],
+        }
         team = await _team_conversation_via_hub(
             "POST", "open_team_conversation", "Could not open the team conversation", payload
         )
@@ -2162,9 +2167,17 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         fm = FlowMessage.model_validate(payload)
         # The same derived fields materialize_flow_message fills on every other arrival path: this pull is the
         # one a reply takes when it lands before the live push (an IT machine answering within a second).
-        from flow_sdk.builtin.flow_message import derive_it_reply  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
+            derive_guest_message,
+            derive_it_reply,
+            derive_steer,
+            derive_ticket_event,
+        )
 
         derive_it_reply(fm, raw)
+        derive_guest_message(fm, raw)
+        derive_steer(fm, raw)
+        derive_ticket_event(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
@@ -2360,15 +2373,82 @@ async def handle_stream_inbox_update(fm_id: str, patch: dict, someone_typeid: st
     return ApiSuccessResponse(data={"id": fm_id, "is_read": fm.is_read, "is_archived": fm.is_archived})
 
 
+def _any_like(*pairs: tuple[str, str]):
+    """The match for rows where ANY ``(field, text)`` pair holds — the field contains the text."""
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    return ExpressionNode(
+        op=QueryOp.OR,
+        operands=[ExpressionNode(op=QueryOp.LIKE, operands=[field, f"%{text}%"]) for field, text in pairs],
+    )
+
+
+async def _find(entity, match, **options) -> list:
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    return await entity.get_all(QueryFilter(match=match), **options)
+
+
+def _conversation_ids(messages) -> set[str]:
+    # An unsent draft is not a message to find.
+    return {str(m.conversation_id) for m in messages if m.conversation_id and not m.is_draft}
+
+
+async def _conversations_matching(needle: str, *fields: str) -> set[str]:
+    found = await _find(Conversation, _any_like(*((field, needle) for field in fields)))
+    return {str(c.id) for c in found if c.id}
+
+
+async def _conversations_from(needle: str) -> set[str]:
+    """Conversations a matching person wrote in — by name, or by the address ``sender_id`` carries
+    (``email:a@b.c``) — or is in without having written: a member, or whom it is addressed to."""
+    messages, with_them = await asyncio.gather(
+        _find(FlowMessage, _any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
+        _conversations_matching(needle, "members", "address"),
+    )
+    return _conversation_ids(messages) | with_them
+
+
+async def _messages_saying(needle: str, tagged=None) -> list:
+    """Messages whose body matches, narrowed in the query to ``tagged`` when given. Two lanes, because
+    bodies live in two places under the reference model: a channel message's text is on its SourceItem
+    (the FlowMessage row is a blank reference), a hub-native message's is on the row. Reference rows
+    can't false-match the second lane — their stored ``text`` is ``""``."""
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    def narrowed(match):
+        return ExpressionNode(op=QueryOp.AND, operands=[match, tagged]) if tagged else match
+
+    items, native = await asyncio.gather(
+        _find(SourceItem, _any_like(("body", needle), ("name", needle))),
+        _find(FlowMessage, narrowed(_any_like(("text", needle))), hydrate=False),
+    )
+    if not items:
+        return native
+    of_items = ExpressionNode(op=QueryOp.IN, operands=["source_item_id", [str(i.id) for i in items]])
+    return [*native, *await _find(FlowMessage, narrowed(of_items), hydrate=False)]
+
+
+async def _conversations_saying(needle: str, tags: list[str]) -> set[str]:
+    """Conversations with a message whose body matches ``needle`` (when given) and that carries one of
+    ``tags`` (when given). A tag is a message's, so the two are asked of the same message."""
+    from flow_sdk.server.search_filters import apply_any_tag_filter  # noqa: PLC0415
+
+    # LIKE is only a candidate filter (a legal underscore is a LIKE wildcard), so
+    # apply_any_tag_filter remains the exact canonical matcher.
+    tagged = _any_like(*(("tags", text) for tag in tags for text in (f'"{tag}"', f'"{tag}.'))) if tags else None
+    messages = await (_messages_saying(needle, tagged) if needle else _find(FlowMessage, tagged, hydrate=False))
+    return _conversation_ids(apply_any_tag_filter(messages, tags))
+
+
 @action.post(action_name="stream-inbox-search", types=None)
 async def stream_inbox_search() -> ApiResponse:
-    """Full-stream-inbox search → conversation ids; optional q and all-of tags.
+    """Full-stream-inbox search → conversation ids.
 
-    Two lanes because bodies live in two places under the reference model:
-    a channel message's text is on its SourceItem (the FlowMessage row is a
-    blank reference), a hub-native message's is on the row. Reference rows
-    can't false-match the second query — their stored ``text`` is ``""``.
-    Substring (`$LIKE`) on both lanes, matching the search this replaces.
+    One optional text per column of the list — ``from`` (who wrote or is in it, by name or address),
+    ``subject`` (the title), ``q`` (a message body) — and any-of ``tags``. A conversation is a hit when
+    it matches every one given; none given matches nothing. Substring (`$LIKE`) throughout.
     """
     try:
         request_info = get_current_request_info()
@@ -2376,69 +2456,18 @@ async def stream_inbox_search() -> ApiResponse:
             return ApiFailResponse(message="No request info")
         body = await request_info.get_post_data() or {}
         scope = await _optional_agent_stream_inbox_scope(body.get("agent_id"))
-        needle = str(body.get("q") or "").strip()
-        from flow_sdk.server.search_filters import apply_tag_filter, wanted_tags
+        sender, subject, needle = (str(body.get(key) or "").strip() for key in ("from", "subject", "q"))
+        from flow_sdk.server.search_filters import wanted_tags
 
         selected_tags = wanted_tags(body.get("tags"))
-        if not needle and not selected_tags:
+        lanes = [
+            *([_conversations_from(sender)] if sender else []),
+            *([_conversations_matching(subject, "title")] if subject else []),
+            *([_conversations_saying(needle, selected_tags)] if needle or selected_tags else []),
+        ]
+        if not lanes:
             return ApiSuccessResponse(data={"conversation_ids": []})
-        like = f"%{needle}%"
-
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
-        # Narrow in the query before the shared hierarchy predicate. LIKE is
-        # only a candidate filter (a legal underscore is a LIKE wildcard), so
-        # apply_tag_filter remains the exact canonical matcher.
-        tag_match = ExpressionNode(op=QueryOp.AND, operands=[
-            ExpressionNode(op=QueryOp.OR, operands=[
-                ExpressionNode(op=QueryOp.LIKE, operands=["tags", f'%"{tag}"%']),
-                ExpressionNode(op=QueryOp.LIKE, operands=["tags", f'%"{tag}.%']),
-            ]) for tag in selected_tags
-        ]) if selected_tags else None
-
-        def filtered(match):
-            return QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[match, tag_match]) if tag_match else match)
-
-        if not needle:
-            messages = apply_tag_filter(await FlowMessage.get_all(QueryFilter(match=tag_match), hydrate=False), selected_tags)
-            ids = {str(m.conversation_id) for m in messages if m.conversation_id}
-            if scope is not None:
-                ids &= scope.conversation_ids
-            return ApiSuccessResponse(data={"conversation_ids": sorted(ids)})
-
-        # The two lanes are independent — run them together.
-        items, native = await asyncio.gather(
-            SourceItem.get_all(
-                QueryFilter(
-                    match=ExpressionNode(
-                        op=QueryOp.OR,
-                        operands=[
-                            ExpressionNode(op=QueryOp.LIKE, operands=["body", like]),
-                            ExpressionNode(op=QueryOp.LIKE, operands=["name", like]),
-                        ],
-                    )
-                )
-            ),
-            FlowMessage.get_all(
-                filtered(ExpressionNode(op=QueryOp.LIKE, operands=["text", like])),
-                hydrate=False,
-            ),
-        )
-        conversation_ids: set[str] = {str(m.conversation_id) for m in apply_tag_filter(native, selected_tags) if m.conversation_id}
-        if items:
-            refs = await FlowMessage.get_all(
-                filtered(
-                    ExpressionNode(
-                        op=QueryOp.IN,
-                        operands=["source_item_id", [str(i.id) for i in items]],
-                    )
-                ),
-                hydrate=False,
-            )
-            conversation_ids |= {str(m.conversation_id) for m in apply_tag_filter(refs, selected_tags) if m.conversation_id}
+        conversation_ids = set.intersection(*await asyncio.gather(*lanes))
         if scope is not None:
             conversation_ids &= scope.conversation_ids
         return ApiSuccessResponse(data={"conversation_ids": sorted(conversation_ids)})
@@ -2585,172 +2614,61 @@ async def mark_received_action() -> ApiResponse:
         return ApiFailResponse(message=f"mark_received failed: {str(e)}")
 
 
-async def handle_send_draft(fm_id: str, someone_typeid: str) -> ApiResponse:
-    """Promote a draft FlowMessage to a real reply.
-
-    1. Validate `is_draft=True`.
-    2. Append a pointer to `conversation.jsonl` and bump
-       `Conversation.message_ids` / `message_count`.
-    3. Flip `is_draft=False`; save.
-    4. Notify the UI; the hub-side header is created by
-       ``_send_conversation_message_header`` when the conversation is remote.
-    """
-    from flow_sdk.app.actions.notification_action import (
-        _append_message_to_conversation,
-        _send_conversation_message_header,
-    )
-    from flow_sdk.builtin.flow_message import DeliveryStatus  # noqa: PLC0415
-    from flow_sdk.cli.auth.hub_login import is_logged_in
-
-    fm = await FlowMessage.get_one({"id": fm_id})
-    if not fm:
-        return ApiFailResponse(message=f"FlowMessage not found: {fm_id}", status_code=404)
-    if not fm.is_draft:
-        return ApiFailResponse(message="FlowMessage is not a draft")
-    if not fm.conversation_id:
-        return ApiFailResponse(message="Draft has no conversation_id")
-
-    conv = await Conversation.get_one({"id": fm.conversation_id})
-    if not conv:
-        return ApiFailResponse(message=f"Conversation not found: {fm.conversation_id}")
-
-    fm.is_draft = False
-    # Sent from here: the outbox's "mine" from now on.
-    fm.outbound = True
-
-    # For remote conversations, attempt the hub send BEFORE committing any
-    # local state. ``_send_conversation_message_header`` answers WHY on any
-    # failure; in that case we abort cleanly — the FM row stays as a
-    # draft in DB (the in-memory ``is_draft=False`` is discarded), no
-    # pointer is appended, and the user can retry. This prevents the
-    # phantom "local says sent, hub doesn't know" state and avoids
-    # orphaning a pointer to a still-draft row.
-    is_remote_send = bool(getattr(conv, "remote", False)) and is_logged_in()
-    if is_remote_send and fm.has_body():
-        # A body-bearing draft (a session reply carries its prompt_completion
-        # attachment + the session carrier) must announce UPLOADING so the hub
-        # gates receivers until the bundle lands — exactly as a fresh send does.
-        from flow_sdk.builtin.flow_message import BodyStatus  # noqa: PLC0415
-
-        fm.body_status = BodyStatus.UPLOADING
-    if is_remote_send:
-        failure = await _send_conversation_message_header(conv, fm)
-        if failure is not None:
-            return ApiFailResponse(
-                message=f"Hub send failed; draft preserved for retry: {failure.message}",
-                status_code=503,
-                data={"error_code": failure.kind.value, "hub_status": failure.status},
-            )
-        # Hub confirmed. Mark the local row as a hub mirror so re-sync
-        # treats it as a refreshable counterpart (same as received messages).
-        fm.remote = True
-        fm.delivery_status = DeliveryStatus.SENT.value
-
-    # Persist the finalised FM (is_draft=False, possibly remote=True) BEFORE
-    # appending the pointer, so the pointer projection sees the sent state
-    # instead of the still-draft state.
-    fm = await fm.save(someone_typeid)
-
-    conv = await _append_message_to_conversation(
-        conv=conv,
-        fm_id=fm.id,
-        someone_typeid=someone_typeid,
-    )
-
-    if is_remote_send:
-        conv.kick_delivery()  # the body, if it has one — owed on the row until the hub has it
-
-    # A drafted STARTING prompt sat at DRAFT on the sender's session row;
-    # sending it is the request for access.
-    sid = getattr(fm, "remote_worker_session_id", None)
-    if sid:
-        from flow_sdk.builtin.remote_worker_session import (  # noqa: PLC0415
-            RemoteWorkerSession,
-            RemoteWorkerSessionStatus,
-        )
-
-        session = await RemoteWorkerSession.resolve_state(sid)
-        if session is not None and session.status == RemoteWorkerSessionStatus.DRAFT:
-            session.mark_activity(RemoteWorkerSessionStatus.PENDING)
-            await session.save(someone_typeid)
-
-    return ApiSuccessResponse(
-        data={
-            "flow_message_id": fm.id,
-            "conversation_id": conv.id,
-            "message_count": conv.message_count,
-        }
-    )
-
-
-@action.post(action_name="send-draft", types=[BuiltinEntityType.FLOW_MESSAGE.value])
-async def send_draft() -> ApiResponse:
-    """Promote a draft FlowMessage to a real reply (jsonl pointer + hub push)."""
-    try:
-        request_info = get_current_request_info()
-        if not request_info or not request_info.target_entity_typeid:
-            return ApiFailResponse(message="No request info found")
-        if not request_info.someone_typeid:
-            return ApiFailResponse(message="Authentication required")
-        from flow_sdk.cli.auth.hub_login import is_logged_in
-
-        if not is_logged_in():
-            return ApiFailResponse(message="Cloud login required to send messages")
-        return await handle_send_draft(
-            fm_id=str(request_info.target_entity_typeid.id),
-            someone_typeid=request_info.someone_typeid,
-        )
-    except Exception as e:
-        logger.error("[flow_message_action] send-draft error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Send draft failed: {str(e)}")
-
-
 async def handle_stream_inbox_bulk_update(
     patch: dict,
     someone_typeid: str,
     *,
     allowed_flow_message_ids: frozenset[str] | None = None,
+    flow_message_ids: list[str] | None = None,
 ) -> ApiResponse:
-    """Apply is_read / is_archived patch to all FlowMessages."""
-    from flow_sdk.db.drivers.query import QueryFilter
-
-    flt = QueryFilter(type=BuiltinEntityType.FLOW_MESSAGE.value)
-    messages = await FlowMessage.get_all(flt)
+    """Apply is_read / is_archived patch to the FlowMessages named by ``flow_message_ids``
+    (all when None), within ``allowed_flow_message_ids`` — one query, and only changed rows saved."""
+    ids = None if flow_message_ids is None else set(flow_message_ids)
     if allowed_flow_message_ids is not None:
-        messages = [message for message in messages if message.id in allowed_flow_message_ids]
+        ids = set(allowed_flow_message_ids) if ids is None else ids & allowed_flow_message_ids
+    if ids is not None and not ids:
+        return ApiSuccessResponse(data={"updated": 0})
+    flt: dict = {"type": BuiltinEntityType.FLOW_MESSAGE.value}
+    if ids is not None:
+        flt["match"] = {"op": "$IN", "operands": ["id", list(ids)]}
+    messages = await FlowMessage.get_all(flt)
     count = 0
     marked = []
     for fm in messages:
         changed = False
-        if "is_read" in patch:
-            if bool(fm.is_read) != bool(patch["is_read"]):
-                marked.append(fm)
+        if "is_read" in patch and bool(fm.is_read) != bool(patch["is_read"]):
             fm.is_read = bool(patch["is_read"])
+            marked.append(fm)
             changed = True
-        if "is_archived" in patch:
+        if "is_archived" in patch and bool(fm.is_archived) != bool(patch["is_archived"]):
             fm.is_archived = bool(patch["is_archived"])
             changed = True
         if changed:
             await fm.save(someone_typeid)
             count += 1
-    stream_inbox.touch("stream-inbox-bulk-update")
-    write_back(marked)
+    if count:
+        stream_inbox.touch("stream-inbox-bulk-update")
+        write_back(marked)
     return ApiSuccessResponse(data={"updated": count})
 
 
 @action.post(action_name="stream-inbox-bulk-update", types=None)
 async def stream_inbox_bulk_update() -> ApiResponse:
-    """Bulk update is_read / is_archived across all FlowMessages."""
+    """Bulk update is_read / is_archived across the given ``flow_message_ids``, or all FlowMessages."""
     try:
         request_info = get_current_request_info()
         if not request_info or not request_info.someone_typeid:
             return ApiFailResponse(message="Authentication required")
         patch = await request_info.get_post_data() or {}
         scope = await _bulk_stream_inbox_scope(patch.pop("agent_id", None))
+        ids = patch.pop("flow_message_ids", None)
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)):
+            return ApiFailResponse(message="flow_message_ids must be a list of strings", status_code=400)
         return await handle_stream_inbox_bulk_update(
             patch,
             request_info.someone_typeid,
             allowed_flow_message_ids=scope.flow_message_ids,
+            flow_message_ids=ids,
         )
     except AgentStreamInboxScopeError as e:
         return ApiFailResponse(message=str(e), status_code=e.status_code)
@@ -3496,6 +3414,21 @@ def _clamp_invitation_ts(invitations: list[Pointer], merged: list[Pointer]) -> l
     ]
 
 
+def _reached_here_after(fm: Any, moment: datetime) -> bool:
+    """``fm`` was written or received on this machine after ``moment``.
+
+    The reconcile drops a hub-mirrored message the hub's listing does not name. A reply this
+    machine posted while the listing was in flight (a live session answering its queue during
+    the catch-up) is sent, mirrored, and not in a listing taken before it existed — it was
+    being erased here as "deleted on the hub".
+    """
+    for stamp in (getattr(fm, "created_date", None), getattr(fm, "received_at", None)):
+        when = stamp if isinstance(stamp, datetime) else iso_to_utc(str(stamp)) if stamp else None
+        if when is not None and (when if when.tzinfo else when.replace(tzinfo=UTC)) >= moment:
+            return True
+    return False
+
+
 async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> bool:
     """Bring local message state for a single conversation up to the hub's.
 
@@ -3519,6 +3452,12 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
     ``_drain_conversation_message_fetches``). A swallowed failure must NOT be
     allowed to certify convergence.
     """
+    from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
+    if await hub_only_conversation(conv_id):
+        # The hub's copy of a Remote control conversation, on the machine it drives: nothing of it is kept here,
+        # and there is nothing to catch up on.
+        return True
     lock = keyed_loop_lock(_conv_fetch_locks, conv_id)
     async with lock:
         try:
@@ -3531,6 +3470,9 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
             async def _list(action: str):
                 return await HubProxy.call("GET", BuiltinEntityType.CONVERSATION, conv_id, action=action, strict=True)
 
+            # The listing answers for the moment it was taken. A message written or received
+            # here after that is not "absent from the hub": the listing simply predates it.
+            listed_at = datetime.now(UTC)
             try:
                 try:
                     children = await _list("messages")
@@ -3646,6 +3588,7 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
                         or fm.kind == FlowMessageKind.INVITATION
                         or bool(getattr(fm, "is_draft", False))
                         or not fm.remote
+                        or _reached_here_after(fm, listed_at)
                     )
                     if not keep:
                         # remote=True and absent from the hub list ⇒ deleted
@@ -3678,6 +3621,12 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
                 synced,
                 len(child_list),
             )
+            # What was just pulled may include live-session turns sent while this machine was
+            # away. Storing them kicked nothing, and only NOW are they all here: draining
+            # earlier ran them newest first, the order they are materialized in.
+            from flow_sdk.app.actions.execute_prompt import redrive_hosted_sessions  # noqa: PLC0415
+
+            asyncio.create_task(redrive_hosted_sessions(conv_id))
             return True
         except Exception as e:  # noqa: BLE001
             logger.warning("[conv-msg-fetch] %s: aborted: %s", conv_id[:8], e)
@@ -4201,8 +4150,27 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         seen_ids = {c.get("id") for c in hub_convs if c.get("id") and not c.get("deleted_at")}
         seen_ids.update(invitation_conv_ids)
         # The local state AFTER the upsert + invitation steps (they may have added rows): the
-        # caller's read of it when it has one, a fresh read otherwise (the deferred reconcile).
-        for c in local_rows if local_rows is not None else await Conversation.get_all({}):
+        # caller's read of it when it has one, otherwise only rows NOT in seen_ids so a 2,400-row
+        # deferred reconcile does not re-hydrate every row it just inserted.
+        if local_rows is not None:
+            candidates = local_rows
+        else:
+            from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+            # The driver's row read builds no entity; only the missing ids are loaded as entities.
+            missing_ids = [
+                str(row["id"]) for row in await Conversation.get_all_rows()
+                if row.get("id") and str(row["id"]) not in seen_ids
+            ]
+            candidates = []
+            for start in range(0, len(missing_ids), 500):
+                chunk_ids = missing_ids[start : start + 500]
+                candidates.extend(
+                    await Conversation.get_all(
+                        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", chunk_ids]))
+                    )
+                )
+        for c in candidates:
             # A row a data source feeds (a help-desk ticket staff returned) is the source's to keep:
             # out of the hub list means "not in it", not "gone".
             # A conversation holding invites is the record of what was shared: kept even when the hub
@@ -4226,8 +4194,12 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         pruned_ids = await prune(current)
 
     # (f) one unread reconcile for the whole batch — invitations materialized
-    # in (d) and conversations pruned in (e) both change the projection.
-    stream_inbox.touch("conversation-list")
+    # in (d) and conversations pruned in (e) both change the projection. When
+    # deferred rows remain (and no new invitations landed), _dispatch_deferred_reconcile
+    # touches conversation-list once the full batch and prune finish so it does
+    # not race a full-table unread scan against the background mirror batches.
+    if not deferred or invitation_conv_ids:
+        stream_inbox.touch("conversation-list")
 
     # return the freshly-merged list.
     gone = set(pruned_ids)
@@ -4275,10 +4247,13 @@ def _dispatch_deferred_reconcile(deferred, reconcile_rows, prune, bg_fetch_pendi
         return
 
     async def finish() -> None:
-        await reconcile_rows(deferred)
-        if prune is not None:
-            await prune()
-        stream_inbox.touch("conversation-list")
+        try:
+            await reconcile_rows(deferred)
+            if prune is not None:
+                await prune()
+        finally:
+            # The foreground skipped its unread touch because of these deferred rows: recount even if they failed.
+            stream_inbox.touch("conversation-list")
         _dispatch_conversation_message_fetches(bg_fetch_pending, someone_typeid)
 
     try:
@@ -5077,27 +5052,45 @@ async def message_classification_settings() -> ApiResponse:
         if "enabled" in body and rule is not None:
             await set_trigger_on(rule, body["enabled"])
         try:
-            current = save_settings({**current.model_dump(mode="json"),
-                                     **{k: v for k, v in body.items() if k != "enabled"}})
+            current = save_settings(
+                {**current.model_dump(mode="json"), **{k: v for k, v in body.items() if k != "enabled"}}
+            )
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-    return ApiSuccessResponse(data={**current.model_dump(mode="json"), "enabled": rule is None or bool(rule.enabled),
-                                    "trigger_id": str(rule.id) if rule is not None else None})
+    return ApiSuccessResponse(
+        data={
+            **current.model_dump(mode="json"),
+            "enabled": rule is None or bool(rule.enabled),
+            "trigger_id": str(rule.id) if rule is not None else None,
+        }
+    )
 
 
 @action.post(action_name="classify", types=["flow_message"])
 async def message_classify(self: FlowMessage) -> ApiResponse:
     """Dry run: where this message lands in the classification tree. Writes nothing."""
+    from flow_sdk.stream_inbox.message_subject import message_state
     from flow_sdk.stream_inbox.message_tags import classify, ontology
 
-    answer = await classify(self, await ontology())
-    return ApiSuccessResponse(data=answer.model_dump(mode="json"))
+    # A person asked about this message, so it answers even for one they sent themselves.
+    answer = await classify(message_state(self), await ontology())
+    run = answer.run.model_dump(mode="json", exclude_none=True) if answer.run is not None else None
+    return ApiSuccessResponse(data={**answer.model_dump(mode="json"), "run": run})
+
+
+async def _post_body() -> dict:
+    """The request's JSON body, or ``{}`` when there is none."""
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    return body if isinstance(body, dict) else {}
 
 
 def _tag_state(message) -> dict:
     processing = message.message_processing
-    return {"tags": list(message.tags or []),
-            "message_processing": processing.model_dump(mode="json") if processing is not None else None}
+    return {
+        "tags": list(message.tags or []),
+        "message_processing": processing.model_dump(mode="json") if processing is not None else None,
+    }
 
 
 @action.post(action_name="classify-now", types=["flow_message"])
@@ -5105,7 +5098,233 @@ async def message_classify_now(self: FlowMessage) -> ApiResponse:
     """A person asks for this message to be classified now, whatever the classifier's switch says."""
     from flow_sdk.stream_inbox.message_tags import classify_now
 
-    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id))))
+    runs = (await _post_body()).get("run_automations") is True
+    return ApiSuccessResponse(data=_tag_state(await classify_now(str(self.id), run_automations=runs)))
+
+
+@action.post(action_name="run-once", types=["flow_message"])
+async def message_run_once(self: FlowMessage) -> ApiResponse:
+    """The user lets this held message run. Its sender stays untrusted."""
+    from flow_sdk.stream_inbox.trust import release
+
+    return ApiSuccessResponse(data=_tag_state(await release(str(self.id)) or self))
+
+
+@action.post(action_name="run-always", types=["flow_message"])
+async def message_run_always(self: FlowMessage) -> ApiResponse:
+    """The user trusts whoever wrote this message: they become a trusted contact (added when new), and
+    every message held from them runs."""
+    from flow_sdk.builtin.user import User
+
+    if not await User.trust_senders([(self.sender, self.sender_name)]):
+        return ApiFailResponse(message="This message names no sender to trust.", status_code=400)
+    return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
+
+
+@action.post(action_name="trust-senders", types=["conversation"])
+async def conversation_trust_senders(self: Conversation) -> ApiResponse:
+    """The user trusts every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders, recount_untrusted
+
+    if not await User.trust_senders(await held_senders(str(self.id))):
+        await recount_untrusted(str(self.id))   # nobody to trust, nothing released: the count may still be stale
+    return ApiSuccessResponse(data=None)
+
+
+@action.post(action_name="apply-classification", types=["flow_message"])
+async def message_apply_classification(self: FlowMessage) -> ApiResponse:
+    """A person makes a dry run's answer this message's classification. Its automations start only
+    with ``run_automations: true``."""
+    from flow_sdk.stream_inbox.message_tags import apply_classification
+
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    if not isinstance(body, dict) or not isinstance(body.get("tag"), str):
+        return ApiFailResponse(message="Expected the tag to apply", status_code=400)
+    try:
+        message = await apply_classification(str(self.id), body["tag"], run_automations=body.get("run_automations") is True)
+    except ValueError as exc:
+        return ApiFailResponse(message=str(exc), status_code=400)
+    return ApiSuccessResponse(data=_tag_state(message))
+
+
+#: How many conversations one Classify click takes: a run's cost and its review message stay readable.
+CLASSIFY_BATCH = 25
+
+
+@action.all(action_name="classify-conversations", types=["flow_message"], methods=["get", "post"])
+async def classify_conversations() -> ApiResponse:
+    """POST ``{conversations: [id]}`` starts the shipped ``stream-inbox-classifier`` block on them -- a durable
+    call that outlives the request -- and answers its record. With no ``conversations`` the run takes the newest
+    ``CLASSIFY_BATCH`` conversations that wait for a tag. GET ``?call_id=`` reads that record again; its
+    ``result.value`` is the proposed ``stream_inbox.classification`` once the call completed. Nothing is tagged."""
+    from flow_sdk.builtin.compute_op import ComputeOp
+
+    info = get_current_request_info()
+    if info is None:
+        return ApiFailResponse(message="No request context available", status_code=400)
+    block = await ComputeOp.by_name("stream-inbox-classifier")
+    if block is None:
+        return ApiFailResponse(
+            message="The conversation classifier is not installed on this instance.", status_code=503
+        )
+    if info.request.method.upper() == "GET":
+        record = await block.get_call(str(info.request.query_params.get("call_id") or ""))
+        if record is None:
+            return ApiFailResponse(message="No such classification run", status_code=404)
+        data = record.model_dump(mode="json")
+        handed = (data.get("result") or {}).get("value")
+        if isinstance(handed, dict) and handed.get("ref"):  # the run returns a reference; the table reads the value
+            from flow_sdk.stream_inbox.classification import submitted
+
+            try:
+                data["result"]["value"] = submitted(handed["ref"]).model_dump(mode="json")
+            except (LookupError, ValueError) as exc:
+                data["result"] = {
+                    **data["result"],
+                    "exit_code": 1,
+                    "detail": f"The run's proposal is gone: {exc}",
+                    "value": None,
+                }
+        return ApiSuccessResponse(data=data)
+    body = await info.get_post_data()
+    picked = body.get("conversations") if isinstance(body, dict) else None
+    if picked is None:
+        from flow_sdk import stream_inbox
+
+        picked = (await stream_inbox.unclassified())[:CLASSIFY_BATCH]
+        if not picked:
+            return ApiFailResponse(message="No conversation waits for a tag.", status_code=400)
+    if not (isinstance(picked, list) and picked and all(isinstance(i, str) and i for i in picked)):
+        return ApiFailResponse(message="Expected the conversations to classify", status_code=400)
+    # Its own folder on this instance: a run leaves its receipts where it works, never in the server's folder.
+    from flow_sdk.instance_settings import get_instance_settings
+
+    workdir = get_instance_settings().instance_dir / "classification-runs"
+    workdir.mkdir(parents=True, exist_ok=True)
+    record = await block.start(input={"conversations": list(dict.fromkeys(picked))}, approved=True, workdir=workdir)
+    return ApiSuccessResponse(data=record.model_dump(mode="json"))
+
+
+@action.post(action_name="app-key", types=["flow_message"])
+async def app_key(self: FlowMessage) -> ApiResponse:
+    """The state key this app message's nano-app is opened with: it names the message, so the app reads what
+    it was opened on through the key (``app-data``). The same message answers the same key. For the app shell
+    and callers on this machine -- a page's own key opens no other page."""
+    from flow_sdk.builtin.flow_message import app_state_key
+    from flow_sdk.server import page_state
+
+    info = get_current_request_info()
+    if info is None or not page_state.may_mint(info.request, app_shell=True):
+        return ApiFailResponse(message="Only Flowpad on this computer may open a message's app.", status_code=403)
+    if self.app is None:
+        return ApiFailResponse(message="This message carries no app.", status_code=400)
+    return ApiSuccessResponse(data={"key": app_state_key(str(self.typeid))})
+
+
+@action.all(action_name="app-data", types=["flow_message"], methods=["get", "post"])
+async def app_data() -> ApiResponse:
+    """What a nano-app opens on, for the message its STATE KEY names -- never an id the page chooses. GET
+    answers ``{input, saved}`` (both None for a key that names no message); POST ``{saved}`` keeps the app's
+    own JSON for its next visit."""
+    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
+    from flow_sdk.server import page_state
+
+    info = get_current_request_info()
+    if info is None:
+        return ApiFailResponse(message="No request context available", status_code=400)
+    # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
+    state = page_state.lookup(page_state.presented_key(info.request))
+    named = state.context.get("message") if state is not None else None
+    message = await FlowMessage.get_one({"id": TypeId(named).id}) if named else None
+    if info.request.method.upper() == "GET":
+        return ApiSuccessResponse(
+            data=(message.app_data() if message is not None else NanoAppData()).model_dump(mode="json")
+        )
+    body = await info.get_post_data()
+    if message is None or not isinstance(body, dict) or "saved" not in body:
+        return ApiFailResponse(message="Expected {saved}, from a page opened on a message's app", status_code=400)
+    message.save_app_data(body["saved"])
+    return ApiSuccessResponse(data={"saved": body["saved"]})
+
+
+@action.post(action_name="stream-inbox-classification", types=["flow_message"])
+async def submit_stream_inbox_classification() -> ApiResponse:
+    """A classification run hands in its proposal: ``{value, dry?, validate?}`` -> ``{fits, errors, ref?}``. The
+    value is held to its schema and to the tag tree as it is now; one that fits is kept and posted as a message
+    unless ``dry`` (the run's own check). ``validate`` answers ``value`` with every row's ``validation`` (the
+    decision model's own reading) instead, and keeps nothing. Nothing is tagged."""
+    from pydantic import ValidationError
+
+    from flow_sdk.schema.data_spec.stream_inbox_classification_spec import StreamInboxClassification
+    from flow_sdk.stream_inbox import classification
+
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    if not isinstance(body, dict) or not isinstance(body.get("value"), dict):
+        return ApiFailResponse(message="Expected the classification value", status_code=400)
+    try:
+        value = StreamInboxClassification.model_validate({k: v for k, v in body["value"].items() if k != "spec_kind"})
+    except ValidationError as exc:
+        return ApiSuccessResponse(
+            data={"fits": False, "errors": [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]}
+        )
+    if body.get("validate"):
+        return ApiSuccessResponse(data={"value": (await classification.validate(value)).model_dump(mode="json")})
+    errors = await classification.problems(value)
+    if errors or body.get("dry"):
+        return ApiSuccessResponse(data={"fits": not errors, "errors": errors})
+    return ApiSuccessResponse(data={"fits": True, "errors": [], "ref": await classification.submit(value)})
+
+
+@action.post(action_name="apply-stream-inbox-classification", types=["flow_message"])
+async def apply_stream_inbox_classification() -> ApiResponse:
+    """A person applies a proposed ``stream_inbox.classification``: ``conversations`` (ids; absent = every
+    row) and the tag tree changes -- every one unless ``tree`` is false, or only those of the tags ``tree``
+    lists. No automation starts; applied rows are kept as ground truth."""
+    from pydantic import ValidationError
+
+    from flow_sdk.schema.data_spec.stream_inbox_classification_spec import StreamInboxClassification
+    from flow_sdk.stream_inbox import classification
+
+    info = get_current_request_info()
+    body = await info.get_post_data() if info is not None else None
+    if not isinstance(body, dict) or not isinstance(body.get("value"), dict):
+        return ApiFailResponse(message="Expected the classification value to apply", status_code=400)
+    picked = body.get("conversations")
+    if picked is not None and not (isinstance(picked, list) and all(isinstance(i, str) for i in picked)):
+        return ApiFailResponse(message="conversations is a list of conversation ids", status_code=400)
+    try:
+        value = StreamInboxClassification.model_validate({k: v for k, v in body["value"].items() if k != "spec_kind"})
+        tree = body.get("tree")
+        tree = [t for t in tree if isinstance(t, str)] if isinstance(tree, list) else tree is not False
+        return ApiSuccessResponse(data=await classification.apply(value, conversations=picked, tree=tree))
+    except (ValidationError, ValueError) as exc:
+        return ApiFailResponse(message=str(exc), status_code=400)
+
+
+@action.get(action_name="classification-truth", types=["flow_message"])
+async def stream_inbox_classification_truth() -> ApiResponse:
+    """The ground truth so far: each labelled message's confirmed tag ('' = no tag), and the dataset that
+    holds them (None before the first applied row)."""
+    from flow_sdk.stream_inbox.classification import truth
+
+    return ApiSuccessResponse(data=await truth())
+
+
+@action.post(action_name="run-automation", types=["flow_message"])
+async def message_run_automation(self: FlowMessage) -> ApiResponse:
+    """A person runs one automation that never ran on this message (``trigger``: its rule's id)."""
+    from flow_sdk.stream_inbox.message_tags import run_automation
+
+    body = await _post_body()
+    if not isinstance(body.get("trigger"), str):
+        return ApiFailResponse(message="Expected the automation's id", status_code=400)
+    message = await run_automation(str(self.id), body["trigger"])
+    if message is None:
+        return ApiFailResponse(message="Only an automation on one of its tags that never ran can run.", status_code=409)
+    return ApiSuccessResponse(data=_tag_state(message))
 
 
 @action.post(action_name="rerun-automation", types=["flow_message"])

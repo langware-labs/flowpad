@@ -25,6 +25,9 @@ class TaskStatus(StrEnum):
     INPUT_REQUIRED = "input_required"
     FAILED = "failed"
     CANCELED = "canceled"
+    #: A person's help task whose last word is theirs: they replied and wait for the other side. Set by a
+    #: message they send in the task's conversation, cleared by the other side's next message.
+    WAITING_REPLY = "waiting_reply"
 
 
 #: Where each status sits on the three-bucket board every task surface shows.
@@ -34,6 +37,7 @@ STATUS_FAMILY = {
     TaskStatus.IN_PROGRESS: TaskStatus.IN_PROGRESS,
     TaskStatus.WORKING: TaskStatus.IN_PROGRESS,
     TaskStatus.INPUT_REQUIRED: TaskStatus.IN_PROGRESS,
+    TaskStatus.WAITING_REPLY: TaskStatus.IN_PROGRESS,
     TaskStatus.DONE: TaskStatus.DONE,
     TaskStatus.FAILED: TaskStatus.DONE,
     TaskStatus.CANCELED: TaskStatus.DONE,
@@ -116,10 +120,8 @@ class TaskSpec(FrontMatter):
     # ── a delegated task (the task ledger) ──
     creator: Optional[str] = None
     owner: Optional[str] = None
-    origin_conversation: Optional[str] = None
-    #: "Task it": the conversation message the task was made from (with ``origin_conversation``).
-    origin_message: Optional[str] = None
-    origin_session: Optional[str] = None
+    #: The task's links — its conversation, the message it was made from — as ``<type>-<uuid>``.
+    shared_context_entities: List[str] = Field(default_factory=list)
     budget_usd: Optional[float] = None
     budget_turns: Optional[int] = None
     cost_usd: Optional[float] = None

@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
   "appId": "ai.flowpad.desktop",
   "productName": "Flowpad",
-  "copyright": "Copyright © 2024 Langware Labs",
+  "copyright": "Copyright Langware Inc.",
   "directories": {
     "output": "release",
     "buildResources": "resources"
@@ -32,6 +32,7 @@
     "update-restart.js",
     "progress-watchdog.js",
     "renderer-watchdog.js",
+    "restart-brake.js",
     "screen-capture.js",
     "hang-report.js",
     "semver.js",
@@ -72,6 +73,22 @@
     {
       "from": "../pyproject.toml",
       "to": "pyproject.toml"
+    },
+    {
+      "from": "../LICENSE",
+      "to": "LICENSE"
+    },
+    {
+      "from": "../NOTICE",
+      "to": "NOTICE"
+    },
+    {
+      "from": "../THIRD_PARTY_NOTICES.md",
+      "to": "THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "from": "../THIRD_PARTY_LICENSES.txt",
+      "to": "THIRD_PARTY_LICENSES.txt"
     }
   ],
   "asar": true,
@@ -89,6 +106,10 @@
       {
         "from": "../flow_sdk/rust/target/release/flow-rs",
         "to": "flow-rs/flow-rs"
+      },
+      {
+        "from": "../LICENSES.chromium.html",
+        "to": "LICENSES.chromium.html"
       }
     ],
     "target": [

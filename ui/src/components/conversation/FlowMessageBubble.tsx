@@ -1,4 +1,5 @@
 import { InviteCard, inviteFromMessage } from '@src/components/conversation/InviteCard';
+import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import { automationLineage, automationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { openableValue } from './ConversationAutomationChip';
@@ -9,7 +10,6 @@ import { t } from '@lingui/core/macro';
 import { isViewer } from './conversation-category';
 import {
   Agent,
-  APIEntity,
   Artifact,
   createConversationForShare,
   dataContext,
@@ -29,6 +29,7 @@ import {
   type GitOrigin,
   type WorkerStatus,
   type AnyEntity,
+  isRemoteControlAssistant,
 } from '@sdk';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
@@ -43,12 +44,13 @@ import {
   AttachmentType,
   BodyStatus,
   FlowMessageKind,
-  DIAGNOSIS_FILE,
+  APP_FILE,
+  CARD_FILE,
   HELP_REQUEST_FILE,
   forwardMessage,
   isAttachmentMissing,
 } from '@sdk/entities/flow-message';
-import { Download, File, Loader2, Play, X } from 'lucide-react';
+import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-react';
 import { useValueKind, valueKindMeta } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { attachmentFileName } from './ChannelMessageExtras';
@@ -58,15 +60,20 @@ import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
 import { ContextEntityChip, EntityChip, iconForEntity } from './EntityChip';
+import { GitRepoChip } from './GitRepoChip';
 import { CredentialValueLock } from './CredentialValueLock';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { chipStateFor } from './useMessageAttachments';
 import { useLocalProject } from './asset-review/ProjectInstallAction';
 import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
-import { AutomationMessageActions } from './AutomationMessageActions';
-import { DiagnosisMessageActions } from './DiagnosisMessageActions';
-import { HelpRequestLine } from './HelpRequestLine';
+import { AutomationMessageActions, useAutomationRule } from './AutomationMessageActions';
+import { MessageValueCard } from './MessageValueCard';
+import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
+import type { MessageMenuExtra } from './MessageActionsMenu';
+import { DiagnosisCard } from './DiagnosisCard';
 import { IssueReplyLine } from './IssueReplyLine';
+import { namesOfMentioned } from './mentions';
 import { ItReplyLine } from './ItReplyLine';
 import { ItSendTable } from './ItSendTable';
 import type { ItSend } from './it-sends';
@@ -90,6 +97,7 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import type { SendTarget } from '@src/hooks/use-send-to-conversation';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
+import { RemoteControlOptions } from '@src/components/remote-control/RemoteControlOptions';
 import { cn } from '@src/lib/utils';
 import { openArtifact } from '@src/components/artifacts/open-artifact';
 import { useOpenGitShare, type OpenShareOutcome } from './asset-review/use-open-git-share';
@@ -243,9 +251,14 @@ interface FlowMessageBubbleProps {
    *  responder's `sender_id` is intentionally absent from the guest's roster,
    *  so we suppress the unresolved-sender alert and its telemetry. */
   isHelpdesk?: boolean;
-  /** The diagnosis this help request was waiting for, once it arrived: its bottom line replaces the request's
-   *  "Diagnosis: on its way". */
-  diagnosisHeadline?: string | null;
+  /** On a help-desk ticket: the person asking. Every other sender shows as the desk, to everyone. */
+  requesterId?: string | null;
+  /** On a help-desk ticket: the desk's name, as the hub wrote it on its own lines. */
+  deskName?: string | null;
+  /** The parent conversation's title — names a new conversation this message is forwarded into. */
+  conversationTitle?: string | null;
+  /** This message carries the conversation's diagnosis card (DiagnosisCard) in place of its text. */
+  diagnosisCard?: boolean;
   /** The viewer's hub user id. A hub-mirrored row names its sender by hub
    *  id while a locally written row names the local user, so "this is me"
    *  has to accept both — otherwise my own replies wear two names. */
@@ -258,13 +271,15 @@ interface FlowMessageBubbleProps {
   /** What the conversation's channel can do (`ChannelSpec` traits) — gates Reply and React.
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
-  channelTraits?: { quotes?: boolean; reacts?: boolean; native?: boolean } | null;
-  /** Start a rule on messages like this one (the quick ⚡ and the ⋮ item). Channel messages only. */
+  channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
+  /** Start a rule on messages like this one (the ⋮ item). Channel messages only. */
   onAutomate?: (fm: FlowMessage) => void;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
   session?: AgenticProcess | null;
+  /** Remove that session's chip from this message (its X). */
+  onDetachSession?: (session: AgenticProcess, messageId: string) => void;
   /** Where this message, come in on a channel, is on its way to an answer (`message-lifecycle`). */
   lifecycle?: Lifecycle | null;
   /** The message this one quotes, resolved by the parent from the loaded list. */
@@ -292,6 +307,15 @@ interface FlowMessageBubbleProps {
   callPeerName?: string | null;
   /** Same sender as the bubble above, moments later — drawn without avatar and name. */
   continuation?: boolean;
+  /** The feed's last message: its Reply / Forward stay under it (an earlier one shows them on hover). */
+  latest?: boolean;
+  /**
+   * A Remote control conversation: each line is who its `sender_name` says. On the machine the
+   * owner's lines and the assistant's carry the same sender id, so the id cannot tell them apart.
+   */
+  honourSenderName?: boolean;
+  /** The assistant's question: its options as buttons, the picked one filled; a click answers with it. */
+  remoteControlQuestion?: { options: string[]; picked: string | null; onPick?: (option: string) => void } | null;
 }
 
 export function FlowMessageBubble({
@@ -316,8 +340,11 @@ export function FlowMessageBubble({
   participants,
   rosterReady = false,
   isHelpdesk = false,
+  requesterId = null,
+  deskName = null,
+  conversationTitle,
+  diagnosisCard = false,
   viewerCloudUserId = null,
-  diagnosisHeadline = null,
   attachmentProjectId,
   messageAttachments,
   messageTask = null,
@@ -330,12 +357,16 @@ export function FlowMessageBubble({
   formAnswers = null,
   callPeerName = null,
   continuation = false,
+  latest = true,
+  honourSenderName = false,
+  remoteControlQuestion = null,
   showEmailHeaders = false,
   channelTraits = null,
   lifecycle = null,
   onAutomate,
   automationSession = null,
   session = null,
+  onDetachSession,
   quoted = null,
   onReply,
 }: FlowMessageBubbleProps) {
@@ -384,6 +415,8 @@ export function FlowMessageBubble({
     [agentSenderId],
   );
   const { data: agentSender } = useEntity<Agent>(agentSenderTypeId);
+  // An app message names the rule that posted it through its conversation (read only for such a message).
+  const { rule: appRule } = useAutomationRule(fm?.app ? fm.conversation_id : null);
   const { localUser, updateName } = useLocalUser();
   const { t } = useLingui();
   // `created_by` on receiver-materialized rows is whoever ran the local sync
@@ -434,8 +467,8 @@ export function FlowMessageBubble({
   const forwardSource = useMemo(() => {
     if (!forwardOpen || !fm) return null;
     const firstLine = (fm.text ?? '').trim().split('\n')[0]?.slice(0, 60);
-    return messageForwardShareSource({ label: firstLine || 'Message' });
-  }, [forwardOpen, fm]);
+    return messageForwardShareSource({ label: firstLine || 'Message', conversationTitle });
+  }, [forwardOpen, fm, conversationTitle]);
   const commitForward = useCallback(
     async (target: SendTarget) => {
       const convId =
@@ -501,11 +534,15 @@ export function FlowMessageBubble({
     );
   }
 
-  const isCurrentUser = isViewer(fm.sender_id, {
-    email: '',
-    cloudUserId: viewerCloudUserId,
-    localUserId: localUser?.id ?? null,
-  });
+  // In a Remote control conversation the assistant's line is never mine, whatever id it was written under.
+  const fromAssistant = honourSenderName && isRemoteControlAssistant(fm);
+  const isCurrentUser =
+    !fromAssistant &&
+    isViewer(fm.sender_id, {
+      email: '',
+      cloudUserId: viewerCloudUserId,
+      localUserId: localUser?.id ?? null,
+    });
   // The conversation owner deletes any message; its sender, their own — on a hub conversation only
   // while it is fresh. `selfIds`, not `isCurrentUser`: a message a channel projected as ours names
   // the backend's local user, which `localUser` is not while signed in.
@@ -538,10 +575,14 @@ export function FlowMessageBubble({
   //      sender_id at all, etc.)
   const rosterLabel = fm.sender_id ? participantLabelByUserId(participants, fm.sender_id) : null;
   const wireSenderName = fm.sender_name?.trim() || null;
-  const deskBrand = isHelpdesk && !isCurrentUser ? wireSenderName : null;
+  // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk.
+  const deskBrand =
+    isHelpdesk && (requesterId ? fm.sender_id !== requesterId : !isCurrentUser) ? deskName || wireSenderName : null;
   let displayName: string;
   if (overrideName) {
     displayName = overrideName;
+  } else if (honourSenderName && wireSenderName) {
+    displayName = wireSenderName;
   } else if (deskBrand) {
     displayName = deskBrand;
   } else if (rosterLabel) {
@@ -578,14 +619,29 @@ export function FlowMessageBubble({
   // An issue's message is its card (IssueReplyLine) instead of its text (ConversationView hides the hub's
   // "Resolved: …" follow-up, which the card already shows).
   const issueCard = fm.issue_reply ?? null;
+  // `@name` of the people this message tags reads in bold; a message that tags the reader is tinted too.
+  const mentionedNames = namesOfMentioned(fm.mentions, participants);
+  const mentionsViewer = !!viewerCloudUserId && !!fm.mentions?.includes(viewerCloudUserId);
+  // A message that carries a value to be drawn by (`card.value.json`, on this machine) is that value's
+  // card (MessageValueCard) instead of its text, which stays the fallback.
+  const localFile = (match: (filename: string) => boolean) =>
+    dataContext.caps.localFiles
+      ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null)
+      : null;
+  const cardPath = localFile((name) => name === CARD_FILE);
+  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
+  // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
+  const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
+  // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
+  // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
+  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
+  const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const message: ConversationMessage = {
     role,
     content:
-      isConvIdPointer || issueCard
-        ? ''
-        : diagnosisHeadline
-          ? (fm.text ?? '').replace(/Diagnosis: on its way\s*$/, `Diagnosis: ${diagnosisHeadline}`)
-          : (fm.text ?? ''),
+      // A help request and a diagnosis are their card (DiagnosisCard), which says the text in a line.
+      isConvIdPointer || issueCard || diagnosisCard || cardPath || appPath ? '' : (fm.text ?? ''),
     sender_id: fm.sender_id ?? '',
     timestamp,
   };
@@ -638,7 +694,9 @@ export function FlowMessageBubble({
   // review/install resolve their own target. Images never get a staged row.
   // What the review lists: everything the message carries except a help request's own carrier (plumbing).
   const reviewAttachments = (messageAttachments ?? []).filter((ma) => ma.name !== HELP_REQUEST_FILE);
-  const fileAttachments = reviewAttachments.filter((ma) => ma.asset_type === 'file');
+  const fileAttachments = reviewAttachments.filter(
+    (ma) => ma.asset_type === 'file' && !(cardPath && ma.name === CARD_FILE),
+  );
   const stagedFileNames = new Set(fileAttachments.map((ma) => ma.name ?? ''));
   // The SENDER's own downloaded files have no staged MA row (staging happens on
   // receive/unpack). Render them ungated so the sender sees their file
@@ -648,22 +706,14 @@ export function FlowMessageBubble({
       i.state === AttachmentChipState.Downloaded &&
       !localImageItems.includes(i) &&
       !stagedFileNames.has(i.filename) &&
-      i.filename !== HELP_REQUEST_FILE,
+      i.filename !== HELP_REQUEST_FILE &&
+      i.filename !== CARD_FILE,
   );
   // A value of a kind (`*.value.json`) is the same chip on both ends: the sender's own is not a file card.
   const isLocalValue = (i: (typeof attachmentItems)[number]) =>
     !!i.localPath && editorForPath(i.localPath) === AssetEditor.VALUE;
   const senderLocalValueItems = senderLocalItems.filter(isLocalValue);
   const senderLocalFileItems = senderLocalItems.filter((i) => !isLocalValue(i));
-  // Ask for help: the message names itself, and -- while its context waits on this computer -- says so. The
-  // carrier counts too: a desk ticket's echo from the hub can come back without ``kind`` on a path that does
-  // not re-derive it.
-  const isHelpRequest =
-    fm.kind === FlowMessageKind.HELP_REQUEST || attachmentItems.some((i) => i.filename === HELP_REQUEST_FILE);
-  // Its diagnosis, posted when the background run ends: the text is the bottom line, the details fold away.
-  const isDiagnosis =
-    !isHelpRequest &&
-    (fm.kind === FlowMessageKind.DIAGNOSIS || attachmentItems.some((i) => i.filename === DIAGNOSIS_FILE));
   // The "Download N" button must not re-count what's already surfaced without a
   // download: images shown inline above, and prompt entities (previewed in the
   // prompt row, materialized on Approve & Execute).
@@ -723,6 +773,9 @@ export function FlowMessageBubble({
                 // The whole message's attachments — the review modal lists them
                 // all on the left, with the clicked chip pinned + selected.
                 siblingAttachments={reviewAttachments}
+                carried={
+                  fm.attachment?.find((a) => String(a.data ?? '') === `${typeId.type}-${typeId.id}`)?.prompt_preview
+                }
               />
             ))}
           </div>
@@ -866,12 +919,23 @@ export function FlowMessageBubble({
       )}
       {issueCard && <IssueReplyLine reply={issueCard} />}
       {itSend && itSend.rows.length > 0 && <ItSendTable send={itSend} conversationId={fm.conversation_id ?? ''} />}
-      {isHelpRequest && <HelpRequestLine conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
-      {isDiagnosis && <DiagnosisMessageActions conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
-      {fm.kind === FlowMessageKind.AUTOMATION_RESULT && (
+      {diagnosisCard && (
+        <DiagnosisCard
+          conversationId={fm.conversation_id ?? ''}
+          isMine={isCurrentUser}
+          bodyDownloaded={!!fm.body_downloaded}
+        />
+      )}
+      {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
+      {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
+      {receivedAppPath && fm.conversation_id && (
+        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
+      )}
+      {fm.kind === FlowMessageKind.AUTOMATION_RESULT && !appPath && (
         <AutomationMessageActions conversationId={fm.conversation_id ?? ''} entities={entities} />
       )}
-      {attachmentFooter}
+      {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
+      {!appPath && !receivedAppPath && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}
@@ -887,6 +951,39 @@ export function FlowMessageBubble({
   );
 
   const canForward = !mobile && !fm.is_draft && fm.kind !== FlowMessageKind.INVITATION && !!fm.conversation_id;
+  // What an app message keeps out of its body, offered in ⋮ instead.
+  const appMenuItems: MessageMenuExtra[] | undefined = appPath
+    ? [
+        ...(canForward
+          ? [{ key: 'forward', label: t`Forward`, icon: Forward, onSelect: () => setForwardOpen(true) }]
+          : []),
+        ...(appValuePath
+          ? [
+              {
+                key: 'value',
+                label: t`Open the value`,
+                icon: Braces,
+                onSelect: () => navigation.openDock(dockPointerForLocalFile(appValuePath)),
+              },
+            ]
+          : []),
+        ...(appRule
+          ? [
+              {
+                key: 'automation',
+                label: t`Open the automation`,
+                icon: Zap,
+                onSelect: () => navigation.openDock(DockPointer.forAutomations({ trigger: appRule.id })),
+              },
+            ]
+          : []),
+      ]
+    : undefined;
+
+  // A calendar file (an invite) the message carries: shown as its event, answerable where the channel allows.
+  const calendarFile = (fm.attachment ?? [])
+    .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
+    .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
   return (
     <>
@@ -935,10 +1032,15 @@ export function FlowMessageBubble({
         onDeleteMessage={onDeleteMessage && canDelete ? () => onDeleteMessage(messageId) : undefined}
         deleteLocalCopyOnly={!!fm.origin && !deleteForEveryone}
         onForwardMessage={canForward ? () => setForwardOpen(true) : undefined}
+        extraItems={appMenuItems}
         onLaunchWorker={onLaunchWorker && !fm.is_draft ? (worker) => onLaunchWorker(messageId, worker) : undefined}
         messageSession={
           session
-            ? { name: resolveProcessDisplayName(session), onOpen: () => void navigation.openShellProcess(session.id) }
+            ? {
+                name: resolveProcessDisplayName(session),
+                onOpen: () => void navigation.openShellProcess(session.id),
+                onDetach: onDetachSession ? () => onDetachSession(session, messageId) : undefined,
+              }
             : null
         }
         taskIt={
@@ -967,11 +1069,17 @@ export function FlowMessageBubble({
         onSelect={onSelect}
         quoted={quoted}
         reactions={reactions}
-        onReact={channelTraits?.reacts && fm?.origin ? handleReact : undefined}
+        onReact={channelTraits?.reacts && fm?.origin ? (emoji, remove) => void handleReact(emoji, remove) : undefined}
         onReply={onReply && fm && (channelTraits?.native ? !fm.is_draft : fm.origin) ? () => onReply(fm) : undefined}
         replyInThread={!channelTraits?.quotes}
         continuation={continuation}
+        mentionsViewer={mentionsViewer}
+        mentionedNames={mentionedNames}
+        latest={latest}
       />
+      {remoteControlQuestion && (
+        <RemoteControlOptions question={remoteControlQuestion} onPick={remoteControlQuestion.onPick} />
+      )}
       {fm.invite && (
         <div className="ms-10" data-testid="message-invite">
           <InviteCard
@@ -980,6 +1088,9 @@ export function FlowMessageBubble({
             mine={isCurrentUser}
           />
         </div>
+      )}
+      {calendarFile && (
+        <CalendarInviteCard fm={fm} file={calendarFile} canAnswer={!!channelTraits?.answersInvites && !!fm.origin} />
       )}
       <ShareReplyCard fm={fm} isMine={isCurrentUser} onForward={canForward ? () => setForwardOpen(true) : undefined} />
       {lifecycle && <MessageLifecycle lifecycle={lifecycle} />}
@@ -1236,6 +1347,7 @@ export function MessageEntityChip({
   forceShow,
   attachment,
   siblingAttachments,
+  carried,
 }: {
   typeId: TypeId;
   conversationId: string;
@@ -1243,6 +1355,8 @@ export function MessageEntityChip({
   forceShow: boolean;
   attachment?: MessageAttachment;
   siblingAttachments?: MessageAttachment[];
+  /** The value riding this attachment's header (`prompt_preview`), when it carries one. */
+  carried?: string | null;
 }) {
   const { navigation } = useDockNavigation();
   const isAdvanced = useIsAdvanced();
@@ -1253,7 +1367,8 @@ export function MessageEntityChip({
 
   // Installed here, the asset may answer to its own id (a webapp or a document is keyed on its path).
   const hereTypeId = (attachment?.installed && attachment.localTypeId) || typeId;
-  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId);
+  // A hub-hosted repository has no row here to fetch (the request can only fail).
+  const { data, notFound, isError } = useEntity<AnyEntity>(hereTypeId, { enabled: typeId.type !== 'git_repo' });
   // A project the message staged (its bundle carried it) is an ordinary
   // attachment chip below. A project reference with no staged attachment — an
   // invite sent before projects rode the bundle — keeps the project chip,
@@ -1269,6 +1384,8 @@ export function MessageEntityChip({
       />
     );
   }
+  // A hub-hosted repository has no row on any desktop: everything the chip shows rides the attachment.
+  if (typeId.type === 'git_repo') return <GitRepoChip typeId={typeId} preview={carried} />;
   const state = chipStateFor(!!data, attachment, forceShow);
   if (state === 'hidden') return null;
   // Git-link chip: a git dependency folder shared through push-notify. The chip
@@ -1367,7 +1484,7 @@ export function MessageEntityChip({
   if (state === 'staged') {
     return (
       <>
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <EntityChip
             entity={{ typeId, type: typeId.type, id: typeId.id, name: attachment!.name ?? typeId.type }}
             staged
@@ -1410,7 +1527,7 @@ export function MessageEntityChip({
   const autoInstalled = dataManager.getTypeInfo?.(typeId.type)?.receive_policy === 'auto';
   return (
     <>
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
         <ContextEntityChip
           typeId={hereTypeId}
           inside={{ type: 'conversation', id: conversationId }}

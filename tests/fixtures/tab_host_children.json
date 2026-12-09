@@ -73,6 +73,14 @@
         "shown": false,
         "backend": false,
         "stored": "{\"viewType\":\"project\",\"pointer\":\"550e8400-e29b-41d4-a716-446655440000\"}"
+      },
+      {
+        "name": "a project's Deployments page, in the workspace",
+        "url": "/dock/project/550e8400-e29b-41d4-a716-446655440000/process/agentic_process-550e8400-e29b-41d4-a716-446655440000/display/project-deployments",
+        "user": true,
+        "shown": true,
+        "backend": true,
+        "stored": "{\"viewType\":\"project\",\"pointer\":\"550e8400-e29b-41d4-a716-446655440000/project-deployments\",\"tabHash\":\"project|550e8400-e29b-41d4-a716-446655440000|@agentic_process-550e8400-e29b-41d4-a716-446655440000\"}"
       }
     ]
   }

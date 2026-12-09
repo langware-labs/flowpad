@@ -6,15 +6,23 @@ import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@s
 import { Input } from '@src/components/ui/input';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
 import { useParentTask } from '@src/hooks/use-parent-task';
+import { useTaskConversation } from '@src/hooks/use-task-conversation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ActionInfo, dataManager, FSRef, Task } from '@sdk';
+import { ActionInfo, dataManager, FSRef, Task, TaskKind } from '@sdk';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Archive, ArrowLeft, FileText, User as UserIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnalyzeStatusButton } from './AnalyzeStatusButton';
 import { DelegationBlock } from './DelegationBlock';
+import {
+  AskedByChip,
+  DiscussInConversation,
+  HelpTaskContextSection,
+  OpenConversationButton,
+  RequestFiles,
+} from './HelpTaskContext';
 import { MemberTasksSection } from './MemberTasksSection';
 import { OwnerButton } from './OwnerButton';
 import { ParentTaskBlock } from './ParentTaskBlock';
@@ -84,6 +92,9 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   const parentId = task?.parent_id || null;
 
   const parent = useParentTask(parentId);
+  // The conversation the task lives in (any task); a help task also shows the request it came from.
+  const { conversationId, message: helpMessage } = useTaskConversation(task);
+  const helpConversationId = task?.kind === TaskKind.VIBE ? conversationId : null;
 
   const [title, setTitle] = useState(task?.title ?? '');
   useEffect(() => setTitle(task?.title ?? ''), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -326,6 +337,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
             className="h-auto w-auto min-w-0 max-w-full border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0"
           />
           <OwnerButton task={task} />
+          {helpConversationId && <AskedByChip task={task} />}
           <AssetCollisionBadge />
         </div>
 
@@ -389,6 +401,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
             </button>
           )}
         </div>
+        {helpConversationId && <OpenConversationButton conversationId={helpConversationId} />}
       </div>
 
       {/* ── Body ───────────────────────────────────────────────── */}
@@ -398,14 +411,28 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <DelegationBlock task={task} />
         <div className="shrink-0">
-          <TaskDescription task={task} save={save} />
+          {helpConversationId ? (
+            <HelpTaskContextSection
+              conversationId={helpConversationId}
+              message={helpMessage}
+              fallback={<TaskDescription task={task} save={save} />}
+            />
+          ) : (
+            <TaskDescription task={task} save={save} />
+          )}
         </div>
         <MemberTasksSection task={task} />
+        {helpConversationId && (
+          <div className="shrink-0">
+            <RequestFiles message={helpMessage} conversationId={helpConversationId} />
+          </div>
+        )}
         <div className="shrink-0">
           <TaskAttachments task={task} save={save} />
         </div>
+        {/* A task that lives in a conversation is discussed there: no second place to write. */}
         <div className="shrink-0 px-6 py-4">
-          <TaskComments task={task} />
+          {conversationId ? <DiscussInConversation conversationId={conversationId} /> : <TaskComments task={task} />}
         </div>
       </div>
     </div>

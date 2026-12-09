@@ -46,7 +46,7 @@ async def test_switch_to_chat_keeps_the_mode_the_user_picked(bootstrapped_client
     resp = await client.patch(base, json={"last_mode": "advanced"})
     assert resp.status_code == 200, resp.text
     entity = await _entity(client, base)
-    assert entity["status"] == "running" and entity["pty_mode"] is True, entity
+    assert entity["status"] == "ready" and entity["pty_mode"] is True, entity
 
     # What `viewModeMemory.stamp` sends: the whole cached entity, mode changed.
     stamped = {**entity, "last_mode": "standard"}
@@ -55,7 +55,7 @@ async def test_switch_to_chat_keeps_the_mode_the_user_picked(bootstrapped_client
     off = on_tag("entity.updated", lambda _e: updates.put_nowait(None), target=f"agentic_process:{pid}")
     try:
         switch = asyncio.create_task(client.post(f"{base}/switch-mode", json={"mode": "cli"}))
-        while (await _entity(client, base))["status"] != "stopping":
+        while (await _entity(client, base))["status"] != "closing":
             await updates.get()
         resp = await client.put(base, json=stamped)
         assert resp.status_code == 200, resp.text

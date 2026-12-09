@@ -21,7 +21,7 @@ async def use_point(provider: str, source_id: str) -> tuple[str, list[str]]:
 
 async def scopes_for_source(provider: str, source_id: str) -> list[str]:
     """The scopes beyond ``provider``'s own set that the data source ``source_id`` needs, sorted.
-    ``[]`` for no source, an unknown one, or one that only reads."""
+    ``[]`` for no source or an unknown one; a read-only source gets its reading scopes only."""
     return (await use_point(provider, source_id))[1]
 
 
@@ -60,17 +60,25 @@ async def _group_of(source) -> str:
 
 
 async def _scopes_of(provider: str, source) -> list[str]:
-    if getattr(source, "read_only", False):
-        return []
     from flow_sdk.core.oauth.provider_registry import get_local_provider, local_providers  # noqa: PLC0415
-    from flow_sdk.permissions import row_scopes_of_driver, write_scopes_of_driver  # noqa: PLC0415
+    from flow_sdk.permissions import (  # noqa: PLC0415
+        read_scopes_of_driver,
+        row_scopes_of_driver,
+        write_scopes_of_driver,
+    )
 
     asked = (provider or "").strip().lower()
     local = get_local_provider(asked) or next((p for p in local_providers() if (p.hub_name or "").lower() == asked), None)
     names = {asked, *([local.name.lower(), (local.hub_name or "").lower()] if local is not None else [])} - {""}
     driver = str(source.provider or "")
-    by_connector = row_scopes_of_driver(driver) if await _holds_rows(source) else write_scopes_of_driver(driver)
-    wanted = {s for connector, listed in by_connector.items() if connector.lower() in names for s in listed}
+    # A provider's own set covers sign-in only; each source asks for what it reads, always, and for
+    # what it writes back only when it is not read-only.
+    def matching(listed_by: dict) -> set[str]:
+        return {s for connector, listed in listed_by.items() if connector.lower() in names for s in listed}
+
+    wanted = matching(read_scopes_of_driver(driver))
+    if not getattr(source, "read_only", False):
+        wanted |= matching(row_scopes_of_driver(driver) if await _holds_rows(source) else write_scopes_of_driver(driver))
     if local is not None:
         wanted &= set(local.optional_scopes)
         wanted -= set(local.scopes)

@@ -8,8 +8,7 @@
  * glyph draws): several sources of one kind share a mark that carries their
  * count, and hovering it lists just those sources with their switches.
  * Clicking a mark shows only that kind (again: everything); ⌘/Ctrl-click adds or
- * removes it. While a filter is on, a "Showing: … ×" chip names what is shown and
- * its × shows everything again.
+ * removes it.
  *
  * At rest the line carries two controls — plus a call control for each channel that takes calls
  * (`CallControls`, from the driver's `calls`): + adds a source owned by this owner,
@@ -28,9 +27,9 @@
  * that channel. It is the absence of a source, not a state of one, so it never filters.
  */
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Agent, DataSource, type DataDriver, TypeId, User } from '@sdk';
+import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId, User } from '@sdk';
 import { NavBadge } from '@src/components/ui/nav-badge';
-import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useContext } from '@src/hooks/useContext';
@@ -53,9 +52,12 @@ import {
   isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
+  offerOf,
   sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
+import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
+import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
@@ -63,6 +65,7 @@ import { CallControls } from '@src/components/voice/CallControls';
 import {
   ATTENTION,
   attentionReason,
+  isListening,
   markOf,
   needsPerson,
   attentionHeadline,
@@ -72,13 +75,14 @@ import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store
 import { useSourcePull } from '@src/components/data-sources/source-parts';
 import {
   AUTOMATIONS_CHANNEL,
+  BUILT_IN_CHANNELS,
   channelKeyOf,
-  sourceHasConversationRequest,
   DIAGNOSIS_CHANNEL,
   FLOWPAD_CHANNEL,
   ownerOf,
 } from './channel-owner';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
+import { MARK, MARK_BADGE, MARK_SELECTED, MARK_TOOL } from './marks';
 
 const EMPTY: DataSource[] = [];
 const NO_OFFERS: ChannelOffer[] = [];
@@ -159,7 +163,7 @@ export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   }
   return [...groups.entries()]
     .map(([key, sources]) => {
-      const state = sources.some((s) => markOf(attentionReason(s)) === 'on') ? ('on' as const) : ('off' as const);
+      const state = sources.some(isListening) ? ('on' as const) : ('off' as const);
       return { key, provider: sources[0].provider, channel: sources[0].channel, sources, state };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -172,6 +176,9 @@ interface Props {
   /** The owner's message sources and their spec lookup — from ONE
    *  `useAttachedChannels` in the mount, which also filters its list by them. */
   rows: DataSource[];
+  /** Every channel the owner added, for the details list — one that has not delivered yet is not a mark,
+   *  but its row (and the browser it reads through) is still there to see and change. Absent: `rows`. */
+  listed?: DataSource[];
   specFor: SpecFor;
   /** Channels still to connect, drawn after the attached ones (`useAttachedChannels().offers`). */
   offers?: ChannelOffer[];
@@ -180,6 +187,9 @@ interface Props {
   added?: ReadonlyMap<string, string>;
   /** Whether the hub can give an agent its built-in email (`useAttachedChannels().builtInOffered`). */
   builtInOffered?: boolean;
+  /** The built-in channels (Flowpad, Diagnosis, Automations) to draw for a person; all when omitted. The stream
+   *  inbox passes only those with a live conversation, so a new user's line starts empty. */
+  builtIns?: readonly string[];
   /** Channel keys (`channelKeyOf`) the list is narrowed to; empty = everything. Absent with
    *  `onSelectedChange` where there is no list to narrow (the agent page). */
   selected?: ReadonlySet<string>;
@@ -195,9 +205,11 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 export function AttachedChannelsBar({
   owner,
   rows,
+  listed,
   specFor,
   offers = NO_OFFERS,
   builtInOffered = true,
+  builtIns = BUILT_IN_CHANNELS,
   added,
   selected = NO_SELECTION,
   onSelectedChange,
@@ -208,7 +220,7 @@ export function AttachedChannelsBar({
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   // The add dialog, and the channel it opens on when an offer was pressed.
-  const [adding, setAdding] = useState<{ initial?: DataDriver } | null>(null);
+  const [adding, setAdding] = useState<{ initial?: ChannelOffer } | null>(null);
   const { deleting, setDeleting, remove, confirm } = useSourceDelete();
   const filtering = selected.size > 0;
   // A source a person must act on is counted in the chip; the marks are the rest.
@@ -225,10 +237,11 @@ export function AttachedChannelsBar({
   // Every mark is lit (shown) by default. A click shows only that channel, or all again when it is
   // already the only one; ⌘/Ctrl-click adds or removes it. `selected` holds the lit ones while
   // filtering — empty means all lit, so removing the last one shows all again.
+  const shows = (channel: string) => owner.type !== Agent.type && builtIns.includes(channel);
   const allKeys = [
-    ...(owner.type !== Agent.type ? [FLOWPAD_CHANNEL] : []),
+    ...(shows(FLOWPAD_CHANNEL) ? [FLOWPAD_CHANNEL] : []),
     ...groups.map((g) => g.key),
-    ...(owner.type !== Agent.type ? [DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL] : []),
+    ...[DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL].filter(shows),
   ];
   const lit = (key: string) => !filtering || selected.has(key);
   const pick = (key: string, e: MouseEvent) => {
@@ -242,16 +255,6 @@ export function AttachedChannelsBar({
       next = selected.size === 1 && selected.has(key) ? new Set() : new Set([key]);
     }
     onSelectedChange?.(allKeys.every((k) => next.has(k)) ? new Set() : next);
-  };
-  const builtInNames: Record<string, string> = {
-    [FLOWPAD_CHANNEL]: 'Flowpad',
-    [DIAGNOSIS_CHANNEL]: t`Diagnosis`,
-    [AUTOMATIONS_CHANNEL]: t`Automations`,
-  };
-  const nameOf = (key: string) => {
-    if (builtInNames[key]) return builtInNames[key];
-    const group = groups.find((g) => g.key === key);
-    return group ? channelTitle(specFor(group.provider), group.provider) : key;
   };
   // With `onMarkPress` a click opens the channel, so the filter hint would mislead.
   const markHint = onMarkPress ? undefined : t`Click: show only this · ⌘/Ctrl-click: add or remove`;
@@ -280,7 +283,7 @@ export function AttachedChannelsBar({
         <ChannelWarningsChip sources={flagged} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
       )}
       {leading}
-      {owner.type !== Agent.type && (
+      {shows(FLOWPAD_CHANNEL) && (
         <BuiltInMark
           channel={FLOWPAD_CHANNEL}
           label={t`Flowpad — standard messages`}
@@ -304,7 +307,7 @@ export function AttachedChannelsBar({
         />
       ))}
       {/* A person's own StreamInbox also narrows to Diagnosis: Diagnose & fix and the help desk it may go to. */}
-      {owner.type !== Agent.type && (
+      {shows(DIAGNOSIS_CHANNEL) && (
         <BuiltInMark
           channel={DIAGNOSIS_CHANNEL}
           label={t`Diagnosis — diagnoses and the help desk`}
@@ -315,7 +318,7 @@ export function AttachedChannelsBar({
           hint={markHint}
         />
       )}
-      {owner.type !== Agent.type && (
+      {shows(AUTOMATIONS_CHANNEL) && (
         <BuiltInMark
           channel={AUTOMATIONS_CHANNEL}
           label={t`Automations — what your automations report`}
@@ -331,7 +334,7 @@ export function AttachedChannelsBar({
           key={offer.key}
           offer={offer}
           unavailable={!!offer.spec.provisioned && !builtInOffered}
-          onConnect={() => setAdding({ initial: offer.spec })}
+          onConnect={() => setAdding({ initial: offer })}
         />
       ))}
       <CallControls rows={rows} specFor={specFor} />
@@ -345,28 +348,6 @@ export function AttachedChannelsBar({
       >
         <Plus />
       </Button>
-      {filtering && (
-        // The whole chip clears the filter — one target, not a 20px × inside it.
-        <button
-          type="button"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border bg-muted pe-1 ps-2.5 text-xs text-foreground hover:bg-background"
-          onClick={() => onSelectedChange?.(new Set())}
-          aria-label={t`Show all channels`}
-          title={t`Show all channels`}
-          data-testid="attached-channels-showing"
-        >
-          {t`Showing: ${allKeys
-            .filter((k) => selected.has(k))
-            .map(nameOf)
-            .join(', ')}`}
-          <span
-            className="grid size-5 place-items-center rounded-full text-muted-foreground"
-            data-testid="attached-channels-clear"
-          >
-            <X className="size-3" />
-          </span>
-        </button>
-      )}
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -383,7 +364,13 @@ export function AttachedChannelsBar({
               saves, focus falls to the body, and Radix would read that as
               "clicked elsewhere" and close the list mid-action. */}
         <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-          <ChannelList title={t`Channels`} sources={rows} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
+          <ChannelList
+            title={t`Channels`}
+            sources={listed ?? rows}
+            specFor={specFor}
+            onDelete={setDeleting}
+            footer={seeAll}
+          />
         </PopoverContent>
       </Popover>
       {adding && (
@@ -401,14 +388,7 @@ export function AttachedChannelsBar({
 }
 
 const CONTROL = 'size-7 shrink-0 rounded-full text-muted-foreground';
-// The round mark a channel is drawn as, attached or still to connect. The glyph is its
-// first child — an svg, or the <img>/<span> a brand mark renders as.
-const MARK =
-  'relative grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors hover:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-// The channel a filter picked: a 2px primary ring with a soft halo, so it reads at a glance.
-const MARK_SELECTED = 'border-2 border-primary ring-[3px] ring-primary/25';
 const MARK_GREYED = '[&>:first-child]:opacity-45 [&>:first-child]:grayscale';
-const MARK_BADGE = 'absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-background';
 const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
 
 /** Every source a person must act on, as ONE chip with their count; opening it lists them with the
@@ -431,7 +411,11 @@ function ChannelWarningsChip({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="relative me-2 grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] border-yellow-500/60 bg-background text-yellow-600 transition-colors hover:border-yellow-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-yellow-400"
+          className={cn(
+            MARK,
+            MARK_TOOL,
+            'border-yellow-500/60 bg-background text-yellow-600 hover:border-yellow-500 dark:text-yellow-400',
+          )}
           aria-label={t`${count} channels need attention`}
           title={t`${count} channels need attention`}
           data-testid="channel-warnings-chip"
@@ -478,7 +462,8 @@ function AddChannelDialog({
   onClose,
 }: {
   owner: TypeId;
-  initial?: DataDriver;
+  /** The channel whose mark was pressed: the dialog opens on it. */
+  initial?: ChannelOffer;
   added?: ReadonlyMap<string, string>;
   onClose: () => void;
 }) {
@@ -487,13 +472,13 @@ function AddChannelDialog({
     () => new Set(messageChannelChoices(specs, owner.type === Agent.type).map((c) => c.key)),
     [specs, owner],
   );
-  const only = useCallback((spec: DataDriver) => offered.has(choiceKey(spec)), [offered]);
+  const onlyChoice = useCallback((choice: ChannelOffer) => offered.has(choice.key), [offered]);
   return (
     <DataSourceDialog
       open
       onOpenChange={(next) => !next && onClose()}
       owner={owner}
-      only={only}
+      onlyChoice={onlyChoice}
       added={added}
       initial={initial}
       variant="channel"
@@ -671,7 +656,11 @@ function ChannelOfferMark({
           data-channel={offer.key}
           data-unavailable={unavailable || undefined}
         >
-          <Glyph className="size-[17px]" />
+          <IconWithBadge
+            Base={Glyph}
+            Badge={offer.badgeName ? lucideByName(offer.badgeName) : null}
+            className="size-[17px]"
+          />
           {!unavailable && (
             <span className={cn(MARK_BADGE, 'grid size-3.5 place-items-center bg-muted-foreground text-background')}>
               <Plus className="size-2.5" strokeWidth={3} />
@@ -713,7 +702,7 @@ export function ConnectChannelPrompt({
   added?: ReadonlyMap<string, string>;
 }) {
   const { t } = useLingui();
-  const [initial, setInitial] = useState<DataDriver | null>(null);
+  const [initial, setInitial] = useState<ChannelOffer | null>(null);
   if (offers.length === 0) return null;
   return (
     <div className="flex flex-col items-center gap-2" data-testid="connect-channel-prompt">
@@ -730,11 +719,15 @@ export function ConnectChannelPrompt({
                 variant="outline"
                 size="sm"
                 disabled={addedTip !== undefined}
-                onClick={() => setInitial(offer.spec)}
+                onClick={() => setInitial(offer)}
                 data-testid="connect-channel"
                 data-channel={offer.key}
               >
-                <Glyph className="me-1.5 size-3.5" />
+                <IconWithBadge
+                  Base={Glyph}
+                  Badge={offer.badgeName ? lucideByName(offer.badgeName) : null}
+                  className="me-1.5 size-3.5"
+                />
                 {t`Connect ${label}`}
               </Button>
             </span>
@@ -746,20 +739,22 @@ export function ConnectChannelPrompt({
   );
 }
 
-/** Reports whether one source has any conversation; draws nothing. One per source, as a hook cannot loop. */
+/** Reports whether `request` (a limit-1 query) finds a conversation, under `id`; draws nothing. One per channel,
+ *  as a hook cannot loop. */
 export function ConversationProbe({
-  sourceId,
+  id,
+  request,
   onResult,
 }: {
-  sourceId: string;
-  onResult: (sourceId: string, has: boolean) => void;
+  id: string;
+  request: QueryRequest;
+  onResult: (id: string, has: boolean) => void;
 }) {
-  const request = useMemo(() => sourceHasConversationRequest(sourceId), [sourceId]);
   const { data = [], isSuccess } = useEntitiesQuery(request);
   const has = data.length > 0;
   useEffect(() => {
-    if (isSuccess) onResult(sourceId, has);
-  }, [isSuccess, has, sourceId, onResult]);
+    if (isSuccess) onResult(id, has);
+  }, [isSuccess, has, id, onResult]);
   return null;
 }
 
@@ -825,6 +820,9 @@ function ChannelRow({
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
+  // A channel read through a browser shows that browser, live, and its problems with their own fix.
+  const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
+  const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
     setup: { label: t`Setup`, run: () => openSourceSetup(source), busy: false },
     verify: { label: t`Verify`, run: verify, busy: verifying },
@@ -846,7 +844,10 @@ function ChannelRow({
             {source.account_key}
           </span>
         )}
-        {flagged && (
+        {readsThroughBrowser && (
+          <ChannelBrowserLine source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
+        )}
+        {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
           <button
             type="button"
             onClick={() => void recover.run()}

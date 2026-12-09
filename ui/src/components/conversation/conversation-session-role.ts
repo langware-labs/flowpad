@@ -24,6 +24,10 @@ export function isConversationSession(
  *  answers "does this thread have a plan session" from its own context — never from a scan of every process. */
 export const PLAN_ROLE = { role: 'plan' } as const;
 
+/** The sidecar on a session's `flow_message-` entry for a message the session SENT (`flow conversation send`)
+ *  rather than was started on: the `--on-reply` wait reads it, no chip shows for it. Mirrors Python `SENT_ROLE`. */
+export const SENT_ROLE = { role: 'sent' } as const;
+
 /** The conversation's plan sessions: process id → the message it implements. */
 export function planSessionEntries(
   conversation: Pick<Conversation, 'getContextEntryData' | 'contextOfType'>,

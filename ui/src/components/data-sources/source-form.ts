@@ -35,6 +35,8 @@ export interface SourceDraft {
   window_days: number;
   /** Quiet this long ends a thread; the next message starts a new one. Null = never. */
   thread_timeout_seconds: number | null;
+  /** How long one read may take before it is stopped. Null = the driver's own limit. */
+  read_limit_seconds: number | null;
   /** A file source pulls only and never writes back. */
   read_only: boolean;
   /** A file source's local copy is kept out of git. */
@@ -58,13 +60,18 @@ export function specFields(spec?: DataDriver): [string, SpecConfigField][] {
 
 /** The rules for one field, read off the driver's `Config` schema: whether it is required, the
  *  pattern a typed value (each entry, for a list) must match, and its default. */
-export function fieldRules(spec: DataDriver | undefined, key: string): { required: boolean; pattern?: string; default?: unknown } {
+export function fieldRules(
+  spec: DataDriver | undefined,
+  key: string,
+  /** Fields the picked choice requires on top of the driver's own (`DriverOffer.fields`). */
+  alsoRequired: readonly string[] = [],
+): { required: boolean; pattern?: string; default?: unknown } {
   const schema = spec?.config_schema;
   const prop: ConfigSchemaProperty = schema?.properties?.[key] ?? {};
   const patternOf = (p?: ConfigSchemaProperty): string | undefined =>
     p?.pattern ?? p?.anyOf?.map((a) => a.pattern).find(Boolean);
   return {
-    required: (schema?.required ?? []).includes(key),
+    required: (schema?.required ?? []).includes(key) || alsoRequired.includes(key),
     pattern: patternOf(prop) ?? patternOf(prop.items),
     default: prop.default,
   };
@@ -90,6 +97,7 @@ export function emptyDraft(spec?: DataDriver, profile?: DriverProfile | null): S
     poll_interval_seconds: 300,
     window_days: 7,
     thread_timeout_seconds: null,
+    read_limit_seconds: null,
     read_only: false,
     gitignored: true,
     // A manifest `default` is what a new source starts with, not a hint the user must retype —
@@ -274,7 +282,11 @@ export function setUpByWizard(spec: DataDriver | undefined, editing: boolean): b
   return !editing && !!spec?.setup_wizards?.length;
 }
 
-export function validateDraft(draft: SourceDraft, spec?: DataDriver, { config = true } = {}): string[] {
+export function validateDraft(
+  draft: SourceDraft,
+  spec?: DataDriver,
+  { config = true, required = [] as readonly string[] } = {},
+): string[] {
   const problems: string[] = [];
 
   if (!draft.name.trim()) problems.push('Name is required.');
@@ -289,7 +301,7 @@ export function validateDraft(draft: SourceDraft, spec?: DataDriver, { config = 
     // the provider says is real.
     const picked = pickedIn(draft, key, field);
     if (picked.length) continue;
-    const rules = fieldRules(spec, key);
+    const rules = fieldRules(spec, key, required);
     if (rules.required && !raw) {
       problems.push(t`${label} is required.`);
       continue;
@@ -312,6 +324,9 @@ export function validateDraft(draft: SourceDraft, spec?: DataDriver, { config = 
   if (draft.window_days < 1) problems.push('Window must be at least 1 day.');
   if (draft.thread_timeout_seconds !== null && !(draft.thread_timeout_seconds >= 60)) {
     problems.push('Thread timeout must be at least 1 minute — or empty, for threads that never time out.');
+  }
+  if (draft.read_limit_seconds !== null && !(draft.read_limit_seconds >= 1)) {
+    problems.push("Read time limit must be at least 1 second — or empty, for the channel's own limit.");
   }
 
   return problems;

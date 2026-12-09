@@ -3,9 +3,10 @@
  * (nav bar + rail), the open tabs (tab strip) and the status chips (rail foot + footer).
  */
 import { useEffect, useRef } from 'react';
+import { PageId } from '@sdk';
 import { useLocation } from 'react-router';
 import { useLingui } from '@lingui/react/macro';
-import { X } from 'lucide-react';
+import { Monitor, X } from 'lucide-react';
 import { useRailEntries } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
 import { LanguageSelector } from '@src/components/footer/LanguageSelector';
@@ -16,6 +17,8 @@ import { NavBadge } from '@src/components/ui/nav-badge';
 import { Sidebar, useSidebar } from '@src/components/ui/sidebar';
 import { WarningsPopover } from '@src/components/warnings-popover';
 import { cn } from '@src/lib/utils';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { ViewType } from '@src/types/ViewType';
 import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/user-dropdown';
 import { TOUCH } from './PhoneTopBar';
 import { requestTabClose } from '@src/tabs/tab-close-request';
@@ -27,7 +30,24 @@ const ROW = 'relative flex min-h-11 w-full items-center gap-3 rounded-md px-3 te
 function PhoneMenuBody() {
   const { t } = useLingui();
   const { setOpenMobile } = useSidebar();
-  const places = [...useNavBarPlaces(), ...useRailEntries()];
+  const { currentDock, navigation } = useDockNavigation();
+  // The hub page's Machines screen. On a wide screen Home's Machines counter leads to it; a phone has no such
+  // counter in reach, and Machines is where a phone unlocks a machine.
+  const machines =
+    currentDock?.page === PageId.HUB
+      ? [
+          {
+            key: 'machines',
+            id: 'machines',
+            title: t`Machines`,
+            icon: Monitor,
+            active: currentDock.viewType === ViewType.MACHINES,
+            open: () => navigation.openPage(PageId.HUB, ViewType.MACHINES),
+            badge: 0,
+          },
+        ]
+      : [];
+  const places = [...useNavBarPlaces(), ...machines, ...useRailEntries()];
   const { items: tabItems, activeKey, select } = useStripTabs();
   // Any navigation closes the menu: picking a place IS the answer to it. Not the mount itself.
   const { key } = useLocation();

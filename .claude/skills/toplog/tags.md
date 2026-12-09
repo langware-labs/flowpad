@@ -114,6 +114,18 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 - **Where:** frontend navigation core — `ui/src/navigation/NavigationActions.ts`, `ui/src/navigation/useDockNavigation.ts`, `ui/src/hooks/use-navigation-state.ts`, `ui/src/main.tsx` (mouse-button bridge + global popstate listener). The Electron main process emits the parallel `[nav]` stream via `electron-log` in `electron/main.js` (back/forward gesture sources + `did-navigate`/`did-navigate-in-page`/`will-navigate`).
 - **Use for:** (per-switch timing and errors are `tab_switch`) double-navigation / "back jumps twice" bugs, back/forward landing on the wrong view, dock open/close not reflecting in the URL, history desync between the browser history stack and the zustand `navigation-history` store.
 
+### needs_you
+- **Traces:** the "Needs you" attention list from end to end: why a session joins or leaves it, its recap, and every click on it. Backend lines: `toplog: [needs_you] …`; frontend lines: `toplog.client: [needs_you] …`.
+  - **Membership (backend):** `status process= A->B needs_you X->Y dismissed= visible= type=`. Each change to status or membership logs exactly one line. A session that should be listed but isn't shows its reason here: it is `visible=False`, `dismissed=True`, a non-person `type`, or a status outside `needs_you()`.
+  - **Dismiss (backend):** `dismiss process= dismissed= changed=` (`changed=False`: the flag was already set).
+  - **Recap (backend, `recap_trigger`):** `recap scheduled | already running | clear`, `recap run start slot_wait_ms=` (above 0, the run waited for one of the 3 recap slots), `recap written ms= suggestions=`, `recap none why=`, `recap failed err=`, `recap run cancelled` (a newer status replaced it), `recap cleared`, `recap store dropped (stale)` (the status moved on before the recap finished), `recap trigger on: needs_you= without_recap=` (at boot).
+  - **List (frontend):** `list count= changed=[id(status recap=yes|no)] removed=[id]`, logged only when the live query's membership, a member's status or its recap changes. `menu opened count= order=[id:status(:no-recap)]`.
+  - **Clicks (frontend):** `click open|dismiss|restart|send "…"|suggestion "…" process= status=`, plus `… failed err=` when the action throws.
+- **Where:** `flow_sdk/builtin/agentic_process/agentic_process.py` (`_project_status`, `set_dismissed`), `flow_sdk/builtin/agentic_process/recap_trigger.py`, `ui/src/store/session-queries.ts` (`useNeedsYouSessions`), `ui/src/components/collapsed-sidebar/NeedsYouMenu.tsx`.
+- **Use for:** an item missing from the list or one that won't leave it (follow the `status`, then the `list` line), an item with no recap or an old one (`recap …`: none, failed, dropped as stale, still waiting for a slot), a dismiss or suggestion that does nothing (the `click` line, then backend `dismiss` and `status`), and a count that differs between backend and frontend (`status` lines compared with `list count`).
+- **Needs this checkout's code on the instance**, same as `agentic_process.load`.
+- **Verified:** not yet on a live instance.
+
 ### pty
 - **Traces:** one line per PTY lifecycle event on both sides, never per chunk or keystroke. Backend lines log as `toplog: [pty] …`, frontend lines as `toplog.client: [pty] …`, both in `~/.flow/instances/<name>/logs/*.log`.
   - **Backend:**

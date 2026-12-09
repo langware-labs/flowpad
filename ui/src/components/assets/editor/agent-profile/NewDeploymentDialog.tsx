@@ -4,21 +4,19 @@ import {
   QueryRequest,
   ComputeProviderType,
   TypeId,
-  Deployment,
-  type AgentReadiness,
   type AgentRequirement,
   type AgentTokenAllocation,
   type CloudDeployProvider,
   type DeploymentSourceKind,
-  type IDeployment,
   type Project,
+  AgentMode,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 
-import { describeApiError, errorMessage } from '@src/lib/error-message';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
@@ -32,7 +30,9 @@ import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
 import { AgentDeployChecklist } from './AgentDeployChecklist';
 import { DeploymentSecretsGate, DeploySecretsLine } from './DeploymentSecretsGate';
-import { TokenAllocationField, tokenAllocationComplete } from './TokenAllocationField';
+import { DeploymentValueFields, notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
+import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
+import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { AGENT_MACHINE_SIZES, MACHINE_SIZE_PRICE, MACHINE_SIZE_SPECS, type MachineBilling } from './agent-vocabularies';
 import { machineSizeName } from './MachineSizeChips';
 
@@ -42,21 +42,6 @@ const ENVIRONMENT_RE = /^[a-z][a-z0-9_-]{0,39}$/;
 const RESERVED_ENVIRONMENTS = new Set(['project', 'user', 'development']);
 /** The pick-list row that opens a field for a name of one's own. */
 const OTHER_ENVIRONMENT = '__other__';
-
-/** What was typed, by credential; a blank field is left out, so it keeps the value already stored. */
-function typedValues(needs: AgentRequirement[], typed: Record<string, string>) {
-  const entries = needs.flatMap((need) => {
-    const given = need.vars.filter((name) => typed[name]).map((name) => [name, typed[name]]);
-    return need.kind === 'credential' && given.length ? [[need.name, Object.fromEntries(given)]] : [];
-  });
-  return entries.length ? (Object.fromEntries(entries) as Record<string, Record<string, string>>) : undefined;
-}
-
-/** What a deploy refused by the readiness gate carries (409 `not_ready`). */
-interface NotReadyData {
-  readiness?: AgentReadiness;
-  deployment?: IDeployment;
-}
 
 /** The hub provider behind each billing: hourly sandboxes, or monthly always-on VMs. */
 const BILLING_PROVIDER: Record<MachineBilling, CloudDeployProvider> = {
@@ -132,20 +117,22 @@ export function NewDeploymentDialog({
   // The Setup step by topic. Every section stays mounted — the checklist reports readiness for Launch
   // from whichever tab is showing — only the one in view is drawn.
   const [setupTab, setSetupTab] = useState<SetupTab>('agent');
-  // An agent with its built-in email starts Shared (one machine writes to everyone it may); Private would
-  // refuse a scheduled send to anyone but the machine's own person. Only until the person picks a mode.
+  // The agent's built-in email: Private would refuse a scheduled send to anyone but the machine's own person.
   const mainAgentTypeId = useMemo(() => (mainAgent ? new TypeId(Agent.type, mainAgent.id) : null), [mainAgent]);
   const { rows: mainAgentChannels, specFor: channelSpecFor } = useAttachedChannels(mainAgentTypeId);
   // A provisioned channel is the agent's own address (its built-in email) — asked of the driver, never by name.
   const sendsEmail = mainAgentChannels.some((s) => channelSpecFor(s.provider)?.provisioned);
-  const modeChosen = useRef(false);
-  useEffect(() => {
-    if (sendsEmail && !modeChosen.current) setAgentMode((m) => ({ ...m, mode: 'shared' }));
-  }, [sendsEmail]);
+  // Private launches no machine: each person's starts on their first message.
+  const privately = !!mainAgentId && agentMode.mode === AgentMode.Private;
+  const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const environmentValid = ENVIRONMENT_RE.test(environment) && !RESERVED_ENVIRONMENTS.has(environment);
   // The deploy's own refusal (409 `not_ready`): what that placement's machine still lacks. Never
   // asked ahead of a Launch — planning mints the hub's row for an environment, so it waits for one.
-  const [refused, setRefused] = useState<{ readiness: AgentReadiness; deployment: Deployment } | null>(null);
+  const [refused, setRefused] = useState<NotReadyRefusal | null>(null);
+  // The agent already runs on a person's own machine: asked before anything is deployed, and remembered so the
+  // retry of a refused launch moves it too.
+  const [asking, setAsking] = useState<DeploymentMove | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
   // A refusal is about values: show the tab that can fix it.
   useEffect(() => {
     if (refused) setSetupTab('values');
@@ -197,10 +184,16 @@ export function NewDeploymentDialog({
     if (next !== OTHER_ENVIRONMENT) setEnvironment(next);
   };
 
-  const launch = async () => {
+  const launch = async (confirmed?: DeploymentMove) => {
     setLaunching(true);
     try {
       if (!machine) return;
+      const moving = confirmed?.deploymentId ?? (movingId === refused?.deployment.id ? movingId : null);
+      if (!moving && mainAgent && !privately) {
+        const move = await findDeploymentMove(project, mainAgent.id, { provider: machine.provider });
+        if (move) return setAsking(move);
+      }
+      setMovingId(moving);
       // The size travels with the deploy: writing it into a definition would dirty the checkout being deployed.
       const data = await project.deploy({
         environment,
@@ -210,24 +203,32 @@ export function NewDeploymentDialog({
         sourceKind,
         sourceRef: sourceRef.trim() || (sourceKind === 'commit' ? headCommit || null : null),
         mainAgentId,
-        deploymentId: refused?.deployment.id,
+        deploymentId: moving ?? refused?.deployment.id,
+        confirmMove: moving ? true : undefined,
         values: typedValues(needs, typed),
         ...(mainAgentId
-          ? { agentMode: agentMode.mode, channels: agentMode.channels, idlePauseSeconds: agentMode.idleSeconds }
+          ? {
+              identity: 'deployment' as const,
+              agentMode: agentMode.mode,
+              channels: agentMode.channels,
+              idlePauseSeconds: agentMode.idleSeconds,
+            }
           : {}),
       });
       // Taken on: the machine is placed in the background, after this answer.
-      notify.info({ title: t`Deployment running in the background` });
+      notify.info({
+        title: privately
+          ? t`Private deployment: no machine starts now. Each person's starts on their first message.`
+          : t`Deployment running in the background`,
+      });
       onOpenChange(false);
       await onLaunched(data.deployment?.id ?? data.deployment_id);
     } catch (e) {
-      if (describeApiError(e).code === 'not_ready') {
-        // The refusal names the planned placement and what it lacks; its fixes go there.
-        const data = (e as { response?: { data?: { data?: NotReadyData } } }).response?.data?.data;
-        if (data?.readiness && data.deployment) {
-          setRefused({ readiness: data.readiness, deployment: new Deployment(data.deployment) });
-          return;
-        }
+      // The refusal names the planned placement and what it lacks; its fixes go there.
+      const notReady = notReadyOf(e);
+      if (notReady) {
+        setRefused(notReady);
+        return;
       }
       notify.error({
         title: t`Could not launch the deployment`,
@@ -248,6 +249,7 @@ export function NewDeploymentDialog({
     ready === false ||
     !environmentValid ||
     !tokenAllocationComplete(tokenAllocation) ||
+    !!allocationProblem ||
     refused?.readiness.ready === false;
 
   const segment = (on: boolean) =>
@@ -409,10 +411,7 @@ export function NewDeploymentDialog({
                 {mainAgentId && (
                   <AgentModeFields
                     value={agentMode}
-                    onChange={(next) => {
-                      modeChosen.current = true;
-                      setAgentMode(next);
-                    }}
+                    onChange={setAgentMode}
                     disabled={launching}
                     sendsEmail={sendsEmail}
                   />
@@ -513,34 +512,13 @@ export function NewDeploymentDialog({
                     )}
                   </span>
                 </div>
-                {needs.length > 0 && !refused && (
-                  <div className="flex flex-col gap-1" data-testid="new-deployment-needs">
-                    <p className="text-xs text-muted-foreground">
-                      <Trans>What the machine needs. Leave a field empty to keep the value it already has.</Trans>
-                    </p>
-                    {needs.flatMap((need) =>
-                      need.kind === 'credential' && need.vars.length > 0
-                        ? need.vars.map((name) => (
-                            <Input
-                              key={name}
-                              type="password"
-                              autoComplete="off"
-                              className="h-7 font-mono text-xs"
-                              placeholder={name}
-                              aria-label={name}
-                              value={typed[name] ?? ''}
-                              disabled={launching}
-                              onChange={(e) => setTyped((prev) => ({ ...prev, [name]: e.target.value }))}
-                              data-testid={`new-deployment-value-${name}`}
-                            />
-                          ))
-                        : [
-                            <p key={need.name} className="font-mono text-xs text-muted-foreground">
-                              {need.name}
-                            </p>,
-                          ],
-                    )}
-                  </div>
+                {!refused && (
+                  <DeploymentValueFields
+                    needs={needs}
+                    typed={typed}
+                    onType={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+                    disabled={launching}
+                  />
                 )}
                 <TokenAllocationField
                   project={project}
@@ -548,6 +526,7 @@ export function NewDeploymentDialog({
                   environment={environment}
                   provider={machine.provider}
                   deploymentId={null}
+                  identity={mainAgentId ? 'deployment' : undefined}
                   value={tokenAllocation}
                   onChange={setTokenAllocation}
                   disabled={launching}
@@ -573,7 +552,7 @@ export function NewDeploymentDialog({
             </Button>
           ) : (
             <>
-              {launching ? (
+              {launching && !privately ? (
                 <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-starting">
                   {/* A monthly machine is a full VM: creating and enrolling it takes longer than a sandbox. */}
                   {shownBilling === 'monthly' ? (
@@ -585,6 +564,10 @@ export function NewDeploymentDialog({
               ) : ready === false ? (
                 <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-blocked">
                   <Trans>Finish the setup above first.</Trans>
+                </span>
+              ) : allocationProblem ? (
+                <span className="me-auto text-xs text-destructive" data-testid="new-deployment-allocation-blocked">
+                  <Trans>The token allocation cannot work — see Values.</Trans>
                 </span>
               ) : mainAgent && secretsMissing > 0 ? (
                 <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-secrets-missing">
@@ -614,6 +597,12 @@ export function NewDeploymentDialog({
           )}
         </DialogFooter>
       </DialogContent>
+      <MoveDeploymentDialog
+        agentName={mainAgent?.name ?? ''}
+        move={asking}
+        onClose={() => setAsking(null)}
+        onConfirm={(move) => void launch(move)}
+      />
     </Dialog>
   );
 }

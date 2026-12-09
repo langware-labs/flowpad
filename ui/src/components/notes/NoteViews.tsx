@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Annotation } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ExternalLink, Plus, Trash2, X } from 'lucide-react';
+import { ExternalLink, Plus, SendHorizontal, Trash2, X } from 'lucide-react';
 import { ColorPicker } from '@src/components/ui/color-picker';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 import { noteTitle } from '@src/hooks/use-entity-notes';
@@ -20,7 +20,7 @@ import { useNoteWorker } from './useNoteWorker';
 const SWATCHES = NOTE_COLOR_TOKENS.map((token) => ({ token, hex: NOTE_PALETTE[token].face[1] }));
 
 /** `null` is "no color", the composer's default; clicking the chosen swatch again goes back to it. */
-function NoteColorPicker({
+export function NoteColorPicker({
   value,
   onChange,
 }: {
@@ -115,23 +115,49 @@ export function NoteComposer({
 }
 
 /** One row: the note's sticky, its first line, and (in the Bookmarks list) the entity it is on. */
-export function NoteRow({ note, showEntity, onPick }: { note: Annotation; showEntity?: boolean; onPick: () => void }) {
+export function NoteRow({
+  note,
+  showEntity,
+  onPick,
+  onSend,
+}: {
+  note: Annotation;
+  showEntity?: boolean;
+  onPick: () => void;
+  /** Send the note's text to the session as a prompt (the note is then removed) — only where there is a session. */
+  onSend?: () => void;
+}) {
+  const { t } = useLingui();
   return (
-    <button
-      type="button"
-      onClick={onPick}
-      data-testid="note-row"
-      className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-start hover:bg-muted"
-    >
-      <StickyNoteShape color={note.data?.color as string | undefined} size={showEntity ? 16 : 18} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs text-foreground">{noteTitle(note)}</span>
-        {showEntity && (
-          <span className="block truncate text-[10px] text-muted-foreground">{(note.data?.name as string) ?? ''}</span>
-        )}
-      </span>
-      <span className="shrink-0 text-[10px] text-muted-foreground">{formatTimeAgoShort(note.iso_timestamp)}</span>
-    </button>
+    <div className="flex w-full items-center gap-1 rounded hover:bg-muted">
+      <button
+        type="button"
+        onClick={onPick}
+        data-testid="note-row"
+        className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-start"
+      >
+        <StickyNoteShape color={note.data?.color as string | undefined} size={showEntity ? 16 : 18} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs text-foreground">{noteTitle(note)}</span>
+          {showEntity && (
+            <span className="block truncate text-[10px] text-muted-foreground">{(note.data?.name as string) ?? ''}</span>
+          )}
+        </span>
+        <span className="shrink-0 text-[10px] text-muted-foreground">{formatTimeAgoShort(note.iso_timestamp)}</span>
+      </button>
+      {onSend && (
+        <button
+          type="button"
+          title={t`Send as prompt and remove`}
+          aria-label={t`Send as prompt and remove`}
+          onClick={onSend}
+          data-testid="note-row-send"
+          className="me-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+        >
+          <SendHorizontal className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -140,11 +166,13 @@ export function NotesList({
   notes,
   onPick,
   onAdd,
+  onSend,
 }: {
   title: string;
   notes: readonly Annotation[];
   onPick: (note: Annotation) => void;
   onAdd: () => void;
+  onSend?: (note: Annotation) => void;
 }) {
   return (
     <div data-testid="notes-list">
@@ -161,7 +189,7 @@ export function NotesList({
       </div>
       <div className="space-y-0.5 p-1.5">
         {notes.map((n) => (
-          <NoteRow key={n.id} note={n} onPick={() => onPick(n)} />
+          <NoteRow key={n.id} note={n} onPick={() => onPick(n)} onSend={onSend && (() => onSend(n))} />
         ))}
       </div>
     </div>

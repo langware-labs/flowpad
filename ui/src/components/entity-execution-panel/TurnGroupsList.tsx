@@ -8,6 +8,7 @@ import { usePreference } from '@src/hooks/use-preference';
 import ExecutionMessage from './execution-message/execution-message';
 import { MetaMessageChip } from './MetaMessageChip';
 import { TurnFilesChips } from './TurnFilesChips';
+import { BuiltAgentCard, builtAgentFiles } from './BuiltAgentCard';
 import { WorkerUnavailableNotice } from './WorkerUnavailableNotice';
 import { useRecentWindow } from './use-recent-window';
 import { ProcessLaunchFailureCard, readLaunchFailure } from '@src/components/launch-failure/LaunchFailureCard';
@@ -141,10 +142,18 @@ export function TurnGroupsList({
     [groups, rendered, turnActive],
   );
 
+  // The agent card shows in every mode (vibe included); only the file chips are opt-in.
   const chipsForRow = (row: number) => {
-    if (!showTurnFiles) return null;
     const files = turnFiles.byRow.get(row);
-    return files ? <TurnFilesChips files={files} process={process} /> : null;
+    if (!files) return null;
+    return (
+      <>
+        {builtAgentFiles(files).map((f) => (
+          <BuiltAgentCard key={f.path} file={f} process={process} />
+        ))}
+        {showTurnFiles && <TurnFilesChips files={files} process={process} />}
+      </>
+    );
   };
 
   return (
@@ -169,7 +178,9 @@ export function TurnGroupsList({
         return (
           <Fragment key={key}>
             {i > 0 && <TurnDivider />}
-            {anchorIndex !== null && groups[anchorIndex] === g && <span data-chat-anchor className="flowpad-chat-anchor block scroll-mt-16" />}
+            {anchorIndex !== null && groups[anchorIndex] === g && (
+              <span data-chat-anchor className="flowpad-chat-anchor block scroll-mt-16" />
+            )}
             {/* TurnGroupRow stays memoized — that memo is what keeps a live
                 frame from re-rendering the whole history (QA D10). The chip row
                 is a sibling, and it sits BEFORE the next divider so it reads as

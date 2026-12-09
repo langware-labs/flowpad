@@ -16,20 +16,22 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openTab: vi.fn() } }),
 }));
 vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
-  DataSourceDialog: ({ initial }: { initial?: { name?: string } }) => (
-    <div data-testid="add-dialog" data-initial={initial?.name ?? ''} />
+  DataSourceDialog: ({ initial }: { initial?: { spec?: { name?: string } } }) => (
+    <div data-testid="add-dialog" data-initial={initial?.spec?.name ?? ''} />
   ),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
-import { channelOffers } from '@src/components/data-sources/use-source-specs';
+import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
 
 // A person's own StreamInbox also carries the Diagnosis and Automations marks; these cases are about channel marks.
 const channelMarks = () =>
-  screen.getAllByTestId('attached-channel').filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+  screen
+    .getAllByTestId('attached-channel')
+    .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
 
 function mount(rows: DataSource[], selected = new Set<string>()) {
   const onSelectedChange = vi.fn();
@@ -59,7 +61,19 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
     expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     expect(screen.getByTestId('attached-channels-details')).toBeTruthy();
-    expect(screen.queryByTestId('attached-channels-clear')).toBeNull();
+  });
+
+  it('draws only the built-in channels it is given: a new user with no conversation sees none', () => {
+    const builtIn = () =>
+      screen
+        .queryAllByTestId('attached-channel')
+        .filter((e) => ['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+    const { rerender } = render(
+      <AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={[]} />,
+    );
+    expect(builtIn()).toEqual([]);
+    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis']} />);
+    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis']);
   });
 
   it('with onMarkPress a mark press goes to the caller and never touches the filter', () => {
@@ -94,6 +108,12 @@ describe('AttachedChannelsBar', () => {
       expect.stringContaining('g'),
     ]);
     expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
+  });
+
+  it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
+    expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
+    expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
+    expect(onChannelLine({ hub_desk: 'desk_project_id' } as never, false)).toBe(true);
   });
 
   it('no chip when nothing needs a person', () => {
@@ -136,6 +156,7 @@ describe('AttachedChannelsBar', () => {
     const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
     const [gmail, slack] = channelMarks();
     expect([gmail, slack].map((e) => e.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     fireEvent.click(slack, { ctrlKey: true });
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set(['gmail|gmail', 'slack|slack']));
     fireEvent.click(slack);
@@ -144,14 +165,6 @@ describe('AttachedChannelsBar', () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
     fireEvent.click(gmail);
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
-  });
-
-  it('while filtering, a chip says what is shown and its × shows everything again; the + stays', () => {
-    const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
-    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
-    expect(screen.getByTestId('attached-channels-showing').textContent).toContain('Showing:');
-    fireEvent.click(screen.getByTestId('attached-channels-clear'));
-    expect(onSelectedChange).toHaveBeenCalledWith(new Set());
   });
 
   it('a channel row that is not listening says why — "Setup required", or the error that parked it', () => {
@@ -217,6 +230,26 @@ describe('channel offers', () => {
       ['Chat', 'Chat', 'Slack', 'flow_chat'],
       ['mailbox', 'Mailbox', 'Mail', 'mailbox'],
     ]);
+  });
+
+  it('offers a channel a driver declares as its own choice, though the driver itself is not featured', () => {
+    const worker = driver('worker', {
+      title: 'Worker',
+      channel_icon_names: { chat: 'Linkedin' },
+      channel_badge_icon_names: { chat: 'Globe' },
+      offers: [
+        { key: 'chat', title: 'Chat by worker', channel: 'chat', preset: { service: 'chat' }, featured: true },
+        { key: 'quiet', title: 'Not featured', preset: { service: 'quiet' } },
+      ],
+    });
+    const offers = channelOffers([...specs, worker], [], false);
+    expect(offers.map((o) => o.key)).toEqual(['Chat', 'worker:chat', 'mailbox']);
+    expect(offers[1]).toMatchObject({
+      label: 'Chat by worker',
+      iconName: 'Linkedin',
+      badgeName: 'Globe',
+      spec: worker,
+    });
   });
 
   it('offers a provisioned channel to an agent only', () => {

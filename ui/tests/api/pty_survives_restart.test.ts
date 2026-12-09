@@ -151,7 +151,9 @@ suite(`Bare PTY recovered by backend watchdog after server restart (instance=${I
     );
 
     // 2. Baseline: input echoes back over the WS (output path is healthy).
-    await sendInput("printf 'MARK_BEFORE_OK\\n'\n");
+    // The marker is split (`MARK_%s` + arg) so only the command's OUTPUT matches, not the tty's echo of the
+    // typed line: the shell must have finished its rc files, or the restart kills it mid-startup.
+    await sendInput("printf 'MARK_%s\\n' BEFORE_OK\n");
     await waitForEcho(manager, shellId, 'MARK_BEFORE_OK', 15_000);
 
     // 3. Restart the backend (synchronous; kills the PTY children + clears the

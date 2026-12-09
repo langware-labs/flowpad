@@ -3,8 +3,8 @@ matching :class:`AgenticProcess`.
 
 This is the upper-layer adapter that ties the lower-layer streamer (no entity
 knowledge) to AP-aware logic. Loaded during ``load_entities()`` (AP package
-import time), so the subscriber is registered well before the FSOp watcher
-fires its first event.
+import time), so the subscriber is registered well before the first transcript scan
+runs.
 
 The dispatch contract:
     - Streamer calls every registered subscriber with
@@ -80,7 +80,8 @@ async def _adopt_unstamped_session(
     through its driver; the one that owns this file adopts the id.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES
+    from flow_sdk.db.drivers.query import QueryOp
     from flow_sdk.flowpad_types.vendors import vendor_for_path
     from flow_sdk.instance_settings import get_instance_settings
 
@@ -91,7 +92,10 @@ async def _adopt_unstamped_session(
         return []
     try:
         candidates = await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(
-            worker_type=vendor.worker_type, status=ProcessStatus.RUNNING.value,
+            op=QueryOp.AND, operands=[
+                ExpressionNode(worker_type=vendor.worker_type),
+                ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
+            ],
         )))
     except Exception:
         _log.exception("transcript_subscriber: adoption lookup failed for session %s", session_id)
@@ -103,5 +107,5 @@ async def _adopt_unstamped_session(
 
 
 # Register at module load. The AP package's __init__ imports this submodule
-# so the subscriber is in place before the FSOp watcher dispatches anything.
+# so the subscriber is in place before a transcript scan dispatches anything.
 transcript_streamer_registry.subscribe("agentic_process", _route_to_ap)

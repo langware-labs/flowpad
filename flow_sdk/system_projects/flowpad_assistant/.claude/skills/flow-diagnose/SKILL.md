@@ -46,13 +46,13 @@ plain-language "To Summarize:" line.
   repository, and you remove them before you record.
 
 * **You diagnose ANY issue the user raises — the catalog is not a closed list.** The known-issue
-  catalog (A1–G17) is an internal cheat-sheet that gives you fast, proven fixes for *some* common
+  catalog (A1–G18) is an internal cheat-sheet that gives you fast, proven fixes for *some* common
   problems. It is **not** the set of problems you handle. If the user's issue isn't in it, that
   changes **nothing** about your job: investigate, find the root cause, fix or advise — exactly as
   you would for a catalogued issue.
 
 * **Never expose the internal scaffolding to the user.** Do not mention the catalog, entry codes
-  (A1–G17), step numbers, "Step 5b", or words like "unrecognized" / "not in my catalog" / "not a
+  (A1–G18), step numbers, "Step 5b", or words like "unrecognized" / "not in my catalog" / "not a
   known issue" in anything the user sees (your narration, the report, the summary). The user does
   not care how you organize your knowledge. Never say "that wasn't on my list but I'll debug
   anyway" — there is no "anyway." Just diagnose the issue as if it were always in scope, because it
@@ -156,6 +156,12 @@ LOGS=~/.flow/instances/$INST/logs      # backend: $LOGS/server/, $LOGS/monitor/
 DESKTOP=~/.flow/logs/main_desktop      # Electron shell — global, NOT per-instance
 ls ~/.flow/instances                   # the real list on this machine
 ```
+
+**Search inside `~/.flow/instances/$INST/` only — never across `~/.flow/instances/` or `~/.flow/`.**
+Every other instance is someone else's data and is not what you are diagnosing; a `grep -r` over
+all of them takes minutes on a real machine. Listing the instance names is fine; reading, grepping
+or `find`-ing into another instance is not. Scope every search to `$LOGS`, `~/.flow/instances/$INST/`
+or the project the person named.
 
 The global `~/.flow/logs/server/` and `~/.flow/logs/monitor/` are **dead directories** — empty
 since the backend moved to per-instance logging. Reading them yields nothing and will make you
@@ -281,7 +287,7 @@ Check whether the user's text (or your sweep findings) matches a **known** issue
 yourself a fast, proven fix when one exists. This is an internal lookup; **say nothing to the user
 about it either way.** Match by **meaning** — reason about intent. Do **NOT** string/regex match:
 wording varies and will change over time, and you are an LLM that can understand a paraphrase. The
-known issues live in `references/catalog.md` (entries A1–G17); here they are summarized by meaning
+known issues live in `references/catalog.md` (entries A1–G18); here they are summarized by meaning
 so you know what shortcuts you have:
 
 * **A1** — backend port 9007 already in use / "address already in use".
@@ -342,6 +348,46 @@ non-event** — it does not mean the issue is out of scope, special, or harder. 
 diagnosis in **Step 5b** and proceed exactly as confidently as for a catalogued issue, without ever
 flagging to the user that it wasn't catalogued.
 
+### Step 3b — Bad data: wrong state, not an error
+
+Use this when the symptom is data that is wrong rather than a failure: something shown twice
+(projects, tasks, chats), something that will not go away, something missing, a wrong id. Do this
+BEFORE reading UI code: the rows tell you what is wrong. **Do not guess — every claim is a query
+result or a log line.** "It may come back" is a guess; find out. Steps 1–3 are not optional: "two
+rows, pick the one you need" is the symptom restated, not a diagnosis — record nothing before the
+script of step 2 has run.
+
+`<instance>` is `~/.flow/instances/${FLOW_INSTANCE:-prod}` — the instance you are diagnosing, never
+another one on this machine.
+
+1. **Read the rows, read-only.** `sqlite3 -readonly <instance>/flowpad.db` — it reads the
+   database's WAL, so it sees what the app sees. (`?immutable=1` ignores the WAL and shows stale rows:
+   only when `-readonly` cannot open it, and say the rows may be stale.) Rows are in `entities` (`type`, `data` as JSON). List the bad
+   rows with `id`, `created_date`, `created_through`, `updated_date` and the fields that make them
+   bad (`json_extract(data,'$.name')`, `$.fs_storage_mount_path`, `$.remote`, …).
+2. **Run the evidence script — first, every time:**
+   ```bash
+   python3 <this skill dir>/data_history.py <entity type> "<name>"     # e.g. project "ai-course"
+   ```
+   It prints each row with the version that wrote it (from that day's server logs) and every
+   `releases/<v>/BUG_FIXES.md` entry shipped since the newest row's version. Put its table in your
+   output: it is the evidence.
+3. **Was it fixed since.** Read the fixes it printed against the rows.
+   * A listed fix matches → the rows the buggy version created are **leftovers**: `--cause
+     flowpad` (a Flowpad bug made them, even though the fix is a cleanup of the person's data), say "fixed in <v>; new rows will not be created", and offer removing exactly those
+     rows (`--local-fix yes`, with the backup — Step 7). The row to remove is the one the buggy version
+     wrote — not the person's choice (Step 7 says what is).
+   * Nothing matches and the running version wrote such a row → a **live bug**: fill `--bug-*`.
+   * Neither proven → say which of the two is unproven. Never present a guess as the cause.
+
+4. **Shapes seen before** — check these first:
+   * the same name on several rows with different ids: one path looked the row up by id where it
+     should have used the natural key (a folder path, a hub id), or adopted an id of another version;
+   * a uniqueness check that skipped a row it counted as hidden;
+   * rows whose source file is gone (orphans) — the orphan sweep removes them; never a global
+     `orphan_action=delete`;
+   * a resync that minted a new id, so the original row stopped updating.
+
 ### Step 4 — Repair: root cause → prove → fix → validate
 
 For each issue you intend to fix, work through these four sub-steps and **show your evidence** in
@@ -378,7 +424,7 @@ the output — never jump straight from symptom to guess:
 CRITICAL: Never suggest raising the 30-second health timeout or any other wait/retry/backoff
 budget. The timeout is correct; fix the underlying stall or contention instead.
 
-The per-issue repair details (A1–G17) below are the **"how"** for the Fix sub-step:
+The per-issue repair details (A1–G18) below are the **"how"** for the Fix sub-step:
 
 ***
 
@@ -439,6 +485,11 @@ If corruption found → backend auto-recovers from `~/.flow/instances/prod/backu
 List backups: `ls -t ~/.flow/instances/prod/backups/`. Tell user to relaunch.
 
 c) Disk space (from 2f). If < 500 MB free, that is likely the cause — tell user to free space.
+
+c2) Memory (the sweep's `A5.memory_low`). A computer out of memory freezes the Flowpad window — the
+cause is the machine, not Flowpad: say so, name the biggest processes, and tell the user to close what
+they are not using. Window freezes (`G18.renderer_hangs`) with low free memory in their reports are this
+case, not a Flowpad bug.
 
 d) If no specific cause found: tail the most recent server and monitor log lines and quote the
 relevant error lines verbatim so the user can report them.
@@ -706,16 +757,54 @@ diagnosis to this process for you — do **not** attempt the cross-link yourself
 
 ```bash
 "$FLOWPAD_PYTHON" "<this skill dir>/report.py" \
-  --title "<short diagnosis title>" \
+  --title "<ROOT CAUSE — FIX, in one line, e.g. 'Project X's folder is gone — remove its record'; never the person's report or the warning's text repeated>" \
   --symptoms "<what was observed>" \
   --rca "<root cause, or 'none — healthy' if no issue>" \
-  --fix "<what you did / what the user should do, or 'none needed'>" \
+  --fix "<fixed: what you changed. needs_action: the step the person takes, FIRST and exact (which screen, which entry) -- it is shown under the title. Else 'none needed'>" \
   --summary "<one-paragraph plain summary>" \
   --status fixed|needs_action|unrecognized|informational|ok \
   --cause project|machine|flowpad|dependency|unknown \
+  --local-fix yes|no \
+  --bug-package "<component>" --bug-version "<its version>" --bug-suspected "<the suspected bug>" \
   --platform "macOS|Windows|Linux" \
   --details "<the full == Flowpad Diagnostic Report == block from Step 6>"
 ```
+
+`--title` is shown to the person as the one-line **Root cause**, right under their own one-line issue.
+It always ends with the fix after an em dash (`<cause> — <fix>`): a reader who stops at that line
+knows what to do. Only `ok`/`informational` reports, where nothing needs doing, leave it out.
+
+**Never `--fix "none"` on an issue.** A found issue always has a fix — something you did, a step
+for the person, or one you can run on their say-so.
+
+`--local-fix yes` puts a **Fix** button on the diagnosis: pressing it sends you, in this same session,
+the request to apply `--fix`. Say `yes` when `--fix` is something you can do on this machine
+yourself, have not done yet (`--status needs_action`), and is safe — reversible as it is, or made
+safe by a backup:
+
+* **No data at risk** (a stale lock, a dead port, a reinstall): no backup. Backup is not the default.
+* **Data at risk** (the fix deletes or overwrites rows, records or files): offer it ONLY with a
+  backup, and write the backup into `--fix` as its first step. On Fix, take the backup FIRST:
+  1. Back up through the app's own action (it names, keeps and prunes backups the way the app's
+     recovery expects): `curl -fsS -X POST -H "X-Cookie-Gate: $(cat <instance>/.cookie_gate)"
+     http://localhost:$PORT/api/v1/graph/compute_node/@local/desktop-db/backup` → `backup_path`.
+  2. Verify it: `sqlite3 -readonly <backup_path> "pragma integrity_check"` answers `ok`, and the rows
+     the fix will remove are in it (count them).
+  3. Only then apply the fix, through the app's own action (e.g. the project cleanup action) — never
+     by editing the database. Report the backup path and its restore: quit Flowpad, copy the backup over
+     `<instance>/flowpad.db`, delete `flowpad.db-wal` and `flowpad.db-shm`, start Flowpad. No verified backup → apply nothing, `--status needs_action`.
+* **Part of it is the person's decision** — only what costs them something (dropping a share loses
+  their access). Removing a project row while keeping its folder loses no files, so a folder with
+  files in it does not make the removal theirs: offer the
+  safe part with Fix, and write the decision into `--fix` as their step. One open decision never
+  holds back the rest of the fix.
+
+A step only the person can take (sign in, pay, decide), or anything in a dependency's files, is `no`.
+Example: three rows named `gtm-studio`, two of them leftovers — `--fix "Back up the database, then
+remove the leftover project rows 1a6abf4a and 73bc2c87 (keep 67a167fe)" --local-fix yes`.
+
+`--bug-*` — pass all three ONLY when you found a bug in a component (Flowpad, a package, a
+dependency): which one, its version, and the suspected bug in one or two sentences. Omit them otherwise.
 
 `<this skill dir>` is the folder this SKILL.md is in — the same path you were given to read it from.
 Use `--status ok` when everything is healthy and no issue was found. It prints a JSON line including

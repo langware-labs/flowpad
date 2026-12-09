@@ -51,6 +51,39 @@ describe('ViewModeMemory.record', () => {
     expect(tab.save).not.toHaveBeenCalled();
   });
 
+  it('shown in another mode and straight back while the first save is out: the newest mode wins', async () => {
+    // A save answers with the entity as it was saved: the answer to the OLDER
+    // save writes the older mode back over the newer one.
+    const answers: Array<() => void> = [];
+    const tab = {
+      last_mode: 'advanced' as string | null,
+      save: vi.fn(function (this: { last_mode: string | null }) {
+        const saved = this.last_mode;
+        return new Promise<void>((resolve) =>
+          answers.push(() => {
+            this.last_mode = saved;
+            resolve();
+          }),
+        );
+      }),
+    };
+    const memory = new ViewModeMemory();
+
+    memory.record(ViewModeEvent.TabOpen, { tab }, 'vibe');
+    memory.record(ViewModeEvent.TabOpen, { tab }, 'advanced');
+    expect(tab.last_mode, 'read before any save answered').toBe('advanced');
+    expect(tab.save, 'one save at a time').toHaveBeenCalledTimes(1);
+
+    answers[0]();
+    await vi.waitFor(() => expect(tab.save).toHaveBeenCalledTimes(2));
+    expect(tab.last_mode, 'after the older save answered').toBe('advanced');
+    answers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tab.last_mode).toBe('advanced');
+    expect(tab.save).toHaveBeenCalledTimes(2);
+  });
+
   it('Never writes nothing, even on a switch', () => {
     const tab = target();
     new ViewModeMemory({ tab: ViewModeStore.Never, project: ViewModeStore.Never }).record(

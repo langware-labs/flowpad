@@ -4,6 +4,8 @@
  * Candidate recognition only: the backend decides whether a reference exists.
  */
 import { COMMAND_LINK, localWebUrl } from '@src/lib/link-kind';
+import { HAS_RTL, RTL } from '@src/lib/rtl';
+export { HAS_RTL, RTL };
 
 export interface LinkMatch {
   text: string;
@@ -27,8 +29,6 @@ const RELATIVE_PATH = new RegExp(String.raw`^${WORD}+(?:[/\\]${SEGMENT}+)+[/\\]?
 /** What a test runner appends to the file it names: `tests/a.py::test_x`, `a.py::TestA::test_b[1]`. */
 const TEST_ID = /(?:::[\w[\].-]+)+$/;
 
-export const RTL = String.raw`\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff`;
-export const HAS_RTL = new RegExp(`[${RTL}]`);
 // Prose wraps references in brackets: `(src/a.ts:49)`. Hebrew glues a prefix on with a hyphen: `ב-src/a.ts`.
 // Claude Code glues an attachment's label to its absolute path: `[image]/private/tmp/a.png`.
 const LABEL = String.raw`\[(?:image|file|pdf)\](?=/)`;
@@ -68,6 +68,11 @@ const ABSOLUTE_FILE = String.raw`${ROOT}[^()\r\n]*${FILE_END}`;
 const BRACKETED_PATH = String.raw`\((${ABSOLUTE_FILE})\)`;
 /** A whole code span that is one absolute file path, spaces in its folders allowed: `` `~/Flowpad workspace/a.md` ``. */
 export const SPACED_ABSOLUTE_FILE = new RegExp(String.raw`^${ROOT}[^()\r\n]*[/\\][^\s/\\()]+${FILE_END}$`);
+/**
+ * A terminal's inline code run that is one file path, relative or absolute, spaces in its file name too:
+ * `docs/My notes/a b.md`. Wider than SPACED_ABSOLUTE_FILE, which markdown keeps so `/usr/bin/env -S x.py` stays code.
+ */
+export const SPACED_FILE = new RegExp(String.raw`^(?:${ROOT}|${WORD}+[/\\])[^()\r\n]*[/\\][^/\\()]*\S${FILE_END}$`, 'u');
 // A bare absolute path whose folder has a space: `/Users/me/Flowpad workspace/docs/a.md`. The word
 // before each space is a folder still open (no file extension, no clause punctuation), the word
 // after it goes on with a separator, and the first word that ends in a file name ends the path.

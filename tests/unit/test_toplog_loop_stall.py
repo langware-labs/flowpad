@@ -63,9 +63,42 @@ async def test_a_stall_logs_the_blocking_frame_and_its_length(fast_watchdog, cap
 
 
 @pytest.mark.asyncio
-async def test_nothing_is_logged_when_the_tag_is_off(fast_watchdog, caplog) -> None:
+async def test_a_stall_is_a_warning_in_the_server_log_when_the_tag_is_off(fast_watchdog, caplog) -> None:
+    """A stall nobody was tracing still names its code: the watchdog always watches."""
     toplog.disable()
-    with caplog.at_level("INFO", logger="toplog"):
+    with caplog.at_level("WARNING", logger=wd.__name__):
         await _stall_once()
 
-    assert _lines(caplog) == []
+    stalled = [r for r in caplog.records if r.name == wd.__name__ and "loop stalled" in r.getMessage()]
+    assert stalled and stalled[0].levelname == "WARNING"
+    assert "_blocking_call_on_the_loop" in stalled[0].getMessage()
+
+
+@pytest.mark.asyncio
+async def test_a_gap_the_system_slept_through_is_a_wake_not_a_stall(fast_watchdog, monkeypatch, caplog) -> None:
+    """A gap the system slept through logs one INFO wake line, not a stall. Only the slept-time reading is
+    raised (a test cannot sleep the machine); the loop is really blocked."""
+    asleep = {"extra": 0.0}
+    real = wd._slept_total
+    monkeypatch.setattr(wd, "_slept_total", lambda: real() + asleep["extra"])
+
+    def _woke() -> bool:
+        return any("wake:" in r.getMessage() for r in caplog.records)
+
+    def _sleep_through_the_block() -> None:
+        # A real sleep freezes the whole process and the loop runs on resume: block only until the wake is seen.
+        asleep["extra"] = 60.0
+        deadline = time.monotonic() + 2
+        while not _woke() and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+    toplog.disable()
+    with caplog.at_level("INFO", logger=wd.__name__):
+        wd.start()
+        await asyncio.sleep(0.1)
+        _sleep_through_the_block()
+        await asyncio.sleep(0.15)
+
+    lines = [r.getMessage() for r in caplog.records if r.name == wd.__name__]
+    assert any("wake: the system slept 60s" in line for line in lines), lines
+    assert not any("loop stalled" in line for line in lines), lines

@@ -25,10 +25,10 @@ export interface UseConversationResult {
  * re-implementing the same useEntity dance.
  *
  * Project semantics:
- * - Task-bound: `task.project_id` is the source of truth; the conversation
- *   mirrors it (kept in sync by `applyProjectToTask`).
+ * - Task-bound: `task.project_id` wins when set; `stampProject` files the
+ *   conversation too, so a task this user cannot edit still has a project.
  * - Task-less: `conversation.project_id` is the source of truth — set at
- *   creation (e.g. NewConversationDialog) or by the gate on first pick.
+ *   creation (e.g. NewConversationDialog) or on the first pick.
  */
 export function useConversation(conversationId: string | null | undefined): UseConversationResult {
   const convTypeId = useMemo(

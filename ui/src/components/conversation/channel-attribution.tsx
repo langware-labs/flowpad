@@ -120,6 +120,12 @@ export function useChannelAttribution() {
     [sources, specFor, t],
   );
 
+  /** A channel by its name alone: a profile's, a room's. */
+  const attributionForChannel = useCallback(
+    (channel: string) => attributionFor({ kind: channel, namespace: '', key: '', url: null }),
+    [attributionFor],
+  );
+
   /** A whole conversation's channel — what its header names it by, before any message is read. */
   const attributionForConversation = useCallback(
     (conv: Pick<Conversation, 'channel' | 'channel_source_id' | 'channel_spec'>) =>
@@ -133,7 +139,7 @@ export function useChannelAttribution() {
     [attributionFor],
   );
 
-  return { attributionFor, attributionForConversation };
+  return { attributionFor, attributionForChannel, attributionForConversation };
 }
 
 // Same compact treatment as CategoryChips — one visual language, no new pill.
@@ -156,10 +162,13 @@ export function SourceChip({
   className,
   iconOnly,
   expandOnHover,
+  room,
 }: {
   attribution: ChannelAttribution | null;
   className?: string;
   iconOnly?: boolean;
+  /** The room the conversation is held in: the chip reads logo + room name, always. */
+  room?: string | null;
   /** Icon alone until the host row (a `group`) is hovered, then icon + channel. */
   expandOnHover?: boolean;
 }) {
@@ -178,6 +187,21 @@ export function SourceChip({
       >
         <IconWithBadge Base={icon} Badge={badge} className="size-3.5 shrink-0 text-muted-foreground" />
       </span>
+    );
+  }
+  if (room) {
+    return (
+      <Badge
+        variant="outline"
+        className={cn(SOURCE_CHIP, className)}
+        data-chip-type="source"
+        data-room={room}
+        title={attribution.label}
+        aria-label={`${attribution.label} · ${room}`}
+      >
+        <IconWithBadge Base={icon} Badge={badge} className="size-4 shrink-0" />
+        {room}
+      </Badge>
     );
   }
   return (

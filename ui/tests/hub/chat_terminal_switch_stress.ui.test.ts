@@ -10,7 +10,7 @@
  * in-flight entity broadcast carrying the pre-switch
  * `pty_mode` must NOT flip the pane back after the user toggles.
  *
- * Picking a mode (footer `ViewToggle`) does TWO things at once: it
+ * Picking Terminal or Chat on the session's switch does TWO things at once: it
  * flips the UI SKIN (chat pane over the PTY ⇄ raw xterm) and the TRANSPORT
  * (`switchMode` → `pty_mode` true⇄false). One live session underneath both.
  *
@@ -70,8 +70,9 @@ const TURN_BUDGET_MS = 10_000; // counter budget: token must land in 10s
 const SWITCH_BUDGET_MS = 30_000; // toggle disabled (switching/mid-turn) → re-enabled
 
 // Chat status-indicator labels that mean "the agent is waiting for you" (idle).
-// Mirrors status-indicator.tsx; the non-idle labels are Thinking/Using tool/etc.
-const IDLE_STATUS = new Set(['Idle', 'Complete', 'Interrupted']);
+// Mirrors status-labels.ts; the non-idle labels are Thinking/Using tool/etc.
+// `Closed` is what a session reads right after its PTY ended for the chat.
+const IDLE_STATUS = new Set(['Idle', 'Complete', 'Interrupted', 'Closed']);
 
 describe('chat⇄terminal switch stress in the browser — one session, 10 iterations', () => {
   let browser: Browser | null = null;
@@ -221,7 +222,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const end = Date.now() + SWITCH_BUDGET_MS;
     for (;;) {
       const t = await readToggle().catch(() => null);
-      if (t?.present && t.ptyMode !== null && inst!.sdk.isReadyForInput(proc)) return;
+      if (t?.present && t.ptyMode !== null && inst!.sdk.acceptsPrompt(proc)) return;
       if (Date.now() > end) {
         throw new Error(
           `toggle never became ready — toggle=${JSON.stringify(t)} ` +
@@ -274,7 +275,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
       const surfaceOk = targetPty
         ? browserPty === true && proc.pty_mode === true
         : browserPty === false && proc.pty_mode === false;
-      if (surfaceOk && urlMode === expectedMode && inst!.sdk.isReadyForInput(proc)) return;
+      if (surfaceOk && urlMode === expectedMode && inst!.sdk.acceptsPrompt(proc)) return;
       await page!.page.waitForTimeout(150);
     }
     const uiState = await page!.page.evaluate(() => ({
@@ -369,7 +370,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
         if (domSession) expect(domSession, 'DOM worker-session matches backend').toBe(sessionId);
 
         // 3) STATUS is idle on the authoritative watched process.
-        const statusIdle = inst!.sdk.isReadyForInput(proc);
+        const statusIdle = inst!.sdk.acceptsPrompt(proc);
 
         // 4) SKIN follows transport: headless ⇒ chat pane; PTY ⇒ a mounted xterm.
         //    Checking only that chat is hidden is insufficient: a mode round trip

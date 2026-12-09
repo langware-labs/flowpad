@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, Conversation, dataManager, GRAPH_API_PREFIX, Project, Task } from '@sdk';
-import { applyProjectToConversation, applyProjectToTask } from '@src/components/conversation/apply-project-choice';
+import {
+  applyProjectToConversation,
+  applyProjectToTask,
+  rememberProject,
+  savedProjectId,
+} from '@src/components/conversation/apply-project-choice';
 
 const ID = {
   conv: '11111111-1111-4111-8111-111111111111',
@@ -103,6 +108,20 @@ describe('applyProjectToConversation', () => {
     expect(updateSpy).not.toHaveBeenCalled();
   });
 
+  it('un-files the conversation when given no project', async () => {
+    const conv = makeConversation({ project_id: ID.project });
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(conv);
+    vi.spyOn(dataManager, 'updateEntityFromJson').mockResolvedValue(conv);
+    const putSpy = vi
+      .spyOn(apiClient, 'put')
+      .mockResolvedValue({ id: ID.conv, type: Conversation.type, project_id: null } as never);
+
+    const result = await applyProjectToConversation(ID.conv, null);
+
+    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(putSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ id: ID.conv, project_id: null }));
+  });
+
   it('treats an existing project_id as an idempotent no-op', async () => {
     const conv = makeConversation({ project_id: ID.previousProject });
     const project = makeProject({ id: ID.previousProject });
@@ -141,5 +160,43 @@ describe('applyProjectToTask', () => {
     expect(task.project_id).toBe(ID.previousProject);
     expect(task.project_name).toBe('previous');
     expect(task.project_root).toBe('/previous');
+  });
+});
+
+describe('rememberProject', () => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await dataManager.clearCache();
+  });
+
+  it('files the conversation by its own id when the task cannot be saved', async () => {
+    // A hub task this user is only assigned: its save does not take, and it carries
+    // no conversation in its context to reach the conversation through.
+    const task = makeTask();
+    const conversation = makeConversation();
+    const project = makeProject();
+    vi.spyOn(dataManager, 'getByTypeId').mockImplementation(async (typeId) =>
+      (typeId.type === Task.type ? task : conversation) as never,
+    );
+    vi.spyOn(task, 'save').mockRejectedValue(new Error('not yours to edit'));
+    vi.spyOn(apiClient, 'put').mockResolvedValue({ ...conversation.toJSON(), project_id: ID.project });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(rememberProject({ task, conversation }, project)).resolves.toBe(true);
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      `${GRAPH_API_PREFIX}/${Conversation.type}/${ID.conv}`,
+      expect.objectContaining({ project_id: ID.project }),
+    );
+  });
+});
+
+describe('savedProjectId', () => {
+  it('reads the task, then the conversation, then the sender mapping', () => {
+    const remote = { id: ID.conv, project_id: null, remote_project_id: 'remote-1' };
+    expect(savedProjectId({ task: { id: 't', project_id: 'on-task' }, conversation: remote }, {})).toBe('on-task');
+    expect(savedProjectId({ conversation: { ...remote, project_id: 'on-conv' } }, { 'remote-1': 'mapped' })).toBe('on-conv');
+    expect(savedProjectId({ conversation: remote }, { 'remote-1': 'mapped' })).toBe('mapped');
+    expect(savedProjectId({ conversation: remote }, {})).toBeNull();
   });
 });

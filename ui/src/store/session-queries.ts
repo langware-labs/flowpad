@@ -1,0 +1,51 @@
+import { useEffect, useRef } from 'react';
+import { AgenticProcess, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
+import { useEntitiesQuery } from '@sdk/react/hooks';
+
+/**
+ * Live, cross-project lists of sessions, read straight from their saved status. The backend
+ * decides every value; these only ask for the rows. `$OR` of `$EQ` (not `$IN`): the client-side
+ * data_op re-validator evaluates `$IN` only in its array-field form, so a scalar `$IN` would drop
+ * live membership updates.
+ */
+function eqAny(field: string, values: readonly string[]) {
+  return { op: '$OR' as const, operands: values.map((value) => ({ op: '$EQ' as const, operands: [field, value] })) };
+}
+
+const RUNNING = new QueryRequest({
+  type: AgenticProcess.type,
+  scope: [],
+  name: 'sessions:running',
+  query: new QueryFilter({ match: eqAny('status', [SessionStatus.WORKING, SessionStatus.STARTING]) }),
+});
+
+const NEEDS_YOU = new QueryRequest({
+  type: AgenticProcess.type,
+  scope: [],
+  name: 'sessions:needs-you',
+  query: new QueryFilter({ match: { needs_you: true, visible: true } }),
+});
+
+/** Sessions with a turn in flight or a worker starting, in every project. */
+export function useRunningSessions(): AgenticProcess[] {
+  return useEntitiesQuery<AgenticProcess>(RUNNING).data ?? [];
+}
+
+/** Sessions waiting for their person (`needs_you`), in every project — the "Needs you" badge and menu. */
+export function useNeedsYouSessions(): AgenticProcess[] {
+  const sessions = useEntitiesQuery<AgenticProcess>(NEEDS_YOU).data ?? [];
+  // toplog `needs_you`: one line when the list's membership or a member's status/recap changes.
+  const seen = useRef(new Map<string, string>());
+  const on = toplog.isOn('needs_you');
+  const key = on ? sessions.map((p) => `${p.id}:${p.status}:${p.recap ? 1 : 0}`).join(',') : '';
+  useEffect(() => {
+    if (!on) return;
+    const now = new Map(sessions.map((p) => [String(p.id), `${p.status} recap=${p.recap ? 'yes' : 'no'}`]));
+    const added = [...now].filter(([id, v]) => seen.current.get(id) !== v).map(([id, v]) => `${id.slice(0, 8)}(${v})`);
+    const removed = [...seen.current.keys()].filter((id) => !now.has(id)).map((id) => id.slice(0, 8));
+    if (added.length || removed.length) toplog.log('needs_you', `list count=${now.size} changed=[${added.join(' ')}] removed=[${removed.join(' ')}]`);
+    seen.current = now;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the list's identity
+  }, [key, on]);
+  return sessions;
+}

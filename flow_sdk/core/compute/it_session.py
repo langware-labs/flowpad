@@ -48,6 +48,8 @@ MAX_TIMEOUT_SECONDS = 3600.0
 
 OFF = "off"
 SIGNED_IN = "signed_in"
+#: This machine is a Remote control node (the owner's own, behind a passkey): IT never runs on it.
+LOCKED = "locked"
 CANCELLED_BY_SIGN_IN = "Stopped: someone signed in on this machine, so the IT session was cancelled."
 
 
@@ -97,7 +99,11 @@ def status() -> dict:
 
 
 def refusal() -> Optional[str]:
-    """``off`` / ``signed_in`` when a run must be refused, else None."""
+    """``locked`` / ``off`` / ``signed_in`` when a run must be refused, else None."""
+    from flow_sdk.core.compute import access_keys  # noqa: PLC0415
+
+    if access_keys.this_machine_locked():
+        return LOCKED
     if not it_sessions_on():
         return OFF
     if person_signed_in():
@@ -243,11 +249,14 @@ async def project_workdir(project: Optional[dict] = None) -> Path:
     named = project or {}
     candidates = [await Project.get_one({"id": named["id"]})] if named.get("id") else []
     if not any(candidates) and named.get("name"):
-        candidates = [
-            p
-            for p in await get_cached_projects()
-            if p.fs_storage_mount_path and Path(p.fs_storage_mount_path).name == named["name"]
-        ]
+        for force in (False, True):
+            candidates = [
+                p
+                for p in await get_cached_projects(force=force)
+                if p.fs_storage_mount_path and Path(p.fs_storage_mount_path).name == named["name"]
+            ]
+            if any(candidates):
+                break
     if not any(candidates) and _read_opening_project().get("project_id"):
         candidates = [await Project.get_one({"id": _read_opening_project()["project_id"]})]
     if not any(candidates):

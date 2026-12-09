@@ -2,9 +2,9 @@
 
 * **Start** (:func:`dispatch`) — on ``task.created`` with ``owner = subagent:<name>``: the subagent's
   prompt + the brief + "you own this task" become a headless ``AgenticProcess`` on the creator's
-  harness (its worker type and model), marked ``context_data.task_id`` — which is what lets that
+  harness (its worker type and model), naming the task in its shared context — which is what lets that
   process act as the task's owner in the ledger, and nothing else. The Flowpad assistant is mounted,
-  so the ``task-management`` skill is there. The run is stamped on the task (``process_id``).
+  so the ``task-management`` skill is there. The run names its task in its shared context (``ledger.run_of``).
 * **Capacity** — a creator runs at most :data:`MAX_RUNS` at once; beyond that a task waits
   ``submitted`` and starts when one finishes (:func:`dispatch_waiting`).
 * **Budget** — ``budget_turns`` bounds the turns a run is given, ``budget_usd`` its spend
@@ -40,13 +40,14 @@ def run_turns(process) -> int:
 
 async def live_runs(creator: str) -> int:
     """Tasks of ``creator`` that hold a run right now."""
-    return sum(1 for t in await ledger.open_tasks(principal=creator) if t.creator == creator and t.process_id)
+    mine = [t for t in await ledger.open_tasks(principal=creator) if t.creator == creator]
+    return len(await ledger.tasks_with_a_run(mine))
 
 
 async def dispatch(task) -> Optional[str]:
     """Start the run a subagent-owned task needs. Returns the run's typeid, or ``None`` (not ours / waiting)."""
     kind, name = ref_kind(task.owner or "")
-    if kind != "subagent" or task.process_id or task.status != TaskStatus.SUBMITTED.value:
+    if kind != "subagent" or task.status != TaskStatus.SUBMITTED.value or await ledger.run_of(task) is not None:
         return None
     if await live_runs(task.creator or "") >= MAX_RUNS:
         logger.info("[tasks] %s waits: %s already runs %d", task.id, task.creator, MAX_RUNS)
@@ -64,7 +65,6 @@ async def dispatch(task) -> Optional[str]:
         )
         return None
     process = await _run_for(task, name, spec)
-    await ledger.attach_run(task, str(process.typeid))
     first = ledger.render_event(
         {
             "task_id": task.id,
@@ -84,7 +84,7 @@ async def dispatch_waiting(creator: str) -> list[str]:
     """Start whatever of ``creator``'s tasks waited for capacity, oldest first."""
     started = []
     for task in await ledger.open_tasks(principal=creator):
-        if task.creator == creator and task.status == TaskStatus.SUBMITTED.value and not task.process_id:
+        if task.creator == creator and task.status == TaskStatus.SUBMITTED.value:
             run = await dispatch(task)
             if run:
                 started.append(run)
@@ -95,7 +95,7 @@ async def give_turn(process, prompt: str, task=None) -> bool:
     """One more turn for a run — refused (and the task failed) past its turn budget."""
     from flow_sdk.builtin.task import Task  # noqa: PLC0415
 
-    task = task or await Task.get_by_id(str((process.context_data or {}).get("task_id") or ""))
+    task = task or await Task.get_by_id(ledger.task_id_of(process))
     turns = run_turns(process) + 1
     if task is not None and task.budget_turns and turns > task.budget_turns:
         await ledger.record(
@@ -111,11 +111,9 @@ async def give_turn(process, prompt: str, task=None) -> bool:
 
 async def check_budget(task) -> bool:
     """Fail a task whose run spent past ``budget_usd``. Returns whether it is still within budget."""
-    if not task.budget_usd or not task.process_id:
+    if not task.budget_usd:
         return True
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-
-    process = await AgenticProcess.get_by_id(task.process_id.split("agentic_process-", 1)[-1])
+    process = await ledger.run_of(task)
     spent = float(getattr(process, "total_cost_usd", 0) or 0) if process is not None else 0.0
     if spent <= task.budget_usd:
         return True
@@ -185,7 +183,6 @@ async def _run_for(task, name: str, spec):
     if staff is not None and staff.system_prompt:
         prompt = ""  # the staff agent's own system prompt stands in for the .md file's
     context_data = {
-        "task_id": task.id,
         "instructions": "\n\n".join(p for p in (prompt, ownership) if p),
         "launched_by_agent": getattr(agent, "name", "") or "",
     }
@@ -208,6 +205,7 @@ async def _run_for(task, name: str, spec):
     from flow_sdk.builtin.agentic_process.assistant_view import including  # noqa: PLC0415
 
     process.assistant_skills = including(process.assistant_skills, "task-management")
+    process.add_shared_context_entities(task.typeid)  # the run's one link to its task
     return await process.save()
 
 

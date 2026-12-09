@@ -36,7 +36,15 @@ def capture_broadcast(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_request_hook_injects_authorization(memory_keyring):
+async def test_request_hook_injects_authorization(memory_keyring, monkeypatch):
+    """...read off the event loop: a stalled disk under the login file froze every request (2026-12-03)."""
+    import threading
+
+    from flow_sdk.cli.auth import credentials
+
+    threads: list[int] = []
+    real = credentials.load_credentials
+    monkeypatch.setattr(credentials, "load_credentials", lambda *a, **k: threads.append(threading.get_ident()) or real(*a, **k))
     seen = []
 
     async def handler(request: httpx.Request):
@@ -54,6 +62,7 @@ async def test_request_hook_injects_authorization(memory_keyring):
 
     assert user["id"] == "u1"
     assert seen[0].headers["Authorization"] == "Bearer token-1"
+    assert threads[0] != threading.get_ident()  # the request hook's read (the first-answer stamp is once)
 
 
 @pytest.mark.asyncio
@@ -368,3 +377,58 @@ async def test_a_401_to_a_call_that_carried_no_login_keeps_ours(memory_keyring, 
     sent = httpx.Request("GET", "https://hub.test/api/v1/me", headers={"Authorization": "Bearer live-token"})
     await _on_response(httpx.Response(401, json={"status": "FAIL", "data": {"error_code": "unauthenticated"}}, request=sent))
     assert load_credentials() is None, "the login that went out and was refused is dead"
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_is_not_sent_to_another_hub_and_that_hubs_refusal_keeps_it(memory_keyring, capture_broadcast):
+    """A process pointed at a different hub (a stray FLOWPAD_HUB_URL) used to send this sign-in
+    there; that hub answered ``unauthenticated`` and the sign-in was wiped."""
+    seen = []
+
+    async def handler(request: httpx.Request):
+        seen.append(request)
+        if request.url.host == "other.test":
+            return httpx.Response(401, request=request, json={
+                "status": "FAIL", "message": "Forbidden access", "data": {"error_code": "unauthenticated"}})
+        return httpx.Response(200, json={"data": {"id": "u1"}}, request=request)
+
+    signed_in = UserHubCredentials(api_key="token-1", user={"id": "u1"}, hub="https://hub.test/api/v1")
+    save_credentials(signed_in)
+    set_user({"id": "u1"})
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://other.test/api/v1"), transport=httpx.MockTransport(handler)) as other:
+        with pytest.raises(Exception):  # noqa: B017, PT011 — the refusal itself is not the subject
+            await other.get_user()
+    assert "Authorization" not in seen[0].headers
+    assert load_credentials() == signed_in and is_logged_in()
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://hub.test/api/v1"), transport=httpx.MockTransport(handler)) as own:
+        await own.get_user()
+    assert seen[-1].headers["Authorization"] == "Bearer token-1"
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_stored_without_its_hub_learns_it_from_the_hub_that_accepts_it(memory_keyring, monkeypatch):
+    """A sign-in stored before the hub was recorded stayed sendable anywhere. The first hub that
+    accepts it is the one that issued it: from then on it goes nowhere else."""
+    from flow_sdk.cloud_client import client_hooks as hooks
+
+    monkeypatch.setattr(hooks, "_issuing_hub_checked", False)
+    seen = []
+
+    async def handler(request: httpx.Request):
+        seen.append(request)
+        return httpx.Response(200, json={"data": {"id": "u1"}}, request=request)
+
+    old = UserHubCredentials(api_key="token-1", refresh_token="r-1", expires_at=time.time() + 3600, user={"id": "u1"})
+    save_credentials(old)
+    set_user({"id": "u1"})
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://hub.test/api/v1"), transport=httpx.MockTransport(handler)) as own:
+        await own.get_user()
+    assert load_credentials() == old.model_copy(update={"hub": "https://hub.test"})
+
+    async with FlowpadClient(ApiConfig(api_base_url="https://other.test/api/v1"), transport=httpx.MockTransport(handler)) as other:
+        await other.get_user()
+    assert "Authorization" not in seen[-1].headers
+

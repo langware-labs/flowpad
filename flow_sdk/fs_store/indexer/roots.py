@@ -170,13 +170,14 @@ async def load_project_mounts() -> tuple[tuple[str, str], ...]:
     )
 
     try:
-        projects = await Project.get_all()
+        # Two stored fields, not every project built: this runs on every tab list.
+        projects = await Project.get_all_rows(["fs_storage_mount_path", "cwd"])
     except Exception:
         return ()
     mounts: list[tuple[str, str]] = []
     for proj in projects or []:
-        mount = proj.fs_storage_mount_path or getattr(proj, "cwd", None)
-        if not mount or not proj.id:
+        mount = proj.get("fs_storage_mount_path") or proj.get("cwd")
+        if not mount or not proj.get("id"):
             continue
         # Ownership gate, NOT the worker-cwd/delete gate: a shipped system
         # project is undeletable but perfectly ownable, and excluding it here
@@ -184,7 +185,7 @@ async def load_project_mounts() -> tuple[tuple[str, str], ...]:
         if not is_valid_project_mount(mount, include_temp=True):
             continue
         try:
-            mounts.append((canonical_posix_path(str(mount)).rstrip("/"), str(proj.id)))
+            mounts.append((canonical_posix_path(str(mount)).rstrip("/"), str(proj["id"])))
         except OSError:
             continue
     mounts.sort(key=lambda m: len(m[0]), reverse=True)
@@ -324,11 +325,13 @@ def classify_path(path: str | Path) -> str | None:
 
     try:
         from flow_sdk.config import flowpad_assistant_project_root  # noqa: PLC0415
-        from flow_sdk.core.log_dataset import temp_datasets  # noqa: PLC0415
+        from flow_sdk.core.log_dataset import kept_datasets, temp_datasets  # noqa: PLC0415
 
-        # Flowpad's own: its shipped project, and its logs' folder in temp (SmartNavigationLog, FlowCall
-        # logs). Only that folder: a project made under temp (a mock project, a test's) stays a project.
-        for system_root in (flowpad_assistant_project_root().resolve(), temp_datasets().resolve()):
+        # Flowpad's own: its shipped project, its logs' folder in temp (SmartNavigationLog, FlowCall
+        # logs) and the datasets it keeps on this instance (the Stream Inbox tags' ground truth). Only
+        # those folders: a project made under temp (a mock project, a test's) stays a project.
+        # Resolved one at a time: most paths match the first or none, on every asset the indexer meets.
+        for system_root in (root().resolve() for root in (flowpad_assistant_project_root, temp_datasets, kept_datasets)):
             if target == system_root or system_root in target.parents:
                 return Scope.SYSTEM.value
     except Exception:

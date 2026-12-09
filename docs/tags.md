@@ -122,7 +122,8 @@ escalation. Asking for a tag includes its descendants (`tag_is_within`).
 `flow tag create <name>` blesses a name from the CLI (generic `POST /graph/tag`;
 idempotent by uuid5-of-name), and the `tagit` skill is the writer that produces
 both carriers at once — a rules doc plus a `breadcrumb.test.*` capsule on the
-failing test it explains.
+failing test it explains. Statement blocks ([lw.md](lw.md)) name
+each other by tag too: a block's `tag` and `depends_on` follow this grammar.
 
 The same derivation renders as a graph: the `tag` subgraph projection
 (`flow_sdk/tags/graph.py`) emits taxonomy `child` edges (hierarchy) plus `bound` edges
@@ -153,6 +154,15 @@ of each arriving message's queue (an entry with no `tag`), moved with
 `message_processing.classification`; it runs in-process and writes no run-history rows.
 `POST flow_message/<id>/classify-now` classifies one message on a person's request,
 whatever the switch says, and again after a failure.
+
+**Dry runs.** `POST flow_message/<id>/classify` answers where a message would land and writes
+nothing; its answer carries `run`, the decision as it happened (a `decision.run`: every tag's
+probability, what was asked, the wire), which the `decision.run` viewer draws. The classification
+table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Classify) is
+one such call per message. `POST flow_message/<id>/apply-classification` with `{"tag": <name>}`
+makes an answer real on a person's request: the tag the classifier gave before goes, the new one
+takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
+tag went is cancelled, as on any removal).
 
 Only new incoming messages enter classification. Historical imports and reads do
 not backfill work, and outgoing/own-automation messages are excluded. A failed
@@ -197,6 +207,9 @@ the old definition resolves to the successor, and message assignments, provenanc
 suppression and automation references follow it without firing again. Its explicit
 delete action removes message attachments, retains messages and disables affected
 automations. Generic Tag deletion retains its existing anonymous-tag semantics.
+A rename never moves a tag under itself (`calendar` to `calendar.x` is refused): that is adding a
+sub tag, which changes nothing else — the parent keeps its meaning, messages and automations.
+A tag with no description is in the tree but is not offered to the classifier until it has one.
 The management actions are `GET tag/<id>/message-tag-impact`,
 `POST tag/<id>/rename-message-tag` and `POST tag/<id>/delete-message-tag` under
 `/api/v1/graph/`.

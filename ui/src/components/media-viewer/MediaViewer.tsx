@@ -1,6 +1,8 @@
 import { Trans } from '@lingui/react/macro';
 import { AssetEditor } from '@sdk';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { SmartImageEditor } from '@src/components/image-editor/SmartImageEditor';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { MediaPager } from './MediaPager';
 
@@ -19,6 +21,7 @@ export function MediaViewer({
   kind: AssetEditor.IMAGE | AssetEditor.VIDEO | AssetEditor.AUDIO;
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
+  const [editing, setEditing] = useState(false);
 
   if (!url) {
     return (
@@ -28,24 +31,46 @@ export function MediaViewer({
       </div>
     );
   }
+  if (editing && kind === AssetEditor.IMAGE) {
+    return <SmartImageEditor path={path} />;
+  }
+  const name = (subPath || path).split('/').pop();
   return (
-    <div className="group relative flex h-full w-full items-center justify-center overflow-auto bg-background p-4">
+    <div className="flex h-full w-full flex-col bg-background">
+      <div className="shrink-0 truncate px-4 pt-2 text-center text-sm text-foreground" data-testid="media-viewer-name">
+        {name}
+      </div>
       {kind === AssetEditor.IMAGE && (
-        <img
-          key={revision}
-          src={url}
-          alt={subPath}
-          className="max-h-full max-w-full object-contain"
-          data-testid="media-viewer-image"
-        />
+        <div className="flex shrink-0 justify-center pt-1.5">
+          <button
+            type="button"
+            data-testid="media-viewer-edit"
+            onClick={() => setEditing(true)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-brand bg-brand px-2.5 text-xs text-brand-foreground hover:opacity-90"
+          >
+            <Pencil className="h-4 w-4" />
+            <Trans>Edit</Trans>
+          </button>
+        </div>
       )}
-      {kind === AssetEditor.VIDEO && (
-        <video key={revision} src={url} controls className="max-h-full max-w-full" data-testid="media-viewer-video" />
-      )}
-      {kind === AssetEditor.AUDIO && (
-        <audio key={revision} src={url} controls className="w-full max-w-xl" data-testid="media-viewer-audio" />
-      )}
-      {kind !== AssetEditor.AUDIO && typeId && <MediaPager path={path} typeId={typeId} filePath={subPath} />}
+      <div className="group relative flex min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
+        {kind === AssetEditor.IMAGE && (
+          <img
+            key={revision}
+            src={url}
+            alt={subPath}
+            className="max-h-full max-w-full object-contain"
+            data-testid="media-viewer-image"
+          />
+        )}
+        {kind === AssetEditor.VIDEO && (
+          <video key={revision} src={url} controls className="max-h-full max-w-full" data-testid="media-viewer-video" />
+        )}
+        {kind === AssetEditor.AUDIO && (
+          <audio key={revision} src={url} controls className="w-full max-w-xl" data-testid="media-viewer-audio" />
+        )}
+        {kind !== AssetEditor.AUDIO && typeId && <MediaPager path={path} typeId={typeId} filePath={subPath} />}
+      </div>
     </div>
   );
 }

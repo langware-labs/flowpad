@@ -264,7 +264,7 @@ export class GitWorkdir {
   }
 
   /**
-   * Greedy "non-tech" publish: stage-all → commit → pull --rebase → push. A
+   * Greedy "non-tech" publish: stage-all → commit → bring the remote in → push. A
    * conflict — or a tree still stuck in one — answers `kind: 'conflict'`.
    */
   async push(): Promise<GitPushResult> {
@@ -285,7 +285,7 @@ export class GitWorkdir {
     return this._post<GitStatus>('fetch');
   }
 
-  /** Bring the upstream's commits in: `pull --rebase --autostash`. */
+  /** Bring the upstream's commits in: a rebase, or a merge when the unpushed history holds one. */
   async pull(): Promise<GitPullResult> {
     return this._post<GitPullResult>('pull');
   }
@@ -298,6 +298,11 @@ export class GitWorkdir {
   /** Undo a file's pending change (status `?` deletes; otherwise restores to HEAD). */
   async discardFile(file: string, status: string): Promise<GitRestoreResult> {
     return this._post<GitRestoreResult>('discard-file', { file, status });
+  }
+
+  /** Undo every pending change: tracked files back to the last commit, untracked ones deleted. */
+  async discardAll(): Promise<GitRestoreResult> {
+    return this._post<GitRestoreResult>('discard-all');
   }
 
   /** Stage just this file (`git add -- <file>`). */

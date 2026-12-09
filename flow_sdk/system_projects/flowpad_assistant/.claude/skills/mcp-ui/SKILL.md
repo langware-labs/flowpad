@@ -1,7 +1,7 @@
 ---
 id: 841b4a16-6e72-5d21-99d4-639a9b2be75a
 name: mcp-ui
-description: Build MCP Apps / MCP UI interactive interfaces inside Flowpad Vibe. Use when the user asks to use MCP UI, MCP Apps, interactive UI in chat, open questions, multi-select questions, forms, approvals, or file-upload requests that should send submitted data back to the agent.
+description: Build MCP Apps / MCP UI interactive interfaces inside Flowpad Vibe. Use when the user asks for MCP UI or an MCP App by name, or for an interactive form or file-upload request rendered through the MCP Apps protocol. NOT for asking the person a list of questions — that is the askit skill, whose answers do not depend on the tab staying attached.
 ---
 
 # MCP UI
@@ -22,12 +22,13 @@ flow show file <path.mcp.html>
 ```
 
 A page that must keep the agent aware of live state (not just submit once) can
-use the Flowpad SDK from inside the sandbox — the host provides the globals:
+use the Flowpad SDK from inside the sandbox — the host provides the globals (all other SDK rules: the **flow-js** skill):
 
 ```js
 const sdk = await import(globalThis.__FLOWPAD_API_URL__ + '/sdk/flowpad-sdk.js');
 await sdk.initSdk();
-const proc = await sdk.dataManager.getByTypeId(new sdk.TypeId('agentic_process', globalThis.__FLOWPAD_PROCESS_ID__));
+const page = await sdk.htmlPage();            // what the opener minted this page's key for: { context, params, process }
+const proc = await sdk.dataManager.getByTypeId(page.process);
 await proc.setDisplayContext({ step: 2, answer: '...' }); // quiet; the agent sees it on its next turn
 await proc.enqueue('The user asked for help.', 'page');   // wakes the agent when it matters
 ```

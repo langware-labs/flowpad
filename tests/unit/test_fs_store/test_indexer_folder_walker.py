@@ -61,7 +61,10 @@ def _expected_markdown_paths(root: Path) -> set[Path]:
         # dir, unless it sits under a typed-record dir. The walker visits the
         # root too, so the predicate runs on every descended directory.
         in_doc_dir = any(part.lower() in ("docs", "doc") for part in d.relative_to(root).parts)
-        if in_doc_dir and not _has_typed_ancestor(d):
+        # A folder holding a CHART.md is a chart asset (at any depth below it): its markdown is the
+        # chart's, never a standalone MARKDOWN asset — same rule as ``_in_claimed_folder``.
+        in_chart = any((p / "CHART.md").is_file() for p in (d, *d.parents) if p.is_relative_to(root))
+        if in_doc_dir and not in_chart and not _has_typed_ancestor(d):
             try:
                 for md in d.glob("*.md"):
                     # SKILL.md / skill.md is a skill's doc (claimed by the typed

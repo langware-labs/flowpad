@@ -3,6 +3,7 @@
  * See the layering rule in `entities/compute-node/compute-node-types.ts`.
  */
 import type { IEntity } from '../IEntity';
+import type { IStakeholders } from '../models/ChatRoom';
 import type { GitOrigin } from '../models/GitOrigin';
 import type { ConversationParticipant } from './conversation';
 
@@ -189,10 +190,13 @@ export interface IProject extends IEntity {
   session_code?: string | null;
   host_member_id?: string | null;
   presence?: ProjectMember[];
+  /** The rooms and people attached to the project without being its members (this machine only). */
+  stakeholders?: IStakeholders;
   include_dirs?: string[];
   context_roots?: string[];
   context_dir_infos?: ProjectContextDirInfo[];
   customization?: ProjectCustomization;
   hidden?: boolean;
+  scratch?: boolean;
   folder_name_mismatch?: string | null;
 }

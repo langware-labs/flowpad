@@ -189,11 +189,25 @@ function basename(ref: string | null): string | null {
 function viewLabel(dock: DockPointer | null): string {
   if (!dock) return i18n._(HOME_CRUMB_LABEL);
   const tab = tabManager.findByDockKey(dock.tabHash);
-  return tab?.name?.trim() || viewerTitle(dock.viewType) || labelForType(dock.viewType ?? '') || i18n._(HOME_CRUMB_LABEL);
+  return (
+    tab?.name?.trim() ||
+    viewerTitle(dock.viewType, dock.pointer) ||
+    labelForType(dock.viewType ?? '') ||
+    i18n._(HOME_CRUMB_LABEL)
+  );
 }
 
 // Type names only (the crumb needs no entity class): a live session and the conversation it sits in.
 const LIVE_SESSION_TYPE = 'remote_worker_session';
+
+/** What an address's target resolved to (`tabManager.resolveDockTarget`), and for which address. */
+interface ResolvedTarget {
+  forKey: string | null;
+  typeId: TypeId | null;
+  entity: AnyEntity | null;
+  ancestors: AncestorNode[];
+}
+const UNRESOLVED: ResolvedTarget = { forKey: null, typeId: null, entity: null, ancestors: [] };
 const CONVERSATION_TYPE = 'conversation';
 
 export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumbs {
@@ -237,11 +251,14 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   const wikiPageTypeId = wikiResolve?.kind === 'resolved' ? wikiResolve.target_typeid : null;
   const [wikiCrumb, setWikiCrumb] = useState<{ typeId: TypeId; label: string } | null>(null);
 
-  const [resolved, setResolved] = useState<{ typeId: TypeId | null; entity: AnyEntity | null }>({
-    typeId: null,
-    entity: null,
-  });
-  const [ancestors, setAncestors] = useState<AncestorNode[]>([]);
+  // Kept with the address it answers and read only for that one: on the first
+  // render of a new address the last answer still belongs to the address shown
+  // before — whose target can be this one's host (a session, then a document in
+  // its display), which would name one entity twice for a frame.
+  const resolveKey = `${dockKey}|${wikiPageTypeId?.toString() ?? ''}`;
+  const [resolution, setResolution] = useState<ResolvedTarget>(UNRESOLVED);
+  const resolved = resolution.forKey === resolveKey ? resolution : UNRESOLVED;
+  const ancestors = resolved.ancestors;
   // The drivers nest UNDER the data sources screen (data-sources-pointer.ts), so the address reads
   // `Data sources › Drivers › <driver>`. The driver list is fetched only on a driver's own page.
   const dataSourcesRoute = useMemo(
@@ -388,9 +405,6 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   // re-run to pick the page up.
   useEffect(() => {
     let live = true;
-    setAncestors([]);
-    setResolved({ typeId: null, entity: null });
-
     if (!dock) return;
     // `resolveDockTarget` structurally cannot answer for a wiki route — it reads
     // `targetTypeId` and `vfsPath`, both null by construction there — so calling
@@ -406,19 +420,23 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             }
           : await tabManager.resolveDockTarget(dock);
         if (!live) return;
-        setResolved({ typeId: targetTypeId ?? null, entity: (target as AnyEntity) ?? null });
+        const answer = {
+          forKey: resolveKey,
+          typeId: targetTypeId ?? null,
+          entity: (target as AnyEntity) ?? null,
+          ancestors: UNRESOLVED.ancestors,
+        };
+        setResolution(answer);
 
         const containedIn = (target as { parent_type_id?: string | null } | null)?.parent_type_id ?? null;
         // An app is never an agent's: an agent only lists apps to open, so an app folder that
         // happens to sit in an agent's folder does not put the agent in the app's address.
         const parentRef = targetTypeId?.type === 'micro_app' && containedIn?.startsWith('agent-') ? null : containedIn;
         const chain = await resolveAncestorChain(parentRef, () => live);
-        if (!live) return;
-        setAncestors(chain);
+        if (live) setResolution({ ...answer, ancestors: chain });
       } catch {
         // A dock we can't resolve still deserves an address bar — Phase 0's
         // crumbs stand on their own.
-        if (live) setAncestors([]);
       }
     })();
 

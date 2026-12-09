@@ -96,10 +96,10 @@ def test_user_operations():
     user_info = {'id': 'test_user_123', 'name': 'Test User', 'email': 'test@example.com'}
     set_user(user_info)
 
-    # Get user info
+    # Get user info (set_user normalizes via set_principal, stamping type and typeid)
     retrieved_user = get_user()
     assert retrieved_user is not None
-    assert retrieved_user == user_info
+    assert retrieved_user == {**user_info, 'type': 'user', 'typeid': 'user-test_user_123'}
     assert retrieved_user['id'] == 'test_user_123'
 
     print(f"✓ User stored: {retrieved_user}")

@@ -3,7 +3,7 @@ id: 82c86394-2fe6-45ff-818f-901e447bedce
 name: message-formatter
 description: >-
   Shapes every message you send for the user so the receiver gets it fast and acts on it
-  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp or Telegram text. Use it
+  fast — a Flowpad message, a reply, an email, a Slack, WhatsApp, Telegram or LinkedIn text. Use it
   before every `flow conversation send/new/reply` and every channel send whose wording is
   yours: one line saying what they need to do, decide or know; a short summary only when
   needed; then just the details they need to act. Drops filler, never repeats the
@@ -12,6 +12,10 @@ description: >-
 ---
 
 # Message formatter
+
+This skill is the WORDING only. Where a message goes is the "Sending a message" rule of your
+instructions; how to send it, find its conversation and read the answer is `flowpad-assistance`
+(message.md); a live session is `live-session-helper`.
 
 A Flowpad message should feel like fresh air next to the long AI-written emails everyone gets.
 The receiver understands it in one glance and acts on it right away. Short beats
@@ -66,7 +70,10 @@ The "no emoji decoration" rule still holds; this one earned mark is the only exc
 - Text the user dictated word for word goes out as written. You may format around it, never
   rewrite it.
 - Never invent a fact, deadline or option to fill a section. Missing → leave the section out.
-- A prompt the receiver should run is not wording: send it in its own field (`--prompt`),
+- Never attach a prompt (`--prompt`) or offer a live session (`--session`) unless the user
+  who asked for the message explicitly asked for one — the one exception is a change doc (below).
+  Default is plain text only.
+- When they do ask for a prompt, it is not wording: send it in its own field (`--prompt`),
   never as a code block in the text. The text just says what it does.
 - Questions with bounded answers are not wording either: they go in a form (`--form`, below).
 
@@ -74,13 +81,6 @@ The "no emoji decoration" rule still holds; this one earned mark is the only exc
 
 The receiver owns the doc and applies your changes → send a change doc (`--file`) and a prompt for
 their agent, never your edited copy. Format: `references/change-doc.md`.
-
-## A reply stays in its conversation
-
-When the message answers one the user received, or follows up on it, send it in that same
-conversation as a reply (`flow conversation send <conversation> "<text>" --reply-to <message id>`),
-even when the subject has moved away from the conversation's title. Start a new conversation only
-when the user explicitly asks for one.
 
 ## Questions → a form (Flowpad messages)
 
@@ -117,6 +117,12 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
     {"id": "shot", "label": "Screenshot", "type": "file", "optional": true}]}'
 ```
 
+## Waiting for the answer
+
+A send that waits on a person carries `--on-reply "<what to do with the answer>"`, plus ONE 24h
+follow-up for the issue, and every trigger for it goes off once it is handled — the standing
+"Waiting" rules, never a poll.
+
 ## Markup per channel
 
 - **Flowpad and email** — Markdown: the one-liner in **bold**, the summary as a short
@@ -124,6 +130,10 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
 - **Slack** — mrkdwn: `*bold*` one-liner, `-` bullets, links as `<url|text>`.
 - **WhatsApp and Telegram** — `*bold*` one-liner, plain line breaks, `-` bullets. No headings,
   no tables, no Markdown links (paste the URL).
+- **LinkedIn** — plain text only: no markup at all, line breaks and `-` bullets, pasted URLs.
+
+Where it goes is not decided here: a send on a named channel (LinkedIn, WhatsApp, Gmail, Slack …)
+goes out through the `channels` skill, with the text written here.
 
 ## Examples
 

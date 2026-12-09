@@ -182,7 +182,7 @@ test('1. the header line shows the user\'s channels as round marks', async ({ pa
 //       conversation of the user's adds a row too, and the list shows one page only. Check GET
 //       /api/v1/graph/task, the user's other conversations, and whether a Tasks mark is on the bar.
 // flowpad:endcapsule tag
-test('2. a mark filters; × shows everything again', async ({ page }) => {
+test('2. a mark filters; clicking it again shows everything', async ({ page }) => {
   const { bar, rows } = await userStreamInbox(page);
   // Exactly the delivered rows. More than that? Read the tag capsule on top of this test.
   const all = nonces.length;
@@ -198,18 +198,17 @@ test('2. a mark filters; × shows everything again', async ({ page }) => {
   }
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
   for (const other of await others.all()) await expect(other.locator(':scope > :first-child')).toHaveCSS('filter', /grayscale/);
-  await expect(bar.getByTestId('attached-channels-clear')).toBeVisible();
-  await expect(bar.getByTestId('attached-channels-add')).toHaveCount(0);
-  // Only the + swaps for × (c2dd41599); the details control stays put.
+  // The + and the details control stay put while filtering.
+  await expect(bar.getByTestId('attached-channels-add')).toBeVisible();
   await expect(bar.getByTestId('attached-channels-details')).toBeVisible();
   // Only rows whose latest message came through that source: both of ours, each wearing its chip.
   for (const nonce of nonces) await expect(rows.filter({ hasText: nonce })).toHaveCount(1);
   const chipped = rows.filter({ has: page.locator('[data-chip-type="source"]') });
   await expect(rows).toHaveCount(await chipped.count());
 
-  await bar.getByTestId('attached-channels-clear').click();
+  await mark.click();
   await expect(rows).toHaveCount(all);
-  // × lights every mark again.
+  // Clicking the only lit mark lights every mark again.
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
   for (const other of await others.all()) await expect(other).toHaveAttribute('aria-pressed', 'true');
   await expect(bar.getByTestId('attached-channels-add')).toBeVisible();

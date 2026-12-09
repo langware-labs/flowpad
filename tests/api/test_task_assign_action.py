@@ -12,6 +12,8 @@ fixtures are in ``conftest.py``.
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from flow_sdk.builtin.task import Task
@@ -148,7 +150,7 @@ async def test_a_sub_task_can_be_assigned(bootstrapped_client, hub_faked):
 
 
 async def test_a_vibe_help_task_stays_one_and_keeps_its_conversation(bootstrapped_client, hub_faked):
-    """The Vibe "Ask for help" button lists `kind=vibe` tasks and opens `origin_conversation`:
+    """The Vibe "Ask for help" button lists `kind=vibe` tasks and opens the task's conversation:
     assigning must not rewrite the kind, and the conversation the task was asked in (stored by
     `Task.assign` right after the send) must survive the save — both are the button's state."""
     task = await _create(
@@ -156,14 +158,14 @@ async def test_a_vibe_help_task_stays_one_and_keeps_its_conversation(bootstrappe
     )
     await _assign(bootstrapped_client, task["id"], email="bob@x.com", message="please look")
 
-    # The link is this machine's (PRIVATE) and set by a LOCAL action: the task is on the hub now,
-    # and a field save of it round-trips through the hub, which does not model the field.
+    # The link is the task's shared context entry: it travels, so the other side finds the same conversation.
+    conv = str(uuid.uuid4())
     resp = await bootstrapped_client.post(
-        f"{GRAPH}/task/{task['id']}/link-conversation", json={"conversation_id": "conv-1"}
+        f"{GRAPH}/task/{task['id']}/link-conversation", json={"conversation_id": conv}
     )
     assert resp.status_code == 200, resp.text
-    assert not [p for p in hub_faked["puts"] if "origin_conversation" in (p[1] or {})], "never sent to the hub"
+    assert [p for p in hub_faked["puts"] if "shared_context_entities" in (p[1] or {})], "sent to the hub"
 
     row = await Task.get_one({"id": task["id"]})
-    assert (row.kind, row.origin_conversation, row.assignee) == (TaskKind.VIBE.value, "conv-1", "bob@x.com")
+    assert (row.kind, row.conversation_id, row.assignee) == (TaskKind.VIBE.value, conv, "bob@x.com")
     assert await Task.get_all({"kind": TaskKind.VIBE.value, "id": task["id"]}), "the button's query finds it by kind"

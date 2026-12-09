@@ -53,7 +53,7 @@ export interface AskForHelpDialogProps {
   /** Shown above the form, e.g. why the guides could not load. */
   note?: string | null;
   onAsked?: (result: AskForHelpResult) => void;
-  /** My open help requests here — one already asked of the picked person is offered instead. */
+  /** My open help requests — one already asked of the picked person in this project is offered instead. */
   openTasks?: VibeTaskRow[];
   /** Open that request's conversation instead of asking again. */
   onOpenExisting?: (row: VibeTaskRow) => void;
@@ -165,7 +165,9 @@ export function AskForHelpDialog({
   const moreDesks = askedDesks.slice(1);
   const pickedEmail = normalizeEmail(picked[0]?.email);
   const alreadyAsked = pickedEmail
-    ? openTasks.find((row) => normalizeEmail(row.task.assignee) === pickedEmail)
+    ? openTasks.find(
+        (row) => (row.task.project_id || null) === projectId && normalizeEmail(row.task.assignee) === pickedEmail,
+      )
     : undefined;
 
   const request = (): AskForHelpRequest => ({

@@ -59,6 +59,8 @@ class FlowServer:
             "allow_credentials": True,
             "allow_methods": ["*"],
             "allow_headers": ["*"],
+            # The reason a page was refused (`state=missing|unknown`): the SDK reads it to say why.
+            "expose_headers": ["X-Flowpad-Gate"],
         }
 
     # ── Phase 1: Setup ───────────────────────────────────────────────────
@@ -100,17 +102,24 @@ class FlowServer:
         app = FastAPI(lifespan=self._build_lifespan())
 
         # 4. Middleware (added in reverse execution order)
+        from .middleware.acting_agent_middleware import ActingAgentMiddleware
         from .middleware.caller_middleware import CallerMiddleware
         from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
         from .middleware.cookie_gate_middleware import CookieGateMiddleware
         from .middleware.http_timing_middleware import HttpTimingMiddleware
         from .middleware.json_body_relabel_middleware import JsonBodyRelabelMiddleware
         from .middleware.request_transaction_middleware import RequestTransactionMiddleware
+        from .middleware.state_key_middleware import StateKeyMiddleware
 
+        # Added first, so it runs innermost: it reads the database only for a request the gate already let in.
+        app.add_middleware(ActingAgentMiddleware)
         app.add_middleware(CatchAllExceptionMiddleware)
         # Who made a request, for the "Made by" line of a hub error's details.
         app.add_middleware(CallerMiddleware)
         app.add_middleware(RequestTransactionMiddleware)
+        # Inside CORS (so its refusal carries the CORS headers a cross-origin page needs to read the
+        # reason) and outside the transaction: a page this machine did not open gets no API.
+        app.add_middleware(StateKeyMiddleware)
         app.add_middleware(CORSMiddleware, **self._cors_config)
         # Outside RequestTransactionMiddleware, which parses the body into RequestInfo: the
         # relabel must happen before ANY reader, or it waits on a body that is already consumed.
@@ -118,7 +127,7 @@ class FlowServer:
         app.add_middleware(JsonBodyRelabelMiddleware)
         # Last = outermost = runs first: an ungated request is rejected before
         # RequestTransactionMiddleware opens a transaction or resolves a user.
-        # No-op on an unarmed instance, which is the default and every desktop.
+        # On for every local install (the local token) and every hub-armed box; off only with FLOWPAD_COOKIE_GATE=off.
         app.add_middleware(CookieGateMiddleware)
         # Outermost of all: the `http` toplog tag times every request that reaches
         # the app, including the ones an inner layer rejects or answers itself.
@@ -140,6 +149,9 @@ class FlowServer:
         app.include_router(health_router, prefix="/api/v1/health")
         app.include_router(health_router, prefix="/health")
         app.include_router(wiki_router)
+        from .routes.page_state import router as page_state_router
+
+        app.include_router(page_state_router)
 
         # 6. User routers (in order added)
         for router, kwargs in self._routers:
@@ -196,7 +208,7 @@ class FlowServer:
             # progress in them: each declares itself. No-ops outside a boot.
             from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
-            start_loop_stall_watchdog()  # silent until the `loop_stall` toplog tag is on
+            start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
             boot_progress.set_phase("db")
             await init_db()
 

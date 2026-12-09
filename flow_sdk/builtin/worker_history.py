@@ -320,42 +320,52 @@ def _build_agentic_process_index(processes: list["AgenticProcess"]) -> ProcessIn
     return index
 
 
+# history.jsonl path -> (inode, bytes read, session_id -> latest display). The file is append-only: each call
+# reads only what was appended since; a new inode or a shorter file starts over.
+_HISTORY_INDEX: dict[str, tuple[int, int, dict[str, str]]] = {}
+
+
 def _build_history_latest_prompt_index() -> dict[str, str]:
     """Map ``session_id → most-recent display string`` from ``~/.claude/history.jsonl``.
 
     Used as a fallback for the display name when a session has no ``custom_title``,
-    ``slug`` or ``last_user_message`` of its own.
+    ``slug`` or ``last_user_message`` of its own. Runs on the history lane, the index's
+    only writer; callers only read it.
     """
-    # Read ~/.claude/history.jsonl directly. The ClaudeHistoryEntryFsRecord
-    # subclass was deleted; this inline reader replaces its .discover().
     import json
 
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    index: dict[str, str] = {}
     try:
         history_path = get_instance_settings().claude_history_path
-    except Exception as e:
-        logger.debug("[worker_history] cannot resolve claude_history_path: %s", e)
-        return index
-    if not history_path.is_file():
-        return index
-    try:
-        with open(history_path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    raw = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                sid = raw.get("sessionId", "") or ""
-                disp = raw.get("display", "") or ""
-                if sid and disp:
-                    index[sid] = disp  # newest wins (ascending iteration)
-    except OSError as e:
-        logger.debug("[worker_history] history read failed: %s", e)
+        st = history_path.stat()
+    except Exception as e:  # noqa: BLE001 — no settings or no file: no fallback names
+        logger.debug("[worker_history] no claude history: %s", e)
+        return {}
+    key = str(history_path)
+    cached = _HISTORY_INDEX.get(key)
+    if cached is None or cached[0] != st.st_ino or st.st_size < cached[1]:
+        cached = (st.st_ino, 0, {})
+    inode, offset, index = cached
+    if st.st_size > offset:
+        try:
+            with open(history_path, "rb") as fh:
+                fh.seek(offset)
+                for line in fh:
+                    if not line.endswith(b"\n"):
+                        break  # a half-written last line waits for the next call
+                    offset += len(line)
+                    try:
+                        raw = json.loads(line)
+                    except ValueError:
+                        continue
+                    sid = raw.get("sessionId", "") or ""
+                    disp = raw.get("display", "") or ""
+                    if sid and disp:
+                        index[sid] = disp  # newest wins (ascending iteration)
+        except OSError as e:
+            logger.debug("[worker_history] history read failed: %s", e)
+    _HISTORY_INDEX[key] = (inode, offset, index)
     return index
 
 
@@ -968,6 +978,9 @@ def _agentic_process_only_entries(
 ) -> list[WorkerHistoryEntry]:
     """Surface AgenticProcess entities whose session is absent from any worker's history file."""
     extra: list[WorkerHistoryEntry] = []
+    home = Path.home().resolve()
+    # Resolved once per folder: many processes share few folders, and each resolve walks the disk.
+    resolved: dict[str, Optional[Path]] = {}
     for proc in processes:
         sid = proc.session_id
         if not sid:
@@ -994,11 +1007,13 @@ def _agentic_process_only_entries(
         if _is_scratch_cwd(workdir):
             continue
         if workdir:
-            try:
-                if Path(workdir).resolve() == Path.home().resolve():
-                    continue
-            except (OSError, ValueError):
-                pass
+            if workdir not in resolved:
+                try:
+                    resolved[workdir] = Path(workdir).resolve()
+                except (OSError, ValueError):
+                    resolved[workdir] = None
+            if resolved[workdir] == home:
+                continue
         if not workdir and not getattr(proc, "project_id", None):
             continue
 
@@ -1033,6 +1048,11 @@ class _ProcessRow(dict):
     __getattr__ = dict.get
 
 
+#: Every stored field history reads off a process row (the index and the process-only entries) -- read
+#: in SQL, not parsed out of every row's whole JSON. ``id`` and ``updated_date`` come with every row.
+_PROCESS_FIELDS = ("session_id", "name", "last_active_at", "worker_type", "workdir", "project_id")
+
+
 async def _load_agentic_processes() -> list[_ProcessRow]:
     """Every AgenticProcess as its stored fields — not as entities. Returns ``[]`` on failure.
 
@@ -1043,7 +1063,7 @@ async def _load_agentic_processes() -> list[_ProcessRow]:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     try:
-        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows()]
+        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows(_PROCESS_FIELDS)]
     except Exception as e:
         logger.warning("[worker_history] AgenticProcess.get_all_rows failed: %s", e)
         return []

@@ -15,12 +15,15 @@ when the cheap one got there:
 
 * oauth — ``flow connections connect <provider>``, checked by ``flow connections test``. No AI rung:
   consent is a person's click.
+* tool — a command-line tool an agent declares: this install's own ``<name>-on-path`` op, as shipped
+  (``readiness.tool_op``). The same steps install a hub-made machine's tools (:func:`install_tools`).
 * pack — one ``ask`` per missing value (masked when secret), then ``flow credentials set --from-inputs``
   checked by ``flow credentials check``; then, when the credential carries ``setup`` instructions,
   the ``provisioner`` agent following them. An empty answer is how a person hands a value to the AI.
 
 Values travel ask → the run's values → the environment of ``flow credentials set``. Nothing prints them.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -31,8 +34,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from flow_sdk.core.flow_command import flow_command
+from flow_sdk.core.oauth.provider_registry import grant_gap
+from flow_sdk.core.wizard.runner import Resolved
+from flow_sdk.ingest.health import ACCESS_DENIED
 from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
-from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec, ComputeOpSpec
+from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec, ComputeOpSpec, OpSubkind
 from flow_sdk.schema.data_spec.credential_contract import CredentialVarKind
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, ways
 from flow_sdk.schema.data_spec.project_setup_spec import (
@@ -54,6 +60,7 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     SetupVarSpec,
     input_name,
 )
+from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
 
 if TYPE_CHECKING:
@@ -76,8 +83,30 @@ def _inside(path: str, root: str) -> bool:
     return bool(path and root) and is_path_under(canonical_posix_path(path), canonical_posix_path(root))
 
 
-_ROOT_WORDS = {ROOT_SOURCE: "data source", ROOT_AGENT: "agent", ROOT_WEBAPP: "web app",
-               ROOT_DEPENDENCY: "dependency", ROOT_CREDENTIAL: "credential"}
+_ROOT_WORDS = {
+    ROOT_SOURCE: "data source",
+    ROOT_AGENT: "agent",
+    ROOT_WEBAPP: "web app",
+    ROOT_DEPENDENCY: "package",
+    ROOT_CREDENTIAL: "credential",
+}
+
+
+def _said(what: str, name: str, detail: str | None, otherwise: str) -> str:
+    """A row's one line, naming WHAT the thing is: "Web app site is not running". A detail that already starts
+    with the name keeps its own sentence; any other detail follows the name; none says ``otherwise``."""
+    detail = (detail or "").strip()
+    if not detail:
+        return f"{what} {name} {otherwise}"
+    return f"{what} {detail}" if detail.startswith(name) else f"{what} {name}: {detail}"
+
+
+#: The dependency states a setup row is made for, each as the row says it when its resolver gave no reason.
+_DEPENDENCY_STATE = {
+    "missing": "is not on this computer yet",
+    "unreachable": "cannot be reached",
+    "not_found": "was not found",
+}
 
 
 def root_label(root: RootRef) -> str:
@@ -94,11 +123,13 @@ def _not_ours(root: RootRef, mount: str) -> str:
 
 
 def skip_always_of(project: "Project", roots: list[RootRef]) -> dict:
-    """"Skip → Always" uninstalls a requirement's roots — allowed iff every one is an asset in the project's own
+    """ "Skip → Always" uninstalls a requirement's roots — allowed iff every one is an asset in the project's own
     folder, so the removal is a change to the project (staged in git) and not to someone else's."""
     mount = str(getattr(project, "fs_storage_mount_path", "") or "")
-    why = next((reason for root in roots if (reason := _not_ours(root, mount))),
-               "" if roots else "nothing installed in this project needs it — skip it locally")
+    why = next(
+        (reason for root in roots if (reason := _not_ours(root, mount))),
+        "" if roots else "nothing installed in this project needs it — skip it locally",
+    )
     return {"can_skip_always": not why, "why_not_always": why, "roots": list(roots)}
 
 
@@ -150,7 +181,9 @@ async def project_agents(project: "Project") -> list[Any]:
 
 def _root(record: Any, kind: str) -> RootRef:
     name = getattr(record, "name", "") or getattr(record, "provider", "") or record.id
-    return RootRef(typeid=str(record.typeid), kind=kind, name=str(name), asset_ref=str(getattr(record, "asset_ref", "") or ""))
+    return RootRef(
+        typeid=str(record.typeid), kind=kind, name=str(name), asset_ref=str(getattr(record, "asset_ref", "") or "")
+    )
 
 
 @dataclass
@@ -169,6 +202,7 @@ class _Needs:
     packs: dict[str, list[RootRef]] = field(default_factory=dict)
     oauth: dict[str, _Connection] = field(default_factory=dict)
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
+    tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
     #: Dependencies Flowpad cloned that are behind their remote — updates waiting, never a to-do.
     updates: int = 0
@@ -204,6 +238,8 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
             needs.packs[req.name] = _union([*needs.packs.get(req.name, []), root], _by_typeid)
         elif req.kind == REQUIREMENT_VARIABLE:
             return req.name
+        elif req.kind == REQUIREMENT_TOOL:
+            needs.tools[req.name] = _union([*needs.tools.get(req.name, []), root], _by_typeid)
         return None  # an API key is the credential's to provide; IAM is a deployment's grant
 
     needs.sources = await project_sources(project)
@@ -212,17 +248,69 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
         root = _root(source, ROOT_SOURCE)
         unclaimed = [name for req in reqs if (name := need(req, root))]
         if unclaimed:
-            needs.gaps.append(SetupRequirementSpec(
-                kind=REQUIREMENT_GAP, name=root.name, used_by=[root.name], roots=[root],
-                note=f"needs {', '.join(unclaimed)}, and no credential declares it — add one with `setup` instructions",
-            ))
+            needs.gaps.append(
+                SetupRequirementSpec(
+                    kind=REQUIREMENT_GAP,
+                    name=root.name,
+                    used_by=[root.name],
+                    roots=[root],
+                    note=f"needs {', '.join(unclaimed)}, and no credential declares it — add one with `setup` instructions",
+                )
+            )
     for agent in await project_agents(project):
         root = _root(agent, ROOT_AGENT)
         for req in agent.requirements or []:
             if not req.derived and (name := need(req, root)):
-                needs.gaps.append(SetupRequirementSpec(kind=REQUIREMENT_GAP, name=name, used_by=[root.name], roots=[root],
-                                                       note=f"{root.name} needs {name}, and no credential declares it"))
+                needs.gaps.append(
+                    SetupRequirementSpec(
+                        kind=REQUIREMENT_GAP,
+                        name=name,
+                        used_by=[root.name],
+                        roots=[root],
+                        note=f"{root.name} needs {name}, and no credential declares it",
+                    )
+                )
     return needs
+
+
+async def _tool_rows(project: "Project", needs: _Needs, skips: dict) -> list[SetupRequirementSpec]:
+    """The command-line tools the roots declare, as this computer has them. One Flowpad ships no installer
+    for is only a warning (optional): nothing here can tell whether it is already installed."""
+    from flow_sdk.builtin.readiness import tool_op  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.returned_value_spec import ExitCode  # noqa: PLC0415
+
+    out = []
+    for name, roots in needs.tools.items():
+        op = await tool_op(name)
+        if op is None:
+            out.append(
+                SetupRequirementSpec(
+                    kind=REQUIREMENT_TOOL,
+                    name=name,
+                    typeid=str(project.typeid),
+                    satisfied=False,
+                    required=False,
+                    used_by=_names(roots),
+                    roots=roots,
+                    note=f"{name} is not available: Flowpad has no installer for it",
+                )
+            )
+            continue
+        present = (await op.check()).exit_code is ExitCode.OK
+        out.append(
+            SetupRequirementSpec(
+                kind=REQUIREMENT_TOOL,
+                name=name,
+                title=op.label or name,
+                typeid=str(project.typeid),
+                satisfied=present,
+                used_by=_names(roots),
+                note="" if present else f"{name} is not installed on this computer",
+                skipped=skips.get(f"{REQUIREMENT_TOOL}:{name}"),
+                **skip_always_of(project, roots),
+            )
+        )
+    return out
 
 
 def _why(credential: "CredentialStatusRowSpec | Credential") -> dict[str, str]:
@@ -233,9 +321,22 @@ def _why(credential: "CredentialStatusRowSpec | Credential") -> dict[str, str]:
 def _setup_var(env_var: str, var: Any, *, login: str, present: bool = False) -> SetupVarSpec:
     """One value as the person is asked for it, from a declaration (``CredentialVarSpec``) or a status row's var."""
     return SetupVarSpec(
-        env_var=env_var, label=var.label, hint=var.hint, help_url=var.help_url, placeholder=var.placeholder,
-        pattern=var.pattern, secret=var.secret, file=var.kind is CredentialVarKind.FILE, present=present,
-        required=var.required, kind=var.kind, login=login, provider=var.provider, scopes=list(var.scopes), group=var.group, way=var.way,
+        env_var=env_var,
+        label=var.label,
+        hint=var.hint,
+        help_url=var.help_url,
+        placeholder=var.placeholder,
+        pattern=var.pattern,
+        secret=var.secret,
+        file=var.kind is CredentialVarKind.FILE,
+        present=present,
+        required=var.required,
+        kind=var.kind,
+        login=login,
+        provider=var.provider,
+        scopes=list(var.scopes),
+        group=var.group,
+        way=var.way,
     )
 
 
@@ -247,25 +348,53 @@ def _names(roots: list[RootRef]) -> list[str]:
 def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Project") -> SetupRequirementSpec:
     always = skip_always_of(project, roots)
     if row.kind == "oauth":
-        note = {"needs_reauth": "the grant went stale: connect again",
-                "partial": f"connected without {', '.join(row.missing_scopes)}: connect again to grant them"}
+        title = row.title or row.name
+        note = {
+            "needs_reauth": f"Your {title} sign-in expired — connect again",
+            "partial": grant_gap(row.missing_scopes, title),
+        }
         return SetupRequirementSpec(
-            kind=REQUIREMENT_PACK, credential_kind="oauth", name=row.name, title=row.title, typeid=row.typeid,
-            provider=row.provider, scopes=list(row.scopes), help_url=row.help_url, **_why(row),
-            satisfied=row.state == "connected", used_by=_names(roots), note=note.get(row.state, ""),
-            skipped=row.setup_skipped, has_test=row.has_test, test_result=row.test_result, **always,
+            kind=REQUIREMENT_PACK,
+            credential_kind="oauth",
+            name=row.name,
+            title=row.title,
+            typeid=row.typeid,
+            provider=row.provider,
+            scopes=list(row.scopes),
+            help_url=row.help_url,
+            **_why(row),
+            satisfied=row.state == "connected",
+            used_by=_names(roots),
+            note=note.get(row.state, ""),
+            skipped=row.setup_skipped,
+            has_test=row.has_test,
+            test_result=row.test_result,
+            **always,
         )
     # Required when any value is MUST or ONE_OF, and then only those are asked (a ONE_OF group as one choice);
     # a credential of OPTIONAL values alone is listed as optional, with those.
     must = [v for v in row.vars if v.is_must or v.is_one_of]
     return SetupRequirementSpec(
-        typeid=row.typeid, kind=REQUIREMENT_PACK, name=row.name, title=row.title, setup=row.setup,
-        help_url=row.help_url, setup_timeout_seconds=row.setup_timeout_seconds, **_why(row),
+        typeid=row.typeid,
+        kind=REQUIREMENT_PACK,
+        name=row.name,
+        title=row.title,
+        setup=row.setup,
+        help_url=row.help_url,
+        setup_timeout_seconds=row.setup_timeout_seconds,
+        **_why(row),
         vars=[_setup_var(v.env_var, v, login=v.login, present=v.present) for v in (must or row.vars)],
-        setup_choice=row.setup_choice, ways=dict(row.ways), origin=_origin(row, project),
-        satisfied=row.state == "connected", used_by=_names(roots), required=bool(must),
+        setup_choice=row.setup_choice,
+        ways=dict(row.ways),
+        origin=_origin(row, project),
+        satisfied=row.state == "connected",
+        used_by=_names(roots),
+        required=bool(must),
         note="" if row.setup.strip() else "no setup instructions: AI Assist unavailable",
-        skipped=row.setup_skipped, has_test=row.has_test, test_result=row.test_result, **always,
+        skipped=row.setup_skipped,
+        has_test=row.has_test,
+        test_result=row.test_result,
+        **always,
     )
 
 
@@ -289,35 +418,49 @@ def _refused(req: SetupRequirementSpec, roots: list[RootRef], refused: dict[str,
 
 
 def _project_skip_key(req: SetupRequirementSpec) -> str:
-    """Where a local skip lives when it is kept in the PROJECT's own map: a dependency's under its name, a shipped
-    template's under ``credential:<name>`` — the template's record is every project's, so a mark there would skip
-    it everywhere."""
-    return req.name if req.kind == REQUIREMENT_DEPENDENCY else f"credential:{req.name}"
+    """Where a local skip lives when it is kept in the PROJECT's own map: a dependency's under its name, a tool's
+    under ``tool:<name>``, a shipped template's under ``credential:<name>`` — the template's record is every
+    project's, so a mark there would skip it everywhere."""
+    if req.kind == REQUIREMENT_DEPENDENCY:
+        return req.name
+    return f"{REQUIREMENT_TOOL}:{req.name}" if req.kind == REQUIREMENT_TOOL else f"credential:{req.name}"
 
 
-def _from_template(template: "Credential", roots: list[RootRef], project: "Project",
-                   skips: Optional[dict] = None) -> SetupRequirementSpec:
+def _from_template(
+    template: "Credential", roots: list[RootRef], project: "Project", skips: Optional[dict] = None
+) -> SetupRequirementSpec:
     """A need no row of the project holds yet: the shipped template says how to ask for it; the roots are why."""
     required = {name for name, var in (template.vars or {}).items() if var.is_must or var.is_one_of}
     setup = str(getattr(template, "setup", "") or "")
     req = SetupRequirementSpec(
-        typeid=str(template.typeid), required=bool(required),
-        kind=REQUIREMENT_PACK, name=str(template.name), title=template.title or str(template.name),
-        setup=setup, setup_timeout_seconds=getattr(template, "setup_timeout_seconds", None),
-        help_url=template.help_url or "", declared=False, **_why(template), satisfied=False, used_by=_names(roots),
+        typeid=str(template.typeid),
+        required=bool(required),
+        kind=REQUIREMENT_PACK,
+        name=str(template.name),
+        title=template.title or str(template.name),
+        setup=setup,
+        setup_timeout_seconds=getattr(template, "setup_timeout_seconds", None),
+        help_url=template.help_url or "",
+        declared=False,
+        **_why(template),
+        satisfied=False,
+        used_by=_names(roots),
         vars=[
             _setup_var(name, var, login=var.login_command)
-            for name, var in (template.vars or {}).items() if name in required
+            for name, var in (template.vars or {}).items()
+            if name in required
         ],
-        ways=dict(getattr(template, "ways", None) or {}), origin=AskOriginSpec(label="Flowpad"),
+        ways=dict(getattr(template, "ways", None) or {}),
+        origin=AskOriginSpec(label="Flowpad"),
         note="" if setup.strip() else "no setup instructions: AI Assist unavailable",
         **skip_always_of(project, roots),
     )
     return req.model_copy(update={"skipped": (skips or {}).get(_project_skip_key(req))})
 
 
-async def _undeclared_connections(project: "Project", wanted: dict[str, _Connection], templates: dict[str, Any],
-                                  skips: dict) -> list[SetupRequirementSpec]:
+async def _undeclared_connections(
+    project: "Project", wanted: dict[str, _Connection], templates: dict[str, Any], skips: dict
+) -> list[SetupRequirementSpec]:
     """The connections the roots act through that no project row holds yet. Nothing is written here: the setup
     step (``requirement_step``) or the source's create declares the row; until then the template (or the
     provider alone) says what to connect, and the grants — read once for all of them — say which are connected."""
@@ -333,19 +476,28 @@ async def _undeclared_connections(project: "Project", wanted: dict[str, _Connect
         template = templates.get(provider)
         template = template if template is not None and template.is_oauth else None
         asked[provider] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
-    grants = await oauth_states([SimpleNamespace(is_oauth=True, provider=p, scopes=sc)  # type: ignore[misc]
-                                 for p, (_, sc) in asked.items()])
+    grants = await oauth_states(
+        [
+            SimpleNamespace(is_oauth=True, provider=p, scopes=sc)  # type: ignore[misc]
+            for p, (_, sc) in asked.items()
+        ]
+    )
     out = []
     for provider, (template, scopes) in sorted(asked.items()):
         roots = wanted[provider].roots
         req = SetupRequirementSpec(
-            kind=REQUIREMENT_PACK, credential_kind="oauth", name=str(template.name) if template else provider,
-            provider=provider, scopes=scopes, declared=False,
+            kind=REQUIREMENT_PACK,
+            credential_kind="oauth",
+            name=str(template.name) if template else provider,
+            provider=provider,
+            scopes=scopes,
+            declared=False,
             title=(template.title if template else "") or await _provider_title(provider),
             typeid=str(template.typeid) if template else str(project.typeid),
             help_url=str(getattr(template, "help_url", "") or ""),
             satisfied=grants.get(_grant_key(provider, scopes), ("missing", []))[0] == "connected",
-            used_by=_names(roots), **skip_always_of(project, roots),
+            used_by=_names(roots),
+            **skip_always_of(project, roots),
         )
         out.append(req.model_copy(update={"skipped": skips.get(_project_skip_key(req))}))
     return out
@@ -368,9 +520,12 @@ def _undeclared_for_agents(
     if not agents or row is None or row.scope == "project":
         return None
     return SetupRequirementSpec(
-        kind=REQUIREMENT_GAP, name=name, used_by=_names(agents), roots=agents,
+        kind=REQUIREMENT_GAP,
+        name=name,
+        used_by=_names(agents),
+        roots=agents,
         note=f"{', '.join(_names(agents))} requires {name}; this project does not declare it, "
-             "so its machines start without it",
+        "so its machines start without it",
     )
 
 
@@ -397,8 +552,9 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
     undeclared: dict[str, _Connection] = {}
     narrow: dict[str, list[str]] = {}  # a held row whose scopes do not cover what its roots need yet
     for provider, conn in sorted(needs.oauth.items()):
-        held = next((r for r in rows.values() if r.kind == "oauth" and r.scope == "project" and r.provider == provider),
-                    None)
+        held = next(
+            (r for r in rows.values() if r.kind == "oauth" and r.scope == "project" and r.provider == provider), None
+        )
         if held is None:
             undeclared[provider] = conn
             continue
@@ -408,24 +564,37 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
 
     out = await _undeclared_connections(project, undeclared, templates, skips)
     # A source whose provider refused its login: the values it read with are wrong, not merely present.
-    refused = {str(s.typeid): str(s.error_detail or "the login was refused")
-               for s in needs.sources if getattr(s, "error_code", None) == "access_denied"}
+    refused = {
+        str(s.typeid): str(s.error_detail or "the login was refused")
+        for s in needs.sources
+        if getattr(s, "error_code", None) == ACCESS_DENIED
+    }
     for name, roots in packs.items():
         if gap := _undeclared_for_agents(name, roots, rows):
             out.append(gap)
         if name in rows:
             req = _refused(_from_row(rows[name], roots, project), roots, refused)
             if wider := narrow.get(name):  # the setup step widens the row (``requirement_step``) before connecting
-                req = req.model_copy(update={"scopes": [*req.scopes, *wider], "satisfied": False,
-                                             "note": f"needs {', '.join(wider)} too: connect again to grant them"})
+                req = req.model_copy(
+                    update={
+                        "scopes": [*req.scopes, *wider],
+                        "satisfied": False,
+                        "note": grant_gap(wider, req.title or req.name),
+                    }
+                )
             out.append(req)
         elif name in templates:
             out.append(_from_template(templates[name], roots, project, skips))
         else:
-            out.append(SetupRequirementSpec(
-                kind=REQUIREMENT_GAP, name=name, used_by=_names(roots), roots=roots,
-                note=f"names the credential {name!r}, which is neither declared nor shipped as a template",
-            ))
+            out.append(
+                SetupRequirementSpec(
+                    kind=REQUIREMENT_GAP,
+                    name=name,
+                    used_by=_names(roots),
+                    roots=roots,
+                    note=f"names the credential {name!r}, which is neither declared nor shipped as a template",
+                )
+            )
     # Connections before typed values, as before: a grant is one click, and a source needs it to verify at all.
     out.sort(key=lambda req: not req.is_oauth)
     # Required dependencies not on this machine come first: nothing in them runs until they are.
@@ -436,18 +605,33 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
     dependencies = []
     for dep in await project.dependencies():
         needs.updates += dep.behind > 0
-        if dep.state not in ("missing", "unreachable", "not_found"):
+        if dep.state not in _DEPENDENCY_STATE:
             continue
         key = project_dependencies.requirement_key(dep)
         # Declared in this project's flow.json — unless it came in through another dependency (``via``).
-        root = RootRef(typeid=str(project.typeid), kind=ROOT_DEPENDENCY, name=key,
-                       asset_ref=str(Path(mount) / "flow.json") if mount and dep.via is None else "")
-        dependencies.append(SetupRequirementSpec(
-            kind=REQUIREMENT_DEPENDENCY, name=key, title=dep.label or dep.source, typeid=str(project.typeid),
-            satisfied=False, used_by=[PROJECT], note=dep.reason or dep.state, required=dep.required,
-            skipped=skips.get(key), **skip_always_of(project, [root]),
-        ))
-    return dependencies + out + needs.gaps, needs
+        root = RootRef(
+            typeid=str(project.typeid),
+            kind=ROOT_DEPENDENCY,
+            name=key,
+            asset_ref=str(Path(mount) / "flow.json") if mount and dep.via is None else "",
+        )
+        dependencies.append(
+            SetupRequirementSpec(
+                kind=REQUIREMENT_DEPENDENCY,
+                name=key,
+                title=dep.label or dep.source,
+                typeid=str(project.typeid),
+                satisfied=False,
+                used_by=[PROJECT],
+                required=dep.required,
+                note=_said("Package", key, dep.reason, _DEPENDENCY_STATE[dep.state]),
+                skipped=skips.get(key),
+                **skip_always_of(project, [root]),
+            )
+        )
+    # Checked on THIS computer, so a deployment's list has none: its machine installs its own.
+    tools = [] if deployment_id else await _tool_rows(project, needs, skips)
+    return dependencies + tools + out + needs.gaps, needs
 
 
 async def collect_requirements(project: "Project", deployment_id: str = "") -> list[SetupRequirementSpec]:
@@ -483,9 +667,19 @@ def _ask_prompt(req: SetupRequirementSpec, var: SetupVarSpec) -> str:
 
 
 def _var_choice(var: SetupVarSpec) -> dict[str, Any]:
-    return {"value": var.env_var, "label": var.label or var.env_var, "hint": var.hint, "help_url": var.help_url,
-            "placeholder": var.placeholder, "secret": var.secret, "file": var.file, "command": var.login, "provider": var.provider,
-            "scopes": list(var.scopes), "group": var.group}
+    return {
+        "value": var.env_var,
+        "label": var.label or var.env_var,
+        "hint": var.hint,
+        "help_url": var.help_url,
+        "placeholder": var.placeholder,
+        "secret": var.secret,
+        "file": var.file,
+        "command": var.login,
+        "provider": var.provider,
+        "scopes": list(var.scopes),
+        "group": var.group,
+    }
 
 
 def _way_choice(way: str, members: list[SetupVarSpec], offer: Optional[CredentialWaySpec] = None) -> dict[str, Any]:
@@ -495,13 +689,33 @@ def _way_choice(way: str, members: list[SetupVarSpec], offer: Optional[Credentia
         return _var_choice(members[0])
     label = (offer.label if offer else "") or way.replace("_", " ").capitalize()
     hint = offer.hint if offer else ""
-    return {"value": way, "label": label, "hint": hint, "secret": any(v.secret for v in members),
-            "fields": [_var_choice(v) for v in members]}
+    return {
+        "value": way,
+        "label": label,
+        "hint": hint,
+        "secret": any(v.secret for v in members),
+        "fields": [_var_choice(v) for v in members],
+    }
+
+
+async def tool_specs(names: Iterable[str]) -> dict[str, ComputeOpSpec]:
+    """The shipped install op of each tool in ``names``, by tool name — what ``compile_setup`` runs for it.
+    Taken from ``tool_op`` alone: an op of the same name in a project is never one."""
+    from flow_sdk.builtin.readiness import tool_op  # noqa: PLC0415
+
+    ops = {name: await tool_op(name) for name in names}
+    return {name: spec for name, op in ops.items() if op is not None and (spec := op.spec()) is not None}
 
 
 def compile_setup(
-    project_id: str, requirements: list[SetupRequirementSpec], *, ai: bool = True, deployment_id: str = "",
-    connect_here: bool = True, vaults: tuple[str, ...] = (),
+    project_id: str,
+    requirements: list[SetupRequirementSpec],
+    *,
+    ai: bool = True,
+    deployment_id: str = "",
+    connect_here: bool = True,
+    vaults: tuple[str, ...] = (),
+    tools: Optional[dict[str, ComputeOpSpec]] = None,
 ) -> tuple[WizardSpec, dict[str, ComputeOpSpec]]:
     """The wizard for ``requirements``, and the ops it calls by name. Every step continues on failure:
     one credential nobody can provide must not stop the next one. ``deployment_id``: store and check
@@ -510,7 +724,8 @@ def compile_setup(
     Connect button, in their browser), so the run never opens a second one on the backend's machine.
     ``vaults``: the project vaults the credential's variables point into — its values are FETCHED from them
     first (``flow secrets fetch``), and a question is asked only for what they could not give (this computer
-    only). A fetch a vault refuses ends with code ``denied``: the screen offers Request access."""
+    only). A fetch a vault refuses ends with code ``denied``: the screen offers Request access.
+    ``tools``: each tool requirement's op (:func:`tool_specs`)."""
     target = ("--deployment", deployment_id) if deployment_id else ()
     where = f"deployment {deployment_id}" if deployment_id else "development"
     ops: dict[str, ComputeOpSpec] = {}
@@ -523,26 +738,40 @@ def compile_setup(
 
     for req in requirements:
         if req.kind == REQUIREMENT_DEPENDENCY:
-            add({
-                "name": f"dependency-{req.name}", "label": f"Fetch {req.name}",
-                "description": f"{req.name} ({req.title}) is on this machine and in the project's context.",
-                "subkind": "cli", "exe_data": _cli("dep", "sync", "--project", project_id),
-                "completion_check": _cli("dep", "check", req.name, "--project", project_id),
-            })
+            add(
+                {
+                    "name": f"dependency-{req.name}",
+                    "label": f"Fetch {req.name}",
+                    "description": f"{req.name} ({req.title}) is on this machine and in the project's context.",
+                    "subkind": "cli",
+                    "exe_data": _cli("dep", "sync", "--project", project_id),
+                    "completion_check": _cli("dep", "check", req.name, "--project", project_id),
+                }
+            )
+        elif req.kind == REQUIREMENT_TOOL:
+            if op := (tools or {}).get(req.name):
+                if not ai:  # no agent rung: the person said no AI
+                    op = op.model_copy(update={"attempts": [r for r in op.attempts if r.subkind != OpSubkind.AGENT]})
+                add(op)
         elif req.is_oauth:
             provider = req.provider or req.name
             scopes = [arg for s in req.scopes for arg in ("--scope", s)]
             # The scopes ride along: a sign-in that cannot do what its requesters need is not set up yet.
             checked_here = {"requirement_step": f"connection:{provider}::{','.join(req.scopes)}"}
-            add({
-                "name": f"connect-{provider}", "label": f"Connect {req.title or provider}",
-                "description": f"{provider} is connected and its grant covers what {', '.join(req.used_by)} need.",
-                "subkind": "cli",
-                # Checked here, in this backend, when a screen signs the person in: no CLI start, and its answer
-                # is a sentence ("Needs GitHub sign-in"), not the CLI's log.
-                "exe_data": _cli("connections", "connect", provider) if connect_here else checked_here,
-                "completion_check": _cli("connections", "test", provider, *scopes) if connect_here else checked_here,
-            })
+            add(
+                {
+                    "name": f"connect-{provider}",
+                    "label": f"Connect {req.title or provider}",
+                    "description": f"{provider} is connected and its grant covers what {', '.join(req.used_by)} need.",
+                    "subkind": "cli",
+                    # Checked here, in this backend, when a screen signs the person in: no CLI start, and its answer
+                    # is a sentence ("Needs GitHub sign-in"), not the CLI's log.
+                    "exe_data": _cli("connections", "connect", provider) if connect_here else checked_here,
+                    "completion_check": _cli("connections", "test", provider, *scopes)
+                    if connect_here
+                    else checked_here,
+                }
+            )
         elif req.kind == REQUIREMENT_PACK:
             # AI Assist on each question: the provisioner follows the credential's own setup.md and
             # answers the question — the person's other way to give the value, not a step of its own.
@@ -553,16 +782,23 @@ def compile_setup(
             # The ONE_OF ways, asked FIRST as one choice; a way of several values is one choice with a field each.
             if vaults and not deployment_id and any(v.kind is not CredentialVarKind.CLI for v in req.missing):
                 # The team's copy first: a full fetch satisfies the check, so every question below skips.
-                add({
-                    "name": f"fetch-{req.name}", "label": f"{req.title or req.name}: fetch from {', '.join(vaults)}",
-                    "description": f"{req.name}'s values are fetched from vault {', '.join(vaults)} into {where}.",
-                    "subkind": "cli", "exe_data": _cli("secrets", "fetch", req.name, "--project", project_id),
-                    "completion_check": check,
-                })
+                add(
+                    {
+                        "name": f"fetch-{req.name}",
+                        "label": f"{req.title or req.name}: fetch from {', '.join(vaults)}",
+                        "description": f"{req.name}'s values are fetched from vault {', '.join(vaults)} into {where}.",
+                        "subkind": "cli",
+                        "exe_data": _cli("secrets", "fetch", req.name, "--project", project_id),
+                        "completion_check": check,
+                    }
+                )
             one_of = {v.env_var: v for v in req.missing if v.is_one_of}
             # A sign-in with no command for this OS is not a way here.
-            offered = {way: [one_of[m] for m in members] for way, members in ways(one_of).items()
-                       if all(v.login or v.kind is not CredentialVarKind.CLI for v in (one_of[m] for m in members))}
+            offered = {
+                way: [one_of[m] for m in members]
+                for way, members in ways(one_of).items()
+                if all(v.login or v.kind is not CredentialVarKind.CLI for v in (one_of[m] for m in members))
+            }
             if offered:
                 # One question for the whole group: the person picks ONE way. A value way is answered
                 # ``<VAR>=<value>`` (newline-joined, one line per field of a several-value way) and stored by
@@ -570,43 +806,100 @@ def compile_setup(
                 # once the credential's check holds; an oauth way is the screen's own Sign in (its provider and
                 # scopes ride the choice), answered ``<VAR>`` once granted — the store step records the way
                 # picked on the credential's row (``setup_choice``).
-                add({
-                    "name": f"ask-{req.name}-one-of", "label": f"{req.title or req.name}: choose one way",
-                    "subkind": "ask", "output_spec_kind": "string",
-                    "exe_data": {
-                        "prompt": f"How should Flowpad sign in to {req.title or req.name}?", "detail": req.needed_for,
-                        "secret": True, "auto_continue": any(v.login for vs in offered.values() for v in vs),
-                        "choices": [_way_choice(way, members, req.ways.get(way)) for way, members in offered.items()],
-                        "origin": req.origin,
+                add(
+                    {
+                        "name": f"ask-{req.name}-one-of",
+                        "label": f"{req.title or req.name}: choose one way",
+                        "subkind": "ask",
+                        "output_spec_kind": "string",
+                        "exe_data": {
+                            "prompt": f"How should Flowpad sign in to {req.title or req.name}?",
+                            "detail": req.needed_for,
+                            "secret": True,
+                            "auto_continue": any(v.login for vs in offered.values() for v in vs),
+                            "choices": [
+                                _way_choice(way, members, req.ways.get(way)) for way, members in offered.items()
+                            ],
+                            "origin": req.origin,
+                        },
+                        "setup": req.setup,
+                        "setup_timeout_seconds": req.setup_timeout_seconds,
+                        "completion_check": asked,
                     },
-                    "setup": req.setup, "setup_timeout_seconds": req.setup_timeout_seconds,
-                    "completion_check": asked,
-                }, bind=input_name(req.name, ONE_OF_INPUT))
+                    bind=input_name(req.name, ONE_OF_INPUT),
+                )
             for var in req.missing:
                 if var.is_one_of:
                     continue
-                add({
-                    "name": f"ask-{req.name}-{var.env_var}", "label": f"{req.title or req.name}: {var.label or var.env_var}",
-                    "subkind": "ask", "output_spec_kind": "string",
-                    "exe_data": {"prompt": _ask_prompt(req, var), "detail": req.needed_for, "secret": var.secret,
-                                 "file": var.file, "assist_agent": assist},
-                    # The credential's own guide rides the question: the person sees how to obtain the
-                    # value where they are asked for it.
-                    "setup": req.setup, "setup_timeout_seconds": req.setup_timeout_seconds,
-                    # The goal's own check: a re-run (resume) asks nobody once the values are stored.
+                add(
+                    {
+                        "name": f"ask-{req.name}-{var.env_var}",
+                        "label": f"{req.title or req.name}: {var.label or var.env_var}",
+                        "subkind": "ask",
+                        "output_spec_kind": "string",
+                        "exe_data": {
+                            "prompt": _ask_prompt(req, var),
+                            "detail": req.needed_for,
+                            "secret": var.secret,
+                            "file": var.file,
+                            "assist_agent": assist,
+                        },
+                        # The credential's own guide rides the question: the person sees how to obtain the
+                        # value where they are asked for it.
+                        "setup": req.setup,
+                        "setup_timeout_seconds": req.setup_timeout_seconds,
+                        # The goal's own check: a re-run (resume) asks nobody once the values are stored.
+                        "completion_check": asked,
+                    },
+                    bind=input_name(req.name, var.env_var),
+                )
+            add(
+                {
+                    "name": f"store-{req.name}",
+                    "label": f"Store {req.title or req.name}",
+                    "description": f"{req.name} has every value it needs in {where}.",
+                    "subkind": "cli",
+                    "exe_data": _cli("credentials", "set", req.name, "--project", project_id, *target, "--from-inputs"),
                     "completion_check": asked,
-                }, bind=input_name(req.name, var.env_var))
-            add({
-                "name": f"store-{req.name}", "label": f"Store {req.title or req.name}",
-                "description": f"{req.name} has every value it needs in {where}.",
-                "subkind": "cli", "exe_data": _cli("credentials", "set", req.name, "--project", project_id, *target, "--from-inputs"),
-                "completion_check": asked,
-            })
-    wizard = WizardSpec.model_validate({
-        "name": "project-setup", "description": "Set up this project's connections and credentials.",
-        "icon": "KeyRound", "steps": steps,
-    })
+                }
+            )
+    wizard = WizardSpec.model_validate(
+        {
+            "name": "project-setup",
+            "description": "Set up this project's connections and credentials.",
+            "icon": "KeyRound",
+            "steps": steps,
+        }
+    )
     return wizard, ops
+
+
+async def install_tools(names: list[str], *, root: str) -> dict[str, str]:
+    """Install the tools ``names`` where there is nobody to ask (a machine the hub made: the deploy was its
+    owner's approval): the setup's own steps, walked as one node ``root``. A tool already there is left by its
+    op's check. Returns why, for each tool that is still missing."""
+    from flow_sdk.core.setup import SetupNode, execute_setup  # noqa: PLC0415
+
+    specs = await tool_specs(names)
+    problems = {n: f"{n} is not available: Flowpad has no installer for it" for n in names if n not in specs}
+    if not specs:
+        return problems
+    wizard, ops = compile_setup("", [SetupRequirementSpec(kind=REQUIREMENT_TOOL, name=n) for n in specs], tools=specs)
+    node = SetupNode(id=root, label="Tools", run=wizard)
+
+    async def resolve_node(node_id: str) -> Optional[SetupNode]:
+        return node if node_id == root else None
+
+    async def resolve_op(name: str) -> Optional[Resolved]:
+        return Resolved(ops[name], True) if name in ops else None
+
+    result = await execute_setup(root, resolve_node=resolve_node, resolve_op=resolve_op, approved=True)
+    answers = (result.root.run.steps if result.root is not None and result.root.run is not None else None) or {}
+    for name, spec in specs.items():
+        answer = answers.get(spec.name)
+        if answer is None or not answer.ok:
+            problems[name] = f"{name} could not be installed: {answer.detail if answer else result.detail}"
+    return problems
 
 
 # ── 3. readiness, and the setup run the app starts ────────────────────────────
@@ -623,7 +916,13 @@ def unsatisfied(req: SetupRequirementSpec) -> bool:
         return req.satisfied is False
     if req.kind == REQUIREMENT_PACK:
         return bool(req.missing)
-    if req.kind in (REQUIREMENT_DEPENDENCY, REQUIREMENT_SOURCE, REQUIREMENT_WEBAPP, REQUIREMENT_AUTOMATION):
+    if req.kind in (
+        REQUIREMENT_DEPENDENCY,
+        REQUIREMENT_SOURCE,
+        REQUIREMENT_WEBAPP,
+        REQUIREMENT_AUTOMATION,
+        REQUIREMENT_TOOL,
+    ):
         return req.satisfied is False
     return False
 
@@ -639,8 +938,9 @@ def to_do(req: SetupRequirementSpec) -> bool:
     return req.required and req.skipped is None and unsatisfied(req)
 
 
-async def readiness_of(project: "Project", deployment_id: str = "", *,
-                       include_ready: bool = False) -> ProjectReadinessSpec:
+async def readiness_of(
+    project: "Project", deployment_id: str = "", *, include_ready: bool = False
+) -> ProjectReadinessSpec:
     """What the footer warning reads: ready, or what is left and what nobody can set up here.
 
     ``include_ready`` (the Project setup page) also lists what is set up (``set_up``) and names each step's
@@ -649,28 +949,41 @@ async def readiness_of(project: "Project", deployment_id: str = "", *,
     if not deployment_id:  # what runs HERE: a source in setup, a web app that does not answer (and, asked, what does)
         running, automations = await asyncio.gather(
             _running_here(project, needs.sources, include_ready=include_ready),
-            _automations_here(project, include_ready=include_ready))
+            _automations_here(project, include_ready=include_ready),
+        )
         requirements += _beyond_credentials(running, requirements) + automations
     if include_ready:
         from flow_sdk.core.setup.derive import requirement_node_id  # noqa: PLC0415 — derive imports this module
 
         # A gap and an automation have no tree node: nobody can run a gap, and an automation is a choice.
-        requirements = [r if r.kind in (REQUIREMENT_GAP, REQUIREMENT_AUTOMATION)
-                        else r.model_copy(update={"node": requirement_node_id(r)}) for r in requirements]
+        requirements = [
+            r
+            if r.kind in (REQUIREMENT_GAP, REQUIREMENT_AUTOMATION)
+            else r.model_copy(update={"node": requirement_node_id(r)})
+            for r in requirements
+        ]
     left = [r for r in requirements if to_do(r)]
     return ProjectReadinessSpec(
-        project_id=str(project.id), ready=not left, to_do=left, updates=needs.updates,
+        project_id=str(project.id),
+        ready=not left,
+        to_do=left,
+        updates=needs.updates,
         optional=[r for r in requirements if not r.required and r.skipped is None and unsatisfied(r)],
         skipped=[r for r in requirements if r.skipped is not None and r.kind != REQUIREMENT_GAP],
         gaps=[r for r in requirements if r.kind == REQUIREMENT_GAP],
-        set_up=[r for r in requirements
-                if r.skipped is None and r.kind != REQUIREMENT_GAP and r.satisfied and not unsatisfied(r)]
-        if include_ready else [],
+        set_up=[
+            r
+            for r in requirements
+            if r.skipped is None and r.kind != REQUIREMENT_GAP and r.satisfied and not unsatisfied(r)
+        ]
+        if include_ready
+        else [],
     )
 
 
-def _beyond_credentials(running: list[SetupRequirementSpec],
-                        listed: list[SetupRequirementSpec]) -> list[SetupRequirementSpec]:
+def _beyond_credentials(
+    running: list[SetupRequirementSpec], listed: list[SetupRequirementSpec]
+) -> list[SetupRequirementSpec]:
     """One row per need: a source still in setup because a credential (or connection) it uses is not set up is
     that credential's row ("Used by: <source>"), not a second row of its own. A source shows only when it owes
     something beyond what is listed."""
@@ -678,8 +991,9 @@ def _beyond_credentials(running: list[SetupRequirementSpec],
     return [r for r in running if not (r.kind == REQUIREMENT_SOURCE and r.typeid in owed_by)]
 
 
-async def _running_here(project: "Project", sources: Optional[list] = None, *,
-                        include_ready: bool = False) -> list[SetupRequirementSpec]:
+async def _running_here(
+    project: "Project", sources: Optional[list] = None, *, include_ready: bool = False
+) -> list[SetupRequirementSpec]:
     """What values cannot show: each source still in setup, each web app whose server does not answer.
     ``include_ready`` adds the ones that are fine too (``satisfied=True``) — the setup page lists them as Ready.
 
@@ -687,14 +1001,20 @@ async def _running_here(project: "Project", sources: Optional[list] = None, *,
     "Setup required" button stays as cheap as the credential check it sits beside."""
     from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
     out = [
-        SetupRequirementSpec(kind=REQUIREMENT_SOURCE, name=str(source.name or source.provider),
-                             satisfied=source.status != SourceStatus.SETUP.value,
-                             typeid=str(source.typeid), used_by=[PROJECT],
-                             note=str(source.setup_detail or "not set up yet")
-                             if source.status == SourceStatus.SETUP.value else "",
-                             skipped=source.setup_skipped,
-                             **skip_always_of(project, [_root(source, ROOT_SOURCE)]))
+        SetupRequirementSpec(
+            kind=REQUIREMENT_SOURCE,
+            name=str(source.name or source.provider),
+            satisfied=source.status != SourceStatus.SETUP.value,
+            typeid=str(source.typeid),
+            used_by=[PROJECT],
+            note=_said("Data source", str(source.name or source.provider), source.setup_detail, "is not set up yet")
+            if source.status == SourceStatus.SETUP.value
+            else "",
+            skipped=source.setup_skipped,
+            **skip_always_of(project, [_root(source, ROOT_SOURCE)]),
+        )
         for source in (sources if sources is not None else await project_sources(project))
         if include_ready or source.status == SourceStatus.SETUP.value
     ]
@@ -723,11 +1043,18 @@ async def _running_here(project: "Project", sources: Optional[list] = None, *,
             logger.debug("adopting %s into its record failed: %s", app.name, exc)
         records[i], answers[i] = record.read(str(app.id)), True
     out += [
-        SetupRequirementSpec(kind=REQUIREMENT_WEBAPP, name=str(app.name), satisfied=bool(ok), used_by=[PROJECT],
-                             note=(rec.detail or f"{app.name} is not running") if not ok else "up",
-                             typeid=str(app.typeid), skipped=app.setup_skipped,
-                             **skip_always_of(project, [_root(app, ROOT_WEBAPP)]))
-        for app, rec, ok in zip(apps, records, answers) if include_ready or not ok
+        SetupRequirementSpec(
+            kind=REQUIREMENT_WEBAPP,
+            name=str(app.name),
+            satisfied=bool(ok),
+            used_by=[PROJECT],
+            note=_said("Web app", str(app.name), rec.detail, "is not running") if not ok else "up",
+            typeid=str(app.typeid),
+            skipped=app.setup_skipped,
+            **skip_always_of(project, [_root(app, ROOT_WEBAPP)]),
+        )
+        for app, rec, ok in zip(apps, records, answers)
+        if include_ready or not ok
     ]
     return out
 
@@ -740,8 +1067,11 @@ async def _automations_here(project: "Project", *, include_ready: bool = False) 
     project does not recommend are never rows."""
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
 
-    rules = [rule for rule in await Trigger.get_all({"match": {"project_id": str(project.id)}})
-             if rule.asset_ref and rule.recommended and not rule.is_builtin]
+    rules = [
+        rule
+        for rule in await Trigger.get_all({"match": {"project_id": str(project.id)}})
+        if rule.asset_ref and rule.recommended and not rule.is_builtin
+    ]
     by_parent: dict[str, list] = {}
     for rule in rules:
         by_parent.setdefault(str(rule.parent_type_id or ""), []).append(rule)
@@ -750,11 +1080,24 @@ async def _automations_here(project: "Project", *, include_ready: bool = False) 
     return [row for row in rows if include_ready or not row.satisfied]
 
 
+def _decided_note(decided: bool, enabled: bool) -> str:
+    """An automation row's line: the choice made on this computer, nothing while it is still open."""
+    if not decided:
+        return ""
+    return "On for this computer" if enabled else "Off for this computer"
+
+
 def _automation_row(rule: Any) -> SetupRequirementSpec:
-    return SetupRequirementSpec(kind=REQUIREMENT_AUTOMATION, name=str(rule.name), title=str(rule.name),
-                                typeid=str(rule.typeid), used_by=[PROJECT], satisfied=bool(rule.decided),
-                                needed_for=str(rule.description or ""),
-                                note="" if not rule.decided else ("on here" if rule.enabled else "off here"))
+    return SetupRequirementSpec(
+        kind=REQUIREMENT_AUTOMATION,
+        name=str(rule.name),
+        title=str(rule.name),
+        typeid=str(rule.typeid),
+        used_by=[PROJECT],
+        satisfied=bool(rule.decided),
+        needed_for=str(rule.description or ""),
+        note=_decided_note(rule.decided, rule.enabled),
+    )
 
 
 async def _automation_group_row(parent_typeid: str, rules: list) -> SetupRequirementSpec:
@@ -763,11 +1106,18 @@ async def _automation_group_row(parent_typeid: str, rules: list) -> SetupRequire
 
     parent = await Trigger.get_by_typeid(parent_typeid)
     decided = all(rule.decided for rule in rules)
-    note = "" if not decided else ("on here" if all(rule.enabled for rule in rules) else "off here")
+    note = _decided_note(decided, all(rule.enabled for rule in rules))
     name = str(getattr(parent, "name", "") or parent_typeid)
-    return SetupRequirementSpec(kind=REQUIREMENT_AUTOMATION, name=name, title=name, typeid=parent_typeid,
-                                used_by=[PROJECT], satisfied=decided, note=note,
-                                needed_for=str(getattr(parent, "description", "") or ""))
+    return SetupRequirementSpec(
+        kind=REQUIREMENT_AUTOMATION,
+        name=name,
+        title=name,
+        typeid=parent_typeid,
+        used_by=[PROJECT],
+        satisfied=decided,
+        note=note,
+        needed_for=str(getattr(parent, "description", "") or ""),
+    )
 
 
 async def decide_automation(project: "Project", typeid: str, on: bool) -> None:
@@ -791,9 +1141,19 @@ def setup_run_address(project_id: str, root: str = "") -> str:
     return setup_activity_path(root or f"project-{project_id}")
 
 
-async def start_setup(project: "Project", *, ai: bool = True, root: str = "", tree: Any = None,
-                      load_after: bool = True, providers: Any = None, dependency_approval: bool = True,
-                      ancestors: tuple[str, ...] = (), connect_here: bool = True, load_only: bool = False) -> str:
+async def start_setup(
+    project: "Project",
+    *,
+    ai: bool = True,
+    root: str = "",
+    tree: Any = None,
+    load_after: bool = True,
+    providers: Any = None,
+    dependency_approval: bool = True,
+    ancestors: tuple[str, ...] = (),
+    connect_here: bool = True,
+    load_only: bool = False,
+) -> str:
     """Start the project's setup in the background and return its address at once.
 
     The setup is the project's TREE (``core/setup/derive.ProjectTree``): every dependency, connection,
@@ -836,7 +1196,9 @@ async def start_setup(project: "Project", *, ai: bool = True, root: str = "", tr
                 SetupState,
             )
 
-            dependencies = providers if providers is not None else (await required_projects(project) if not root else [])
+            dependencies = (
+                providers if providers is not None else (await required_projects(project) if not root else [])
+            )
             # Best effort: a provider that is not ready is said, never a reason to stop setting this one up.
             held: list[str] = []
             for provider in dependencies:
@@ -854,11 +1216,16 @@ async def start_setup(project: "Project", *, ai: bool = True, root: str = "", tr
 
             async with SharedShell() as base:
                 result = await execute_setup(
-                    root or tree.root, resolve_node=tree.resolve_node, resolve_op=tree.resolve_op,
-                    subject_entity=f"project-{pid}", cwd=Path(mount) if mount else None, inputs=scope,
+                    root or tree.root,
+                    resolve_node=tree.resolve_node,
+                    resolve_op=tree.resolve_op,
+                    subject_entity=f"project-{pid}",
+                    cwd=Path(mount) if mount else None,
+                    inputs=scope,
                     shell=functools.partial(_setup_shell, inner=base),
                     # A person pressed Set up on THIS project: every node in it is theirs to run.
-                    approved=True, control=control,
+                    approved=True,
+                    control=control,
                 )
                 if load_after:
                     # Best effort: what IS set up loads (an app starts) even when something beside it is not.
@@ -867,9 +1234,15 @@ async def start_setup(project: "Project", *, ai: bool = True, root: str = "", tr
 
                     operational = LoadTree(tree)
                     loaded = await execute_setup(
-                        root or tree.root, resolve_node=operational.resolve_node, resolve_op=operational.resolve_op,
-                        subject_entity=f"project-{pid}", cwd=Path(mount) if mount else None, inputs=scope,
-                        shell=functools.partial(_setup_shell, inner=base), approved=True, control=control,
+                        root or tree.root,
+                        resolve_node=operational.resolve_node,
+                        resolve_op=operational.resolve_op,
+                        subject_entity=f"project-{pid}",
+                        cwd=Path(mount) if mount else None,
+                        inputs=scope,
+                        shell=functools.partial(_setup_shell, inner=base),
+                        approved=True,
+                        control=control,
                         # Its "done" (a source has nothing to load) must never stand in for a setup that fell
                         # short: the run's record stays the setup's own verdict.
                         record=result.ok,
@@ -917,14 +1290,14 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
                 return True, "Available on the hub"
         except Exception as exc:  # noqa: BLE001 — not knowing is said, never raised
             return False, f"Could not ask the hub about {provider}: {exc}"
-        return False, f"No {provider} sign-in on this machine or on the hub"
+        return False, f"No {provider} sign-in on this computer or on the hub"
     if kind == "connection":
         from flow_sdk.builtin.data_source import connection_need  # noqa: PLC0415
 
         need = await connection_need(provider)
         if need is not None:
             return False, need.detail
-        from flow_sdk.core.oauth.provider_registry import grant_gap, missing_granted  # noqa: PLC0415
+        from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
 
         # Checked against what the provider GRANTED, when that is known: a read-only grant cannot write back.
         if missing := await missing_granted(provider, [s for s in scopes.split(",") if s]):
@@ -976,9 +1349,19 @@ def setup_shell_answers(command: str) -> bool:
     return _own_check(command) is not None
 
 
-async def _setup_shell(command: str, *, timeout_seconds: float, workdir: Path, extra_env: Optional[dict] = None,
-                       platform: str = "", stop: Optional[asyncio.Event] = None, on_output=None,
-                       on_spawn=None, fresh: bool = False, inner=None):
+async def _setup_shell(
+    command: str,
+    *,
+    timeout_seconds: float,
+    workdir: Path,
+    extra_env: Optional[dict] = None,
+    platform: str = "",
+    stop: Optional[asyncio.Event] = None,
+    on_output=None,
+    on_spawn=None,
+    fresh: bool = False,
+    inner=None,
+):
     """The setup's shell: its own credential checks answered here, everything else run as usual.
 
     Every step checks its goal before it asks, and ``flow credentials check`` as a process imports
@@ -995,9 +1378,17 @@ async def _setup_shell(command: str, *, timeout_seconds: float, workdir: Path, e
 
     own = _own_check(command)
     if own is None:
-        return await (inner or run_shell)(command, timeout_seconds=timeout_seconds, workdir=workdir,
-                                          extra_env=extra_env, platform=platform, stop=stop,
-                                          on_output=on_output, on_spawn=on_spawn, fresh=fresh)
+        return await (inner or run_shell)(
+            command,
+            timeout_seconds=timeout_seconds,
+            workdir=workdir,
+            extra_env=extra_env,
+            platform=platform,
+            stop=stop,
+            on_output=on_output,
+            on_spawn=on_spawn,
+            fresh=fresh,
+        )
     from flow_sdk.builtin.credential_status import credentials_status, why_not_ready  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.schema.data_spec.returned_value_spec import CliResult, ExitCode  # noqa: PLC0415
@@ -1011,8 +1402,13 @@ async def _setup_shell(command: str, *, timeout_seconds: float, workdir: Path, e
     ready = row is not None and row.get("state") == "connected"
     said = json.dumps({"name": name, "declared": row is not None, "ready": ready})
     # Why it is not ready rides as the answer's detail: a step's check says it in its own words.
-    return CliResult.of_process(command, 0 if ready else int(ExitCode.NOT_YET), said,
-                                duration_s=time.monotonic() - started, detail=why_not_ready(row))
+    return CliResult.of_process(
+        command,
+        0 if ready else int(ExitCode.NOT_YET),
+        said,
+        duration_s=time.monotonic() - started,
+        detail=why_not_ready(row),
+    )
 
 
 def _release_control(key: tuple[str, str], control: Any, _task: "asyncio.Task") -> None:
@@ -1084,6 +1480,7 @@ class SkipRefused(ValueError):
 async def requirement_of(project: "Project", typeid: str, name: str = "") -> SetupRequirementSpec:
     """The requirement ``typeid`` (a dependency: the project's typeid and its ``name``) as the project's setup
     lists it — what a skip may act on, and nothing else."""
+
     def match(reqs: list[SetupRequirementSpec]) -> Optional[SetupRequirementSpec]:
         # The typeid names it — save the ones that share one: a dependency (the project's) and a connection no
         # template ships (the project's too), told apart by name.
@@ -1096,9 +1493,9 @@ async def requirement_of(project: "Project", typeid: str, name: str = "") -> Set
 
 
 def _marks_project(req: SetupRequirementSpec) -> bool:
-    """A local skip kept in the project's own map: a dependency (flow.json is its record) and a need no row of the
-    project holds yet (its template is every project's)."""
-    return req.kind == REQUIREMENT_DEPENDENCY or (req.kind == REQUIREMENT_PACK and not req.declared)
+    """A local skip kept in the project's own map: a dependency (flow.json is its record), a tool (no record of its
+    own) and a need no row of the project holds yet (its template is every project's)."""
+    return req.kind in (REQUIREMENT_DEPENDENCY, REQUIREMENT_TOOL) or (req.kind == REQUIREMENT_PACK and not req.declared)
 
 
 async def _record_of(req: SetupRequirementSpec):
@@ -1112,8 +1509,9 @@ async def _record_of(req: SetupRequirementSpec):
     return record
 
 
-async def skip_requirement(project: "Project", typeid: str, *, scope: str = SKIP_LOCAL, name: str = "",
-                           note: str = "", by: str = "") -> None:
+async def skip_requirement(
+    project: "Project", typeid: str, *, scope: str = SKIP_LOCAL, name: str = "", note: str = "", by: str = ""
+) -> None:
     """Skip a requirement of ``project``'s setup.
 
     * ``local`` — a mark on its own record, on this machine (``core/setup/skip_mark``): it stops counting and its
@@ -1219,12 +1617,16 @@ async def _delete_folder_asset(mount: Path, record: Any) -> None:
 
 
 #: How each kind of root is uninstalled — through its own delete, then staged.
-_UNINSTALL = {ROOT_CREDENTIAL: _delete_credential_staged, ROOT_SOURCE: _delete_source,
-              ROOT_AGENT: _delete_folder_asset, ROOT_WEBAPP: _delete_folder_asset}
+_UNINSTALL = {
+    ROOT_CREDENTIAL: _delete_credential_staged,
+    ROOT_SOURCE: _delete_source,
+    ROOT_AGENT: _delete_folder_asset,
+    ROOT_WEBAPP: _delete_folder_asset,
+}
 
 
 async def _uninstall(project: "Project", roots: list[RootRef]) -> None:
-    """"Skip → Always": each root leaves the project folder and the index through its own delete, then every
+    """ "Skip → Always": each root leaves the project folder and the index through its own delete, then every
     derived credential no remaining root needs; git stages each removal."""
     from flow_sdk.core import Entity  # noqa: PLC0415
 

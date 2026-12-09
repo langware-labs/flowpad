@@ -7,11 +7,15 @@ import {
   dataContext,
   ExecutionEnvironmentStatus,
   PageId,
+  type RemoteControlStatus,
   ViewType,
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
+import { DEVICE_REQUEST_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { readRemoteControlStatus, useRemoteControlStatus } from '@src/components/remote-control/RemoteControlPanel';
 import { credentialsPointer } from '@src/components/credentials-view/credentials-pointer';
 import { useContext } from '@src/hooks/useContext';
 import { useProjects } from '@src/hooks/use-projects';
@@ -23,6 +27,7 @@ import {
   isLaunched,
   isUserMachine,
   nextSandboxName,
+  splitOwnMachine,
   type SandboxDetails,
 } from '@src/hooks/use-sandboxes';
 import { StepList } from '@src/components/ui/step-list';
@@ -32,7 +37,12 @@ import { ConnectMachineDialog } from './ConnectMachineDialog';
 import { ShareSandboxDialog } from './ShareSandboxDialog';
 import { LoginAccessDialog } from './LoginAccessDialog';
 import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
-import { HubItemsSection } from './HubItemsSection';
+import { AccessKeysSection, useAccessKeys } from './AccessKeysSection';
+import { DeviceSetupPage } from './DeviceSetupPage';
+import { RemoteAccessLine } from './RemoteAccessLine';
+import { TurnOnRemoteControlDialog } from './TurnOnRemoteControlDialog';
+import { HomeTiles, useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
+import { HomePropertiesPanel } from '@src/components/home-tiles/HomePropertiesPanel';
 import { hubProjectAssetDock } from '@src/lib/hub-page-url';
 import { FirstAgentCard } from './first-agent/FirstAgentCard';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -59,7 +69,7 @@ import {
 import { Button } from '@src/components/ui/button';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { consumeInboundParams } from '@src/navigation/inbound-link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isSignedInAsMe } from './signed-in-as-me';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 
@@ -282,6 +292,60 @@ function LoginLine({ loggedInUser, autoLogin }: { loggedInUser?: string | null; 
 
 const BULK_ICON: Record<BulkAction, typeof Trash2> = { upgrade: ArrowUpCircle, signout: LogOut, delete: Trash2 };
 
+/** What a connected computer last reported about its remote control (`node_config.remote_control`), if anything. */
+function remoteControlOf(node: ComputeNode): { on?: boolean; key_count?: number } | null {
+  const reported = node.node_config?.remote_control;
+  return reported && typeof reported === 'object' ? (reported as { on?: boolean; key_count?: number }) : null;
+}
+
+/**
+ * This machine's own remote control, inside the desktop app (null on the hub, and until read). The
+ * app lists its machine twice — its own `@local` card and the node it registered on the hub — and
+ * this is what lets the Machines page show it once: `node_typeid` names the hub node to leave out.
+ */
+function useOwnRemoteControl(enabled: boolean, keyCount: number | undefined): RemoteControlStatus | null {
+  // The same copy the top bar shows, so the card and the bar cannot disagree.
+  const status = useRemoteControlStatus();
+  const own = enabled && !isHubOnly();
+  useEffect(() => {
+    if (own) void readRemoteControlStatus();
+    // Read again when the account's keys change: adding the first one registers the machine on the hub.
+  }, [own, keyCount]);
+  return own ? status : null;
+}
+
+/**
+ * A connected computer's access-key line. "Access key set" is the ACCOUNT's keys (known before the
+ * machine reports anything); on/off is what the machine reported. Without a key nothing is on.
+ */
+function AccessKeyState({ hasKey, on }: { hasKey: boolean; on: boolean }) {
+  const { t } = useLingui();
+  const live = hasKey && on;
+  // Written here, not in a helper handed `t`: the Lingui macro only rewrites a `t` it can see come from the hook.
+  const text = !hasKey
+    ? t`No access key · remote control off`
+    : live
+      ? t`Access key set · remote control on`
+      : t`Access key set · remote control off`;
+  return (
+    <span
+      className={`flex min-w-0 items-center gap-1.5 text-xs ${
+        live
+          ? 'text-green-600 dark:text-green-400'
+          : hasKey
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-muted-foreground'
+      }`}
+      data-testid="sandbox-access-key-state"
+      data-key={hasKey ? 'set' : 'none'}
+      data-remote-control={live ? 'on' : 'off'}
+    >
+      <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
+
 /** The one confirm every bulk action goes through: what will run, and how many are skipped. */
 function BulkActionConfirm({
   action,
@@ -324,10 +388,26 @@ function BulkActionConfirm({
  */
 /** `machines` renders only the Machines page (/dock/hub/machines); the default is the home. */
 export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
+  // `relative`: the home's side panel sits on this edge and does not scroll with the page.
+  return (
+    <div className="relative h-full">
+      <HubHomePage view={view} />
+    </div>
+  );
+}
+
+function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   const showMachines = view === 'machines';
   const { t } = useLingui();
   const { currentUser } = useAuth();
-  const { navigation } = useDockNavigation();
+  const { navigation, currentDock } = useDockNavigation();
+  // Access keys open remote control of the person's own machines: read for the Machines page only.
+  const accessKeys = useAccessKeys(showMachines && !!currentUser);
+  const accessKeyRequest = currentDock?.accessKeyRequest ?? null;
+  const turnOnRequest = currentDock?.remoteControlConfirm ?? null;
+  // A phone that scanned a machine's code: the page is the setup question until it is answered.
+  const deviceRequest = (showMachines && currentUser && currentDock?.deviceRequest) || null;
+  const ownRemoteControl = useOwnRemoteControl(showMachines && !!currentUser, accessKeys.keys?.length);
 
   /** Open the Credentials view.
    *
@@ -365,6 +445,34 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
     details,
     refetch,
   } = useSandboxes({ pollMachines: showMachines });
+  // The machine an "Add access key" link came from, when the page was opened by one.
+  const requestNode = accessKeyRequest?.node ?? null;
+  const requestMachine = useMemo(
+    () => (requestNode ? (sandboxes.find((d) => d.typeId.toString() === requestNode) ?? null) : null),
+    [sandboxes, requestNode],
+  );
+  const deviceRequestNode = deviceRequest?.node ?? null;
+  const deviceRequestMachine = useMemo(
+    () => (deviceRequestNode ? (sandboxes.find((d) => d.typeId.toString() === deviceRequestNode) ?? null) : null),
+    [sandboxes, deviceRequestNode],
+  );
+  const turnOnNode = turnOnRequest?.node ?? null;
+  const turnOnMachine = useMemo(
+    () => (turnOnNode ? (sandboxes.find((d) => d.typeId.toString() === turnOnNode) ?? null) : null),
+    [sandboxes, turnOnNode],
+  );
+  // One card per machine inside the desktop app: the hub node this machine registered is the same computer as
+  // its own `@local` card, so that card carries the name and the access-key line and the hub node's is left out.
+  const ownHubNode = ownRemoteControl?.node_typeid ?? null;
+  const { localCard, machines } = useMemo(() => {
+    const own = splitOwnMachine(sandboxes, ownHubNode);
+    return {
+      localCard: own.localCard,
+      machines: own.hidden ? sandboxes.filter((d) => d !== own.hidden) : sandboxes,
+    };
+  }, [sandboxes, ownHubNode]);
+  const isOwnCard = (node: ComputeNode) => node === localCard;
+  const cardName = (node: ComputeNode) => (isOwnCard(node) && ownRemoteControl?.machine_name) || node.name;
   // Absent on older hubs that don't advertise the flag yet — treat as enabled.
   const sandboxesEnabled = dataContext.bootstrapInfo?.sandboxes_enabled !== false;
   // `sandboxes_enabled` says the hub can provision CLOUD sandboxes. A machine a
@@ -379,11 +487,10 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
   // name what it is about to destroy.
 
   // Active hides machines the provider no longer has (Not found).
-  const firstAgentRef = useRef<HTMLDivElement>(null);
   const [wizardActive, setWizardActive] = useState(false);
   const [machineFilter, setMachineFilter] = useState<'active' | 'all'>('active');
-  const activeSandboxes = sandboxes.filter((d) => details[d.id]?.status !== ExecutionEnvironmentStatus.NOT_FOUND);
-  const shownSandboxes = machineFilter === 'all' ? sandboxes : activeSandboxes;
+  const activeSandboxes = machines.filter((d) => details[d.id]?.status !== ExecutionEnvironmentStatus.NOT_FOUND);
+  const shownSandboxes = machineFilter === 'all' ? machines : activeSandboxes;
 
   // Multi-select. Only cards on screen count: `selectedNodes` is derived from
   // what is shown, so a filter change can never send a hidden card to a bulk action.
@@ -489,7 +596,7 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
             </div>
 
             {/* First agent: describe → its own sandbox + a channel → it answers. */}
-            <div ref={firstAgentRef} className="w-full">
+            <div className="w-full">
               <FirstAgentCard onActiveChange={setWizardActive} />
             </div>
 
@@ -499,16 +606,30 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
                 {/* Projects — the Vibe home's project strip, reused as-is (ProjectActionsRow). */}
                 <ProjectActionsRow className="w-full self-start" />
 
-                {/* The counters as tabs over the items they count. */}
-                <HubItemsSection
-                  onCreate={() => firstAgentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                />
+                {/* One icon per agent: a click selects it into the side panel, a double click opens it. */}
+                <HubTiles />
               </>
             )}
           </>
         )}
 
-        {showMachines && (
+        {showMachines && deviceRequest && (
+          <DeviceSetupPage
+            request={deviceRequest}
+            machineName={deviceRequestMachine?.name}
+            email={currentUser?.email ?? ''}
+            firstKey={accessKeys.keys?.length === 0}
+            onDone={(offered) => {
+              // Off the address by a replace: Back or a reload must not ask again.
+              navigation.replaceDock(
+                navigation.here.withOption(DEVICE_REQUEST_PARAM, null).withOption(NODE_PARAM, null),
+              );
+              if (offered) void accessKeys.reload();
+            }}
+          />
+        )}
+
+        {showMachines && !deviceRequest && (
           <>
             {/* Pending invitations, also listed here beside the hub's Stream Inbox
             (`/dock/hub/stream_inbox`). Above Sandboxes deliberately: a sandbox share is the
@@ -519,6 +640,24 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
               <p className="-mt-2 text-xs text-muted-foreground">
                 <Trans>Accepting adds it to your Sandboxes below.</Trans>
               </p>
+            )}
+
+            {currentUser && (
+              <AccessKeysSection
+                keys={accessKeys.keys}
+                reload={accessKeys.reload}
+                email={currentUser.email ?? ''}
+                request={accessKeyRequest}
+                machineName={requestMachine?.name}
+                machineOn={!!requestMachine && remoteControlOf(requestMachine)?.on === true}
+              />
+            )}
+            {currentUser && (
+              <TurnOnRemoteControlDialog
+                request={turnOnRequest}
+                keys={accessKeys.keys}
+                machineName={turnOnMachine?.name}
+              />
             )}
 
             {/* Machines — the full screen behind a machine card's deep link; Home lists them in its Machines tab. */}
@@ -650,7 +789,7 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
                     >
                       {f === 'active' ? t`Active` : t`All`}{' '}
                       <span className="ms-1.5 opacity-70">
-                        ({f === 'all' ? sandboxes.length : activeSandboxes.length})
+                        ({f === 'all' ? machines.length : activeSandboxes.length})
                       </span>
                     </button>
                   ))}
@@ -711,10 +850,10 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
                           }}
                           disabled={!cardEnabled(d)}
                           className="min-w-0 flex-1 truncate text-start text-sm font-semibold hover:underline disabled:pointer-events-none"
-                          title={d.name || t`Sandbox`}
+                          title={cardName(d) || t`Sandbox`}
                           data-testid="sandbox-name"
                         >
-                          {d.name || t`Sandbox`}
+                          {cardName(d) || t`Sandbox`}
                         </button>
                       )}
                     </div>
@@ -754,19 +893,24 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
                         : null}
                       {/* A connected machine's own shells: each click spins out one more
                       terminal session on it (the same path as the terminal strip). */}
-                      {isDisconnected(details[d.id]) && (
+                      {/* A machine that registered itself for remote control has no shell on the hub
+                      yet: connecting one is an extra, so the button steps back and says what it adds —
+                      on the hub only; inside the desktop app such a machine offers no Connect. */}
+                      {isDisconnected(details[d.id]) && (!remoteControlOf(d) || isHubOnly()) && (
                         <Button
                           size="sm"
+                          variant={remoteControlOf(d) ? 'secondary' : 'default'}
                           onClick={() => setConnecting(d)}
                           aria-label={t`Connect this machine`}
                           data-testid="machine-connect"
                           className="h-7 shrink-0 px-2.5 text-xs"
                         >
                           <Plug className="me-1.5 h-3 w-3" />
-                          <Trans>Connect</Trans>
+                          {remoteControlOf(d) ? <Trans>Connect a shell</Trans> : <Trans>Connect</Trans>}
                         </Button>
                       )}
-                      {isUserMachine(d) && isOperable(details[d.id]) && (
+                      {/* A locked machine takes only its Remote control conversation: no terminal to offer. */}
+                      {isUserMachine(d) && isOperable(details[d.id]) && d.node_config?.locked !== true && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -914,6 +1058,22 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
                       autoLogin={d.auto_login}
                     />
                     <NodeAgents node={d} />
+                    {/* The app's own card says what the machine itself reports; any other, what it last told the hub. */}
+                    {isOwnCard(d) && accessKeys.keys && (
+                      <AccessKeyState hasKey={accessKeys.keys.length > 0} on={ownRemoteControl?.on === true} />
+                    )}
+                    {/* Someone's own machine, seen from another device: what the machine itself answers. */}
+                    {isUserMachine(d) && !isOwnCard(d) && (
+                      <RemoteAccessLine
+                        nodeTypeId={`compute_node-${d.id}`}
+                        machineName={cardName(d)}
+                        whenOff={
+                          accessKeys.keys && (
+                            <AccessKeyState hasKey={accessKeys.keys.length > 0} on={remoteControlOf(d)?.on === true} />
+                          )
+                        }
+                      />
+                    )}
                   </div>
                 ))}
               </div>
@@ -1039,6 +1199,17 @@ export function HubHome({ view = 'home' }: { view?: 'home' | 'machines' }) {
       {/* Deleting a project is not undoable and it is shared — the people it was
           shared with lose it too — so it asks first, unlike the sandbox rows. */}
     </div>
+  );
+}
+
+/** The hub home's agent icons and the side panel of the one selected. */
+function HubTiles() {
+  const home = useHubHomeTiles();
+  return (
+    <>
+      <HomeTiles home={home} className="w-full self-start" />
+      <HomePropertiesPanel home={home} />
+    </>
   );
 }
 

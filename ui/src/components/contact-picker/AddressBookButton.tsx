@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { BookUser } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { type ConversationParticipant, type User } from '@sdk';
+import { normalizeEmail, type ConversationParticipant, type IChatRoom, type User } from '@sdk';
+import { RoomRow } from '@src/components/stakeholders/rows';
+import { filterRooms, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
@@ -19,6 +21,10 @@ interface AddressBookButtonProps {
   enabled?: boolean;
   disabled?: boolean;
   testId?: string;
+  /** The project the pick is for: its members and stakeholders are listed first. */
+  projectId?: string | null;
+  /** Given: the rooms that have no conversation yet are offered too, and picking one calls this. */
+  onPickRoom?: (room: IChatRoom) => void;
 }
 
 /**
@@ -35,15 +41,54 @@ export function AddressBookButton({
   enabled = true,
   disabled,
   testId = 'address-book-button',
+  projectId = null,
+  onPickRoom,
 }: AddressBookButtonProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   // The contact whose detail dialog is open (null = closed).
   const [detailFor, setDetailFor] = useState<User | null>(null);
-  const { contacts, refetch } = useContacts(excludeUserId, enabled && open);
+  const [adding, setAdding] = useState(false);
+  const { contacts } = useContacts(excludeUserId, enabled && open);
 
-  const filtered = useMemo(() => filterContacts(contacts, query), [contacts, query]);
+  // The project's own first: its members and stakeholders, as the address book answers for this project.
+  const { projects } = useStakeholderProjects(enabled && open && !!projectId);
+  const { entries, rooms } = useAddressBook({
+    project: projectId,
+    discover: !!onPickRoom,
+    enabled: enabled && open && (!!projectId || !!onPickRoom),
+  });
+  const { mine, rest, standing } = useMemo(() => {
+    // One person may be several contact rows: the book names them by contact id, hub id or email.
+    const known = new Map<string, 'member' | 'stakeholder'>();
+    for (const e of entries) {
+      if (e.kind !== 'person' || !e.project) continue;
+      for (const k of [e.id, e.user_id, normalizeEmail(e.email)]) if (k) known.set(k, e.project);
+    }
+    const standing = (u: User) => [u.id, u.user_id, normalizeEmail(u.email)].map((k) => known.get(k ?? '')).find(Boolean) ?? null;
+    const found = filterContacts(contacts, query);
+    return { mine: found.filter((u) => standing(u)), rest: found.filter((u) => !standing(u)), standing };
+  }, [contacts, query, entries]);
+  const roomRows = filterRooms(rooms, query)
+    .filter((r) => !r.conversation_id)
+    .map((r) => (
+      <RoomRow
+        key={`${r.channel}:${r.address}`}
+        room={r}
+        note={<Trans> · no conversation yet</Trans>}
+        onClick={() => {
+          onPickRoom?.(r);
+          setOpen(false);
+        }}
+        testId={`${testId}-room`}
+      />
+    ));
+  const headed = mine.length > 0 || roomRows.length > 0;
+  const sections = [
+    { title: projects.find((p) => p.id === projectId)?.displayName ?? '', contacts: mine },
+    { title: headed ? <Trans>Everyone</Trans> : undefined, lead: roomRows, contacts: rest },
+  ];
 
   const selectedKeys = useMemo(() => new Set(value.map(participantKey).filter(Boolean)), [value]);
 
@@ -77,7 +122,7 @@ export function AddressBookButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm" data-testid={`${testId}-modal`}>
           <DialogHeader>
-            <ContactsTitle refetch={refetch} testId={testId} />
+            <ContactsTitle onAdd={() => setAdding(true)} testId={testId} />
           </DialogHeader>
 
           <Input
@@ -88,10 +133,20 @@ export function AddressBookButton({
           />
 
           <ContactRows
-            contacts={filtered}
+            contacts={[]}
+            sections={sections}
             testId={testId}
             onOpen={setDetailFor}
             selection={{ keys: selectedKeys, onToggle: toggle }}
+            chips={(u) => {
+              const what = standing(u);
+              return what ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {what === 'member' ? <Trans>member</Trans> : <Trans>stakeholder</Trans>}
+                </span>
+              ) : null;
+            }}
+            onAddClose={adding ? () => setAdding(false) : undefined}
           />
 
           <DialogFooter>

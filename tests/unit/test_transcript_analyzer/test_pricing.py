@@ -154,3 +154,26 @@ def test_usage_entry_to_dict_carries_cost_usd():
         **base,
     )
     assert cumulative.to_dict()["cost_usd"] == 0.0
+
+
+def test_opencode_prices_gemini_4_neon_at_its_own_rates():
+    """A Neon session is not costed at the GLM default (it was, as an unknown model)."""
+    from flow_sdk.transcript_analyzer.pricing.opencode import GEMINI_4_NEON, GLM_5_2, pricing_for
+
+    assert pricing_for("openrouter/google/gemini-4-neon") is GEMINI_4_NEON
+    assert pricing_for("google/gemini-4-neon") is GEMINI_4_NEON
+    assert pricing_for("openrouter/no-such/model") is GLM_5_2
+    rates = {item.dims["io"]: item.per_unit_usd * 1_000_000 for item in GEMINI_4_NEON.items}
+    assert rates == pytest.approx({"input": 3.0, "output": 15.0, "reasoning": 15.0, "cache_read": 0.15, "cache_write": 3.0})
+
+
+def test_opencode_bills_reasoning_and_cached_reads():
+    """Both were free: no row matched the ``reasoning`` and ``cache_read`` dims the opencode parser emits."""
+    from flow_sdk.transcript_analyzer.pricing.opencode import GEMINI_4_NEON, GLM_5_2
+
+    def entry(io: str, count: int) -> UsageEntry:
+        return UsageEntry(count=count, io=io, unit="token", id=io, session_id="s", worker="opencode", timestamp=None)
+
+    used = [entry("input", 1000), entry("output", 100), entry("reasoning", 400), entry("cache_read", 20000)]
+    assert GEMINI_4_NEON.cost(used) == pytest.approx((1000 * 3 + 500 * 15 + 20000 * 0.15) / 1_000_000)
+    assert GLM_5_2.cost(used) == pytest.approx((21000 * 1.40 + 500 * 4.40) / 1_000_000)

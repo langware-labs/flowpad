@@ -1,8 +1,7 @@
-import React, { useMemo } from 'react';
-import { TypeId } from '@sdk';
-import type { Project } from '@sdk';
-import { useEntity } from '@sdk/react/hooks';
+import React from 'react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { cn } from '@src/lib/utils';
+import { useProject } from '@src/hooks/use-project-name';
 
 interface ProjectChipProps {
   /** The owning project's id. Renders nothing when null/undefined or unresolved. */
@@ -19,13 +18,12 @@ interface ProjectChipProps {
  * registry via `iconForType('project')`, never hardcoded.
  */
 export function ProjectChip({ projectId, className }: ProjectChipProps): React.ReactElement | null {
-  const typeId = useMemo(() => (projectId ? new TypeId('project', projectId) : null), [projectId]);
-  const { data: project } = useEntity<Project>(typeId);
+  const project = useProject(projectId);
   if (!project) return null;
   const Icon = iconForType('project');
   return (
     <div
-      className={`flex h-7 max-w-[260px] items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground ${className ?? ''}`}
+      className={cn('flex h-7 max-w-[260px] items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground', className)}
       title={project.displayName ?? undefined}
       data-testid="project-name-chip"
     >

@@ -35,16 +35,18 @@ REFUSALS = {
     "key_rejected": "key_rejected",
     "cli_crashed": "cli_crashed",
     "budget_not_ready": "budget_not_ready",
+    "budget_used": "budget_used",
     "pinned_elsewhere": "pinned_source_unavailable",
 }
 src = lambda code: LLMSource(endpoint_typeid=f"llm_endpoint-{code}", reason="r", reason_code=code)  # noqa: E731
 
 
 def test_contract_tables():
-    assert len(CODE_TABLE) == 13 and CODE_TABLE["budget_not_ready"] == (
+    assert len(CODE_TABLE) == 14 and CODE_TABLE["budget_not_ready"] == (
         "transient_error",
         "wait",
     )  # the contract's table
+    assert CODE_TABLE["budget_used"] == ("config_error", "upgrade")  # a spent budget needs a person, never a relaunch
     for code, (health, fix) in CODE_TABLE.items():
         wire = LaunchError.of(LaunchErrorCode(code)).wire(
             "blocked", evidence="x" * 3000, facts={"folder": "/p", "provider": ""}
@@ -60,6 +62,7 @@ def test_contract_tables():
         (["not_installed", "no_key"], False, "not_installed"),
         (["signed_out", "key_rejected"], False, "key_rejected"),
         (["signed_out"], True, "budget_not_ready"),
+        (["signed_out", "budget_used"], False, "budget_used"),
     ):
         exc = llm_source.LLMSourceError("claude", [src(c) for c in sources])
         exc.budget_not_ready = flag
@@ -101,7 +104,9 @@ def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
     home.mkdir()
     # A trusted folder above a dependency does not cover it: Claude still asks for a git repository inside it.
-    (home / ".claude.json").write_text(json.dumps({"projects": {str(tmp_path.resolve()): {"hasTrustDialogAccepted": True}}}))
+    (home / ".claude.json").write_text(
+        json.dumps({"projects": {str(tmp_path.resolve()): {"hasTrustDialogAccepted": True}}})
+    )
     sessions = data / "records" / "agentic_process"
     project = data / "workspace" / "my-project"  # the person's own project, inside the instance folder
     mounted = [assistant, sessions / "p1" / "execution" / "assets", dep, other, project]
@@ -115,6 +120,7 @@ def test_headless_turn_failure():
     retry401 = {"type": "system", "subtype": "api_retry", "error_status": 401, "error": "authentication_failed"}
     for events, returncode, code in (
         ([retry401], None, "key_rejected"),
+        ([retry401, {"type": "result", "is_error": False, "result": "done"}], None, None),  # retried past it
         ([], 1, "cli_crashed"),
         ([{"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}], 1, "signed_out"),
         ([{"type": "result", "is_error": True, "result": "API Error: 500"}], 1, None),
@@ -158,6 +164,15 @@ async def test_headless_crash_latches_before_end_once():
     for frame, code in ((status_frame("exit-error", "x"), None), (final_end_frame(), "cli_crashed")):
         await base.latch_turn_failure(proc, worker, frame)
         assert ((await AgenticProcess.get_by_id(proc.id)).launch_failure or {}).get("code") == code
+
+
+async def test_an_answered_turn_clears_a_stale_sign_in_card():
+    await (proc := AgenticProcess(id=str(uuid.uuid4()), status="running", pty_mode=False)).save()
+    proc.latch_launch_failure(LaunchError.of(LaunchErrorCode.SIGNED_OUT, "401"), phase="first_turn")
+    worker = ClaudeCLIStreamWorker()
+    worker._observe_session_events({"type": "result", "is_error": False, "result": "done"})
+    await base.latch_turn_failure(proc, worker, final_end_frame())
+    assert (await AgenticProcess.get_by_id(proc.id)).launch_failure is None
 
 
 async def test_cli_killed_mid_turn_by_quitting_flowpad_is_not_a_crash(monkeypatch, tmp_path):
@@ -234,7 +249,11 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
     got._make_pty_exit_callback()(1)  # "No, exit"
     await coros[0]
     got = await AgenticProcess.get_by_id(proc.id)
-    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == ("failed", "bypass_warning", None)
+    assert (got.status, got.launch_failure["code"], got.launch_blocked()) == (
+        "error.bypass_warning",
+        "bypass_warning",
+        None,
+    )
 
 
 @pytest.mark.parametrize("kind, code", [("api_key", "key_rejected"), ("device", "signed_out")])

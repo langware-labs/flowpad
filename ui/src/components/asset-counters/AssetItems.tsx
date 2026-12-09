@@ -15,9 +15,14 @@ import type { AssetCounterGroup } from './types';
 
 /** `items` narrowed to those matching `query`. Each item is lower-cased once per list, not per keystroke. */
 export function useQuickSearch<T>(group: AssetCounterGroup<T>, items: T[], query: string): T[] {
+  return useQuickSearchBy(group.searchText, items, query);
+}
+
+/** {@link useQuickSearch} over any list: `searchText` says what an item is found by. Keep it stable (module-level). */
+export function useQuickSearchBy<T>(searchText: (item: T) => string, items: T[], query: string): T[] {
   const indexed = useMemo(
-    () => items.map((item) => ({ item, haystack: group.searchText(item).toLowerCase() })),
-    [items, group],
+    () => items.map((item) => ({ item, haystack: searchText(item).toLowerCase() })),
+    [items, searchText],
   );
   return useMemo(() => {
     const terms = quickSearchTerms(query);

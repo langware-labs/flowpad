@@ -190,7 +190,7 @@ status is classified first and the envelope is used as detail:
 
 To the person it is just a conversation. `ask-for-help` writes ONE `FlowMessage` of kind `help_request`
 (`FlowMessageKind.HELP_REQUEST`). Its attachments are ordinary files: `diagnosis.value.json` (the `run_diagnose`
-answer, `flow_sdk/diagnose`), `screen.value.json`, `session.value.json`, `logs.txt`, plus the person's own files — and
+answer, `flow_sdk/diagnose`), `screen.value.json`, `session.value.json`, `logs.value.json`, plus the person's own files — and
 `help_request.value.json` (`HelpRequestCarrier`), the carrier that marks the message on every machine, since the hub
 drops the `kind` field (`derive_help_request_kind` re-derives it on arrival). The carrier is plumbing and never shown.
 
@@ -205,14 +205,41 @@ drops the `kind` field (`derive_help_request_kind` re-derives it on arrival). Th
   (review before installing) and the sender's `ContentReviewDialog` (review before sending: Share / Leave out) are both it.
 - **The asker's side is a conversation:** no ticket state chip ("Waiting for pickup") and no Close ticket; those are the desk's.
 
+### One card: status, issue, root cause, three actions (2026-11-18)
+
+A help request and its diagnosis read as ONE card on the request's message (`DiagnosisCard`); the diagnosis
+message itself is not drawn beside a request (it still arrives, so its notification is raised).
+
+```
+Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
+Issue        the request, one line (the conversation's title)
+Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
+› Details    [▷ Open <the diagnosis worker's session>]
+[Fix] [Ask for help] [Done]
+```
+
+- **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
+- **Fix** is offered only when the diagnosis says it can apply its own fix here (`DiagnosisSpec.local_fix`,
+  `report.py --local-fix yes`). `help-request-fix` sends the turn into the SAME worker session
+  (`_run_diagnose(fix_of=…)`); what that session records lands as the request's diagnosis.
+- **A component bug** the diagnose suspects travels as `DiagnosisSpec.bug` (`--bug-package`, `--bug-version`,
+  `--bug-suspected`) and shows under Details.
+- **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
+  help desk (Flowpad support by default), whatever the cause.
+- **Done** archives the conversation and settles the warning or error it was started from.
+- **Details** holds the rest: the request in full, what happened, the root cause, the fix, whose it is, the
+  suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
+
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 
 **Diagnose & fix** and **Ask for help** are the same request; the diagnosis never holds it up.
 
 - `ask-for-help` writes the conversation and the person's `help_request` message at once and answers; the diagnosis
-  runs in the background (`_diagnose_then_deliver`) and lands as a `diagnosis` message of its own — its text the one
-  bottom line (`bottom_line`), `diagnosis.value.json` the details (held here unless the context is shared). Only then is
-  the request delivered.
+  runs in the background (`_diagnose_then_deliver`) and is folded into that same message — its last line becomes
+  `Diagnosis: <bottom line>` (`bottom_line`) and `diagnosis.value.json` rides on it as the details (held here unless
+  the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
+  The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
+  delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.
@@ -222,7 +249,8 @@ drops the `kind` field (`derive_help_request_kind` re-derives it on arrival). Th
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** keeps its three steps; Send opens the conversation at once and the same diagnosis message follows.
+- **Ask for help** keeps its three steps; Send opens the conversation at once, and the request reaches the helper
+  once its diagnosis is folded in.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 

@@ -4,14 +4,18 @@ import { useMessageSessions } from '@src/hooks/conversation/useMessageAutomation
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
+import { GuestMessageLine } from './GuestMessageLine';
+import { SteerLine } from './SteerLine';
+import { HelpRequestBar } from '@src/components/help/help-request';
+import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
 import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
 import {
   isHubHeld,
   ticketMessagesFromHub,
   Agent,
+  AgenticProcess,
   Conversation,
-  DataSource,
   fetchConversations,
   FlowMessage,
   MessageThread,
@@ -31,16 +35,37 @@ import {
   toplog,
   dataContext,
   dataManager,
+  computeNodeId,
+  isRemoteControlAssistant,
+  isRemoteControlKind,
+  remoteControlTitle,
+  REMOTE_CONTROL_CHANNEL,
 } from '@sdk';
+import { sendReply } from '@sdk/entities/notifications';
+import { RemoteControlBanner } from '@src/components/remote-control/RemoteControlBanner';
+import {
+  remoteControlQuestionsOf,
+  type RemoteControlQuestion,
+} from '@src/components/remote-control/RemoteControlOptions';
+import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
+import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
+import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
+import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
 const HUB_ONLY_KINDS = new Set(['sealed_value', 'sealed_ack', 'sealed_pending', 'sealed_request']);
+/** A message the feed draws as a line (or not at all), never as a bubble. */
+const isLineKind = (kind: unknown) =>
+  kind === FlowMessageKind.SESSION_EVENT ||
+  kind === FlowMessageKind.TICKET_EVENT ||
+  kind === FlowMessageKind.SEALED_NOTE ||
+  HUB_ONLY_KINDS.has(String(kind));
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import type { ITask, TaskableMessage } from '@sdk/entities/task';
-import { isClosedConversation, isHelpdeskKind } from '@sdk/entities/conversation';
+import { isClosedConversation, isHelpdeskKind, type ConversationParticipant } from '@sdk/entities/conversation';
 import { conversationFacets, type TicketState } from './conversation-category';
 import { TicketStatusControl } from './TicketStatusControl';
 import {
@@ -54,9 +79,14 @@ import { ThreadHeader } from './ThreadHeader';
 import { ThreadStack } from './ThreadStack';
 import { useAttentionPolling } from '@src/components/data-sources/useAttentionPolling';
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
-import { FlowMessageKind, markFlowMessagesReceived, DIAGNOSIS_FILE, attachmentDataString } from '@sdk/entities/flow-message';
+import {
+  FlowMessageKind,
+  markFlowMessagesReceived,
+  DIAGNOSIS_FILE,
+  HELP_REQUEST_FILE,
+} from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
-import { messageSummary } from './ChannelMessageExtras';
+import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
@@ -65,6 +95,7 @@ import { ConversationActions, ConversationEndedLine } from './ConversationAction
 import { useImplementPlan } from './useImplementPlan';
 import { useLocalUser } from './useLocalUser';
 import { useMarkIssuesSeen } from './useMarkIssuesSeen';
+import { PrivateMessageFrame } from './PrivateMessageFrame';
 import { useMarkLatestRead } from './useMarkLatestRead';
 import { useMembers } from '@src/hooks/use-members';
 import {
@@ -87,11 +118,11 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { useConversationMessageAttachments } from './useMessageAttachments';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
-import { sessionRole, useConversationSessions } from '@src/hooks/useConversationSessions';
+import { sessionRole, useConversationSessions, useLiveSessionNote } from '@src/hooks/useConversationSessions';
 import { useMyEmail } from '@src/hooks/use-my-email';
 import { taskIt, useMessageTasks } from './task-it';
 import {
@@ -108,15 +139,20 @@ import {
   promptTextOf,
   sentResultOf,
   sentRunSummaryOf,
+  sessionEventOf,
 } from './session-turns';
+import { participantLabelByUserId } from './participant-display';
+import { activityOf, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
 import { useRetryFailedPrompt } from './useRetryFailedPrompt';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
-import { buildConversationStatusPrompt, buildMessageStartPrompt } from './prompt-building';
-import { useConversationSession } from './useConversationSession';
+import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
+import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { applyProjectToConversation } from './apply-project-choice';
+import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 interface ConversationViewProps {
@@ -124,8 +160,9 @@ interface ConversationViewProps {
   /** Optional. Task-bound conversations (inbound .flowmsg) pass it; project-scoped do not. */
   task?: ITask | null;
   senderName?: string;
-  /** Wraps any action that needs a `cwd`/project. Provided by the parent (SharedTaskView / TaskDetailPanel). */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions (from `ConversationPanel`). Without it a session starts in
+   *  the saved project, else the scratch folder, and Implement plan needs a task already filed. */
+  project?: ConversationProject;
   /** Currently-selected message ids. Multiple entries when the selection
    *  came from clicking a context entity that's attached to more than one
    *  message — every one of those bubbles should light up together. */
@@ -153,14 +190,14 @@ interface ConversationViewProps {
 
 /** One side's feed, as its host needs it to lay both sides out by time. */
 export interface EmbeddedFeed {
-  /** `fromAsker`: the item is a message the conversation's initiator wrote (on a ticket, the person asking). */
-  items: { key: string; sortAt: number; fromAsker: boolean }[];
+  /** `activity`: on a ticket, what the desk's side did at that moment (null for the requester's own items). */
+  items: { key: string; sortAt: number; activity: TicketActivity | null }[];
   hasOlder: boolean;
   loadOlder: () => Promise<void>;
   /** The message window has landed (or failed): an empty `items` then means "no messages". */
   loaded: boolean;
-  /** Who wrote the earliest message here -- on a ticket, the person asking. */
-  firstSender: string | null;
+  /** The conversation's initiator by name -- on a ticket, the person asking. */
+  requester: string | null;
 }
 
 export interface ConversationEmbed {
@@ -177,12 +214,25 @@ export interface ConversationEmbed {
   /** Where this side's composer, and the lines that belong with it, are drawn. */
   composerSlot: HTMLElement | null;
   placeholder?: string;
+  /** Who this side's composer can tag, when it is more than the conversation's members. */
+  mentionable?: ConversationParticipant[];
 }
+
+/** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
+const carriesFile = (fm: FlowMessage, name: string) =>
+  (fm.attachment ?? []).some((f) => attachmentFileName(f) === name);
+const isHelpRequestMessage = (fm?: FlowMessage | null): boolean =>
+  !!fm && (fm.kind === FlowMessageKind.HELP_REQUEST || carriesFile(fm, HELP_REQUEST_FILE));
+const isDiagnosisMessage = (fm?: FlowMessage | null): boolean =>
+  !!fm && !isHelpRequestMessage(fm) && (fm.kind === FlowMessageKind.DIAGNOSIS || carriesFile(fm, DIAGNOSIS_FILE));
+
+/** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
+const NO_DRAFTS: FlowMessage[] = [];
 
 export function ConversationView({
   conversationId,
   task,
-  ensureMapped,
+  project,
   selectedMessageIds,
   onSelectMessage,
   onMostRecentMessageChange,
@@ -255,28 +305,37 @@ export function ConversationView({
     [conversation?.message_ids, allowedMessageIds],
   );
 
-  // Local-only drafts attached to this conversation. Filtered to the local
-  // user so a counterparty's stray draft never renders here. Match is built
-  // as an explicit $AND/$EQ tree — the SDK's multi-key plain-object shorthand
-  // doesn't recursively wrap operands, which makes real-time validate() crash.
-  const draftsRequest = useMemo(() => {
-    const eqClauses: Array<{ op: string; operands: unknown[] }> = [
-      { op: '$EQ', operands: ['conversation_id', conversationId] },
-      { op: '$EQ', operands: ['is_draft', true] },
-    ];
-    if (localUser?.id) {
-      eqClauses.push({ op: '$EQ', operands: ['sender_id', localUser.id] });
-    }
-    return new QueryRequest({
-      type: FlowMessage.type,
-      scope: [],
-      name: `drafts:${conversationId}`,
-      query: new QueryFilter({
-        match: { op: '$AND', operands: eqClauses } as Record<string, unknown>,
+  // The drafts this conversation shows in its feed: a live session's replies held for review (each its own
+  // editable bubble) and private messages (messages only this person sees — PrivateMessageFrame). The
+  // draft typed in the composer is NOT one of them — the composer holds it — so typing never touches this
+  // query. Match is an explicit operator tree — the SDK's multi-key plain-object shorthand doesn't
+  // recursively wrap operands, which makes real-time validate() crash.
+  const draftsRequest = useMemo(
+    () =>
+      new QueryRequest({
+        type: FlowMessage.type,
+        scope: [],
+        name: `drafts:${conversationId}`,
+        query: new QueryFilter({
+          match: {
+            op: '$AND',
+            operands: [
+              { op: '$EQ', operands: ['conversation_id', conversationId] },
+              { op: '$EQ', operands: ['delivery_status', 'draft'] },
+              {
+                op: '$OR',
+                operands: [
+                  { op: '$IS_NOT_NULL', operands: ['remote_worker_session_id'] },
+                  { op: '$EQ', operands: ['draft_options.private', true] },
+                ],
+              },
+            ],
+          } as Record<string, unknown>,
+        }),
       }),
-    });
-  }, [conversationId, localUser?.id]);
-  const { data: draftMessages = [] } = useEntitiesQuery<FlowMessage>(draftsRequest, {
+    [conversationId],
+  );
+  const { data: draftMessages = NO_DRAFTS } = useEntitiesQuery<FlowMessage>(draftsRequest, {
     // Drafts are local rows: only a runtime that keeps a local store has any to show.
     enabled: !!conversationId && dataContext.caps.localFiles,
   });
@@ -316,7 +375,9 @@ export function ConversationView({
     if (!staffRead) return;
     let current = true;
     void ticketMessagesFromHub(conversationId)
-      .then((rows) => current && rows && setStaffRows({ conversationId, rows: rows.map((row) => new FlowMessage(row)) }))
+      .then(
+        (rows) => current && rows && setStaffRows({ conversationId, rows: rows.map((row) => new FlowMessage(row)) }),
+      )
       .catch(() => undefined);
     return () => {
       current = false;
@@ -443,22 +504,56 @@ export function ConversationView({
   // instant any session in the thread exists (live or in-flight).
   // A message's ⋮ menu starts a worker on THAT message — the header's launch
   // lifecycle, one instance for the whole feed, with a message-pinned prompt.
-  const buildStatusPrompt = useCallback(() => buildConversationStatusPrompt(conversationTypeId), [conversationTypeId]);
-  const { launch: launchWorker } = useConversationSession({
+  // A worker opened here is told when the user has a live session open on the other machine.
+  const liveSessionNote = useLiveSessionNote(conversationId, useAuth().cloudUser?.id);
+  const buildStatusPrompt = useCallback(
+    () => withLiveSessionNote(buildConversationStatusPrompt(conversationTypeId), liveSessionNote),
+    [conversationTypeId, liveSessionNote],
+  );
+  const { launch: launchWorker, conversationProcess } = useConversationSession({
     conversation: conversation ?? null,
-    ensureMapped,
+    project,
     buildPrompt: buildStatusPrompt,
   });
   // Launching a worker is desktop work: on a phone no message (bubble or its menu) offers it.
   const mobile = useIsMobile();
+  // A machine's Remote control conversation. Seen from another device (the hub page on a phone) it carries the
+  // strip that says open / locked and unlocks; at the machine itself the top bar says it, and there is no strip.
+  const isRemoteControl = isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
+  const ownNode = useRemoteControlOwnNode();
+  const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
+  const namedNode = isRemoteControl ? dockNode : null;
+  // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
+  const lookedUpNode = useRemoteControlMachine(
+    isRemoteControl && !namedNode && !dataContext.caps.localFiles ? conversationId : null,
+  );
+  const remoteNode = namedNode ?? lookedUpNode;
+  const drivenNode =
+    remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;
+  const remoteAccess = useRemoteAccess(drivenNode);
+  const remoteLocked = !!drivenNode && remoteAccess.view.state !== 'open' && remoteAccess.view.state !== 'loading';
+  const remoteNotApproved = ['not_approved', 'pending', 'off'].includes(remoteAccess.view.state);
+  // An option button answers the question the way typing it would: the option, as the owner's next message.
+  const answerRemoteControlQuestion = useCallback(
+    (option: string) => {
+      void sendReply({ conversationId }, option)
+        .then(() => refetch())
+        .catch((error) => console.error('[ConversationView] answer failed', error));
+    },
+    [conversationId, refetch],
+  );
   const launchWorkerOnMessage = useCallback(
     (messageId: string, worker: WorkerType) =>
       launchWorker(
         worker,
-        () => buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+        () =>
+          withLiveSessionNote(
+            buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
+            liveSessionNote,
+          ),
         messageId,
       ),
-    [launchWorker, conversationTypeId],
+    [launchWorker, conversationTypeId, liveSessionNote],
   );
 
   const { runImplementPlan, openPlanSession } = useImplementPlan({
@@ -466,7 +561,7 @@ export function ConversationView({
     conversationId,
     conversation,
     pointers,
-    ensureMapped,
+    project,
   });
 
   // View Plan opens the spec's `.md` in the Milkdown dock — read-write,
@@ -501,7 +596,7 @@ export function ConversationView({
   // The message the composer answers — local composer state, not navigation (nothing is shown
   // differently; the next send quotes it).
   const [replyTo, setReplyTo] = useState<FlowMessage | null>(null);
-  useEffect(() => setReplyTo(null), [conversationId]);
+  useEffect(() => setReplyTo(null), [conversationId, threadId]);
   // What the channel lets a person do to one message — read off its spec. Reply is the `replies`
   // trait (Flowpad's own chat included); a native message is answered by its hub id, a channel's
   // by its origin.
@@ -509,6 +604,7 @@ export function ConversationView({
     ? {
         quotes: !!channelSpec.quotes,
         reacts: !!channelSpec.reacts,
+        answersInvites: !!channelSpec.answers_invites,
         native: channelSpec.transport === ChannelTransport.Flowpad,
       }
     : null;
@@ -519,6 +615,21 @@ export function ConversationView({
   // The sessions automations started on this conversation's messages (one live query): the chip on each
   // message, and the lifecycle line's handling / didn't-finish states.
   const { automation: automationSessions, manual: manualSessions } = useMessageSessions(conversationId);
+  // X on a message's session chip. Removing the conversation's last session un-files it from its project: the
+  // next launch picks one again. A conversation from a remote project keeps it — its mapping would file it there again.
+  const detachSession = useCallback(
+    (session: AgenticProcess, messageId: string) => {
+      void detachMessageFromSession(session, messageId).then((detached) => {
+        if (!detached || !conversationId || conversation?.remote_project_id) return;
+        if (conversationProcess || automationSessions.size > 0) return;
+        if ([...manualSessions.keys()].some((id) => id !== messageId)) return;
+        applyProjectToConversation(conversationId, null).catch((err) => {
+          console.error('[ConversationView] clear project after last session failed', err);
+        });
+      });
+    },
+    [conversationId, conversation?.remote_project_id, conversationProcess, automationSessions, manualSessions],
+  );
   const lifecycles = useMemo(() => {
     // A channel nobody here answers still shows the way of a message an automation's agent took.
     if (!answered && automationSessions.size === 0) return null;
@@ -708,6 +819,13 @@ export function ConversationView({
     if (!call) return null;
     return { call, answer: calls.answerByCall.get(call.call_id) ?? null, running: runningCalls.has(call.call_id) };
   };
+  /** The message that carries the diagnosis card: the first help request, else the first diagnosis. */
+  const diagnosisCardId = useMemo(() => {
+    const feed = orderedItems.flatMap((it) =>
+      it.kind === ConversationItemKind.POINTER ? [messagesById.get(it.messageId)] : [],
+    );
+    return (feed.find(isHelpRequestMessage) ?? feed.find(isDiagnosisMessage))?.id ?? null;
+  }, [orderedItems, messagesById]);
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
@@ -716,20 +834,38 @@ export function ConversationView({
           it.kind === ConversationItemKind.POINTER &&
           (calls.answerMessageIds.has(it.messageId) ||
             itSends.replyMessageIds.has(it.messageId) ||
+            // A diagnosis shows on the conversation's one card (DiagnosisCard), not as a message of its own.
+            (it.messageId !== diagnosisCardId && isDiagnosisMessage(getFm(it.messageId))) ||
             // The hub's "Resolved: …" line repeats what the issue's card already shows (it is updated in place).
             !!getFm(it.messageId)?.issue_reply?.follow_up)
         ),
     );
+    // A help-desk ticket is one thread: its messages are never folded into threads of their own.
+    if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
     if (threadId) {
       const inThread = feed.filter((it) => itemThreadId(it, getFm) === threadId);
       return anchorSessionItems(inThread, getFm, sessionAnchors);
     }
+    // A ticket reads top to bottom: a reply must not fold the customer's request into a thread row.
+    if (embed) return anchorSessionItems(feed, getFm, sessionAnchors);
     const { threaded, plain } = partitionThreaded(feed, getFm, flatThreadIds);
     return [
       ...groupThreadItems(threaded, getFm, threadCounts),
       ...anchorSessionItems(plain, getFm, sessionAnchors),
     ].sort((a, b) => a.sortAt - b.sortAt);
-  }, [orderedItems, messagesById, threadId, threadCounts, flatThreadIds, sessionAnchors, calls, itSends]);
+  }, [
+    orderedItems,
+    messagesById,
+    threadId,
+    threadCounts,
+    flatThreadIds,
+    sessionAnchors,
+    calls,
+    itSends,
+    diagnosisCardId,
+    embed,
+    conversation?.kind,
+  ]);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
   const continuations = useMemo(() => {
@@ -741,17 +877,50 @@ export function ConversationView({
         item.kind !== ConversationItemKind.POINTER ||
         !fm ||
         fm.kind === FlowMessageKind.SESSION_EVENT ||
-        fm.kind === FlowMessageKind.SEALED_NOTE
+        fm.kind === FlowMessageKind.SEALED_NOTE ||
+        // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
+        fm.kind === FlowMessageKind.STEER ||
+        fm.kind === FlowMessageKind.GUEST_MESSAGE
       ) {
         prev = null;
         continue;
       }
-      // IT replies are all written by the agent; each machine is its own sender.
-      const cur = { sender_id: fm.it_reply?.node_typeid ?? fm.sender_id, at: Date.parse(item.timestamp) };
+      // IT replies are all written by the agent; each machine is its own sender. In a Remote control
+      // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
+      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
+      const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = cur;
     }
     return keys;
+  }, [groupedItems, messagesById, isRemoteControl]);
+
+  // The assistant's questions in a Remote control conversation: each one's options, and the one the owner
+  // answered with — the owner's next line, when it is one of them.
+  const remoteControlQuestions = useMemo(() => {
+    if (!isRemoteControl) return new Map<string, RemoteControlQuestion>();
+    return remoteControlQuestionsOf(
+      groupedItems.flatMap((item) => {
+        const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
+        return item.kind === ConversationItemKind.POINTER && fm ? [{ ...fm, id: item.messageId }] : [];
+      }),
+    );
+  }, [groupedItems, messagesById, isRemoteControl]);
+
+  // The feed's last message bubble keeps its Reply / Forward row; earlier ones show theirs on hover.
+  const latestBubbleKey = useMemo(() => {
+    for (let i = groupedItems.length - 1; i >= 0; i--) {
+      const item = groupedItems[i];
+      const row =
+        item.kind === ConversationItemKind.THREAD_GROUP
+          ? item.head
+          : item.kind === ConversationItemKind.SESSION_ANCHOR
+            ? item.anchor
+            : item;
+      if (row.kind !== ConversationItemKind.POINTER) continue;
+      if (!isLineKind(messagesById.get(row.messageId)?.kind)) return row.key;
+    }
+    return null;
   }, [groupedItems, messagesById]);
 
   // Each live session's messages, in feed order: its card offers Retry on a failed prompt
@@ -806,23 +975,30 @@ export function ConversationView({
   // anchor) renders as a slim centered system line.
   /** ``threadTask``: the task a collapsed thread is about — shown on the message the stack shows (its newest),
    *  so a task's thread offers its chips without expanding it. */
-  const diagnosisHeadline = useMemo(() => {
-    for (const fm of messagesById.values()) {
-      // The kind, or the file every diagnosis carries (a row a channel delivered may have lost its kind).
-      const isDiagnosis =
-        fm.kind === FlowMessageKind.DIAGNOSIS || (fm.attachment ?? []).some((file) => attachmentDataString(file).split('/').pop() === DIAGNOSIS_FILE);
-      if (isDiagnosis) return (fm.text ?? '').trim().split('\n')[0] || null;
-    }
-    return null;
-  }, [messagesById]);
   const lastTicketEventId = useMemo(() => {
     for (let i = orderedItems.length - 1; i >= 0; i--) {
       const it = orderedItems[i];
-      if (it.kind === ConversationItemKind.POINTER && messagesById.get(it.messageId)?.kind === FlowMessageKind.TICKET_EVENT)
+      if (
+        it.kind === ConversationItemKind.POINTER &&
+        messagesById.get(it.messageId)?.kind === FlowMessageKind.TICKET_EVENT
+      )
         return it.messageId;
     }
     return null;
   }, [orderedItems, messagesById]);
+  // A ticket names no staffer on its side: a line a staffer wrote names them as the desk (the hub masks the copy it
+  // relays; this masks the one written here before the hub had answered).
+  const asTheRequesterReadsIt = (fm: FlowMessage): string => {
+    const text = fm.text ?? '';
+    if (!isHelpdeskConversation || !deskName || !fm.sender_id || fm.sender_id === conversation?.initiated_by)
+      return text;
+    const names = [
+      participantLabelByUserId(participants, fm.sender_id),
+      selfIds.includes(fm.sender_id) ? localUser?.name?.trim() : null,
+      fm.sender_name?.trim(),
+    ].filter((n): n is string => !!n && n !== deskName);
+    return names.reduce((said, name) => said.split(name).join(deskName), text);
+  };
   const renderConversationItem = (item: ConversationItem, threadTask: Task | null = null, continuation = false) => {
     if (item.kind === ConversationItemKind.POINTER) {
       const id = item.messageId;
@@ -831,37 +1007,48 @@ export function ConversationView({
       // arrives every bubble would fetch itself and flash "Loading message…".
       if (!fm && !messagesLoaded && !messagesError) return null;
       if (fm?.kind === FlowMessageKind.SESSION_EVENT) {
-        return <SessionEventLine key={item.key} text={fm.text ?? ''} />;
+        return <SessionEventLine key={item.key} text={asTheRequesterReadsIt(fm)} />;
       }
-      // A ticket's close or reopen: a line, not a bubble. The person who asked can reopen from the line
+      // An act on a ticket (picked up, returned, closed, reopened, solved): a line, not a bubble. The person who asked can reopen from the line
       // that says it is closed (they have no ticket controls of their own).
       if (fm?.kind === FlowMessageKind.TICKET_EVENT) {
-        const reopenable = isClosed && isConversationOwner && id === lastTicketEventId;
+        // The person who asked is told by the bar that takes the composer's place (``TicketClosedBar``), not by a line.
+        if (isClosed && isHelpdeskConversation && isConversationOwner && id === lastTicketEventId) return null;
         return (
-          <div key={item.key} data-testid="ticket-event-line" className="py-0.5 text-center text-[11px] italic text-muted-foreground/80">
+          <div
+            key={item.key}
+            data-testid="ticket-event-line"
+            className="py-0.5 text-center text-[11px] italic text-muted-foreground/80"
+          >
             {fm.text}
-            {reopenable && (
-              <>
-                <button
-                  type="button"
-                  className="ms-2 not-italic text-primary underline"
-                  onClick={() => void handleSettle()}
-                  disabled={settling}
-                  data-testid="ticket-event-reopen"
-                >
-                  <Trans>Reopen</Trans>
-                </button>
-                <button
-                  type="button"
-                  className="ms-2 not-italic text-primary underline"
-                  onClick={() => requestUiAction('ask-for-help-dialog')}
-                  data-testid="ticket-event-ask-new"
-                >
-                  <Trans>Ask something new</Trans>
-                </button>
-              </>
-            )}
           </div>
+        );
+      }
+      // What the support agent wrote to the team side (a screened reference) and the internal agent's steer into the
+      // agent's ticket: slim lines with a status, not bubbles.
+      if (fm?.kind === FlowMessageKind.GUEST_MESSAGE && fm.guest_message) {
+        return (
+          <GuestMessageLine
+            key={item.key}
+            guestMessage={fm.guest_message}
+            conversationId={conversationId}
+            senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
+            text={fm.text ?? ''}
+            timestamp={item.timestamp}
+          />
+        );
+      }
+      if (fm?.kind === FlowMessageKind.STEER && fm.steer) {
+        return (
+          <SteerLine
+            key={item.key}
+            steer={fm.steer}
+            senderName={fm.sender_name ?? ''}
+            senderId={fm.sender_id}
+            text={fm.text ?? ''}
+            timestamp={item.timestamp}
+          />
         );
       }
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
@@ -896,8 +1083,10 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
-          // Only a request still saying "Diagnosis: on its way" uses it (the bubble matches that line).
-          diagnosisHeadline={diagnosisHeadline}
+          requesterId={conversation?.initiated_by ?? null}
+          deskName={deskName}
+          conversationTitle={conversation?.title}
+          diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
@@ -907,6 +1096,7 @@ export function ConversationView({
           onAutomate={conversation?.channel_source_id ? handleAutomate : undefined}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
+          onDetachSession={detachSession}
           quoted={quotedFor(fm)}
           onReply={channelSpec?.replies ? setReplyTo : undefined}
           messageTask={taskOfMessage(id) ?? threadTask}
@@ -919,28 +1109,48 @@ export function ConversationView({
           formAnswers={formAnswersFor(id)}
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
           continuation={continuation}
+          latest={item.key === latestBubbleKey}
+          honourSenderName={isRemoteControl}
+          remoteControlQuestion={
+            remoteControlQuestions.has(id)
+              ? {
+                  ...remoteControlQuestions.get(id)!,
+                  // A locked machine takes no answer; the strip above says how to unlock.
+                  onPick: remoteLocked ? undefined : answerRemoteControlQuestion,
+                }
+              : null
+          }
         />
       );
     }
     const id = item.draft.id ?? '';
+    const draftBubble = {
+      messageId: id,
+      fm: item.draft,
+      timestamp:
+        item.draft.created_date instanceof Date
+          ? item.draft.created_date.toISOString()
+          : (item.draft.created_date ?? ''),
+      task,
+      participants,
+      rosterReady,
+      attachmentProjectId,
+    };
+    if (item.draft.is_private) {
+      return (
+        <PrivateMessageFrame key={item.key} fm={item.draft} channel={!!channel} onDone={() => void refetch()}>
+          <FlowMessageBubble {...draftBubble} />
+        </PrivateMessageFrame>
+      );
+    }
     return (
       <FlowMessageBubble
         key={item.key}
-        messageId={id}
-        fm={item.draft}
-        timestamp={
-          item.draft.created_date instanceof Date
-            ? item.draft.created_date.toISOString()
-            : (item.draft.created_date ?? '')
-        }
-        task={task}
-        participants={participants}
-        rosterReady={rosterReady}
+        {...draftBubble}
         isDraft
         onDraftSent={() => void refetch()}
         isSelected={!!id && (selectedMessageIds ?? []).includes(id)}
         onSelect={onSelectMessage && id ? () => onSelectMessage(id) : undefined}
-        attachmentProjectId={attachmentProjectId}
       />
     );
   };
@@ -1026,11 +1236,20 @@ export function ConversationView({
   // the guest's (redacted) roster — so the bubble must not flag it as an
   // unknown sender. See HelpdeskConfig / the hub sender_name masking.
   const isHelpdeskConversation = isHelpdeskKind(conversation?.kind);
+  // The desk's name as the requester reads it: the hub writes it on its own ticket events, and on every staff reply.
+  const deskName = useMemo(() => {
+    if (!isHelpdeskConversation) return null;
+    for (const fm of messagesById.values()) {
+      if (fm.kind === FlowMessageKind.TICKET_EVENT && fm.ticket_event?.by !== 'requester' && fm.sender_name?.trim()) {
+        return fm.sender_name.trim();
+      }
+    }
+    return null;
+  }, [isHelpdeskConversation, messagesById]);
   const { project: currentProject } = useProject();
   const attachmentProjectId = resolveAttachmentProjectId(task, conversation, currentProject?.id);
   // "Task it": the tasks made from this conversation's messages (one query), and the one-click create.
-  // Task it is a desktop feature: the hub page links no tasks to a conversation.
-  const messageTasks = useMessageTasks(isHubOnly() ? null : conversationId);
+  const messageTasks = useMessageTasks(conversationId);
   // A task thread's message names its task (the channel puts it in the message's shared context), so the
   // thread shows — and acts on — the same chips as the message the task was made from. One pass: which
   // task each message names, and so which task each thread is about.
@@ -1081,6 +1300,9 @@ export function ConversationView({
     !!cloudUserId &&
     ((!!conversation?.initiated_by && conversation.initiated_by === cloudUserId) ||
       (participants ?? []).some((p) => p.user_id === cloudUserId && p.roles?.includes('owner')));
+  // On a ticket, this account is the person asking: everyone on the desk's side reads as the desk.
+  const iAmTheRequester =
+    isHelpdeskConversation && !!conversation?.initiated_by && selfIds.includes(conversation.initiated_by);
 
   // Open-to-read (URL-first): viewing a conversation marks its latest received message read —
   // the mutation lives on the mounted view, so the Stream Inbox row click / banner click / direct
@@ -1130,10 +1352,12 @@ export function ConversationView({
     // A ticket the hub does not hold yet was written here: I am the one who asked, not desk staff.
     isOwner: isConversationOwner || !isHubHeld(conversation),
     isParticipant,
+    pickedByOther: (conversation?.picked_up_by ?? []).some((id) => id !== cloudUserId),
   });
+  const outsideStaff = canSettle && !isParticipant;
   useEffect(() => {
-    if (replyPickedUp(canPickup, lastMessageSenderId, cloudUserId)) void refreshMembers();
-  }, [canPickup, lastMessageSenderId, cloudUserId, refreshMembers]);
+    if (replyPickedUp(outsideStaff, lastMessageSenderId, cloudUserId)) void refreshMembers();
+  }, [outsideStaff, lastMessageSenderId, cloudUserId, refreshMembers]);
 
   const showSoloNotice = shouldShowSoloSendNotice({
     remote: conversation?.remote === true,
@@ -1209,6 +1433,16 @@ export function ConversationView({
       setSettling(false);
     }
   }, [conversationId, isClosed, handleRefresh]);
+  // The asker of a closed ticket: who closed it (the desk by its name, else the asker) and when.
+  const closedEvent = lastTicketEventId ? messagesById.get(lastTicketEventId) : undefined;
+  const closedNotice =
+    isClosed && isHelpdeskConversation && isConversationOwner && closedEvent
+      ? {
+          closedBy:
+            closedEvent.sender_id === conversation?.initiated_by ? null : closedEvent.sender_name || t`The help desk`,
+          at: closedEvent.sent_at ?? closedEvent.created_date,
+        }
+      : null;
 
   // The status button: the hub calls that reach the chosen state, one after the other, then one refresh.
   const ticket =
@@ -1248,23 +1482,65 @@ export function ConversationView({
   const onFeed = embed?.onFeed;
   useEffect(() => {
     if (!onFeed) return;
-    const first = groupedItems.find((it) => it.kind === ConversationItemKind.POINTER);
-    const firstFm = first?.kind === ConversationItemKind.POINTER ? messagesById.get(first.messageId) : undefined;
     const asker = conversation?.initiated_by ?? null;
-    const fromAsker = (item: (typeof groupedItems)[number]) => {
-      const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : undefined;
-      return !fm || !asker || fm.sender_id === asker || fm.kind === FlowMessageKind.TICKET_EVENT;
+    // The real name behind a sender: the roster, else this account's own name, else what the wire says.
+    const realName = (senderId: string | null | undefined, wire: string | null | undefined) =>
+      (senderId && participantLabelByUserId(participants, senderId)) ||
+      (senderId && selfIds.includes(senderId)
+        ? (cloudUserId && participantLabelByUserId(participants, cloudUserId)) || localUser?.name?.trim()
+        : null) ||
+      wire?.trim() ||
+      '';
+    const activity = (item: (typeof groupedItems)[number]) => {
+      if (!isHelpdeskConversation || !asker) return null;
+      if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
+        const session = sessionsById.get(item.sessionId);
+        return session
+          ? activityOf({
+              fromAsker: false,
+              who: session.guest_name ?? '',
+              sessionAsk: session.requested_turn_kinds ?? [],
+              sessionEnded: isSessionTerminal(session.status),
+            })
+          : null;
+      }
+      if (item.kind !== ConversationItemKind.POINTER) return null;
+      const fm = messagesById.get(item.messageId);
+      if (!fm) return null;
+      return activityOf({
+        fromAsker: fm.sender_id === asker || fm.ticket_event?.by === 'requester',
+        who: realName(fm.sender_id, fm.sender_name),
+        ticketEvent: fm.kind === FlowMessageKind.TICKET_EVENT ? (fm.ticket_event?.event ?? null) : null,
+        sessionEvent: fm.kind === FlowMessageKind.SESSION_EVENT ? sessionEventOf(fm) : null,
+      });
     };
     onFeed({
-      items: groupedItems.map((item) => ({ key: item.key, sortAt: item.sortAt, fromAsker: fromAsker(item) })),
+      items: groupedItems.map((item) => ({ key: item.key, sortAt: item.sortAt, activity: activity(item) })),
       hasOlder,
       loadOlder,
       loaded: feedLoaded,
-      firstSender: firstFm?.sender_name ?? null,
+      requester:
+        (asker &&
+          (participantLabelByUserId(participants, asker) ||
+            [...messagesById.values()].find((fm) => fm.sender_id === asker)?.sender_name)) ||
+        null,
     });
     // `loadOlder` changes with every loaded page; the feed it pages is what matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onFeed, groupedItems, hasOlder, feedLoaded, messagesById, conversation?.initiated_by]);
+  }, [
+    onFeed,
+    groupedItems,
+    hasOlder,
+    feedLoaded,
+    messagesById,
+    conversation?.initiated_by,
+    isHelpdeskConversation,
+    participants,
+    selfIds,
+    localUser?.name,
+    sessionsById,
+    cloudUserId,
+  ]);
 
   const handlePickup = useCallback(async () => {
     setPickingUp(true);
@@ -1289,10 +1565,21 @@ export function ConversationView({
     );
 
   const statusControl = ticket ? (
-    <TicketStatusControl ticket={ticket} mine={isParticipant} busy={settling} onChoose={(target) => void handleStatus(target)} />
+    <TicketStatusControl
+      ticket={ticket}
+      mine={isParticipant}
+      busy={settling}
+      onChoose={(target) => void handleStatus(target)}
+    />
   ) : null;
   const controls = (
     <>
+      {drivenNode && (
+        <RemoteControlBanner
+          access={remoteAccess}
+          machine={remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ') || t`your machine`}
+        />
+      )}
       {approveSessionPicker}
       {/* Its own row: a refusal spans the width under the buttons instead of squeezing beside them. */}
       {conversation && (
@@ -1350,7 +1637,7 @@ export function ConversationView({
 
   const feed = (
     <>
-      {threadId && (
+      {threadId && !isHelpdeskConversation && (
         <ThreadHeader
           title={currentThread?.title ?? ''}
           messageCount={currentThread?.message_count ?? null}
@@ -1420,10 +1707,13 @@ export function ConversationView({
                     sessionId={item.sessionId}
                     session={session}
                     role={role}
+                    otherName={iAmTheRequester ? deskName : null}
                     promptCount={item.promptCount}
                     replyCount={item.replyCount}
                     onOpen={() => openLiveSession(item.sessionId)}
-                    onApprove={role === 'host' && session ? () => approveSession(session) : undefined}
+                    onApprove={
+                      role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
+                    }
                     onDecline={role === 'host' && session ? () => session.decline() : undefined}
                     onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
                     lastPromptFailed={!!turns?.failed}
@@ -1473,7 +1763,6 @@ export function ConversationView({
 
   const footer = (
     <>
-
       {/* A channel's conversation is answered by the owning agent's run, not by this pane —
           so show that run working, and a caller mid-sentence, while it happens. */}
       {channel && (
@@ -1522,31 +1811,62 @@ export function ConversationView({
       {feedLoaded && (
         // On a phone the composer stays pinned to the bottom of the screen while the feed scrolls.
         <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:bg-background max-md:pb-2">
-          <MessageComposer
-            conversationId={conversationId}
-            onSent={() => void refetch()}
-            // A source-backed conversation replies into its channel, not the hub.
-            channel={channel}
-            onChannelSent={(text) => {
-              setNotSent(null);
-              setSendingText(text);
-            }}
-            placeholder={lockedText ?? embed?.placeholder ?? composerPlaceholder}
-            disabled={!!lockedText}
-            onSend={sendItAgain}
-            agentId={agentId ?? undefined}
-            sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-            onStartLiveSession={() => void startLiveSession()}
-            channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-            replyTo={
-              replyTo
-                ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                : null
-            }
-            onClearReply={() => setReplyTo(null)}
-            threadTarget={threadTarget}
-            onTaskIt={handleTaskIt}
-          />
+          {closedNotice ? (
+            <TicketClosedBar
+              closedBy={closedNotice.closedBy}
+              at={closedNotice.at}
+              busy={settling}
+              onReopen={() => void handleSettle()}
+              onAskNew={() => requestUiAction('ask-for-help-dialog')}
+            />
+          ) : (
+            <>
+              <HelpRequestBar conversationId={conversationId} />
+              <MessageComposer
+                // One composer per conversation and thread: each holds its own draft.
+                key={threadId ?? ''}
+                draftThread={threadId ?? null}
+                onRestoreReply={(id) => {
+                  const answered = messagesById.get(id);
+                  if (answered) setReplyTo(answered);
+                }}
+                conversationId={conversationId}
+                onSent={() => void refetch()}
+                // A source-backed conversation replies into its channel, not the hub.
+                channel={channel}
+                onChannelSent={(text) => {
+                  setNotSent(null);
+                  setSendingText(text);
+                }}
+                mentionable={embed?.mentionable ?? participants}
+                viewerId={cloudUserId}
+                placeholder={
+                  lockedText ??
+                  (remoteLocked
+                    ? remoteNotApproved
+                      ? t`This phone is not approved`
+                      : t`Locked`
+                    : isRemoteControl
+                      ? t`Message the assistant…`
+                      : (embed?.placeholder ?? composerPlaceholder))
+                }
+                disabled={!!lockedText || remoteLocked}
+                onSend={sendItAgain}
+                agentId={agentId ?? undefined}
+                sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+                onStartLiveSession={() => void startLiveSession()}
+                channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+                replyTo={
+                  replyTo
+                    ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+                    : null
+                }
+                onClearReply={() => setReplyTo(null)}
+                threadTarget={threadTarget}
+                onTaskIt={handleTaskIt}
+              />
+            </>
+          )}
         </div>
       )}
     </>

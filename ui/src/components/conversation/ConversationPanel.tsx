@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { Conversation, GraphContext, Task, TypeId, isStaffTicket } from '@sdk';
+import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
 import { useAuth, useEntity } from '@sdk/react/hooks';
 import { History, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
@@ -14,21 +14,23 @@ import { useProcessesForTarget } from '@src/components/entity-execution-panel/ho
 import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel';
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { ConversationView } from './ConversationView';
-import { useProjectMappingGate } from './useProjectMappingGate';
+import { useConversationProject } from './useConversationProject';
 import { ConversationBottomRibbon, type ConversationSideTab } from './ConversationBottomRibbon';
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
+import { ParticipantsLine } from './ParticipantsLine';
 import { TicketHeaderChips } from './TicketHeaderChips';
+import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { TicketPage } from './TicketPage';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ConversationTasksPanel } from './ConversationTasksPanel';
+import { ConversationTasksButton } from './ConversationTasksButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useConversationTasks } from './task-it';
-import { isOpenTask } from '@src/components/task-bar/task-utils';
 
 interface ConversationPanelProps {
   /** Optional. Project-scoped conversations have no task. */
@@ -125,7 +127,9 @@ export function EditableConversationTitle({
       </span>
     );
 
-  const display = (conv.title ?? '').trim() || fallback;
+  // A machine's Remote control conversation names the machine without the node name's "@".
+  const title = isRemoteControlKind(conv.kind) ? remoteControlTitle(conv.title) : (conv.title ?? '');
+  const display = title.trim() || fallback;
 
   const commit = async () => {
     setEditing(false);
@@ -196,16 +200,14 @@ export function ConversationPanel({
           ),
     [hostThreadNavigate, dockNavigation, conversationId, agentId],
   );
-  // One gate, two subject shapes. Remote provenance always lives on the
-  // conversation; the gate stamps the task when present (task owns project_root
-  // for cwd) or the conversation itself otherwise. Both shapes feed the same
-  // `OpenProjectComponent` dialog and the same per-machine remote→local
-  // mapping table.
+  // The conversation's project: which one a launch runs in (saved, or asked through
+  // the `OpenProjectComponent` below) and remembering a pick. Remote provenance
+  // always lives on the conversation.
   const { data: convEntity } = useEntity<Conversation>(new TypeId(Conversation.type, conversationId));
   // Mapping a conversation to a local project is the desktop's; the hub page has no local folder.
-  const mappingGate = useProjectMappingGate(task ?? undefined, convEntity ?? undefined, { enabled: !isHubOnly() });
-  const ensureMapped = mappingGate.ensureMapped;
-  const mappingDialogProps = mappingGate.dialogProps;
+  const { project, dialogProps: mappingDialogProps } = useConversationProject(task ?? undefined, convEntity ?? undefined, {
+    enabled: !isHubOnly(),
+  });
 
   // Drawer + ribbon state. Drawer is collapsible — toggled via the ribbon.
   // Starts minimized: executing a prompt surfaces the run inline via the
@@ -284,9 +286,8 @@ export function ConversationPanel({
       : 'flex h-9 flex-shrink-0 items-center gap-2 border-y border-border px-4 text-xs font-medium text-muted-foreground';
   const bodyWrapper = variant === 'compact' ? 'mt-1' : 'px-4 pt-3';
 
-  // The Tasks tab: every task of this conversation; its count is the open ones.
-  const conversationTasks = useConversationTasks(conversationId, task?.id);
-  const openTaskCount = useMemo(() => conversationTasks.filter(isOpenTask).length, [conversationTasks]);
+  // The Tasks tab: every task of this conversation, counted.
+  const conversationTasks = useConversationTasks(conversationId);
 
   // Context first, then Tasks, then Runs. Runs is hidden entirely when there's no
   // anchor to query (covered by `showRuns`).
@@ -294,7 +295,7 @@ export function ConversationPanel({
     { id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) },
     {
       id: 'tasks' as const,
-      label: openTaskCount > 0 ? t`Tasks ${openTaskCount}` : t`Tasks`,
+      label: conversationTasks.length > 0 ? t`Tasks ${conversationTasks.length}` : t`Tasks`,
       icon: iconForType(Task.type),
     },
     ...(showRuns
@@ -308,7 +309,7 @@ export function ConversationPanel({
         task={task ?? null}
         conversation={convEntity ?? null}
         conversationId={conversationId}
-        ensureMapped={ensureMapped}
+        project={project}
         selectedMessageIds={selectedMessageIds}
         selectedEntityKey={selectedEntityKey}
         onSelectEntity={selectEntity}
@@ -353,7 +354,7 @@ export function ConversationPanel({
     conversationId,
     task,
     senderName,
-    ensureMapped,
+    project,
     selectedMessageIds,
     onSelectMessage: selectOneMessage,
     onOpenRun: openRun,
@@ -372,6 +373,8 @@ export function ConversationPanel({
               <EditableConversationTitle conv={convEntity ?? null} fallback={headerLabel} />
               <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
+              <HelpTurnChip conversationId={conversationId} />
+              <ConversationTasksButton tasks={conversationTasks} title={convEntity?.title} />
               <ConversationMarkChips marks={convEntity?.marks} />
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
@@ -380,6 +383,9 @@ export function ConversationPanel({
                 <MembersAvatarStack typeId={new TypeId(Conversation.type, conversationId)} showInviteButton />
               )}
             </div>
+          )}
+          {headerLabel !== null && convEntity && (
+            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.
@@ -424,7 +430,7 @@ export function ConversationPanel({
           onToggleSideTab={toggleSideTab}
           showRuns={showRuns}
           runsBadge={runEntries.length}
-          tasksBadge={openTaskCount}
+          tasksBadge={conversationTasks.length}
         />
       </div>
 

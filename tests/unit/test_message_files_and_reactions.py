@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from flow_sdk.blocks.delivery import Delivered
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.flow_message import FlowMessage
@@ -22,7 +23,7 @@ from flow_sdk.ingest.sync import sync_source
 from flow_sdk.sources.errors import Rejected
 from flow_sdk.stream_inbox.projection import project_source_item
 from flow_sdk.stream_inbox.reactions import OURS
-from tests.utils.fake_source import scripted_provider
+from tests.utils.fake_source import Reacted, ScriptedSource, scripted_provider
 
 pytestmark = [
     pytest.mark.timeout(30),  # do not increase timeout without approval
@@ -120,6 +121,48 @@ async def test_we_react_replace_and_take_it_back_and_an_emoji_the_channel_cannot
     assert stored.reactions == []
 
 
+async def _delivered(script, src):
+    """Dana's message as the deployment loop hands it out."""
+    row, _ = await _photo_from_dana(script, src)
+    return Delivered(row, position=None, row=row, source_id=str(src.id))
+
+
+async def test_a_message_shows_seen_then_received_and_one_reaction_each_replaces_ours():
+    with scripted_provider(PROVIDER, projected=True) as script:
+        message = await _delivered(script, await _source())
+
+        assert await message.react_seen() == "👀"
+        assert await message.react_received() == "👍"
+        stored = await SourceItem.get_one({"id": str(message._row.id)})
+
+    assert script.reacted == [
+        Reacted(target="m1", emoji="👀", removed=False),
+        Reacted(target="m1", emoji="👍", removed=False),
+    ]
+    assert [r.emoji for r in stored.reactions] == ["👍"], "one per person: 👍 replaced 👀"
+    assert all(r.ours for r in stored.reactions)
+
+
+async def test_a_driver_names_the_emoji_its_channel_can_show(monkeypatch):
+    monkeypatch.setattr(ScriptedSource, "seen_reaction", "✅")
+    with scripted_provider(PROVIDER, projected=True) as script:
+        message = await _delivered(script, await _source())
+
+        assert await message.react_seen() == "✅"
+
+    assert script.reacted == [Reacted(target="m1", emoji="✅", removed=False)]
+
+
+async def test_a_channel_without_reactions_shows_nothing_and_nothing_fails(monkeypatch):
+    monkeypatch.delattr(ScriptedSource, "react")
+    with scripted_provider(PROVIDER, projected=True) as script:
+        message = await _delivered(script, await _source())
+
+        assert await message.react_seen() is None
+
+    assert script.reacted == []
+
+
 async def test_a_send_quotes_the_chosen_message_and_its_files_fan_out_with_the_body_as_the_first_caption(tmp_path):
     photo, invoice = tmp_path / "site.jpg", tmp_path / "invoice.pdf"
     photo.write_bytes(b"\xff\xd8site")
@@ -168,5 +211,32 @@ async def test_the_channel_says_what_it_can_do():
         _, message = await _photo_from_dana(script, src)
         chat = await Conversation.get_one({"id": message.conversation_id})
         spec = chat.channel_spec  # read while the driver is registered: the traits are its class's
-    assert (spec.accepts_attachments, spec.quotes, spec.reacts) == (True, True, True)
+    assert (spec.accepts_attachments, spec.quotes, spec.reacts, spec.answers_invites) == (True, True, True, True)
     assert chat.channel_provider == PROVIDER
+
+
+async def test_a_calendar_invite_is_answered_to_its_organizer_and_the_answer_stays_on_the_message():
+    from flow_sdk.stream_inbox.invites import answer_invite
+
+    with scripted_provider(PROVIDER, projected=True) as script:
+        src = await _source()
+        ics = (
+            "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:sync-1@chat.test\r\nSEQUENCE:0\r\n"
+            f"ORGANIZER:mailto:{DANA}\r\nDTSTART:20261203T050000Z\r\nSUMMARY:Sync\r\n"
+            f"ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:{src.account_key}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        script.push({
+            "external_id": "inv", "author": DANA, "thread_key": "t1", "body": "Sync?",
+            "files": [{"key": "cal-inv", "name": "invite.ics", "media_type": "text/calendar", "bytes": ics.encode()}],
+        })
+        _, message = await _land(src, "inv")
+
+        await answer_invite(message.id, "tentative")
+        with pytest.raises(ValueError):
+            await answer_invite(message.id, "maybe")
+
+    ((target, reply, subject, organizer),) = script.invite_answers
+    assert (target, subject, organizer) == ("inv", "Tentative: Sync", DANA)
+    assert f"ATTENDEE;PARTSTAT=TENTATIVE:mailto:{src.account_key}" in reply and "UID:sync-1@chat.test" in reply
+    assert (await FlowMessage.get_one({"id": str(message.id)})).rsvp == "tentative"
+    assert (await SourceItem.get_one({"id": str(message.source_item_id)})).rsvp == "tentative"

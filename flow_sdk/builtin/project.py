@@ -40,7 +40,7 @@ from flow_sdk.core.project_status import changes_status as _changes_status
 from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.flowpad_types.enums.auth_enums import ROLE_GRANTS, ROLE_ORDER
+from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
 from flow_sdk.fs_store.operations.all_projects import invalidate_projects_cache
 from flow_sdk.fs_store.origin.field import as_project_origin
 from flow_sdk.fs_store.origin.git_origin import GitOrigin, fresh_clone_slot
@@ -58,6 +58,8 @@ from flow_sdk.request_context.methods import (
 )
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom, Stakeholders
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.data_spec.share_request_spec import ShareVia
 from flow_sdk.schema.data_spec.share_result_spec import (
     ShareFailedSpec,
@@ -68,6 +70,8 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedSpec,
     ShareSkippedTeamSpec,
 )
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
@@ -194,9 +198,17 @@ def _workspace_root() -> Path:
 #: A row on a temp ROOT is not a real work folder, so it is no one's parent project.
 _TEMP_ROOTS = frozenset(canonical_posix_path(p) for p in (tempfile.gettempdir(), "/tmp", "/var/tmp"))
 
+#: Device-state key (``project_device_state``): the user removed this never-set-up shared project here.
+_REMOVED_HERE = "removed_here"
+
 
 class NestedProjectError(ValueError):
     """A project was about to be created inside another project's folder, or around one."""
+
+
+class UnloadableProjectPathError(ValueError):
+    """A project was about to live where Flowpad never loads a project from (``~/.flow`` and other internal state):
+    it would save, and its kinds would work until the next restart, which skips it (``ensure_project_namespace``)."""
 
 
 class DuplicateProjectNameError(ValueError):
@@ -274,13 +286,24 @@ class HelpdeskConfig(BaseModel):
     welcome_message: Optional[str] = None
     mode: HelpdeskMode = HelpdeskMode.HUMAN
     portal_git_url: Optional[str] = None
+    #: The desk's two agents (agent ids): the support agent talks to the customer, the internal agent works with the
+    #: team. Named on the hub (its ``helpdesk_agents`` action).
+    support_agent: Optional[str] = None
+    internal_agent: Optional[str] = None
+    #: A ticket its desk marked solved closes by itself this many days later, unless somebody writes in it first.
+    #: ``0`` turns it off.
+    auto_close_days: int = Field(default=7, ge=0, le=365)
+    #: The support agent's address when customers may open tickets by email; where the internal agent's notes are
+    #: emailed. Set on the hub (its ``helpdesk_email`` action), which reads the mail and sends it.
+    email_address: Optional[str] = None
+    team_email: Optional[str] = None
 
 
 # Roles a project invite may carry. The hub's ``can_assign`` is the authority
 # role-set grant policy remains authoritative; reject unknown roles up front.
 
 ProjectInviteRole = str
-PROJECT_INVITE_ROLES: tuple[str, ...] = tuple(role for role in ROLE_ORDER if role in ROLE_GRANTS["owner"])
+PROJECT_INVITE_ROLES: tuple[str, ...] = INVITE_ROLES
 PROJECT_DEFAULT_INVITE_ROLE: ProjectInviteRole = "reader"
 
 
@@ -388,7 +411,9 @@ def _invite_credentials(invitees: Optional[List["ShareInvitee"]]):
 
     for inv in invitees or []:
         if inv.roles is not None and any(role not in PROJECT_INVITE_ROLES for role in inv.roles):
-            raise ProjectInviteRoleError(f"Project invite role must be one of {PROJECT_INVITE_ROLES}, got {inv.roles!r}")
+            raise ProjectInviteRoleError(
+                f"Project invite role must be one of {PROJECT_INVITE_ROLES}, got {inv.roles!r}"
+            )
     creds = load_credentials()
     if not creds or not creds.api_key:
         raise RuntimeError("Cloud login required")
@@ -408,6 +433,21 @@ def _invite_message_text(project_name: str, note: Optional[str]) -> str:
     text = f'I invited you to project "{project_name}".'
     note = (note or "").strip()
     return f"{text}\n\n{note}" if note else text
+
+
+def _with_hosted_origin(row: dict) -> dict:
+    """A hub project row, with its hosted repository as its origin when the hub stores none.
+
+    The hub keeps ``git_origin`` server-owned (a client's write to it is dropped), so a project
+    published to its hub-hosted repository arrives with ``hosted_repo`` alone. That repository is
+    where its files live — the hub's own ``launch_info`` reads it the same way. A stored origin wins."""
+    row = dict(row or {})
+    if row.get("hosted_repo") and not row.get("git_origin") and not row.get("origin"):
+        row["git_origin"] = {"kind": "hub_repo", "repo": row["hosted_repo"], "rel_path": "."}
+    return row
+
+
+_STAKEHOLDERS_LOCKS = new_registry()
 
 
 async def _hub_roster(project_id: str) -> list[dict]:
@@ -430,7 +470,8 @@ def _sharer_name(members: list) -> Optional[str]:
 class Project(SetupSkippable, Entity):
     @classmethod
     async def get_last_active(cls, workspace_id: str | None = None) -> Optional["Project"]:
-        """The most recently opened visible project; hydrate only the winner."""
+        """The most recently opened project the user works in (not hidden, not ``scratch``); hydrate only the
+        candidates down to the winner."""
         from flow_sdk.config import is_hidden_project, path_in_workspace
 
         for row in await cls._db.get_entity_locations(cls.get_type(), active_only=True):
@@ -438,7 +479,7 @@ class Project(SetupSkippable, Entity):
                 continue
             if not is_hidden_project(row.fs_storage_mount_path or "", row.system):
                 project = await cls.get_by_id(row.id)
-                if project is not None:
+                if project is not None and not project.scratch:
                     return project
         return None
 
@@ -452,6 +493,13 @@ class Project(SetupSkippable, Entity):
     #: (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE: a dependency has no row of its own here — the
     #: project's flow.json declares it — so the project carries its mark.
     setup_skipped: dict[str, SetupSkipSpec] = APIField(default_factory=dict, sharing=Sharing.PRIVATE)
+    #: Stored, never read off the path: a test project lives under the temp dir too. Not ``hidden``, which would
+    #: also stop its namespace loading at startup (``ensure_project_namespace``).
+    scratch: bool = APIField(
+        default=False,
+        description="True for a tool's own working folder (a mockify mock project), left out of the user's project list",
+        sharing=Sharing.PRIVATE,
+    )
     artifacts: List[str] = APIField(
         default_factory=list,
         description="List of artifact IDs belonging to this project",
@@ -518,6 +566,9 @@ class Project(SetupSkippable, Entity):
         description="Local collaboration presence: [{member_id, name, joined_at, last_seen_at}] (session-code join, no roles). Renamed from ``members`` to free that name for the hub role roster now on the Entity base.",
         sharing=Sharing.PRIVATE,
     )
+    #: The rooms and people attached to this project without being its members. PRIVATE: third parties'
+    #: addresses, kept in this machine's record of the project — never in its files, never on the hub.
+    stakeholders: Stakeholders = APIField(default_factory=Stakeholders, sharing=Sharing.PRIVATE)
     # ── Hub collaboration (Project as a shared unit — mirrors Conversation) ──
     # The project's own (uuid4) id IS the shared hub identity: on share the hub
     # row and the recipient's local mirror both live under it (no separate cloud
@@ -773,48 +824,44 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"env_files": spec.env_files})
 
     @action.post(action_name="set-browser")
-    async def set_browser_action(self, browser: str = "agent") -> "ApiResponse":
-        """`POST /project/<id>/set-browser {browser}` — the browser this project's sessions use
-        (``agent`` | ``extension``). Written into ``project_manifest.json``; a session reads it
-        at its next launch."""
-        from flow_sdk.assets.project_manifest import ManifestError, set_browser  # noqa: PLC0415
+    async def set_browser_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/set-browser {browser}` — the browser selected on THIS computer, for
+        every project (a browser's id from the list; "" selects none). Saved on this instance; a
+        session reads it at its first launch and keeps it. Selecting a browser ends a failure
+        reported on it."""
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
 
-        if not self.fs_storage_mount_path:
-            return ApiFailResponse(message="Project has no local working directory")
         try:
-            spec = set_browser(Path(self.fs_storage_mount_path), browser)
-        except ManifestError as exc:
+            selected = await asyncio.to_thread(browser_choice.set_selected_browser, browser)
+        except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        await self._reindex_manifest()
-        return ApiSuccessResponse(data={"browser": spec.browser})
+        return ApiSuccessResponse(data={"browser": selected})
 
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
-        """`GET /project/<id>/browser-status?process_id=` — the project's browser, what is
-        available (agent window up, extension hint), and — for a session — what it resolves to
-        and its last browser call. Polled by the footer chip, so the file and CDP reads run
-        off the event loop."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.assets.project_manifest import read_browser  # noqa: PLC0415
+        """`GET /project/<id>/browser-status?process_id=` — this machine's browsers, the one selected
+        on it, the browser a session has (``session``: for a session, what it launches with; else
+        what a new session here would get) with who decided it or why it has none, and a session's
+        last browser call. Polled by the footer chip, so the file and CDP reads run off the event loop."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
-        from flow_sdk.core.agent_browser import status as agent_status  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
-        setting = read_browser(Path(self.fs_storage_mount_path)) if self.fs_storage_mount_path else "agent"
         process = None
         if process_id:
             from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
             process = await AgenticProcess.get_by_id(process_id)
 
-        if process is not None:
-            options = browser_choice.worker_options(process.worker_type)
-        else:
-            from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
+        from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
 
-            options = browser_choice.worker_options(await resolve_default_worker_type())
+        worker_type = process.worker_type if process is not None else await resolve_default_worker_type()
+        data = (process.context_data or {}) if process is not None else {}
 
-        def _probe() -> tuple[dict, dict, dict | None]:
+        def _probe() -> tuple[Any, dict | None, list, str]:
+            scan = browser_choice.machine_scan()
+            selected = browser_choice.selected_browser()
+            found = browser_choice.machine_view(unlisted=True, scan=scan)
+            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected)
             last_use = None
             if process is not None:
                 from flow_sdk.builtin.agentic_process.transcript_cache import transcript_path  # noqa: PLC0415
@@ -822,31 +869,155 @@ class Project(SetupSkippable, Entity):
                 # The harness transcript, then any the process tees into its own record folder
                 # (the headless stream) — the newest call wins.
                 paths = [transcript_path(process), *process._record_dir().glob("*transcript*.jsonl")]
-                uses = [u for u in map(browser_choice.last_browser_use, paths) if u]
+                uses = [u for u in (browser_choice.last_browser_use(p, unnamed=launch.kind) for p in paths) if u]
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
-            # Extension facts only for a worker that has one.
-            extension: dict = {"installed": False, "device": ""}
-            if options.EXTENSION_ID:
-                from flow_sdk.core.browser_profiles import scan_extension  # noqa: PLC0415
+            proven = browser_choice.proof(process, launch, last_use) if process is not None else ("", "")
+            if proven[0]:  # only a proof changes a row: the list is built again with it
+                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan)
+            # The session's own browser is shown even when no list holds it (one it was given by name).
+            rows = [b for b in found if browser_drivers.listed(b.id) or b.id == launch.browser]
+            # The selected one first, then the ones set up, then the ones used last: with nothing
+            # selected, the first row is the browser the person most likely means.
+            rows.sort(key=lambda b: b.last_used or "", reverse=True)
+            rows.sort(key=lambda b: (b.id != selected, not b.pickable))
+            return launch, last_use, rows, selected
 
-                scan = scan_extension(options.EXTENSION_ID)
-                extension = {
-                    **browser_choice.extension_hint(),
-                    "profiles": [{**p.profile.model_dump(), "browser": p.browser, "installed": p.installed} for p in scan.profiles],
-                    "profiles_denied": scan.denied,
-                }
-            return agent_status().model_dump(), extension, last_use
-
-        agent, extension, last_use = await asyncio.to_thread(_probe)
+        launch, last_use, rows, selected = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
-                "setting": setting,
-                "effective": (await browser_choice.resolve_for(process, setting)).kind if process else setting,
-                "supports_extension": options.EXTENSION_FLAG is not None,
-                "agent": agent,
-                "extension": extension,
+                "selected": selected,
+                "session": launch.model_dump(mode="json"),
+                # One per browser profile: what the menu lists and `flow browser list` prints.
+                "browsers": [b.model_dump(mode="json") for b in rows],
                 "last_use": last_use,
             }
+        )
+
+    @action.post(action_name="select-browser")
+    async def select_browser_action(self, process_id: str = "", browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/select-browser {process_id, browser}` — the person's order for ONE
+        session: a browser's id; "" gives the choice back to the selected browser. The session
+        reads it at its next launch. Selecting a browser ends a failure reported on it."""
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+
+        process = await AgenticProcess.get_by_id(process_id) if process_id else None
+        if process is None:
+            return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
+        try:
+            # It reads this machine's saved names. A session may be given a browser no list shows.
+            chosen = await asyncio.to_thread(browser_choice.known_browser, browser, unlisted=True)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        if browser_choice.keep_choice(process, chosen, "user"):
+            await process.save()
+        if chosen:
+            await asyncio.to_thread(browser_drivers.report_error, chosen, "")
+        return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
+
+    @action.post(action_name="browser-error")
+    async def browser_error_action(self, browser: str = "", message: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-error {browser, message}` — a session's report that a browser
+        is failing, shown on its row on this computer; an empty message clears it."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.report_browser_error, browser, message)
+        return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
+
+    @action.post(action_name="browser-open")
+    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
+        computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
+        (names it and marks it with its id) — for Flowpad's own browser that page is returned as
+        ``url`` for a Flowpad tab instead. Refused on a machine nobody is looking at."""
+        from flow_sdk import browsers  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
+        from flow_sdk.core.browser_profiles import BrowserProfileError  # noqa: PLC0415
+        from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
+
+        if runtime := get_assigned_runtime():
+            return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
+        if url and not url.startswith(("https://", "http://")):
+            return ApiFailResponse(message=f"not a web page: {url!r}", status_code=400)
+        page = await asyncio.to_thread(browsers.setup_url, browser, self.id, in_flowpad=in_flowpad) if setup else url
+        # A driver set up in a Flowpad tab: the page comes back for the app to show.
+        if in_flowpad:
+            return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
+        try:
+            await asyncio.to_thread(browsers.open_browser, browser, page)
+        except (AgentBrowserError, BrowserProfileError) as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": browser, "opened": True})
+
+    @action.post(action_name="browser-name")
+    async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-name {browser, name}` — what a person calls a browser on
+        this computer. Naming a browser of their own is what sets it up, so that name cannot be
+        cleared; "" on one of Flowpad's goes back to its title. Its id never changes. With no
+        browser selected on this computer yet, the one this name sets up becomes it."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        if refused := self._not_a_browser(browser):
+            return refused
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+
+        def save() -> str:
+            from flow_sdk.core import browser_drivers  # noqa: PLC0415
+
+            sets_it_up = browser_drivers.needs_name(browser)
+            browsers.rename_browser(browser, name)
+            selected = browser_choice.selected_browser()
+            # The first browser a person sets up is the one they mean: it becomes the selected one.
+            # Renaming one that is already set up selects nothing.
+            if selected or not sets_it_up:
+                return selected
+            try:
+                return browser_choice.set_selected_browser(browser)
+            except ValueError:
+                return ""
+
+        try:
+            selected = await asyncio.to_thread(save)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": browser, "name": name.strip(), "selected": selected})
+
+    @action.post(action_name="browser-hidden")
+    async def browser_hidden_action(self, browser: str = "", hidden: bool = True) -> "ApiResponse":
+        """`POST /project/<id>/browser-hidden {browser, hidden}` — take a browser off this
+        computer's list, or put it back. Flowpad stops offering it; nothing is uninstalled."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.hide_browser, browser, hidden)
+        return ApiSuccessResponse(data={"browser": browser, "hidden": hidden})
+
+    @action.post(action_name="browser-reset")
+    async def browser_reset_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-reset {browser}` — forget all this computer knows about a
+        browser, so it is set up again from scratch. Nothing is uninstalled."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        if refused := self._not_a_browser(browser):
+            return refused
+        await asyncio.to_thread(browsers.reset_browser, browser)
+        return ApiSuccessResponse(data={"browser": browser})
+
+    @staticmethod
+    def _not_a_browser(browser: str) -> "ApiResponse | None":
+        """The refusal for a value that names no browser (a driver's name names several)."""
+        from flow_sdk.browsers import browser_id_of  # noqa: PLC0415
+
+        return (
+            None
+            if browser_id_of(browser)
+            else ApiFailResponse(message=f"{browser!r} is not a browser (`flow browser list`)", status_code=400)
         )
 
     async def _reindex_manifest(self) -> None:
@@ -935,7 +1106,10 @@ class Project(SetupSkippable, Entity):
             # logged and left for a person to fix; it never fails the update of everything else.
             log.warning(
                 "project %s: %d pulled asset(s) could not be indexed: skipped=%s issues=%s",
-                self.id, len(result.skipped) + len(issues), result.skipped, issues,
+                self.id,
+                len(result.skipped) + len(issues),
+                result.skipped,
+                issues,
             )
         _LOAD_READY.difference_update(key for key in tuple(_LOAD_READY) if key[0] == self.id)
 
@@ -1097,8 +1271,12 @@ class Project(SetupSkippable, Entity):
             if stop:
                 stopped = await coordinator.stop(one)
                 still = [p for p in await webapp_setup.ports(str(one.id)) if p.get("port")]
-                row.update(ok=not still, detail=stopped.detail if not still else
-                           f"{one.name} is still served on port {still[0]['port']} by a program Flowpad did not start")
+                row.update(
+                    ok=not still,
+                    detail=stopped.detail
+                    if not still
+                    else f"{one.name} is still served on port {still[0]['port']} by a program Flowpad did not start",
+                )
                 if still:
                     results.append(row)
                     continue
@@ -1120,12 +1298,14 @@ class Project(SetupSkippable, Entity):
         found = await self._own_apps(app)
         if not found:
             return ApiFailResponse(message=f"This project has no web app named {app!r}", status_code=404)
-        return ApiSuccessResponse(data={"apps": [{"app": one.name, "asset": str(one.typeid), "lifecycle": one.lifecycle}
-                                                 for one in found]})
+        return ApiSuccessResponse(
+            data={"apps": [{"app": one.name, "asset": str(one.typeid), "lifecycle": one.lifecycle} for one in found]}
+        )
 
     @action.post(action_name="app-handling")
-    async def app_handling_action(self, app: str = "", fingerprint: str = "", handling: dict | None = None,
-                                  test: bool = False) -> "ApiResponse":
+    async def app_handling_action(
+        self, app: str = "", fingerprint: str = "", handling: dict | None = None, test: bool = False
+    ) -> "ApiResponse":
         """Add a learned handling to an app (``flow app handling add``), or only test it (``test``): it must match
         the failure ``fingerprint`` names (the app's open failure, or one in its failure log)."""
         from flow_sdk.core.webapp import handling as handlings  # noqa: PLC0415
@@ -1138,17 +1318,29 @@ class Project(SetupSkippable, Entity):
         one = found[0]
         proof = handlings.proof_of(one.asset_ref, fingerprint, record.read(str(one.id)))
         if proof is None:
-            return ApiFailResponse(message=f"No failure with fingerprint {fingerprint!r} for {one.name}", status_code=404)
+            return ApiFailResponse(
+                message=f"No failure with fingerprint {fingerprint!r} for {one.name}", status_code=404
+            )
         try:
             spec = WebappHandlingSpec.model_validate(handling or {})
             if test:
-                return ApiSuccessResponse(data={"matches": handlings.matches(
-                    spec if (spec.fingerprint or spec.pattern) else spec.model_copy(update={"fingerprint": proof.fingerprint}),
-                    proof), "failure": proof.model_dump(mode="json")})
+                return ApiSuccessResponse(
+                    data={
+                        "matches": handlings.matches(
+                            spec
+                            if (spec.fingerprint or spec.pattern)
+                            else spec.model_copy(update={"fingerprint": proof.fingerprint}),
+                            proof,
+                        ),
+                        "failure": proof.model_dump(mode="json"),
+                    }
+                )
             added = handlings.add(one.asset_ref, spec, proof=proof)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=422)
-        return ApiSuccessResponse(data={"added": added.model_dump(mode="json"), "file": str(handlings.file_of(one.asset_ref))})
+        return ApiSuccessResponse(
+            data={"added": added.model_dump(mode="json"), "file": str(handlings.file_of(one.asset_ref))}
+        )
 
     @action.get(action_name="setup-requirements")
     async def setup_requirements_action(self, include_ready: bool = False) -> "ApiResponse":  # noqa: ARG002
@@ -1493,6 +1685,28 @@ class Project(SetupSkippable, Entity):
         return env_local_path(project_scope(self).root, normalize_environment(environment))
 
     @classmethod
+    async def in_workspace_folder(cls, group: str, name: str, someone=None) -> "Project":
+        """The project in ``<agent workspace>/<group>/<name>``: made with its folder on first ask, found again by the
+        folder's path (its natural key) after."""
+        from flow_sdk.config import StorageProvider, agent_workspace_root  # noqa: PLC0415
+        from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
+        from flow_sdk.sources.files import safe_name  # noqa: PLC0415
+
+        folder = agent_workspace_root() / group / safe_name(name, fallback=group)
+        folder.mkdir(parents=True, exist_ok=True)
+        canonical = canonical_posix_path(str(folder))
+        project = await cls.find_by_cwd(canonical)
+        if project is None:
+            project = cls(
+                type="project",
+                name=await cls.free_name(name),
+                fs_storage_mount_path=canonical,
+                fs_storage_provider=StorageProvider.LOCAL.value,
+            )
+            await project.save(someone)
+        return project
+
+    @classmethod
     async def find_by_cwd(cls, cwd: str) -> "Project | None":
         """Find an existing Project whose ``fs_storage_mount_path`` matches the
         given canonical posix cwd. Returns the first match, or ``None``.
@@ -1558,7 +1772,8 @@ class Project(SetupSkippable, Entity):
             QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["fs_storage_mount_path", parents]))
         )
         owners = [
-            p for p in matches
+            p
+            for p in matches
             if p.fs_storage_mount_path and is_valid_project_cwd(p.fs_storage_mount_path, include_temp=True)
         ]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
@@ -1733,6 +1948,10 @@ class Project(SetupSkippable, Entity):
         await proj.save(notify=notify)
         return proj
 
+    @classmethod
+    def accepted_from_hub(cls, hub_row: dict, *, nulls_clear: bool = False) -> dict:
+        return super().accepted_from_hub(_with_hosted_origin(hub_row), nulls_clear=nulls_clear)
+
     def _hub_body(self) -> dict:
         """Hub POST body for a shared project.
 
@@ -1842,6 +2061,8 @@ class Project(SetupSkippable, Entity):
             self.hub_published_at = _now_iso()
             if via is ShareVia.HUB_REPO:
                 await self.publish_files_to_hub()
+            else:
+                await self._name_own_origin_on_hub()
             if invitees or teams:
                 await self._send_invites(client, creds, invitees, teams, note)
         warnings = self.share_warnings()
@@ -1898,10 +2119,28 @@ class Project(SetupSkippable, Entity):
             author=author,
             project_typeid=str(self.typeid),
         )
-        await HubProxy.call(
-            "PUT", BuiltinEntityType.PROJECT, str(self.id), payload={"git_origin": origin.model_dump(mode="json")}
-        )
+        # No origin write: the hub serves a hosted project's own repo as its origin.
         return origin
+
+    async def _name_own_origin_on_hub(self) -> None:
+        """Tell the hub where this project's own git repository is. The hub keeps ``git_origin``
+        server-owned and drops it from the create body, so its owner names it through the project's
+        ``git_origin`` action. A hub without that action still took it from the body: not fatal."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        if not isinstance(self.origin, GitOrigin):
+            return
+        try:
+            await HubProxy.call(
+                "POST",
+                BuiltinEntityType.PROJECT,
+                str(self.id),
+                "git_origin",
+                payload={"git_origin": self.origin.model_dump(mode="json")},
+            )
+        except HubError as exc:
+            logging.warning("[project.share] the hub did not take %s's origin: %s", self.id, exc)
 
     # ── git share: members use the project's private GitHub repo through the hub ──
 
@@ -1976,6 +2215,50 @@ class Project(SetupSkippable, Entity):
         if origin is None or origin.provider != "github" or not origin.owner or not origin.name:
             raise GitShareError("This project's folder has no GitHub origin to share")
         return origin
+
+    @classmethod
+    async def holding_stakeholders(cls) -> "list[Project]":
+        """The projects that hold a room or a person as a stakeholder (every held entry stores its ``address``)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["stakeholders", "%address%"]))
+        )
+        return [p for p in rows or [] if p.stakeholders.rooms or p.stakeholders.profiles]
+
+    async def set_stakeholder(
+        self, kind: str, channel: str, address: str, name: Optional[str] = None, *, attached: bool = True
+    ) -> "Project":
+        """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
+        A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        channel, address = (channel or "").strip(), (address or "").strip()
+        if kind not in ("room", "person") or not channel or not address:
+            raise ValueError("A stakeholder is a room or a person, with a channel and an address.")
+        if attached and kind == "person":
+            contact = await User.find_by_profile(channel, address)
+            if contact is None or not contact.trusted:
+                raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
+            name = name or contact.name
+        async with keyed_loop_lock(
+            _STAKEHOLDERS_LOCKS, str(self.id)
+        ):  # two attaches at once: each reads what the other wrote
+            project = await Project.get_one({"id": self.id}) or self
+            held, field = project.stakeholders, "rooms" if kind == "room" else "profiles"
+            current = getattr(held, field)
+            if attached != held.has(kind, channel, address):
+                if attached:
+                    entry = (ChatRoom if kind == "room" else ContactProfile)(
+                        channel=channel, address=address, name=name or None
+                    )
+                    kept = (*current, entry)
+                else:
+                    kept = tuple(e for e in current if not e.is_same(channel, address))
+                project.stakeholders = held.model_copy(update={field: kept})
+                await project.save()
+        self.stakeholders = project.stakeholders
+        return self
 
     async def invite(
         self,
@@ -2082,7 +2365,12 @@ class Project(SetupSkippable, Entity):
                 # The hub emails this invite, so its link lands on the project.
                 request = {
                     field: recipient_key,
-                    "invitation_targets": [{"typeid": project_ref, "roles": person.roles if person.roles is not None else [PROJECT_DEFAULT_INVITE_ROLE]}],
+                    "invitation_targets": [
+                        {
+                            "typeid": project_ref,
+                            "roles": person.roles if person.roles is not None else [PROJECT_DEFAULT_INVITE_ROLE],
+                        }
+                    ],
                     # Set on the invitation rather than left to the hub's
                     # fallback, so it holds whichever target the hub picks.
                     "callback_override": project_share_landing_path(self.id),
@@ -2130,6 +2418,13 @@ class Project(SetupSkippable, Entity):
             skipped_teams=skipped_teams,
             failed_teams=[o for o in team_outcomes if isinstance(o, ShareFailedTeamSpec)],
         )
+        if self._last_share_result.invited or self._last_share_result.granted_teams:
+            # The hub's roster just changed. This row's ``members`` is a cache of it: without this
+            # read the sender's own member list stays as it was before the invite.
+            from flow_sdk.server.routes._hub_reflect import mirror_hub_response_into_local  # noqa: PLC0415
+
+            if roster := await _hub_roster(str(self.id)):
+                await mirror_hub_response_into_local(self, "members", roster)
 
     async def _invite_conversation(self, client, title: str, text: str, **admit) -> str | None:
         """Deliver the invite message the way any shared entity is sent: a new
@@ -2636,10 +2931,12 @@ class Project(SetupSkippable, Entity):
         was_create = not self.exist_in_db
         await self._refuse_duplicate_name()
         if was_create:
+            self._refuse_unloadable_mount()
             await self._refuse_nested_mount()
             await self._warn_if_mount_owned_elsewhere()
             self._ensure_mount_dir()
         await super().save(owner, notify=notify)
+        invalidate_projects_cache()
         if was_create:
             await self._stamp_index_sentinel()
             # Auto-index trigger "Project Create". Detached: a project create must
@@ -2659,15 +2956,29 @@ class Project(SetupSkippable, Entity):
     # (and startup seeding would write its namespace back into the removed folder).
     # Both hooks: the HTTP delete goes through delete_by_id, never the instance delete().
     async def delete(self):
+        self._remember_removed_here()
         result = await super().delete()
         invalidate_projects_cache()
         return result
 
     @classmethod
     async def delete_by_id(cls, eid: str):
+        row = await cls.get_one({"id": str(eid)})
+        if row is not None:
+            row._remember_removed_here()
         result = await super().delete_by_id(eid)
         invalidate_projects_cache()
         return result
+
+    def _remember_removed_here(self) -> None:
+        """The user removed a shared project they never set up: this computer remembers it, or the
+        sign-in sweep (``new_from_hub``) finds no row and offers it again. Not when the hub's own
+        delete or a sign-out drops the row (``mirror_delete``) — nobody chose that."""
+        from flow_sdk.core.entity.entity_model import _MIRROR_DELETE  # noqa: PLC0415
+        from flow_sdk.project_device_state import update_project_device_state  # noqa: PLC0415
+
+        if self.remote and not self.fs_storage_mount_path and not _MIRROR_DELETE.get():
+            update_project_device_state(str(self.id), **{_REMOVED_HERE: True})
 
     def _visible(self) -> bool:
         """A real work folder: neither hidden (see ``hidden``) nor a row on the temp dir."""
@@ -2820,7 +3131,7 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.fs_store.serializer.hub import HubSerializer  # noqa: PLC0415
         from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec  # noqa: PLC0415
 
-        data = HubSerializer.unwire(cls, row)
+        data = HubSerializer.unwire(cls, _with_hosted_origin(row))
         origin = as_project_origin(data.get("origin"))
         if origin is None:
             return None
@@ -2865,12 +3176,14 @@ class Project(SetupSkippable, Entity):
         file-less rows, each with its set-up link. A project shared while the
         recipient had no FlowPad (or was signed out) reaches no push and no deep
         link; this is the sweep that finds it after sign-in. A project already
-        held here — set up, skipped, or created on this machine — is not new.
+        held here — set up, skipped, or created on this machine — is not new, and
+        neither is one the user removed from this computer (``_remember_removed_here``).
         Empty when the hub can't be asked."""
         from flow_sdk.app.actions.membership_sync import materialize_remote_membership_entity  # noqa: PLC0415
         from flow_sdk.cli.auth.hub_login import hub_auth_available  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.transport import hub_http  # noqa: PLC0415
+        from flow_sdk.project_device_state import read_project_device_state  # noqa: PLC0415
 
         if not hub_auth_available():
             return []
@@ -2879,6 +3192,8 @@ class Project(SetupSkippable, Entity):
             project_id = str(row.get("id") or "")
             if not project_id or await cls.get_one({"id": project_id}) is not None:
                 continue
+            if read_project_device_state(project_id).get(_REMOVED_HERE):
+                continue  # removed from this computer: a link or a new share brings it back, never the sweep
             try:
                 project = await materialize_remote_membership_entity(cls, row, someone_typeid)
             except DuplicateProjectNameError as e:
@@ -2891,6 +3206,22 @@ class Project(SetupSkippable, Entity):
             if link is not None:
                 links.append(link)
         return links
+
+    def _refuse_unloadable_mount(self) -> None:
+        """Refuse a folder the startup sweep never loads (``is_valid_project_cwd``, the same test
+        ``ensure_project_namespace`` applies), instead of a project that silently loses its kinds on restart."""
+        mount = self.fs_storage_mount_path
+        if self.remote or self.system or self.hidden or not mount:
+            return
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        flow_home = get_instance_settings().flow_home
+        under_state = flow_home and Path(canonical_posix_path(mount)).is_relative_to(canonical_posix_path(flow_home))
+        if under_state and not is_valid_project_cwd(mount, include_temp=True):
+            raise UnloadableProjectPathError(
+                f"{mount} is inside Flowpad's own state, which is never loaded as a project; "
+                "put the project in the workspace or another folder of yours"
+            )
 
     async def _refuse_nested_mount(self) -> None:
         """Projects do not nest: a new one may not sit inside a project's folder, nor
@@ -2909,8 +3240,7 @@ class Project(SetupSkippable, Entity):
         for owner in await self._enclosing_owners(mount):
             if _counts(owner):
                 raise NestedProjectError(
-                    f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); "
-                    "projects do not nest"
+                    f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); projects do not nest"
                 )
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
@@ -3021,7 +3351,8 @@ class Project(SetupSkippable, Entity):
     ) -> "Any":
         """The cloud placement of this project on ``provider`` in ``environment`` — the hub's row, adopted
         here — before it has a machine. ``main_agent`` answers on it: its webhooks and help desks go along
-        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again.
+        so the hub stores their URLs ahead of the machine. ``deployment_id`` plans the row it names again; what
+        ``mode_fields`` does not say, the hub keeps from that row.
         ``token_allocation``: the placement's own budget (``None`` releases it; omitted leaves it)."""
         from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
         from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
@@ -3039,7 +3370,11 @@ class Project(SetupSkippable, Entity):
         }
         # The desks it staffs (an empty list un-staffs the ones it dropped). A private template staffs none, and the
         # hub refuses being asked: a private plan names no desks.
-        if (mode_fields or {}).get("agent_mode") != "private":
+        mode = (mode_fields or {}).get("agent_mode")
+        if mode is None and deployment_id:
+            row = await Deployment.get_by_id(deployment_id)
+            mode = row.agent_mode if row is not None else None
+        if mode != AgentMode.PRIVATE:
             body["help_desks"] = await main_agent.hub_desks() if main_agent else []
         if token_allocation is not _UNSET:
             body["token_allocation"] = token_allocation.model_dump(mode="json") if token_allocation else None
@@ -3114,7 +3449,7 @@ class Project(SetupSkippable, Entity):
         it answers; the machine starts after, reported on the project's ``deploy`` activity.
         """
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.builtin.agent_cloud_deploy import DeployRunning  # noqa: PLC0415
+        from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployRunning  # noqa: PLC0415
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3145,6 +3480,12 @@ class Project(SetupSkippable, Entity):
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})
+        except AlreadyPlaced as exc:
+            return ApiFailResponse(
+                status_code=409,
+                message=str(exc),
+                data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
+            )
         except NotReady as exc:
             return ApiFailResponse(
                 status_code=409,
@@ -3195,14 +3536,14 @@ class Project(SetupSkippable, Entity):
     @action.get(action_name="requirements")
     async def requirements_action(self) -> "ApiResponse":
         """`GET /project/<id>/requirements?main_agent_id=` — what a deployment with that main agent needs."""
-        from flow_sdk.builtin.readiness import requirements  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import describe_tools, requirements  # noqa: PLC0415
 
         try:
             main, _ = await self._main_from_query()
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         rows = await requirements(main, self) if main is not None else []
-        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in rows])
+        return ApiSuccessResponse(data=[r.model_dump(mode="json") for r in await describe_tools(rows)])
 
     @action.get(action_name="readiness")
     async def readiness_action(self) -> "ApiResponse":
@@ -3225,7 +3566,7 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="plan_deployment")
     async def plan_deployment_action(self) -> "ApiResponse":
         """`POST /project/<id>/plan_deployment {environment, provider, deployment_id, main_agent_id,
-        token_allocation}` — the cloud placement before its machine, and its readiness."""
+        token_allocation, identity, agent_mode, ...}` — the cloud placement before its machine, and its readiness."""
         from flow_sdk.builtin.agent import _token_allocation_of  # noqa: PLC0415
         from flow_sdk.builtin.readiness import readiness  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3234,6 +3575,7 @@ class Project(SetupSkippable, Entity):
         body = (await request_info.get_post_data() if request_info else None) or {}
         try:
             allocation = _token_allocation_of(body)
+            mode_fields = DeployRequest.model_validate(body).mode_fields
             main = await self.main_agent_for(body.get("main_agent_id"), given="main_agent_id" in body)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
@@ -3244,6 +3586,7 @@ class Project(SetupSkippable, Entity):
                 token_allocation=allocation,
                 deployment_id=str(body.get("deployment_id") or "").strip() or None,
                 main_agent=main,
+                mode_fields=mode_fields,
             )
         except Exception as exc:  # noqa: BLE001
             return ApiFailResponse(message=f"plan failed: {exc}", status_code=502)
@@ -4057,7 +4400,9 @@ class Project(SetupSkippable, Entity):
                     fav.data = {**data, "entity_id": new_id}
                     await fav.save()
             for (type_name, old_id), new_id in new_ids.items():
-                for ma in await MessageAttachment.get_all({"asset_type": type_name, "installed_asset_id": old_id}) or []:
+                for ma in (
+                    await MessageAttachment.get_all({"asset_type": type_name, "installed_asset_id": old_id}) or []
+                ):
                     ma.installed_asset_id = new_id
                     await ma.save()
         except Exception:  # noqa: BLE001 — a reference that will not save must not undo a finished move
@@ -4118,7 +4463,7 @@ class Project(SetupSkippable, Entity):
         close path, one after the other; the tab strip is told once at the end. One that
         fails to close is logged and does not keep the rest open."""
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus, is_running  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.session_status import has_worker  # noqa: PLC0415
         from flow_sdk.builtin.shell import Shell, ShellStatus  # noqa: PLC0415
         from flow_sdk.builtin.tab import Tab, _resolve_tab_projects, broadcast_tabs_changed  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
@@ -4130,10 +4475,7 @@ class Project(SetupSkippable, Entity):
             return bool(folder and row.workdir and is_path_under(canonical_posix_path(row.workdir), folder))
 
         def live(proc) -> bool:
-            try:
-                return is_running(ProcessStatus(str(proc.status)))
-            except ValueError:
-                return False
+            return has_worker(str(proc.status), pty_mode=bool(proc.pty_mode))
 
         async def close_each(kind: str, rows) -> None:
             for row in rows:

@@ -39,11 +39,20 @@ Building before they confirm is how a persona or a limit gets guessed wrong.
 4. **Hard limits** — what must it never do, even when asked?
 5. **How it starts** — someone chats with it; it sits beside a page; code calls it;
    or it runs on its own (a channel or a schedule).
-6. **Where it lives** — this project (default) or everywhere the user works.
+6. **Where its files are kept** — this project (default) or everywhere the user works.
 7. **Which worker runs it** — default to the worker running this chat (`flow context`
    names the current process; its worker is the one the user can run today). A
    worker the user has no quota or login for makes an agent that cannot start; the
    user can switch it later with *Change its worker* in `references/screens.md`.
+
+Do not ask which machine it will run on (this computer or a cloud one): the user picks
+that on the deploy screen, and step 3.5 makes the agent work on either.
+
+**An address the agent writes to** (reports, alerts, hand-off): the one the user stated;
+otherwise the user signed into the app — `flow status`, first line
+`Flowpad hub: signed in (<email>)`. Never take it from anywhere else (git config, a file,
+a memory, the worker's own account). Not signed in: ask. Show the address you took as an
+assumption to confirm.
 
 Before sending it, list the agents that already exist (`agentic-assets/agent/*/` in
 the project and in the user's home). When one already does this job, make the first
@@ -65,6 +74,29 @@ question the first batch did not cover.
 3. `system_prompt.md` from `references/prompt-skeleton.md`, in the agent's language.
 4. Show the user the prompt's core rule and style section before going on; those two
    are where their intent most often differs from your draft.
+5. **The agent may run anywhere** — this computer, a Flowpad cloud machine, or any
+   machine joined with `flow connect`, on any operating system. In every file you wrote
+   for it: paths relative to the project folder, never this computer's (`/Users/…`,
+   `/home/…`, `C:\…`); no OS-only command (`brew`, `apt`, `winget`) and no tool taken
+   as installed — say what is needed and let the agent check the system it is on and
+   install accordingly; scripts in Python, not shell. Then search those files for this
+   computer's paths and fix what you find.
+6. **Tools it needs** — a cloud machine lacks many (`gcloud` for one). Before you index,
+   list every program the agent runs: each command in the prompt and in its scripts
+   (`subprocess` calls too), `flow` aside. Every one on the list that has a shipped op is
+   declared, even when this computer already has it. Prefer a Python
+   library or the vendor's web API over a command-line tool. A tool Flowpad ships an op
+   for (`flow op list`, names ending `-on-path`) is declared in `agent.json`:
+   `"requirements": [{"kind": "tool", "name": "gcloud"}]` (the op's name without
+   `-on-path`). A cloud machine installs it when it starts; on the user's own machine
+   nothing is installed without them — it is a step of the project's setup, and the prompt
+   says to ask them to run that setup. A tool with no shipped op cannot be installed this way:
+   tell the user, and do not write an install command into the agent.
+7. **A tool that reaches an outside service** (a cloud console, a database, a store),
+   with a key or without one: list the commands that change, delete or send in
+   `disallowed_tools` (`"Bash(gcloud * delete*)"`) and in the prompt. When there is a
+   key, ask the user for a read-only one. Say plainly that command patterns narrow what
+   the agent runs but are not a wall: the key's own permissions are.
 
 ## 4. Make it visible
 
@@ -87,4 +119,8 @@ file's *Build* and *Show and test* sections — the agent's page is already open
 End the build turn by handing the user the round-1 test script from
 `references/validation-loop.md` — not by announcing the agent is done. Then run the loop
 with them until a full round comes back clean. Only then report what the agent does,
-where its files are, and which clicks the user still owns (deployment, credentials).
+where its files are, and which clicks the user still owns (credentials, channels).
+
+**Name the next step both times** — under the test script, and in that final report:
+deploying, with **New deployment** at the top of the agent's page (*Deploy it* in
+`references/screens.md`). An agent only the user chats with here can skip it.

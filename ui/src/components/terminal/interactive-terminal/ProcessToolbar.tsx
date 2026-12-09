@@ -27,6 +27,7 @@ import { ProcessSourceChips } from './ProcessSourceChips';
 import { RestartButton } from './RestartButton';
 import { SessionAnchor } from './SessionAnchor';
 import type { ColVisibility, TraceFilters } from './InteractiveTerminal';
+import { EntityNotesBadge } from '@src/components/notes/TabNotes';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 
 interface ProcessToolbarProps {
@@ -100,13 +101,17 @@ export function ProcessToolbar({
 
   // Entity name — absolutely centered in the header (truncated for header fit;
   // full name lives in the tab tooltip). Stays put across surfaces.
+  // A tab note shows here too, beside the name, so it is seen while working in the session.
   const titleSlot = !embedded && (
-    <span
-      className="max-w-[240px] truncate text-xs font-medium text-foreground"
-      title={processDisplayName}
-      data-testid="process-header-name"
-    >
-      {processDisplayName}
+    <span className="flex items-center gap-1.5">
+      <span
+        className="max-w-[240px] truncate text-xs font-medium text-foreground"
+        title={processDisplayName}
+        data-testid="process-header-name"
+      >
+        {processDisplayName}
+      </span>
+      <EntityNotesBadge target={{ typeId: process.typeId, name: processDisplayName }} />
     </span>
   );
 

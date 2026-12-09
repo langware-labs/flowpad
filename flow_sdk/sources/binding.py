@@ -28,6 +28,14 @@ class Persona(DataSpec):
     icon: str = ""
 
 
+class ActingAgent(DataSpec):
+    """An agent a source's requests to the application's hub are made as: its id, and the id of the Identity the hub
+    knows it by."""
+
+    agent_id: str
+    identity_id: str
+
+
 class SourceBinding(DataSpec):
     spec_kind: ClassVar[str] = "source.binding"
 
@@ -38,6 +46,8 @@ class SourceBinding(DataSpec):
     credentials: ResolvedSecrets = Field(default_factory=ResolvedSecrets)
     #: Who this row posts as, when the application knows.
     persona: Persona = Field(default_factory=Persona)
+    #: The agent this row's requests are made as, when the application says (``speaks_as_agent`` drivers).
+    acting_as: Optional[ActingAgent] = None
     #: A per-row page size, when the row overrides the class default.
     page_size: Optional[int] = Field(default=None, ge=1)
     #: The ``FLOW_INSTANCE`` a source belongs to; a host resolves its own backend from it.
@@ -53,4 +63,4 @@ class SourceBinding(DataSpec):
     rate_limit_retries: int = Field(default=0, ge=0)
 
 
-__all__ = ["Persona", "SourceBinding"]
+__all__ = ["ActingAgent", "Persona", "SourceBinding"]

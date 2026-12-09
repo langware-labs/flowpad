@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.graph_context import GraphContext
 from flow_sdk.builtin.task import Task
 from flow_sdk.db.drivers.db_base_record import TypeId
 from flow_sdk.db.drivers.query import QueryFilter
-from flow_sdk.db.drivers.sqlite.context_mirror import context_entries
 from flow_sdk.db.relationship_model import ContextRelationship
 from tests.pytest_plugin import async_context
 
@@ -76,12 +77,30 @@ async def test_the_target_lists_its_session_and_a_non_entity_target_gets_no_row(
     assert await _out(keyed) == {}
 
 
-def test_a_field_of_bare_ids_names_the_type_it_points_at():
-    """A task's origin fields hold bare ids; declared with their type, they are context like any other."""
-    conv, message = str(uuid.uuid4()), str(uuid.uuid4())
-    entries = context_entries({"origin_conversation": conv, "origin_message": message}, Task.context_fields)
-    assert entries == {("conversation", conv, "origin"): ("", "static"), ("flow_message", message, "origin"): ("", "static")}
-    assert context_entries({"origin_conversation": "not-an-id"}, Task.context_fields) == {}
+@async_context
+async def test_a_task_is_in_one_conversation_and_the_conversation_lists_it_by_the_edge(tmp_path):
+    from flow_sdk.config import default_service_config
+    from flow_sdk.request_context import methods as ctx
+    from flow_sdk.storage.local_fs_driver import LocalStorageDriver
+
+    default_service_config.development = True
+    ctx.set_default_test_storage_fallback(LocalStorageDriver(str(tmp_path)))  # a task's body is a blob
+    try:
+        first, second = await Conversation(title="a").save(), await Conversation(title="b").save()
+        task = Task(placement="instance", title="t")
+        task.link_conversation(first.id)
+        task.link_conversation(second.id)  # moving it leaves the first
+        task = await task.save()
+        await Task(placement="instance", title="no conversation").save()
+
+        assert task.conversation_id == second.id
+        assert [t.id for t in await Task.of_conversation(second.id)] == [task.id]
+        assert await Task.of_conversation(first.id) == []
+        task.link_conversation(None)
+        await task.save()
+        assert await Task.of_conversation(second.id) == []
+    finally:
+        ctx.set_default_test_storage_fallback(None)
 
 
 @async_context
@@ -158,5 +177,50 @@ async def test_each_entry_records_how_it_came_to_be():
 
     rows = await _out(conv)
     assert (rows[(str(shared), "shared")].via, rows[(str(detected), "private")].via) == ("user", "dynamic")
-    assert conv.get_context_entry_data(detected) == {"path": "/x.md", "context_via": "dynamic"}
+    # The origin is recorded in the sidecar; the entry's data, as callers read it, is only theirs.
+    assert conv.private_context_entity_data[str(detected)]["context_via"] == "dynamic"
+    assert conv.get_context_entry_data(detected) == {"path": "/x.md"}
     assert (await _out(proc))[(str(conv.typeid), "target")].via == "static"
+
+
+def _edge(*operands, of: str = "conversation") -> QueryFilter:
+    return QueryFilter.parse({"match": {"op": "$EDGE", "operands": list(operands)}}, of)
+
+
+@async_context
+async def test_a_list_asks_for_the_rows_that_have_an_edge_to_one_entity():
+    task, other = _tid("task"), _tid("task")
+    mine, theirs = Conversation(title="mine"), Conversation(title="theirs")
+    mine.add_shared_context_entities(task)
+    theirs.add_shared_context_entities(other)
+    await mine.save()
+    await theirs.save()
+    await Conversation(title="unlinked").save()  # a row with no edge is skipped, never an error
+
+    titles = lambda rows: [row.title for row in rows]  # noqa: E731
+    assert titles(await Conversation.get_all(_edge("context", "shared", "out", str(task)))) == ["mine"]
+    assert titles(await Conversation.get_all(_edge("context", "", "out", str(task)))) == ["mine"]
+    assert await Conversation.get_all(_edge("context", "private", "out", str(task))) == []
+    assert await Conversation.get_all(_edge("context", "shared", "in", str(task))) == []
+    # Combined with a property test, both answered in SQL.
+    edge = {"op": "$EDGE", "operands": ["context", "shared", "out", str(task)]}
+    for title, found in (("mine", ["mine"]), ("nope", [])):
+        both = QueryFilter.parse({"match": {"op": "$AND", "operands": [edge, {"title": title}]}}, "conversation")
+        assert titles(await Conversation.get_all(both)) == found
+
+
+@pytest.mark.parametrize(
+    "operands",
+    [
+        ["context", "shared", "out"],
+        ["context", "shared", "out", "conversation-" + "0" * 8, "x"],
+        ["CONTEXT]->() DETACH DELETE n//", "shared", "out", f"conversation-{uuid.uuid4()}"],
+        ["context", "x' OR 1=1 --", "out", f"conversation-{uuid.uuid4()}"],
+        ["context", "shared", "both", f"conversation-{uuid.uuid4()}"],
+        ["context", "shared", "out", str(uuid.uuid4()).join(["conversation-", "'})//"])],
+        ["context", "shared", "out", {"op": "$EQ", "operands": ["a", "b"]}],
+    ],
+)
+def test_a_malformed_edge_test_is_refused_before_any_query(operands):
+    with pytest.raises(ValueError):
+        _edge(*operands)

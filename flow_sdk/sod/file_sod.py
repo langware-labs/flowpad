@@ -105,6 +105,9 @@ class FileSodStorage(SodDriver):
         # extension or appends .lock if there is none. Held for the full
         # read-modify-write cycle by both the sync and async write paths.
         self.lock_path = str(Path(self.file_path).with_suffix(".lock"))
+        # The last decrypt, keyed by the file's signature: every read used to open and decrypt the whole file
+        # (a login = 5-10 reads per hub call), so a stalled disk froze the loop behind it (2.8 s, 2026-12-03).
+        self._loaded: tuple[tuple[int, int, int], "SodFileSchema"] | None = None
 
     def _cipher(self) -> Fernet:
         """Resolve (once) and return the Fernet cipher.
@@ -162,6 +165,7 @@ class FileSodStorage(SodDriver):
 
     async def _reset(self) -> None:
         """Delete the SOD file (development only)."""
+        self._loaded = None
         if os.path.exists(self.file_path):
             os.remove(self.file_path)
             logger.info(f"Deleted SOD file: {self.file_path}")
@@ -217,6 +221,7 @@ class FileSodStorage(SodDriver):
         Args:
             data: SodFileSchema instance to save.
         """
+        self._loaded = None
         try:
             json_data = data.model_dump()
             json_str = json.dumps(json_data)
@@ -255,11 +260,17 @@ class FileSodStorage(SodDriver):
         """
         try:
             if os.path.exists(self.file_path):
+                st = os.stat(self.file_path)
+                signature = (st.st_mtime_ns, st.st_size, st.st_ino)  # an atomic replace is a new inode
+                if self._loaded is not None and self._loaded[0] == signature:
+                    return self._loaded[1].model_copy(deep=True)  # writers change what they get
                 with open(self.file_path, "rb") as file:
                     encrypted_data = file.read()
                     decrypted_data = self._cipher().decrypt(encrypted_data)
                     json_data = json.loads(decrypted_data.decode())
-                    return SodFileSchema.model_validate(json_data)
+                    loaded = SodFileSchema.model_validate(json_data)
+                    self._loaded = (signature, loaded)
+                    return loaded.model_copy(deep=True)
             else:
                 # No file yet → empty store, and crucially we do NOT resolve the
                 # key here. Reading a never-written store never hits the keychain.

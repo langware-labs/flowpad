@@ -31,6 +31,8 @@ except ImportError as e:
 # A core type: a failure here must be loud, not a WARN that leaves the type unregistered.
 from flow_sdk.builtin.credential import Credential  # noqa: F401
 from flow_sdk.builtin.data_driver import DataDriver  # noqa: F401
+from flow_sdk.builtin.secret_manager import SecretManager  # noqa: F401
+from flow_sdk.builtin.browser_driver import BrowserDriver  # noqa: F401
 
 try:
     from flow_sdk.builtin.workspace import Workspace  # noqa: F401
@@ -221,6 +223,11 @@ except ImportError as e:
     print(f"[WARN] Failed to import AssetCleanupReport: {e}")
 
 try:
+    from flow_sdk.builtin.monitor import Monitor  # noqa: F401
+except ImportError as e:
+    print(f"[WARN] Failed to import Monitor: {e}")
+
+try:
     from flow_sdk.builtin.workflow_run import WorkflowRun  # noqa: F401
 except ImportError as e:
     print(f"[WARN] Failed to import WorkflowRun: {e}")
@@ -316,6 +323,21 @@ except ImportError as e:
     print(f"[WARN] Failed to import Webhook: {e}")
 
 try:
+    from flow_sdk.builtin.api_endpoint import APIEndpoint  # noqa: F401
+except ImportError as e:
+    print(f"[WARN] Failed to import APIEndpoint: {e}")
+
+try:
     from flow_sdk.builtin.issue import Issue  # noqa: F401
 except ImportError as e:
     print(f"[WARN] Failed to import Issue: {e}")
+
+try:
+    from flow_sdk.builtin.qa import QACycle, QAIteration, QAPhase, QATestCase, QATestFile, QATestExecution  # noqa: F401
+except ImportError as e:
+    print(f"[WARN] Failed to import the QA entities: {e}")
+
+try:
+    from flow_sdk.builtin.rca import Rca  # noqa: F401
+except ImportError as e:
+    print(f"[WARN] Failed to import Rca: {e}")

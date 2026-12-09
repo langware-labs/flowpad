@@ -339,6 +339,16 @@ def test_the_pty_config_writer_is_unchanged_without_an_endpoint(tmp_path):
     assert "provider" not in json.loads(Path(options.config_path).read_text())
 
 
+def test_a_redirected_provider_declares_the_bound_model():
+    """A machine with no cached catalog refuses a model its catalog lacks ("Model not found")."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode.config_gen import build_config
+
+    redirect = {"openrouter": {"options": {"baseURL": "http://hub/invoke/v1"}}}
+    config = build_config(provider=redirect, bound_model="openrouter/google/gemini-4-neon")
+    assert config["provider"]["openrouter"]["models"] == {"google/gemini-4-neon": {}}
+    assert "models" not in redirect["openrouter"], "the caller's provider options are not edited"
+
+
 def test_bound_title_model_reaches_shared_stream_config_without_provider_redirect():
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import WorkerApiAuth, _apply_auth_to_options
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode.stream_worker import _config_path_from_context
@@ -381,11 +391,12 @@ def test_unbound_model_does_not_override_native_title_defaults():
 async def test_driver_config_uses_cached_final_binding(tmp_path):
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import WorkerApiAuth
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import ProcessMcpRuntime
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode.driver import OpenCodeDriver
 
     process = AgenticProcess(worker_type="opencode", workdir=str(tmp_path))
     model = "openrouter/openai/gpt-4o-mini"
     process.__dict__["_spawn_api_auth"] = WorkerApiAuth(model_slug=model, endpoint_typeid="llm_endpoint-test")
-    path = await OpenCodeDriver()._write_config(process, None)
+    path = await OpenCodeDriver()._write_config(process, None, ProcessMcpRuntime())
     written = json.loads(path.read_text())
     assert written["small_model"] == written["agent"]["title"]["model"] == model

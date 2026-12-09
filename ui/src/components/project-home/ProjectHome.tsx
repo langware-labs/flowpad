@@ -1,8 +1,5 @@
 import { t } from '@lingui/core/macro';
 import { MembersAvatarStack } from '@src/components/conversation/MembersAvatarStack';
-import { ProjectGitChecksDialog } from '@src/components/project-home/ProjectGitChecksDialog';
-import { ProjectGitChip, type GitCheck } from '@src/components/project-home/ProjectGitChip';
-import { ProjectHomeMenu } from '@src/components/project-home/ProjectHomeMenu';
 import { ProjectSetupPage } from '@src/components/project-setup/ProjectSetupPage';
 import { ProjectDeploymentsPage } from '@src/components/project-deployments/ProjectDeploymentsPage';
 import { ProjectCloudLinkButton } from '@src/components/project-home/ProjectCloudLinkButton';
@@ -13,6 +10,7 @@ import { QuickCreatePanel, useQuickCreatePick } from '@src/components/quick-crea
 import { ProjectAgentsStrip } from '@src/components/agents/ProjectAgentsStrip';
 import type { PanelHandlers } from '@src/components/quick-create';
 import { HomeCustomizationCard } from './HomeCustomizationCard';
+import { ProjectCloudProjectCard } from './ProjectCloudProjectCard';
 import { ProjectLanguageCard } from './ProjectLanguageCard';
 import { ProjectDataSources } from './ProjectDataSources';
 import { ProjectApps } from './ProjectApps';
@@ -33,6 +31,9 @@ import { tagAttrs } from '@src/tags/tag-attrs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { PeoplePanel } from '@src/components/stakeholders/PeoplePanel';
 
 /** Journey anchor for the session launcher (`?highlight=NewSession`). */
 const NEW_SESSION_TAG = 'NewSession';
@@ -47,6 +48,8 @@ interface ProjectHomeProps {
   setupPage?: boolean;
   /** Draw the project's Deployments page (`/dock/project/<id>/project-deployments`). */
   deploymentsPage?: boolean;
+  /** Open on the People tab (`/dock/project/<id>/project-people`): members beside stakeholders. */
+  peoplePage?: boolean;
   /** Hub-owned body rendered inside the shared Project Home shell. When set,
    *  local Git/setup/create controls are omitted; the Hub body owns content. */
   cloudContent?: React.ReactNode;
@@ -119,7 +122,6 @@ const Overview: React.FC<{ project: Project | null; panelProps: PanelHandlers; d
         onOpenChange={setNewOpen}
         panelProps={panelProps}
         project={project}
-        sections={['build', 'write', 'connect', 'project']}
         showAddExisting
         allUserTypes
       />
@@ -151,8 +153,10 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
   createOnly = false,
   setupPage = false,
   deploymentsPage = false,
+  peoplePage = false,
   cloudContent,
 }) => {
+  const { navigation } = useDockNavigation();
   const dataCtx = useDataContext();
   const cloudMode = cloudContent !== undefined;
 
@@ -169,7 +173,6 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
   // Customize cards are project-entity bound — only when the resolved
   // project is the active one (they read/write live Project state).
   const project = dataCtx.project?.id === projectId ? dataCtx.project : null;
-  const [gitChecks, setGitChecks] = useState<GitCheck[] | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   // "publish this project" (smart navigation): the same popup the publish button opens.
   useUiActionRequest(['publish-dialog'], () => setPublishOpen(true));
@@ -213,7 +216,7 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Project header: git state on the left, roster + invite on the right.
+      {/* Project header: cloud link and publishing on the left, roster + invite on the right.
           The roster names itself (avatars / "No members" / Invite), so a
           separate "Members" caption was one label too many. */}
       {projectTypeId && (
@@ -231,8 +234,6 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
               </>
             ) : (
               <>
-                {project && <ProjectHomeMenu project={project} />}
-                <ProjectGitChip projectTypeId={projectTypeId} onChecked={setGitChecks} />
                 {project && <ProjectCloudLinkButton project={project} />}
                 {project && <ProjectGitShareToggle project={project} />}
                 <ProjectPublishedButton projectId={projectTypeId.id} />
@@ -252,14 +253,6 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
           </div>
         </div>
       )}
-      {!cloudMode && gitChecks && (
-        <ProjectGitChecksDialog
-          open
-          onOpenChange={(next) => !next && setGitChecks(null)}
-          checks={gitChecks}
-          project={project}
-        />
-      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full flex-col gap-6 px-4 py-6">
           {/* The project's own pages come first: on the hub (cloudMode) too, where the hub project page
@@ -273,7 +266,16 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
           ) : createOnly ? (
             overview
           ) : (
-            <Tabs value={tab} onValueChange={setTab} data-testid="project-home-tabs">
+            // People is a page of its own (in the URL); Overview and Customize are the landing's two faces.
+            <Tabs
+              value={peoplePage ? 'people' : tab}
+              onValueChange={(next) => {
+                if (next !== 'people') setTab(next);
+                if (!projectId || (next === 'people') === peoplePage) return;
+                navigation.openDock(next === 'people' ? DockPointer.forProjectPeople(projectId) : DockPointer.forProject(projectId));
+              }}
+              data-testid="project-home-tabs"
+            >
               <TabsList>
                 <TabsTrigger value="create" data-testid="project-home-tab-create">
                   <Trans>Overview</Trans>
@@ -281,13 +283,19 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
                 <TabsTrigger value="customize" data-testid="project-home-tab-customize">
                   <Trans>Customize</Trans>
                 </TabsTrigger>
+                <TabsTrigger value="people" data-testid="project-home-tab-people">
+                  <Trans>People</Trans>
+                </TabsTrigger>
               </TabsList>
+
+              <TabsContent value="people">{resolvedProject && <PeoplePanel project={resolvedProject} />}</TabsContent>
 
               <TabsContent value="create">{overview}</TabsContent>
 
               <TabsContent value="customize" className="flex flex-col gap-6">
                 {project && (
                   <>
+                    <ProjectCloudProjectCard project={project} />
                     <ProjectLanguageCard project={project} />
                     <HomeCustomizationCard project={project} />
                     <VibeAgentsCard project={project} />

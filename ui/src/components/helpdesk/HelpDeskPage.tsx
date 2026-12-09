@@ -11,28 +11,39 @@ import {
   ensureHelpDeskSources,
   cloudManager,
   getMembers,
+  helpDeskAgents,
   helpDeskCard,
   helpDeskProject,
   helpDeskTickets,
   inviteHelpDeskStaff,
   myHelpDesks,
+  setHelpDeskAutoCloseDays,
   setHelpDeskEnabled,
+  HelpDeskAgentSide,
+  type HelpDeskAgent,
   type HelpDeskCard,
   type HelpDeskProject,
   type HelpDeskTicketRow,
   type Participant,
+  dataContext,
 } from '@sdk';
+import { isClosedConversation } from '@sdk/entities/conversation';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, LifeBuoy } from 'lucide-react';
+import { Check, Info, LifeBuoy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
+import { DeskWelcomeSettings } from './DeskWelcomeSettings';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Switch } from '@src/components/ui/switch';
 import { helpDeskUrl } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { errorMessage } from '@src/lib/error-message';
+import { notify } from '@src/notifications';
+import { MakeAgentDialog } from '@src/components/quick-create/MakeAgentDialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /** A desk's title line: its name, what it is, then whatever the viewer may do with it. */
@@ -51,8 +62,33 @@ function DeskTitle({ name, children }: { name: string; children?: ReactNode }) {
   );
 }
 
+/** The desk's email address with a copy button: mail to it opens a ticket. */
+function DeskEmail({ address }: { address: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="help-desk-email">
+        {address}
+      </span>
+      <CopyButton
+        value={address}
+        testId="help-desk-copy-email"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs hover:bg-muted/40"
+        iconClassName="h-3.5 w-3.5"
+        label={<Trans>Copy</Trans>}
+        copiedLabel={<Trans>Copied</Trans>}
+      />
+    </span>
+  );
+}
+
 type Loaded =
-  | { as: 'team'; project: HelpDeskProject; tickets: HelpDeskTicketRow[]; staff: Participant[] }
+  | {
+      as: 'team';
+      project: HelpDeskProject;
+      tickets: HelpDeskTicketRow[];
+      staff: Participant[];
+      agents: HelpDeskAgent[];
+    }
   | { as: 'asker'; card: HelpDeskCard; mine: boolean }
   | { as: 'nobody' };
 
@@ -65,17 +101,19 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
   const [busy, setBusy] = useState(false);
   const [invitee, setInvitee] = useState('');
   const [tab, setTab] = useState<'tickets' | 'team' | 'settings'>('tickets');
+  const [settingUp, setSettingUp] = useState<HelpDeskAgentSide | null>(null);
 
   const load = useCallback(async () => {
     if (!deskId) return setLoaded({ as: 'nobody' });
     try {
       // The project row answers only its team; the queue and roster are theirs too.
       const project = await helpDeskProject(deskId);
-      const [tickets, staff] = await Promise.all([
+      const [tickets, staff, agents] = await Promise.all([
         helpDeskTickets(deskId).catch(() => []),
         getMembers(new TypeId('project', deskId)).catch(() => []),
+        helpDeskAgents(deskId).catch(() => []),
       ]);
-      setLoaded({ as: 'team', project, tickets, staff });
+      setLoaded({ as: 'team', project, tickets, staff, agents });
     } catch {
       try {
         const [card, desks] = await Promise.all([helpDeskCard(deskId), me ? myHelpDesks(me) : Promise.resolve([])]);
@@ -93,11 +131,16 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
     if (isTeam) void ensureHelpDeskSources(deskId).catch(() => undefined);
   }, [isTeam, deskId]);
 
-  const run = async (work: () => Promise<unknown>) => {
+  /** Runs one change and reloads the desk; a failed change is said in a toast. True when it saved. */
+  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     try {
       await work();
       await load();
+      return true;
+    } catch (e: unknown) {
+      notify.error({ title: t`Could not save the change`, message: errorMessage(e, ''), forceToast: true });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -143,11 +186,19 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
             </Button>
           </>
         )}
+        {mine && card.email_address && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">
+              <Trans>Or email it:</Trans>
+            </span>
+            <DeskEmail address={card.email_address} />
+          </div>
+        )}
       </div>
     );
   }
 
-  const { project, tickets, staff } = loaded;
+  const { project, tickets, staff, agents } = loaded;
   const name = project.helpdesk?.display_name || project.name || t`Help desk`;
   const on = !!project.helpdesk?.enabled;
   // The hub's own address: where this page is served from on the hub, the cloud app's elsewhere.
@@ -203,7 +254,9 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
                 data-testid="help-desk-ticket-row"
               >
                 <span className="shrink-0 rounded border px-1.5 text-[11px] text-muted-foreground">
-                  {ticket.status === 'closed' ? (
+                  {isClosedConversation(ticket.status) && ticket.onboarded ? (
+                    <Trans>Closed · onboarded</Trans>
+                  ) : isClosedConversation(ticket.status) ? (
                     <Trans>Closed</Trans>
                   ) : ticket.picked_up_by?.length ? (
                     <Trans>Picked up</Trans>
@@ -237,7 +290,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
             onSubmit={(event) => {
               event.preventDefault();
               const who = invitee.trim();
-              if (who) void run(() => inviteHelpDeskStaff(deskId, who)).then(() => setInvitee(''));
+              if (who) void run(() => inviteHelpDeskStaff(deskId, who)).then((ok) => ok && setInvitee(''));
             }}
           >
             <span className="w-32 shrink-0" />
@@ -263,6 +316,7 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
 
       {tab === 'settings' && (
         <section className="rounded-lg border border-border" data-testid="help-desk-settings">
+          <DeskWelcomeSettings deskId={deskId} row={row} />
           <div className={row}>
             <span className="w-32 shrink-0 text-muted-foreground">
               <Trans>Who can ask</Trans>
@@ -287,8 +341,131 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               copiedLabel={<Trans>Copied</Trans>}
             />
           </div>
+          {project.helpdesk?.email_address && (
+            <div className={row}>
+              <span className="w-32 shrink-0 text-muted-foreground">
+                <Trans>Customer email</Trans>
+              </span>
+              <DeskEmail address={project.helpdesk.email_address} />
+            </div>
+          )}
+          <div className={row}>
+            <span className="w-32 shrink-0 text-muted-foreground">
+              <Trans>Auto-close</Trans>
+            </span>
+            <span className="flex flex-1 flex-wrap items-center gap-2">
+              <Trans>Close a ticket by itself after</Trans>
+              <Input
+                key={project.helpdesk?.auto_close_days ?? 7}
+                type="number"
+                min={0}
+                max={365}
+                className="h-8 w-16"
+                defaultValue={project.helpdesk?.auto_close_days ?? 7}
+                disabled={busy}
+                aria-label={t`Days until a solved ticket closes by itself`}
+                data-testid="help-desk-auto-close-days"
+                onBlur={(e) => {
+                  const field = e.currentTarget;
+                  const saved = project.helpdesk?.auto_close_days ?? 7;
+                  const days = Math.min(365, Math.max(0, Math.trunc(Number(field.value) || 0)));
+                  if (days !== saved) {
+                    // A failed save puts the saved number back, so the field never shows what was not kept.
+                    void run(() => setHelpDeskAutoCloseDays(deskId, on, days)).then((ok) => {
+                      if (!ok) field.value = String(saved);
+                    });
+                  }
+                }}
+              />
+              <Trans>days after it is marked solved, unless the customer writes again. 0 = never.</Trans>
+            </span>
+          </div>
+          {/* The optional agents are set up where this backend has a disk, which their projects are written on: never on the hub. */}
+          {dataContext.caps.localFiles &&
+            Object.values(HelpDeskAgentSide).map((side) => {
+              const agent = agents.find((a) => a.side === side);
+              return (
+                <div key={side} className={row} data-testid={`help-desk-agent-${side}`}>
+                  <span className="w-32 shrink-0 text-muted-foreground">
+                    {side === HelpDeskAgentSide.CUSTOMER ? (
+                      <Trans>Support agent (customer facing)</Trans>
+                    ) : (
+                      <Trans>Team agent (internal)</Trans>
+                    )}
+                  </span>
+                  <span className="flex-1 text-xs text-muted-foreground">
+                    {agent ? (
+                      <span className="text-sm text-foreground">{agent.agent_name}</span>
+                    ) : side === HelpDeskAgentSide.CUSTOMER ? (
+                      <Trans>
+                        Optional — on the customer side: makes sure the team has everything it needs from the customer.
+                      </Trans>
+                    ) : (
+                      <Trans>
+                        Optional — on the team side: writes a first root-cause analysis for a team member to review.
+                      </Trans>
+                    )}
+                  </span>
+                  {agent ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        agent.agent_id &&
+                        navigation.openDockOnThisPage(
+                          DockPointer.forAssetEditorByTypeId('agent', new TypeId('agent', agent.agent_id)),
+                        )
+                      }
+                    >
+                      <Trans>Edit</Trans>
+                    </Button>
+                  ) : (
+                    <>
+                      {!on && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span data-testid="help-desk-agent-enable-hint">
+                              <Info className="size-4 text-muted-foreground" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            <Trans>First turn on the switch "Off — nobody can ask yet" at the top right</Trans>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSettingUp(side)}
+                        disabled={!on}
+                        data-testid={`help-desk-agent-setup-${side}`}
+                      >
+                        <Trans>Set up</Trans>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
         </section>
       )}
+      <MakeAgentDialog
+        open={settingUp !== null}
+        onOpenChange={(open) => !open && setSettingUp(null)}
+        desk={
+          settingUp
+            ? {
+                id: deskId,
+                name,
+                side: settingUp,
+                hasTeamAgent: agents.some((a) => a.side === HelpDeskAgentSide.TEAM),
+                teamEmails: staff.flatMap((member) => (member.user_id && member.email ? [member.email] : [])),
+                onSettled: () => void load(),
+                onDone: () => setSettingUp(null),
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

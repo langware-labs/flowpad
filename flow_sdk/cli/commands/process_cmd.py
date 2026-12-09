@@ -34,6 +34,11 @@ Set a one-time callback into THIS session: at that time the session is started i
 and, once idle, receives the prompt. ``flow process schedules`` lists the ones still waiting;
 ``flow process unschedule <id>`` removes one.
 
+``flow process recap [--process <id>] [--json]``
+
+Where a session stands — one line — and up to three suggested next steps, written by a
+small fast model from the end of the session's transcript (any worker).
+
 ``flow process`` is the home for future lifecycle siblings (``stop``,
 ``status``).
 """
@@ -50,6 +55,7 @@ from typing_extensions import Annotated
 from flow_sdk.cli.commands._common import (
     EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
+    current_process_id,
     quiet_logs,
     run_async,
     safe_echo,
@@ -296,9 +302,27 @@ def list_scheduled(
     _ok({"process_id": process_id, "scheduled": _get_graph_json(url, on_error=_action_failed)})
 
 
+@process_app.command("recap", help="Where a session stands, and up to 3 suggested next steps.")
+def recap(
+    process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the session.recap value as JSON.")] = False,
+) -> None:
+    process_id = _resolve_process_id(process)
+    url = _graph_url(_discover_port(), f"agentic_process/{process_id}/recap")
+    value = _get_graph_json(url, on_error=_action_failed)
+    if as_json:
+        _ok(value)
+        return
+    typer.echo(value["summary"])
+    for number, step in enumerate(value.get("suggestions") or [], start=1):
+        typer.echo(f"{number}. {step['label']} — {step['description']}")
+
+
 @process_app.command("unschedule", help="End a callback now (its runs stay in Automations).")
 def unschedule_prompt(trigger_id: Annotated[str, typer.Argument(help="The trigger id `schedule` printed.")]) -> None:
-    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), {}, on_error=_action_failed)
+    # Named so the backend knows the session ended its own callback (anyone else's cancel is said to it).
+    body = {"origin_process": current_process_id() or ""}
+    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), body, on_error=_action_failed)
     _ok({"trigger_id": trigger_id, "status": (data or {}).get("status", "cancelled")})
 
 
@@ -360,3 +384,8 @@ async def _run_start(request: HeadlessTurnRequest) -> int:
     async for event in headless_turn(request):
         printer.feed(event)
     return printer.result()
+
+
+# The monitor commands live in their own module and register on ``process_app``; importing it here is what
+# adds them to ``flow process``. Last, so everything it imports from this module is already defined.
+from flow_sdk.cli.commands import process_monitor_cmd  # noqa: E402, F401

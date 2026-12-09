@@ -13,7 +13,7 @@
  *
  * Backend = FLOW_INSTANCE. Spawns one real worker.
  */
-import { ComputeNode, WorkerModelTier, dataContext, isBusy } from '@sdk';
+import { ComputeNode, WorkerModelTier, dataContext, isWorking } from '@sdk';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -61,7 +61,7 @@ describe('observe-turn — a foreign turn renders live, once', () => {
       const token = `OBS${ap.id.replace(/-/g, '').slice(0, 6).toUpperCase()}END`;
       // Start the turn WITHOUT a local stream — this client is now an observer.
       await ap.submit(`Correlation ID ${token}. Reply with two short sentences, then acknowledge ${token}.`);
-      await vi.waitFor(() => expect(isBusy(ap)).toBe(true), { timeout: BOOT_MS, interval: 250 });
+      await vi.waitFor(() => expect(isWorking(ap)).toBe(true), { timeout: BOOT_MS, interval: 250 });
       expect(ap.isPrompting, 'submit() must not make this client a sender').toBe(false);
 
       const before = ap.flowDataStream.items.length;
@@ -82,7 +82,7 @@ describe('observe-turn — a foreign turn renders live, once', () => {
   it(
     'is a no-op when no turn is running',
     async () => {
-      await vi.waitFor(() => expect(isBusy(ap)).toBe(false), { timeout: BOOT_MS, interval: 250 });
+      await vi.waitFor(() => expect(isWorking(ap)).toBe(false), { timeout: BOOT_MS, interval: 250 });
       // Settle against the transcript first: these two cases share a process, so
       // snapshotting straight after the previous turn can race its last row in
       // and make an empty observation look like it delivered something.

@@ -197,7 +197,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `--resume <src> --fork-session --session-id <new>` (fork triple)
 - **Need:** Branch a new session from an existing one with a new pre-assigned id.
-- **Claude:** `--resume <src> --fork-session --session-id <new>` (claude/cli.py:118-121, 224-225); `AgenticContext.fork_session` (cli_worker_base_driver.py:103)
+- **Claude:** `--resume <src> --fork-session --session-id <new>` (claude/cli.py:118-121, 224-225) — the vendor documents `--fork-session` with `--resume`/`--continue` and `--session-id` only as "a valid UUID"; the triple is our own proven combination, so re-prove it on a CLI upgrade; `AgenticContext.fork_session` (cli_worker_base_driver.py:103)
 - **Codex:** not supported
 - **Required:** Claude-only
 - **Vendor must expose:** A fork primitive that takes a source session + a new session id.
@@ -215,8 +215,8 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Maps to:** _____________________
 - **Effort if missing:** S
 
-### `--effort {low,medium,high,xhigh,max}`
-- **Need:** Cap parent reasoning budget to keep headless-orchestration turns snappy.
+### `--effort <level>`
+- **Need:** Cap parent reasoning budget to keep headless-orchestration turns snappy. The level list is the vendor's and grows (Claude: `low`…`max`, plus newer levels); the driver passes the value through, so take the allowed values from the vendor's current reference.
 - **Claude:** `--effort <level>` (claude/cli.py:130, 234); `AgenticContext.effort` (cli_worker_base_driver.py:114)
 - **Codex:** not via flag — uses `-c model_reasoning_effort=low` config override (codex/cli.py:124)
 - **Required:** Claude-only
@@ -226,8 +226,8 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** S
 
 ### `--permission-mode` / dangerous-bypass flag
-- **Need:** Choose between plan/default/acceptEdits and full bypass.
-- **Claude:** `--permission-mode {plan,default,acceptEdits}` or `--dangerously-skip-permissions` (claude/cli.py:98-104, 207-211)
+- **Need:** Choose between a gated mode and full bypass.
+- **Claude:** `--permission-mode {plan,default,acceptEdits,auto,dontAsk}` or `--dangerously-skip-permissions` (claude/cli.py `_emit_flags`). `auto` is a classifier mode; `dontAsk` denies instead of prompting.
 - **Codex:** `--dangerously-bypass-approvals-and-sandbox` only (codex/cli.py:107, 119-120)
 - **Required:** Yes
 - **Vendor must expose:** At minimum a non-interactive bypass flag; plan/edit gating optional.
@@ -236,7 +236,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** M
 
 ### `--add-dir <path>` (repeatable, must precede `--`)
-- **Need:** Mount extra dirs so skills/agents and generated process instruction assets are discovered in print-mode runs.
+- **Need:** Mount extra dirs so skills/agents and generated process instruction assets are discovered in print-mode runs. What a vendor DISCOVERS from a mounted dir is per artifact type and must be tested, not assumed: Claude's own pages disagree (the skills page says a mounted dir's `.claude/skills` loads; the CLI reference says most `.claude/` configuration is not discovered there, and its `CLAUDE.md` is not read by default).
 - **Claude:** `--add-dir <path>` repeated, emitted BEFORE the `--` instruction (claude/cli.py:133-134, 241-245); `AgenticContext.add_dirs` (cli_worker_base_driver.py:119)
 - **Codex:** `--add-dir <path>` repeated (codex/cli.py:112-113, 129-130)
 - **Required:** Yes
@@ -258,7 +258,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** L
 
 ### `--debug`, `--verbose`, `--chrome`, `--worktree` (operational flags)
-- **Need:** Optional operator-debug toggles for the PTY surface.
+- **Need:** Optional operator toggles for the PTY surface. `--worktree` is not a debug toggle: it moves the session into a git worktree, so the working directory and the transcript location change with it.
 - **Claude:** `--debug` / `--verbose` / `--chrome` / `--worktree` (claude/cli.py:105-112, 212-219); `--verbose` auto-on when `output_format == "stream-json"` (claude/cli.py:78)
 - **Codex:** not supported
 - **Required:** Optional
@@ -333,7 +333,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Event envelope fields
 - **Need:** Stable per-event identity for ProcessEntry wrapping (id, session, timestamp, parent, sidechain flag)
-- **Claude:** `uuid` / `sessionId` / `timestamp` / `parentUuid` / `isSidechain` (claude/event_to_flowdata.py:114-122)
+- **Claude:** the converter reads `uuid` / `sessionId` / `timestamp` / `parentUuid` / `isSidechain` (claude/event_to_flowdata.py) — the TRANSCRIPT line's keys. The vendor documents the stdout stream envelope as `uuid` / `session_id` / `parent_tool_use_id`, with sub-agent output attributed by `parent_tool_use_id`; confirm against a captured stream before relying on either set.
 - **Codex:** `thread_id` only — no per-event uuid/parent/sidechain envelope
 - **Required:** Yes
 - **Vendor must expose:** Per-event `id`, `session_id`, `timestamp` fields on the JSON envelope
@@ -346,7 +346,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Claude:** `system` event, `subtype="init"`, carries `session_id` (claude/stream_worker.py:110-113, 278-290)
 - **Codex:** `thread.started` event carries `thread_id` (codex/stream_worker.py:141-144, 278-288)
 - **Required:** Yes
-- **Vendor must expose:** First-event session/thread identifier emitted before any model output
+- **Vendor must expose:** A session/thread identifier emitted before any model output. It is not guaranteed to be the FIRST line — other events (plugin install, hooks) can precede it — so match it by type.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________
 - **Effort if missing:** M
@@ -371,9 +371,9 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Maps to:** _____________________
 - **Effort if missing:** L
 
-### `system:api_error` event
+### API retry event (`system` / `api_retry`)
 - **Need:** Signal in-stream that the vendor is retrying an upstream API error so the stream loop can keep waiting
-- **Claude:** `system` events surfaced as STATUS frames (claude/event_to_flowdata.py:75-76)
+- **Claude:** every `system` event is surfaced as a STATUS frame named by its `subtype` (claude/event_to_flowdata.py). The stream's retry event is `api_retry` (`attempt`, `max_retries`, `retry_delay_ms`, `error_status`, an error category); `api_error` is the TRANSCRIPT subtype the status logic reads (§3, §4).
 - **Codex:** not supported
 - **Required:** Optional
 - **Vendor must expose:** Mid-stream system event distinguishable by subtype, non-terminal
@@ -393,10 +393,10 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `result` terminal event
 - **Need:** Terminal event carrying turn outcome, cost, usage, and duration so the worker can emit a RESULT + `<flow-end>` frame
-- **Claude:** `type="result"` carries `subtype`, `total_cost_usd`, `usage`, `duration_ms` (claude/event_to_flowdata.py:79-80, 275-293)
+- **Claude:** `type="result"` carries `subtype`, `total_cost_usd`, `usage`, `duration_ms` (claude/event_to_flowdata.py). `subtype` is `success` or an error (`error_max_turns`, `error_during_execution`, `error_max_budget_usd`, …); the result also lists `permission_denials`. A later `result` can follow the first when background work starts another turn, so find it by `type`, never as the last line.
 - **Codex:** `turn.completed` terminal event (codex/stream_worker.py:173-174)
 - **Required:** Yes
-- **Vendor must expose:** Single terminal event marking end-of-turn with cost/usage/duration payload
+- **Vendor must expose:** A terminal event per turn, found by type, with cost/usage/duration payload
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________
 - **Effort if missing:** M
@@ -426,7 +426,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Claude:** `-p` mode "keeps Claude iterating until ``end_turn``, which is required for multi-step prompts (the legacy PTY path forces single-tool turns)" (claude/driver.py:114-117)
 - **Codex:** `codex exec --json` runs to `turn.completed` (codex/stream_worker.py:173)
 - **Required:** Yes
-- **Vendor must expose:** Headless mode that drives the full tool loop server-side until terminal `result`
+- **Vendor must expose:** Headless mode that drives the full tool loop server-side until terminal `result`. The process may outlive that result: Claude's `-p` can wait (up to 10 minutes) for background work before it exits.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________
 - **Effort if missing:** L
@@ -441,6 +441,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Codex:** `<process_dir>/codex_transcript.jsonl` (process-local) or `~/.codex/sessions/.../rollout-*.jsonl` (codex/driver.py:220-250)
 - **Required:** Yes
 - **Vendor must expose:** deterministic path from `session_id` (+ optional cwd)
+- **Caveats (Claude):** the vendor calls the transcript format unstable between versions — the parser tolerates unknown lines for that reason; transcripts are swept after `cleanupPeriodDays` (30 by default); the file moves with the working directory (a `cd`, a worktree); `CLAUDE_CONFIG_DIR` relocates the root.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________
 - **Effort if missing:** M
@@ -506,7 +507,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** M
 
 ### `isSidechain` sub-agent marker
-- **Need:** Distinguish parent-thread lines from Task-spawned sub-agent lines.
+- **Need:** Distinguish parent-thread lines from sub-agent lines (spawned by the `Agent` tool, formerly `Task`).
 - **Claude:** `isSidechain` bool (transcript_analyzer/parsers/claude.py:109)
 - **Codex:** not supported
 - **Required:** Claude-only
@@ -607,7 +608,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Ephemeral mode opt-in (no vendor-side session proliferation)
 - **Need:** Test invariant: `external_session_dirs()` must not grow when running headless.
-- **Claude:** test asserts no new `flow-records-agentic` dirs accumulate in `~/.claude/projects/` (claude/driver.py:403-414)
+- **Claude:** test asserts no new `flow-records-agentic` dirs accumulate in `~/.claude/projects/` (claude/driver.py:403-414). The vendor flag is `--no-session-persistence` (print mode only); FlowPad does not pass it, because resume needs the transcript.
 - **Codex:** `--ephemeral` flag on `codex exec`; toggled off only when `process.visible` (codex/cli.py:50-122; codex/driver.py:87-90, 316-326)
 - **Required:** Optional
 - **Vendor must expose:** flag to suppress vendor-managed persistent session storage
@@ -621,7 +622,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### WorkerStatus enum coverage
 - **Need:** Vendor state must collapse into the canonical WorkerStatus values consumed by AgenticProcess and UI projections.
-- **Claude:** `WorkerStatus` enum (builtin/worker_status.py)
+- **Claude:** `WorkerStatus` enum (transcript_analyzer/worker_status.py)
 - **Codex:** `_classify_codex_entry` mapping (codex/status.py:130-198)
 - **Required:** Yes
 - **Vendor must expose:** `tail_status(path: Path) -> WorkerStatus`
@@ -631,7 +632,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### mtime-based INACTIVE rule
 - **Need:** Stale transcript (>5 min since mtime, no terminal signal) must collapse to INACTIVE so dead workers don't show RUNNING forever.
-- **Claude:** `ACTIVE_SECONDS = 300` + `is_active` check (builtin/worker_status.py)
+- **Claude:** `ACTIVE_SECONDS = 300` + `is_active` check (transcript_analyzer/worker_status.py)
 - **Codex:** `ACTIVE_SECONDS = 300` + `is_active` (codex/status.py:31, 85, 116-126)
 - **Required:** Yes
 - **Vendor must expose:** Transcript file with reliable mtime on append
@@ -641,7 +642,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `last-prompt` marker → COMPLETE
 - **Need:** Vendor idle/ack marker must promote to COMPLETE only after at least one assistant entry and no pending tool execution.
-- **Claude:** `last_type == "last-prompt"` branch (builtin/worker_status.py)
+- **Claude:** `last_type == "last-prompt"` branch (transcript_analyzer/worker_status.py)
 - **Codex:** not supported
 - **Required:** Claude-only
 - **Vendor must expose:** Optional terminal idle marker in JSONL
@@ -651,7 +652,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `stop_reason=end_turn` → COMPLETE
 - **Need:** Clean turn termination must yield COMPLETE so callers exit their wait loop.
-- **Claude:** `last_stop_reason == "end_turn"` (builtin/worker_status.py)
+- **Claude:** `last_stop_reason == "end_turn"` (transcript_analyzer/worker_status.py)
 - **Codex:** `turn.completed` / `task_complete` / `response_item.phase=="final_answer"` (codex/status.py:135-136, 160-161, 183-184)
 - **Required:** Yes
 - **Vendor must expose:** Per-turn terminal completion event
@@ -661,7 +662,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `stop_reason=stop_sequence` → ERROR
 - **Need:** Abnormal stop / crash must surface as ERROR (terminal, non-resumable).
-- **Claude:** `last_stop_reason == "stop_sequence"` (builtin/worker_status.py)
+- **Claude:** `last_stop_reason == "stop_sequence"` (transcript_analyzer/worker_status.py)
 - **Codex:** `error` / `turn.failed` / `item.failed` and `event_msg` payload containing "error" (codex/status.py:137-138, 164-165)
 - **Required:** Yes
 - **Vendor must expose:** Distinct abnormal-termination signal
@@ -671,7 +672,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `stop_reason=tool_use` (no tool_result yet) → TOOL_CALL
 - **Need:** Distinguish "model dispatched a tool, runtime hasn't replied" from THINKING/TOOL_RUNNING.
-- **Claude:** `last_type == "assistant" and last_stop_reason == "tool_use"` (builtin/worker_status.py)
+- **Claude:** `last_type == "assistant" and last_stop_reason == "tool_use"` (transcript_analyzer/worker_status.py)
 - **Codex:** `response_item` with `payload.type in _TOOL_CALL_ITEMS` (codex/status.py:186-187)
 - **Required:** Yes
 - **Vendor must expose:** Assistant-side tool dispatch event distinct from tool execution
@@ -681,7 +682,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `system, subtype=api_error` recent → API_ERROR
 - **Need:** Mid-turn API errors (e.g. 529) must surface as API_ERROR — running, but degraded.
-- **Claude:** `last_type == "system" and last_subtype == "api_error"` (builtin/worker_status.py)
+- **Claude:** `last_type == "system" and last_subtype == "api_error"` (transcript_analyzer/worker_status.py)
 - **Codex:** not supported
 - **Required:** Optional
 - **Vendor must expose:** Distinct system/api-error envelope
@@ -691,7 +692,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `last_type=assistant` and no `stop_reason` → THINKING
 - **Need:** Streaming assistant tokens (turn not yet stopped) must surface as THINKING.
-- **Claude:** `last_type == "assistant" and last_stop_reason is None` (builtin/worker_status.py)
+- **Claude:** `last_type == "assistant" and last_stop_reason is None` (transcript_analyzer/worker_status.py)
 - **Codex:** `response_item` message with assistant/developer role and non-final phase, plus `reasoning` (codex/status.py:182-185, 190-191)
 - **Required:** Yes
 - **Vendor must expose:** Streaming assistant entries before turn-end
@@ -701,7 +702,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `last_type=progress` → TOOL_RUNNING
 - **Need:** Tool runtime "still running" heartbeats must surface as TOOL_RUNNING (distinct from TOOL_CALL).
-- **Claude:** `last_type == "progress"` (builtin/worker_status.py)
+- **Claude:** `last_type == "progress"` (transcript_analyzer/worker_status.py)
 - **Codex:** `item.started` with `item.type == "command_execution"` and `event_msg` `*_begin` events (codex/status.py:148-149, 166-167)
 - **Required:** Yes
 - **Vendor must expose:** Tool-side progress / begin event
@@ -711,7 +712,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `last_type=user` and (now − user_ts) > 90s → API_TIMEOUT
 - **Need:** Detect connection hang / model never started by timing-out a stuck WAITING state.
-- **Claude:** `last_user_ts` + `> 90` branch (builtin/worker_status.py)
+- **Claude:** `last_user_ts` + `> 90` branch (transcript_analyzer/worker_status.py)
 - **Codex:** not supported
 - **Required:** Optional
 - **Vendor must expose:** ISO timestamp on user entries
@@ -721,7 +722,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `_has_pending_tool_use` forward walk
 - **Need:** Decide whether a `last-prompt` / idle marker is premature by checking for unclosed `tool_use` (no following `tool_result` / `end_turn` / `file-history-snapshot`).
-- **Claude:** `_has_pending_tool_use` (builtin/worker_status.py), invoked from the `last-prompt` branch
+- **Claude:** `_has_pending_tool_use` (transcript_analyzer/worker_status.py), invoked from the `last-prompt` branch
 - **Codex:** not supported
 - **Required:** Claude-only
 - **Vendor must expose:** Pairable open/close envelopes for tool dispatch
@@ -731,7 +732,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### `_last_user_is_tool_result` discrimination
 - **Need:** Distinguish "user just typed" (WAITING) from "tool runtime returned a tool_result" (safe to settle).
-- **Claude:** `_last_user_is_tool_result` (builtin/worker_status.py)
+- **Claude:** `_last_user_is_tool_result` (transcript_analyzer/worker_status.py)
 - **Codex:** `response_item` `payload.type in _TOOL_OUTPUT_ITEMS` (codex/status.py:188-189)
 - **Required:** Yes
 - **Vendor must expose:** Tool-result envelope distinguishable from user prompt
@@ -741,7 +742,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Interrupted-by-user detection
 - **Need:** User Escape / Ctrl-C must yield INTERRUPTED (terminal, separate from ERROR).
-- **Claude:** `last_type == "user" and "interrupted" in _last_user_text(chunk).lower()` (builtin/worker_status.py)
+- **Claude:** `last_type == "user" and "interrupted" in _last_user_text(chunk).lower()` (transcript_analyzer/worker_status.py)
 - **Codex:** `turn.aborted` / `interrupt` / `event_msg` `turn_aborted` (codex/status.py:139-140, 67-69, 162-163)
 - **Required:** Yes
 - **Vendor must expose:** Explicit user-abort signal in transcript
@@ -751,7 +752,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### INITIALIZING fallback
 - **Need:** Worker spun up but transcript missing or unparseable must be INITIALIZING (not UNKNOWN / RUNNING).
-- **Claude:** `stat` OSError + empty `last_type` branches (builtin/worker_status.py)
+- **Claude:** `stat` OSError + empty `last_type` branches (transcript_analyzer/worker_status.py)
 - **Codex:** `stat` OSError + `not saw_parseable` + `thread.started` / `turn_context` / `session_meta` (codex/status.py:80-83, 93-94, 123-124, 141-142, 194-195)
 - **Required:** Yes
 - **Vendor must expose:** Tolerate missing / partially-written transcript file
@@ -761,7 +762,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### UNKNOWN fallback (never default to RUNNING)
 - **Need:** Unrecognised tail entry must surface as UNKNOWN so new vendor event types are visible, not silently masked.
-- **Claude:** trailing `return WorkerStatus.UNKNOWN` (builtin/worker_status.py)
+- **Claude:** trailing `return WorkerStatus.UNKNOWN` (transcript_analyzer/worker_status.py)
 - **Codex:** trailing `return WorkerStatus.UNKNOWN` (codex/status.py:127)
 - **Required:** Yes
 - **Vendor must expose:** Classifier returns UNKNOWN, never RUNNING, on unmatched tail
@@ -771,7 +772,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Tail-window read (no full re-scan)
 - **Need:** Status derivation runs on every serialize; must read only the last ~few KB, not the whole transcript.
-- **Claude:** `_TAIL_BYTES = 4096` + `f.seek(sz - _TAIL_BYTES)` (builtin/worker_status.py)
+- **Claude:** `_TAIL_BYTES = 4096` + `f.seek(sz - _TAIL_BYTES)` (transcript_analyzer/worker_status.py)
 - **Codex:** `_TAIL_BYTES = 64 * 1024` + seek (codex/status.py:30, 87-92)
 - **Required:** Yes
 - **Vendor must expose:** Append-only JSONL with line-delimited entries (tolerant of partial first line)
@@ -781,7 +782,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Ignored-types list (no false last_type)
 - **Need:** Session-prologue/epilogue entries that carry no state must be skipped so they don't mask terminal signals.
-- **Claude:** `_IGNORED_TYPES` (worker_status.py) mirrors the transcript parser's `_META_TYPES` minus `last-prompt` — `file-history-snapshot`, `permission-mode`, `mode`, `agent-name`, `bridge-session`, `ai-title`, `custom-title`, `queue-operation`, `pr-link`, `attachment`. Kept in parity by `test_ignored_types_match_meta_types`. A stale 2-element set (`permission-mode`/`file-history-snapshot`) previously let the `mode`/`agent-name`/`bridge-session` envelope epilogue mask real status as UNKNOWN; the tail read also now widens past an envelope run longer than 4 KB.
+- **Claude:** `_IGNORED_TYPES` (transcript_analyzer/worker_status.py) mirrors the transcript parser's `_META_TYPES` minus `last-prompt` — `file-history-snapshot`, `permission-mode`, `mode`, `agent-name`, `bridge-session`, `ai-title`, `custom-title`, `queue-operation`, `pr-link`, `attachment`. Kept in parity by `test_ignored_types_match_meta_types`. A stale 2-element set (`permission-mode`/`file-history-snapshot`) previously let the `mode`/`agent-name`/`bridge-session` envelope epilogue mask real status as UNKNOWN; the tail read also now widens past an envelope run longer than 4 KB.
 - **Codex:** `token_count` / `compacted` return `(None, False)` (codex/status.py:196-197)
 - **Required:** Yes
 - **Vendor must expose:** Classifier can declare entries as state-neutral
@@ -791,7 +792,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 
 ### Post-tool-idle soft-COMPLETE settle
 - **Need:** Claude PTY writes `last-prompt` between `stop_reason=tool_use` and the actual file write; the settle logic walks forward to avoid premature COMPLETE.
-- **Claude:** `_has_pending_tool_use` + `_has_completed_assistant` gating on `last-prompt` (builtin/worker_status.py)
+- **Claude:** `_has_pending_tool_use` + `_has_completed_assistant` gating on `last-prompt` (transcript_analyzer/worker_status.py)
 - **Codex:** not supported (vendor emits `turn.completed` promptly, so no settle needed)
 - **Required:** Claude-only
 - **Vendor must expose:** Emit `end_turn`-equivalent promptly to opt out of this contract
@@ -841,6 +842,7 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Claude:** `ClaudeCLIStreamWorker.close_session()` → `_terminate_process()` issues SIGTERM, waits `CANCEL_GRACE_SECONDS = 5.0`, then SIGKILL (claude/stream_worker.py:147-149, 231-251, 49)
 - **Codex:** supported, but by a *different* channel — SIGINT to the root so codex reaps its own tool child and records `turn_aborted` in the rollout; tree-kill escalation only after the grace (codex/stream_worker.py:221-238)
 - **Copilot:** supported — SIGTERM → grace → SIGKILL tree kill (copilot ignores SIGINT); the worker synthesizes a `flowpad.interrupted` frame (copilot/stream_worker.py:240)
+- **Signals differ per vendor, and the docs matter:** Claude documents SIGINT (or its `interrupt` control request) as ending the turn with a result, and SIGTERM as exiting 143 with the turn unfinished and NO result — so after a SIGTERM the transcript carries no interrupted marker and FlowPad's own sidecar marker is the record.
 - **Note:** a worker that stops the turn through the *vendor's own* cancellation channel (claude's `control_request/interrupt`, codex's SIGINT) must report `cancelled_gracefully = True` so the cancel choke point skips the duplicate flowpad sidecar marker.
 - **Required:** Yes
 - **Vendor must expose:** an `AgenticWorker.close_session()` implementation that signals the live subprocess with a graceful-then-hard kill escalation under a bounded grace window.
@@ -995,8 +997,8 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** S
 
 ### Permission modes
-- **Need:** Per-session permission stance: `bypassPermissions` (default, agentic), `plan` (unlocks `ExitPlanMode`), `default`, `acceptEdits`.
-- **Claude:** `bypassPermissions` → `--dangerously-skip-permissions`; `plan` / `default` / `acceptEdits` → `--permission-mode <mode>` (claude/cli.py:98-104, 207-211)
+- **Need:** Per-session permission stance: `bypassPermissions` (FlowPad's default for an agentic worker — NOT the vendor's: a headless Claude run with no mode starts in manual and DENIES an approval-needing call), `plan` (unlocks `ExitPlanMode`), `default`, `acceptEdits`, `auto` (classifier), `dontAsk` (deny instead of prompt).
+- **Claude:** `bypassPermissions` → `--dangerously-skip-permissions`; the others → `--permission-mode <mode>` (claude/cli.py `_emit_flags`). Bypass is not absolute: deny and ask rules, hooks and protected paths still apply, sub-agents inherit the mode, and it can be refused outright (managed policy, running as root).
 - **Codex:** only `bypassPermissions` maps → `--dangerously-bypass-approvals-and-sandbox`; other modes not honored (codex/cli.py:106-107, 119-120)
 - **Required:** Yes (`bypassPermissions` minimum); `plan` Claude-only
 - **Vendor must expose:** `permission_mode` field on CliOptions with at least a bypass-equivalent flag
@@ -1029,7 +1031,7 @@ usage and cancellation, which are transcript-derived.
 
 ### Hook delivery channel (HTTP webhook)
 - **Need:** Vendor must POST hook events to flowpad's `/api/v1/webhook/listen` endpoint (or equivalent IPC) so AgenticProcess can ingest them.
-- **Claude:** `~/.claude/settings.json` `hooks` array; entries shell out to `flow hooks report` wrapper which POSTs to `AGENT_HOOKS_REPORT_URL` (claude_settings_sync.py:79; cli/flow_cli.py:787)
+- **Claude:** `~/.claude/settings.json` `hooks` array (hooks also load from project `.claude/settings.json`, `settings.local.json`, managed policy, plugins, and skill/sub-agent frontmatter); entries shell out to `flow hooks report` wrapper which POSTs to `AGENT_HOOKS_REPORT_URL` (claude_settings_sync.py:79; cli/flow_cli.py:787)
 - **Codex:** not supported
 - **Required:** Yes
 - **Vendor must expose:** A per-event command/webhook hook config that resolves to `POST <flowpad>/api/v1/webhook/listen` with the JSON envelope below.
@@ -1089,7 +1091,7 @@ usage and cancellation, which are transcript-derived.
 
 ### `SessionStart` / `SessionEnd` events
 - **Need:** Session lifecycle markers (worker boot/shutdown). Process-local, same transport as `UserPromptSubmit`.
-- **Claude:** `HookEventType.SESSION_START = "SessionStart"`, `HookEventType.SESSION_END = "SessionEnd"` (builtin/agent_hook.py:51-52). `SessionStart` carries `source` (`startup|resume|clear|compact`), `SessionEnd` carries `reason`.
+- **Claude:** `HookEventType.SESSION_START = "SessionStart"`, `HookEventType.SESSION_END = "SessionEnd"` (builtin/agent_hook.py:51-52). `SessionStart` carries `source` (`startup|resume|clear|compact|fork`), `SessionEnd` carries `reason`.
 - **Codex:** supported as process-local hooks (`-c hooks.SessionStart=…` / `-c hooks.SessionEnd=…`, codex/driver.py). Payload is snake_case with `hook_event_name`; `reason` is currently always `other`.
 - **Copilot:** supported via the PascalCase VS Code-compatible aliases (copilot/driver.py). Copilot's own keys are `sessionStart`/`sessionEnd`, but projecting `SessionStart`/`SessionEnd` makes it stamp `_vsCodeCompat` and emit the Claude-shaped payload — which is the only form carrying `hook_event_name`, since its native payload has no event field.
 - **Vocabularies are NOT canonicalized:** `source`/`reason` values are passed through per vendor (claude `startup`, copilot `new`; claude `prompt_input_exit`, copilot `complete`).
@@ -1125,6 +1127,7 @@ usage and cancellation, which are transcript-derived.
 - **Claude:** `HookEventType.SUBAGENT_START = "SubagentStart"`, `HookEventType.SUBAGENT_STOP = "SubagentStop"` (builtin/agent_hook.py:67-68)
 - **Codex:** not supported
 - **Required:** Optional
+- **Note:** Claude's `SubagentStop` also carries `agent_transcript_path` and `last_assistant_message`, and a hook can keep the sub-agent running with `decision: "block"`. Hook payloads in a sub-agent context carry `agent_id` / `agent_type`.
 - **Vendor must expose:** Hook events at sub-agent spawn and exit.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________
@@ -1235,7 +1238,7 @@ usage and cancellation, which are transcript-derived.
 - **Effort if missing:** M
 
 ### USD totalling is server-derived
-- **Need:** Bottom-line USD is computed from the JSONL by the analyzer; the worker never reports its own dollar figure into the pipeline.
+- **Need:** Bottom-line USD is computed from the JSONL by the analyzer; a worker's own dollar figure never enters the pipeline. (Claude does report one — `total_cost_usd` on the result — but it is a local list-price estimate; only the token counts are relied on.)
 - **Claude:** `total_cost_usd(worker, jsonl_path)` walks `AgentTranscriptFile.usage` and applies `pricing_for` per entry (transcript_analyzer/pricing/__init__.py:35-57)
 - **Codex:** same path — `total_cost_usd` is worker-agnostic (transcript_analyzer/pricing/__init__.py:35-57)
 - **Required:** Yes
@@ -1269,7 +1272,7 @@ usage and cancellation, which are transcript-derived.
 - **Effort if missing:** M
 
 ### TodoWrite tool_use
-- **Need:** Surface the agent's evolving todo list as a typed entry the UI can render as a checklist.
+- **Need:** Surface the agent's evolving todo list as a typed entry the UI can render as a checklist. On current Claude models `TodoWrite` is off by default in favour of `TaskCreate` / `TaskGet` / `TaskList` / `TaskUpdate`; the parser keeps `TodoWrite` for older transcripts, and the trace synthesizer reads `TaskCreate` / `TaskUpdate` (transcript_analyzer/synthesizers/agent_trace.py).
 - **Claude:** `tool_use` with `name == "TodoWrite"`, `input.todos[]` where each item is `{content, status, activeForm}` (transcript_analyzer/parsers/claude.py:386-392; transcript_analyzer/entries/todo_update.py:15-45)
 - **Codex:** not supported (placeholder noted in transcript_analyzer/entries/todo_update.py:3-4 — `update_plan` event_msg could fold here)
 - **Required:** Optional
@@ -1278,9 +1281,9 @@ usage and cancellation, which are transcript-derived.
 - **Maps to:** _____________________
 - **Effort if missing:** S
 
-### Sub-agent dispatch: Task / Agent tool_use
+### Sub-agent dispatch: Agent tool_use (formerly Task)
 - **Need:** Detect when the worker spawns a sub-agent so the UI can thread the child transcript under the parent call.
-- **Claude:** `tool_use` with `name in ("Task", "Agent")`, `input.subagent_type` (or `input.agent_type`), `input.prompt`, `input.description` (transcript_analyzer/parsers/claude.py:393-399; transcript_analyzer/entries/agent_spawn.py:15-43)
+- **Claude:** `tool_use` with `name in ("Task", "Agent")` — `Agent` is the current name, `Task` its alias since the rename — `input.subagent_type` (or `input.agent_type`), `input.prompt`, `input.description` (transcript_analyzer/parsers/claude.py:393-399; transcript_analyzer/entries/agent_spawn.py:15-43)
 - **Codex:** not supported
 - **Required:** Optional
 - **Vendor must expose:** a tool_use carrying agent type, prompt, and description for each spawned sub-agent
@@ -1309,7 +1312,7 @@ usage and cancellation, which are transcript-derived.
 - **Effort if missing:** S
 
 ### Canonical `tool_use` block shape
-- **Need:** All three semantic tools (ExitPlanMode / TodoWrite / Task) ride the same `tool_use` content-block schema — no per-tool envelope.
+- **Need:** All three semantic tools (ExitPlanMode / TodoWrite / Agent) ride the same `tool_use` content-block schema — no per-tool envelope.
 - **Claude:** assistant entry where `first_block_of_type(content, "tool_use")` yields `{name, id, input}` (transcript_analyzer/parsers/claude.py:164-175)
 - **Codex:** not supported (codex emits its own event_msg shapes)
 - **Required:** Required (for any tool_use-based semantic entry)
@@ -1428,7 +1431,7 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 
 ### Device / link login
 - **Need:** Drive the vendor's browser login from FlowPad without vendor-specific orchestration code.
-- **Claude:** auth-code + PKCE — the browser shows a code the user pastes BACK into the CLI.
+- **Claude:** auth-code + PKCE — a normal browser redirect; pasting the code back into the CLI is the fallback when the redirect cannot reach it.
 - **Codex / Copilot:** RFC-8628 device flow — the CLI prints a verification URL + one-time code and polls.
 - Declared per driver as a `DeviceLoginSpec` trait (`auth_probe.py`), executed by the generic engine in `device_login.py`.
 - **Required:** Optional (but a vendor with no scriptable login is a manual-setup worker)
@@ -1439,7 +1442,8 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 
 ### API-key auth (BYO provider)
 - **Need:** Run the CLI against a provider key (e.g. OpenRouter) instead of the vendor's own login.
-- **Claude:** `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` + blank `ANTHROPIC_API_KEY`, thinking off, slug via `--model`.
+- **Claude:** `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` + blank `ANTHROPIC_API_KEY`, thinking off, slug via `--model`. Credential precedence is `ANTHROPIC_AUTH_TOKEN` > `ANTHROPIC_API_KEY` > key helper > long-lived token > login, which is why the key is blanked.
+- **Open:** the binding turns thinking off with `MAX_THINKING_TOKENS=0` + `DISABLE_INTERLEAVED_THINKING=1` (api_auth.py); the vendor says that variable does nothing on its current models and names `CLAUDE_CODE_DISABLE_THINKING` instead.
 - **Codex:** `OPENROUTER_API_KEY` + `-c model_providers.openrouter.*` (`wire_api=responses`), slug via `-m`.
 - **Copilot:** `COPILOT_ENABLE_ALT_PROVIDERS=1` + `COPILOT_PROVIDER_*`, slug in `COPILOT_*MODEL*` env (no GitHub token needed).
 - **OpenCode:** a generated provider block in the per-process `opencode.json`. **Deep Agents:** `FLOWPAD_DEEPAGENTS_BASE_URL` / `FLOWPAD_DEEPAGENTS_API_KEY` read by our own runner (OpenAI wire).
@@ -1459,6 +1463,8 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 ### Vendor home + session dirs on `InstanceSettings`
 - **Need:** Every vendor path must be redirectable per instance, so tests and parallel instances never share (or clobber) a real user session store.
 - **Claude:** `claude_home` (resolved from `FLOWPAD_CLAUDE_HOME` / `CLAUDE_CONFIG_DIR`, default `~/.claude`) plus derived `projects/`, `skills/`, `agents/`, `commands/`, `plans/`, `settings.json`, `mcp.json`, … on `InstanceSettings` (`flow_sdk/instance_settings/base_settings.py`).
+- **Legacy:** `commands/` still loads, but the vendor merged custom commands into skills.
+- **Open:** the vendor documents user MCP config in `~/.claude.json` (project: `.mcp.json`); `claude_mcp_json_path` still points at `<home>/mcp.json`.
 - **Codex:** `codex_home`, `codex_sessions_dir`, `codex_config_path`, `codex_history_path`, `codex_session_index_path`.
 - **Copilot:** `copilot_home`, `copilot_session_state_dir`, `copilot_config_path`. Copilot publishes no home env var of its own, so the redirect is Flowpad's `FLOWPAD_COPILOT_HOME` — a vendor without a documented config-dir override needs one invented for it, or test sandboxes read and write the real user's sessions.
 - **Required:** Yes

@@ -22,10 +22,11 @@ import pytest
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import agentic_process as ap_mod
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.turn_abort import turn_events_path
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.responses.response import ApiSuccessResponse
 from tests.utils.harness_installed import funding_not_under_test  # noqa: F401 — a fixture
+from tests.utils.session_status import set_status
 
 # Spawn mechanics, not funding: CI has no vendor CLI signed in (tests/utils/harness_installed.py).
 pytestmark = pytest.mark.usefixtures("funding_not_under_test")
@@ -71,7 +72,7 @@ async def test_driver_setup_raise_releases_prompt_worker_slot(
     process.workdir = str(tmp_path)
     process.session_id = "sess-cleanup"
     # Skip the lifecycle save (no DB in this unit test).
-    process.status = ProcessStatus.RUNNING.value
+    set_status(process, ss.READY)
 
     assert ap_mod.prompt_worker_active(process.id) is False
     try:
@@ -177,5 +178,5 @@ async def test_exit_stops_a_headless_process(tmp_path, monkeypatch, wait):
     resp = await proc.exit()
 
     assert isinstance(resp, ApiSuccessResponse), getattr(resp, "message", resp)
-    assert (await AgenticProcess.get_by_id(proc.id)).status == ProcessStatus.STOPPED.value
+    assert (await AgenticProcess.get_by_id(proc.id)).status == ss.CLOSED
     assert ap_mod._PROMPT_TASKS.get(proc.id) is None and ap_mod._PROMPT_WORKERS.get(proc.id) is None

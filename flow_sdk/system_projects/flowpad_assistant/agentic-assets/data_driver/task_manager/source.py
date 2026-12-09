@@ -10,6 +10,8 @@ What it lists, per task the principal is in (``involves``):
 
 * a **delegated** task (``owner`` set — the task ledger's) is exactly its working log: one message
   per ledger comment, rendered as ``[task <id> · <event> · by <author>] <title>``;
+* a help request that lives in a conversation (``lives_in_conversation``) is not listed — it has one
+  thread, that conversation, on both sides;
 * any other task is a thread that opens with the task itself (``<task>:created``, carrying the task as
   its ref, so the thread can show and act on it), then every comment on it — including its history: one
   comment per change of status, assignee or title, written where the change was made (``task_changes``)
@@ -97,6 +99,15 @@ def principal_email(principal: str) -> str:
     """``user:<email>`` → the email; anything else (an agent, ``user:local``) → ``""``."""
     kind, value = ref_kind(principal)
     return _fold(value) if kind == "user" and "@" in value else ""
+
+
+def lives_in_conversation(task: Any) -> bool:
+    """A help request (``kind`` vibe) that lives in a conversation has no thread here: that conversation
+    is its one thread on both sides. Any other task made from a message keeps its own thread, and a
+    delegated task (``owner``) keeps its working log whatever it came from."""
+    if getattr(task, "owner", None) or str(getattr(task, "kind", "") or "") != "vibe":
+        return False
+    return bool(getattr(task, "conversation_id", None))
 
 
 def involves(task: Any, principal: str, email: str = "") -> bool:
@@ -250,11 +261,12 @@ class TaskManagerSource(MessageSource, CollectionSource):
         terms = [ExpressionNode(op=QueryOp.EQ, operands=[field, principal]) for field in ("creator", "owner")]
         terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, email]) for field in ("assignee", "reporter") if email]
         rows = [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=terms))) or []
-                if involves(t, principal, email)]
+                if involves(t, principal, email) and not lives_in_conversation(t)]
         known = {t.id for t in rows}
         former = [i for i in await self._formerly_assigned() if i not in known]
         if former:
-            rows += await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", former]))) or []
+            rows += [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", former]))) or []
+                     if not lives_in_conversation(t)]
         return rows
 
     async def _formerly_assigned(self) -> list[str]:
@@ -281,6 +293,8 @@ class TaskManagerSource(MessageSource, CollectionSource):
         return await Task.get_by_id(task_id) if is_valid_uuid(task_id) else None
 
     async def _in(self, task: Any) -> bool:
+        if lives_in_conversation(task):
+            return False
         return involves(task, self.principal, self.email) or task.id in await self._formerly_assigned()
 
     def _messages(self, task: Any, comments: list) -> list[tuple[str, dict]]:
@@ -336,7 +350,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
             task_id=task.id,
             task_event=event,
             quiet=quiet,
-            origin_session=str(getattr(task, "origin_session", "") or ""),
+            origin_session=task.reporter_session,
         )
         return key, {"task_id": task.id, "data": data}
 

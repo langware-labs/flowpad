@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 import { TypeId, VFSPath } from '@sdk';
 import { useFS } from '@src/hooks/useFS';
 import { useProject } from '@src/hooks/useProject';
@@ -17,8 +19,12 @@ export function useDownloadUrl(path: string): {
   typeId: TypeId | undefined;
 } {
   const { project } = useProject();
-  const parsed = VFSPath.parse(path);
-  const typeId = parsed.typeId ?? project?.typeId;
+  const parsed = useMemo(() => VFSPath.parse(path), [path]);
+  const fallback = project?.typeId;
+  const key = String(parsed.typeId ?? fallback ?? '');
+  // One TypeId per id, not per render: callers key effects and memos on it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const typeId = useMemo(() => parsed.typeId ?? fallback, [key]);
   const subPath = parsed.typeId ? parsed.machinePath : path;
   const fs = useFS(typeId);
   return {

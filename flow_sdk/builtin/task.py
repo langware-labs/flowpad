@@ -4,16 +4,12 @@ from typing import Any, ClassVar, List, Optional
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.core import Entity
 from flow_sdk.fs_store.origin.field import OriginField
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.task_spec import TaskKind, TaskStatus, TaskType
 
 
 class Task(Entity):
     type: str = APIField(default="task")
-    #: Where a task came from is its context: the conversation and the message can list it.
-    context_fields: ClassVar[dict[str, str]] = {
-        "origin_conversation": "origin:conversation",
-        "origin_message": "origin:flow_message",
-    }
     title: str = APIField("")
     # Task is a folder-backed markdown asset (see task_type_info): asset_ref is
     # the ``tasks/<name>/`` folder holding ``task.md`` + inner ``spec.md``.
@@ -108,6 +104,47 @@ class Task(Entity):
             await task_changes.record(saved, before)
         return saved
 
+    # ── the task's links: context edges, nothing else (docs/collab/task-model.md) ──
+    #: The private entry naming the session that asked for the task — where its news is answered.
+    REPORTER_SESSION: ClassVar[str] = "reporter_session"
+
+    def _linked_id(self, entity_type: str) -> Optional[str]:
+        ref = self.first_context_of_type(entity_type, bucket="shared")
+        return str(ref.id) if ref is not None and ref.id else None
+
+    @property
+    def conversation_id(self) -> Optional[str]:
+        """The one conversation this task lives in: its ``conversation-<id>`` shared context entry, which
+        the save mirrors as the edge ``of_conversation`` asks for and which travels with the task."""
+        return self._linked_id("conversation")
+
+    @property
+    def message_id(self) -> Optional[str]:
+        """The message the task was made from ("Task it"), the same way."""
+        return self._linked_id("flow_message")
+
+    def link_conversation(self, conversation_id: Optional[str]) -> None:
+        """Put the task in ``conversation_id`` — and out of any other: a task has at most one."""
+        self.remove_shared_context_entities(*self.context_of_type("conversation", bucket="shared"))
+        if conversation_id:
+            self.add_shared_context_entities(TypeId(type="conversation", id=str(conversation_id)))
+
+    @property
+    def reporter_session(self) -> str:
+        """``<type>-<id>`` of the session the task was asked from, or ""."""
+        data = self.private_context_entity_data or {}
+        return next((key for key, entry in data.items() if (entry or {}).get("role") == self.REPORTER_SESSION), "")
+
+    @classmethod
+    async def of_conversation(cls, conversation_id: str, **match) -> "list[Task]":
+        """The tasks of a conversation, oldest first. A task with no edge to it is simply not here."""
+        from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        tests = [EdgeTest.match(TypeId(type="conversation", id=str(conversation_id)))]
+        tests += [ExpressionNode(operands=[field, value]) for field, value in match.items()]
+        asked = QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=tests), order_by={"created_date": "asc"})
+        return await cls.get_all(asked) or []
+
     async def after_own_hub_update(self, before: "Task") -> None:
         """An edit made here but held by the hub (an assignee's move) is still a local change: its history."""
         from flow_sdk.builtin import task_changes  # noqa: PLC0415
@@ -119,9 +156,12 @@ class Task(Entity):
     async def find_existing_for_create(self) -> "Task | None":
         """One message, at most one task: a create for a message already made a task ("Task it")
         answers with that task — a double click, a second tab, or Send racing the bubble."""
-        if not self.origin_message:
+        from flow_sdk.db.drivers.query import EdgeTest, QueryFilter  # noqa: PLC0415
+
+        if not self.message_id:
             return None
-        return next(iter(await Task.get_all({"origin_message": self.origin_message})), None)
+        made = EdgeTest.match(TypeId(type="flow_message", id=self.message_id))
+        return next(iter(await Task.get_all(QueryFilter(match=made, limit=1))), None)
 
     # ── a delegated task: the task ledger (``flow_sdk/tasks/ledger.py`` is the one writer) ──
     #: Who asked for it, as a typed ref: ``agent:<id>`` / ``user:<id>``.
@@ -129,17 +169,6 @@ class Task(Entity):
     #: Who does it: ``subagent:<name>`` / ``agent:<id>`` / ``user:<email>``. Not ``assignee``,
     #: which stays the human share field.
     owner: Optional[str] = APIField(None)
-    #: The conversation the request came from — where the creator reports back. For a task handed to
-    #: a person (``Task.assign``) it is the conversation it was asked in, which opening the task opens.
-    #: PRIVATE: a local row id — a shared task's hub copy has no such field, and a save round-tripped
-    #: through the hub would otherwise come back without it.
-    origin_conversation: Optional[str] = APIField(None, sharing=Sharing.PRIVATE)
-    #: The message it was made from ("Task it" on a conversation message) — PRIVATE for the same
-    #: reason as ``origin_conversation``: a local row id. One message, at most one task.
-    origin_message: Optional[str] = APIField(None, sharing=Sharing.PRIVATE)
-    #: The creator's session (its process's target — a conversation, or its chat) — where task news
-    #: wakes it, so it answers with the memory of the request.
-    origin_session: Optional[str] = APIField(None)
     budget_usd: Optional[float] = APIField(None)
     budget_turns: Optional[int] = APIField(None)
     cost_usd: Optional[float] = APIField(None)

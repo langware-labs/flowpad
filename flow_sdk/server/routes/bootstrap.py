@@ -72,7 +72,8 @@ from flow_sdk.fs_store.indexer.auto_index import (
     PREF_AUTO_INDEX_TYPE,
 )
 from flow_sdk.models import AppPaths, BootstrapInfo, EnvInfo, LmInfo
-from flow_sdk.models.responses import ApiResponseStatus, ApiSuccessResponse
+from flow_sdk.models.bootstrap_models import RuntimeKind
+from flow_sdk.models.responses import ApiFailResponse, ApiResponseStatus, ApiSuccessResponse
 from flow_sdk.preferences import (
     DEFAULT_SHARE_MESSAGE_STATUS,
     DEFAULT_SMART_NAVIGATION_LOG,
@@ -1550,6 +1551,34 @@ async def onboarding_status() -> ApiSuccessResponse[dict]:
     )
 
 
+def _flowpad_git_state() -> dict:
+    from flow_sdk.utils.flowpad_git import hub_git_origin, is_flowpad_git_configured  # noqa: PLC0415
+
+    return {"hub": hub_git_origin(), "configured": is_flowpad_git_configured()}
+
+
+@router.get("/api/v1/flowpad-git/status")
+async def flowpad_git_status() -> ApiSuccessResponse[dict]:
+    """Is plain git signed in to the hub (the credential helper in ~/.gitconfig)? Shown in settings."""
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(_flowpad_git_state))
+
+
+@router.post("/api/v1/flowpad-git/{action}")
+async def flowpad_git_change(action: str) -> ApiSuccessResponse[dict] | ApiFailResponse:
+    """``configure`` installs the hub credential helper (idempotent); ``clear`` removes it. Answers the new state."""
+    from flow_sdk.utils.flowpad_git import clear_flowpad_git, configure_flowpad_git  # noqa: PLC0415
+
+    change = {"configure": configure_flowpad_git, "clear": clear_flowpad_git}.get(action)
+    if change is None:
+        return ApiFailResponse(message="action is configure or clear", status_code=400)
+
+    def run() -> dict:
+        change()
+        return _flowpad_git_state()
+
+    return ApiSuccessResponse[dict](data=await asyncio.to_thread(run))
+
+
 @router.post("/api/v1/onboarding/reset")
 async def onboarding_reset() -> ApiSuccessResponse[dict]:
     """Reset onboarding: delete the seeded assets, turn the
@@ -1982,7 +2011,7 @@ def setup_desktop_filesystem() -> None:
         "preferences.notifications.sound_key": "supershort-ping",
         PREF_SHARE_MESSAGE_STATUS: DEFAULT_SHARE_MESSAGE_STATUS,
         PREF_SMART_NAVIGATION_LOG: DEFAULT_SMART_NAVIGATION_LOG,
-        "preferences.advanced.scrollback_lines": 1000,
+        "preferences.advanced.scrollback_lines": 10000,
         "preferences.advanced.experimental_flags": {},
         # Disk I/O engine: "python" | "rust" (the vendored flowpad-diskio-scan binary;
         # falls back to python when unavailable). Read per scan — no restart needed.
@@ -2262,8 +2291,17 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     different hat.
     """
     from flow_sdk.instance_settings.runtime import resolve_runtime  # noqa: PLC0415
+    from flow_sdk.instance_settings.sentry_info import get_sentry_info  # noqa: PLC0415
 
-    update: dict = {"runtime": resolve_runtime(electron=electron)}
+    runtime = resolve_runtime(electron=electron)
+    # ``sentry_info`` is stamped here rather than built into the cached payload so a value the hub
+    # just pushed (or one that just went stale) is never served from the 30s cache. Only a
+    # SANDBOX reports; a desktop, a local browser and an agent box always get an explicit null --
+    # set explicitly so ``response_model_exclude_unset`` still sends the key.
+    update: dict = {
+        "runtime": runtime,
+        "sentry_info": get_sentry_info() if runtime.kind == RuntimeKind.SANDBOX else None,
+    }
     # Two sources, in priority order, and the order is the whole point: a box the
     # hub has just set up opens on the project it was BUILT for, and every load
     # after that opens where the user actually left off. Both are per-caller for

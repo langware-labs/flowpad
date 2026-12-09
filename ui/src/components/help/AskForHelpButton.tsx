@@ -1,16 +1,23 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import type { HelpOrigin, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, settleTicket, TypeId } from '@sdk';
+import { useEntity } from '@sdk/react/hooks';
+import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { NavBadge } from '@src/components/ui/nav-badge';
+import { SegmentedControl } from '@src/components/ui/segmented-control';
+import { Badge } from '@src/components/ui/badge';
+import { statusLabel } from '@src/components/task-bar/constants';
+import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { isWaitingForReply, needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { AskForHelpDialog } from './AskForHelpDialog';
+import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 
@@ -21,8 +28,8 @@ import { useUiActionRequest } from '@src/navigation/ui-actions';
  * assigns it (so the work lands on the other person's board), and sends them a
  * message carrying the issue plus the task chips and the session transcript.
  *
- * It is also the CURRENT TASK button: while help tasks I opened in this
- * project are still open, a click lists them — each opens the conversation it was
+ * It is also the CURRENT TASK button: while help tasks I opened or was asked, in
+ * any project, are still open, a click lists them — each opens the conversation it was
  * asked in — with "New request" beside them, and the icon counts the messages
  * waiting across them. Open desk tickets are listed with them: they have no task, so they come
  * from `helpRequests()`, read again when the list or the dialog opens or closes.
@@ -40,13 +47,19 @@ export function AskForHelpButton({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, unread } = useMyVibeTasks(projectId);
+  const { rows, incoming, unread } = useMyVibeTasks();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const requests = useHelpRequests(`${listOpen}:${dialogOpen}`);
+  // Bumped after a ticket is closed from the list, so the list is read again.
+  const [closedCount, setClosedCount] = useState(0);
+  const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
   const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
   const total = rows.length + incoming.length + tickets.length;
   const hasList = total > 0;
+  // The badge counts only what waits on me; "Open tasks" lists every open request, both ways.
+  const waitingOnMe = splitHelpRows(rows, incoming, tickets);
+  const needsMeCount = waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length;
+  const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
 
@@ -59,11 +72,12 @@ export function AskForHelpButton({
       data-testid="vibe-assign-task"
       data-open-tasks={rows.length}
       data-incoming-tasks={incoming.length}
+      data-needs-me={needsMeCount}
     >
       <FlowIcon icon="flowpad.person-raised-hand" className="h-5 w-5" />
-      {/* How many requests are open, both ways; unread replies tint it red. */}
+      {/* How many requests wait on me; unread replies tint it red. */}
       <NavBadge
-        count={total}
+        count={needsMeCount}
         testId="vibe-help-count"
         className={cn(
           '-end-1.5 -top-1.5',
@@ -84,23 +98,36 @@ export function AskForHelpButton({
   };
 
   const taskRow = (row: VibeTaskRow, direction: 'incoming' | 'outgoing') => (
-    <button
+    <div
       key={row.task.id}
-      type="button"
+      role="button"
+      tabIndex={0}
       onClick={() => openRow(row)}
-      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
+      onKeyDown={(e) => e.key === 'Enter' && openRow(row)}
+      className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
       data-testid={`vibe-help-task-${row.task.id}`}
       data-direction={direction}
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block truncate text-xs text-foreground/75">
           {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
         </span>
+        {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
+          <HelpAsk conversationId={row.conversationId} task={row.task} />
+        )}
       </span>
+      {tab === 'open' && (
+        <Badge variant="muted" className="shrink-0 px-1 py-0 text-[10px]" data-testid={`vibe-help-task-state-${row.task.id}`}>
+          {needsMe(row, direction) ? t`Needs you` : statusLabel(TaskStatus.WAITING_REPLY)}
+        </Badge>
+      )}
+      {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
-    </button>
+    </div>
   );
+
+  const shown = tab === 'open' ? { incoming, outgoing: rows, tickets } : waitingOnMe;
 
   return (
     <>
@@ -108,28 +135,50 @@ export function AskForHelpButton({
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <PopoverTrigger asChild>{button}</PopoverTrigger>
           <PopoverContent align="end" className="w-80 p-1" data-testid="vibe-help-tasks">
-            {incoming.length > 0 && (
+            <div className="mb-1 flex gap-1 border-b pb-1">
+              <SegmentedControl
+                options={[
+                  ['needs-me', `${t`Asked of you`} (${needsMeCount})`],
+                  ['open', `${t`Open tasks`} (${total})`],
+                ]}
+                value={tab}
+                onChange={setTab}
+                testId="vibe-help-tab"
+                className="w-full"
+              />
+            </div>
+            {tab === 'needs-me' && needsMeCount === 0 && (
+              <div className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="vibe-help-nothing-waiting">
+                <Trans>Nothing waits on you. Open tasks lists the requests waiting for a reply.</Trans>
+              </div>
+            )}
+            {shown.incoming.length > 0 && (
               <>
                 <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
                   <ArrowDownLeft className="h-3 w-3" />
                   <Trans>Asked of you</Trans>
                 </div>
-                {incoming.map((row) => taskRow(row, 'incoming'))}
+                {shown.incoming.map((row) => taskRow(row, 'incoming'))}
               </>
             )}
-            {rows.length + tickets.length > 0 && (
+            {shown.outgoing.length + shown.tickets.length > 0 && (
               <>
                 <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
                   <ArrowUpRight className="h-3 w-3" />
                   <Trans>You asked</Trans>
                 </div>
-                {rows.map((row) => taskRow(row, 'outgoing'))}
+                {shown.outgoing.map((row) => taskRow(row, 'outgoing'))}
                 <HelpRequestList
-                  rows={tickets}
+                  rows={shown.tickets}
                   onOpen={(row) => {
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
                   }}
+                  onClose={(row) =>
+                    void settleTicket(row.conversation_id, 'close')
+                      .catch((err) => console.error('[help] close ticket failed', row.conversation_id, err))
+                      .then(() => setClosedCount((n) => n + 1))
+                  }
                 />
               </>
             )}
@@ -167,5 +216,20 @@ export function AskForHelpButton({
         />
       )}
     </>
+  );
+}
+
+/**
+ * A request row's context worker: the conversation header's own launcher, on the task's conversation —
+ * a session that starts with that conversation as its context, or Open once it has one.
+ */
+function TaskContextWorker({ conversationId, task }: { conversationId: string; task: VibeTaskRow['task'] }) {
+  const typeId = useMemo(() => new TypeId(Conversation.type, conversationId), [conversationId]);
+  const { data: conversation } = useEntity<Conversation>(typeId);
+  return (
+    // The row navigates on click; the launcher is its own action.
+    <span className="shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <ConversationHeaderSession conversation={conversation ?? null} task={task} testIdPrefix={`vibe-help-worker-${task.id}`} hideSessionName />
+    </span>
   );
 }

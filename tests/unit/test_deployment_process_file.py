@@ -136,3 +136,51 @@ async def test_a_pass_over_many_deployments_reads_the_process_list_once_and_off_
         running.kill()
     assert len(reads) == 1, "one read for the whole pass, not one per deployment"
     assert reads[0] != threading.get_ident(), "the read ran on the event loop's thread"
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.process_table_scope.rules: FAILING? read this tag's rules before
+#       editing — process_table() must not leak across tasks
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_a_detached_task_spawned_inside_process_table_scans_fresh_processes(deployment):
+    """A detached task scheduled inside ``process_table()`` (as ``AgentServer._touch`` is from
+    ``current.save()`` inside ``reconcile()``) must not inherit the caller's pre-start snapshot;
+    reusing that stale table made the next reconcile think a just-started loop was dead and type
+    a second copy into the PTY, which then launched as soon as ``pause()`` stopped the first."""
+    import asyncio
+
+    from flow_sdk.request_context.detached import create_detached_task
+
+    outer_done = asyncio.Event()
+    seen_alive: list[bool] = []
+
+    async def _follow_up():
+        await outer_done.wait()
+        async with deployment_process.process_table():
+            seen_alive.append(deployment_process.alive(deployment))
+
+    running = None
+    try:
+        async with deployment_process.process_table():
+            assert not deployment_process.alive(deployment)
+            running = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(30)", str(deployment_process.file_of(deployment)), deployment.id]
+            )
+            # Wait for the kernel to expose the child's cmdline before the follow-up pass runs.
+            for _ in range(100):
+                if deployment_process._scan().get((str(deployment_process.file_of(deployment)), deployment.id)):
+                    break
+                await asyncio.sleep(0.01)
+            follow_up = create_detached_task(_follow_up(), name="test-process-table-follow-up")
+        outer_done.set()
+        await follow_up
+    finally:
+        if running is not None:
+            running.kill()
+            running.wait(timeout=5)
+
+    assert seen_alive == [True], "detached follow-up pass reused the outer pass's stale process table"

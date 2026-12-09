@@ -15,11 +15,10 @@ from urllib.parse import quote
 
 import pytest
 
-from flow_sdk.builtin.agentic_process import (
-    AgenticProcess,
-    ProcessStatus,
-)
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.responses.response import ApiResponse, ApiResponseStatus
+from tests.utils.session_status import set_status
 
 # ---------------------------------------------------------------------------
 # /status action shape
@@ -54,12 +53,11 @@ async def test_status_action_returns_new_shape(bootstrapped_client, user):
         assert "is_active" not in data
         assert "waiting_for_prompt" not in data
 
-        # Default lifecycle is NEW (not projected); worker_status is null (no
+        # A new session is READY and takes a prompt; worker_status is null (no
         # session/transcript → "nothing found", never coerced to a placeholder).
-        assert data["status"] == ProcessStatus.NEW.value
+        assert data["status"] == ss.READY
         assert data["worker_status"] is None
-        # NEW lifecycle can never be ready_for_input (only READY is).
-        assert data["ready_for_input"] is False
+        assert data["ready_for_input"] is True
     finally:
         await process.delete()
 
@@ -102,57 +100,48 @@ async def test_status_reflects_lifecycle_writes(bootstrapped_client, user):
     await process.save(user.typeid)
 
     try:
-        # NEW (default)
+        # READY (default)
         resp = await client.get(f"/api/v1/graph/agentic_process/{process.id}/status")
         data = ApiResponse(**resp.json()).data
-        assert data["status"] == ProcessStatus.NEW.value
-        assert data["ready_for_input"] is False
+        assert data["status"] == ss.READY
+        assert data["ready_for_input"] is True
 
         # STARTING
-        process.status = ProcessStatus.STARTING.value
+        set_status(process, ss.STARTING)
         await process.save()
         resp = await client.get(f"/api/v1/graph/agentic_process/{process.id}/status")
         data = ApiResponse(**resp.json()).data
-        assert data["status"] == ProcessStatus.STARTING.value
+        assert data["status"] == ss.STARTING
         assert data["ready_for_input"] is False
 
         # RUNNING — still no session_id, so worker has never been prompted and no
         # turn is in flight → status is the raw ``running`` (emitted verbatim),
         # ``busy`` is False, and ``ready_for_input`` is True.
-        process.status = ProcessStatus.RUNNING.value
+        set_status(process, ss.READY)
         await process.save()
         resp = await client.get(f"/api/v1/graph/agentic_process/{process.id}/status")
         data = ApiResponse(**resp.json()).data
-        assert data["status"] == ProcessStatus.RUNNING.value
+        assert data["status"] == ss.READY
         assert data["busy"] is False
         assert data["ready_for_input"] is True
 
         # STOPPED (terminal) — not ready any more.
-        process.status = ProcessStatus.STOPPED.value
+        set_status(process, ss.CLOSED)
         await process.save()
         resp = await client.get(f"/api/v1/graph/agentic_process/{process.id}/status")
         data = ApiResponse(**resp.json()).data
-        assert data["status"] == ProcessStatus.STOPPED.value
+        assert data["status"] == ss.CLOSED
         assert data["ready_for_input"] is False
 
         # FAILED
-        process.status = ProcessStatus.FAILED.value
+        set_status(process, ss.ERROR_CRASHED)
         await process.save()
         resp = await client.get(f"/api/v1/graph/agentic_process/{process.id}/status")
         data = ApiResponse(**resp.json()).data
-        assert data["status"] == ProcessStatus.FAILED.value
+        assert data["status"] == ss.ERROR_CRASHED
         assert data["ready_for_input"] is False
     finally:
         await process.delete()
-
-
-@pytest.mark.asyncio
-async def test_status_no_live_wire_value(bootstrapped_client, user):
-    """The old ``live`` wire value must no longer be reachable via enum."""
-    # Enum regression — writing the old string manually still stores it (it's a plain
-    # str), but the enum has no LIVE member.
-    with pytest.raises(AttributeError):
-        _ = ProcessStatus.LIVE  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------------------

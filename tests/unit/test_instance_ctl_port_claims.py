@@ -92,3 +92,90 @@ def test_killing_one_instance_spares_a_sibling_listening_on_a_port_it_also_recor
     finally:
         sibling.terminate()
         sibling.wait(timeout=5)
+
+
+def _kill_instance(flow_home: Path, name: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["bash", str(SCRIPT), "kill", name, "--keep-env"],
+        env={**os.environ, "FLOW_HOME": str(flow_home)},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+
+# A backend as its singleton lock sees it: holds server.lock, names itself in server.pid, ignores TERM.
+LOCK_HOLDER = (
+    "import os, signal, sys, time\n"
+    "from pathlib import Path\n"
+    "from filelock import FileLock\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    "inst = Path(sys.argv[1])\n"
+    "lock = FileLock(str(inst / 'server.lock'), timeout=0)\n"
+    "lock.acquire()\n"
+    "(inst / 'server.pid').write_text(str(os.getpid()))\n"
+    "print('ready', flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
+@pytest.mark.long  # ~5s: cmd_kill gives TERM a grace window before escalating to KILL
+def test_kill_waits_for_and_reaps_stubborn_backend_before_returning(tmp_path):
+    """`kill` returns only once its recorded PIDs are gone (KILL after the grace window), freeing the lock."""
+    stubborn = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); sys.stdout.write('ready\\n'); sys.stdout.flush(); time.sleep(60)",
+        ],
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert stubborn.stdout is not None and stubborn.stdout.readline().strip() == "ready"
+        _register(tmp_path, "stubborn", backend_port=_free_port(), backend_pid=stubborn.pid)
+        out = _kill_instance(tmp_path, "stubborn")
+        assert out.returncode == 0, out.stderr
+        # Must already be dead by the time `kill` returns (give waitpid a tiny slice to reap zombie).
+        assert stubborn.wait(timeout=1) is not None
+    finally:
+        if stubborn.poll() is None:
+            stubborn.kill()
+            stubborn.wait(timeout=5)
+
+
+@pytest.mark.long  # ~5s: the holder ignores TERM, so kill waits out the grace window and escalates
+def test_kill_reaps_the_lock_holder_the_registry_does_not_record(tmp_path):
+    """On macOS backend_pid is only the `uv` wrapper: `kill` must reap the lock holder named in server.pid."""
+    _register(tmp_path, "orphan", backend_port=_free_port(), backend_pid=999999)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", LOCK_HOLDER, str(tmp_path / "instances" / "orphan")],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "ready"
+        out = _kill_instance(tmp_path, "orphan")
+        assert out.returncode == 0, out.stderr
+        assert holder.wait(timeout=1) is not None
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(timeout=5)
+
+
+@pytest.mark.long  # ~1.1s: cmd_kill waits 1s between TERM and its port fallback
+def test_kill_spares_a_live_process_a_stale_server_pid_names(tmp_path):
+    """A stale server.pid can name a reused pid; without server.lock open it is not ours to kill."""
+    _register(tmp_path, "stale", backend_port=_free_port(), backend_pid=999999)
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        (tmp_path / "instances" / "stale" / "server.pid").write_text(str(bystander.pid))
+        out = _kill_instance(tmp_path, "stale")
+        assert out.returncode == 0, out.stderr
+        assert bystander.poll() is None, "kill took down a process only a stale server.pid named"
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=5)

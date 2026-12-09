@@ -1,7 +1,7 @@
 import { dataContext, dataManager, MessageAttachment, Project, TypeId } from '@sdk';
 import { useProject } from '@sdk/react/hooks';
 import { useLingui } from '@lingui/react/macro';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { launchVibeSessionForProject } from '@src/pages/flow-page/use-start-vibe-session';
@@ -121,7 +121,19 @@ export function useRunSkillWithProjectPrompt(): {
     [projectItems, pending, ensureProject, runInProject, t],
   );
 
-  const picker = pending ? (
+  // One project is no choice: run there. A new person's machine holds exactly one, and a picker of
+  // one item is a click that decides nothing.
+  const only = !isLoading && projectItems.length === 1 ? projectItems[0] : null;
+  // Once per pending run: the pick is async and `pending` stays set until it ends, so without the mark
+  // every re-render in between started another session.
+  const autoPicked = useRef<object | null>(null);
+  useEffect(() => {
+    if (!pending || !only || autoPicked.current === pending) return;
+    autoPicked.current = pending;
+    void onPick(only.id);
+  }, [pending, only, onPick]);
+
+  const picker = pending && !only ? (
     <ProjectSelectorModal
       open
       onOpenChange={(o) => { if (!o) setPending(null); }}

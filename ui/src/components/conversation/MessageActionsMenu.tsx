@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, Zap } from 'lucide-react';
+import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, Zap, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AgenticProcess, Conversation, TypeId, type ICloudOrigin } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
@@ -20,11 +20,23 @@ import {
 import { Popover, PopoverAnchor } from '@src/components/ui/popover';
 import { localBundleUrl } from './flow-message-drafts';
 import { ChannelBadge } from './ChannelBadge';
+import { AutomationBlockedLabel } from './trust-marks';
 import { EmojiPickerContent } from './EmojiPicker';
 import { TaskItIcon, taskItHint } from './task-it';
 import type { WorkerType } from './conversation-session-constants';
 
+/** One more item, on top of the menu's own: what a message keeps out of its body (an app message's Forward,
+ *  its value, the rule that posted it). */
+export interface MessageMenuExtra {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  onSelect: () => void;
+}
+
 interface MessageActionsMenuProps {
+  /** Shown first, above the menu's own items. */
+  extraItems?: MessageMenuExtra[];
   flowMessageId?: string;
   /** Parent conversation id — its shared context names the current worker
    *  (the most-recently-linked AgenticProcess) a note is queued to. */
@@ -45,6 +57,8 @@ interface MessageActionsMenuProps {
   deleteLocalCopyOnly?: boolean;
   /** Start a worker on this message — the header's launch bar, message-pinned prompt. */
   onLaunchWorker?: (worker: WorkerType) => void;
+  /** The message is held because its sender is not trusted: run it once, or trust the sender. */
+  blocked?: { onRunOnce: () => void; onRunAlways: () => void };
 }
 
 /** The conversation's current worker: the most-recently-linked AgenticProcess in its shared context. */
@@ -148,7 +162,10 @@ function MessageMenuItems({
   onOpenPicker,
   onOpenNote,
   onLaunchWorker,
+  extraItems,
+  blocked,
 }: MessageActionsMenuProps & { onOpenPicker: () => void; onOpenNote: () => void }) {
+  const { t } = useLingui();
   const isAdvanced = useIsAdvanced();
   const { isFavorited, toggleFavorite } = useFavorites();
   const worker = useCurrentWorker(conversationId);
@@ -175,6 +192,35 @@ function MessageMenuItems({
           <DropdownMenuSeparator />
         </>
       )}
+      {blocked && (
+        <>
+          <DropdownMenuLabel className="py-1">
+            <AutomationBlockedLabel />
+          </DropdownMenuLabel>
+          <DropdownMenuItem
+            onSelect={blocked.onRunOnce}
+            title={t`Run on this message only; the sender stays untrusted`}
+            data-testid="message-run-once"
+          >
+            <Trans>Run once</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={blocked.onRunAlways}
+            title={t`Run, and trust this sender from now on`}
+            data-testid="message-run-always"
+          >
+            <Trans>Run always</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {extraItems?.map(({ key, label, icon: Icon, onSelect }) => (
+        <DropdownMenuItem key={key} onSelect={onSelect} data-testid={`message-extra-${key}`}>
+          <Icon className={ITEM_ICON} />
+          {label}
+        </DropdownMenuItem>
+      ))}
+      {!!extraItems?.length && <DropdownMenuSeparator />}
       {onReact && (
         <DropdownMenuItem onSelect={onOpenPicker} data-testid="message-react">
           <SmilePlus className={ITEM_ICON} />

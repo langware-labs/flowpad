@@ -94,6 +94,8 @@ VALID: dict[str, dict] = {
         "reflect": ["record"],
         "manifest_schema": 1,
         "permissions": {},
+        # an offer may only name config fields the driver declares, and the filler declares none
+        "offers": [],
     },
     # a poll interval below 60s is refused
     # the file carries an owner only when it is an agent (a user owner is a fact of one machine)
@@ -189,7 +191,7 @@ def _prepare(name: str, entity: type) -> None:
 
 def test_the_registry_has_the_asset_types_we_think_it_does():
     """A new asset type lands in this list on its own; the count is the notice."""
-    assert len(TYPES) == 22, [n for n, _ in TYPES]
+    assert len(TYPES) == 32, [n for n, _ in TYPES]
 
 
 @pytest.mark.parametrize(("name", "entity"), TYPES, ids=[n for n, _ in TYPES])

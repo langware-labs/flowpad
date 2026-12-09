@@ -11,7 +11,8 @@
  * Display text is presentation, so it lives frontend-side; the backend owns the
  * status VALUES, this file owns how they read to a user.
  */
-import { ProcessStatus, WorkerStatus } from './agentic-types';
+import { WorkerStatus } from './agentic-types';
+import { errorReason, isTurnError, statusFamily } from './session-status';
 
 /**
  * The label a worker status should READ AS, preferring the CLI's own sentence.
@@ -40,6 +41,7 @@ export const WORKER_STATUS_LABEL: Record<WorkerStatus, string> = {
   [WorkerStatus.INTERRUPTED]: 'Interrupted',
   [WorkerStatus.INACTIVE]: 'Inactive',
   [WorkerStatus.PENDING_USER]: 'Idle',
+  [WorkerStatus.BACKGROUND_WORK]: 'Working in background',
   [WorkerStatus.WORKING]: 'Working',
   [WorkerStatus.THINKING]: 'Thinking',
   [WorkerStatus.TOOL_CALL]: 'Using tool',
@@ -49,16 +51,43 @@ export const WORKER_STATUS_LABEL: Record<WorkerStatus, string> = {
   [WorkerStatus.UNKNOWN]: 'Unknown',
 };
 
-/**
- * Lifecycle process status ("what it means") → user label. Turn-in-flight is the
- * separate ``busy`` boolean (labelled by the worker status while running), not a
- * status value — so ``RUNNING`` reads as the idle-at-prompt "Idle" here.
- */
-export const PROCESS_STATUS_LABEL: Record<ProcessStatus, string> = {
-  [ProcessStatus.NEW]: 'New',
-  [ProcessStatus.STARTING]: 'Starting',
-  [ProcessStatus.RUNNING]: 'Idle',
-  [ProcessStatus.STOPPING]: 'Stopping',
-  [ProcessStatus.STOPPED]: 'Complete',
-  [ProcessStatus.FAILED]: 'Error',
+/** Session status → user label. A status not listed reads as its family's label. */
+const SESSION_STATUS_LABEL: Record<string, string> = {
+  starting: 'Starting',
+  working: 'Working',
+  'waiting.question': 'Question',
+  'waiting.plan': 'Plan to approve',
+  waiting: 'Waiting for you',
+  ready: 'Ready',
+  'ready.done': 'Done',
+  'ready.goal': 'Goal met',
+  'ready.interrupted': 'Interrupted',
+  'ready.background': 'Working in background',
+  'error.turn': 'Turn failed',
+  'error.turn.signed_out': 'Signed out',
+  'error.turn.limit': 'Limit reached',
+  'error.turn.refused': 'Refused',
+  'error.turn.timeout': 'Timed out',
+  'error.crashed': 'Crashed',
+  'error.signed_out': 'Signed out',
+  'error.not_installed': 'Not installed',
+  'error.folder_not_trusted': 'Folder not trusted',
+  'error.key_rejected': 'Key rejected',
+  'error.budget_used': 'Budget used',
+  error: 'Error',
+  closing: 'Closing',
+  closed: 'Closed',
 };
+
+/** The label a session status reads as; ``dismissed`` turns a finished result into "Reviewed". */
+export function sessionStatusLabel(status: string | null | undefined, opts: { dismissed?: boolean | null } = {}): string {
+  const s = status || 'closed';
+  if (opts.dismissed && statusFamily(s) === 'ready' && s !== 'ready') return 'Reviewed';
+  return (
+    SESSION_STATUS_LABEL[s] ??
+    (isTurnError(s) ? SESSION_STATUS_LABEL['error.turn'] : undefined) ??
+    (statusFamily(s) === 'error' && errorReason(s) ? SESSION_STATUS_LABEL.error : undefined) ??
+    SESSION_STATUS_LABEL[statusFamily(s)] ??
+    s
+  );
+}

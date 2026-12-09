@@ -269,6 +269,7 @@ export class WatchQueryMap<T> {
     for (const watchedQuery of this.watchedQueries.values()) {
       if (watchedQuery.request.type !== type || !watchedQuery.results) continue;
       if (watchedQuery.request.query && !watchedQuery.request.query.validate(data)) continue;
+      if (watchedQuery.request.query?.asksServer) continue; // the store asks the server again for it
       const exists = watchedQuery.results.some((e: any) => e.typeId.equals(entityTypeId));
       if (exists) continue;
       const query = watchedQuery.request.query;

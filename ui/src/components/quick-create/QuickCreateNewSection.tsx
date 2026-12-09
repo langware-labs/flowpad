@@ -22,7 +22,6 @@ export function QuickCreateNewSection({ testId }: { testId: string }) {
         open={open}
         onOpenChange={setOpen}
         panelProps={panelProps}
-        sections={['build', 'write', 'connect', 'project']}
         showAddExisting
         allUserTypes
       />

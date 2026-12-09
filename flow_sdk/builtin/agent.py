@@ -49,7 +49,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.agent_spec import AgentSpec
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
@@ -212,6 +212,9 @@ class Agent(Entity):
     # ENFORCED on Claude: tool patterns the worker can never run (``--disallowedTools``), even
     # with permissions bypassed. Vendors without a deny list ignore it.
     disallowed_tools: Optional[list[str]] = APIField(default=None)
+    # ENFORCED on Claude: with ``permission_mode`` ``dontAsk``, the only tool patterns the worker may use
+    # (``--allowedTools``); everything else is refused without asking. A turn also grants reading its message's files.
+    allowed_tools: Optional[list[str]] = APIField(default=None)
     # DECLARATION, not the attachment. An agent's servers are ASSETS in its own
     # folder (``agentic-assets/mcp/<name>/``), reached via ``mcp_assets()`` —
     # that structural 1:1 is still what a launch reads, and it is what makes a
@@ -235,6 +238,12 @@ class Agent(Entity):
     )
     additional_dirs: list[str] = APIField(default_factory=list)
     load_flowpad_assistant: bool = APIField(default=False)
+    ignore_user_instructions: bool = APIField(
+        default=False,
+        description="Run without the machine owner's own instruction files (their user CLAUDE.md and rules): for an "
+        "agent that speaks to others, whose words must not carry its owner's private instructions. Honoured by "
+        "Claude; ignored by other vendors.",
+    )
     assistant_skills: Optional[list[str]] = APIField(
         default=None,
         description="Which of the Flowpad Assistant's skills a launch carries when "
@@ -245,6 +254,18 @@ class Agent(Entity):
         description="Chief of Staff mode: answer fast, run quick jobs on native subagents, delegate long "
         "ones as tasks to its staff (subagents) and follow up. Everything the mode does hangs off this "
         "one flag — off, the agent is exactly as it was (flow_sdk/tasks/cos.py).",
+    )
+    poll_interval_seconds: Optional[int] = APIField(
+        default=None,
+        ge=1,
+        description="How often, in seconds, the channels this agent answers are re-read while one of its deployments "
+        "serves them (the fast lane a waiting agent arms). Unset: each channel's own pace.",
+    )
+    reply_mode: Optional[AgentReplyMode] = APIField(
+        default=None,
+        description="Whether the text a turn ends with goes back to the person: never, always, or auto (only while "
+        "no person attends the conversation). Unset: the channel's driver declares its default (a help desk says "
+        "auto), else always.",
     )
     cli_options: dict = APIField(
         default_factory=dict,
@@ -462,6 +483,11 @@ class Agent(Entity):
         server the user wrote.
         """
         from flow_sdk.builtin.mcp import Mcp  # noqa: PLC0415
+
+        # A shipped agent's folder is product source (a checkout, or site-packages):
+        # a launch never writes there. Its servers ship nested in the folder already.
+        if self.shipped:
+            return 0
 
         changed = 0
         for declared in self.mcp_servers or []:
@@ -871,6 +897,18 @@ class Agent(Entity):
         return ApiSuccessResponse(data={"agent_id": self.id, "published": published, "already_on_hub": not published})
 
     # ── its project ───────────────────────────────────────────────────────
+
+    async def _resolve_scope_project(self):
+        """The project whose ``agentic-assets/agent/`` holds a new agent: the project a request names, else the
+        row's own -- code outside a project request (a block, another action) still creates it where a deploy
+        can publish it. A system project is the SDK's read-only tree: never written into."""
+        scoped = await super()._resolve_scope_project()
+        if scoped is not None or self.exist_in_db or not self.project_id:
+            return scoped
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+        project = await Project.get_by_id(str(self.project_id))
+        return None if project is None or project.system else project
 
     async def move_to_project(self, project_id: str) -> None:
         """Move this project-less agent into a project, its channels with it: a deploy publishes the agent's
@@ -1394,12 +1432,17 @@ class Agent(Entity):
 
     @action.post(action_name="add_schedule")
     async def add_schedule_action(self):
-        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled}`
-        — write a schedule under this agent; indexed and armed before returning."""
+        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled, deliver_to?}`
+        — write a schedule under this agent; indexed and armed before returning. On a deployment of the agent
+        the schedule is made on Flowpad cloud instead (``add_cloud_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         body = await self._body()
-        return await self._place_answer(lambda: agent_schedule.add_schedule(self, body))
+
+        async def run():
+            return await agent_schedule.add_cloud_schedule(self, body) or await agent_schedule.add_schedule(self, body)
+
+        return await self._place_answer(run)
 
     @action.post(action_name="update_schedule")
     async def update_schedule_action(self):
@@ -1411,15 +1454,24 @@ class Agent(Entity):
         trigger_id = str(body.get("trigger_id") or "")
         return await self._place_answer(lambda: agent_schedule.update_schedule(self, trigger_id, body))
 
+    @action.get(action_name="schedules")
+    async def schedules_action(self):
+        """`GET /agent/<id>/schedules` — see ``agent_schedule.list_schedules``."""
+        from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
+
+        return await self._place_answer(lambda: agent_schedule.list_schedules(self))
+
     @action.post(action_name="remove_schedule")
     async def remove_schedule_action(self):
-        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row."""
+        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row. On a deployment of
+        the agent only what the agent made is cancelled (``remove_deployed_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         trigger_id = str((await self._body()).get("trigger_id") or "")
 
         async def remove():
-            await agent_schedule.remove_schedule(self, trigger_id)
+            if not await agent_schedule.remove_deployed_schedule(self, trigger_id):
+                await agent_schedule.remove_schedule(self, trigger_id)
             return {"deleted": True, "trigger_id": trigger_id}
 
         return await self._place_answer(remove)
@@ -1567,6 +1619,8 @@ class Agent(Entity):
             ("permission_mode", self.permission_mode),
             ("effort", self.effort),
             ("disallowed_tools", self.disallowed_tools),
+            ("allowed_tools", self.allowed_tools),
+            ("ignore_user_instructions", self.ignore_user_instructions or None),
         ):
             if value is not None:
                 cli_json[key] = value

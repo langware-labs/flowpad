@@ -33,6 +33,8 @@ from flow_sdk.schema.data_spec.data_driver_spec import (
     AuthSpec,
     CallStart,
     DataDriverSpec,
+    DriverLimitsSpec,
+    DriverOfferSpec,
     FieldHints,
     Runtime,
 )
@@ -82,6 +84,7 @@ class DataDriver(DriverRuntime, Entity):
     )
     icon_name: str = APIField(default="")
     channel_icon_names: dict[str, str] = APIField(default_factory=dict)
+    channel_badge_icon_names: dict[str, str] = APIField(default_factory=dict)
     setup_wiki: str = APIField(default="")
     manifest_schema: int = APIField(default=CURRENT_SCHEMA)
     requires: dict[str, str] = APIField(default_factory=dict)
@@ -94,6 +97,10 @@ class DataDriver(DriverRuntime, Entity):
     group_order: int = APIField(default=0)
     group_icon_name: str = APIField(default="")
     default_name: str = APIField(default="")
+    offers: list[DriverOfferSpec] = APIField(default_factory=list)
+    #: How long this driver's reads and sends may take and how many run at once, as its manifest declares
+    #: them; ``applied_limits`` is what the engine runs them under.
+    limits: DriverLimitsSpec = APIField(default_factory=DriverLimitsSpec)
     reflect: list[str] = APIField(default_factory=list)
     config: dict[str, FieldHints] = APIField(default_factory=dict)
     listed: bool = APIField(default=True)
@@ -289,6 +296,16 @@ class DataDriver(DriverRuntime, Entity):
         """The JSON Schema of this driver's ``Config`` — the form's rules (required, pattern, type);
         ``config`` holds only its hints. ``{}`` for a driver that declares none."""
         return _schema_of(self.config_cls) if self.config_cls is not None else {}
+
+    @computed_field
+    @property
+    def applied_limits(self) -> DriverLimitsSpec:
+        """The limits the engine runs this driver under: ``limits`` with its family's defaults filled
+        (``ingest/read_run.effective_limits``) -- what a form shows as the channel's default."""
+        from flow_sdk.ingest.read_run import effective_limits  # noqa: PLC0415
+
+        driver = self._loaded()
+        return effective_limits(self.limits, driver.cls if driver is not None else None)
 
     @property
     def config_cls(self) -> Optional[type[SourceConfig]]:

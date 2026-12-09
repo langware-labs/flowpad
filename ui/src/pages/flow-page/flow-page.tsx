@@ -5,14 +5,13 @@ import { Footer } from '@src/components/footer';
 import { PhoneMenu } from '@src/components/phone-shell/PhoneMenu';
 import { PhoneTopBar } from '@src/components/phone-shell/PhoneTopBar';
 import { SidebarProvider } from '@src/components/ui/sidebar';
-import { useIsVibe } from '@src/components/view-mode';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { DockLayout, resolveDockLayout } from '@src/navigation/dock-layout';
+import { DockLayout } from '@src/navigation/dock-layout';
 import { ContentPanel, TabStripOwnedAbove } from './content-panel/content-panel';
 import { VibeWorkspace } from './vibe-workspace';
 import { VibeNewChat } from './vibe-new-chat';
 import { VibeNoProcessWorkspace } from './vibe-no-process-workspace';
-import { useVibeWorkspaceSession } from './use-vibe-workspace-session';
+import { useDockLayout } from './use-dock-layout';
 import { AssetVibeWorkspace } from './asset-vibe-workspace';
 import { UnifiedTabStrip } from './content-panel/unified-tab-strip';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
@@ -21,19 +20,13 @@ import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
 
 export default function FlowPage() {
-  const isVibe = useIsVibe();
-  // A Vibe "session" = a workspace surface: the process's own dock (its ONE
-  // shell URL — vibe is a view mode, not a URL family) OR a child tab opened
-  // from inside it. Null on the bare home (centered prompt).
-  const vibeSession = useVibeWorkspaceSession();
-  const { currentDock, windowMode } = useDockNavigation();
   // The layout is ONE pure rule (docs/navigation/dock-loading.md, step 5) — this
-  // component renders its answer and decides nothing itself.
-  const { layout, assetChatBeside } = resolveDockLayout({
-    dock: currentDock ?? null,
-    isVibe,
-    hasVibeSession: !!vibeSession,
-  });
+  // component renders its answer and decides nothing itself. A Vibe "session" =
+  // a workspace surface: the process's own dock (its ONE shell URL — vibe is a
+  // view mode, not a URL family) OR a child tab opened from inside it. Null on
+  // the bare home (centered prompt).
+  const { layout, assetChatBeside, vibeSession } = useDockLayout();
+  const { currentDock, windowMode } = useDockNavigation();
 
   // The global tab strip is drawn HERE, once, above every layout — a Vibe tab is a
   // tab like any other, and one owner means switching between a Vibe tab and a

@@ -9,10 +9,13 @@
  * which the form does set — through the field that owns it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Agent, DataSource, type SourceStatus } from '@sdk';
+import { Agent, DataSource, dataContext, type SourceStatus } from '@sdk';
+import apiClient from '@sdk/client';
+import { CopyButton } from '@src/components/ui/copy-button';
 import type { TypeId } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { useAllocateAgentMailbox } from '@src/hooks/use-allocate-agent-mailbox';
 import { useContext as useDataContext } from '@src/hooks/useContext';
 import { errorMessage } from '@src/lib/error-message';
@@ -23,7 +26,7 @@ import { SteppedDialogContent, type StepCrumb } from '@src/components/ui/stepped
 import { Input } from '@src/components/ui/input';
 import { Label } from '@src/components/ui/label';
 import { Switch } from '@src/components/ui/switch';
-import { Checkbox } from '@src/components/ui/checkbox';
+import { ScopeBar } from '@src/components/ui/scope-bar';
 import { Textarea } from '@src/components/ui/textarea';
 import { SetupWizardPanel } from '@src/components/setup-wizard/SetupWizardDialog';
 import { SourceSetupPanel } from '@src/components/setup-wizard/SourceSetupDialog';
@@ -42,18 +45,21 @@ import {
   type SourceDraft,
 } from './source-form';
 import { ChoiceField } from './ChoiceField';
+import { OpenFolderButton } from './OpenFolderButton';
 import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 import {
-  choiceKey,
   groupMembers,
   offeredSpecs,
+  offerOf,
   sourceChoices,
   useSourceSpecs,
+  isMessageDriverSpec,
   isObjectDriverSpec,
+  type SourceChoice,
 } from './use-source-specs';
-import { FieldType, type DataSourceChoice, type DataDriver, type SpecConfigField } from '@sdk';
+import { FieldType, type DataSourceChoice, type DataDriver, type DriverOffer, type SpecConfigField } from '@sdk';
 
 /** The one config-shaped field that is NOT stored in `config` — it is the
  *  entity's own `allowed_senders`. Named once here so the seed, the
@@ -83,6 +89,7 @@ function draftFrom(source: DataSource, spec?: DataDriver): SourceDraft {
     poll_interval_seconds: source.poll_interval_seconds,
     window_days: source.window_days,
     thread_timeout_seconds: source.thread_timeout_seconds,
+    read_limit_seconds: source.read_limit_seconds ?? null,
     read_only: source.read_only ?? false,
     gitignored: source.gitignored ?? true,
     fields,
@@ -96,9 +103,11 @@ export function DataSourceDialog({
   editing,
   owner,
   only,
+  onlyChoice,
   added,
   initial,
   variant = 'source',
+  focus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -110,25 +119,31 @@ export function DataSourceDialog({
   /** Narrow the provider tiles — the channels line offers only specs that
    *  `sends`. An empty result renders as a sentence, not a blank picker. */
   only?: (spec: DataDriver) => boolean;
+  /** Narrow the tiles themselves: a driver's offered channel is a tile its driver's own may not be. */
+  onlyChoice?: (choice: SourceChoice) => boolean;
   /** Tiles already added, by choice key (group, else driver name): drawn disabled, the value is the tooltip. */
   added?: ReadonlyMap<string, string>;
-  /** Open on this provider as if its tile had been pressed: a group's ways to connect, else its form. */
-  initial?: DataDriver;
+  /** Open on this choice as if its tile had been pressed: a group's ways to connect, else its form. */
+  initial?: SourceChoice;
   /** Copy follows the resource being added, not whether providers are filtered. */
   variant?: 'source' | 'channel';
+  /** Open on this setting: its Advanced box shown, the field focused ("Change" on a stopped read). */
+  focus?: 'read_limit';
 }) {
   const { t } = useLingui();
   // Whatever is INSTALLED, not a hardcoded list: a source added as an asset
   // shows up here with no frontend release.
   const { specs: installed, specFor } = useSourceSpecs();
   const allocateMailbox = useAllocateAgentMailbox();
-  // A source is an asset: it is saved into the project open here (an agent's into the agent's project).
+  // Where a source is saved is the person's choice: "Me" (in no project) or "Project" (the one open here).
   const { project } = useDataContext();
+  // Null until they pick — the driver's default stands. Apart from `draft`, which every step back replaces.
+  const [placePick, setPlacePick] = useState<'user' | 'project' | null>(null);
   const ownerAgentId = owner?.type === Agent.type ? owner.id : null;
   const offered = offeredSpecs(installed, !!ownerAgentId);
   const specs = only ? offered.filter(only) : offered;
   const [draft, setDraft] = useState<SourceDraft>(() => emptyDraft());
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(focus === 'read_limit');
   // A driver group being chosen ("WhatsApp"): its setup phase shows a card per way to connect.
   const [group, setGroup] = useState('');
   // Where the person is: each step REPLACES the body (``SteppedDialogContent``) — the provider grid, a group's
@@ -149,11 +164,19 @@ export function DataSourceDialog({
   // subscribing the effect to it.
   const seedRef = useRef(specFor);
   seedRef.current = specFor;
-  // A group's tile opens its ways to connect; any other tile, its form.
-  const pickTile = (p: DataDriver) => {
-    setGroup(p.group || '');
-    setDraft(p.group ? emptyDraft() : emptyDraft(p));
-    setStep(p.group ? 'choice' : 'form');
+  // A group's tile opens its ways to connect; any other tile, its form. A channel a driver offers on
+  // its own opens the driver's form already set to it, under the channel's name.
+  const pickTile = (p: DataDriver, offer?: DriverOffer) => {
+    const grouped = !!p.group && !offer;
+    const draft = grouped ? emptyDraft() : emptyDraft(p);
+    setGroup(grouped ? p.group : '');
+    setPlacePick(null);
+    setDraft(
+      offer
+        ? { ...draft, name: offer.title, fields: { ...draft.fields, ...offer.preset } }
+        : draft,
+    );
+    setStep(grouped ? 'choice' : 'form');
     // A channel that only needs a sign-in asks nothing on a form: picking it adds it, and its setup follows.
     setAutoAdd(variant === 'channel' && !p.group && !!p.sign_in_title);
   };
@@ -162,33 +185,69 @@ export function DataSourceDialog({
   initialRef.current = initial;
   useEffect(() => {
     if (!open) return;
-    if (!editing && initialRef.current) pickTile(initialRef.current);
+    if (!editing && initialRef.current) pickTile(initialRef.current.spec, initialRef.current.offer);
     else {
       setDraft(editing ? draftFrom(editing, seedRef.current(editing.provider)) : emptyDraft());
       setGroup('');
       setStep(editing ? 'form' : 'provider');
     }
-    setShowAdvanced(false);
+    setPlacePick(null);
+    setShowAdvanced(focus === 'read_limit');
     setTried(false);
-  }, [open, editing]);
+  }, [open, editing, focus]);
 
   const spec = specFor(draft.provider);
+  // The driver's own read limit (family default filled); a driver with none has no field to override.
+  const readLimit = spec?.applied_limits?.read_seconds ?? null;
+  const channelTitle = spec?.title || draft.provider;
   // One tile per driver group (its first member stands for it), one per ungrouped driver.
-  const tiles = sourceChoices(specs);
+  const tiles = onlyChoice ? sourceChoices(specs).filter(onlyChoice) : sourceChoices(specs);
+  // The channel this source is one of, when its driver offers it as a choice of its own: the form then
+  // asks only for that channel's fields.
+  const offer = offerOf(spec, draft.fields);
+  const asked = ([key, field]: [string, SpecConfigField]) => !field.advanced && (!offer || !!offer.fields?.includes(key));
+  // The tile the form is on, by the key `sourceChoices` gave it.
+  const chosenKey = offer ? `${draft.provider}:${offer.key}` : group || draft.provider;
   // The agent the cloud creates this account for — no form, nothing to validate. The
   // picker only offers a provisioned provider with an agent owner, so this is that agent.
   const provisioned = !editing && spec?.provisioned ? ownerAgentId : null;
   // The wizard asks for this driver's config — the form asks only for a name, then hands over.
   const byWizard = setUpByWizard(spec, !!editing);
+  // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders.
+  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles;
+  // A message channel is the person's own; any other data source is the project's.
+  const place =
+    asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
+  // Where the new source will be saved, shown under "Saved for": the backend names it (scope root + folder).
+  const [savedAt, setSavedAt] = useState<{ path: string; folder: string } | null>(null);
+  const placeProjectId = asksPlace && place === 'project' ? (project?.typeId?.id ?? '') : '';
+  const placeName = draft.name || offer?.title || spec?.title || '';
+  useEffect(() => {
+    if (!asksPlace) return setSavedAt(null);
+    let live = true;
+    const query = new URLSearchParams({ name: placeName, project_id: placeProjectId });
+    // Asked once typing pauses, not on every keystroke of the name.
+    const timer = window.setTimeout(() => {
+      void apiClient
+        .get<{ path: string; folder: string }>(`/api/v1/data_source/place?${query}`)
+        .then((at) => live && setSavedAt(at))
+        .catch(() => live && setSavedAt(null));
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [asksPlace, placeName, placeProjectId]);
   const [settingUp, setSettingUp] = useState<DataSource | null>(null);
   // A source added that reads through a sign-in (its driver's `auth.connector`): the dialog goes on to its
   // setup — the sign-in asked in place, then its tree — instead of closing on "Added".
   const [settingUpSource, setSettingUpSource] = useState<DataSource | null>(null);
   const [listening, setListening] = useState(false);
   const needsSignIn = !!spec?.sign_in_title;
+  // What a channel's tile asks for is required, whatever the driver's own form requires.
   const problems = useMemo(
-    () => (provisioned ? [] : validateDraft(draft, spec, { config: !byWizard })),
-    [provisioned, draft, spec, byWizard],
+    () => (provisioned ? [] : validateDraft(draft, spec, { config: !byWizard, required: offer?.fields })),
+    [provisioned, draft, spec, byWizard, offer],
   );
 
   const setField = (key: string, value: string) =>
@@ -244,7 +303,6 @@ export function DataSourceDialog({
         // decides where a resumed source lands.
         const toggled = draft.enabled !== (editing.status !== 'disabled');
         const changed =
-          (editing.open_to_all ?? false) !== draft.open_to_all ||
           editing.name !== nextName ||
           toggled ||
           editing.account_key !== account ||
@@ -252,6 +310,7 @@ export function DataSourceDialog({
           editing.poll_interval_seconds !== draft.poll_interval_seconds ||
           editing.window_days !== draft.window_days ||
           editing.thread_timeout_seconds !== draft.thread_timeout_seconds ||
+          (editing.read_limit_seconds ?? null) !== draft.read_limit_seconds ||
           (editing.read_only ?? false) !== draft.read_only ||
           (editing.gitignored ?? true) !== draft.gitignored ||
           JSON.stringify(editing.allowed_senders ?? []) !== JSON.stringify(allowedSenders);
@@ -261,10 +320,10 @@ export function DataSourceDialog({
         editing.poll_interval_seconds = draft.poll_interval_seconds;
         editing.window_days = draft.window_days;
         editing.thread_timeout_seconds = draft.thread_timeout_seconds;
+        editing.read_limit_seconds = draft.read_limit_seconds;
         editing.read_only = draft.read_only;
         editing.gitignored = draft.gitignored;
         editing.allowed_senders = allowedSenders;
-        editing.open_to_all = draft.open_to_all;
         await editing.save();
         if (toggled) await editing.setEnabled(draft.enabled);
         if (changed) editing.markEdit();
@@ -282,13 +341,13 @@ export function DataSourceDialog({
           poll_interval_seconds: draft.poll_interval_seconds,
           window_days: draft.window_days,
           thread_timeout_seconds: draft.thread_timeout_seconds,
+          read_limit_seconds: draft.read_limit_seconds,
           read_only: draft.read_only,
           gitignored: draft.gitignored,
           owner: owner ? owner.toString() : null,
           allowed_senders: allowedSenders,
-          open_to_all: draft.open_to_all,
         });
-        await source.save(project?.typeId && !ownerAgentId ? [project.typeId] : []);
+        await source.save(place === 'project' && project?.typeId ? [project.typeId] : []);
         // Sync now rather than on the next heartbeat; a source still in setup has nothing to read yet.
         if (source.status === 'active') void source.requestPoll().catch(() => {});
         notify.success({ title: t`Added ${source.name}` });
@@ -342,10 +401,13 @@ export function DataSourceDialog({
         />
       );
     return (
-      <fieldset key={key} className="space-y-1" disabled={key === ALLOWED_SENDERS_KEY && draft.open_to_all}>
+      <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
-          {fieldRules(spec, key).required && <span className="ms-1 text-destructive">*</span>}
+          {/* A field that starts on its own default is never left empty: no star. */}
+          {fieldRules(spec, key, offer?.fields).required && fieldRules(spec, key).default === undefined && (
+            <span className="ms-1 text-destructive">*</span>
+          )}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -359,6 +421,7 @@ export function DataSourceDialog({
             picked={pickedIn(draft, key, field)}
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
+            value={draft.fields[key] ?? ''}
           />
         ) : (
           input
@@ -397,7 +460,7 @@ export function DataSourceDialog({
   if (group && step !== 'provider')
     crumbs.push({ label: group, onClick: beforeSetup && step === 'form' ? toChoice : undefined });
   // Never an empty crumb: the driver may not be known (yet) — the source's own name stands in.
-  const formCrumb = editing ? editing.name : spec?.title || draft.provider || settingUp?.name || '';
+  const formCrumb = editing ? editing.name : offer?.title || spec?.title || draft.provider || settingUp?.name || '';
   if ((step === 'form' || settingUp || settingUpSource) && formCrumb) crumbs.push({ label: formCrumb });
   if (settingUp) crumbs.push({ label: t`Connect` });
   if (settingUpSource) crumbs.push({ label: t`Setup` });
@@ -491,34 +554,41 @@ export function DataSourceDialog({
                 <Trans>No installed provider can carry a channel.</Trans>
               </p>
             )}
-            {tiles.map(({ spec: p, label, iconName }) => {
+            {tiles.map(({ key, spec: p, label, iconName, badgeName, offer: tileOffer }) => {
               // Through the one source→glyph rule, so the tile a person picks and the
               // card it becomes cannot disagree. No channel here: a provider is being
               // chosen, not one of a multi-channel transport's channels.
               // A group's tile is the choice ("WhatsApp"), so it shows the group's own glyph, not its first member's.
               const Glyph = lucideByName(iconName);
-              const chosen = p.group ? group === p.group : draft.provider === p.name;
-              const addedTip = added?.get(choiceKey(p));
+              const Badge = badgeName ? lucideByName(badgeName) : null;
+              const chosen = key === chosenKey;
+              const addedTip = added?.get(key);
               if (addedTip)
                 return (
-                  <Tooltip key={p.name} delayDuration={TILE_TIP_DELAY}>
+                  <Tooltip key={key} delayDuration={TILE_TIP_DELAY}>
                     {/* A disabled button gets no hover: the wrapper carries the tip. */}
                     <TooltipTrigger asChild>
-                      <span data-testid={`provider-added-${choiceKey(p)}`}>
-                        <DesktopTile Icon={Glyph} label={label} disabled />
+                      <span data-testid={`provider-added-${key}`}>
+                        <DesktopTile
+                          iconSlot={<IconWithBadge Base={Glyph} Badge={Badge} className="h-7 w-7" />}
+                          label={label}
+                          disabled
+                        />
                       </span>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">{addedTip}</TooltipContent>
                   </Tooltip>
                 );
               return (
-                <Tooltip key={p.name} delayDuration={TILE_TIP_DELAY}>
+                <Tooltip key={key} delayDuration={TILE_TIP_DELAY}>
                   <TooltipTrigger asChild>
                     <DesktopTile
-                      data-testid={p.group ? `provider-group-${p.group}` : `provider-${p.name}`}
-                      Icon={Glyph}
+                      data-testid={
+                        tileOffer ? `provider-${key}` : p.group ? `provider-group-${p.group}` : `provider-${p.name}`
+                      }
+                      iconSlot={<IconWithBadge Base={Glyph} Badge={Badge} className="h-7 w-7" />}
                       label={label}
-                      onClick={() => pickTile(p)}
+                      onClick={() => pickTile(p, tileOffer)}
                       className={cn(chosen && 'border-primary bg-accent text-foreground ring-1 ring-primary')}
                     />
                   </TooltipTrigger>
@@ -529,7 +599,9 @@ export function DataSourceDialog({
                         actually have. */}
                   <TooltipContent side="bottom" className="max-w-[16rem]">
                     <span className="font-medium">{label}</span>
-                    {p.description && <span className="mt-0.5 block opacity-90">{p.description}</span>}
+                    {(tileOffer?.description || p.description) && (
+                      <span className="mt-0.5 block opacity-90">{tileOffer?.description || p.description}</span>
+                    )}
                     {p.sign_in_title && (
                       <span className="mt-1 block opacity-90" data-testid="provider-needs">
                         <Trans>Needs {p.sign_in_title} sign-in</Trans>
@@ -554,7 +626,7 @@ export function DataSourceDialog({
           <div className="space-y-4">
             {!editing && !draft.provider ? null : provisioned ? (
               <p className="text-sm text-muted-foreground" data-testid="provisioned-source-note">
-                {spec?.description}
+                {offer?.description || spec?.description}
               </p>
             ) : (
               <>
@@ -566,10 +638,45 @@ export function DataSourceDialog({
                   <Input
                     id="ds-name"
                     value={draft.name}
-                    placeholder={spec?.title || undefined}
+                    placeholder={offer?.title || spec?.title || undefined}
                     onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
                   />
                 </div>
+
+                {asksPlace && (
+                  <div className="space-y-1" data-testid="ds-scope" data-scope={place}>
+                    <Label>
+                      <Trans>Saved for</Trans>
+                    </Label>
+                    <ScopeBar
+                      value={place}
+                      onChange={setPlacePick}
+                      options={[
+                        { value: 'user', label: t`Me` },
+                        {
+                          value: 'project',
+                          label: t`Project`,
+                          disabled: !project?.typeId,
+                          title: project?.typeId ? undefined : t`Open a project to save it there`,
+                        },
+                      ]}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {place === 'user'
+                        ? t`Yours alone: kept outside every project, never shared with one.`
+                        : t`Saved in this project's folder: it goes into git and to everyone who sets the project up.`}
+                    </p>
+                    {savedAt && (
+                      <div className="flex items-center gap-1 text-xs" data-testid="ds-saved-at">
+                        <code className="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-0.5" title={savedAt.path}>
+                          {savedAt.path}
+                        </code>
+                        <CopyButton value={savedAt.path} title={t`Copy path`} testId="ds-saved-at-copy" />
+                        <OpenFolderButton path={savedAt.folder} testId="ds-saved-at-open" />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {byWizard ? (
                   <p
@@ -579,22 +686,7 @@ export function DataSourceDialog({
                     <Trans>A guided setup asks for everything else this channel needs, step by step.</Trans>
                   </p>
                 ) : (
-                  specFields(spec)
-                    .filter(([, f]) => !f.advanced)
-                    .map(renderField)
-                )}
-
-                {!byWizard && specFields(spec).some(([key]) => key === ALLOWED_SENDERS_KEY) && (
-                  <div className="flex items-center gap-2 rounded border p-2">
-                    <Checkbox
-                      id="ds-open-to-all"
-                      checked={draft.open_to_all}
-                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, open_to_all: checked === true }))}
-                    />
-                    <Label htmlFor="ds-open-to-all">
-                      <Trans>Open to all</Trans>
-                    </Label>
-                  </div>
+                  specFields(spec).filter(asked).map(renderField)
                 )}
 
                 <div className="flex items-center justify-between rounded border p-2">
@@ -651,6 +743,34 @@ export function DataSourceDialog({
                         <Trans>Minimum 60 — the heartbeat only ticks once a minute.</Trans>
                       </p>
                     </div>
+                    {readLimit !== null && (
+                      <div className="space-y-1">
+                        <Label htmlFor="ds-read-limit">
+                          <Trans>Read time limit (seconds)</Trans>
+                        </Label>
+                        <Input
+                          id="ds-read-limit"
+                          type="number"
+                          min={1}
+                          autoFocus={focus === 'read_limit'}
+                          value={draft.read_limit_seconds ?? ''}
+                          placeholder={t`${readLimit} · ${channelTitle} default`}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              read_limit_seconds: e.target.value === '' ? null : Math.round(Number(e.target.value)),
+                            }))
+                          }
+                          data-testid="ds-read-limit"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          <Trans>
+                            Empty — {channelTitle}&apos;s own limit. A read that runs longer fails, and the channel can
+                            be pulled again.
+                          </Trans>
+                        </p>
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <Label htmlFor="ds-window">
                         <Trans>Window (days)</Trans>

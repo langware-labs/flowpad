@@ -200,9 +200,14 @@ def adopt_path(terminal: str) -> list[str]:
     PATH only, on purpose. A dotfile also exports Flowpad's own wiring (``FLOWPAD_BACKEND_URL``)
     and funding (``COPILOT_PROVIDER_API_KEY``); adopting those would let a stale shell line override
     what Flowpad chose. PATH decides which tools exist, and that is the whole job.
+
+    ``~/.local/bin``, where the shipped install ops put their tools, comes last and is there even before
+    the folder is: a login profile adds it only once it exists, so on a fresh machine a tool installed
+    later (by any process) would be found by its op's check and by nothing this process spawns.
     """
     before = os.environ.get("PATH", "")
-    os.environ["PATH"] = _union(os.path.dirname(sys.executable), terminal, before)
+    user_bin = os.path.join(os.path.expanduser("~"), ".local", "bin")
+    os.environ["PATH"] = _union(os.path.dirname(sys.executable), terminal, before, user_bin)
     had = set(before.split(os.pathsep))
     return [e for e in os.environ["PATH"].split(os.pathsep) if e not in had]
 

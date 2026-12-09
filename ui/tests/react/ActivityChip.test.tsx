@@ -1,8 +1,8 @@
 /**
  * The footer chip as the one "what is happening" surface.
  *
- * Drives the activity store through its real ingestion point and the pending-actions store
- * through its real WS-op callback, so the chip's own composition is what is under test:
+ * Drives the activity store through its real ingestion point (the running-sessions query is
+ * mocked empty), so the chip's own composition is what is under test:
  * one count covering agents and activities, rows that read correctly, and the three
  * display rules that were user-visible defects in the mechanism this replaces.
  */
@@ -10,27 +10,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-let captured: ((typeId: unknown, op: string, data: unknown) => void) | null = null;
-vi.mock('@sdk/react/hooks', () => ({
-  subscribeToEntityOps: (_t: string, cb: (t: unknown, op: string, d: unknown) => void) => {
-    captured = cb;
-    return () => {};
-  },
-}));
+// No session runs in these cases: the chip's running-sessions query answers empty.
+vi.mock('@sdk/react/hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
 vi.mock('@sdk/websocket', () => ({ connectionManager: { on: () => {} } }));
 vi.mock('@sdk/activity', async () => {
   const actual = await vi.importActual<typeof import('@sdk/activity')>('@sdk/activity');
   return { ...actual, listActivities: () => Promise.resolve([]) };
 });
+const openDock = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => null,
-  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn(), openLens: vi.fn() } }),
+  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn(), openLens: vi.fn(), openDock } }),
 }));
 
+import { WebApp, type HostedApp } from '@sdk';
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { setViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
-import { __resetTrackersForTest } from '@src/store/pending-actions-store';
+import { __resetHostedAppsStoreForTest } from '@src/store/hosted-apps-store';
 import { PendingActionsChip } from '@src/components/footer/PendingActionsChip';
 
 function spec(over: Partial<ActivityProgressSpec> = {}): ActivityProgressSpec {
@@ -66,16 +63,50 @@ async function openPopover() {
 }
 
 describe('footer chip — activities', () => {
+  let hosted: HostedApp[] = [];
   beforeEach(() => {
-    captured = null;
+    hosted = [];
+    vi.spyOn(WebApp, 'hosted').mockImplementation(() => Promise.resolve(hosted));
     __resetActivityStoreForTest();
-    __resetTrackersForTest();
+    __resetHostedAppsStoreForTest();
     setViewMode(ViewMode.Advanced);
+  });
+
+  it('lists a hosted app with nothing else running, and opens it onto who has it open', async () => {
+    hosted = [
+      {
+        webapp_id: '5b0f3c1e-7a44-4d0b-9e21-5c6d7e8f9a02', title: 'GTM Studio', project_id: '', state: 'up', since: '2026-09-03T12:00:00Z', port: 8012, pid: 48211,
+        connections: [
+          { webapp_id: '5b0f3c1e-7a44-4d0b-9e21-5c6d7e8f9a02', endpoint_id: 'e1', path: '/pipeline', browser: 'chrome', opened_by: '', since: '2026-09-03T12:00:00Z' },
+          { webapp_id: '5b0f3c1e-7a44-4d0b-9e21-5c6d7e8f9a02', endpoint_id: 'e1', path: '/leads', browser: 'agent', opened_by: 'agentic_process-3f2b8c1e-7a44-4d0b-9e21-5c6d7e8f9a01', since: '2026-09-03T12:00:00Z' },
+        ],
+      },
+    ];
+    render(<PendingActionsChip />);
+
+    // No process and no activity: the hosted app alone makes the panel reachable.
+    await userEvent.click(await screen.findByTestId('pending-actions-chip'));
+    await userEvent.click(screen.getByRole('tab', { name: 'Hosted apps' }));
+    const row = screen.getByTestId('hosted-app-row');
+    expect(row.textContent).toContain('GTM Studio');
+    expect(row.textContent).toContain('Running · :8012 · 2 connections');
+    expect(screen.queryByTestId('hosted-app-details')).toBeNull();
+
+    await userEvent.click(within(row).getByRole('button', { expanded: false }));
+
+    expect(screen.getByTestId('hosted-app-details').textContent).toContain('localhost:8012 · pid 48211');
+    expect(screen.getAllByTestId('hosted-app-connection').map((line) => line.textContent?.replace(/\d+\w ago$/, ''))).toEqual([
+      'Your Chrome · you · /pipeline',
+      'Agent browser · session 3f2b8c1e · /leads',
+    ]);
+
+    // The button at the row's end opens the app's page in Flowpad.
+    await userEvent.click(within(row).getByTestId('hosted-app-open'));
+    expect(openDock.mock.calls[0][0].toUrl()).toContain('micro_app-5b0f3c1e-7a44-4d0b-9e21-5c6d7e8f9a02');
   });
 
   afterEach(() => {
     __resetActivityStoreForTest();
-    __resetTrackersForTest();
   });
 
   it('stays hidden when nothing is happening', () => {

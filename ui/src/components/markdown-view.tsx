@@ -10,7 +10,7 @@ import remarkGfm from 'remark-gfm';
 
 import { linkEventProps, type LinkHandlers } from '@src/components/links/link-events';
 import { useLocaleInfo } from '@src/contexts/locale-context';
-import { isWebUrl } from '@src/lib/link-kind';
+import { hostOf, isWebUrl, LONG_ADDRESS } from '@src/lib/link-kind';
 import remarkLinkRefs from '@src/lib/remark-link-refs';
 import remarkListNumbers from '@src/lib/remark-list-numbers';
 import { resolveTextDirection, type TextDirection } from '@src/lib/text-direction';
@@ -250,11 +250,16 @@ function linkedAnchors(links: LinkHandlers): Partial<Components> {
     a: ({ node, href, children }) => {
       const ref = node?.properties?.dataLinkRef;
       // A bare address reads left to right even inside Hebrew or Arabic prose; a labelled link follows its label.
-      const dir = typeof children === 'string' && (children === href || children === ref) ? 'ltr' : undefined;
+      const bare = typeof children === 'string' && (children === href || children === ref) ? children : '';
+      const dir = bare ? 'ltr' : undefined;
+      // A long bare address reads as its host; the whole address is in the tooltip.
+      const long = bare.length > LONG_ADDRESS && isWebUrl(bare);
+      const label = long ? `${hostOf(bare)}/…` : children;
+      const title = long ? bare : undefined;
       if (typeof ref !== 'string') {
         return (
-          <a href={href} dir={dir} target="_blank" rel="noopener noreferrer" className={MARKDOWN_LINK_CLASS}>
-            {children}
+          <a href={href} dir={dir} title={title} target="_blank" rel="noopener noreferrer" className={MARKDOWN_LINK_CLASS}>
+            {label}
           </a>
         );
       }
@@ -262,12 +267,13 @@ function linkedAnchors(links: LinkHandlers): Partial<Components> {
         <a
           href={isWebUrl(ref) ? ref : undefined}
           dir={dir}
+          title={title}
           role="link"
           // A linked `code.py:3` keeps its code chip but reads as a link.
           className={`cursor-pointer ${MARKDOWN_LINK_CLASS} [&>code]:text-primary [&>code]:underline`}
           {...linkEventProps(links, ref)}
         >
-          {children}
+          {label}
         </a>
       );
     },

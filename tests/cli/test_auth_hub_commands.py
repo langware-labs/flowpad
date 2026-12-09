@@ -358,3 +358,24 @@ def test_configure_box_reports_0_when_nothing_answers_the_login():
 
     assert result.exit_code == 0
     assert report["login_status"] == 0
+
+
+def test_hub_login_tells_the_running_backend():
+    """The sign-in is finalized in THIS short-lived process: the hub connection it starts and the
+    message catch-up die with it. The backend that is already running read 'logged in' from disk
+    and stayed disconnected, with an empty Stream Inbox, until someone pressed 'Check for new messages'."""
+    posts: list[str] = []
+
+    class _Ok:
+        status_code = 200
+
+    with (
+        patch("flow_sdk.cli.auth.hub_login.validate_api_key_async", AsyncMock(return_value={"id": "user-1"})),
+        patch("flow_sdk.cli.auth.cloud_login._finalize_login", AsyncMock(return_value=None)),
+        patch("flow_sdk.cli.commands._common.discover_port", lambda required=True: 4321),
+        patch("flow_sdk.cli.commands._common.local_post", lambda url, **kw: posts.append(url) or _Ok()),
+    ):
+        result = runner.invoke(app, ["auth", "hub-login", "fp_live_abc123"])
+
+    assert result.exit_code == 0
+    assert posts == ["http://127.0.0.1:4321/api/v1/cloud/ws/connect"]

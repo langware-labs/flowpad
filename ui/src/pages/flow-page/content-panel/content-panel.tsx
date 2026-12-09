@@ -365,6 +365,9 @@ function ContentPanelBody({
         );
       case ViewType.MACHINES:
         return <HubHome view="machines" />;
+      case ViewType.PREFERENCES:
+        // The desk's own Preferences screen, so the user menu opens it from the Cloud page too.
+        return <PreferencesView />;
       case ViewType.HOME:
       default:
         return <HubHome />;

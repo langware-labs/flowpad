@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
+  ADVISORY_REQUIREMENT_KINDS,
   credentialsService,
   type Agent,
   type AgentReadiness,
@@ -155,8 +156,8 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
       </p>
       {readiness.items.map((item) => {
         const missing = item.status === 'missing';
-        // Model funding is advisory: the deploy goes ahead without it, so it reads as a warning, not a block.
-        const advisory = missing && item.requirement.kind === 'funding';
+        // The deploy goes ahead without an advisory one, so it reads as a warning.
+        const advisory = missing && ADVISORY_REQUIREMENT_KINDS.has(item.requirement.kind);
         const key = item.requirement.name;
         return (
           <div key={`${item.requirement.kind}:${key}`} className="flex flex-col gap-1">

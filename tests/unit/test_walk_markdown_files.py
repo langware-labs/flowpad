@@ -206,3 +206,23 @@ def test_missing_or_file_root_returns_empty(tmp_path: Path) -> None:
 
 def test_empty_project(tmp_path: Path) -> None:
     assert walk_markdown_files(tmp_path) == []
+
+
+def test_under_lists_the_same_files_as_the_full_walk_there(tmp_path: Path) -> None:
+    """A change in one folder re-lists that folder only — and must not see a file
+    the full walk hides: rules above the folder still apply, an ignored folder
+    lists nothing, and a non-docs folder stays out."""
+    (tmp_path / ".gitignore").write_text("draft-*.md\nprivate/\n", encoding="utf-8")
+    _touch(tmp_path / "docs" / "a.md")
+    _touch(tmp_path / "docs" / "guide" / "b.md")
+    _touch(tmp_path / "docs" / "guide" / "draft-b.md")
+    _touch(tmp_path / "docs" / "guide" / "deep" / "c.md")
+    _touch(tmp_path / "docs" / "guide" / "deep" / "skip.md")
+    (tmp_path / "docs" / "guide" / ".gitignore").write_text("skip.md\n", encoding="utf-8")
+    _touch(tmp_path / "docs" / "private" / "secret.md")
+    _touch(tmp_path / "src" / "notes.md")
+
+    full = walk_markdown_files(tmp_path)
+    for under in ("docs", "docs/guide", "docs/guide/deep", "docs/private", "src", "docs/missing", "../elsewhere"):
+        assert walk_markdown_files(tmp_path, under) == [f for f in full if f.startswith(f"{under}/")], under
+    assert walk_markdown_files(tmp_path, "docs/guide/deep") == ["docs/guide/deep/c.md"]

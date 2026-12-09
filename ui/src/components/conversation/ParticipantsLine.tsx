@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Trans } from '@lingui/react/macro';
+import { dataContext, sameProfile, type Conversation, type TypeId, type User } from '@sdk';
+import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
+import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
+import { useParticipants, useTrust } from '@src/hooks/use-participants';
+import { ContactDialog } from './ContactDialog';
+import { SourceChip, useChannelAttribution } from './channel-attribution';
+import { TrustChip, TrustedCheck } from './trust-marks';
+
+/**
+ * Who a conversation is with, one line, the same on every channel: the room it is held in (logo +
+ * room name), then each person's name, address and the user's trust in them — a green check, or
+ * "untrusted" with an inline Trust. A room chip and a name on an outside channel open a menu that
+ * attaches them to a project. Trust and stakeholders are kept on the person's own machine, so a
+ * runtime with no local store or nobody at it (the hub, an agent's box) draws the people without them.
+ */
+export function ParticipantsLine({ conversation, typeId }: { conversation: Conversation; typeId: TypeId | null }) {
+  const showTrust = dataContext.caps.localFiles && dataContext.caps.attended;
+  const room = conversation.room;
+  // A room is drawn as its chip, never as a person (a conversation stamped before rooms listed it as one).
+  const participants = useParticipants(conversation, typeId, showTrust).filter((p) => !room || !sameProfile(room, p.channel, p.address));
+  const { trust } = useTrust();
+  const { attributionForConversation } = useChannelAttribution();
+  const { projects } = useStakeholderProjects(showTrust && conversation.isChannel);
+  const [contact, setContact] = useState<User | null>(null);
+  if (!participants.length && !room) return null;
+  const attribution = conversation.isChannel ? attributionForConversation(conversation) : null;
+  const projectId = conversation.project_id ?? null;
+  const here = projects.find((p) => p.id === projectId);
+  return (
+    <div
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-0.5 border-b px-3 py-1 text-xs"
+      data-testid="participants-line"
+    >
+      <span className="text-muted-foreground">
+        <Trans>Participants:</Trans>
+      </span>
+      {room?.name && showTrust ? (
+        <span className="inline-flex items-center gap-1">
+          <StakeholderMenu
+            kind="room"
+            projects={projects}
+            entry={room}
+            projectId={projectId}
+            testId="room"
+            heading={
+              <>
+                <SourceChip attribution={attribution} iconOnly />
+                <span className="font-medium text-foreground">{room.name}</span>
+                <span>{attribution?.label}</span>
+              </>
+            }
+          >
+            <button type="button" className="inline-flex items-center gap-0.5" data-testid="room-chip">
+              <SourceChip attribution={attribution} room={room.name} />
+              <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+            </button>
+          </StakeholderMenu>
+          {here?.holdsStakeholder('room', room.channel, room.address) && <StakeholderChip name={here.displayName} />}
+        </span>
+      ) : (
+        <SourceChip attribution={attribution} room={room?.name} />
+      )}
+      {participants.map((p) => {
+        // Somebody on an outside channel can be attached to a project; a Flowpad member is its member.
+        const outside = showTrust && conversation.isChannel && !p.isSelf && !p.system;
+        const name = <span className="truncate font-medium text-foreground">{p.name}</span>;
+        return (
+          <span key={p.key} className="inline-flex min-w-0 items-center gap-1" data-testid="participant">
+            {outside ? (
+              <StakeholderMenu
+                kind="person"
+                projects={projects}
+                entry={{ channel: p.channel, address: p.address, name: p.name }}
+                projectId={projectId}
+                trusted={p.trusted}
+                onTrust={() => trust(p)}
+                onOpenContact={p.contact ? () => setContact(p.contact!) : undefined}
+                testId="participant"
+                heading={
+                  <>
+                    <SourceChip attribution={attribution} iconOnly />
+                    <span className="font-medium text-foreground">{p.name}</span>
+                    <span className="truncate">{p.address}</span>
+                  </>
+                }
+              >
+                <button type="button" className="min-w-0 truncate hover:underline" data-testid="participant-name">
+                  {name}
+                </button>
+              </StakeholderMenu>
+            ) : (
+              name
+            )}
+            {p.address && p.address !== p.name && (
+              <span className="truncate text-muted-foreground">&lt;{p.address}&gt;</span>
+            )}
+            {outside && here?.holdsStakeholder('person', p.channel, p.address) && (
+              <StakeholderChip name={here.displayName} />
+            )}
+            {p.isSelf ? (
+              <span className="text-[10px] text-muted-foreground">
+                <Trans>you</Trans>
+              </span>
+            ) : !showTrust || p.system ? null : p.trusted ? (
+              <TrustedCheck />
+            ) : (
+              <TrustChip onTrust={() => trust(p)} />
+            )}
+          </span>
+        );
+      })}
+      {contact && <ContactDialog open onClose={() => setContact(null)} user={contact} />}
+    </div>
+  );
+}

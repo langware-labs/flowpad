@@ -122,6 +122,9 @@ class OpenCodeDriver:
     # this marker is unambiguous: it appears only once input is accepted.
     launch_screen = None
     pty_composer_ready_pattern = re.compile(r"Ask anything")
+    # The bare TUI ignores a ``-- <prompt>`` launch argument (measured on 1.19.6: it boots to an
+    # empty composer), so ``prompt()`` types it once the composer is ready.
+    pty_launch_drops_prompt = True
     # Ctrl-C QUITS opencode's TUI — measured on 1.18.16: a single \x03 mid-turn
     # exits the process, which printed its ``opencode -s <id>`` resume hint. So
     # the shared cancel path's Ctrl-C did not interrupt the turn, it destroyed the
@@ -235,7 +238,7 @@ class OpenCodeDriver:
         if event not in supported:
             raise ValueError(f"Unsupported Opencode process hook event: {event!r}")
         hook_data: dict = {"hook_event_name": event}
-        for key in ("prompt", "cwd", "session_id", "timestamp"):
+        for key in ("prompt", "cwd", "session_id", "source", "timestamp"):
             if key in raw:
                 hook_data[key] = raw[key]
         hook_data["raw_hook_data"] = raw
@@ -254,7 +257,8 @@ class OpenCodeDriver:
             await process.get_project()
         except Exception:
             logger.debug("OpenCodeDriver.headless_prompt: get_project failed", exc_info=True)
-        instruction_assets = await process.prepare_system_instruction_assets()
+        process_assets = await process.prepare_process_assets()
+        instruction_assets = process_assets.instruction_assets
         if not process.workdir:
             return ApiFailResponse(message="opencode prompt: workdir is not set")
 
@@ -271,7 +275,7 @@ class OpenCodeDriver:
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
 
-        config_path = await self._write_config(process, instruction_assets)
+        config_path = await self._write_config(process, instruction_assets, process_assets.mcp_runtime)
 
         context = AgenticContext(
             workdir=process.workdir,
@@ -427,7 +431,7 @@ class OpenCodeDriver:
     # Internals
     # ------------------------------------------------------------------
 
-    async def _write_config(self, process: "AgenticProcess", instruction_assets) -> Path | None:
+    async def _write_config(self, process: "AgenticProcess", instruction_assets, mcp_runtime: ProcessMcpRuntime) -> Path | None:
         """Generate the per-process ``opencode.json`` (instructions + skills + MCP + provider).
 
         ``instruction_assets`` may be None — a process with only mounted roots
@@ -448,7 +452,7 @@ class OpenCodeDriver:
         return config_for_assets_dir(
             process.id,
             getattr(instruction_assets, "assets_dir", None),
-            dict(self.prepare_process_mcp(process.resolved_mcp_servers()).config_fragment),
+            dict(mcp_runtime.config_fragment),
             list(process.resolved_add_dirs or []),
             provider=dict(auth.provider_options) if auth and auth.provider_options else None,
             bound_model=auth.model_slug if auth and auth.endpoint_typeid else None,

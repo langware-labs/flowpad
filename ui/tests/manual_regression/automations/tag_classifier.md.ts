@@ -4,7 +4,8 @@
  * and the telegram arrival path are real. Run it with `bash scripts/test_message_tags_browser.sh tag_classifier`.
  *
  * Scenarios: the row cell (no tags / one / many), the quick menu (see, remove, tick), Edit tags… → the
- * editor with the message carried, add a sub-tag, Run, edit instructions → Rerun, Another message → Run, Apply.
+ * editor with the message carried, add a sub-tag, Run, edit instructions → Rerun, Another message → Run, Apply,
+ * and Classify on ticked rows: the notice, then the proposal reviewed and applied inside the automation's message.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -165,8 +166,8 @@ test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on
   await expect(page).toHaveURL(/node=stream_inbox\.support\.chargeback/);
 
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.refund');
-  await expect(page.getByTestId('stream-inbox-tag-row-stream_inbox.support.refund').getByTestId('stream-inbox-tag-lands')).toBeVisible();
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
+  await expect(page.getByTestId('stream-inbox-tag-lands'), 'the answer is in the Try pane, not on the tree').toHaveCount(0);
   await expect(page.getByTestId('stream-inbox-tag-try-current')).toContainText('billing');
   expect(await tagsOf('many'), 'Run is a dry run').not.toContain('stream_inbox.support.refund');
 });
@@ -174,7 +175,7 @@ test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on
 test('edit instructions marks the result stale; Rerun moves it and shows where it was', async ({ page }) => {
   await page.goto(`/dock/tag/graph?manage=stream_inbox&message=${arrived.many.id}&conversation=${arrived.many.conversation_id}`);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.refund');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-row-stream_inbox.support.billing').click();
   await page.getByTestId('stream-inbox-tag-swatch-#ef4444').click();
   await page.getByTestId('stream-inbox-tag-description').fill('Charged twice: they want the money back');
@@ -183,7 +184,7 @@ test('edit instructions marks the result stale; Rerun moves it and shows where i
   await page.getByTestId('stream-inbox-tag-save').click();
   await expect(page.getByTestId('stream-inbox-tag-unsaved')).toHaveCount(0);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.support.billing');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.billing')).toBeVisible();
   await expect(page.getByTestId('stream-inbox-tag-try-was')).toHaveText('was stream_inbox.support.refund');
   const saved = (await graph<Array<{ name: string; color: string }>>('get', 'tag')).find((tag) => tag.name === 'stream_inbox.support.billing');
   expect(saved?.color).toBe('#ef4444');
@@ -195,7 +196,57 @@ test('Another message → pick → Run; Apply tags the message', async ({ page }
   await page.getByTestId(`stream-inbox-tag-try-pick-${arrived.one.id}`).click();
   await expect(page.getByTestId('stream-inbox-tag-try-message')).toContainText(`one-${stamp}`);
   await page.getByTestId('stream-inbox-tag-try-run').click();
-  await expect(page.getByTestId('stream-inbox-tag-try-landed')).toHaveText('stream_inbox.sales.intro');
+  await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.sales.intro')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-try-apply').click();
   await expect.poll(() => tagsOf('one')).toContain('stream_inbox.sales.intro');
+});
+
+test('ticked Stream Inbox rows → Classify: the run hands its proposal in as a message; the app reviews, keeps and applies it', async ({ page }) => {
+  // The run is the real block on a scripted worker (tests/utils/classifier_run_behavior.py): the conversation
+  // whose id sorts first gets a NEW tag, the other an existing one. Nothing below is stubbed.
+  for (const key of ['one', 'many'] as const) await graph('post', `flow_message/${arrived[key].id}/set-tags`, { tags: [] });
+  const [fresh, known] = (['one', 'many'] as const)
+    .slice()
+    .sort((a, b) => (arrived[a].conversation_id < arrived[b].conversation_id ? -1 : 1));
+  const demo = 'stream_inbox.sales.demo';
+
+  await page.goto('/dock/stream_inbox');
+  for (const key of ['one', 'many'] as const) await row(page, key).getByTestId('stream-inbox-row-select').click();
+  await page.getByTestId('stream-inbox-selection-classify').click();
+  await expect(page.getByTestId('classify-notice')).toContainText('message will be sent once it is done');
+  await expect(page.getByTestId('classify-dialog'), 'the window closes once the proposal is handed in').toHaveCount(0);
+  expect([await tagsOf('one'), await tagsOf('many')], 'a proposal tags nothing').toEqual([[], []]);
+
+  const message = page.locator('[data-testid="stream-inbox-conversation-row"]').filter({ has: page.getByTestId('stream-inbox-row-app-header') }).first();
+  await expect(message.getByTestId('app-status-chip')).toHaveText('Needs review');
+  await message.click();
+  const block = page.frameLocator('[data-testid="nano-app-frame"]');
+  await block.getByTestId(`classify-tree-row-${demo}`).getByTestId('classify-tag-reject').click();
+  await expect(block.getByTestId(`classify-row-${arrived[fresh].conversation_id}`).getByTestId('classify-row-new'), 'its row falls back to the tag above').toContainText('sales');
+
+  // What was rejected is kept on the message: a reload shows it, and so does the app's page.
+  await page.reload();
+  await block.getByTestId('classify-tab-tags').click();
+  await expect(block.getByTestId('classify-tag-undo'), 'the rejection survives a reload').toBeVisible();
+  await block.getByTestId('classify-tab-convs').click();
+  await block.getByTestId('classify-open-page').click();
+  // The page is handed the message's state key and nothing else: no value is named in its address.
+  const full = page.frameLocator('iframe[src*="app.html"]:not([data-testid="nano-app-frame"])');
+  await full.getByTestId('classify-tab-tags').click();
+  await expect(full.getByTestId('classify-tag-undo'), 'the page shows the same review').toBeVisible();
+  await full.getByTestId('classify-tab-convs').click();
+  await full.getByTestId(`classify-row-${arrived[known].conversation_id}`).getByTestId('classify-row-why').click();
+  await expect(full.getByTestId('classify-row-trace')).toContainText('Scripted reading.');
+  await full.getByTestId('classify-apply-all').click();
+  await expect.poll(() => tagsOf(fresh)).toEqual(['stream_inbox.sales']);
+  await expect.poll(() => tagsOf(known)).toEqual(['stream_inbox.sales.intro']);
+  await expect(full.getByTestId('classify-summary')).toContainText('2 applied');
+  const tree = await graph<Array<{ name: string }>>('get', 'tag');
+  expect(tree.map((tag) => tag.name), 'a rejected tag change is never written').not.toContain(demo);
+  for (const key of ['one', 'many'] as const) {
+    const applied = await graph<{ message_processing: { queue: Array<{ tag: string }> } }>('get', `flow_message/${arrived[key].id}`);
+    expect(applied.message_processing.queue.filter((entry) => entry.tag), 'applying starts no automation').toEqual([]);
+  }
+  await page.goto('/dock/stream_inbox');
+  await expect(message.getByTestId('app-status-chip'), 'nothing in the review waits any more').toHaveText('Done');
 });

@@ -2,8 +2,9 @@
 
 An agent's **requirements** ship with it (``agent.json``): the credentials its data sources read, the
 permissions they need, and any variable nothing declares — derived from what it owns, plus entries a
-person authored. **Readiness** answers one question per requirement: does THIS deployment satisfy it?
+person authored (a command-line tool is always authored). **Readiness** answers one question per requirement: does THIS deployment satisfy it?
 """
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -24,13 +25,21 @@ REQUIREMENT_VARIABLE = "variable"
 #: Model turns paid for — a cloud deployment's token allocation or its owner's default. Asked at readiness only,
 #: never written into an agent's requirements.
 REQUIREMENT_FUNDING = "funding"
+#: A command-line tool by name: Flowpad's shipped ``<name>-on-path`` op checks and installs it, and nothing else does.
+REQUIREMENT_TOOL = "tool"
 REQUIREMENT_KINDS = (
-    REQUIREMENT_CREDENTIAL, REQUIREMENT_PERMISSION, REQUIREMENT_CONNECTION, REQUIREMENT_VARIABLE, REQUIREMENT_FUNDING,
+    REQUIREMENT_CREDENTIAL,
+    REQUIREMENT_PERMISSION,
+    REQUIREMENT_CONNECTION,
+    REQUIREMENT_VARIABLE,
+    REQUIREMENT_FUNDING,
+    REQUIREMENT_TOOL,
 )
 #: Kinds a deployment may start without: a missing one is reported, never a reason to refuse it. Funding is
 #: one — a placement whose budget is used up still deploys; its turns are refused until the limit moves.
 #: Credentials and variables are too: a value set later in the project store reaches the machine then.
-ADVISORY_KINDS = frozenset({REQUIREMENT_FUNDING, REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE})
+#: Tools are too: a machine installs them when it starts.
+ADVISORY_KINDS = frozenset({REQUIREMENT_FUNDING, REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE, REQUIREMENT_TOOL})
 
 
 class RequirementSpec(DataSpec):
@@ -40,9 +49,9 @@ class RequirementSpec(DataSpec):
     model_config = ConfigDict(frozen=True)
     spec_kind: ClassVar[str] = "agent.requirement"
 
-    #: ``credential`` / ``permission`` / ``connection`` / ``variable``.
+    #: ``credential`` / ``permission`` / ``connection`` / ``variable`` / ``tool``.
     kind: str
-    #: The credential name, the ``permission.*`` kind, the connection provider or the variable name.
+    #: The credential name, the ``permission.*`` kind, the connection provider, the variable or the tool name.
     name: str
     #: The variables read (a credential), or the variable whose value grants an API-key permission.
     vars: list[str] = Field(default_factory=list)
@@ -137,6 +146,7 @@ __all__ = [
     "REQUIREMENT_FUNDING",
     "REQUIREMENT_KINDS",
     "REQUIREMENT_PERMISSION",
+    "REQUIREMENT_TOOL",
     "REQUIREMENT_VARIABLE",
     "ReadinessItemSpec",
     "ReadinessSpec",

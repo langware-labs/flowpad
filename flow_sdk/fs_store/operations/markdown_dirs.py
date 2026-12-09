@@ -147,7 +147,7 @@ def _doc_tree_exts() -> tuple[str, ...]:
     return (".md", *DOCUMENT_FILE_EXTS)
 
 
-def walk_markdown_files(root: Path) -> list[str]:
+def walk_markdown_files(root: Path, under: str | None = None) -> list[str]:
     """Recursively collect the document files (``.md``, ``.docx``, ``.txt``) under
     ``root``'s doc folders, honoring ``.gitignore``.
 
@@ -160,21 +160,54 @@ def walk_markdown_files(root: Path) -> list[str]:
     ``.gitignore`` ignored is NOT honored; negation within a single file
     works). Symlinked directories are not followed; unreadable directories
     are skipped, never fatal.
+
+    ``under`` (a folder relative to ``root``) lists only that subtree — the same
+    files the full walk lists there, without walking the rest of ``root``: what
+    a change in one folder needs. A folder that is missing, outside ``root`` or
+    ignored lists nothing.
     """
     from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
 
     try:
         root = root.resolve()
+        top = (root / under).resolve() if under else root
     except OSError:
         return []
 
     exts = _doc_tree_exts()
     out = [
         f.relative_to(root).as_posix()
-        for dir_path, _subdirs, files in gitignore_walk(root)
+        for dir_path, _subdirs, files in (gitignore_walk(root) if top == root else _walk_below(root, top))
         if is_in_doc_dir(dir_path, root)
         for f in files
         if f.name.lower().endswith(exts)
     ]
     out.sort()
     return out
+
+
+def _walk_below(root: Path, top: Path):
+    """``gitignore_walk(root)``, for the folder ``top`` inside it only: the same rules decide,
+    the ``.gitignore`` files above ``top`` included, so what they exclude is never entered."""
+    from flow_sdk.fs_store.gitignore import (  # noqa: PLC0415
+        FlowIgnore,
+        is_ignored,
+        load_gitignore_stack,
+        push_gitignore,
+    )
+    from flow_sdk.fs_store.indexer.walk import walk_entries  # noqa: PLC0415
+
+    if not top.is_dir() or root not in top.parents:
+        return
+    above = load_gitignore_stack(root)
+    for folder in [*reversed([p for p in top.parents if root in p.parents]), top]:
+        if is_ignored(folder, True, above, root):
+            return
+        if folder != top:  # top's own file is the walk's to read
+            push_gitignore(above, folder)
+    flow = FlowIgnore()
+    for dir_path, subdirs, files, _error in walk_entries(
+        top, gitignore=True, include_files=True,
+        skip=lambda path, is_dir, stack: is_ignored(path, is_dir, above + stack, root, flow),
+    ):
+        yield dir_path, subdirs, files

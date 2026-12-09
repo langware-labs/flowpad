@@ -8,8 +8,6 @@ location, history loading, and the prompt-composition compatibility hook.
 
 from __future__ import annotations
 
-from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
-
 import json
 import logging
 import os
@@ -19,11 +17,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 from uuid import uuid4
 
+import psutil
+
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.frontmatter_check import WRITE_TOOLS as FRONTMATTER_WRITE_TOOLS
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.person_tasks import person_task_ids
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     load_session_history as _claude_load_session_history,
 )
@@ -43,7 +46,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -68,6 +70,7 @@ from flow_sdk.builtin.hooks.types import (
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.flowpad_types.vendors import vendor_for
 from flow_sdk.instance_settings.runtime import get_assigned_compute_node
+from flow_sdk.instances.atomic import read_json
 from flow_sdk.responses.response import ApiFailResponse
 from flow_sdk.transcript_analyzer import (
     TranscriptDescriptor,
@@ -117,7 +120,10 @@ _RESPONSE_EVENTS = frozenset({HookEventType.USER_PROMPT_SUBMIT, HookEventType.SE
 #: that block on the user (``USER_INPUT_TOOLS``): Claude may hold such a call out
 #: of its transcript until it is answered, so the hook is how Flowpad learns a
 #: question is waiting (``AgenticProcess.on_hook``).
-_PROCESS_EVENTS = PROCESS_EVENTS | {HookEventType.PRE_TOOL_USE}
+#: ``Stop`` carries the worker's own list of background work still running
+#: (``background_tasks``), which is how a turn that ended is told from a session
+#: that is done (``AgenticProcess._note_background_tasks``).
+_PROCESS_EVENTS = PROCESS_EVENTS | {HookEventType.PRE_TOOL_USE, HookEventType.STOP}
 _PRE_TOOL_USE_MATCHER = "|".join(sorted(USER_INPUT_TOOLS))
 
 #: Hooks added to every process-hook plugin, beside its configured events. Local
@@ -208,6 +214,25 @@ def headless_parent_model(cli_cfg: dict, env: Mapping[str, str]) -> str | None:
     """
     return cli_cfg.get("model") or (None if env.get("ANTHROPIC_MODEL") else "sonnet")
 
+
+
+
+#: Claude Code's own sentence for a failed turn -> the reason in ``error.turn.<reason>``. Newest wording first.
+_TURN_ERROR_SENTENCES = (
+    ("not logged in", "signed_out"),
+    ("please run /login", "signed_out"),
+    ("invalid api key", "signed_out"),
+    ("session limit", "limit"),
+    ("usage limit", "limit"),
+    ("rate limit", "limit"),
+    ("credit balance", "limit"),
+)
+
+
+def claude_turn_error_reason(detail: str) -> str:
+    """``""`` when the sentence names no known cause: the status is then plain ``error.turn``."""
+    text = (detail or "").lower()
+    return next((reason for needle, reason in _TURN_ERROR_SENTENCES if needle in text), "")
 
 class ClaudeDriver:
     """Vendor glue for Claude Code. Implements the ``WorkerDriver`` Protocol."""
@@ -507,6 +532,9 @@ class ClaudeDriver:
             model=parent_model,
             effort=parent_effort,
             permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
+            disallowed_tools=cli_cfg.get("disallowed_tools") or [],
+            allowed_tools=cli_cfg.get("allowed_tools") or [],
+            ignore_user_instructions=bool(cli_cfg.get("ignore_user_instructions")),
             resume_session_id=(fork_source or process.session_id) if (is_resume or fork_source) else None,
             session_id=process.session_id if fork_source else (None if is_resume else process.session_id),
             fork_session=bool(fork_source),
@@ -519,10 +547,9 @@ class ClaudeDriver:
         await api_auth.stamp_api_model(context, process)
 
         # Lifecycle: flip to RUNNING before launching the worker.
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
-        if process.status != ProcessStatus.RUNNING.value:
-            process.status = ProcessStatus.RUNNING.value
+        if process.apply_status(StatusEvent.TURN_STARTED):
             try:
                 await process.save()
             except Exception:
@@ -640,6 +667,24 @@ class ClaudeDriver:
         descriptor = self.transcript_descriptor(process)
         return descriptor.path if descriptor else None
 
+    def live_session_id(self, pid: int) -> str | None:
+        """The session the running worker ``pid`` reports now, from ``<claude home>/sessions/<pid>.json``.
+
+        Claude can move a worker to a new session id by itself (a resume under another account, a
+        typed ``/branch``); this file is where it says so. None when the file is missing, unreadable
+        or older than the process (a reused pid).
+        """
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        path = get_instance_settings().claude_home / "sessions" / f"{pid}.json"
+        try:
+            if path.stat().st_mtime < psutil.Process(pid).create_time():
+                return None
+        except (OSError, psutil.Error):
+            return None
+        session_id = read_json(path).get("sessionId")
+        return session_id if isinstance(session_id, str) and is_valid_entity_id(session_id) else None
+
     def transcript_is_final(self, process: "AgenticProcess", path: Path) -> bool:
         """``<session_id>.jsonl`` is the session's only record; a live turn only appends to it."""
         return bool(process.session_id) and path.name == f"{process.session_id}.jsonl"
@@ -688,9 +733,17 @@ class ClaudeDriver:
         """Map the tail of the Claude JSONL to a WorkerStatus."""
         return _tail_status(transcript_path)
 
+    def turn_error_reason(self, detail: str) -> str:
+        """Why a turn failed, from Claude Code's own sentence (``session_status.TURN_ERROR_REASONS``)."""
+        return claude_turn_error_reason(detail)
+
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""
         return goal_met(transcript_path)
+
+    def person_task_ids(self, transcript_path: Path) -> frozenset[str]:
+        """Background tasks the person's own ``!`` commands left running (``person_tasks``)."""
+        return person_task_ids(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session

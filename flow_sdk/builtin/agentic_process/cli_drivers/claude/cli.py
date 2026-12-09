@@ -24,6 +24,14 @@ from flow_sdk.config import PLATFORM_WIN32
 logger = logging.getLogger(__name__)
 
 
+def _user_instruction_globs() -> list[str]:
+    """The machine owner's instruction files under Claude's home, as ``claudeMdExcludes`` takes them."""
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    home = get_instance_settings().claude_home
+    return [(home / "CLAUDE.md").as_posix(), (home / "rules" / "**").as_posix()]
+
+
 class ClaudeAgentOptions(AgentOptions):
     """Builds a ``claude`` CLI shell command string for PTY injection.
 
@@ -87,6 +95,9 @@ class ClaudeAgentOptions(AgentOptions):
         plugin_dirs: list[str] | None = None,
         settings_json: dict | None = None,
         disallowed_tools: list[str] | None = None,
+        allowed_tools: list[str] | None = None,
+        ignore_user_instructions: bool = False,
+        ignore_user_mcp_servers: bool = False,
     ) -> None:
         super().__init__(workdir=workdir, env_vars=env_vars)
         self.session_id = session_id
@@ -130,6 +141,14 @@ class ClaudeAgentOptions(AgentOptions):
         # from its agent's ``disallowed_tools``. A deny rule holds even under bypassPermissions,
         # which is the point: an instruction can be ignored, a denied tool cannot be called.
         self.disallowed_tools: list[str] = list(disallowed_tools or [])
+        # ``--allowedTools`` — from its agent's ``allowed_tools``: what runs under ``dontAsk``.
+        self.allowed_tools: list[str] = list(allowed_tools or [])
+        # From its agent's ``ignore_user_instructions``: the owner's user CLAUDE.md and rules are left out
+        # (``claudeMdExcludes``). Their settings, hooks and login still apply.
+        self.ignore_user_instructions = ignore_user_instructions
+        # From its agent's ``cli_options``: the launch carries the session's own MCP servers only, not the
+        # owner's (``ProcessAssets._mcp_runtime`` makes it strict). Read off ``cli_config``; no flag of its own.
+        self.ignore_user_mcp_servers = ignore_user_mcp_servers
 
         # Auto-inject CLAUDE_PROJECT_DIR from workdir
         if workdir:
@@ -183,7 +202,7 @@ class ClaudeAgentOptions(AgentOptions):
         flags: list[str] = []
         if self.permission_mode == "bypassPermissions":
             flags.append("--dangerously-skip-permissions")
-        elif self.permission_mode in ("plan", "default", "acceptEdits"):
+        elif self.permission_mode in ("plan", "default", "acceptEdits", "auto", "dontAsk"):
             # ``plan`` is required for the model to call ``ExitPlanMode``.
             flags.extend(["--permission-mode", self.permission_mode])
         # ``chrome``: a caller that asked for the extension in its persisted options.
@@ -212,10 +231,15 @@ class ClaudeAgentOptions(AgentOptions):
             flags.extend(["--effort", self.effort])
         if self.agents_json:
             flags.extend(["--agents", serialize_json_cli_value(self.agents_json)])
-        if self.settings_json:
-            flags.extend(["--settings", serialize_json_cli_value(self.settings_json)])
+        settings = dict(self.settings_json or {})
+        if self.ignore_user_instructions:
+            settings["claudeMdExcludes"] = _user_instruction_globs()
+        if settings:
+            flags.extend(["--settings", serialize_json_cli_value(settings)])
         if self.disallowed_tools:
             flags.extend(["--disallowedTools", ",".join(self.disallowed_tools)])
+        if self.allowed_tools:
+            flags.extend(["--allowedTools", ",".join(self.allowed_tools)])
         if self.mcp_config_json:
             # Takes a JSON STRING as well as a file path, so nothing is written
             # to disk for a process's attached servers. ``--strict`` always rides
@@ -299,7 +323,7 @@ class ClaudeAgentOptions(AgentOptions):
         "verbose",
         "effort",
     )
-    SPARSE_FIELDS = ("disallowed_tools",)
+    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers")
     _COERCE = {
         "resume": bool,
         "debug": bool,
@@ -309,6 +333,9 @@ class ClaudeAgentOptions(AgentOptions):
         "verbose": bool,
         "add_dirs": lambda v: list(v or []),
         "disallowed_tools": lambda v: list(v or []),
+        "allowed_tools": lambda v: list(v or []),
+        "ignore_user_instructions": bool,
+        "ignore_user_mcp_servers": bool,
     }
 
 

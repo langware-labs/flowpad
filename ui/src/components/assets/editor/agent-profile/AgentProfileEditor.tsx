@@ -1,4 +1,12 @@
-import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, TypeId, type AgentVersionState } from '@sdk';
+import {
+  Agent,
+  AgentReplyMode,
+  AGENT_AVATAR_FILE,
+  AGENT_AVATAR_REF,
+  FSRef,
+  TypeId,
+  type AgentVersionState,
+} from '@sdk';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -26,10 +34,12 @@ import { Button } from '@src/components/ui/button';
 
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
+import { AgentDeployWatch } from './AgentDeployWatch';
 import { AgentPlacesColumn } from './AgentPlacesColumn';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { AgentRequestLine } from './AgentRequestLine';
 import { AgentListField, AgentPhoneField, AgentSelectField } from './AgentProfileFields';
+import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { AgentAssistantSkillsField } from './AgentAssistantSkillsField';
 import { AgentModelSizeField } from './AgentModelSizeField';
 import { AgentVisibilitySection } from './AgentVisibilitySection';
@@ -71,6 +81,9 @@ interface AgentProfileEditorProps {
  */
 /** Dock option: the editor's open tab. */
 const EDITOR_TAB_OPTION = 'tab';
+
+/** The reply-mode segment for an agent with no `reply_mode` of its own: its channel's driver decides. */
+const REPLY_MODE_DEFAULT = 'default';
 
 /** What the invite section reads on the hub, where the agent row is the published version. */
 const HUB_PUBLISHED: AgentVersionState = { published: true, published_commit: '', has_repo: false, pending_changes: 0 };
@@ -158,13 +171,12 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
 
   // A deploy publishes the agent without touching its row, so the header follows the deployments too:
   // without this it still said "Not published yet" after a cloud deploy, until the page was reopened.
-  const { places } = useAgentPlaces(agent);
+  const { places, reload: reloadPlaces } = useAgentPlaces(agent);
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;
   const cloudPlaces = plainPlaces.filter((p) => !p.is_local).length;
   const localPlace = places?.find((p) => p.is_local) ?? null;
-  const deployPage = agent.deployPagePointer;
   const placesKey = places
     ? places
         .map(
@@ -446,6 +458,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               </Button>
             )}
           </div>
+          {canDeploy && <AgentDeployWatch agent={agent} reload={reloadPlaces} />}
           {wizardOpen && (
             <NewDeploymentWizard
               agent={agent}
@@ -728,6 +741,44 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                       />
                     ) : null}
                   </div>
+                  <div className="space-y-2 rounded-md border border-border px-3 py-2" data-testid="agent-reply-mode">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm">
+                        <Trans>Reply to the person</Trans>
+                      </span>
+                      <SegmentedControl
+                        testId="agent-reply-mode-control"
+                        ariaLabel={t`Reply to the person`}
+                        value={profile.reply_mode ?? REPLY_MODE_DEFAULT}
+                        onChange={(v) => void save({ reply_mode: v === REPLY_MODE_DEFAULT ? undefined : v })}
+                        options={[
+                          [REPLY_MODE_DEFAULT, t`Default`],
+                          [AgentReplyMode.ALWAYS, t`Always`],
+                          [AgentReplyMode.AUTO, t`Only while alone`],
+                          [AgentReplyMode.NEVER, t`Never`],
+                        ]}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      <Trans>
+                        Whether the text the agent ends a turn with is sent to the person. "Only while alone": it is
+                        sent while no one on the team has picked the conversation up. "Default": the agent's channel
+                        decides; a help desk agent replies only while alone.
+                      </Trans>
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-border px-3 py-2" data-testid="agent-poll-interval">
+                    <AgentSelectField
+                      label={t`Check its channels every (seconds)`}
+                      value={profile.poll_interval_seconds == null ? '' : String(profile.poll_interval_seconds)}
+                      placeholder={t`each channel's own pace`}
+                      onCommit={(v) => {
+                        const n = v == null ? undefined : Math.trunc(Number(v));
+                        if (n !== undefined && (Number.isNaN(n) || n < 1)) return;
+                        void save({ poll_interval_seconds: n });
+                      }}
+                    />
+                  </div>
                   <div className="space-y-3">
                     <p className="text-xs text-muted-foreground">
                       <Trans>Declared on the agent's card. Not yet applied to the worker.</Trans>
@@ -787,17 +838,15 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                       t`${cloudPlaces} cloud deployments`
                     )}
                   </span>
-                  {deployPage && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigation.openDock(deployPage)}
-                      data-testid="agent-summary-new-deployment"
-                    >
-                      <Plus className="me-1.5 h-3.5 w-3.5" />
-                      <Trans>Deploy</Trans>
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setWizardOpen(true)}
+                    data-testid="agent-summary-new-deployment"
+                  >
+                    <Plus className="me-1.5 h-3.5 w-3.5" />
+                    <Trans>Deploy</Trans>
+                  </Button>
                 </div>
               )}
             </TabsContent>

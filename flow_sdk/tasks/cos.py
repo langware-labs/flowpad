@@ -206,7 +206,7 @@ async def open_tasks_block(process) -> str:
     for task in tasks:
         here = (
             " · this conversation"
-            if caller.conversation_id and task.origin_conversation == caller.conversation_id
+            if caller.conversation_id and task.conversation_id == caller.conversation_id
             else ""
         )
         lines.append(f"- {task.id} · {task.status} · {task.owner} · {task.title}{here}")

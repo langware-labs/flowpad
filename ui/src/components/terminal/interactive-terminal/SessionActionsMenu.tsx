@@ -10,10 +10,10 @@
  * `RestartButton` (the terminal does), which then carries the glow.
  */
 
-import { AgenticProcess } from '@sdk';
+import { AgenticProcess, copyToClipboard } from '@sdk';
 import { BrowserProfileMenu } from '@src/components/links/BrowserProfileMenu';
 import { useBrowserProfiles } from '@src/lib/browser-profiles';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import { AssetManagerButton } from '@src/components/asset-manager';
 import {
   attentionEntityActionClassName,
@@ -31,6 +31,7 @@ import { PopoverAnchor } from '@src/components/ui/popover';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import {
   Boxes,
+  Copy,
   Download,
   FolderGit2,
   GitMerge,
@@ -52,7 +53,7 @@ import { useIsAdvanced } from '@src/components/view-mode';
 import { sideTabsAt } from './side-windows';
 import { CommandStatusViewer } from './command-status-viewer';
 import { EntityShareDialog } from './EntityShareDialog';
-import { SessionInfoPopover } from './SessionInfoPopover';
+import { SessionInfoPopover, sessionDetailsText } from './SessionInfoPopover';
 import { useChainSession } from './useChainSession';
 import { useCommitMerge, useOpenInWorktree } from './use-worktree-actions';
 import { useRestartRequiredHint } from './useRestartRequiredHint';
@@ -101,7 +102,7 @@ export function SessionActionsMenu({
   const [isRestarting, setIsRestarting] = useState(false);
 
   const hasSession = !!process.session_id;
-  const started = isProcessRunning(process.status);
+  const started = hasWorker(process);
   const workdir = process.workdir ?? '';
   const restartHint = useRestartRequiredHint(process);
   const commitMerge = useCommitMerge(process, onInjectPrompt);
@@ -159,8 +160,20 @@ export function SessionActionsMenu({
               setInfoOpen(true);
             }}
           >
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
+            <DropdownMenuLabel className="flex items-center justify-between text-xs text-muted-foreground">
               <Trans>Session</Trans>
+              {hasSession && (
+                <button
+                  type="button"
+                  data-testid="session-action-copy-details"
+                  className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                  title={t`Copy session details`}
+                  aria-label={t`Copy session details`}
+                  onClick={() => void copyToClipboard(sessionDetailsText(process))}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              )}
             </DropdownMenuLabel>
             {hasSession && (
               <>
@@ -273,8 +286,8 @@ export function SessionActionsMenu({
                 <ActionItem
                   testId="session-action-chain"
                   icon={Link2}
-                  label={t`Chain session`}
-                  hint={t`Open a session on another project that reviews this one`}
+                  label={t`Forward session`}
+                  hint={t`Forward this session to a new session on another project`}
                   disabledReason={hasSession ? null : t`Session is not running`}
                   onSelect={chain.start}
                 />

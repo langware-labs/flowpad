@@ -16,19 +16,19 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
 pytestmark = pytest.mark.timeout(30)
 
 
-def _make_ap(status: ProcessStatus = ProcessStatus.RUNNING) -> AgenticProcess:
+def _make_ap(status: str = ss.READY) -> AgenticProcess:
     return AgenticProcess(
         id=str(uuid.uuid4()),
         session_id="00000000-0000-0000-0000-000000000001",
         worker_type=WorkerType.CLAUDE_CODE,
-        status=status.value,
+        status=status,
     )
 
 

@@ -12,8 +12,14 @@ verbatim.
 returned. A crash costs a partial re-fetch — a digest-gate no-op — and can never open a gap.
 
 *A failure is health, not an exception.* A failed pass leaves the position unadvanced and records
-why on the row. The cadence is the retry rate — there is deliberately no sleep, no backoff
-multiplier and no widened timeout anywhere in this path.
+why on the row. The cadence is the retry rate — there is deliberately no sleep and no backoff
+multiplier anywhere in this path.
+
+*One limit, owned here.* The reading half of a cycle (who it reads as, the setup check, the
+traversal) runs under the source's read limit and can be stopped (``read_run.ReadRun``); the
+saving half (placing, write-back, the cursor) is ours and local, and is never cut short. A stopped
+read is transient health ``read_stopped``: the lock is released at once and the next check reads
+again. A driver never holds a deadline of its own.
 """
 from __future__ import annotations
 
@@ -29,8 +35,10 @@ from flow_sdk.ingest.health import SourceHealth, classify, stamp_error
 from flow_sdk.ingest.ingest_on_tag import emit_sync_tag
 from flow_sdk.ingest.ingestor import ingest_items
 from flow_sdk.ingest.models import IngestMode, IngestReport
+from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for
 from flow_sdk.ingest.reflect import get_reflector, keep_out_of_git, reflect_refs
 from flow_sdk.ingest.write_back import write_back
+from flow_sdk.schema.data_spec.read_progress_spec import ReadStage
 from flow_sdk.sources.errors import SourceUnavailable
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -44,14 +52,25 @@ logger = logging.getLogger(__name__)
 _CYCLES = new_registry()
 
 
-async def sync_source(source: DataSource, *, now: Optional[datetime] = None) -> IngestReport:
+async def sync_source(source: DataSource, *, now: Optional[datetime] = None, trigger: str = "schedule") -> IngestReport:
     """Run one cycle. Never raises: a failure is recorded as health, not thrown. A second call for the same
-    source waits for the running one, then runs against what it left."""
+    source waits for the running one, then runs against what it left.
+
+    ``trigger`` says what started it (``schedule`` | ``attention`` | ``pull`` | ``change`` | ``reply``):
+    it rides the run's progress and its log line."""
     async with keyed_loop_lock(_CYCLES, str(source.id)):
-        return await _sync_source(source, now=now)
+        run = ReadRun(source, trigger=trigger)
+        token = enter(run)
+        report: Optional[IngestReport] = None
+        try:
+            report = await _sync_source(source, run, now=now)
+            return report
+        finally:
+            leave(token)
+            run.end(report)
 
 
-async def _sync_source(source: DataSource, *, now: Optional[datetime] = None) -> IngestReport:
+async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[datetime] = None) -> IngestReport:
     now = now or datetime.now(timezone.utc)
     report = IngestReport()
 
@@ -66,6 +85,7 @@ async def _sync_source(source: DataSource, *, now: Optional[datetime] = None) ->
 
     # A source that hosts datasets holds their rows, not a feed: the datasets read and write it themselves
     # (datasets/stores.py), so a poll only proves it is still set up -- nothing is fetched or ingested.
+    run.set_limits(limits_for(source, stype))
     if hosted := await source.datasets():
         return await _verify_only(source, stype, report, now, hosted)
 
@@ -92,28 +112,26 @@ async def _sync_source(source: DataSource, *, now: Optional[datetime] = None) ->
     emit_sync_tag(source.provider, source.id, "started")
     source.last_attempted_at = now
     try:
-        # Who it reads as first: the records this pass lands must tell our own posts from a stranger's.
-        await stype.identify(source)
-        if stype.push_only and stype.has_setup:
-            # Nothing to fetch, so the poll proves the delivery path instead: the same verify as the Verify button.
-            # Not set up any more moves the source to setup (the scheduler polls active sources only); a provider
-            # that cannot answer raises, a failed poll like any other.
-            verdict = await source.verify()
-            if verdict.get("transient"):
-                raise SourceUnavailable(str(verdict.get("detail") or ""))
-            if not verdict.get("ready"):
-                # The provider answered (no): an earlier "did not answer" is no longer true. The row says setup.
-                if source.health == SourceHealth.TRANSIENT_ERROR.value:
-                    source.health, source.error_code, source.error_detail = SourceHealth.OK.value, None, None
-                    source.consecutive_failures = 0
-                    await source.save_runtime()
-                emit_sync_tag(source.provider, source.id, "completed", report=report)
-                return report
-        found = await stype.traverse(source, position_of(source, now))
+        found = await run.read(lambda: _read(source, stype, now))
+        if found is None:
+            # The provider answered (no): an earlier "did not answer" is no longer true. The row says setup.
+            if source.health == SourceHealth.TRANSIENT_ERROR.value:
+                source.health, source.error_code, source.error_detail = SourceHealth.OK.value, None, None
+                source.consecutive_failures = 0
+                await source.save_runtime()
+            emit_sync_tag(source.provider, source.id, "completed", report=report)
+            return report
+        run.update(stage=ReadStage.SAVING)
         placed = await _place(source, found)
         # The other direction, same pass: local edits of a `copy` source go back (generic; None when the
         # source does not write back). A held or refused file is a person's to resolve, said on the card.
         written = await write_back(source)
+    except ReadStopped as stopped:
+        # Past its limit or stopped by a person: one stop. Transient -- the next check reads again.
+        source.consecutive_failures = (source.consecutive_failures or 0) + 1
+        await _fail_source(source, "read_stopped", stopped.sentence, now, health=SourceHealth.TRANSIENT_ERROR)
+        emit_sync_tag(source.provider, source.id, "completed", report=report)
+        return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
         health, code, detail = classify(exc)
         source.consecutive_failures = (source.consecutive_failures or 0) + 1
@@ -144,8 +162,24 @@ async def _sync_source(source: DataSource, *, now: Optional[datetime] = None) ->
     _stamp_source(source, SourceHealth.OK, *waiting, now)
     await source.save_runtime()
     emit_sync_tag(source.provider, source.id, "completed", report=report)
-    logger.info("[ingest] %s/%s %s", source.provider, source.name or source.account_key, report.as_counts())
     return report
+
+
+async def _read(source: DataSource, stype, now: datetime) -> Optional[Pass]:
+    """The reading half of a cycle -- everything that waits on the outside system. None: a push-only
+    source whose setup check answered "not ready" (nothing to place)."""
+    # Who it reads as first: the records this pass lands must tell our own posts from a stranger's.
+    await stype.identify(source)
+    if stype.push_only and stype.has_setup:
+        # Nothing to fetch, so the poll proves the delivery path instead: the same verify as the Verify button.
+        # Not set up any more moves the source to setup (the scheduler polls active sources only); a provider
+        # that cannot answer raises, a failed poll like any other.
+        verdict = await source.verify()
+        if verdict.get("transient"):
+            raise SourceUnavailable(str(verdict.get("detail") or ""))
+        if not verdict.get("ready"):
+            return None
+    return await stype.traverse(source, position_of(source, now))
 
 
 async def _verify_only(source: DataSource, stype, report: IngestReport, now: datetime, hosted: list) -> IngestReport:
@@ -154,12 +188,17 @@ async def _verify_only(source: DataSource, stype, report: IngestReport, now: dat
     source.last_attempted_at = now
     try:
         if stype.has_setup:
-            verdict = await source.verify(hosted)
+            verdict = await current_run().read(lambda: source.verify(hosted)) if current_run() else await source.verify(hosted)
             if verdict.get("transient"):
                 raise SourceUnavailable(str(verdict.get("detail") or ""))
             if not verdict.get("ready"):   # verify moved the row to setup and said why
                 emit_sync_tag(source.provider, source.id, "completed", report=report)
                 return report
+    except ReadStopped as stopped:
+        source.consecutive_failures = (source.consecutive_failures or 0) + 1
+        await _fail_source(source, "read_stopped", stopped.sentence, now, health=SourceHealth.TRANSIENT_ERROR)
+        emit_sync_tag(source.provider, source.id, "completed", report=report)
+        return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
         health, code, detail = classify(exc)
         source.consecutive_failures = (source.consecutive_failures or 0) + 1
@@ -183,7 +222,13 @@ async def read_older(source: DataSource, before: datetime, page_size: int) -> tu
     stype = await DataDriver.find(source.provider)
     if stype is None or not stype.cls.pages_backward:
         return 0, True
-    found = await stype.read_before(source, before, page_size)
+    run = ReadRun(source, trigger="older", register=False)
+    run.set_limits(limits_for(source, stype))
+    token = enter(run)
+    try:
+        found = await run.read(lambda: stype.read_before(source, before, page_size))
+    finally:
+        leave(token)
     # Only the placing shares the forward cycle's lock: the read touches no position, so a slow provider
     # never holds up that source's sync.
     async with keyed_loop_lock(_CYCLES, str(source.id)):
@@ -256,6 +301,8 @@ async def _fail_source(
     """Record a failure. Defaults to CONFIG_ERROR — the callers that name a cause a person has to fix —
     while a traversal's own failure passes its classified health, so one network blip never parks."""
     _stamp_source(source, health, code, detail, now)
+    if (run := current_run()) is not None:
+        run.fail(code, detail)
     emit_sync_tag(source.provider, source.id, "failed", error_code=code, error_detail=detail)
     await source.save_runtime()
 

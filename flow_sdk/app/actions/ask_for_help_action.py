@@ -12,11 +12,13 @@ POST /api/v1/graph/help-requests       — my requests, both kinds, one row shap
 POST /api/v1/graph/conversation/<id>/resend — the person's Retry: deliver it again, refusals included
 POST /api/v1/graph/conversation/<id>/help-request-report — Report it: a private request becomes a desk ticket
 
-The diagnosis never holds the request up: the conversation and the person's message are written at once,
-the diagnosis runs in the background and lands as a ``diagnosis`` message of its own (its text the bottom
-line, ``diagnosis.value.json`` the details), and only then is the request delivered. "Diagnose & fix" is the
-same request with nobody asked and ``purpose=repair``: private, repairs what it can, and offers Report it
-when someone else owns the fix (``DiagnosisSpec.reportable``).
+The diagnosis never holds the request up: the conversation and the person's message are written at once
+("Diagnosis: on its way"), the diagnosis runs in the background, and only then is the request delivered. A
+request that is going to someone takes the diagnosis INTO the message, before anything left this computer: its
+last line becomes the bottom line and ``diagnosis.value.json`` rides on it -- one message, never two.
+"Diagnose & fix" is the same request with nobody asked and ``purpose=repair``: private, it keeps the diagnosis
+as a ``diagnosis`` message of its own, and offers Report it when someone else owns the fix
+(``DiagnosisSpec.reportable``).
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.builtin.task import Task
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.request_context.methods import get_current_request_info, request_fields
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.help_request_spec import (
@@ -77,8 +79,20 @@ _DIAGNOSING: set[asyncio.Task] = set()
 
 
 def _diagnosis_running(conv_id: str) -> bool:
-    """Whether a request's background diagnosis is still running here (its task is named for the conversation)."""
+    """Whether a request's background run is still going here: its diagnosis (the task is named for the
+    conversation) or its fix (``_fix_task``)."""
     return any(t.get_name() == conv_id for t in _DIAGNOSING)
+
+
+def _fix_task(conv_id: str) -> str:
+    return f"fix:{conv_id}"
+
+
+def _in_background(run, name: str) -> None:
+    task = asyncio.create_task(run, name=name)
+    _DIAGNOSING.add(task)
+    task.add_done_callback(_DIAGNOSING.discard)
+
 
 #: The hub capability that lets a ticket be opened under the id this machine minted (hub f9ff57ace).
 IDEMPOTENT_TICKETS = "idempotent_guest_conversation"
@@ -91,7 +105,8 @@ IDEMPOTENT_TICKETS = "idempotent_guest_conversation"
 #: A diagnosis travels as ``diagnosis.value.json``: a ``.value.json`` opens in its kind's viewer.
 DIAGNOSIS_FILE = "diagnosis.value.json"
 #: The context a help request can carry, in the order the review lists it.
-CONTEXT_FILES = (DIAGNOSIS_FILE, "screen.value.json", "session.value.json", "logs.txt")
+LOGS_FILE = "logs.value.json"
+CONTEXT_FILES = (DIAGNOSIS_FILE, "screen.value.json", "session.value.json", LOGS_FILE)
 
 
 def _parse_request(body: dict) -> AskForHelpRequest:
@@ -160,11 +175,11 @@ async def ask_for_help() -> ApiResponse:
     if running:
         pass
     elif background:
-        run = asyncio.create_task(
-            _diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), name=answers[0][0].id
-        )
-        _DIAGNOSING.add(run)
-        run.add_done_callback(_DIAGNOSING.discard)
+        # The person is told at once: the task goes to them and the conversation is shared now; only the
+        # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
+        for conv, _task, opening in answers:
+            await _open_person_ask_early(conv, opening)
+        _in_background(_diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), answers[0][0].id)
     else:
         for conv, _task, _opening in answers:
             if conv.hub_bound:
@@ -205,6 +220,7 @@ async def capture_context(ask: AskForHelpRequest, recorded=None) -> dict[str, by
     Every file the person left out in the review is dropped here, before anything is written."""
     from flow_sdk.diagnose import DiagnosePurpose, build_flow_context, run_diagnose  # noqa: PLC0415
     from flow_sdk.diagnose.baseline import log_tails  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.logs_spec import LogsSpec  # noqa: PLC0415
 
     ctx = await build_flow_context(
         purpose=DiagnosePurpose.REPORT,
@@ -226,7 +242,7 @@ async def capture_context(ask: AskForHelpRequest, recorded=None) -> dict[str, by
         files["session.value.json"] = value_json(ctx)
     logs = diagnosis.logs if diagnosis is not None and diagnosis.logs else await asyncio.to_thread(log_tails)
     if logs:
-        files["logs.txt"] = "\n\n".join(f"== {t.file}\n" + "\n".join(t.lines) for t in logs).encode("utf-8")
+        files[LOGS_FILE] = value_json(LogsSpec(files=list(logs)))
     left_out = set(ask.left_out)
     return {name: content for name, content in files.items() if name not in left_out}
 
@@ -442,29 +458,101 @@ async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, so
     except Exception:  # noqa: BLE001 — the request stands without its diagnosis
         logger.warning("[ask-for-help] diagnosis failed", exc_info=True)
         diagnosis, diagnosis_id = None, None
+    shared = _shares_context(ask) and DIAGNOSIS_FILE not in set(ask.left_out)
     for conv_id in conv_ids:
         conv = await Conversation.get_one({"id": conv_id})
         if conv is None:
             continue
         try:
-            await _post_diagnosis(conv, ask, diagnosis, diagnosis_id, someone)
+            # Going to someone: the diagnosis joins the request, which has not left this computer. Anything else
+            # (a private run, a request already written by an earlier send) keeps a message of its own.
+            if not (conv.hub_bound and await _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, shared=shared)):
+                await _post_diagnosis(conv, diagnosis, diagnosis_id, someone, shared=shared)
         except Exception:  # noqa: BLE001
             logger.warning("[ask-for-help] posting the diagnosis into %s failed", conv_id, exc_info=True)
         if conv.hub_bound:
             await _first_delivery(conv, "ask-for-help")
 
 
-async def _post_diagnosis(conv, ask: AskForHelpRequest, diagnosis, diagnosis_id, someone) -> None:
+async def _open_person_ask_early(conv: Conversation, opening: FlowMessage) -> None:
+    """Stage 0 of a person ask before its diagnosis: assign the task and share the conversation, without
+    sending the opening message (it is still waiting for the diagnosis). A desk ticket opens WITH its opening
+    message, so it waits. A failure lands on the message; the later delivery tries stage 0 again."""
+    if not (conv.hub_bound and conv.awaits_hub) or _is_ticket(conv):
+        return
+    try:
+        failure = await open_on_hub(conv, opening)
+        if failure is not None:
+            await opening.record_delivery_failure(failure)
+    except Exception as e:  # noqa: BLE001 — the delivery after the diagnosis retries
+        logger.warning("[ask-for-help] early open of %s failed: %s", conv.id, e, exc_info=True)
+
+
+async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> bool:
+    """Put the diagnosis into the request message itself: its last line says what was found, ``diagnosis.value.json``
+    and the diagnosis chip ride on it, and its carrier stops saying "diagnosing". Done before the first delivery, so
+    the hub only ever sees the finished message. False -- nothing changed -- when the message is not the one this
+    function wrote (it was delivered, or edited), and the caller posts the diagnosis on its own."""
+    from flow_sdk.app.actions.notification_action import (  # noqa: PLC0415
+        _attach_asset_references,
+        _attach_uploaded_files,
+    )
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
+
+    fm = await _opening_message(conv)
+    pending = f"\n\n{diagnosis_line(diagnosing=True, attached=False)}"
+    if fm is None or _kind(fm) != FlowMessageKind.HELP_REQUEST.value or not (fm.text or "").endswith(pending):
+        return False
+    if fm.delivery_status not in (DeliveryStatus.CREATED.value, DeliveryStatus.PENDING_SEND.value):
+        return False
+    carrier_file = carrier_attachment(fm)
+    if carrier_file is None:
+        return False
+
+    files = (
+        {DIAGNOSIS_FILE: value_json(diagnosis.model_copy(update={"logs": [], "context": None}))}
+        if diagnosis is not None
+        else {}
+    )
+    if files and not shared:
+        await asyncio.to_thread(_hold, conv.id, files)  # the person reviews it before it leaves
+    line = bottom_line(diagnosis) if diagnosis is not None else "could not run. You can still report it."
+    fm.text = (fm.text or "")[: -len(pending)] + f"\n\n{DIAGNOSIS_LINE}{line}"
+
+    storage = get_entity_embedded_storage(TypeId(type="flow_message", id=fm.id))
+    carrier_path = Path(storage.get_storage_path(carrier_file.data))
+    carrier = HelpRequestCarrier.model_validate(
+        {k: v for k, v in json.loads(carrier_path.read_text(encoding="utf-8")).items() if k != "spec_kind"}
+    )
+    carrier = carrier.model_copy(
+        update={
+            "diagnosing": False,
+            "context": [*carrier.context, *(n for n in files if shared and n not in carrier.context)],
+        }
+    )
+    carrier_path.write_bytes(value_json(carrier))
+
+    if shared and files:
+        await _attach_uploaded_files(fm, [Upload(n, c) for n, c in files.items()])
+    if shared and diagnosis_id:
+        await _attach_asset_references(fm, [f"flowpad_diagnosis-{diagnosis_id}"])
+    await fm.save(someone)
+    return True
+
+
+async def _post_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> None:
+    """The diagnosis, as a message of its own. ``shared``: its details go with it; else they wait here."""
     if diagnosis is None:
         text, files = "The diagnosis could not run. You can still report it.", {}
     else:
         text = bottom_line(diagnosis)
         files = {DIAGNOSIS_FILE: value_json(diagnosis.model_copy(update={"logs": [], "context": None}))}
-    shared = _shares_context(ask) and DIAGNOSIS_FILE not in set(ask.left_out)
     if files and not shared:
         await asyncio.to_thread(_hold, conv.id, files)
     await post_message(
-        conv.id, text,
+        conv.id,
+        text,
         kind=FlowMessageKind.DIAGNOSIS,
         sender_name="Flowpad Diagnosis",
         someone=someone,
@@ -612,7 +700,9 @@ def _kind(fm) -> str:
 
 
 async def _posted_diagnosis(conv, messages=None):
-    """The diagnosis a request's diagnosis message carries (shared), else the one held here (private)."""
+    """The diagnosis held here (private), else the latest one a message carries: the diagnosis message when
+    it was shared, or the request message that reported or shared the context later. ``posted``: a diagnosis
+    message is in the conversation."""
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec  # noqa: PLC0415
     from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
@@ -620,11 +710,14 @@ async def _posted_diagnosis(conv, messages=None):
     held = _held_diagnosis(conv.id)
     if held is not None:
         return held, True
-    posted = False
-    for fm in reversed(messages if messages is not None else await conv.messages()):
-        if _kind(fm) != FlowMessageKind.DIAGNOSIS.value:
-            continue
-        posted = True
+    messages = messages if messages is not None else await conv.messages()
+    # A diagnosis message of its own, or a request that took the diagnosis in (``_fold_diagnosis``).
+    posted = any(
+        _kind(fm) == FlowMessageKind.DIAGNOSIS.value
+        or any(str(a.data).rsplit("/", 1)[-1] == DIAGNOSIS_FILE for a in fm.attachment or [])
+        for fm in messages
+    )
+    for fm in reversed(messages):
         for a in fm.attachment or []:
             if str(a.data).rsplit("/", 1)[-1] != DIAGNOSIS_FILE:
                 continue
@@ -637,25 +730,115 @@ async def _posted_diagnosis(conv, messages=None):
     return None, posted
 
 
+def _diagnosis_refs(messages) -> list[str]:
+    """The ids of the recorded diagnoses the request's diagnosis messages point at, oldest first -- a request
+    that took its diagnosis in (``_fold_diagnosis``) points at it too."""
+    prefix = "flowpad_diagnosis-"
+    carriers = (FlowMessageKind.DIAGNOSIS.value, FlowMessageKind.HELP_REQUEST.value)
+    return [
+        str(a.data)[len(prefix) :]
+        for fm in messages
+        if _kind(fm) in carriers
+        for a in fm.attachment or []
+        if str(a.data).startswith(prefix)
+    ]
+
+
 async def _diagnosis_worker(messages) -> str:
     """The context worker that ran the request's diagnosis here: the record's own private link to its
     process (``cross_link_entities`` in ``flow diagnose``'s runner). Private, so it never travels."""
     from flow_sdk.app.actions.diagnose_action import recorded_diagnosis  # noqa: PLC0415
 
-    prefix = "flowpad_diagnosis-"
-    for fm in reversed(messages):
-        if _kind(fm) != FlowMessageKind.DIAGNOSIS.value:
-            continue
-        for a in fm.attachment or []:
-            ref = str(a.data)
-            if not ref.startswith(prefix):
-                continue
-            record = await recorded_diagnosis(ref[len(prefix):])
-            for tid in (record.private_context_entities if record is not None else None) or []:
-                if tid.type == "agentic_process":
-                    return tid.id
-        return ""
+    refs = _diagnosis_refs(messages)
+    record = await recorded_diagnosis(refs[-1]) if refs else None
+    for tid in (record.private_context_entities if record is not None else None) or []:
+        if tid.type == "agentic_process":
+            return tid.id
     return ""
+
+
+async def _worker_name(process_id: str) -> str:
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+    process = await AgenticProcess.get_by_id(process_id) if process_id else None
+    return (getattr(process, "name", "") or "") if process is not None else ""
+
+
+def _state(conv, diagnosis, *, diagnosing: bool, reported: bool) -> str:
+    """Where a request stands -- the one author of its status chip."""
+    from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisStatus  # noqa: PLC0415
+
+    if _diagnosis_running(_fix_task(conv.id)):
+        return "fixing"
+    if diagnosing:
+        return "diagnosing"
+    if conv.is_archived():
+        return "done"
+    if reported:
+        return "help_requested"
+    if diagnosis is not None and diagnosis.status is DiagnosisStatus.FIXED:
+        return "fixed"
+    if diagnosis is not None and diagnosis.status in (DiagnosisStatus.OK, DiagnosisStatus.INFORMATIONAL):
+        return "ok"
+    return "open"
+
+
+async def _fix_then_post(conv_id: str, worker: str, recorded: frozenset[str], shared: bool, someone) -> None:
+    """Fix: the session that diagnosed it applies its own fix, and what it records lands as the diagnosis."""
+    from flow_sdk.agentic_run_consts import DEFAULT_TRANSCRIPT_TIMEOUT_S  # noqa: PLC0415
+    from flow_sdk.cli.commands.diagnose_cmd import _run_diagnose  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec  # noqa: PLC0415
+
+    conv = await Conversation.get_one({"id": conv_id})
+    if conv is None:
+        return
+    done: list[dict] = []
+    try:
+        await _run_diagnose(
+            conv.title or "",
+            DEFAULT_TRANSCRIPT_TIMEOUT_S,
+            emit=lambda event: done.append(event) if event and event.get("type") == "done" else None,
+            project_id=conv.origin_project_id,
+            feed=False,
+            fix_of=(worker, recorded),
+        )
+    except Exception:  # noqa: BLE001 — the diagnosis stands as it was; the message below says so
+        logger.warning("[help-request-fix] the fix run for %s failed", conv_id, exc_info=True)
+    last = done[-1] if done else {}
+    if not last.get("ok") or not last.get("diagnosis"):
+        await post_message(
+            conv_id,
+            "The fix could not be applied. Open the diagnosis session to see why, or ask for help.",
+            kind=FlowMessageKind.USER,
+            sender_name="Flowpad Diagnosis",
+            someone=someone,
+        )
+        return
+    diagnosis = DiagnosisSpec.model_validate({k: v for k, v in last["diagnosis"].items() if k != "spec_kind"})
+    await _post_diagnosis(conv, diagnosis, last.get("diagnosis_id"), someone, shared=shared)
+
+
+@action.post(action_name="help-request-fix", types=["conversation"])
+async def help_request_fix() -> ApiResponse:
+    """``POST /graph/conversation/<id>/help-request-fix`` — Fix: the diagnosis said it can apply its fix here
+    (``local_fix``), so the same worker session is asked to. Answers at once; the result is a diagnosis message."""
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid or not request_info.someone_typeid:
+        return ApiFailResponse(message="help-request-fix: target conversation required", status_code=400)
+    conv = await Conversation.get_one({"id": request_info.target_entity_typeid.id})
+    if conv is None:
+        return ApiFailResponse(message="Conversation not found", status_code=404)
+    messages = await conv.messages()
+    diagnosis, _posted = await _posted_diagnosis(conv, messages)
+    if diagnosis is None or not diagnosis.local_fix:
+        return ApiFailResponse(message="This diagnosis has no fix Flowpad can apply here", status_code=400)
+    worker, refs = await _diagnosis_worker(messages), frozenset(_diagnosis_refs(messages))
+    if not worker:
+        return ApiFailResponse(message="The session that diagnosed this is not on this computer", status_code=400)
+    if not _diagnosis_running(_fix_task(conv.id)):
+        shared = _held_diagnosis(conv.id) is None  # held: the details stay here, as the diagnosis did
+        _in_background(_fix_then_post(conv.id, worker, refs, shared, request_info.someone_typeid), _fix_task(conv.id))
+    return ApiSuccessResponse(data={"conversation_id": conv.id, "state": "fixing"})
 
 
 @action.post(action_name="help-request-diagnosis", types=["conversation"])
@@ -671,19 +854,28 @@ async def help_request_diagnosis() -> ApiResponse:
     messages = await conv.messages()  # read once: the diagnosis and the desk's last word both come from it
     diagnosis, posted = await _posted_diagnosis(conv, messages)
     reported = _is_ticket(conv) or bool(conv.members)
+    diagnosing = not posted and _diagnosis_running(conv.id)
+    state = _state(conv, diagnosis, diagnosing=diagnosing, reported=reported)
     desk, pass_on = "", ""
-    if diagnosis is not None and diagnosis.reportable and not reported:
+    if not reported and state not in ("diagnosing", "fixing"):  # asked on every poll of a run: no hub call then
         _id, desk, pass_on = await _report_target(conv, diagnosis)
+    worker = await _diagnosis_worker(messages)
+    request = next((m for m in messages if _kind(m) == FlowMessageKind.HELP_REQUEST.value), None)
     return ApiSuccessResponse(
         data={
-            "diagnosing": not posted and _diagnosis_running(conv.id),
+            "state": state,
+            #: The request in one line, and in full (its last line only says a diagnosis is coming).
+            "issue": conv.title or "",
+            "request": (request.text or "").split(f"\n\n{DIAGNOSIS_LINE}")[0] if request is not None else "",
+            "diagnosing": diagnosing,
             "diagnosis": diagnosis.model_dump(mode="json") if diagnosis is not None else None,
             "reportable": bool(diagnosis is not None and diagnosis.reportable and not reported),
             "reported": reported,
             "replied": reported and _desk_replied(messages),
             "desk": desk,
             "pass_on": pass_on,
-            "worker_process_id": await _diagnosis_worker(messages),
+            "worker_process_id": worker,
+            "worker_process_name": await _worker_name(worker),
         }
     )
 
@@ -784,7 +976,7 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
 
 
 async def _task_of(conv_id: str) -> Optional[Task]:
-    rows = await Task.get_all(QueryFilter(match={"origin_conversation": conv_id}, limit=1))
+    rows = await Task.of_conversation(conv_id)
     return rows[0] if rows else None
 
 
@@ -810,8 +1002,8 @@ async def _write_task(ask: AskForHelpRequest, conv_id: str, someone) -> Task:
             description=ask.text,
             kind=TaskKind.VIBE,
             assignee=recipient.email or recipient.user_id,
-            origin_conversation=conv_id,
         )
+        task.link_conversation(conv_id)
         if project is not None:
             task.project_id = project.id
         try:
@@ -828,6 +1020,25 @@ async def _opening_message(conv: Conversation) -> Optional[FlowMessage]:
     """The request's first message, when an earlier send of the same request already wrote it --
     the first of mine, since a diagnosis may follow it."""
     return next((fm for fm in await conv.messages() if fm.written_here), None)
+
+
+async def _opening_messages(conv_ids: list[str]) -> dict[str, FlowMessage]:
+    """``_opening_message`` for many conversations in ONE query: only the messages written here (no body join --
+    the rows read delivery state, never text). Building every message of every conversation, one query each, froze
+    the event loop for 2.5 s on prod (RCA 2026-12-03)."""
+    if not conv_ids:
+        return {}
+    written_here = ExpressionNode(op=QueryOp.OR, operands=[
+        ExpressionNode(op=QueryOp.EQ, operands=["outbound", True]),
+        ExpressionNode(op=QueryOp.EQ, operands=["delivery_status", DeliveryStatus.PENDING_SEND.value]),
+    ])
+    rows = await FlowMessage.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[
+        ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]), written_here])), hydrate=False)
+    firsts: dict[str, FlowMessage] = {}
+    # Same order as ``Conversation.messages``: event time first, then arrival; drafts are not in a conversation.
+    for fm in sorted((r for r in rows if not r.is_draft), key=lambda m: str(m.sent_at or m.created_date or "")):
+        firsts.setdefault(str(fm.conversation_id), fm)
+    return firsts
 
 
 async def _discard(conv: Conversation, task: Optional[Task]) -> None:
@@ -1030,7 +1241,9 @@ async def help_recipients() -> ApiResponse:
             desks.insert(
                 len(desks) - (1 if default is not None else 0),
                 HelpRecipient(
-                    kind=HelpRecipientKind.DESK, desk_project_id=mine["id"], name=mine.get("display_name") or "Help desk"
+                    kind=HelpRecipientKind.DESK,
+                    desk_project_id=mine["id"],
+                    name=mine.get("display_name") or "Help desk",
                 ).model_dump(mode="json"),
             )
     state = "known" if default is not None else ("not_configured" if reached else "unknown")
@@ -1075,18 +1288,21 @@ async def help_requests() -> ApiResponse:
 
     match = {"origin_project_id": project_id} if project_id else {}
     convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
+    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
+    task_ids = sorted({str(t.conversation_id) for t in tasks})
+    task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
+        match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
+    openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
+
     for conv in convs:
-        opening = await _opening_message(conv)
+        opening = openings.get(str(conv.id))
         if opening is None:
             continue  # a ticket someone else opened (the desk side), not my request
         rows.append(_request_row(conv, opening, None))
-
-    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
-    for task in await Task.get_all(QueryFilter(match=task_match)):
-        if not task.origin_conversation:
-            continue
-        conv = await Conversation.get_one({"id": task.origin_conversation})
-        opening = await _opening_message(conv) if conv else None
+    for task in tasks:
+        conv = task_convs.get(str(task.conversation_id))
+        opening = openings.get(str(conv.id)) if conv else None
         if conv is None or opening is None:
             continue
         rows.append(_request_row(conv, opening, task))

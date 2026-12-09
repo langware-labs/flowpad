@@ -173,6 +173,127 @@ async def test_adopt_placement_refuses_a_bad_or_foreign_id(tmp_path):
     assert not_here.value.status_code == 409
 
 
+@pytest.mark.asyncio
+async def test_a_redeploy_is_adopted_after_the_hubs_row_was_mirrored_onto_this_machine(tmp_path):
+    agent = await _agent(tmp_path, "adopt-again")
+    own_id = "2c9e7b41-0a5d-4c3f-9b6e-8d1f2a3c4e5b"  # no other test's row
+    hub_project = "project-9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"  # the hub's id; the machine has its own
+    record = {"id": own_id, "parent_type_id": hub_project, "project_id": agent.project_id}
+    record["main_agent_id"] = str(agent.typeid)
+    adopted = await adopt_deployment(record)
+
+    hub_row = {**record, "name": "x", "target": {"provider": "user_machine", "scope": hub_project}}
+    hub_row["updated_date"] = "2099-01-01T00:00:00+00:00"
+    assert await Deployment.mirror_hub_row(hub_row)
+
+    assert (await Deployment.get_by_id(own_id)).parent_type_id == adopted.parent_type_id
+    assert (await adopt_deployment(record)).parent_type_id == f"project-{agent.project_id}"
+
+
+@pytest.mark.asyncio
+async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machine(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
+
+    agent = await _agent(tmp_path, "own-machine")
+    cloud = await _cloud_place(agent, environment="production")
+    mine = Deployment(
+        name="mine",
+        parent_type_id=f"project-{agent.project_id}",
+        main_agent_id=str(agent.typeid),
+        environment="production",
+        target={"provider": "user_machine", "scope": "machine"},
+        origin={"kind": "user_machine", "provider": "user_machine", "external_id": f"compute_node-{HUB_ID}"},
+    )
+    await mine.save()
+    project = SimpleNamespace(typeid=f"project-{agent.project_id}")
+
+    async def continued(**mode_fields):
+        return await _unplaced(DeployContext(project, agent, None, None, None, None, mode_fields=mode_fields))
+
+    assert await continued() == str(cloud.id)
+    assert await continued(node_id=HUB_ID) == str(mine.id)
+    assert await continued(node_id="22222222-3333-4444-8555-666666666666") is None
+
+
+@pytest.mark.asyncio
+async def test_a_deploy_to_another_machine_is_refused_until_the_move_is_confirmed(tmp_path, monkeypatch):
+    from flow_sdk.builtin import agent_cloud_deploy
+    from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployContext, _placed_elsewhere
+
+    agent = await _agent(tmp_path, "move")
+    mine = Deployment(
+        name="mine",
+        parent_type_id=f"project-{agent.project_id}",
+        main_agent_id=str(agent.typeid),
+        environment="production",
+        target={"provider": "user_machine", "scope": "machine"},
+        origin={"kind": "user_machine", "provider": "user_machine", "external_id": f"compute_node-{HUB_ID}"},
+    )
+    await mine.save()
+    project = SimpleNamespace(typeid=f"project-{agent.project_id}", name="p", id=agent.project_id)
+
+    async def elsewhere(provider=None, deployment_id=None, **mode_fields):
+        ctx = DeployContext(
+            project, agent, None, None, provider, None, deployment_id=deployment_id, mode_fields=mode_fields
+        )
+        found = await _placed_elsewhere(ctx)
+        return str(found.id) if found else None
+
+    assert await elsewhere() == str(mine.id), "a cloud deploy moves it off the person's own machine"
+    assert await elsewhere(node_id=HUB_ID) is None, "the same machine is a redeploy"
+    assert await elsewhere(node_id="22222222-3333-4444-8555-666666666666") == str(mine.id)
+    assert await elsewhere(deployment_id=str(mine.id)) is None, "naming it alone redeploys it where it is"
+
+    async def named(_row):
+        return "box-x"
+
+    monkeypatch.setattr(agent_cloud_deploy, "_machine_name", named)
+    with pytest.raises(AlreadyPlaced, match="move already runs on box-x"):
+        await agent_cloud_deploy.run_deployment_steps(project, None, agent, provider="e2b")
+
+
+@pytest.mark.asyncio
+async def test_an_own_machine_refuses_a_deployment_whose_worker_cannot_run_there(tmp_path, monkeypatch):
+    from flow_sdk.builtin.agentic_process.cli_drivers import cli_worker_base_driver
+
+    agent = await _agent(tmp_path, "adopt-no-cli", worker_type="claude")
+    minted = await agent.local_deployment()
+    monkeypatch.setattr(cli_worker_base_driver, "worker_is_installed", lambda _worker: False)
+    record = {"id": "5d1f9c2a-7b3e-4a8d-9c6f-1e2a3b4c5d6e", "parent_type_id": f"project-{agent.project_id}"}
+    record.update(main_agent_id=str(agent.typeid), target={"provider": "user_machine"})
+
+    with pytest.raises(PlaceError, match="not installed .*llm-setup-claude-code"):
+        await adopt_deployment(record)
+
+    assert (await Deployment.get_by_id(minted.id)) is not None, "nothing was re-keyed"
+    # A machine the hub made carries its worker: it is not asked.
+    assert (await adopt_deployment({**record, "target": {"provider": "e2b"}})).id == record["id"]
+
+
+@pytest.mark.asyncio
+async def test_a_signed_out_worker_is_named_with_how_to_sign_in(monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import readiness
+    from flow_sdk.builtin.agentic_process.cli_drivers import cli_worker_base_driver, hub_endpoint_binding
+    from flow_sdk.builtin.capability import Capability
+
+    async def _no_row(_kind):
+        return None
+
+    async def _unfunded(**_kwargs):
+        return SimpleNamespace(resolved={"harness.claude.cli": None}, blocked={"harness.claude.cli": "signed out"})
+
+    monkeypatch.setattr(cli_worker_base_driver, "worker_is_installed", lambda _worker: True)
+    monkeypatch.setattr(Capability, "get_by_kind", _no_row)
+    monkeypatch.setattr(hub_endpoint_binding, "funding_status", _unfunded)
+
+    why = await readiness.worker_blocker("claude", None)
+
+    assert "signed out" in why and "`claude auth login`" in why
+    assert await readiness.worker_blocker("claude", None, hub_funds=True) == ""
+
+
 # ── on this computer: behind ──────────────────────────────────────────────
 
 
@@ -264,3 +385,57 @@ async def test_a_relay_without_a_hub_says_to_log_in(tmp_path, hub):
     with pytest.raises(DeploymentActionError) as runs:
         await cloud.remote_runs(8)
     assert runs.value.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_unadopt_stops_that_deployment_and_leaves_the_machines_others(tmp_path, monkeypatch):
+    from flow_sdk.builtin import deployment_process
+    from flow_sdk.builtin.deployment import unadopt_deployment_action
+    from flow_sdk.request_context import methods
+    from flow_sdk.request_context.request_info import RequestInfo
+
+    gone = await adopt_placement(await _agent(tmp_path, "unadopt-gone"), "3e8a1d52-6b4f-4c9a-8e2d-7f1a5c3b9d04")
+    kept = await adopt_placement(await _agent(tmp_path, "unadopt-kept"), "a4c2e7f9-1b6d-4a3e-9f58-2d7c4b8e6a13")
+    stopped: list[str] = []
+    monkeypatch.setattr(deployment_process, "alive", lambda row: row.id not in stopped)
+    monkeypatch.setattr(deployment_process, "stop", lambda row: stopped.append(row.id) or True)
+    info = RequestInfo()
+    info.target_entity_typeid = gone.typeid
+    monkeypatch.setattr(methods, "get_current_request_info", lambda: info)
+
+    for _ in range(2):  # the hub may ask again: an id this machine no longer holds is done
+        assert (await unadopt_deployment_action()).status == "SUCCESS"
+
+    assert stopped == [gone.id]
+    assert await Deployment.get_by_id(gone.id) is None
+    assert (await Deployment.get_by_id(kept.id)).serving
+
+
+@pytest.mark.asyncio
+async def test_unadopt_removes_the_sources_this_machine_made_and_no_others(tmp_path):
+    from flow_sdk.builtin.agent_serve import deployment_chat_driver, ensure_chat_channel
+    from flow_sdk.builtin.data_source import DataSource
+
+    agent = await _agent(tmp_path, "unadopt-sources")
+    place = await adopt_placement(agent, "c91f4a26-5d38-4b7e-a0c4-6e2b8d1f7a59")
+    chat = (await ensure_chat_channel(agent, place)).backend.data_source_id
+    driver = deployment_chat_driver()
+    mine = await driver.create_source(
+        driver.create_config(**{driver.cls.identity_config_key: "a-persons-own"}),
+        name="mine",
+        owner=agent.typeid,
+        answer_place=place.id,
+    ).save()
+    # Made for the agent, as its conversations are: no other deployment here runs it, so it goes too.
+    for_the_agent = await driver.create_source(
+        driver.create_config(**{driver.cls.identity_config_key: "the-agents"}),
+        name="for the agent",
+        owner=agent.typeid,
+        made_for=str(agent.typeid),
+    ).save()
+
+    await Deployment.mirror_hub_row({"id": place.id}, "delete")
+
+    assert await DataSource.get_by_id(chat) is None
+    assert await DataSource.get_by_id(for_the_agent.id) is None
+    assert await DataSource.get_by_id(mine.id) is not None

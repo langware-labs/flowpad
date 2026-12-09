@@ -1,5 +1,5 @@
 import { AgenticProcess } from '@sdk';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { changeLabel } from './RestartChangesList';
 
@@ -8,7 +8,7 @@ import { changeLabel } from './RestartChangesList';
  *  Null when no restart is needed. */
 export function useRestartRequiredHint(process: AgenticProcess): string | null {
   const { t } = useLingui();
-  if (!process.restart_required || !isProcessRunning(process.status)) return null;
+  if (!process.restart_required || !hasWorker(process)) return null;
   const changes = process.restart_changes ?? [];
   if (!changes.length) return t`Restart required — settings changed since start`;
   const names = changes.map(changeLabel).join(', ');

@@ -60,11 +60,11 @@ describe('Stream Inbox row automation mark', () => {
   });
 
   it('shows ⚡ + who, tinted by state, and opens the session by URL alone', () => {
-    const process = new AgenticProcess({ id: 'p-1', name: 'Billing helper', status: 'running' } as never);
+    const process = new AgenticProcess({ id: 'p-1', name: 'Billing helper', status: 'working' } as never);
     renderRow(process);
     const mark = screen.getByTestId('stream-inbox-row-automation');
     expect(mark.textContent).toContain('Billing helper');
-    expect(mark.getAttribute('data-status')).toBe('running');
+    expect(mark.getAttribute('data-status')).toBe('working');
     fireEvent.click(mark);
     expect(openDock).toHaveBeenCalledTimes(1);
     expect(openDock.mock.calls[0][0].toUrl('/')).toBe(DockPointer.forProcessRuns({ run: 'p-1' }).toUrl('/'));
