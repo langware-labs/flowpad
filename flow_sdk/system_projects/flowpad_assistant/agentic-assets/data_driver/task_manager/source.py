@@ -10,7 +10,7 @@ What it lists, per task the principal is in (``involves``):
 
 * a **delegated** task (``owner`` set — the task ledger's) is exactly its working log: one message
   per ledger comment, rendered as ``[task <id> · <event> · by <author>] <title>``;
-* a person's task that lives in a conversation (``lives_in_conversation``) is not listed — it has one
+* a help request that lives in a conversation (``lives_in_conversation``) is not listed — it has one
   thread, that conversation, on both sides;
 * any other task is a thread that opens with the task itself (``<task>:created``, carrying the task as
   its ref, so the thread can show and act on it), then every comment on it — including its history: one
@@ -102,10 +102,13 @@ def principal_email(principal: str) -> str:
 
 
 def lives_in_conversation(task: Any) -> bool:
-    """A person's task that lives in a conversation has no thread here: that conversation is its one
-    thread on both sides. A delegated task (``owner``) keeps its working log whatever it came from."""
+    """A help request (``kind`` vibe) that lives in a conversation has no thread here: that conversation
+    is its one thread on both sides. Any other task made from a message keeps its own thread, and a
+    delegated task (``owner``) keeps its working log whatever it came from."""
+    if getattr(task, "owner", None) or str(getattr(task, "kind", "") or "") != "vibe":
+        return False
     linked = getattr(task, "linked_conversation", None)
-    return not getattr(task, "owner", None) and linked is not None and bool(linked())
+    return linked is not None and bool(linked())
 
 
 def involves(task: Any, principal: str, email: str = "") -> bool:

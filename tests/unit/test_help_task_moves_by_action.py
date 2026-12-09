@@ -281,13 +281,17 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
     await closed.save()
     asked: list = []
 
-    async def hub_get(method, entity_type, entity_id=None, *a, **k):
-        asked.append(entity_id)
-        later = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
-        return {"id": entity_id, "title": task.title, "assignee": me, "kind": "vibe",
-                "status": "waiting_reply", "updated_date": later}
+    async def hub_walk(entity_type, *, match=None, **k):
+        from flow_sdk.cloud_client.hub_proxy import HubWalk
 
-    monkeypatch.setattr(HubProxy, "call", hub_get)
+        asked.extend(match["operands"][1])
+        later = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+        out = HubWalk()
+        out.rows = [{"id": i, "title": task.title, "assignee": me, "kind": "vibe",
+                     "status": "waiting_reply", "updated_date": later} for i in match["operands"][1]]
+        return out
+
+    monkeypatch.setattr(HubProxy, "walk", hub_walk)
     await catch_up_open_remote_tasks(None)
 
     assert (await Task.get_one({"id": task.id})).status == "waiting_reply"
