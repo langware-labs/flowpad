@@ -41,6 +41,7 @@ const { SOD_KEY_KEYCHAIN_SERVICE } = UvManager;
 const upgradeCommand = () => UvManager.upgradeCommand(uvManager && uvManager.repairedRuntimePython ? uvManager.repairedRuntimePython() : undefined);
 const DIAGNOSE_COMMAND = 'flow diagnose';
 const { isNewer } = require('./semver');
+const appOrigin = require('./app-origin');
 const { isInstallableVersion } = require('./engine-compat');
 
 const isMac = process.platform === 'darwin';
@@ -1178,14 +1179,9 @@ const BACKEND_PORT =
   isDev && process.env.FLOWPAD_BACKEND_PORT ? Number(process.env.FLOWPAD_BACKEND_PORT) : 9007;
 const BACKEND_URL = `http://localhost:${BACKEND_PORT}`;
 const BACKEND_ORIGIN = new URL(BACKEND_URL).origin;
-/** True only for the backend's exact origin (scheme, host AND port) — a prefix
- *  test on the URL string would also accept ports 90070-90079. */
-function isBackendUrl(url) {
-  try {
-    return new URL(url).origin === BACKEND_ORIGIN;
-  } catch {
-    return false;
-  }
+/** The app's own pages: this backend, or another profile's (app-origin.js). */
+function isAppUrl(url) {
+  return appOrigin.isAppUrl(url, BACKEND_ORIGIN);
 }
 const FLOWPAD_CLOUD_URL = process.env.FLOWPAD_CLOUD_URL || 'https://app.flowpad.ai';
 const HEALTH_CHECK_INTERVAL = 500; // ms
@@ -1897,7 +1893,7 @@ function createWindow() {
   // allow them so Electron opens an in-app BrowserWindow. No teardown
   // handlers on those windows: close relies on disconnect-driven PTY detach.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isBackendUrl(url)) {
+    if (isAppUrl(url)) {
       try {
         if (new URL(url).pathname.includes('/win/')) {
           return { action: 'allow' };
@@ -1946,7 +1942,7 @@ function createWindow() {
     }).then(() => cleanRestartWindow({ hung: false }));
   });
   mainWindow.webContents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
-    if (!isMainFrame || code === -3 /* aborted by a newer navigation */ || !isBackendUrl(url)) return;
+    if (!isMainFrame || code === -3 /* aborted by a newer navigation */ || !isAppUrl(url)) return;
     log.error(`[renderer] failed to load ${redactUrl(url)}: ${desc} (${code})`);
     showFailureDialog({
       dialog,
@@ -1961,10 +1957,11 @@ function createWindow() {
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
     log.info(`[nav] will-navigate url=${redactUrl(url)}`);
-    // Allow navigation to the backend (same-origin), block everything else.
+    // Allow navigation to the backend (same-origin) and to another profile's
+    // backend (a profile switch), block everything else.
     // Same-origin /win/ URLs are covered by this allow — they are in-app
     // destinations, consistent with the window-open carve-out above.
-    if (!isBackendUrl(url)) {
+    if (!isAppUrl(url)) {
       event.preventDefault();
       if (/^https?:\/\//.test(url)) {
         require('electron').shell.openExternal(url);
@@ -3283,7 +3280,10 @@ ipcMain.on('quit-app', () => {
   app.quit();
 });
 
-ipcMain.handle('get-backend-url', () => BACKEND_URL);
+// A profile's page talks to its own backend, not the default profile's.
+ipcMain.handle('get-backend-url', (event) =>
+  appOrigin.backendUrlFor(event && event.senderFrame && event.senderFrame.url, BACKEND_URL),
+);
 
 ipcMain.handle('get-app-version', () => app.getVersion());
 

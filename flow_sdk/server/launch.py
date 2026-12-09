@@ -864,7 +864,22 @@ def stop_all() -> tuple[bool, bool]:
     from flow_sdk.core.connections.service import service_lifecycle_mutation
 
     with service_lifecycle_mutation():
-        return _stop_all_guarded()
+        result = _stop_all_guarded()
+    _stop_added_profiles()
+    return result
+
+
+def _stop_added_profiles() -> None:
+    """Stopping the default profile stops the profiles it started: the app is closing, and none may outlive it."""
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    from flow_sdk.profiles import DEFAULT_PROFILE, stop_added_profiles  # noqa: PLC0415
+
+    if get_instance_settings().instance_name != DEFAULT_PROFILE:
+        return
+    try:
+        stop_added_profiles()
+    except Exception:  # noqa: BLE001 — the default profile's own stop already succeeded
+        log.warning("stop_all: stopping the added profiles failed", exc_info=True)
 
 
 def _stop_all_guarded() -> tuple[bool, bool]:

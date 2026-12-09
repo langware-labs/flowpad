@@ -41,6 +41,7 @@
     "wheel-compat.js",
     "uv-manager.js",
     "flow-rs-keychain.js",
+    "app-origin.js",
     "cookie-gate.js",
     "loading.html",
     "loading-renderer.js",

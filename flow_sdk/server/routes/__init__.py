@@ -11,6 +11,7 @@ from .bootstrap import router as bootstrap_router
 from .browser_profiles import router as browser_profiles_router
 from .capabilities import router as capabilities_router
 from .cloud import router as cloud_router
+from .profiles import router as profiles_router
 from .data_source_webhook import router as data_source_webhook_router
 from .debug import router as debug_router
 from .dep_graph import router as dep_graph_router
@@ -59,6 +60,7 @@ __all__ = [
     "health_router",
     "auth_router",
     "cloud_router",
+    "profiles_router",
     "privacy_router",
     "browser_profiles_router",
     "hooks_router",

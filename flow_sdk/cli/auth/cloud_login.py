@@ -23,7 +23,7 @@ import httpx
 from flow_sdk.api.messages import OAuthMessage, OAuthMessageStatus
 from flow_sdk.api.oauth_api import OAuthProvider
 from flow_sdk.cli.app_config import set_user
-from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url, get_login_url
+from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url, get_login_url, get_logout_url
 from flow_sdk.cli.auth.credentials import UserHubCredentials, load_credentials, save_credentials
 from flow_sdk.cloud_client import ApiConfig, FlowpadClient
 from flow_sdk.cloud_client.api.auth import LoginData
@@ -49,10 +49,12 @@ def _classify_hub(api_base_url: str | None) -> str:
     return "unsupported"
 
 
-async def cloud_login(profile: ProfileChoice | None = None) -> dict[str, Any]:
+async def cloud_login(profile: ProfileChoice | None = None, *, fresh_account: bool = False) -> dict[str, Any]:
     """Route by hub URL: flowpad.ai → browser/Auth0, localhost → env-mode creds, else error.
 
     ``profile`` opens the browser sign-in in that browser profile instead of the system default.
+    ``fresh_account`` signs the browser out of the hub first, so the sign-in asks which account
+    (a new Flowpad profile: the browser otherwise hands back the account it already holds).
 
     Returns ``{status: "logged_in", user}`` (local) or ``{status: "started", url}`` (cloud).
     Browser-mode result arrives later via OAuthMessage WS broadcast.
@@ -77,7 +79,7 @@ async def cloud_login(profile: ProfileChoice | None = None) -> dict[str, Any]:
             # Browser-mode: success/failure arrives later via the OAuth WS
             # callback. LOGGED_IN / LOGIN_FAILED are emitted from there
             # (_finalize_login on success, _broadcast_oauth_error on error).
-            return await _login_by_window(settings.cloud_login_timeout_seconds, profile)
+            return await _login_by_window(settings.cloud_login_timeout_seconds, profile, fresh_account)
 
         if kind == "local":
             has_email = bool(settings.cloud_user_email)
@@ -121,7 +123,9 @@ async def _login_local() -> dict[str, Any]:
 _window_attempt = 0
 
 
-async def _login_by_window(timeout: float, profile: ProfileChoice | None = None) -> dict[str, Any]:
+async def _login_by_window(
+    timeout: float, profile: ProfileChoice | None = None, fresh_account: bool = False
+) -> dict[str, Any]:
     # Race window: the cloud could redirect-back before this function returns,
     # so reset the waiter state BEFORE opening the browser.
     from flow_sdk.server import state
@@ -133,6 +137,9 @@ async def _login_by_window(timeout: float, profile: ProfileChoice | None = None)
     asyncio.create_task(_wait_or_timeout(timeout, _window_attempt))
 
     url = get_login_url(desktop_login_callback_url())
+    if fresh_account:
+        # The hub's sign-out returns to the sign-in: the browser arrives there with no hub session.
+        url = get_logout_url(url)
     if profile is None:
         await asyncio.to_thread(webbrowser.open, url)
     else:

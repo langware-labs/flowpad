@@ -324,10 +324,11 @@ async def verify_ws():
 
 
 @router.post("/login")
-async def login(profile: Optional[ProfileChoice] = None):
+async def login(profile: Optional[ProfileChoice] = None, fresh_account: bool = Query(False)):
     """Start a cloud login. ``cloud_login()`` decides env-mode vs browser-mode.
 
     An optional ``{browser, profile}`` body opens the browser sign-in in that browser profile.
+    ``fresh_account`` makes the browser ask which account (a new Flowpad profile's first sign-in).
 
     Returns immediately with launch status:
       * ``{status: "logged_in", user: ...}`` — env-mode succeeded.
@@ -342,7 +343,7 @@ async def login(profile: Optional[ProfileChoice] = None):
     from flow_sdk.cli.auth.cloud_login import cloud_login
 
     try:
-        result = await cloud_login(profile)
+        result = await cloud_login(profile, fresh_account=fresh_account)
     except Exception as e:
         return JSONResponse(
             content=ApiFailResponse(message=str(e)).model_dump(mode="json"),

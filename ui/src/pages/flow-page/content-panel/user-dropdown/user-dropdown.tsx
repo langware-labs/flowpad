@@ -26,6 +26,7 @@ import { notify } from '@src/notifications';
 
 import { AccountInfo } from '@src/components/account/account-info';
 import { UserMenuHeader } from './user-menu-header';
+import { useProfiles } from './use-profiles';
 import { WorkspaceSubmenu } from '@src/components/workspace/workspace-switcher';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { setDev, useIsDev } from '@src/components/view-mode';
@@ -345,6 +346,8 @@ export function UserDropdown() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const profileMenu = useProfiles(menuOpen);
   // "open settings" / "open the database settings" (smart navigation): the same dialog, on that tab.
   const [accountTab, setAccountTab] = useState<string | undefined>();
   useUiActionRequest(['settings-dialog', 'settings-database', 'settings-secrets'], (id) => {
@@ -429,6 +432,7 @@ export function UserDropdown() {
         initialRules={rules}
       />
 
+      {profileMenu.dialog}
       <Dialog open={isAccountDialogOpen} onOpenChange={setIsAccountDialogOpen}>
         <DialogContent className="flex h-[520px] max-w-lg flex-col">
           <DialogHeader className="shrink-0">
@@ -454,7 +458,7 @@ export function UserDropdown() {
                     locks `body` (pointer-events: none) while it is still closing, the dialog
                     opening on top records that lock as the page's own, and restores it on
                     close — leaving the whole app unclickable until a reload. */}
-                <DropdownMenu modal={false}>
+                <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
                   <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
                       {/* The fire ring marks developer mode — unless the box is
@@ -504,6 +508,8 @@ export function UserDropdown() {
                       bannerSlot={isHubOnly() ? undefined : <WorkspaceSubmenu />}
                       devMode={devMode}
                       onAvatarDoubleClick={() => setDev()}
+                      actionSlot={profileMenu.button}
+                      belowSlot={profileMenu.list}
                     />
                     {/* Rule between who you are and what you can do. `mx-0` so it
                     spans the full menu width — the header block is full-bleed

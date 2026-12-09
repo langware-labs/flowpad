@@ -106,3 +106,16 @@ async def test_login_cancel_without_an_id_stops_the_browser_sign_in(monkeypatch)
 
     await cloud.login_cancel(oauth_request_id="req-1")
     assert calls == ["window", ("session", "req-1")], "a correlated cancel must not touch the browser sign-in"
+
+
+async def test_a_fresh_account_sign_in_goes_through_the_hubs_sign_out(window, monkeypatch):
+    """A new profile's sign-in must ask which account: the hub's sign-out returns to the sign-in."""
+    opened: list = []
+    monkeypatch.setattr(cloud_login.webbrowser, "open", opened.append)
+    monkeypatch.setattr(cloud_login, "get_logout_url", lambda back: f"https://hub/logout?returnTo={back}")
+
+    await cloud_login._login_by_window(60, None, True)
+    await cloud_login._login_by_window(60)
+    await cloud_login.cancel_window_login()
+
+    assert opened == ["https://hub/logout?returnTo=https://hub/login", "https://hub/login"]

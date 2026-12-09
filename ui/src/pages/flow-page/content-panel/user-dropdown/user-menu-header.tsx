@@ -38,6 +38,10 @@ export interface UserMenuHeaderProps {
   devMode?: boolean;
   /** Double-clicking the avatar — the door to developer mode. */
   onAvatarDoubleClick?: () => void;
+  /** At the end of the account line ("+ Add profile"). */
+  actionSlot?: ReactNode;
+  /** Under the account line, still in the header (the other profiles). */
+  belowSlot?: ReactNode;
 }
 
 export function UserMenuHeader({
@@ -50,6 +54,8 @@ export function UserMenuHeader({
   bannerSlot,
   devMode = false,
   onAvatarDoubleClick,
+  actionSlot,
+  belowSlot,
 }: UserMenuHeaderProps) {
   const { t } = useLingui();
   // Suppressed when the name line IS the email (a user with no name falls back
@@ -108,7 +114,9 @@ export function UserMenuHeader({
             </div>
           )}
         </div>
+        {actionSlot}
       </div>
+      {belowSlot}
     </div>
   );
 }

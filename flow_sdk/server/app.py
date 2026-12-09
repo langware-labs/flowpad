@@ -58,6 +58,7 @@ from .routes import (
     browser_profiles_router,
     capabilities_router,
     cloud_router,
+    profiles_router,
     data_source_webhook_router,
     debug_router,
     dep_graph_router,
@@ -959,6 +960,7 @@ async def _shutdown_extras():
 server = FlowServer()
 server.add_router(auth_router)
 server.add_router(cloud_router)
+server.add_router(profiles_router)
 server.add_router(privacy_router)
 server.add_router(browser_profiles_router)
 server.add_router(hooks_router)

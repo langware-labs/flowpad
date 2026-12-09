@@ -99,6 +99,13 @@ SODOT_FILENAME = "sodot"
 _UNSET = object()
 
 
+def _is_profile(instance_name: str) -> bool:
+    """A profile (``prod``, ``prod-2``, …) keeps its projects where the default profile does."""
+    from flow_sdk.profiles.names import is_profile  # noqa: PLC0415
+
+    return is_profile(instance_name)
+
+
 def _user_asset_home(instance_name: str) -> Path | None:
     from flow_sdk.instances.paths import user_asset_home  # noqa: PLC0415
 
@@ -336,7 +343,7 @@ class BaseInstanceSettings:
             # instance dir — a test that leaves a document behind otherwise leaves
             # it in the user's real vault, where prod lists it as theirs (906 test
             # files had piled up there by 2026-09-28). Same rule as ``workspace_root``.
-            user_docs_dir=(Path.home() / "docs") if instance_name == "prod" else instance_dir / "docs",
+            user_docs_dir=(Path.home() / "docs") if _is_profile(instance_name) else instance_dir / "docs",
             # ``~/agentic-assets`` is prod's, for the same reason as ``~/docs``: the
             # hub tiers run on ``dev-1``/``dev-2`` and saved their user-scope specs,
             # agents and prompts there, and every run that died before teardown
@@ -582,7 +589,7 @@ class BaseInstanceSettings:
         dir removes them with it. ``is_protected_path`` exempts this subtree's projects from
         the "nothing under ``flow_home`` is a project" rule (``INSTANCE_USER_DIRS``).
         """
-        if self.instance_name == "prod":
+        if _is_profile(self.instance_name):
             return self.user_home / "Flowpad workspace"
         return self.instance_dir / "workspace"
 
@@ -593,7 +600,7 @@ class BaseInstanceSettings:
         ``~/Flowpad`` is prod's. Any other instance gets ``<instance_dir>/workspaces``:
         beside its workspace root, never inside it (a root's top-level folders are projects).
         """
-        if self.instance_name == "prod":
+        if _is_profile(self.instance_name):
             return self.user_home / "Flowpad"
         return self.instance_dir / "workspaces"
 
