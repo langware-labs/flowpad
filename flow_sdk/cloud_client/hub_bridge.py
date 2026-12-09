@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from flow_sdk import stream_inbox
 from flow_sdk.builtin.flow_message import has_session_carrier
+from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
 from flow_sdk.preferences import message_status_sharing_enabled
 from flow_sdk.tags.envelope import parse_target
@@ -69,13 +70,6 @@ def _has_asset_typeid_attachment(attachments: Any) -> bool:
         if data[:dash] in _ASSET_TYPEID_TYPES:
             return True
     return False
-
-
-def _is_session_traffic(payload: dict) -> bool:
-    """A live-session message that lives only in the session view (``should_notify.is_session_traffic``)."""
-    from flow_sdk.notifications.should_notify import is_session_traffic  # noqa: PLC0415
-
-    return is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id"))
 
 
 async def _tags_me(payload: dict) -> bool:
@@ -700,7 +694,7 @@ class HubWsBridge:
                         # sync already materialized the row, so the open conversation
                         # ``on('message')`` listener still fires.
                         emit_live_create=True,
-                        classify_message=not _is_session_traffic(payload),
+                        classify_message=not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")),
                         # Inbound from the hub: this row mirrors a hub counterpart.
                         remote=True,
                     )
@@ -737,7 +731,7 @@ class HubWsBridge:
                     # rule's subject reads it. Our own echoes are refused by the subject.
                     from flow_sdk.stream_inbox.trust import held
 
-                    if not _is_session_traffic(payload) and not held(materialized):   # a held message is announced on its release
+                    if not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")) and not held(materialized):   # a held message is announced on its release
                         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
 
                         emit_conversation_message_tag(fm_id, conversation_id)

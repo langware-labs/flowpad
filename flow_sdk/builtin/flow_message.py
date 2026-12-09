@@ -431,7 +431,7 @@ def has_session_carrier(attachments: Any) -> bool:
     pull a guest whose replies render inline never applies it — the session
     row stays PENDING ("waiting for approve") while replies stream."""
     return any(
-        _get(att, "attachment_type") == "type_id" and str(_get(att, "data") or "").startswith("remote_worker_session-")
+        _get(att, "attachment_type") == AttachmentType.TYPE_ID and str(_get(att, "data") or "").startswith("remote_worker_session-")
         for att in attachments or ()
     )
 
