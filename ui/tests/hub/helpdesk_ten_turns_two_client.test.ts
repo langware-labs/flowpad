@@ -215,7 +215,7 @@ describe('a ten-turn support conversation', () => {
   it('both stream inboxes hold exactly the hub\'s twenty messages, one row each', async () => {
     expect(convId, 'the ticket exists').toBeTruthy();
     expect(await hubMessages(convId)).toHaveLength(TURNS * 2);
-    // Each inbox mirrors the whole ticket, its ticket_event log lines (the pickup) included.
+    // Each Stream Inbox mirrors the whole ticket, its ticket_event log lines (the pickup) included.
     const hubIds = ((await hubJson(helperToken, `/graph/conversation/${convId}/messages`)) as any[]).map((m) => m.id).sort();
 
     await postApi(helper.apiUrl, `/graph/data_source/${source.id}/request_poll`, {});
