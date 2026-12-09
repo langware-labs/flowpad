@@ -91,8 +91,8 @@ async def create(
     brief: str,
     creator: str,
     owner: str,
-    origin_conversation: str = "",
-    origin_session: str = "",
+    conversation_id: str = "",
+    reporter_session: str = "",
     project_id: Optional[str] = None,
     budget_usd: Optional[float] = None,
     budget_turns: Optional[int] = None,
@@ -118,8 +118,6 @@ async def create(
         "status": TaskStatus.SUBMITTED.value,
         "creator": creator,
         "owner": owner,
-        "origin_conversation": origin_conversation or None,
-        "origin_session": origin_session or (f"conversation-{origin_conversation}" if origin_conversation else None),
         "budget_usd": budget_usd,
         "budget_turns": budget_turns,
         "parent_id": parent_id or "",
@@ -127,6 +125,14 @@ async def create(
         "placement": "instance",
         **({"project_id": project_id} if project_id else {}),
     })
+    task.link_conversation(conversation_id)
+    from flow_sdk.db.drivers.sqlite.context_mirror import (
+        _typeid_of,  # noqa: PLC0415 — "names an entity", as the mirror reads it
+    )
+
+    session = _typeid_of(reporter_session or (f"conversation-{conversation_id}" if conversation_id else ""), entity_only=True)
+    if session is not None:
+        task.add_private_context_entities(session, data={"role": Task.REPORTER_SESSION})
     task = await task.save()
     note = await _log(task, TaskEvent.CREATED, creator, brief.strip())
     _announce(task, TaskEvent.CREATED, creator, text=brief.strip(), comment_id=note.id)
@@ -141,7 +147,6 @@ async def record(
     text: str = "",
     result: Optional[str] = None,
     artifacts: Optional[list] = None,
-    run: Optional[str] = None,
     cost_usd: Optional[float] = None,
 ):
     """One lifecycle event on a task, by ``author`` (a typed ref, or ``system``). Returns the task."""
@@ -172,8 +177,6 @@ async def record(
         task.result = result
     if artifacts:
         task.artifacts = [*(task.artifacts or []), *artifacts]
-    if run:
-        task.process_id = run
     if cost_usd is not None:
         task.cost_usd = cost_usd
     task = await task.save()
@@ -214,11 +217,37 @@ async def brief_of(task) -> str:
     return task.description or ""
 
 
-async def attach_run(task, run: str):
-    """Stamp the process that works a task on it — bookkeeping, not a lifecycle event."""
-    task = await _fresh(task)
-    task.process_id = run
-    return await task.save()
+def _runs_of(*tasks):
+    """The filter for the runs whose shared context names any of ``tasks`` — the link lives on the run
+    alone, nothing on the task points back (docs/collab/task-model.md)."""
+    from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryOp  # noqa: PLC0415
+
+    return ExpressionNode(op=QueryOp.OR, operands=[EdgeTest.match(task.typeid) for task in tasks])
+
+
+async def run_of(task):
+    """The process working ``task``: the newest run that names it."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    newest = QueryFilter(match=_runs_of(task), order_by={"created_date": "desc"}, limit=1)
+    return next(iter(await AgenticProcess.get_all(newest) or []), None)
+
+
+async def tasks_with_a_run(tasks: list) -> set[str]:
+    """The ids of those of ``tasks`` that a run names, in one query."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    if not tasks:
+        return set()
+    return {task_id_of(run) for run in await AgenticProcess.get_all(QueryFilter(match=_runs_of(*tasks))) or []}
+
+
+def task_id_of(process) -> str:
+    """The task a run works, or "": the ``task-<id>`` entry of its shared context."""
+    ref = process.first_context_of_type("task", bucket="shared")
+    return str(ref.id) if ref is not None else ""
 
 
 async def _fresh(task_or_id):
@@ -231,7 +260,7 @@ async def _fresh(task_or_id):
     return await Task.get_by_id(task_id) if task_id else None
 
 
-async def open_tasks(*, principal: str = "", origin_conversation: str = "") -> list:
+async def open_tasks(*, principal: str = "", conversation_id: str = "") -> list:
     """Tasks not yet terminal where ``principal`` is creator or owner, and/or from one conversation."""
     from flow_sdk.builtin.task import Task  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
@@ -244,7 +273,7 @@ async def open_tasks(*, principal: str = "", origin_conversation: str = "") -> l
             continue
         if principal and principal not in (task.owner, task.creator):
             continue
-        if origin_conversation and task.origin_conversation != origin_conversation:
+        if conversation_id and task.conversation_id != conversation_id:
             continue
         out.append(task)
     return sorted(out, key=lambda t: str(t.created_date or ""))
@@ -262,8 +291,8 @@ def summary(task) -> dict:
     """The task as the CLI and the prompts show it."""
     return {
         "id": task.id, "title": task.title, "status": task.status, "creator": task.creator, "owner": task.owner,
-        "origin_conversation": task.origin_conversation, "origin_session": task.origin_session, "result": task.result,
-        "run": task.process_id, "placement": task.placement,
+        "conversation_id": task.conversation_id, "reporter_session": task.reporter_session, "result": task.result,
+        "placement": task.placement,
         "cost_usd": task.cost_usd, "artifacts": list(task.artifacts or []),
     }
 
@@ -303,9 +332,9 @@ def _announce(task, event: TaskEvent, author: str, *, text: str, comment_id: str
         {
             "task_id": task.id, "event": event.value, "author": author, "text": text[:4000], "comment_id": comment_id,
             "status": task.status, "creator": task.creator, "owner": task.owner,
-            "origin_conversation": task.origin_conversation, "origin_session": task.origin_session, "title": task.title,
+            "conversation_id": task.conversation_id, "reporter_session": task.reporter_session, "title": task.title,
         },
     )
 
 
-__all__ = ["SYSTEM", "TaskEvent", "TaskLedgerError", "attach_run", "comments", "keep", "create", "open_tasks", "record", "render_event", "role_of", "summary"]
+__all__ = ["SYSTEM", "TaskEvent", "TaskLedgerError", "comments", "keep", "create", "open_tasks", "record", "render_event", "role_of", "run_of", "summary", "task_id_of", "tasks_with_a_run"]

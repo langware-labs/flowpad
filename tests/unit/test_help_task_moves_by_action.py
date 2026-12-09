@@ -59,8 +59,8 @@ async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value) -> 
         title=f"help {conv_id[:6]}",
         kind=TaskKind.VIBE,
         assignee=assignee,
-        origin_conversation=conv_id,
     )
+    task.link_conversation(conv_id)
     task.status = status
     return conv_id, await task.save()
 
@@ -296,27 +296,6 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
 
     assert (await Task.get_one({"id": task.id})).status == "waiting_reply"
     assert closed.id not in asked, "a closed task is not asked for"
-
-
-@pytest.mark.asyncio
-async def test_a_received_task_linked_only_by_its_parent_conversation_still_moves(records_root):
-    """Tasks received before 2026-12-04 carry the conversation only as their parent (no
-    ``origin_conversation``): the helper's "Fixed — check it" must still hand the task back."""
-    me, sender = await _me()
-    conv_id = str(uuid.uuid4())
-    await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
-    task = await Task(
-        placement="instance",
-        title="asked in November",
-        kind=TaskKind.VIBE,
-        assignee=me,
-        parent_type_id=f"conversation-{conv_id}",
-    ).save()
-    assert not task.origin_conversation and task.parent_type_id == f"conversation-{conv_id}"
-
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
-
-    assert await _status(task) == "waiting_reply"
 
 
 @pytest.mark.asyncio

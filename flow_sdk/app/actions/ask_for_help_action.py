@@ -976,7 +976,7 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
 
 
 async def _task_of(conv_id: str) -> Optional[Task]:
-    rows = await Task.get_all(QueryFilter(match={"origin_conversation": conv_id}, limit=1))
+    rows = await Task.of_conversation(conv_id)
     return rows[0] if rows else None
 
 
@@ -1002,8 +1002,8 @@ async def _write_task(ask: AskForHelpRequest, conv_id: str, someone) -> Task:
             description=ask.text,
             kind=TaskKind.VIBE,
             assignee=recipient.email or recipient.user_id,
-            origin_conversation=conv_id,
         )
+        task.link_conversation(conv_id)
         if project is not None:
             task.project_id = project.id
         try:
@@ -1289,8 +1289,8 @@ async def help_requests() -> ApiResponse:
     match = {"origin_project_id": project_id} if project_id else {}
     convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
     task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
-    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.origin_conversation]
-    task_ids = sorted({str(t.origin_conversation) for t in tasks})
+    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
+    task_ids = sorted({str(t.conversation_id) for t in tasks})
     task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
         match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
     openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
@@ -1301,7 +1301,7 @@ async def help_requests() -> ApiResponse:
             continue  # a ticket someone else opened (the desk side), not my request
         rows.append(_request_row(conv, opening, None))
     for task in tasks:
-        conv = task_convs.get(str(task.origin_conversation))
+        conv = task_convs.get(str(task.conversation_id))
         opening = openings.get(str(conv.id)) if conv else None
         if conv is None or opening is None:
             continue

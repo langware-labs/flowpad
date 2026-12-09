@@ -71,7 +71,7 @@ function helpTask(over: Record<string, unknown> = {}) {
     project_id: P1,
     reporter: ME,
     assignee: 'bob@x.com',
-    origin_conversation: 'conv-1',
+    shared_context_entities: ['conversation-c0000001-0000-4000-8000-000000000001'],
     ...over,
   });
 }
@@ -159,7 +159,7 @@ describe('AskForHelpButton — the current task button', () => {
       helpTask({ title: 'asked by someone else', reporter: 'carol@x.com' }),
       helpTask({ title: 'other project', project_id: P2 }),
     ];
-    h.conversations = [{ id: 'conv-1', unread_count: 3 }];
+    h.conversations = [{ id: 'c0000001-0000-4000-8000-000000000001', unread_count: 3 }];
     render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
 
     const icon = screen.getByTestId('vibe-assign-task');
@@ -190,19 +190,19 @@ describe('AskForHelpButton — the current task button', () => {
 
     fireEvent.click(screen.getByTestId(`vibe-help-task-${mine.id}`));
     expect(h.openDock).toHaveBeenCalledTimes(1);
-    expect(h.openDock.mock.calls[0][0].tabHash).toContain('conv-1');
+    expect(h.openDock.mock.calls[0][0].tabHash).toContain('c0000001-0000-4000-8000-000000000001');
   });
 
   it('counts the open requests, and waiting messages tint the count', () => {
     h.tasks = [
       helpTask({ status: 'waiting_reply' }),
-      helpTask({ origin_conversation: 'conv-2', status: 'waiting_reply' }),
-      helpTask({ origin_conversation: 'conv-3' }),
+      helpTask({ shared_context_entities: ['conversation-c0000002-0000-4000-8000-000000000002'], status: 'waiting_reply' }),
+      helpTask({ shared_context_entities: ['conversation-c0000003-0000-4000-8000-000000000003'] }),
     ];
     h.conversations = [
-      { id: 'conv-1', unread_count: 2 },
-      { id: 'conv-2', unread_count: 5 },
-      { id: 'conv-3', unread_count: 0 },
+      { id: 'c0000001-0000-4000-8000-000000000001', unread_count: 2 },
+      { id: 'c0000002-0000-4000-8000-000000000002', unread_count: 5 },
+      { id: 'c0000003-0000-4000-8000-000000000003', unread_count: 0 },
     ];
     render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
 
@@ -258,7 +258,7 @@ describe('AskForHelpButton — the current task button', () => {
 
 describe('AskForHelpDialog — asking again', () => {
   const renderWith = (email: string, task: Record<string, unknown> = {}, onOpenExisting = vi.fn()) => {
-    const row = { task: helpTask(task), conversationId: 'conv-1', unread: 0 };
+    const row = { task: helpTask(task), conversationId: 'c0000001-0000-4000-8000-000000000001', unread: 0 };
     render(
       <AskForHelpDialog
         open

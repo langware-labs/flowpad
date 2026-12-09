@@ -177,7 +177,7 @@ export function ConversationRoute() {
   }, [agentId, conversationId, scopeKey]);
 
   const { conversation, task, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
-  const conversationTasks = useConversationTasks(conversationId, task?.id);
+  const conversationTasks = useConversationTasks(conversationId);
 
   // Stable TypeId for the members stack — useMembers' fetch effect depends on
   // the typeid by reference, so an inline `new TypeId(...)` would re-arm it on

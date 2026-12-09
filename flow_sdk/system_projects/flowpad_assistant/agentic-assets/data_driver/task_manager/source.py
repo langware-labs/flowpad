@@ -107,8 +107,7 @@ def lives_in_conversation(task: Any) -> bool:
     delegated task (``owner``) keeps its working log whatever it came from."""
     if getattr(task, "owner", None) or str(getattr(task, "kind", "") or "") != "vibe":
         return False
-    linked = getattr(task, "linked_conversation", None)
-    return linked is not None and bool(linked())
+    return bool(getattr(task, "conversation_id", None))
 
 
 def involves(task: Any, principal: str, email: str = "") -> bool:
@@ -351,7 +350,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
             task_id=task.id,
             task_event=event,
             quiet=quiet,
-            origin_session=str(getattr(task, "origin_session", "") or ""),
+            origin_session=task.reporter_session,
         )
         return key, {"task_id": task.id, "data": data}
 

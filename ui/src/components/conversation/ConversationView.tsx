@@ -1249,8 +1249,7 @@ export function ConversationView({
   const { project: currentProject } = useProject();
   const attachmentProjectId = resolveAttachmentProjectId(task, conversation, currentProject?.id);
   // "Task it": the tasks made from this conversation's messages (one query), and the one-click create.
-  // Task it is a desktop feature: the hub page links no tasks to a conversation.
-  const messageTasks = useMessageTasks(isHubOnly() ? null : conversationId);
+  const messageTasks = useMessageTasks(conversationId);
   // A task thread's message names its task (the channel puts it in the message's shared context), so the
   // thread shows — and acts on — the same chips as the message the task was made from. One pass: which
   // task each message names, and so which task each thread is about.

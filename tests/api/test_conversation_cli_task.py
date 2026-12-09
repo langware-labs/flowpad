@@ -49,7 +49,7 @@ async def _assert_task_rides_the_message(sent: dict, *, owner: str, title: str, 
     assert (task.title, task.assignee, task.remote) == (title, owner, True)
     await task.expand_blobs()
     assert task.description == text
-    assert task.origin_conversation == sent["conversation_id"]
+    assert task.conversation_id == sent["conversation_id"]
     message = await FlowMessage.get_one({"id": sent["flow_message_id"]})
     chip = f"task-{task.id}"
     assert chip in [str(r) for r in message.shared_context_entities or []], "the receiver finds the task by this ref"
