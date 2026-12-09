@@ -3418,6 +3418,7 @@ msgid "Actions"
 msgstr "Actions"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Activate"
 msgstr "Activate"
 
@@ -5105,6 +5106,7 @@ msgstr "Api Key"
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "API key"
 msgstr "API key"
 
@@ -7150,6 +7152,7 @@ msgstr "Caught by"
 #~ msgstr "Cause"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "chain"
 msgstr "chain"
 
@@ -7651,6 +7654,7 @@ msgid "Choose an artifact to open"
 msgstr "Choose an artifact to open"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Choose an endpoint…"
 msgstr "Choose an endpoint…"
 
@@ -9642,6 +9646,7 @@ msgstr "Cost (USD) / week"
 msgid "Cost (USD), total"
 msgstr "Cost (USD), total"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Could not activate the organization"
 msgstr "Could not activate the organization"
@@ -13976,6 +13981,7 @@ msgstr "Ended · ran {runs}"
 msgid "ended the live session"
 msgstr "ended the live session"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/notifications/error-detail.ts
 msgid "Endpoint"
 msgstr "Endpoint"
@@ -19658,6 +19664,10 @@ msgstr "LLM APIs"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "LLM budget"
 msgstr "LLM budget"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "LLM endpoint"
+msgstr "LLM endpoint"
 
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -26161,6 +26171,7 @@ msgstr "Org role"
 msgid "Organization"
 msgstr "Organization"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization activated"
 msgstr "Organization activated"
@@ -34194,6 +34205,10 @@ msgstr "Specific unix sockets allowed in sandbox"
 msgid "Spending now bills your own {providerLabel}."
 msgstr "Spending now bills your own {providerLabel}."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Spending now draws on {name}."
+msgstr "Spending now draws on {name}."
+
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Spent"
@@ -36655,6 +36670,10 @@ msgstr "Then: run its rule code"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "There are no projects on this machine yet. Open one, then use the link again."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "There is no endpoint you can draw on yet."
+msgstr "There is no endpoint you can draw on yet."
+
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "There is nothing left to send — add a message first."
@@ -37284,6 +37303,10 @@ msgstr "This organization pays on its own provider key."
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization spends against its own provider key. Everything you allocate to teams and people below draws on it."
 msgstr "This organization spends against its own provider key. Everything you allocate to teams and people below draws on it."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
+msgstr "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "This organization's budgets could not be read."
@@ -39080,6 +39103,10 @@ msgstr "Use agent"
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Use an API key"
 msgstr "Use an API key"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing LLM endpoint"
+msgstr "Use an existing LLM endpoint"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Use another machine"
