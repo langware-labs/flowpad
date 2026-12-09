@@ -107,6 +107,19 @@ def _attachment_only_body(payload: dict) -> str:
     return filename if filename and filename != BODY_FILENAME else "Sent you a message"
 
 
+def _carries_nano_app(attachments: Any) -> bool:
+    """True iff ``attachments`` carry a nano-app (``app.html``): the conversation draws it in place of the text, so its
+    bytes are pulled on arrival rather than behind a Download button."""
+    from flow_sdk.builtin.flow_message import APP_FILE  # noqa: PLC0415
+
+    for att in attachments or []:
+        att_type = att.get("attachment_type") if isinstance(att, dict) else getattr(att, "attachment_type", None)
+        data = att.get("data") if isinstance(att, dict) else getattr(att, "data", None)
+        if att_type == "file" and isinstance(data, str) and data.rsplit("/", 1)[-1] == APP_FILE:
+            return True
+    return False
+
+
 def _has_prompt_attachment(attachments: Any) -> bool:
     """True iff ``attachments`` includes a runnable prompt — a legacy inline/file
     PROMPT attachment or a ``prompt-<id>`` TYPE_ID reference.
@@ -151,8 +164,8 @@ async def _maybe_eager_pull_bundle(
     body_status: Any = None,
 ) -> None:
     """Pull the .flowmsg bundle in the background when the FM carries an
-    asset-entity TYPE_ID attachment. No-op otherwise — keeps media-bearing
-    FMs on the manual-download path.
+    asset-entity TYPE_ID attachment, a live-session carrier or a nano-app. No-op
+    otherwise — keeps media-bearing FMs on the manual-download path.
 
     Intentionally swallows exceptions: the eager pull is best-effort. If it
     fails the user can still trigger the manual download from the file chip
@@ -160,7 +173,9 @@ async def _maybe_eager_pull_bundle(
     """
     if not attachment_filename:
         return
-    if not (_has_asset_typeid_attachment(attachments) or has_session_carrier(attachments)):
+    if not (
+        _has_asset_typeid_attachment(attachments) or has_session_carrier(attachments) or _carries_nano_app(attachments)
+    ):
         return
     if fm_id in _INFLIGHT_BUNDLE_PULLS:
         return
