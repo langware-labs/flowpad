@@ -524,7 +524,7 @@ async def test_each_worker_launch_entry_prepares_once_with_runtime_parity(
         worker_pid = 123
         compute_node = None
 
-        async def start_pty(self, *, on_exit, spawn_args, extra_env):
+        async def start_pty(self, *, on_exit, spawn_args, extra_env, **_):
             assert on_exit
             assert extra_env is not None
             pty_argv.extend(spawn_args)
