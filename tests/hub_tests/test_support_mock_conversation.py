@@ -139,7 +139,14 @@ async def test_people_only_ticket_follows_the_mock(hub, desk):
         {"conversation_id": ticket, "text": staff_say[1]},
     )
 
-    got = list(await _call(base, staff, "GET", f"/graph/conversation/{ticket}/messages") or [])
+    from flow_sdk.builtin.flow_message import FlowMessageKind
+
+    # The hub's own ``ticket_event`` lines (a pickup) are the ticket's log, not what people said.
+    got = [
+        m
+        for m in await _call(base, staff, "GET", f"/graph/conversation/{ticket}/messages") or []
+        if m.get("kind") != FlowMessageKind.TICKET_EVENT.value
+    ]
     guest = str(got[0].get("sender_id") or "") if got else ""
     seen = [("customer" if str(m.get("sender_id")) == guest else "staff", str(m.get("text") or "")) for m in got]
 

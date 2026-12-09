@@ -172,7 +172,10 @@ async def test_a_guest_ticket_reaches_the_desk_owner_as_a_message_source_and_the
         # The sent copy ingests onto the hub's id — one row per message, no twin.
         await _poll(source)
         rows = await FlowMessage.get_all({"conversation_id": ticket})
-        assert sorted(r.id for r in rows) == sorted([first["id"], reply["id"]])
+        # Every message the hub holds for the ticket -- the hub's own pickup line included -- once each.
+        on_hub = [m["id"] for m in await _hub_messages(base, hub_session["api_key"], ticket)]
+        assert {first["id"], reply["id"]} <= set(on_hub)
+        assert sorted(r.id for r in rows) == sorted(on_hub)
         loaded = await DataSource.get_one({"id": source.id})
         from flow_sdk.stream_inbox.projection import self_addresses
         sent_item = await SourceItem.find_existing(source.id, item.origin.model_copy(update={"key": reply["id"]}))

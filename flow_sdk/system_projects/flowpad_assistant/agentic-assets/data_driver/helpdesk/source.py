@@ -59,6 +59,8 @@ class HelpdeskMessageData(HubMessageData):
 
     #: Someone other than the ticket's requester wrote it: a person of the desk (or another of its agents).
     from_team: bool = False
+    #: A ``ticket_event`` line the hub writes (a pickup, a return, a close): the ticket's log, not a call to act.
+    quiet: bool = False
 
 
 #: A desk this login holds no role on: a source reading it would see no tickets and raise no error.
@@ -229,7 +231,12 @@ class HelpdeskSource(HubConversationSource):
         return newest_first(pool)
 
     def _item_of(self, conversation: str, fm: dict) -> MessageItem:
+        from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
+
         item = super()._item_of(conversation, fm)
+        if fm.get("kind") == FlowMessageKind.TICKET_EVENT.value:
+            # The desk's own pickup line answered as a message ran a second turn on the session still in use.
+            return MessageItem(origin=item.origin, data=item.data.model_copy(update={"quiet": True}))
         requester, sender = self._requesters.get(conversation), str(fm.get("sender_id") or "").strip()
         # An unknown requester leaves the author the customer: the less trusted of the two.
         if not requester or not sender or sender == requester:

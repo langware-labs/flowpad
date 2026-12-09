@@ -17,6 +17,10 @@ skipped as "no live CLI turn"):
 3. **Stale login verdicts.** Anything that probed ``claude auth status`` under the sandbox HOME
    saved ``login_state=signed out`` in the session DB, and the gate honours verdicts. Forgotten on
    entry and exit, as ``tests/long_tests/conftest.py`` does — ``None`` is what a fresh box has.
+4. **Where the transcript lands.** The CLI keeps its session under the real ``~/.claude``, but
+   instance settings resolved ``claude_home`` under the sandbox HOME, so Flowpad never found the
+   turn's transcript and reported a turn that answered as "exited without finishing its turn".
+   The settings are re-resolved when HOME moves, and again when it moves back.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import pytest
 @contextmanager
 def real_home_for_the_cli() -> Iterator[None]:
     """The spawned CLI sees the real HOME; Flowpad's own state stays in the sandbox."""
+    from flow_sdk.instance_settings import reset_instance_settings  # noqa: PLC0415
     from flow_sdk.instances.paths import flow_home  # noqa: PLC0415
 
     real = os.environ.get("FLOWPAD_PRE_SANDBOX_HOME") or os.path.expanduser("~")
@@ -39,6 +44,8 @@ def real_home_for_the_cli() -> Iterator[None]:
     os.environ["FLOW_HOME"] = str(flow_home())  # pinned BEFORE HOME moves — see module doc, (1)
     os.environ["HOME"] = real
     os.environ["USERPROFILE"] = real
+    # The CLI writes its transcript under the HOME it runs with; Flowpad must look there too — see (4).
+    reset_instance_settings()
     try:
         yield
     finally:
@@ -47,6 +54,7 @@ def real_home_for_the_cli() -> Iterator[None]:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+        reset_instance_settings()
 
 
 def inject_claude_harness() -> None:
