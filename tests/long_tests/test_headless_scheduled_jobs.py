@@ -107,13 +107,15 @@ async def _wait_for_fires(client, process_id: str, log: Path, count: int) -> Non
         await asyncio.sleep(5)
 
 
-async def _settled(client, process_id: str) -> dict:
+async def _idle(client, process_id: str, *, parked: bool) -> dict:
+    """The worker's turn is over and it is parked on the job (``parked``) or has let go —
+    ``stop-background`` stops a parked worker only (a turn is ``cancel-prompt``'s)."""
     deadline = time.monotonic() + SETTLE_SECONDS
     while True:
         process = await _process(client, process_id)
-        if not process.get("busy") and not process.get("background_work"):
+        if not process.get("busy") and bool(process.get("background_work")) == parked:
             return process
-        assert time.monotonic() < deadline, f"the worker never let go: {process}"
+        assert time.monotonic() < deadline, f"the worker never {'parked' if parked else 'let go'}: {process}"
         await asyncio.sleep(5)
 
 
@@ -151,9 +153,10 @@ async def test_a_headless_cron_job_keeps_firing_survives_resume_and_ends_when_de
         await _wait_for_fires(client, process_id, log, 2)
 
         # 2. The worker goes; the next message resumes the session and Claude restores the job.
+        await _idle(client, process_id, parked=True)
         r = await client.post(f"/api/v1/graph/agentic_process/{process_id}/stop-background", json={})
         assert r.status_code == 200, f"stop-background {r.status_code}: {r.text[:300]}"
-        await _settled(client, process_id)
+        await _idle(client, process_id, parked=False)
         assert await _prompt(client, process_id, "Reply with the single word: ok") == 200
         await _wait_for_fires(client, process_id, log, 1)
 
@@ -167,7 +170,7 @@ async def test_a_headless_cron_job_keeps_firing_survives_resume_and_ends_when_de
             )
             == 200
         )
-        await _settled(client, process_id)
+        await _idle(client, process_id, parked=False)
         fires = _fires(log)
         await asyncio.sleep(FIRE_WAIT_SECONDS)
         assert _fires(log) == fires, "the job still fired after it was deleted"

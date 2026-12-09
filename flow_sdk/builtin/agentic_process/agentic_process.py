@@ -2531,18 +2531,28 @@ class AgenticProcess(Entity):
             }
         )
 
-    def _reject_if_turn_in_flight(self) -> ApiFailResponse | None:
+    async def _reject_if_turn_in_flight(self) -> ApiFailResponse | None:
         """409 when a turn is in flight (``is_turn_busy``), else ``None``.
 
         Spawning or tearing down a worker mid-turn would put two workers on one
         transcript (or drop the in-flight turn), so ``switch-mode`` (both
         directions) and ``restart`` reject while busy. Keys on the SAME
         :func:`is_turn_busy` predicate the frontend toggle gate and the wire
-        ``busy`` status derive from — so the 409 and the toggle can never
-        disagree (the old lock-only check missed a native-xterm turn, which
-        holds no lock, letting a mid-turn switch through).
+        ``busy`` status derive from (the old lock-only check missed a
+        native-xterm turn, which holds no lock, letting a mid-turn switch through).
+
+        The saved status can still read idle here: a headless turn broadcasts its
+        end from inside its task, before the task's tail is done, and a short PTY
+        turn can start and end between two flushes. A client that asked on that
+        idle answer retries on its next busy→idle edge — so the refusal broadcasts
+        the start edge it missed, and the turn's own end then gives that edge.
         """
         if is_turn_busy(self):
+            current = self.fetch_worker_status()
+            if current is not WorkerStatus.PENDING_USER and not ss.is_working(self.status):
+                await self._broadcast_turn_started(current)
+                if not is_turn_busy(self):  # it ended while that was written: give the end edge too
+                    await self.settle_ended_turn()
             return ApiFailResponse(
                 message="a turn is in flight",
                 status_code=409,
@@ -2568,7 +2578,7 @@ class AgenticProcess(Entity):
             return ApiFailResponse(message=str(exc))
         # Both directions: spawning or killing a worker mid-turn would put two
         # workers on one transcript.
-        if (resp := self._reject_if_turn_in_flight()) is not None:
+        if (resp := await self._reject_if_turn_in_flight()) is not None:
             return resp
         if isinstance(switch, SwitchToCliBody):
             # Leaving the PTY kills its background work (a background shell, a
@@ -2606,7 +2616,7 @@ class AgenticProcess(Entity):
         """
         if self.hub_route:
             return self._remote_refusal("restart")
-        if (resp := self._reject_if_turn_in_flight()) is not None:
+        if (resp := await self._reject_if_turn_in_flight()) is not None:
             return resp
         exit_result = await self.exit()
         if isinstance(exit_result, ApiFailResponse) and "No active shell" not in exit_result.message:
@@ -3040,6 +3050,15 @@ class AgenticProcess(Entity):
             logger.exception("%s: terminal notify_updated failed", log_prefix)
         # Push-reindex the files this headless turn wrote/edited (see
         # _schedule_turn_end_reindex — transcript-tail sourced, fire-and-forget).
+        # The tail is read from the streamer's copy, which only advances on a file
+        # event — under load it still lacks the turn's last entries here (seen:
+        # read 303608 of 309349 bytes), and the idle status just broadcast means
+        # no later flush edge rescans them. Catch the copy up to the file first.
+        if self._transcript_streamer() is not None:
+            try:
+                await self._caught_up_transcript()
+            except Exception:
+                logger.debug("%s: transcript catch-up before reindex failed", log_prefix, exc_info=True)
         self._schedule_turn_end_reindex("headless")
         # Turn-end default-name stamp — a headless turn never reaches the PTY
         # flush seam, so this tail is its only chance to name itself.
@@ -9136,11 +9155,12 @@ class AgenticProcess(Entity):
                 size = None
             toplog.log(
                 "pty",
-                "turn_end_transcript_parse process=%s entries=%s bytes=%s watermark=%s touched=%s "
+                "turn_end_transcript_parse process=%s entries=%s bytes=%s read=%s watermark=%s touched=%s "
                 "parse_ms=%.0f scan_ms=%.0f ms=%.0f",
                 self.id,
                 len(entries),
                 size,
+                getattr(tf, "_byte_offset", None),
                 wm,
                 len(touched),
                 parse_ms,

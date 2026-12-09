@@ -160,3 +160,38 @@ async def test_transcript_prompts_reuses_the_streamers_parsed_transcript(
         )
     finally:
         transcript_streamer_registry.remove(session_id)
+
+
+@pytest.mark.asyncio
+async def test_headless_turn_end_reindexes_a_write_the_streamer_has_not_seen(
+    initialize_test_db, monkeypatch,
+) -> None:
+    """A headless turn ends while the watcher is still behind the file (seen under load in the
+    long tier: read 303608 of 309349 bytes). The turn's Write is in those unread bytes, and the
+    idle broadcast means no later flush edge rescans them — so the turn end must catch up first."""
+    scheduled: list[str] = []
+    monkeypatch.setattr(
+        AgenticProcess, "_schedule_reindex_paths",
+        lambda self, paths, source, sweep_root=None: scheduled.extend(paths),
+    )
+    session_id = str(uuid.uuid4())
+    path = _write_session(session_id)
+    ap = await _running_ap(session_id)
+    await transcript_streamer_registry.notify_change(path)
+    try:
+        env = {"sessionId": session_id, "cwd": _CWD, "version": "2.0.0"}
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                **env, "type": "assistant", "uuid": str(uuid.uuid4()),
+                "timestamp": "2026-12-09T00:00:00.000Z",
+                "message": {"role": "assistant", "stop_reason": None, "content": [
+                    {"type": "tool_use", "id": "toolu_unseen", "name": "Write",
+                     "input": {"file_path": "/tmp/flowpad-unseen.md", "content": "x\n"}},
+                ]},
+            }) + "\n")
+
+        fresh = await AgenticProcess.get_by_id(str(ap.id))
+        await fresh.end_headless_turn("test")
+        assert "/tmp/flowpad-unseen.md" in scheduled, scheduled
+    finally:
+        transcript_streamer_registry.remove(session_id)

@@ -122,7 +122,9 @@ suite(`Bare-shell pane echo after backend restart (official client, instance=${I
     );
     pane = new Shell({ id: shellId, compute_node_id: cnId });
     await pane.attachPty({ ptyId: shellId, cols: 80, rows: 24 });
-    await sendInput("printf 'MARK_BEFORE\\n'\n");
+    // The marker is split (`MARK_%s` + arg) so only the command's OUTPUT matches, not the tty's echo of the
+    // typed line: the shell must have finished its rc files, or the restart kills it mid-startup.
+    await sendInput("printf 'MARK_%s\\n' BEFORE\n");
     await waitForEcho(manager, shellId, 'MARK_BEFORE', 15_000);
     await watchShell(); // what the app's watch layer holds for an open pane
 
@@ -143,7 +145,7 @@ suite(`Bare-shell pane echo after backend restart (official client, instance=${I
     //    input is also the readiness probe (it never attaches the caller).
     await vi.waitFor(
       async () => {
-        await sendInput("printf 'MARK_AFTER\\n'\n"); // 500 while PTY still dead
+        await sendInput("printf 'MARK_%s\\n' AFTER\n"); // 500 while PTY still dead
         await waitForEcho(manager, shellId, 'MARK_AFTER', 5_000);
       },
       { timeout: 45_000, interval: 1_000 },
@@ -153,7 +155,7 @@ suite(`Bare-shell pane echo after backend restart (official client, instance=${I
   it('control: an explicit forced attach also restores echo', async () => {
     const manager = ConnectionManager.getInstance();
     await pane.attachPty({ ptyId: shellId, cols: 80, rows: 24, force: true });
-    await sendInput("printf 'MARK_CONTROL\\n'\n");
+    await sendInput("printf 'MARK_%s\\n' CONTROL\n");
     await waitForEcho(manager, shellId, 'MARK_CONTROL', 15_000);
   }, 60_000);
 });
