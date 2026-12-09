@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.task import Task
 from tests.utils.mock_behaviors import flow_runner
@@ -35,7 +36,11 @@ async def _conversation_with(client, *emails: str) -> str:
     members = [{"email": e, "name": e.split("@")[0].title()} for e in emails]
     resp = await client.post(f"{GRAPH}/conversation-create", json={"project_id": project_id, "members": members})
     assert resp.json().get("status") == "SUCCESS", resp.text
-    return resp.json()["data"]["conversation_id"]
+    conversation_id = resp.json()["data"]["conversation_id"]
+    conversation = await Conversation.get_one({"id": conversation_id})
+    conversation.remote = True  # on the hub: a send into a computer-only conversation is refused (LOCAL_ONLY)
+    await conversation.save()
+    return conversation_id
 
 
 async def _assert_task_rides_the_message(sent: dict, *, owner: str, title: str, text: str) -> None:
