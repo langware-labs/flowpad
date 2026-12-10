@@ -826,6 +826,9 @@ export function ConversationView({
     );
     return (feed.find(isHelpRequestMessage) ?? feed.find(isDiagnosisMessage))?.id ?? null;
   }, [orderedItems, messagesById]);
+  // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
+  // it would tell it a new feed again -- a loop that starved every tab switch.
+  const embedded = !!embed;
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
@@ -847,7 +850,7 @@ export function ConversationView({
       return anchorSessionItems(inThread, getFm, sessionAnchors);
     }
     // A ticket reads top to bottom: a reply must not fold the customer's request into a thread row.
-    if (embed) return anchorSessionItems(feed, getFm, sessionAnchors);
+    if (embedded) return anchorSessionItems(feed, getFm, sessionAnchors);
     const { threaded, plain } = partitionThreaded(feed, getFm, flatThreadIds);
     return [
       ...groupThreadItems(threaded, getFm, threadCounts),
@@ -863,7 +866,7 @@ export function ConversationView({
     calls,
     itSends,
     diagnosisCardId,
-    embed,
+    embedded,
     conversation?.kind,
   ]);
 
