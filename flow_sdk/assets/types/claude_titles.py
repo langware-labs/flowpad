@@ -27,6 +27,10 @@ class _Cursor:
 
 
 _cursors: OrderedDict[str, _Cursor] = OrderedDict()
+#: Room for every session on a heavy machine (a cursor is a few ints and two titles). Fewer than the
+#: sessions listed together and a listing evicts each cursor before its next read: every listing
+#: then re-reads every transcript whole (3,399 sessions, 11 GB: 6-9s per listing instead of 0.1s).
+_MAX_CURSORS = 50_000
 _lock = RLock()
 
 
@@ -84,7 +88,7 @@ def read_claude_title(path: str | Path) -> ClaudeTitle | None:
             cursor.size, cursor.mtime = stat.st_size, stat.st_mtime_ns
             _cursors[key] = cursor
             _cursors.move_to_end(key)
-            while len(_cursors) > 256:
+            while len(_cursors) > _MAX_CURSORS:
                 _cursors.popitem(last=False)
         except OSError:
             pass

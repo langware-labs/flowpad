@@ -344,3 +344,15 @@ def test_stats_pass_with_title_reports_title_and_last_timestamp(tmp_path):
     assert stats["title"] == "mine"
     assert stats["last_timestamp"] == "2026-01-02T00:00:00Z"
     assert "title" not in _parse_jsonl_stats(path)
+
+
+def test_every_session_keeps_its_title_cursor(tmp_path):
+    """A cache smaller than the sessions listed together evicts each cursor before its next read, so
+    every listing re-read every transcript whole (6-9s per listing on 3,399 sessions)."""
+    from flow_sdk.assets.types import claude_titles
+
+    paths = [tmp_path / f"{n}.jsonl" for n in range(400)]
+    for path in paths:
+        path.write_text('{"type": "ai-title", "aiTitle": "t"}\n')
+        claude_titles.read_claude_title(path)
+    assert str(paths[0].resolve()) in claude_titles._cursors
