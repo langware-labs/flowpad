@@ -97,6 +97,8 @@ export interface RuntimeCaps {
   readonly terminals: boolean;
   /** The hub set up this box's sign-in; a local logout would break it. */
   readonly hubOwnsAccount: boolean;
+  /** This backend's hub key may run a machine's `ops` (status, pause, resume). The box key may run none. */
+  readonly machineOps: boolean;
 }
 
 const LOCAL: RuntimeCaps = {
@@ -105,15 +107,16 @@ const LOCAL: RuntimeCaps = {
   attended: true,
   terminals: true,
   hubOwnsAccount: false,
+  machineOps: true,
 };
-const SANDBOX: RuntimeCaps = { ...LOCAL, osDialogs: false, hubOwnsAccount: true };
+const SANDBOX: RuntimeCaps = { ...LOCAL, osDialogs: false, hubOwnsAccount: true, machineOps: false };
 
 export const RUNTIME_CAPS: Readonly<Record<RuntimeKind, RuntimeCaps>> = Object.freeze({
   [RuntimeKind.DESKTOP]: LOCAL,
   [RuntimeKind.BROWSER]: LOCAL,
   [RuntimeKind.SANDBOX]: SANDBOX,
   [RuntimeKind.AGENT]: { ...SANDBOX, attended: false },
-  [RuntimeKind.HUB]: { localFiles: false, osDialogs: false, attended: true, terminals: false, hubOwnsAccount: false },
+  [RuntimeKind.HUB]: { ...LOCAL, localFiles: false, osDialogs: false, terminals: false },
 });
 
 export function runtimeCaps(kind: RuntimeKind): RuntimeCaps {

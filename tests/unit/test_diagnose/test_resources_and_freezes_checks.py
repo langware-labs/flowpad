@@ -40,6 +40,21 @@ def test_memory_verdict_thresholds():
     assert d.memory_verdict(int(2.5 * GB), 36 * GB) == "error"  # under 10 %
     assert d.memory_verdict(8 * GB, 16 * GB, swap_percent=97) == "warning"
     assert d.memory_verdict(8 * GB, 16 * GB, swap_percent=20) is None
+    # A 2 GB cloud box with three quarters of it free is not low (2026-12-10 help request).
+    assert d.memory_verdict(int(1.4 * GB), int(1.9 * GB)) is None
+    assert d.memory_verdict(int(0.15 * GB), int(1.9 * GB)) == "error"
+
+
+def test_a_failed_call_shown_to_the_user_is_the_problem_and_a_quiet_one_is_a_fact():
+    d = _diagnose()
+    quiet = {"at": 1.0, "method": "GET", "path": "/api/v1/graph/compute_node/n/connection-token/X", "status": 404}
+    shown = {"at": 2.0, "method": "POST", "path": "/api/v1/graph/compute_node/n/ops/status", "status": 403}
+    (fact,) = d.failed_calls_finding([{**quiet, "shown": False}], "url")
+    assert fact.severity == "info"
+    (problem,) = d.failed_calls_finding([{**quiet, "shown": False}, {**shown, "shown": True}], "url")
+    assert problem.severity == "warning"
+    assert problem.title == "A cloud request failed: POST /api/v1/graph/compute_node/n/ops/status 403"
+    assert d.failed_calls_finding([], "url") == []
 
 
 def test_resources_check_reads_this_machine():
