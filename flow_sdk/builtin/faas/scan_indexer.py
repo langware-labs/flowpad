@@ -134,13 +134,21 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
                 item.primary_path,
                 ",".join(item.duplicate_paths),
             )
-    for n, resolved_id, path in resolved:
-        if (resolved_id, path) in duplicates:
-            continue
-        try:
-            recs = from_disk(n, resolved_id)
-        except Exception:
-            continue
+
+    def _read_all() -> list[tuple[str, Any]]:
+        read = []
+        for n, resolved_id, path in resolved:
+            if (resolved_id, path) in duplicates:
+                continue
+            try:
+                read.append((resolved_id, from_disk(n, resolved_id)))
+            except Exception:
+                continue
+        return read
+
+    # Reading a record parses its file (a whole transcript, for a session): off the loop, which
+    # otherwise stalls every other request for as long as the scan takes.
+    for resolved_id, recs in await asyncio.to_thread(_read_all):
         for rec in recs or []:
             d = rec.meta_dict()
             decision = decision_by_id.get(resolved_id)

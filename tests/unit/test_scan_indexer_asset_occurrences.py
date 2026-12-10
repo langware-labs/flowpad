@@ -43,3 +43,27 @@ async def test_projection_uses_primary_and_exposes_all_occurrences(
         str(a.resolve()),
         str(b.resolve()),
     ]
+
+
+@pytest.mark.asyncio
+async def test_records_are_read_off_the_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A read parses the file (a whole transcript, for a session); on the loop it stalled every request."""
+    import threading
+
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry
+
+    page = tmp_path / "page.md"
+    page.write_text("---\nid: 687e6011-3912-4933-817d-787b735ef917\n---\n# page\n", encoding="utf-8")
+    info = SchemaRegistry.get(str(EntityType.MARKDOWN))
+    read = info.from_disk_fn
+    ran_on = []
+
+    def from_disk(*args, **kwargs):
+        ran_on.append(threading.current_thread())
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(info, "from_disk_fn", from_disk)
+    await _project_nodes(
+        [FSRef(page, record_type=RecordType.MARKDOWN)], EntityType.MARKDOWN, "markdown", "system_resource_claude_markdown"
+    )
+    assert ran_on and threading.current_thread() not in ran_on
