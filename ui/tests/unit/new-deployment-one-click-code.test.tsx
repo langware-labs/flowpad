@@ -121,12 +121,14 @@ describe('NewDeploymentWizard — one-click invite code', () => {
     expect(calls.find((c) => c.url.endsWith('/add_public_codes'))?.body).toEqual({ count: 1, machine_size: 'sm' });
   });
 
-  it('a refused read shows the refusal, never the first-time setup', async () => {
+  it('a refused read disables the invite tiles with the refusal, never the first-time setup', async () => {
     vi.spyOn(dataManager, 'callAction').mockRejectedValue(
       new Error('only the owner or an admin can manage deployments'),
     );
     render(wizard());
-    expect(await screen.findByTestId('new-deployment-read-error')).toHaveTextContent('only the owner or an admin');
-    expect(screen.queryByTestId('new-deployment-kind-code')).toBeNull();
+    const tile = await screen.findByTestId('new-deployment-kind-code');
+    await waitFor(() => expect(tile).toHaveTextContent('only the owner or an admin'));
+    expect(tile).toBeDisabled();
+    expect(screen.getByTestId('new-deployment-kind-link')).toBeDisabled();
   });
 });

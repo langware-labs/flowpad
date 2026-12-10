@@ -74,3 +74,13 @@ async def test_a_planned_placement_without_a_machine_is_continued(project, hub):
 async def test_a_redeploy_names_its_row(project, hub):
     first = await _deployed(project)
     assert await _deployed(project, deployment_id=first) == first
+
+
+async def test_a_deploy_naming_no_environment_continues_the_dialogs_placement(project, hub, monkeypatch):
+    # The dialog deployed on a staging hub (its default: staging); the CLI redeploys naming no environment.
+    from flow_sdk.config import default_service_config
+
+    monkeypatch.setattr(default_service_config, "flowpad_hub_url", "https://staging.example")
+    staging = await project.plan_deployment("staging", provider="e2b")
+    answer = await run_deployment_steps(project, "user-1", None, None, provider="e2b")
+    assert answer["deployment_id"] == str(staging.id), "a second deployment beside the dialog's"

@@ -12,14 +12,14 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: nav, currentDock: null }),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
-  useEntitiesQuery: () => ({ data: nav.rows, refetch: async () => undefined }),
+  useEntitiesQuery: () => ({ data: nav.rows, refetch: () => Promise.resolve(undefined) }),
 }));
 vi.mock('@src/components/agent-resources/AgentWebhooksSection', () => ({
   providerIcon: () => () => null,
   useAgentChannels: () => null,
 }));
 
-import { AgentPlacesColumn } from '@src/components/assets/editor/agent-profile/AgentPlacesColumn';
+import { AgentPlacesColumn, AgentSummaryPlaces } from '@src/components/assets/editor/agent-profile/AgentPlacesColumn';
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const PROJECT_ID = '44444444-4444-4444-8444-444444444444';
@@ -76,5 +76,13 @@ describe('Deployments of an agent', () => {
     renderColumn([]);
     expect(screen.getByTestId('agent-places-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-new-deployment')).toBeNull();
+  });
+
+  it('the Summary names each cloud machine with its state and a way to talk to it', () => {
+    const agent = new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never);
+    const place = { is_local: false, deployment: deployment(CLOUD_ID, false) };
+    render(<AgentSummaryPlaces agent={agent} places={[place as never]} />);
+    expect(screen.getByTestId(`agent-summary-place-${CLOUD_ID}`)).toHaveTextContent('Cloud · brief-1· Running');
+    expect(screen.getByTestId(`agent-summary-new-conversation-${CLOUD_ID}`)).toHaveTextContent('New conversation');
   });
 });

@@ -1445,8 +1445,8 @@ msgid "{channel} room"
 msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-msgid "{cloudPlaces} cloud deployments"
-msgstr "{cloudPlaces} פריסות בענן"
+#~ msgid "{cloudPlaces} cloud deployments"
+#~ msgstr "{cloudPlaces} פריסות בענן"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
@@ -2736,6 +2736,10 @@ msgstr "${cost} · {sessions} סשנים · {duration} פעילות · {prompts}
 msgid "$/day"
 msgstr "$ ליום"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "0 cloud deployments"
+msgstr ""
+
 #: src/components/inbound/InboundView.tsx
 msgid "1 allowed sender"
 msgstr "שולח מורשה אחד"
@@ -2754,8 +2758,8 @@ msgid "1 change not published"
 msgstr "שינוי אחד לא פורסם"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-msgid "1 cloud deployment"
-msgstr "פריסה אחת בענן"
+#~ msgid "1 cloud deployment"
+#~ msgstr "פריסה אחת בענן"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "1 commit not pushed — push, then deploy"
@@ -4132,12 +4136,12 @@ msgid "Agent"
 msgstr "סוכן"
 
 #: src/components/entity-execution-panel/BuiltAgentCard.tsx
-msgid "Agent · Deployed"
-msgstr "סוכן · פרוס"
+#~ msgid "Agent · Deployed"
+#~ msgstr "סוכן · פרוס"
 
 #: src/components/entity-execution-panel/BuiltAgentCard.tsx
-msgid "Agent · Not deployed yet"
-msgstr "סוכן · עוד לא נפרס"
+#~ msgid "Agent · Not deployed yet"
+#~ msgstr "סוכן · עוד לא נפרס"
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Agent · shared with you"
@@ -7361,7 +7365,6 @@ msgid "Charts"
 msgstr "תרשימים"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
@@ -21774,6 +21777,7 @@ msgstr "קבוצת אנשי קשר חדשה"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "New conversation"
@@ -25030,7 +25034,6 @@ msgid "Open {name} beside this chat"
 msgstr "פתחו את {name} לצד הצ'אט הזה"
 
 #: src/components/agents/AgentIntroCard.tsx
-#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 msgid "Open {title}"
 msgstr "פתיחת {title}"
 
@@ -35341,6 +35344,10 @@ msgstr "לוקח ~4 שניות"
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Taking longer than usual ({0}s with no update) — it may be stuck."
 msgstr "לוקח יותר זמן מהרגיל ({0} שניות ללא עדכון) — ייתכן שהוא תקוע."
+
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+msgid "Talk to it"
+msgstr ""
 
 #: src/components/voice/CallControls.tsx
 msgid "Talk to the agent from this browser."

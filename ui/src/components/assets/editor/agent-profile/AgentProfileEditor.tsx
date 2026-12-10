@@ -35,7 +35,7 @@ import { Button } from '@src/components/ui/button';
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
 import { AgentDeployWatch } from './AgentDeployWatch';
-import { AgentPlacesColumn } from './AgentPlacesColumn';
+import { AgentPlacesColumn, AgentSummaryPlaces } from './AgentPlacesColumn';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { AgentRequestLine } from './AgentRequestLine';
 import { AgentListField, AgentPhoneField, AgentSelectField } from './AgentProfileFields';
@@ -175,7 +175,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;
-  const cloudPlaces = plainPlaces.filter((p) => !p.is_local).length;
+  const cloudPlaces = plainPlaces.filter((p) => !p.is_local);
   const localPlace = places?.find((p) => p.is_local) ?? null;
   const placesKey = places
     ? places
@@ -827,16 +827,17 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                   )}
                 </p>
               )}
+              {canDeploy && places !== null && cloudPlaces.length > 0 && (
+                <AgentSummaryPlaces agent={agent} places={cloudPlaces} />
+              )}
               {canDeploy && (
                 <div className="flex items-center gap-3 text-sm">
                   <span data-testid="agent-summary-deployments">
                     {places === null ? (
                       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                    ) : cloudPlaces === 1 ? (
-                      t`1 cloud deployment`
-                    ) : (
-                      t`${cloudPlaces} cloud deployments`
-                    )}
+                    ) : cloudPlaces.length === 0 ? (
+                      t`0 cloud deployments`
+                    ) : null}
                   </span>
                   <Button
                     size="sm"

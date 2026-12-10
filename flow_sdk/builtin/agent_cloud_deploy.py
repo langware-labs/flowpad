@@ -461,6 +461,7 @@ async def run_deployment_steps(
     :class:`AlreadyPlaced`, before anything is done, unless ``mode_fields`` confirms the move.
     """
     from flow_sdk.activity import Activity  # noqa: PLC0415
+    from flow_sdk.builtin.cloud_deploy import default_cloud_environment  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import DEPLOY_TIMEOUT  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
@@ -468,7 +469,9 @@ async def run_deployment_steps(
         project,
         main_agent,
         actor,
-        environment,
+        # The deploy dialog's own default: a deploy that names no environment (the CLI) continues the placement
+        # the dialog made, never a second one beside it in another environment.
+        environment or default_cloud_environment(),
         provider,
         token_allocation,
         machine_size,

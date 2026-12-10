@@ -266,37 +266,32 @@ export function NewDeploymentWizard({
         </h2>
       </div>
 
-      {step === 'kind' && readError && (
-        <p className="text-sm text-destructive" data-testid="new-deployment-read-error">
-          {readError}
-        </p>
-      )}
       {step === 'kind' &&
         (invitesOn === null && !readError ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row">
-            {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not. */}
-            {!readError &&
-              tile(
-                Ticket,
-                invitesOn ? t`Get an invite code` : t`Invite codes`,
-                invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
-                () => pick('code'),
-                'new-deployment-kind-code',
-                undefined,
-                <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
-              )}
-            {!readError &&
-              tile(
-                Link2,
-                t`Public link`,
-                invitesOn
-                  ? t`Already on — open it to change who can open it.`
-                  : t`Anyone with the link gets their own machine.`,
-                () => pick('link'),
-                'new-deployment-kind-link',
-              )}
+            {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not.
+                A refused read disables those two tiles with its reason, like any other tile that cannot be picked. */}
+            {tile(
+              Ticket,
+              invitesOn ? t`Get an invite code` : t`Invite codes`,
+              invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
+              readError ? null : () => pick('code'),
+              'new-deployment-kind-code',
+              readError ?? undefined,
+              readError ? undefined : <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
+            )}
+            {tile(
+              Link2,
+              t`Public link`,
+              invitesOn
+                ? t`Already on — open it to change who can open it.`
+                : t`Anyone with the link gets their own machine.`,
+              readError ? null : () => pick('link'),
+              'new-deployment-kind-link',
+              readError ?? undefined,
+            )}
             {tile(
               Laptop,
               t`Your own machine`,

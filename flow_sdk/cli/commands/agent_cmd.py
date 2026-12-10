@@ -83,7 +83,11 @@ def _agent_row(port: int, agent: str) -> dict:
 def deploy(
     agent: Annotated[str, typer.Argument(help="The agent's name or id.")],
     environment: Annotated[
-        Optional[str], typer.Option("--environment", help="The placement's environment (default: production).")
+        Optional[str],
+        typer.Option(
+            "--environment",
+            help="The placement's environment (default: the deploy dialog's — staging on a staging hub, else production).",
+        ),
     ] = None,
     provider: Annotated[
         str, typer.Option("--provider", help="The compute provider to deploy on; `flow agent providers` lists them.")

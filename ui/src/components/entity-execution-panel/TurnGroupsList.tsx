@@ -8,7 +8,6 @@ import { usePreference } from '@src/hooks/use-preference';
 import ExecutionMessage from './execution-message/execution-message';
 import { MetaMessageChip } from './MetaMessageChip';
 import { TurnFilesChips } from './TurnFilesChips';
-import { BuiltAgentCard, builtAgentFiles } from './BuiltAgentCard';
 import { WorkerUnavailableNotice } from './WorkerUnavailableNotice';
 import { useRecentWindow } from './use-recent-window';
 import { ProcessLaunchFailureCard, readLaunchFailure } from '@src/components/launch-failure/LaunchFailureCard';
@@ -142,18 +141,11 @@ export function TurnGroupsList({
     [groups, rendered, turnActive],
   );
 
-  // The agent card shows in every mode (vibe included); only the file chips are opt-in.
+  // The file chips are opt-in. A built agent gets no card here: its page opens beside the chat.
   const chipsForRow = (row: number) => {
     const files = turnFiles.byRow.get(row);
-    if (!files) return null;
-    return (
-      <>
-        {builtAgentFiles(files).map((f) => (
-          <BuiltAgentCard key={f.path} file={f} process={process} />
-        ))}
-        {showTurnFiles && <TurnFilesChips files={files} process={process} />}
-      </>
-    );
+    if (!files || !showTurnFiles) return null;
+    return <TurnFilesChips files={files} process={process} />;
   };
 
   return (

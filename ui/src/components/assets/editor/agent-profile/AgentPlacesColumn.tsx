@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { deploymentState } from '@src/components/items/item-state';
 import { Button } from '@src/components/ui/button';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
+import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
@@ -37,6 +38,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
   const wired = useAgentChannels(agent);
   const hub = isHubOnly();
   const [talking, setTalking] = useState(false);
+  const stateOf = usePlaceState();
 
   const modeLabel = useModeLabel();
   const visible = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
@@ -223,11 +225,84 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
       />
     </section>
   );
+}
 
-  function stateOf(place: AgentPlace): string {
-    if (deploymentState(place.deployment.status?.provider_state) === 'paused') return t`Paused`;
-    // Planned and never placed (a refused or not-yet-run deploy): no machine answers, so never "Running".
-    if (!place.is_local && place.deployment.status?.provider_state === 'planned') return t`Not started`;
-    return place.is_local ? t`On` : t`Running`;
-  }
+enum PlaceState {
+  Paused = 'paused',
+  NotStarted = 'not_started',
+  On = 'on',
+  Running = 'running',
+}
+
+function placeState(place: AgentPlace): PlaceState {
+  if (deploymentState(place.deployment.status?.provider_state) === 'paused') return PlaceState.Paused;
+  // Planned and never placed (a refused or not-yet-run deploy): no machine answers, so never "Running".
+  if (!place.is_local && place.deployment.status?.provider_state === 'planned') return PlaceState.NotStarted;
+  return place.is_local ? PlaceState.On : PlaceState.Running;
+}
+
+/** A place's state in one word, the same on every surface that lists places. */
+function usePlaceState(): (place: AgentPlace) => string {
+  const { t } = useLingui();
+  const words: Record<PlaceState, string> = {
+    [PlaceState.Paused]: t`Paused`,
+    [PlaceState.NotStarted]: t`Not started`,
+    [PlaceState.On]: t`On`,
+    [PlaceState.Running]: t`Running`,
+  };
+  return (place) => words[placeState(place)];
+}
+
+/**
+ * The Summary's view of where the agent runs: one line per cloud machine (its name and state) and how to talk
+ * to it — a new conversation with the agent, which the hub delivers to that machine.
+ */
+export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: AgentPlace[] }) {
+  const display = usePlaceDisplay();
+  const stateOf = usePlaceState();
+  const [talking, setTalking] = useState(false);
+  return (
+    <>
+      <ul className="flex flex-col gap-2" data-testid="agent-summary-places">
+        {places.map((place) => {
+          const { label, Icon } = display(place);
+          const running = placeState(place) === PlaceState.Running;
+          return (
+            <li
+              key={place.deployment.id}
+              className="flex flex-col gap-2 rounded-md border border-border px-3 py-2"
+              data-testid={`agent-summary-place-${place.deployment.id}`}
+            >
+              <div className="flex items-center gap-2 text-sm">
+                <span
+                  className={cn('h-2 w-2 shrink-0 rounded-full', running ? 'bg-green-500' : 'bg-muted-foreground')}
+                />
+                <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate">{label}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">· {stateOf(place)}</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Trans>Talk to it</Trans>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7"
+                  onClick={() => setTalking(true)}
+                  data-testid={`agent-summary-new-conversation-${place.deployment.id}`}
+                >
+                  <MessageSquarePlus className="me-1.5 h-3.5 w-3.5" />
+                  <Trans>New conversation</Trans>
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <NewConversationDialog
+        open={talking}
+        onClose={() => setTalking(false)}
+        initialParticipants={[agentParticipant(agent.typeId.id, agent.displayName || agent.name || '')]}
+      />
+    </>
+  );
 }

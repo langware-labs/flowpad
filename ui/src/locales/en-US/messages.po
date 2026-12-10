@@ -1445,8 +1445,8 @@ msgid "{channel} room"
 msgstr "{channel} room"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-msgid "{cloudPlaces} cloud deployments"
-msgstr "{cloudPlaces} cloud deployments"
+#~ msgid "{cloudPlaces} cloud deployments"
+#~ msgstr "{cloudPlaces} cloud deployments"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
@@ -2736,6 +2736,10 @@ msgstr "${cost} · {sessions} sessions · {duration} active · {prompts} prompts
 msgid "$/day"
 msgstr "$/day"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "0 cloud deployments"
+msgstr "0 cloud deployments"
+
 #: src/components/inbound/InboundView.tsx
 msgid "1 allowed sender"
 msgstr "1 allowed sender"
@@ -2754,8 +2758,8 @@ msgid "1 change not published"
 msgstr "1 change not published"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-msgid "1 cloud deployment"
-msgstr "1 cloud deployment"
+#~ msgid "1 cloud deployment"
+#~ msgstr "1 cloud deployment"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "1 commit not pushed — push, then deploy"
@@ -4132,12 +4136,12 @@ msgid "Agent"
 msgstr "Agent"
 
 #: src/components/entity-execution-panel/BuiltAgentCard.tsx
-msgid "Agent · Deployed"
-msgstr "Agent · Deployed"
+#~ msgid "Agent · Deployed"
+#~ msgstr "Agent · Deployed"
 
 #: src/components/entity-execution-panel/BuiltAgentCard.tsx
-msgid "Agent · Not deployed yet"
-msgstr "Agent · Not deployed yet"
+#~ msgid "Agent · Not deployed yet"
+#~ msgstr "Agent · Not deployed yet"
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Agent · shared with you"
@@ -7361,7 +7365,6 @@ msgid "Charts"
 msgstr "Charts"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
@@ -21774,6 +21777,7 @@ msgstr "New contacts group"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "New conversation"
@@ -25030,7 +25034,6 @@ msgid "Open {name} beside this chat"
 msgstr "Open {name} beside this chat"
 
 #: src/components/agents/AgentIntroCard.tsx
-#: src/components/entity-execution-panel/BuiltAgentCard.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
 
@@ -35341,6 +35344,10 @@ msgstr "Takes ~4 seconds"
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Taking longer than usual ({0}s with no update) — it may be stuck."
 msgstr "Taking longer than usual ({0}s with no update) — it may be stuck."
+
+#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+msgid "Talk to it"
+msgstr "Talk to it"
 
 #: src/components/voice/CallControls.tsx
 msgid "Talk to the agent from this browser."
