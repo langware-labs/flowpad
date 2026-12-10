@@ -414,7 +414,6 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
           {helpConversationId ? (
             <HelpTaskContextSection
               conversationId={helpConversationId}
-              message={helpMessage}
               fallback={<TaskDescription task={task} save={save} />}
             />
           ) : (

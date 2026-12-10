@@ -84,18 +84,10 @@ export function DiscussInConversation({ conversationId }: { conversationId: stri
 
 /**
  * The request's diagnosis as the task's context; `fallback` (the plain description) shows while there is
- * none. A received request's diagnosis is a file of its message, so it is read again once those are here.
+ * none. A received request's diagnosis is a file of its message: the hook reads again once that lands.
  */
-export function HelpTaskContextSection({
-  conversationId,
-  message,
-  fallback,
-}: {
-  conversationId: string;
-  message: FlowMessage | null;
-  fallback: ReactNode;
-}) {
-  const [state] = useHelpRequestDiagnosis(conversationId, !!message?.body_downloaded);
+export function HelpTaskContextSection({ conversationId, fallback }: { conversationId: string; fallback: ReactNode }) {
+  const [state] = useHelpRequestDiagnosis(conversationId);
   if (!state || (!state.diagnosis && !state.diagnosing)) return <>{fallback}</>;
   return (
     <div className="flex flex-col" data-testid="task-context">
