@@ -277,7 +277,8 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     const received = await pollUntil(async () => {
       const fm: any = await bob.sdk.FlowMessage.getById(fmId).catch(() => null);
       return fm && fm.body_status === 'ready' ? fm : null;
-    }, 25_000, 'the message READY on bob');
+    // 50s (user approved up to 60s, 2026-12-10): the message waits for the diagnosis agent (~41s measured).
+    }, 50_000, 'the message READY on bob');
     expect(received.kind, 'bob reads it as a help request too (re-derived from its carrier)').toBe('help_request');
     await postApi(bob.apiUrl, `/graph/flow_message/${received.id}/download_body`, {});
 
