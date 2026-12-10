@@ -22,6 +22,7 @@ exits; so does ``--provider local``, which has no machine to wait for. Names onl
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import NoReturn, Optional
 
@@ -79,6 +80,18 @@ def _agent_row(port: int, agent: str) -> dict:
     return matches[0]
 
 
+def _values_from_env(specs: list[str]) -> dict[str, dict[str, str]]:
+    values: dict[str, dict[str, str]] = {}
+    for spec in specs:
+        credential, _, variable = spec.partition(".")
+        if not credential or not variable:
+            fail(int(ExitCode.REFUSED), "BAD_VALUE", f"--value {spec!r} is not CREDENTIAL.VARIABLE")
+        if variable not in os.environ:
+            fail(int(ExitCode.REFUSED), "VALUE_NOT_IN_ENV", f"environment variable {variable} is not set")
+        values.setdefault(credential, {})[variable] = os.environ[variable]
+    return values
+
+
 @agent_app.command("deploy")
 def deploy(
     agent: Annotated[str, typer.Argument(help="The agent's name or id.")],
@@ -103,6 +116,17 @@ def deploy(
         bool,
         typer.Option("--move", help="The agent runs on another machine: move that deployment, cleaning the old one."),
     ] = False,
+    machine_size: Annotated[
+        Optional[str], typer.Option("--machine-size", help="The cloud machine's size for this deploy: sm, md or lg.")
+    ] = None,
+    value: Annotated[
+        Optional[list[str]],
+        typer.Option(
+            "--value",
+            help="CREDENTIAL.VARIABLE: store the value of the environment variable VARIABLE on the deployment "
+            "(repeatable). The value is never typed on the command line; use `flow secrets run`.",
+        ),
+    ] = None,
 ) -> None:
     """Deploy AGENT's project with AGENT as its main agent; refused (exit 1) until the placement has what it needs.
     Blocks until it ends unless --no-blocking."""
@@ -115,6 +139,12 @@ def deploy(
         body["identity"] = identity
     if move:
         body["confirm_move"] = True
+    if machine_size:
+        if machine_size not in ("sm", "md", "lg"):
+            fail(int(ExitCode.REFUSED), "BAD_MACHINE_SIZE", "--machine-size is sm, md or lg")
+        body["machine_size"] = machine_size
+    if value:
+        body["values"] = _values_from_env(value)
 
     def send() -> None:
         if blocking and provider != "local":
@@ -253,6 +283,31 @@ def unschedule(
     url = graph_url(port, f"agent/{row['id']}/remove_schedule")
     post_graph_json(url, {"trigger_id": schedule_id}, on_error=_refused)
     ok({"agent_id": str(row["id"]), "removed": schedule_id})
+
+
+@agent_app.command("deployments")
+def deployments(agent: Annotated[str, typer.Argument(help="The agent's name or id.")]) -> None:
+    """List the deployments of AGENT's project and where each stands. Reads only; deploys nothing."""
+    port = discover_port(required=True)
+    project_id = str(_agent_row(port, agent)["project_id"])
+    rows = get_graph_json(
+        graph_url(port, "deployment"), params={"filter": json.dumps({"project_id": project_id})}, on_error=_refused
+    )
+    ok(
+        {
+            "deployments": [
+                {
+                    "id": r.get("id"),
+                    "name": r.get("name"),
+                    "environment": r.get("environment"),
+                    "status": r.get("status"),
+                    "main_agent_id": r.get("main_agent_id"),
+                }
+                for r in (rows if isinstance(rows, list) else [])
+                if isinstance(r, dict)
+            ]
+        }
+    )
 
 
 @agent_app.command("providers")

@@ -64,6 +64,13 @@ Say who will be able to reach the agent, get an explicit go, then:
 - *Deploy it* and *Give it credentials* from `references/screens.md`. A missing
   credential does not stop a launch (the agent runs without it until it is set); a
   missing permission or connection does.
+- Before asking for a token or key the agent needs (GitHub, Gmail, Slack…), run
+  `flow connections list` — if the user already has that connection and it is
+  `connected`, use it and don't ask for a token again; only send them to *Give it a
+  channel* / *Give it credentials* for what is missing.
+- The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
+  (reads only; never `flow agent deploy` to find out) when the user says they finished
+  the dialog, and before guiding the next step or deploying yourself.
 - The command-line equivalent is `flow agent deploy <name> [--environment <env>]`;
   prefer the screen so the user sees the missing credentials.
 - A deployment places the agent's project with the agent as its main agent; per-deployment
