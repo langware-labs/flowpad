@@ -85,16 +85,16 @@ export const MACHINE_SIZE_PRICE: Record<MachineBilling, Record<ComputeNodeSize, 
   },
 };
 
-/** A size's strength, for its tooltip: what the hub creates per billing (change with the hub). */
+/** A size's strength, written under each size: what the hub creates per billing (change with the hub). */
 export const MACHINE_SIZE_SPECS: Record<MachineBilling, Record<ComputeNodeSize, string>> = {
   hourly: {
-    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB',
-    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB',
-    [ComputeNodeSize.LARGE]: '4 CPU · 8 GB',
+    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB RAM',
+    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB RAM',
+    [ComputeNodeSize.LARGE]: '4 CPU · 8 GB RAM',
   },
   monthly: {
-    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB',
-    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB',
-    [ComputeNodeSize.LARGE]: '8 CPU · 32 GB',
+    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB RAM',
+    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB RAM',
+    [ComputeNodeSize.LARGE]: '8 CPU · 32 GB RAM',
   },
 };

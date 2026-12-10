@@ -190,19 +190,24 @@ interface DeploySecretsLineProps {
   agent: Agent;
   /** How many required credentials have no value in the project yet: a deploy goes ahead, warned. */
   onMissing?: (missing: number) => void;
+  /** The same, by credential name: so a value typed or named in the table can take its credential off the list. */
+  onMissingNames?: (names: string[]) => void;
 }
 
 /**
  * The deploy dialog's one Secrets line: each credential the agent requires, ✓ when the project holds its value,
  * ⚠ missing when not. Never a refusal — a value set later reaches the machines then.
  */
-export function DeploySecretsLine({ agent, onMissing }: DeploySecretsLineProps) {
+export function DeploySecretsLine({ agent, onMissing, onMissingNames }: DeploySecretsLineProps) {
   const { t } = useLingui();
   const { rows } = useAgentSecrets(agent);
   const { marks, missing } = deploySecretMarks(rows ?? []);
   useEffect(() => {
-    if (rows) onMissing?.(missing);
-  }, [rows, missing, onMissing]);
+    if (!rows) return;
+    onMissing?.(missing);
+    onMissingNames?.(marks.filter((m) => !m.ok).map((m) => m.name));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is rebuilt every render; `missing` and `rows` pin it.
+  }, [rows, missing, onMissing, onMissingNames]);
   if (marks.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="new-deployment-secrets">

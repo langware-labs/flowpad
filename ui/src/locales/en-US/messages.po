@@ -46,9 +46,17 @@ msgstr " · not secret"
 msgid " · only this port"
 msgstr " · only this port"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid " · optional"
+msgstr " · optional"
+
 #: src/components/asset-counters/agent-counters.tsx
 msgid " · paused"
 msgstr " · paused"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid " · required"
+msgstr " · required"
 
 #: src/components/credentials-view/CredentialView.tsx
 msgid " · the way set up here"
@@ -882,6 +890,11 @@ msgstr "{0} is not ready on this computer."
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "{0} is not signed in"
 msgstr "{0} is not signed in"
+
+#. placeholder {0}: chosen?.manager_title ?? vault
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "{0} is not signed in on this machine. <0>Open it</0>"
+msgstr "{0} is not signed in on this machine. <0>Open it</0>"
 
 #. placeholder {0}: node.name || 'The sandbox'
 #. placeholder {1}: result.version
@@ -2670,6 +2683,10 @@ msgstr "✓ {who} closed this ticket"
 msgid "✓ {who} closed this ticket · {time}"
 msgstr "✓ {who} closed this ticket · {time}"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "✓ Created at launch · read-only · 30 days"
+msgstr "✓ Created at launch · read-only · 30 days"
+
 #: src/components/help/help-request.tsx
 msgid "✓ Fixed — ask {asker} to check"
 msgstr "✓ Fixed — ask {asker} to check"
@@ -2859,8 +2876,12 @@ msgid "1w"
 msgstr "1w"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "2 Setup"
-msgstr "2 Setup"
+#~ msgid "2 Setup"
+#~ msgstr "2 Setup"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "2 Who uses it"
+msgstr "2 Who uses it"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "2. Copy & open the sign-in page"
@@ -4729,6 +4750,14 @@ msgstr "An <0>orphan</0> is a row in the search index whose source file is gone 
 msgid "An address, a name, or @domain"
 msgstr "An address, a name, or @domain"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "An agent for me and other team members, like a QA agent."
+msgstr "An agent for me and other team members, like a QA agent."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "An agent for my personal use, like inbox-manager."
+msgstr "An agent for my personal use, like inbox-manager."
+
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 #~ msgid "An agent is repairing the app"
 #~ msgstr "An agent is repairing the app"
@@ -6141,6 +6170,7 @@ msgstr "AWS region for Bedrock"
 #: src/components/ask/AskView.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
@@ -6886,6 +6916,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/chart/ExcalidrawChartView.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
@@ -7162,6 +7193,7 @@ msgid "Chain"
 msgstr "Chain"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -9770,6 +9802,10 @@ msgstr "Could not change the vault."
 msgid "Could not change where the project runs"
 msgstr "Could not change where the project runs"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Could not change whether the agent runs here"
+msgstr "Could not change whether the agent runs here"
+
 #. placeholder {0}: managerLabel(m)
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Could not check {0}."
@@ -9778,6 +9814,10 @@ msgstr "Could not check {0}."
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Could not check sign-in"
 msgstr "Could not check sign-in"
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Could not check the vault."
+msgstr "Could not check the vault."
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
@@ -10370,6 +10410,10 @@ msgstr "Could not read this deployment's services"
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Could not read this machine's secrets"
 msgstr "Could not read this machine's secrets"
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Could not read this project's vaults."
+msgstr "Could not read this project's vaults."
 
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not recover this session's project."
@@ -11376,6 +11420,7 @@ msgstr "Creating..."
 msgid "Creating…"
 msgstr "Creating…"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/project-setup/setup-labels.ts
 msgid "credential"
 msgstr "credential"
@@ -11820,6 +11865,7 @@ msgstr "Deduplicate errors"
 msgid "DeepAgents Session"
 msgstr "DeepAgents Session"
 
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/git/BranchPicker.tsx
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "default"
@@ -12445,6 +12491,10 @@ msgstr "Deploy failed."
 msgid "Deploy the agent first — a schedule runs on a deployment"
 msgstr "Deploy the agent first — a schedule runs on a deployment"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Deploy…"
+msgstr "Deploy…"
+
 #: src/components/version-popover/version-popover.tsx
 msgid "Deployed"
 msgstr "Deployed"
@@ -12804,6 +12854,10 @@ msgstr "Dir"
 msgid "direct"
 msgstr "direct"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Direct"
+msgstr "Direct"
+
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Directories"
 msgstr "Directories"
@@ -13143,6 +13197,7 @@ msgstr "done"
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/contact-picker/AddressBookButton.tsx
@@ -14105,6 +14160,7 @@ msgstr "Env files"
 msgid "Env:"
 msgstr "Env:"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/settings-view/settings-utils.ts
@@ -16114,6 +16170,10 @@ msgstr "Found {0} rules"
 msgid "found in {0}, not where it is declared"
 msgstr "found in {0}, not where it is declared"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Found in {vault}."
+msgstr "Found in {vault}."
+
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "free"
 msgstr "free"
@@ -17520,6 +17580,7 @@ msgstr "ID"
 msgid "ID of the entity this annotation targets (e.g. AgenticProcess)"
 msgstr "ID of the entity this annotation targets (e.g. AgenticProcess)"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "IDE"
 msgstr "IDE"
@@ -18817,6 +18878,10 @@ msgstr "Key format"
 msgid "Key header"
 msgstr "Key header"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Key in the vault"
+msgstr "Key in the vault"
+
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Key is in {manager}"
 msgstr "Key is in {manager}"
@@ -19132,6 +19197,7 @@ msgstr "Latest on GitHub"
 msgid "Latest on PyPI"
 msgstr "Latest on PyPI"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/project-home/ProjectHome.tsx
@@ -21390,6 +21456,10 @@ msgstr "My role"
 msgid "My Schedule"
 msgstr "My Schedule"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "My team"
+msgstr "My team"
+
 #: src/components/artifacts/artifact-form.tsx
 msgid "My web application"
 msgstr "My web application"
@@ -21414,6 +21484,7 @@ msgstr "name"
 #: src/components/account/secrets-section.tsx
 #: src/components/api-keys-view/api-keys-view.tsx
 #: src/components/artifacts/artifact-form.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/mcp/McpViewer.tsx
 #: src/components/assets/editor/wizard/WizardForm.tsx
@@ -23622,6 +23693,10 @@ msgstr "No value discovered"
 msgid "No value in the project yet — set it on the agent's Env tab; machines get it then."
 msgstr "No value in the project yet — set it on the agent's Env tab; machines get it then."
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "No vault yet"
+msgstr "No vault yet"
+
 #: src/components/webapp-viewer.tsx
 msgid "No web app available"
 msgstr "No web app available"
@@ -23880,6 +23955,10 @@ msgstr "not found"
 msgid "Not found"
 msgstr "Not found"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Not found in {vault}."
+msgstr "Not found in {vault}."
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Not found on disk"
 msgstr "Not found on disk"
@@ -23903,6 +23982,11 @@ msgstr "Not installed"
 #: src/components/footer/SecretManagerChip.tsx
 msgid "not installed here · {0}"
 msgstr "not installed here · {0}"
+
+#. placeholder {0}: v.missing_tool
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+msgid "Not installed on this computer: {0}"
+msgstr "Not installed on this computer: {0}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Not launched yet in this project"
@@ -24043,6 +24127,10 @@ msgstr "not running"
 msgid "Not running"
 msgstr "Not running"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Not running — press Run to try it here"
+msgstr "Not running — press Run to try it here"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Not running on this computer"
 msgstr "Not running on this computer"
@@ -24067,6 +24155,7 @@ msgid "Not sent yet"
 msgstr "Not sent yet"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid "not set"
 msgstr "not set"
 
@@ -24876,6 +24965,10 @@ msgstr "Only harness entries here — enable “Show all” to view them."
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
 msgstr "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Only me"
+msgstr "Only me"
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Only my teams"
@@ -26673,6 +26766,7 @@ msgstr "Pattern sandbox"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #: src/components/automations/BusStream.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -29478,6 +29572,10 @@ msgstr "Rename folder"
 msgid "Rename worker"
 msgstr "Rename worker"
 
+#: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
+msgid "Renew key"
+msgstr "Renew key"
+
 #: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
@@ -30456,6 +30554,7 @@ msgid "Rules"
 msgstr "Rules"
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
@@ -30724,6 +30823,10 @@ msgstr "Run skill"
 msgid "Run skill in project"
 msgstr "Run skill in project"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Run the agent to talk to it here."
+msgstr "Run the agent to talk to it here."
+
 #: src/components/automations/automation-words.ts
 msgid "run the built-in step {name}"
 msgstr "run the built-in step {name}"
@@ -30858,6 +30961,10 @@ msgstr "Running it once"
 #: src/components/collaboration/SharedSessionView.tsx
 msgid "Running on the host's machine · status: {0}"
 msgstr "Running on the host's machine · status: {0}"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Running on this computer"
+msgstr "Running on this computer"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 msgid "Running the old definition — Restart to apply"
@@ -31152,6 +31259,10 @@ msgstr "Save this task into the project as a folder, where git tracks it"
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "Save to"
 msgstr "Save to"
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Save value"
+msgstr "Save value"
 
 #: src/components/code-editor/AssetCompareView.tsx
 msgid "Save version"
@@ -31753,6 +31864,7 @@ msgstr "Secret deleted"
 msgid "secret manager"
 msgstr "secret manager"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
@@ -31761,6 +31873,11 @@ msgstr "secret manager"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Secret manager"
 msgstr "Secret manager"
+
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Secret manager settings"
+msgstr "Secret manager settings"
 
 #. placeholder {0}: active.manager_title
 #. placeholder {1}: active.name
@@ -32585,6 +32702,10 @@ msgstr "Set project"
 msgid "Set public"
 msgstr "Set public"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Set the required values first — open Environment."
+msgstr "Set the required values first — open Environment."
+
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
 msgid "Set the value on the agent's Env tab."
 msgstr "Set the value on the agent's Env tab."
@@ -32666,6 +32787,10 @@ msgstr "Set up LLM"
 msgid "Set up project"
 msgstr "Set up project"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "Set value"
+msgstr "Set value"
+
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/credentials-view/CredentialView.tsx
 msgid "Set values"
@@ -32709,6 +32834,8 @@ msgid "Setting up…"
 msgstr "Setting up…"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
@@ -35584,6 +35711,7 @@ msgstr "Terminated by user"
 msgid "test"
 msgstr "test"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/assets/editor/mcp/McpViewer.tsx
 #: src/components/automations/BusView.tsx
 #: src/components/automations/TestPanel.tsx
@@ -37443,6 +37571,10 @@ msgstr "This project has no secret manager yet — Share secrets continues to se
 msgid "This project has no secrets declared yet."
 msgstr "This project has no secrets declared yet."
 
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+msgid "This project has no vault yet. Add one with `flow secrets vault add`."
+msgstr "This project has no vault yet. Add one with `flow secrets vault add`."
+
 #: src/components/project-setup/ProjectLoadGate.tsx
 msgid "This project is no longer on this computer. Open it again from the project that uses it."
 msgstr "This project is no longer on this computer. Open it again from the project that uses it."
@@ -38260,6 +38392,10 @@ msgstr "Translations"
 msgid "Transport"
 msgstr "Transport"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Travels with the Launch and is placed on the machine. Not recommended — prefer a secret manager."
+msgstr "Travels with the Launch and is placed on the machine. Not recommended — prefer a secret manager."
+
 #: src/components/graph-view/TagGraphView.tsx
 msgid "Tree"
 msgstr "Tree"
@@ -38437,6 +38573,7 @@ msgid "type"
 msgstr "type"
 
 #: src/components/account/db-stats.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/graph-view/ui/TopBar.tsx
 #: src/components/hooks-view/HooksTable.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -38482,6 +38619,10 @@ msgstr "Type to search…"
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Type your first message…"
 msgstr "Type your first message…"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "typed here"
+msgstr "typed here"
 
 #: src/components/version-popover/hub-release-label.tsx
 msgid "UI"
@@ -39134,6 +39275,10 @@ msgstr "Use mine"
 msgid "Use my own AI account"
 msgstr "Use my own AI account"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "Use my own key instead"
+msgstr "Use my own key instead"
+
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 msgid "Use suggestion"
 msgstr "Use suggestion"
@@ -39318,6 +39463,7 @@ msgstr "Validation pattern"
 
 #: src/components/account/secrets-section.tsx
 #: src/components/api-keys-view/api-keys-view.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
@@ -39389,6 +39535,10 @@ msgstr "Values stay on this machine — in a .env.local file or the encrypted va
 msgid "Values the hub holds"
 msgstr "Values the hub holds"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "variable"
+msgstr "variable"
+
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Variable name"
 msgstr "Variable name"
@@ -39399,6 +39549,7 @@ msgstr "Variable name"
 msgid "Variables"
 msgstr "Variables"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Vault"
 msgstr "Vault"
@@ -40268,6 +40419,10 @@ msgstr "Where the app runs is shown on the computer that runs it."
 msgid "Where the key is created, and how to store it: flow credentials set <name> VAR=…"
 msgstr "Where the key is created, and how to store it: flow credentials set <name> VAR=…"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Where the value comes from"
+msgstr "Where the value comes from"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Where your server answers Meta's API. https only."
 msgstr "Where your server answers Meta's API. https only."
@@ -40349,6 +40504,10 @@ msgstr "Who the agent may send to. A send to anyone else is refused."
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Who the agent reads and answers. Anyone else's mail is kept, not answered."
 msgstr "Who the agent reads and answers. Anyone else's mail is kept, not answered."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Who uses it"
+msgstr "Who uses it"
 
 #: src/components/items/IssueView.tsx
 msgid "Who was affected"
@@ -41118,6 +41277,10 @@ msgstr "Your own assets, shared by every project"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Your own bot"
 msgstr "Your own bot"
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Your own key: in your cloud project create a service account, give it read-only (viewer) roles only, create a JSON key for it and paste that key here. Flowpad makes and renews keys only inside its own organization."
+msgstr "Your own key: in your cloud project create a service account, give it read-only (viewer) roles only, create a JSON key for it and paste that key here. Flowpad makes and renews keys only inside its own organization."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Your own machine"

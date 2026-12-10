@@ -1929,6 +1929,10 @@ export interface ProjectDeployArgs {
   tokenAllocation?: AgentTokenAllocation | null;
   deploymentId?: string;
   values?: Record<string, Record<string, string>>;
+  /** Values named by where they live, `{credential: {variable: {vault, key}}}`: read from the project's vault at Launch. */
+  references?: Record<string, Record<string, { vault: string; key: string }>>;
+  /** The hub makes the deployment's read-only cloud key at Launch (a `hub_made` requirement). */
+  monitorKey?: boolean;
   /** `private`: every person who talks to the agent gets a machine of their own (the deploy plans a template). */
   agentMode?: AgentMode;
   /** The channels it answers on besides Flowpad messages, which always reach it. */
@@ -1968,6 +1972,8 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.tokenAllocation !== undefined ? { token_allocation: args.tokenAllocation } : {}),
     ...(args.deploymentId ? { deployment_id: args.deploymentId } : {}),
     ...(args.values && Object.keys(args.values).length ? { values: args.values } : {}),
+    ...(args.references && Object.keys(args.references).length ? { references: args.references } : {}),
+    ...(args.monitorKey ? { monitor_key: true } : {}),
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),

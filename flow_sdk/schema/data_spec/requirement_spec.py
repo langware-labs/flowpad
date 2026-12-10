@@ -63,6 +63,10 @@ class RequirementSpec(DataSpec):
     derived: bool = False
     #: The data sources (by name) that need it.
     used_by: list[str] = Field(default_factory=list)
+    #: The agent works without it: a deploy screen counts it blue ("optional"), never red ("required").
+    optional: bool = False
+    #: The hub can make this value for a deployment at Launch (a read-only cloud key), so the person need not type one.
+    hub_made: bool = False
 
     @model_validator(mode="before")
     @classmethod

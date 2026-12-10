@@ -48,12 +48,15 @@ export function AgentModeFields({
   onChange,
   disabled,
   sendsEmail = false,
+  hideMode = false,
 }: {
   value: AgentModeValue;
   onChange: (next: AgentModeValue) => void;
   disabled?: boolean;
   /** The agent has its built-in email: Private would let a send reach only the one person it belongs to. */
   sendsEmail?: boolean;
+  /** The mode is chosen elsewhere (the deploy dialog's "Who uses it"): only channels and idle time show here. */
+  hideMode?: boolean;
 }) {
   const toggle = (channel: AgentChannel, on: boolean) =>
     onChange({
@@ -62,37 +65,43 @@ export function AgentModeFields({
     });
   return (
     <div className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-3" data-testid="new-deployment-agent-mode">
-      <Label className="text-xs text-muted-foreground">
-        <Trans>Agent mode</Trans>
-      </Label>
-      <div className="flex items-center gap-2">
-        <SegmentedControl<AgentMode>
-          options={[
-            [AgentMode.Shared, t`Shared`],
-            [AgentMode.Private, t`Private`],
-          ]}
-          value={value.mode}
-          onChange={(mode) => onChange({ ...value, mode })}
-          testId="new-deployment-mode"
-          disabled={disabled}
-          ariaLabel={t`Agent mode`}
-        />
-        <span
-          title={t`Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine.`}
-          className="cursor-help text-muted-foreground"
-        >
-          <Info className="size-3.5" />
-        </span>
-      </div>
-      {value.mode === AgentMode.Private && (
-        <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-note">
-          <Trans>Launch starts no machine. Each person's machine starts on their first message.</Trans>
-        </span>
-      )}
-      {sendsEmail && value.mode === AgentMode.Private && (
-        <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-email-note">
-          <Trans>Private: each machine writes only to its own person — a scheduled email to others is refused.</Trans>
-        </span>
+      {!hideMode && (
+        <>
+          <Label className="text-xs text-muted-foreground">
+            <Trans>Agent mode</Trans>
+          </Label>
+          <div className="flex items-center gap-2">
+            <SegmentedControl<AgentMode>
+              options={[
+                [AgentMode.Shared, t`Shared`],
+                [AgentMode.Private, t`Private`],
+              ]}
+              value={value.mode}
+              onChange={(mode) => onChange({ ...value, mode })}
+              testId="new-deployment-mode"
+              disabled={disabled}
+              ariaLabel={t`Agent mode`}
+            />
+            <span
+              title={t`Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine.`}
+              className="cursor-help text-muted-foreground"
+            >
+              <Info className="size-3.5" />
+            </span>
+          </div>
+          {value.mode === AgentMode.Private && (
+            <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-note">
+              <Trans>Launch starts no machine. Each person's machine starts on their first message.</Trans>
+            </span>
+          )}
+          {sendsEmail && value.mode === AgentMode.Private && (
+            <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-email-note">
+              <Trans>
+                Private: each machine writes only to its own person — a scheduled email to others is refused.
+              </Trans>
+            </span>
+          )}
+        </>
       )}
 
       <Label className="self-start pt-2 text-xs text-muted-foreground">

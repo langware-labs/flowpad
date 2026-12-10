@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, Deployment, Project } from '@sdk';
+import { Agent, credentialsService, Deployment, Project } from '@sdk';
 import { notify } from '@src/notifications';
 
 vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', () => ({
@@ -43,6 +43,18 @@ function pick(billing: 'hourly' | 'monthly', size: 'sm' | 'md' | 'lg') {
   fireEvent.click(screen.getByTestId('new-deployment-next'));
 }
 
+/** Who uses it → the Settings link, or the Environment link (which opens Setup on Values). */
+const openSettings = () => fireEvent.click(screen.getByTestId('new-deployment-open-settings'));
+const openEnvironment = () => fireEvent.click(screen.getByTestId('new-deployment-open-environment'));
+
+/** Environment table → Set value → Direct: the row's value typed and saved. */
+async function setDirect(variable: string, value: string) {
+  fireEvent.click(await screen.findByTestId(`new-deployment-set-${variable}`));
+  fireEvent.click(screen.getByTestId('set-value-mode-direct'));
+  fireEvent.change(screen.getByTestId('set-value-direct'), { target: { value } });
+  fireEvent.click(screen.getByTestId('set-value-save'));
+}
+
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 
 function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null) {
@@ -77,7 +89,8 @@ describe('New deployment', () => {
     expect(screen.queryByTestId('new-deployment-type-local')).toBeNull();
     expect(screen.getByTestId('new-deployment-billing-hourly')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('new-deployment-size-md')).toHaveTextContent('Medium');
-    expect(screen.getByTestId('new-deployment-size-md')).toHaveAttribute('title', '2 CPU · 4 GB');
+    // What a size means is written under it (with RAM named), not hidden in a tooltip.
+    expect(screen.getByTestId('new-deployment-size-md')).toHaveTextContent('2 CPU · 4 GB RAM');
     expect(screen.getByTestId('new-deployment-next')).toBeDisabled();
     fireEvent.click(screen.getByTestId('new-deployment-size-md'));
     expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('$0.28 / hour');
@@ -86,7 +99,7 @@ describe('New deployment', () => {
     expect(screen.getByTestId('new-deployment-next')).toBeDisabled();
     fireEvent.click(screen.getByTestId('new-deployment-size-lg'));
     expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('$336 / month');
-    expect(screen.getByTestId('new-deployment-size-lg')).toHaveAttribute('title', '8 CPU · 32 GB');
+    expect(screen.getByTestId('new-deployment-size-lg')).toHaveTextContent('8 CPU · 32 GB RAM');
   });
 
   it('offers only the billings whose provider the hub publishes', () => {
@@ -111,6 +124,7 @@ describe('New deployment', () => {
     const { deploy } = renderDialog();
     expect(screen.queryByTestId('mock-checklist')).toBeNull();
     pick('hourly', 'md');
+    openSettings();
     expect(screen.getByTestId('new-deployment-steps')).toHaveTextContent('Medium · $0.28 / hour');
     expect(screen.getByTestId('mock-checklist')).toBeInTheDocument();
     expect(screen.getByTestId('new-deployment-environment')).toHaveTextContent('production');
@@ -167,9 +181,8 @@ describe('New deployment', () => {
       },
     ]);
     pick('hourly', 'sm');
-    fireEvent.change(await screen.findByTestId('new-deployment-value-SUPPORT_TEAM_EMAILS'), {
-      target: { value: 'a@b.c' },
-    });
+    openEnvironment();
+    await setDirect('SUPPORT_TEAM_EMAILS', 'a@b.c');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(
@@ -181,6 +194,7 @@ describe('New deployment', () => {
   it('the main agent is the preset, else the project recommendation, and can be none', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');
+    openSettings();
     expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
@@ -189,10 +203,12 @@ describe('New deployment', () => {
     cleanup();
     const second = renderDialog(null, `agent-${AGENT_ID}`);
     pick('hourly', 'sm');
+    openSettings();
     await waitFor(() => expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief'));
     cleanup();
     const none = renderDialog();
     pick('hourly', 'sm');
+    openSettings();
     expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('No agent');
     void second;
     void none;
@@ -201,6 +217,7 @@ describe('New deployment', () => {
   it('a tag source names its ref; Launch waits for one', async () => {
     const { deploy } = renderDialog();
     pick('hourly', 'sm');
+    openSettings();
     Element.prototype.hasPointerCapture = vi.fn(() => false);
     Element.prototype.releasePointerCapture = vi.fn();
     Element.prototype.scrollIntoView = vi.fn();
@@ -219,12 +236,64 @@ describe('New deployment', () => {
     const { deploy, requirements } = renderDialog(AGENT_ID);
     requirements.mockResolvedValue([{ kind: 'variable', name: 'GCP_KEY', vars: [] }] as never);
     pick('hourly', 'sm');
-    fireEvent.change(await screen.findByTestId('new-deployment-value-GCP_KEY'), { target: { value: 'v' } });
+    openEnvironment();
+    await setDirect('GCP_KEY', 'v');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(
         expect.objectContaining({ agentMode: 'shared', values: { GCP_KEY: { GCP_KEY: 'v' } } }),
       ),
     );
+  });
+
+  it('a value the hub makes at Launch is asked for no value, and "own key" brings it back', async () => {
+    const { deploy, requirements } = renderDialog(AGENT_ID);
+    requirements.mockResolvedValue([{ kind: 'variable', name: 'CLOUD_KEY', vars: [], hub_made: true }] as never);
+    pick('hourly', 'sm');
+    openEnvironment();
+    expect(await screen.findByText(/Created at launch/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ monitorKey: true })));
+  });
+
+  it('Only me is one machine with no outside channels; My team keeps them', async () => {
+    const { deploy } = renderDialog(AGENT_ID);
+    pick('hourly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-audience-me'));
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ agentMode: 'shared', channels: [] })),
+    );
+  });
+
+  it('a value named by its vault key travels as a reference, never typed, and only Test reads the vault', async () => {
+    const { deploy, requirements } = renderDialog(AGENT_ID);
+    requirements.mockResolvedValue([{ kind: 'variable', name: 'NOTION_KEY', vars: [] }] as never);
+    vi.spyOn(credentialsService, 'vaultList').mockResolvedValue({
+      rows: [
+        { name: 'personal', scope: 'project', manager_title: '1Password', is_default: true, vault: { config: {} } },
+      ],
+    } as never);
+    const has = vi
+      .spyOn(credentialsService, 'vaultHas')
+      .mockResolvedValue({ vault: 'personal', key: 'NOTION_KEY', found: false, reason: 'not_found', detail: '' });
+    pick('hourly', 'sm');
+    openEnvironment();
+    fireEvent.click(await screen.findByTestId('new-deployment-set-NOTION_KEY'));
+    await waitFor(() => expect(screen.getByTestId('set-value-vault')).toHaveValue('personal'));
+    expect(has).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('set-value-test'));
+    expect(await screen.findByTestId('set-value-answer')).toHaveTextContent('Not found in personal');
+    // Test only checks: Save is not gated on it.
+    fireEvent.click(screen.getByTestId('set-value-save'));
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          references: { NOTION_KEY: { NOTION_KEY: { vault: 'personal', key: 'NOTION_KEY' } } },
+        }),
+      ),
+    );
+    expect(deploy).toHaveBeenCalledWith(expect.not.objectContaining({ values: expect.anything() }));
   });
 });

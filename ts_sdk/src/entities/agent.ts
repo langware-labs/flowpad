@@ -85,6 +85,10 @@ export interface AgentRequirement {
   why: string;
   derived: boolean;
   used_by: string[];
+  /** The agent works without it: counted blue on the deploy screen, never red. */
+  optional: boolean;
+  /** The hub can make this value at Launch (a read-only cloud key): nothing needs typing. */
+  hub_made: boolean;
 }
 
 /** One requirement at one deployment: `verified` (checked), `declared` (present, unverifiable) or `missing`. */

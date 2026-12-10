@@ -207,6 +207,7 @@ describe('the new deployment dialog', () => {
       () =>
         Promise.resolve(
           void (fireEvent.click(screen.getByTestId('new-deployment-back')),
+          fireEvent.click(screen.getByTestId('new-deployment-back')),
           fireEvent.click(screen.getByTestId('new-deployment-size-md')),
           fireEvent.click(screen.getByTestId('new-deployment-next'))),
         ),

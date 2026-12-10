@@ -428,6 +428,12 @@ class Deployment(Entity):
             or {}
         )
 
+    async def renew_monitor_key(self) -> dict:
+        """Make a fresh 30-day read-only Google Cloud key for this deployment; the hub stores it and ends the older one."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        return await HubProxy.call("POST", self.type, self.id, "monitor-key", strict=True) or {}
+
     async def revoke(self, provider: str) -> list[str]:
         """Take back ``provider``: the machine's next token ask is refused."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
@@ -1135,6 +1141,11 @@ class Deployment(Entity):
             return await self.authorize(provider, list(body.get("permissions") or []))
 
         return await self._answer("authorize", run)
+
+    @action.post(action_name="renew_monitor_key")
+    async def renew_monitor_key_action(self):
+        """`POST /deployment/<id>/renew_monitor_key` — a fresh read-only cloud key; answers `{email, expires_at}`."""
+        return await self._answer("renew_monitor_key", self.renew_monitor_key)
 
     @action.get(action_name="timeline")
     async def timeline_action(self):

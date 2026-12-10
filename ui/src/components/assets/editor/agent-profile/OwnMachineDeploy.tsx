@@ -2,7 +2,7 @@ import type { Agent, AgentRequirement, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { Button } from '@src/components/ui/button';
@@ -13,7 +13,8 @@ import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
-import { DeploymentValueFields, notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
+import { DeploymentEnvironmentTable, envRows, referencedValues, type EnvRef } from './DeploymentEnvironmentTable';
+import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
@@ -61,6 +62,8 @@ export function OwnMachineDeploy({
   const [asking, setAsking] = useState<(DeploymentMove & { nodeId: string }) | null>(null);
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const [refs, setRefs] = useState<Record<string, EnvRef>>({});
+  const rows = useMemo(() => envRows(needs), [needs]);
   const activity = useActivitySpec('deploy', project.typeId.toString());
   const busy = sending || !!placing;
 
@@ -113,6 +116,7 @@ export function OwnMachineDeploy({
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
         values: typedValues(needs, typed),
+        references: referencedValues(rows, refs),
       });
       const deploymentId = data.deployment?.id ?? data.deployment_id;
       setRefused(null);
@@ -168,11 +172,21 @@ export function OwnMachineDeploy({
               onChange={(readiness) => setRefused({ ...refused, readiness })}
             />
           ) : (
-            <DeploymentValueFields
-              needs={needs}
+            <DeploymentEnvironmentTable
+              rows={rows}
               typed={typed}
-              onType={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+              refs={refs}
+              projectId={project.id}
               disabled={busy}
+              madeAtLaunch={() => false}
+              onOwnKey={() => undefined}
+              onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+              onRef={(name, ref) =>
+                setRefs((prev) => {
+                  const rest = Object.fromEntries(Object.entries(prev).filter(([k]) => k !== name));
+                  return ref ? { ...rest, [name]: ref } : rest;
+                })
+              }
             />
           )}
           {failure && (

@@ -141,9 +141,95 @@ async def test_a_typed_bare_variable_is_declared_for_the_person_and_stored_on_th
     monkeypatch.setattr(credential_service, "template_named", nothing)
     monkeypatch.setattr(credential_service, "save_credential", save)
     ctx = SimpleNamespace(
-        values={"GCP_KEY": {"GCP_KEY": "v"}}, project=SimpleNamespace(id="p"), deployment=SimpleNamespace(id="d")
+        values={"GCP_KEY": {"GCP_KEY": "v"}},
+        references={},
+        project=SimpleNamespace(id="p"),
+        deployment=SimpleNamespace(id="d"),
     )
     await agent_cloud_deploy._store_values(ctx)
     assert [(s["scope"], s["deployment_id"], s["values"], s["auto_declare"]) for s in saved] == [
         ("user", "d", {"GCP_KEY": "v"}, True)
     ]
+
+
+def test_a_value_can_be_named_by_its_vault_key_instead_of_typed():
+    body = DeployRequest(references={"notion": {"NOTION_API_KEY": {"vault": "personal", "key": "NOTION_API_KEY"}}})
+    ref = body.references["notion"]["NOTION_API_KEY"]
+    assert (ref.vault, ref.key) == ("personal", "NOTION_API_KEY")
+    with pytest.raises(ValidationError):
+        DeployRequest(references={"notion": {"X": {"vault": "personal"}}})
+
+
+async def test_a_reference_is_written_to_the_credential_and_no_value_is_read(monkeypatch):
+    from flow_sdk.builtin import credential_service as cs
+    from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
+
+    class Var:
+        secret_ref = None
+
+    class Spec:
+        vars = {"V": Var()}
+
+    written = {}
+
+    async def named(*a, **k):
+        return Spec()
+
+    async def write(spec, refs):
+        written.update(refs)
+
+    monkeypatch.setattr(cs, "credential_named", named)
+    monkeypatch.setattr(cs, "_write_refs", write)
+    ref = SecretRefSpec(vault="personal", key="HELD")
+    await cs.set_credential_refs("c", {"V": ref}, project=None)
+    assert written == {"V": ref}
+    with pytest.raises(cs.CredentialError, match="not a variable"):
+        await cs.set_credential_refs("c", {"X": ref}, project=None)
+
+
+async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
+    from pydantic import SecretStr
+
+    from flow_sdk.builtin import credential_service as cs
+
+    class Store:
+        def __init__(self, fail=None):
+            self.fail = fail
+
+        async def load(self, keys):
+            if self.fail:
+                raise self.fail
+            return {k: SecretStr("x") for k in keys if k == "HELD"}
+
+    async def project(_):
+        return None
+
+    monkeypatch.setattr(cs, "_project_of", project)
+    monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": object()})
+    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store())
+    assert (await cs.vault_has("p", "personal", "HELD"))["found"] is True
+    assert (await cs.vault_has("p", "personal", "NOPE"))["reason"] == "not_found"
+    monkeypatch.setattr(
+        cs, "_vault_store", lambda vaults, name: Store(cs.CredentialError("sign in", code="needs_connection"))
+    )
+    answer = await cs.vault_has("p", "personal", "HELD")
+    assert answer["found"] is False and answer["reason"] == "not_signed_in"
+
+
+async def test_the_hub_makes_the_cloud_key_only_when_asked(monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy as acd
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    calls = []
+
+    async def call(method, *parts, **kw):
+        calls.append((method, parts))
+        return {}
+
+    monkeypatch.setattr(HubProxy, "call", call)
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=False, deployment=SimpleNamespace(id="d")))
+    assert calls == []
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=True, deployment=SimpleNamespace(id="d")))
+    assert calls == [("POST", ("deployment", "d", "monitor-key"))]

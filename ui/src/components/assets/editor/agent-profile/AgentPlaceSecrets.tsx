@@ -75,6 +75,12 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
     .filter((i) => i.requirement.kind === 'credential')
     .map((i) => ({ name: i.requirement.name, vars: i.vars.length > 0 ? i.vars : i.requirement.vars }));
   const overrides = overrideRows(required, inventory);
+  // Values the hub makes (a read-only cloud key that expires): they get a "Renew key" instead of "Use mine".
+  const hubMade = new Set(
+    (readiness?.items ?? [])
+      .filter((i) => i.requirement.kind === 'credential' && i.requirement.hub_made)
+      .flatMap((i) => (i.vars.length > 0 ? i.vars : i.requirement.vars)),
+  );
 
   const small = (label: string, key: string, run: () => Promise<unknown>, testId: string) => (
     <BusyButton
@@ -182,12 +188,19 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
               {t`written ${when(row.written)}`}
               {row.placed && ` · ${row.placed.event} ${when(row.placed.ts)}`}
             </span>
-            {small(
-              t`Use mine`,
-              row.name,
-              () => credentialsService.useMine(deployment.id, [row.name]),
-              `agent-place-secret-rotate-${row.name}`,
-            )}
+            {hubMade.has(row.name)
+              ? small(
+                  t`Renew key`,
+                  row.name,
+                  () => deployment.renewMonitorKey(),
+                  `agent-place-secret-renew-${row.name}`,
+                )
+              : small(
+                  t`Use mine`,
+                  row.name,
+                  () => credentialsService.useMine(deployment.id, [row.name]),
+                  `agent-place-secret-rotate-${row.name}`,
+                )}
           </div>
         ))}
       </section>

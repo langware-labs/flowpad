@@ -30,7 +30,14 @@ import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
 import { AgentDeployChecklist } from './AgentDeployChecklist';
 import { DeploymentSecretsGate, DeploySecretsLine } from './DeploymentSecretsGate';
-import { DeploymentValueFields, notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
+import {
+  DeploymentEnvironmentTable,
+  envRows,
+  referencedValues,
+  type EnvRef,
+  type EnvRow,
+} from './DeploymentEnvironmentTable';
+import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { AGENT_MACHINE_SIZES, MACHINE_SIZE_PRICE, MACHINE_SIZE_SPECS, type MachineBilling } from './agent-vocabularies';
@@ -95,7 +102,9 @@ export function NewDeploymentDialog({
   const [sourceKind, setSourceKind] = useState<DeploymentSourceKind>('commit');
   const [sourceRef, setSourceRef] = useState('');
   const [headCommit, setHeadCommit] = useState('');
-  const [step, setStep] = useState<'machine' | 'setup'>('machine');
+  const [step, setStep] = useState<'machine' | 'audience' | 'setup'>('machine');
+  // Who uses it: `me` is one machine for its owner alone (no outside channels), `team` one machine everyone reaches.
+  const [audience, setAudience] = useState<'me' | 'team'>('team');
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize | null>(null);
   const [launching, setLaunching] = useState(false);
@@ -111,6 +120,11 @@ export function NewDeploymentDialog({
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   // Typed here, sent with Launch: nothing is stored, and no row exists, until then. Blank keeps what is there.
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Named in the Environment table by where they live (a vault key): read at Launch, never typed here.
+  const [refs, setRefs] = useState<Record<string, EnvRef>>({});
+  const [ownKeys, setOwnKeys] = useState<string[]>([]);
+  // Required credentials the project holds no value for, by name (the Secrets line reads them).
+  const [missingNames, setMissingNames] = useState<string[]>([]);
   // `null`: unchecked — the deployed agent spends its owner's capped default.
   const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
   const [agentMode, setAgentMode] = useState<AgentModeValue>(DEFAULT_AGENT_MODE);
@@ -125,6 +139,17 @@ export function NewDeploymentDialog({
   // Private launches no machine: each person's starts on their first message.
   const privately = !!mainAgentId && agentMode.mode === AgentMode.Private;
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
+  // The Environment link's counter: red while a required value is missing (and then it hides blue), else blue for
+  // optional values nobody has set yet. A value typed or named in the table counts as set.
+  const rows = useMemo(() => envRows(needs), [needs]);
+  const madeAtLaunch = (row: EnvRow) =>
+    row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
+  const isSet = (variable: string) =>
+    !!typed[variable] || !!refs[variable] || rows.some((r) => r.variable === variable && madeAtLaunch(r));
+  const requiredLeft = rows.filter(
+    (r) => !r.optional && !isSet(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
+  ).length;
+  const optionalLeft = rows.filter((r) => r.optional && !isSet(r.variable)).length;
   const environmentValid = ENVIRONMENT_RE.test(environment) && !RESERVED_ENVIRONMENTS.has(environment);
   // The deploy's own refusal (409 `not_ready`): what that placement's machine still lacks. Never
   // asked ahead of a Launch — planning mints the hub's row for an environment, so it waits for one.
@@ -133,16 +158,18 @@ export function NewDeploymentDialog({
   // retry of a refused launch moves it too.
   const [asking, setAsking] = useState<DeploymentMove | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
-  // A refusal is about values: show the tab that can fix it.
+  // A refusal is about values: show the tab that can fix it, wherever Launch was pressed.
   useEffect(() => {
-    if (refused) setSetupTab('values');
+    if (!refused) return;
+    setSetupTab('values');
+    setStep('setup');
   }, [refused]);
   // The hub publishes which providers a deployment may use; only their billings are offered.
   const { providers, isLoading: providersLoading } = useDeployProviders();
   const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
   const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
   const machine = size ? { provider: BILLING_PROVIDER[shownBilling], size } : null;
-  const cloud = step === 'setup' && machine !== null;
+  const cloud = step !== 'machine' && machine !== null;
   const price = size ? MACHINE_SIZE_PRICE[shownBilling][size] : null;
 
   useEffect(() => {
@@ -206,11 +233,13 @@ export function NewDeploymentDialog({
         deploymentId: moving ?? refused?.deployment.id,
         confirmMove: moving ? true : undefined,
         values: typedValues(needs, typed),
+        references: referencedValues(rows, refs),
+        monitorKey: rows.some(madeAtLaunch) || undefined,
         ...(mainAgentId
           ? {
               identity: 'deployment' as const,
               agentMode: agentMode.mode,
-              channels: agentMode.channels,
+              channels: audience === 'me' ? [] : agentMode.channels,
               idlePauseSeconds: agentMode.idleSeconds,
             }
           : {}),
@@ -278,9 +307,17 @@ export function NewDeploymentDialog({
             )}
           </span>
           <ChevronRight className="h-3 w-3" />
-          <span className={cn(step === 'setup' && 'font-medium text-foreground')}>
-            <Trans>2 Setup</Trans>
+          <span className={cn(step === 'audience' && 'font-medium text-foreground')}>
+            <Trans>2 Who uses it</Trans>
           </span>
+          {step === 'setup' && (
+            <>
+              <ChevronRight className="h-3 w-3" />
+              <span className="font-medium text-foreground">
+                <Trans>Settings</Trans>
+              </span>
+            </>
+          )}
         </div>
 
         {step === 'machine' ? (
@@ -330,7 +367,6 @@ export function NewDeploymentDialog({
                         type="button"
                         role="radio"
                         aria-checked={size === s}
-                        title={MACHINE_SIZE_SPECS[shownBilling][s]}
                         className={cn(
                           'flex-1 rounded-md border py-2.5 text-sm transition-colors',
                           size === s ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
@@ -342,6 +378,9 @@ export function NewDeploymentDialog({
                         data-testid={`new-deployment-size-${s}`}
                       >
                         {t(machineSizeName[s])}
+                        <span className="block text-[11px] text-muted-foreground">
+                          {MACHINE_SIZE_SPECS[shownBilling][s]}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -364,6 +403,80 @@ export function NewDeploymentDialog({
                 </p>
               </>
             )}
+          </div>
+        ) : step === 'audience' ? (
+          <div className="flex flex-col gap-4" data-testid="new-deployment-audience">
+            {mainAgent && (
+              <div className="hidden">
+                <DeploySecretsLine
+                  key={mainAgent.id}
+                  agent={mainAgent}
+                  onMissing={setSecretsMissing}
+                  onMissingNames={setMissingNames}
+                />
+              </div>
+            )}
+            <div className="flex gap-2" role="radiogroup" aria-label={t`Who uses it`}>
+              {(
+                [
+                  ['me', t`Only me`, t`An agent for my personal use, like inbox-manager.`],
+                  ['team', t`My team`, t`An agent for me and other team members, like a QA agent.`],
+                ] as const
+              ).map(([value, label, help]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={audience === value}
+                  disabled={launching}
+                  className={cn(
+                    'flex flex-1 flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors',
+                    audience === value ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
+                  )}
+                  onClick={() => setAudience(value)}
+                  data-testid={`new-deployment-audience-${value}`}
+                >
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-xs text-muted-foreground">{help}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              <button
+                type="button"
+                className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => setStep('setup')}
+                data-testid="new-deployment-open-settings"
+              >
+                <Trans>Settings</Trans>
+              </button>
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => {
+                  setSetupTab('values');
+                  setStep('setup');
+                }}
+                data-testid="new-deployment-open-environment"
+              >
+                <Trans>Environment</Trans>
+                {requiredLeft > 0 ? (
+                  <span
+                    className="rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-[18px] text-white"
+                    data-testid="new-deployment-environment-required"
+                  >
+                    {requiredLeft}
+                  </span>
+                ) : optionalLeft > 0 ? (
+                  <span
+                    className="rounded-full bg-blue-500 px-1.5 text-[11px] font-semibold leading-[18px] text-white"
+                    data-testid="new-deployment-environment-optional"
+                  >
+                    {optionalLeft}
+                  </span>
+                ) : null}
+              </button>
+            </div>
           </div>
         ) : (
           machine && (
@@ -414,6 +527,7 @@ export function NewDeploymentDialog({
                     onChange={setAgentMode}
                     disabled={launching}
                     sendsEmail={sendsEmail}
+                    hideMode
                   />
                 )}
               </div>
@@ -460,7 +574,14 @@ export function NewDeploymentDialog({
                 className={cn('flex flex-col gap-3', setupTab !== 'values' && 'hidden')}
                 data-testid="new-deployment-tab-values"
               >
-                {mainAgent && <DeploySecretsLine key={mainAgent.id} agent={mainAgent} onMissing={setSecretsMissing} />}
+                {mainAgent && (
+                  <DeploySecretsLine
+                    key={mainAgent.id}
+                    agent={mainAgent}
+                    onMissing={setSecretsMissing}
+                    onMissingNames={setMissingNames}
+                  />
+                )}
                 <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Label htmlFor="new-deployment-environment" className="text-xs">
@@ -513,11 +634,21 @@ export function NewDeploymentDialog({
                   </span>
                 </div>
                 {!refused && (
-                  <DeploymentValueFields
-                    needs={needs}
+                  <DeploymentEnvironmentTable
+                    rows={rows}
                     typed={typed}
-                    onType={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+                    refs={refs}
+                    madeAtLaunch={madeAtLaunch}
+                    onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
+                    projectId={project.id}
                     disabled={launching}
+                    onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+                    onRef={(name, ref) =>
+                      setRefs((prev) => {
+                        const rest = Object.fromEntries(Object.entries(prev).filter(([k]) => k !== name));
+                        return ref ? { ...rest, [name]: ref } : rest;
+                      })
+                    }
                   />
                 )}
                 <TokenAllocationField
@@ -545,8 +676,33 @@ export function NewDeploymentDialog({
         )}
 
         <DialogFooter className="items-center gap-2 border-t pt-3">
-          {step === 'machine' ? (
-            <Button disabled={!size} onClick={() => setStep('setup')} data-testid="new-deployment-next">
+          {step === 'audience' ? (
+            <>
+              <Button
+                variant="ghost"
+                disabled={launching}
+                onClick={() => setStep('machine')}
+                data-testid="new-deployment-back"
+              >
+                <ChevronLeft className="me-1.5 h-4 w-4" />
+                <Trans>Back</Trans>
+              </Button>
+              <Button
+                disabled={blocked || requiredLeft > 0}
+                title={requiredLeft > 0 ? t`Set the required values first — open Environment.` : undefined}
+                onClick={() => void launch()}
+                data-testid="new-deployment-launch"
+              >
+                {launching ? (
+                  <Loader2 className="me-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <Rocket className="me-1.5 h-4 w-4" />
+                )}
+                <Trans>Launch</Trans>
+              </Button>
+            </>
+          ) : step === 'machine' ? (
+            <Button disabled={!size} onClick={() => setStep('audience')} data-testid="new-deployment-next">
               <Trans>Next</Trans>
               <ChevronRight className="ms-1.5 h-4 w-4" />
             </Button>
@@ -579,7 +735,7 @@ export function NewDeploymentDialog({
               <Button
                 variant="ghost"
                 disabled={launching}
-                onClick={() => setStep('machine')}
+                onClick={() => setStep('audience')}
                 data-testid="new-deployment-back"
               >
                 <ChevronLeft className="me-1.5 h-4 w-4" />

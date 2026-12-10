@@ -508,6 +508,11 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     await this.post('authorize', { provider, permissions });
   }
 
+  /** A fresh 30-day read-only Google Cloud key; the older one ends. */
+  async renewMonitorKey(): Promise<void> {
+    await this.post('renew_monitor_key', {});
+  }
+
   /** Take `provider` back: the machine's next token ask is refused. */
   async revoke(provider: string): Promise<void> {
     await this.post('authorize', { provider, revoke: true });

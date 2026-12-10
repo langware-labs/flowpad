@@ -35,6 +35,7 @@ import { Button } from '@src/components/ui/button';
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
 import { AgentDeployWatch } from './AgentDeployWatch';
+import { AgentIdeTab } from './AgentIdeTab';
 import { AgentPlacesColumn, AgentSummaryPlaces } from './AgentPlacesColumn';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { AgentRequestLine } from './AgentRequestLine';
@@ -476,6 +477,11 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
             onValueChange={openTab}
           >
             <TabsList className="self-start">
+              {!hub && (
+                <TabsTrigger value="ide" data-testid="agent-tab-ide">
+                  <Trans>IDE</Trans>
+                </TabsTrigger>
+              )}
               <TabsTrigger value="summary" data-testid="agent-tab-summary">
                 <Trans>Summary</Trans>
               </TabsTrigger>
@@ -507,6 +513,20 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                 )}
               </TabsTrigger>
             </TabsList>
+            {!hub && (
+              <TabsContent value="ide" className="mt-3 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+                {tab === 'ide' && (
+                  <AgentIdeTab
+                    agent={agent}
+                    local={localPlace?.deployment ?? null}
+                    instructions={promptEditor()}
+                    canDeploy={canDeploy}
+                    onDeploy={() => setWizardOpen(true)}
+                    onChanged={reloadPlaces}
+                  />
+                )}
+              </TabsContent>
+            )}
             <TabsContent
               value="instructions"
               className="mt-3 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"

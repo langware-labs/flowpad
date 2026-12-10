@@ -27,6 +27,7 @@ from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_TOOL,
     REQUIREMENT_VARIABLE,
 )
+from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.token_allocation_spec import TokenAllocationSpec
 from flow_sdk.worldview.models import AgentMode
@@ -67,6 +68,11 @@ class DeployRequest(DataSpec):
     #: Values typed in the deploy dialog, ``{credential: {variable: value}}``: stored on the placement before
     #: the readiness gate, so one Launch is enough and an abandoned dialog leaves no row. Never logged.
     values: dict[str, dict[str, str]] = Field(default_factory=dict, repr=False)
+    #: A value named by where it lives instead of typed, ``{credential: {variable: {vault, key}}}``: only the
+    #: reference travels; the machine reads the vault itself during its setup. A variable in both is the typed value.
+    references: dict[str, dict[str, SecretRefSpec]] = Field(default_factory=dict)
+    #: The hub makes the deployment's read-only cloud key at Launch (a requirement marked ``hub_made``): nothing is typed.
+    monitor_key: bool = False
     #: What to deploy: a tag, a release or a commit; ``source_ref`` names it (empty: the checkout's HEAD).
     source_kind: Literal["tag", "release", "commit"] = "commit"
     source_ref: Optional[str] = None
@@ -169,6 +175,8 @@ class DeployContext:
     deployment: Optional["Deployment"] = None
     ready: Optional["ReadinessSpec"] = None
     values: Optional[dict[str, dict[str, str]]] = field(default=None, repr=False)
+    references: dict[str, dict[str, Any]] = field(default_factory=dict)
+    monitor_key: bool = False
     source_kind: str = "commit"
     source_ref: Optional[str] = None
     #: ``DeployRequest.mode_fields``, sent with the hub's deploy.
@@ -335,6 +343,7 @@ async def _store_values(ctx: DeployContext) -> None:
         credential_named,
         save_credential,
         set_credential_by_name,
+        set_credential_refs,
         template_named,
     )
     from flow_sdk.schema.data_spec.credential_contract import SCOPE_USER  # noqa: PLC0415
@@ -354,6 +363,24 @@ async def _store_values(ctx: DeployContext) -> None:
             )
             continue
         await set_credential_by_name(name, values, project_id=str(ctx.project.id), deployment_id=deployment_id)
+    # A reference is written as the variable's ``secret_ref``, never resolved here: the machine signs in to the vault
+    # and reads the value itself during its setup, so the value never passes through this computer or the request.
+    for name, refs in (ctx.references or {}).items():
+        typed = (ctx.values or {}).get(name, {})
+        await set_credential_refs(name, {v: r for v, r in refs.items() if v not in typed}, project=ctx.project)
+
+
+async def _make_monitor_key(ctx: DeployContext) -> None:
+    # The hub makes the key, stores it as the placement's own value and places it on the machine: it never comes back here.
+    if not ctx.monitor_key:
+        return
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+    try:
+        await HubProxy.call("POST", "deployment", str(ctx.deployment.id), "monitor-key", strict=True)
+    except HubError as exc:
+        raise RuntimeError(f"Cannot make the read-only cloud key: {exc}") from exc
 
 
 async def _check_readiness(ctx: DeployContext) -> str:
@@ -443,6 +470,7 @@ DEPLOYMENT_STEPS = [
     DeployStep("dependencies", "Share its dependencies", _share_dependencies, inline=True),
     DeployStep("plan", "Plan the deployment", _plan, inline=True),
     DeployStep("values", "Store the values you typed", _store_values, inline=True),
+    DeployStep("monitor_key", "Make the read-only cloud key", _make_monitor_key, inline=True),
     # The gate: a missing blocking item refuses the deploy before a machine is paid for; a missing secret warns.
     DeployStep("readiness", "Check what it needs", _check_readiness, inline=True),
     DeployStep("machine", "Start a machine", _start_machine),
@@ -484,6 +512,8 @@ async def run_deployment_steps(
     machine_size: Optional[str] = None,
     deployment_id: Optional[str] = None,
     values: Optional[dict[str, dict[str, str]]] = None,
+    references: Optional[dict[str, dict[str, Any]]] = None,
+    monitor_key: bool = False,
     source_kind: str = "commit",
     source_ref: Optional[str] = None,
     mode_fields: Optional[dict[str, Any]] = None,
@@ -514,6 +544,8 @@ async def run_deployment_steps(
         machine_size,
         deployment_id,
         values=values,
+        references=dict(references or {}),
+        monitor_key=monitor_key,
         source_kind=source_kind,
         source_ref=source_ref,
         mode_fields=dict(mode_fields or {}),

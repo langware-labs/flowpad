@@ -51,6 +51,8 @@ test('the model is picked from a searchable list of the models the source offers
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();
   await dialog.getByTestId('new-deployment-next').click();
+  // "Who uses it" first; its Settings link opens Setup.
+  await dialog.getByTestId('new-deployment-open-settings').click();
   // Setup is three tabs (aeb735d41): the token allocation lives with the machine's values.
   await dialog.getByTestId('new-deployment-tab-values-button').click();
   await dialog.getByTestId('token-allocation-toggle').click();

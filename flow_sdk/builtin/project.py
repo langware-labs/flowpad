@@ -3396,6 +3396,8 @@ class Project(SetupSkippable, Entity):
         main_agent=None,
         token_allocation: Any = _UNSET,
         values: Optional[dict] = None,
+        references: Optional[dict] = None,
+        monitor_key: bool = False,
         deployment_id: Optional[str] = None,
         mode_fields: Optional[dict] = None,
     ) -> dict:
@@ -3422,6 +3424,8 @@ class Project(SetupSkippable, Entity):
             machine_size=machine_size,
             deployment_id=deployment_id,
             values=values,
+            references=references,
+            monitor_key=monitor_key,
             source_kind=source_kind,
             source_ref=source_ref,
             mode_fields=mode_fields,
@@ -3479,6 +3483,8 @@ class Project(SetupSkippable, Entity):
                 main_agent=main,
                 token_allocation=body.token_allocation if body.allocation_given else _UNSET,
                 values=body.values,
+                references=body.references,
+                monitor_key=body.monitor_key,
                 deployment_id=body.deployment_id,
                 mode_fields=body.mode_fields,
             )

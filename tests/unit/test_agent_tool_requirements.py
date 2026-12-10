@@ -132,3 +132,8 @@ async def test_a_tool_with_no_installer_warns_and_never_blocks_setup(monkeypatch
     [row] = await project_setup._tool_rows(SimpleNamespace(typeid="project-1"), needs, {})
 
     assert not project_setup.to_do(row) and not needs.gaps and "no installer" in row.note
+
+
+def test_a_requirement_is_required_unless_it_says_optional():
+    assert RequirementSpec(kind="credential", name="notion").optional is False
+    assert RequirementSpec.model_validate({"kind": "variable", "name": "X", "optional": True}).optional is True

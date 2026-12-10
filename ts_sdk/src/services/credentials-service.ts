@@ -228,6 +228,15 @@ export enum VaultAccess {
   UNKNOWN = 'unknown',
 }
 
+/** What `vaultHas` answers: whether the vault holds the key, and why not when it does not. */
+export interface VaultKeyCheck {
+  vault: string;
+  key: string;
+  found: boolean;
+  reason: '' | 'not_found' | 'not_signed_in' | string;
+  detail: string;
+}
+
 /** A vault's access on this computer and what can be done about it (`VaultAccessSpec`). */
 export interface VaultAccessState {
   state: VaultAccess;
@@ -649,6 +658,14 @@ export class CredentialsService {
       vaults: res?.vaults ?? [],
       test: res?.test,
     };
+  }
+
+  /** Does `vault` hold `key`? A pure check: no value is read back. `not_signed_in` says the manager cannot be read from here. */
+  async vaultHas(projectId: string, vault: string, key: string): Promise<VaultKeyCheck> {
+    const action = this.action('vault-has', 'POST');
+    action.bodyParameters = { project_id: projectId, vault, key };
+    const res = await dataManager.callAction<unknown, Partial<VaultKeyCheck>>(action);
+    return { vault, key, found: !!res?.found, reason: res?.reason ?? '', detail: res?.detail ?? '' };
   }
 
   /** Run `vault`'s secret-manager setup wizard on this computer: install its CLI, sign in, check the vault. */
