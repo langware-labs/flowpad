@@ -116,19 +116,12 @@ export function SetValuePanel({
             data-testid="set-value-direct"
           />
           <p className="text-xs text-muted-foreground">
-            <Trans>
-              Travels with the Launch and is placed on the machine. Not recommended — prefer a secret manager.
-            </Trans>
+            {row.hubMade ? (
+              <Trans>Paste a JSON key of a read-only service account from your own cloud project.</Trans>
+            ) : (
+              <Trans>Sent with the Launch. A secret manager is safer.</Trans>
+            )}
           </p>
-          {row.hubMade && (
-            <p className="text-xs text-muted-foreground" data-testid="set-value-own-key-help">
-              <Trans>
-                Your own key: in your cloud project create a service account, give it read-only (viewer) roles only,
-                create a JSON key for it and paste that key here. Flowpad makes and renews keys only inside its own
-                organization.
-              </Trans>
-            </p>
-          )}
         </>
       ) : (
         <>

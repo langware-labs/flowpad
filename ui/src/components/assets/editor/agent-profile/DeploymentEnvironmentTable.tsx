@@ -9,6 +9,7 @@ import { type AgentRequirement } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { SetValuePanel } from './SetValuePanel';
 
 /** A value named by where it lives instead of typed: the project's vault and the key in it. */
@@ -70,6 +71,7 @@ export function DeploymentEnvironmentTable({
   disabled,
   madeAtLaunch,
   onOwnKey,
+  onHubKey,
   onTyped,
   onRef,
 }: {
@@ -82,6 +84,8 @@ export function DeploymentEnvironmentTable({
   madeAtLaunch: (row: EnvRow) => boolean;
   /** The person brings their own value for a row the hub would have made. */
   onOwnKey: (variable: string) => void;
+  /** The person goes back to the key the hub makes: their own value for the row is dropped. Absent: no way back. */
+  onHubKey?: (variable: string) => void;
   /** A value typed directly (`''` clears it). Setting one clears the row's reference, and the other way round. */
   onTyped: (variable: string, value: string) => void;
   onRef: (variable: string, ref: EnvRef | null) => void;
@@ -130,7 +134,18 @@ export function DeploymentEnvironmentTable({
           const direct = !!typed[row.variable];
           return (
             <tr key={`${row.credential}.${row.variable}`} className="border-t">
-              <td className="py-1.5 font-mono">{row.variable}</td>
+              <td className="max-w-[14rem] py-1.5 pe-4 font-mono">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="block truncate" data-testid={`new-deployment-name-${row.variable}`}>
+                        {row.variable}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>{row.variable}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </td>
               <td className="py-1.5 text-muted-foreground">
                 {row.kind === 'credential' ? <Trans>credential</Trans> : <Trans>variable</Trans>}
                 {row.optional ? <Trans> · optional</Trans> : <Trans> · required</Trans>}
@@ -164,6 +179,21 @@ export function DeploymentEnvironmentTable({
                     <span className="text-muted-foreground">
                       <Trans>not set</Trans>
                     </span>
+                  )}
+                  {row.hubMade && onHubKey && !madeAtLaunch(row) && (
+                    <button
+                      type="button"
+                      className="text-muted-foreground underline"
+                      disabled={disabled}
+                      onClick={() => {
+                        onTyped(row.variable, '');
+                        onRef(row.variable, null);
+                        onHubKey(row.variable);
+                      }}
+                      data-testid={`new-deployment-hub-key-${row.variable}`}
+                    >
+                      <Trans>Use the key made at launch</Trans>
+                    </button>
                   )}
                   {madeAtLaunch(row) ? null : (
                     <Button

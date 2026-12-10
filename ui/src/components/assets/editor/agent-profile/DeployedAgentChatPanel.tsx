@@ -10,11 +10,14 @@ import { badgeVariants } from '@src/components/ui/badge';
 import { errorMessage } from '@src/lib/error-message';
 import { Button } from '@src/components/ui/button';
 import { Textarea } from '@src/components/ui/textarea';
+import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 interface DeployedAgentChatPanelProps {
   agent: Agent;
   deployment: Deployment;
+  /** Running here on this computer to try it, not deployed: no "deployed" wording, no machine session. */
+  trying?: boolean;
 }
 
 /** Where this viewer's conversation with one placement's chat is remembered (a per-viewer convenience). */
@@ -54,7 +57,7 @@ interface ShownMessage extends AgentChatMessage {
  * forwards to the hub, the hub to the box). "Open a session" is the owner's other
  * door: a process on that machine, for looking under the hood.
  */
-export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatPanelProps) {
+export function DeployedAgentChatPanel({ agent, deployment, trying = false }: DeployedAgentChatPanelProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [conversationId, setConversationId] = useState<string | null>(() => remembered(deployment.id));
@@ -142,31 +145,47 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
   };
 
   return (
-    <div className="flex h-[32rem] min-h-0 flex-col border-t bg-background" data-testid="deployed-agent-chat">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <AgentAvatar agent={agent} className="h-8 w-8 text-xs" data-testid="deployed-agent-chat-avatar" />
+    <div
+      className={cn('flex min-h-0 flex-col bg-background', trying ? 'flex-1' : 'h-[32rem] border-t')}
+      data-testid="deployed-agent-chat"
+    >
+      <div className={cn('flex shrink-0 items-center gap-2 border-b px-3', trying ? 'h-9' : 'py-2')}>
+        <AgentAvatar
+          agent={agent}
+          className={cn('text-xs', trying ? 'h-6 w-6' : 'h-8 w-8')}
+          data-testid="deployed-agent-chat-avatar"
+        />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold" data-testid="deployed-agent-chat-title">
             {agent.displayName}
           </div>
-          <button
-            type="button"
-            className={badgeVariants({
-              variant: 'secondary',
-              className: 'mt-0.5 cursor-pointer px-1.5 py-0 text-[10px]',
-            })}
-            onClick={() => navigation.openDock(agent.dockPointer)}
-            data-testid="deployed-agent-chat-agent-link"
-          >
-            <Trans>Deployed agent</Trans>
-          </button>
+          {!trying && (
+            <button
+              type="button"
+              className={badgeVariants({
+                variant: 'secondary',
+                className: 'mt-0.5 cursor-pointer px-1.5 py-0 text-[10px]',
+              })}
+              onClick={() => navigation.openDock(agent.dockPointer)}
+              data-testid="deployed-agent-chat-agent-link"
+            >
+              <Trans>Deployed agent</Trans>
+            </button>
+          )}
         </div>
         <Button variant="ghost" size="sm" onClick={newChat} data-testid="deployed-agent-chat-new">
           <Trans>New chat</Trans>
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => void openSession()} data-testid="deployed-agent-open-session">
-          <Trans>Open a session on this machine</Trans>
-        </Button>
+        {!trying && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void openSession()}
+            data-testid="deployed-agent-open-session"
+          >
+            <Trans>Open a session on this machine</Trans>
+          </Button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" data-testid="deployed-agent-chat-messages">
@@ -176,7 +195,11 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
           </p>
         ) : messages.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            <Trans>Send a message to this deployed agent.</Trans>
+            {trying ? (
+              <Trans>Send a message to the agent.</Trans>
+            ) : (
+              <Trans>Send a message to this deployed agent.</Trans>
+            )}
           </p>
         ) : (
           messages.map((message, index) => (
@@ -222,7 +245,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
               void send();
             }
           }}
-          placeholder={t`Message this deployed agent…`}
+          placeholder={trying ? t`Message the agent…` : t`Message this deployed agent…`}
           className="min-h-[2.5rem] flex-1 resize-none text-sm"
           disabled={!chat}
           data-testid="deployed-agent-chat-input"

@@ -39,6 +39,8 @@ real people can reach it, so this topic is the one where the user's go matters m
    changes where it runs, not how it behaves.
 2. List what it needs in `requirements` (names of credentials, variables and tools —
    `modes/build.md` step 3.6; limit what it may run, step 3.7).
+   A read-only cloud (GCP) key the hub can make for the deployment: mark that credential
+   `"hub_made": true`, so the deploy dialog shows "Created at launch" instead of asking for a value.
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
    when to hand off to a person.
 4. **A channel has no display.** Someone writing by email, WhatsApp or the chat

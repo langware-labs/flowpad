@@ -192,16 +192,20 @@ interface DeploySecretsLineProps {
   onMissing?: (missing: number) => void;
   /** The same, by credential name: so a value typed or named in the table can take its credential off the list. */
   onMissingNames?: (names: string[]) => void;
+  /** Credentials the deploy dialog already covers (typed, named in a vault, or made at launch): never "missing". */
+  covered?: string[];
 }
 
 /**
  * The deploy dialog's one Secrets line: each credential the agent requires, ✓ when the project holds its value,
  * ⚠ missing when not. Never a refusal — a value set later reaches the machines then.
  */
-export function DeploySecretsLine({ agent, onMissing, onMissingNames }: DeploySecretsLineProps) {
+export function DeploySecretsLine({ agent, onMissing, onMissingNames, covered = [] }: DeploySecretsLineProps) {
   const { t } = useLingui();
   const { rows } = useAgentSecrets(agent);
-  const { marks, missing } = deploySecretMarks(rows ?? []);
+  const base = deploySecretMarks(rows ?? []);
+  const marks = base.marks.map((m) => (covered.includes(m.name) ? { ...m, ok: true } : m));
+  const missing = marks.filter((m) => !m.ok).length;
   useEffect(() => {
     if (!rows) return;
     onMissing?.(missing);

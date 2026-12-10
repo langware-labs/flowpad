@@ -1383,6 +1383,11 @@ msgstr "{0}: {questions} שאלות, {1} שלבים"
 msgid "{0}: agent, again"
 msgstr "{0}: סוכן, שוב"
 
+#. placeholder {0}: row.name
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "{0}: connected"
+msgstr ""
+
 #. placeholder {0}: p.email
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 msgid "{0}: the amount must be a number."
@@ -2233,6 +2238,14 @@ msgstr "לצוות {teamName} כבר יש גישה ל-{projectName}."
 msgid "{teamName} now has access, but the invite message wasn't sent."
 msgstr "לצוות {teamName} יש כעת גישה, אבל הודעת ההזמנה לא נשלחה."
 
+#: src/components/assets/editor/agent-profile/AgentNeedMarks.tsx
+msgid "{title} — connected"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentNeedMarks.tsx
+msgid "{title} — not connected yet"
+msgstr ""
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "{title} › Connected"
 msgstr "{title} › מחובר"
@@ -2647,6 +2660,10 @@ msgstr "▶ #{seq} הורץ מחדש בתור {shortId}"
 msgid "▶ replayed as {shortId}"
 msgstr "▶ הורץ מחדש בתור {shortId}"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "○ Not built yet"
+msgstr ""
+
 #: src/components/help/help-request.tsx
 msgid "● Your turn"
 msgstr "● התור שלך"
@@ -2658,6 +2675,11 @@ msgstr "● התור שלך"
 #: src/components/help/help-request.tsx
 #~ msgid "☑ 1 task for you · {0}"
 #~ msgstr "☑ משימה אחת בשבילך · {0}"
+
+#. placeholder {0}: row.name
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "⚠ {0} — required, not set"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "⚠ missing"
@@ -7440,6 +7462,10 @@ msgstr "כלי צ'אט"
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
 msgid "Chat view"
 msgstr "תצוגת צ׳אט"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Chat with the agent"
+msgstr ""
 
 #: src/components/chats-navigator/ChatsNavigator.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
@@ -12663,6 +12689,7 @@ msgid "Detail"
 msgstr "פרטים"
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #: src/components/assets/editor/agent-trace/AgentTraceView.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/connections-manager/harness-connection-rows.tsx
@@ -13195,6 +13222,7 @@ msgstr "הושלם"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
@@ -16903,6 +16931,10 @@ msgstr "קרה {0} פעמים"
 msgid "Happened again"
 msgstr "קרה שוב"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Happy with it? Deploy… puts it on a machine that keeps running."
+msgstr ""
+
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Harness · sessions"
 msgstr "רתמה · סשנים"
@@ -17086,6 +17118,7 @@ msgstr "קבצים מוסתרים"
 msgid "Hidden from your stream inbox"
 msgstr "מוסתר מהדואר הנכנס שלכם"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/footer/BrowserChip.tsx
 msgid "Hide"
 msgstr "הסתרה"
@@ -18204,6 +18237,7 @@ msgstr "הוראה (הנחיית סוכן)"
 msgid "instruction ref"
 msgstr "הפניה להנחיה"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -19263,6 +19297,11 @@ msgstr "ההשקה לא מפעילה מכונה. המכונה של כל אדם �
 #: src/pages/entry/InstallLanding.tsx
 msgid "Launch workspace"
 msgstr "הפעילו את סביבת העבודה"
+
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Launching {0}…"
+msgstr ""
 
 #: src/pages/entry/LaunchLanding.tsx
 msgid "Launching runs the steps below against your account."
@@ -20984,6 +21023,7 @@ msgstr "הצעה להודעה"
 msgid "Message the agent"
 msgstr "כתבו הודעה לסוכן"
 
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
 #: src/components/terminal/interactive-terminal/ChatComposerBar.tsx
 msgid "Message the agent…"
@@ -21787,6 +21827,10 @@ msgstr "שם {0} חדש"
 msgid "New {label} chat"
 msgstr "שיחה חדשה של {label}"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "New agent"
+msgstr ""
+
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "New analysis"
 msgstr "ניתוח חדש"
@@ -21867,6 +21911,7 @@ msgid "New dataset"
 msgstr "מאגר נתונים חדש"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "New deployment"
@@ -22214,6 +22259,10 @@ msgstr "לא הוגדרו וו-וצקי סוכן"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "No agent without a mailbox"
 msgstr "אין סוכן בלי תיבת דואר"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "No agent yet."
+msgstr ""
 
 #: src/components/items/home-tabs.tsx
 #~ msgid "No agents yet. Make one in 60 seconds and talk to it on Slack, WhatsApp or Telegram."
@@ -24128,8 +24177,8 @@ msgid "Not running"
 msgstr "לא פועלת"
 
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
-msgid "Not running — press Run to try it here"
-msgstr ""
+#~ msgid "Not running — press Run to try it here"
+#~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Not running on this computer"
@@ -24516,6 +24565,10 @@ msgstr "אין מה להציג עבור {owner}."
 #: src/pages/hub-browse/HubEntityView.tsx
 msgid "Nothing to show."
 msgstr "אין מה להציג"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Nothing to talk to yet."
+msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
 msgid "Nothing waits on you. Open tasks lists the requests waiting for a reply."
@@ -26672,6 +26725,10 @@ msgstr "הדביקו מזהה סשן של Claude CLI (UUID) כדי לשחזר א
 msgid "Paste a Google Cloud API key, or the whole service-account JSON file (IAM → Service accounts → Keys → JSON)."
 msgstr "הדביקו מפתח API של Google Cloud, או את כל קובץ ה-JSON של חשבון השירות (IAM → Service accounts → Keys → JSON)."
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Paste a JSON key of a read-only service account from your own cloud project."
+msgstr ""
+
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Paste a key first"
 msgstr "הדביקו מפתח קודם"
@@ -26788,6 +26845,10 @@ msgstr "מושהה"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Paused"
 msgstr "מושהה"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Paused — not running"
+msgstr ""
 
 #: src/components/data-sources/source-attention.ts
 msgid "Paused — nothing is fetched from this channel."
@@ -32192,6 +32253,10 @@ msgid "Send a message first — no transcript yet"
 msgstr "שלחו הודעה תחילה — אין עדיין תמלול"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "Send a message to the agent."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Send a message to this deployed agent."
 msgstr "שליחת הודעה לסוכן הפרוס"
 
@@ -32387,6 +32452,10 @@ msgstr "נשלח לשולחן העבודה שלכם — אשרו שם."
 #: src/pages/entry/MessageLanding.tsx
 msgid "Sent via FlowPad"
 msgstr "נשלח באמצעות Flowpad"
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Sent with the Launch. A secret manager is safer."
+msgstr ""
 
 #. placeholder {0}: labelForType(sent[1])
 #: src/notifications/renderDesktopNotification.ts
@@ -34694,6 +34763,14 @@ msgstr "ההרצה מתחילה כשאחד מאלה קורה"
 msgid "State"
 msgstr "מצב"
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "State: paused"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "State: running"
+msgstr ""
+
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "stated"
 msgstr "הוצהר"
@@ -34718,6 +34795,7 @@ msgstr "סטטוס"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/StatChips.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
 #: src/components/connections-manager.tsx
 #: src/components/conversation/DiagnosisCard.tsx
@@ -36675,8 +36753,12 @@ msgid "the token acts as {0}"
 msgstr "האסימון פועל בשם {0}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The token allocation cannot work — see Values."
-msgstr "הקצאת הטוקנים לא יכולה לעבוד — ראו Values."
+msgid "The token allocation cannot work — see Agent."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#~ msgid "The token allocation cannot work — see Values."
+#~ msgstr "הקצאת הטוקנים לא יכולה לעבוד — ראו Values."
 
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "The token source has no model for size {size}."
@@ -38393,8 +38475,8 @@ msgid "Transport"
 msgstr "Transport"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "Travels with the Launch and is placed on the machine. Not recommended — prefer a secret manager."
-msgstr ""
+#~ msgid "Travels with the Launch and is placed on the machine. Not recommended — prefer a secret manager."
+#~ msgstr ""
 
 #: src/components/graph-view/TagGraphView.tsx
 msgid "Tree"
@@ -39286,6 +39368,10 @@ msgstr "השתמשו בהצעה"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Use the default home"
 msgstr "השתמשו בדף הבית המוגדר כברירת מחדל"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "Use the key made at launch"
+msgstr ""
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Use the project default in this session"
@@ -40427,6 +40513,10 @@ msgstr ""
 msgid "Where your server answers Meta's API. https only."
 msgstr "הכתובת שבה השרת עונה ל-API של Meta. https בלבד."
 
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Where: <0>This computer</0> (local)"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
 msgstr "האם הטקסט שבו הסוכן מסיים סבב נשלח לאדם. \"רק כשהוא לבד\": נשלח כשאף אחד מהצוות לא לקח את השיחה לטיפול. \"ברירת מחדל\": ערוץ הסוכן קובע; סוכן מרכז תמיכה משיב רק כשהוא לבד."
@@ -41279,8 +41369,8 @@ msgid "Your own bot"
 msgstr "הבוט שלך"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "Your own key: in your cloud project create a service account, give it read-only (viewer) roles only, create a JSON key for it and paste that key here. Flowpad makes and renews keys only inside its own organization."
-msgstr ""
+#~ msgid "Your own key: in your cloud project create a service account, give it read-only (viewer) roles only, create a JSON key for it and paste that key here. Flowpad makes and renews keys only inside its own organization."
+#~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Your own machine"

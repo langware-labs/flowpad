@@ -28,7 +28,11 @@ import { useDeployProviders } from '@src/hooks/use-deploy-providers';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 
 import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
+import type { ActivityProgressSpec } from '@sdk/activity';
+import { useWatch } from '@sdk/react/hooks';
+
 import { AgentDeployChecklist } from './AgentDeployChecklist';
+import { DeployProgress } from './DeployProgress';
 import { DeploymentSecretsGate, DeploySecretsLine } from './DeploymentSecretsGate';
 import {
   DeploymentEnvironmentTable,
@@ -108,6 +112,9 @@ export function NewDeploymentDialog({
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize | null>(null);
   const [launching, setLaunching] = useState(false);
+  // A taken-on deploy keeps the dialog open: its steps (screen 15) until the machine is placed, or Hide.
+  const [ended, setEnded] = useState(false);
+  const [progress, setProgress] = useState<{ activity: DeployActivity; deploymentId?: string } | null>(null);
   // Tri-state from the checklist: `null` (still checking) never disables Launch.
   const [ready, setReady] = useState<boolean | null>(null);
   // Required credentials with no value in the project yet: Launch still goes ahead.
@@ -133,6 +140,8 @@ export function NewDeploymentDialog({
   const [setupTab, setSetupTab] = useState<SetupTab>('agent');
   // The agent's built-in email: Private would refuse a scheduled send to anyone but the machine's own person.
   const mainAgentTypeId = useMemo(() => (mainAgent ? new TypeId(Agent.type, mainAgent.id) : null), [mainAgent]);
+  // The deploy reports on its project, and its first steps run inside the request: watch from Launch, not from the answer.
+  useWatch(project.typeId, launching || !!progress);
   const { rows: mainAgentChannels, specFor: channelSpecFor } = useAttachedChannels(mainAgentTypeId);
   // A provisioned channel is the agent's own address (its built-in email) — asked of the driver, never by name.
   const sendsEmail = mainAgentChannels.some((s) => channelSpecFor(s.provider)?.provisioned);
@@ -146,6 +155,10 @@ export function NewDeploymentDialog({
     row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const isSet = (variable: string) =>
     !!typed[variable] || !!refs[variable] || rows.some((r) => r.variable === variable && madeAtLaunch(r));
+  // A credential whose every variable is set here (typed, named, or made at launch) is no longer "missing".
+  const covered = [...new Set(rows.map((r) => r.credential))].filter((name) =>
+    rows.filter((r) => r.credential === name).every((r) => isSet(r.variable)),
+  );
   const requiredLeft = rows.filter(
     (r) => !r.optional && !isSet(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
   ).length;
@@ -250,8 +263,10 @@ export function NewDeploymentDialog({
           ? t`Private deployment: no machine starts now. Each person's starts on their first message.`
           : t`Deployment running in the background`,
       });
+      const deploymentId = data.deployment?.id ?? data.deployment_id;
+      if (data.activity && !privately) return setProgress({ activity: data.activity, deploymentId });
       onOpenChange(false);
-      await onLaunched(data.deployment?.id ?? data.deployment_id);
+      await onLaunched(deploymentId);
     } catch (e) {
       // The refusal names the planned placement and what it lacks; its fixes go there.
       const notReady = notReadyOf(e);
@@ -285,6 +300,36 @@ export function NewDeploymentDialog({
     cn(
       'flex-1 rounded px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
       on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+    );
+
+  const finish = () => {
+    const id = progress?.deploymentId;
+    setProgress(null);
+    setEnded(false);
+    onOpenChange(false);
+    void onLaunched(id);
+  };
+
+  if (progress)
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && finish()}>
+        <DialogContent className="max-w-lg" data-testid="new-deployment-progress">
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>New deployment</Trans>
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm font-medium">
+            <Trans>Launching {mainAgent?.displayName ?? project.name}…</Trans>
+          </p>
+          <DeployProgress activity={progress.activity} onEnded={() => setEnded(true)} />
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" onClick={finish} data-testid="new-deployment-hide">
+              {ended ? <Trans>Done</Trans> : <Trans>Hide</Trans>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     );
 
   return (
@@ -413,6 +458,7 @@ export function NewDeploymentDialog({
                   agent={mainAgent}
                   onMissing={setSecretsMissing}
                   onMissingNames={setMissingNames}
+                  covered={covered}
                 />
               </div>
             )}
@@ -530,6 +576,17 @@ export function NewDeploymentDialog({
                     hideMode
                   />
                 )}
+                <TokenAllocationField
+                  project={project}
+                  mainAgent={mainAgent}
+                  environment={environment}
+                  provider={machine.provider}
+                  deploymentId={null}
+                  identity={mainAgentId ? 'deployment' : undefined}
+                  value={tokenAllocation}
+                  onChange={setTokenAllocation}
+                  disabled={launching}
+                />
               </div>
               <div
                 className={cn('flex flex-col gap-3', setupTab !== 'code' && 'hidden')}
@@ -569,6 +626,7 @@ export function NewDeploymentDialog({
                     data-testid="new-deployment-source-ref"
                   />
                 </div>
+                <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
               </div>
               <div
                 className={cn('flex flex-col gap-3', setupTab !== 'values' && 'hidden')}
@@ -580,9 +638,9 @@ export function NewDeploymentDialog({
                     agent={mainAgent}
                     onMissing={setSecretsMissing}
                     onMissingNames={setMissingNames}
+                    covered={covered}
                   />
                 )}
-                <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Label htmlFor="new-deployment-environment" className="text-xs">
                     <Trans>Environment</Trans>
@@ -640,6 +698,7 @@ export function NewDeploymentDialog({
                     refs={refs}
                     madeAtLaunch={madeAtLaunch}
                     onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
+                    onHubKey={(variable) => setOwnKeys((prev) => prev.filter((v) => v !== variable))}
                     projectId={project.id}
                     disabled={launching}
                     onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
@@ -651,17 +710,6 @@ export function NewDeploymentDialog({
                     }
                   />
                 )}
-                <TokenAllocationField
-                  project={project}
-                  mainAgent={mainAgent}
-                  environment={environment}
-                  provider={machine.provider}
-                  deploymentId={null}
-                  identity={mainAgentId ? 'deployment' : undefined}
-                  value={tokenAllocation}
-                  onChange={setTokenAllocation}
-                  disabled={launching}
-                />
                 {refused && (
                   <DeploymentSecretsGate
                     project={project}
@@ -723,7 +771,7 @@ export function NewDeploymentDialog({
                 </span>
               ) : allocationProblem ? (
                 <span className="me-auto text-xs text-destructive" data-testid="new-deployment-allocation-blocked">
-                  <Trans>The token allocation cannot work — see Values.</Trans>
+                  <Trans>The token allocation cannot work — see Agent.</Trans>
                 </span>
               ) : mainAgent && secretsMissing > 0 ? (
                 <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-secrets-missing">
@@ -763,10 +811,12 @@ export function NewDeploymentDialog({
   );
 }
 
+type DeployActivity = Pick<ActivityProgressSpec, 'path' | 'subject_entity'>;
+
 type SetupTab = 'agent' | 'code' | 'values';
 
-/** The Setup step's topics: who answers (Agent), what runs (Code), what it needs (Values) — the last one
- *  wears a ✓ once the checklist is ready. */
+/** The Setup step's topics: who answers (Agent), what runs (Code, with the checklist before a deploy), what it needs
+ *  (Values — environment variables only). Code wears a ✓ once the checklist is ready. */
 function SetupTabs({
   value,
   onChange,
@@ -800,7 +850,7 @@ function SetupTabs({
           data-testid={`new-deployment-tab-${tab}-button`}
         >
           {label}
-          {tab === 'values' && ready === true && <span className="text-green-500">✓</span>}
+          {tab === 'code' && ready === true && <span className="text-green-500">✓</span>}
         </button>
       ))}
     </div>

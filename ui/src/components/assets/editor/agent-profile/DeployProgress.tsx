@@ -38,12 +38,15 @@ export function DeployProgress({ activity, onEnded }: DeployProgressProps) {
     onEnded(spec.state === 'completed', spec.message ?? null);
   }, [spec, onEnded]);
 
+  // The store drops a finished run 2s after its end; the steps stay on screen until the caller leaves.
+  const shown = useRef<Step[]>([]);
   const steps: Step[] = (spec?.children ?? []).map((child: ActivityProgressSpec) => ({
     id: child.name,
     label: child.label ?? child.name,
     status: STEP_STATUS[child.state],
     detail: STEP_STATUS[child.state] === 'error' ? (child.message ?? undefined) : undefined,
   }));
-  if (steps.length === 0) return null;
-  return <StepList steps={steps} testId="deploy-progress" testIdPrefix="deploy-progress" />;
+  if (steps.length > 0) shown.current = steps;
+  if (shown.current.length === 0) return null;
+  return <StepList steps={shown.current} testId="deploy-progress" testIdPrefix="deploy-progress" />;
 }
