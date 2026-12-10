@@ -115,9 +115,11 @@ beforeEach((context: any) => {
 
 const rowsOf = queryConversationMessages;
 
+const allHubMessages = async (convId: string): Promise<any[]> =>
+  (await hubJson(helperToken, `/graph/conversation/${convId}/messages`)) as any[];
 // The hub's own ``ticket_event`` lines (a pickup, a close) are the ticket's log, not what people said.
-const hubMessages = async (convId: string): Promise<any[]> =>
-  ((await hubJson(helperToken, `/graph/conversation/${convId}/messages`)) as any[]).filter((m) => m.kind !== 'ticket_event');
+const said = (messages: any[]): any[] => messages.filter((m) => m.kind !== 'ticket_event');
+const hubMessages = async (convId: string): Promise<any[]> => said(await allHubMessages(convId));
 
 const sameLine = (text: string | undefined, line: string): boolean =>
   text === line || text === `${line}\n\nDiagnosis: not requested`;
@@ -214,9 +216,10 @@ describe('a ten-turn support conversation', () => {
 
   it('both stream inboxes hold exactly the hub\'s twenty messages, one row each', async () => {
     expect(convId, 'the ticket exists').toBeTruthy();
-    expect(await hubMessages(convId)).toHaveLength(TURNS * 2);
+    const all = await allHubMessages(convId);
+    expect(said(all)).toHaveLength(TURNS * 2);
     // Each Stream Inbox mirrors the whole ticket, its ticket_event log lines (the pickup) included.
-    const hubIds = ((await hubJson(helperToken, `/graph/conversation/${convId}/messages`)) as any[]).map((m) => m.id).sort();
+    const hubIds = all.map((m) => m.id).sort();
 
     await postApi(helper.apiUrl, `/graph/data_source/${source.id}/request_poll`, {});
     const helperRows: any[] = await pollUntil(
