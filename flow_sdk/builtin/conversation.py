@@ -1091,13 +1091,7 @@ class Conversation(ProjectedFields, Entity):
 
         owed_bodies = []
         async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
-            if self.awaits_hub and self.remote:
-                # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
-                # read-modify-write) can bring the flag back; opening again would re-share with people who
-                # already joined ("User has already accepted") and hold every later message back.
-                self.awaits_hub = False
-                await self.save()
-            elif self.awaits_hub and not await self._open_on_hub(force=force):
+            if not await self._stage_zero(force=force):
                 return
             for fm in await self._owed_messages(force=force):
                 if delivery_rank(fm.delivery_status) < delivery_rank(DeliveryStatus.SENT):
@@ -1114,6 +1108,24 @@ class Conversation(ProjectedFields, Entity):
         if bodies:
             for fm in owed_bodies:
                 await _upload_body_and_finalize(fm, **upload_options)
+
+    async def open_on_hub_only(self) -> None:
+        """Stage 0 alone — create the conversation on the hub without sending any message (a person
+        ask shared before its request message is ready). Under the delivery lock, so it never races
+        ``deliver()``; a failure lands on the opening message and the next delivery tries again."""
+        async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
+            await self._stage_zero(force=False)
+
+    async def _stage_zero(self, *, force: bool) -> bool:
+        """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and self.remote:
+            # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
+            # read-modify-write) can bring the flag back; opening again would re-share with people who
+            # already joined ("User has already accepted") and hold every later message back.
+            self.awaits_hub = False
+            await self.save()
+            return True
+        return not self.awaits_hub or await self._open_on_hub(force=force)
 
     async def _open_on_hub(self, *, force: bool) -> bool:
         """Stage 0: a conversation captured here for the hub (an ask for help) is created there
