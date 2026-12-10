@@ -87,7 +87,7 @@ const ExecutionMessage: React.FC<ExecutionMessageProps> = ({
   const hasTime = !Number.isNaN(sentAt.getTime());
   const timeNode = hasTime ? (
     <span
-      className="text-[11px] text-muted-foreground tabular-nums"
+      className="text-[11px] tabular-nums text-muted-foreground"
       title={sentAt.toLocaleString()}
       data-testid="execution-message-time"
     >
@@ -138,6 +138,7 @@ const ExecutionMessage: React.FC<ExecutionMessageProps> = ({
           compact
           links={links}
           typedListNumbers
+          rawHtml={!isUser}
         />
         {isStreaming && (
           <span className="mt-1 inline-flex" aria-label={t`Assistant is responding`}>

@@ -12,6 +12,7 @@ import { linkEventProps, type LinkHandlers } from '@src/components/links/link-ev
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { hostOf, isWebUrl, LONG_ADDRESS } from '@src/lib/link-kind';
 import remarkLinkRefs from '@src/lib/remark-link-refs';
+import remarkHtmlAsText from '@src/lib/remark-html-as-text';
 import remarkListNumbers from '@src/lib/remark-list-numbers';
 import { resolveTextDirection, type TextDirection } from '@src/lib/text-direction';
 
@@ -258,7 +259,14 @@ function linkedAnchors(links: LinkHandlers): Partial<Components> {
       const title = long ? bare : undefined;
       if (typeof ref !== 'string') {
         return (
-          <a href={href} dir={dir} title={title} target="_blank" rel="noopener noreferrer" className={MARKDOWN_LINK_CLASS}>
+          <a
+            href={href}
+            dir={dir}
+            title={title}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={MARKDOWN_LINK_CLASS}
+          >
             {label}
           </a>
         );
@@ -289,6 +297,7 @@ export const MarkdownView = ({
   dataImages = false,
   links = null,
   typedListNumbers = false,
+  rawHtml = true,
 }: {
   value: string;
   compact?: boolean;
@@ -302,6 +311,8 @@ export const MarkdownView = ({
   components?: Partial<Components>;
   /** Number each ordered-list item as typed (`3.`, `5.`), not counted from the first. For chat. */
   typedListNumbers?: boolean;
+  /** Read HTML written in the text. Off for text a person typed, so `<ENV VAR NAME>` shows as typed, not as a dropped tag. */
+  rawHtml?: boolean;
   /** Draw inline `data:image/` images (a QR code in a setup question). Off by default. */
   dataImages?: boolean;
   /**
@@ -320,10 +331,15 @@ export const MarkdownView = ({
   const anchors = useMemo(() => (links ? linkedAnchors(links) : undefined), [links]);
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, ...(typedListNumbers ? [remarkListNumbers] : []), ...(links ? [remarkLinkRefs] : [])]}
+      remarkPlugins={[
+        remarkGfm,
+        ...(rawHtml ? [] : [remarkHtmlAsText]),
+        ...(typedListNumbers ? [remarkListNumbers] : []),
+        ...(links ? [remarkLinkRefs] : []),
+      ]}
       // `dataImages` and `links` never meet: a setup question has no link source.
       rehypePlugins={[
-        rehypeRaw,
+        ...(rawHtml ? [rehypeRaw] : []),
         links ? [rehypeSanitize, linkRefSchema] : dataImages ? [rehypeSanitize, dataImageSchema] : rehypeSanitize,
         rehypeHighlight,
       ]}
