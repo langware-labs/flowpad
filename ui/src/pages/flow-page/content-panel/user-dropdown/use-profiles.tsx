@@ -22,7 +22,7 @@ async function openProfile(instance: string): Promise<void> {
 
 function ProfileRow({ profile, onRenamed }: { profile: FlowpadProfile; onRenamed: () => void }) {
   const { t } = useLingui();
-  const label = profile.name ?? profile.email ?? profile.instance;
+  const label = profile.name ?? profile.instance;
   const [draft, setDraft] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
 

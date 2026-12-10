@@ -338,7 +338,7 @@ class BaseInstanceSettings:
             claude_commands_dir=claude_home / "commands",
             claude_plans_dir=claude_home / "plans",
             claude_workflows_dir=claude_home / "workflows",
-            # ``~/docs`` is prod's. Every other instance sharing the user's home
+            # ``~/docs`` is every profile's. Every other instance sharing the user's home
             # (``oss``, ``dev-1``, an e2e ``test-*``) keeps its user docs in its own
             # instance dir — a test that leaves a document behind otherwise leaves
             # it in the user's real vault, where prod lists it as theirs (906 test
@@ -583,7 +583,7 @@ class BaseInstanceSettings:
     def workspace_root(self) -> Path:
         """Where this instance's projects live — the agent mount ROOT.
 
-        ``~/Flowpad workspace`` is prod's. Any other instance (``oss``, ``dev-1``, an e2e
+        ``~/Flowpad workspace`` is every profile's. Any other instance (``oss``, ``dev-1``, an e2e
         ``test-*``) keeps its projects in its own instance dir, ``<instance_dir>/workspace``:
         nothing it creates lands among the user's real projects, and deleting the instance
         dir removes them with it. ``is_protected_path`` exempts this subtree's projects from
@@ -597,7 +597,7 @@ class BaseInstanceSettings:
     def workspaces_home(self) -> Path:
         """Where a NEW user-created workspace's folder goes by default — ``<it>/<name>``.
 
-        ``~/Flowpad`` is prod's. Any other instance gets ``<instance_dir>/workspaces``:
+        ``~/Flowpad`` is every profile's. Any other instance gets ``<instance_dir>/workspaces``:
         beside its workspace root, never inside it (a root's top-level folders are projects).
         """
         if _is_profile(self.instance_name):

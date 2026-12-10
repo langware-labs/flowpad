@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  */
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-export const HUB = process.env.PROFILES_HUB_URL || 'http://localhost:8093';
+const HUB = process.env.PROFILES_HUB_URL || 'http://localhost:8093';
 export const PORT = Number(process.env.PROFILES_BE_PORT || 6450);
 export const USER_A = process.env.PROFILES_USER_A || 'dev-5@local.test';
 const PASSWORD_A = process.env.PROFILES_USER_A_PW || 'dev-5-pw-1234';
@@ -99,11 +99,10 @@ export function stopRig(rig: Rig): void {
   }
 }
 
-export async function api<T>(rig: Rig, method: string, route: string, body?: unknown): Promise<T> {
+export async function api<T>(rig: Rig, method: string, route: string): Promise<T> {
   const answer = await fetch(`${rig.api}/api/v1/profiles${route}`, {
     method,
-    headers: { 'x-cookie-gate': rig.token, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'x-cookie-gate': rig.token },
   });
   const payload = await answer.json();
   if (!answer.ok) throw new Error(`${method} ${route}: ${JSON.stringify(payload)}`);

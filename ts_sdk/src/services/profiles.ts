@@ -13,8 +13,7 @@ export interface FlowpadProfile {
 }
 
 export type ProfileSignIn =
-  | { status: 'waiting'; instance: string }
-  | { status: 'ready'; instance: string }
+  | { status: 'waiting' | 'ready'; instance: string }
   /** That account already has the profile `existing`; nothing was added. */
   | { status: 'duplicate'; existing: string; email: string | null };
 

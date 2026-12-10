@@ -21,10 +21,6 @@ function parse(url) {
 }
 
 /** A page of an added profile: plain http on this machine, on a port of the profile band. */
-function isProfileUrl(url) {
-  return isProfile(parse(url));
-}
-
 function isProfile(parsed) {
   if (!parsed || parsed.protocol !== 'http:' || !LOOPBACK_HOSTS.has(parsed.hostname)) return false;
   const port = Number(parsed.port);
@@ -44,4 +40,4 @@ function backendUrlFor(pageUrl, backendUrl) {
   return isProfile(parsed) ? parsed.origin : backendUrl;
 }
 
-module.exports = { PROFILE_PORT_BASE, PROFILE_PORT_SPAN, isProfileUrl, isAppUrl, backendUrlFor };
+module.exports = { PROFILE_PORT_BASE, PROFILE_PORT_SPAN, isAppUrl, backendUrlFor };

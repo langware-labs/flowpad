@@ -6,7 +6,7 @@
  */
 
 const assert = require('assert');
-const { isAppUrl, isProfileUrl, PROFILE_PORT_BASE, PROFILE_PORT_SPAN } = require('./app-origin');
+const { isAppUrl, PROFILE_PORT_BASE, PROFILE_PORT_SPAN } = require('./app-origin');
 
 const BACKEND = 'http://localhost:9007';
 const first = PROFILE_PORT_BASE;
@@ -29,7 +29,6 @@ for (const url of [
 ]) {
   assert.strictEqual(isAppUrl(url, BACKEND), false, `not the app: ${url}`);
 }
-assert.strictEqual(isProfileUrl(`${BACKEND}/`), false, 'the default profile is not an added one');
 
 // The band is the backend's (flow_sdk/profiles): a change there must be made here too.
 {

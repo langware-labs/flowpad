@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from flow_sdk.instances.atomic import locked, read_json, write_json_atomic
 from flow_sdk.profiles.names import DEFAULT_PROFILE, is_profile, profile_number
@@ -27,8 +28,10 @@ from flow_sdk.profiles.names import DEFAULT_PROFILE, is_profile, profile_number
 __all__ = [
     "DEFAULT_PROFILE",
     "ProfileError",
+    "add_profile",
+    "available",
     "create_profile",
-    "gate_token",
+    "enter_profile",
     "is_profile",
     "list_profiles",
     "profile_env",
@@ -95,7 +98,18 @@ def _instances() -> list[str]:
 def _profile_data(instance: str) -> dict:
     """``instance``'s ``profile.json``: ``port``, ``name``, and ``pending`` while "Add profile" has
     created it and nobody signed in yet (not a profile to show until then)."""
-    return read_json(_dir(instance) / PROFILE_FILE)
+    return read_json(_profile_path(instance))
+
+
+def _profile_path(instance: str) -> Path:
+    return _dir(instance) / PROFILE_FILE
+
+
+def available() -> bool:
+    """Profiles exist on a person's own machine: not on a box the hub runs, not on another kind of instance."""
+    from flow_sdk.instance_settings.runtime import get_assigned_compute_node, own_sandbox_id  # noqa: PLC0415
+
+    return is_profile(_settings().instance_name) and not (own_sandbox_id() or get_assigned_compute_node())
 
 
 def profile_port(instance: str, data: dict | None = None) -> int:
@@ -161,11 +175,11 @@ def _taken_by_another(instance: str, port: int) -> bool:
 
 
 def _principal(instance: str) -> dict:
-    from flow_sdk.cli.app_config import PRINCIPAL_KEY, USER_KEY  # noqa: PLC0415
+    """The account signed in to ``instance``; empty while nobody is."""
+    from flow_sdk.cli.app_config import PRINCIPAL_KEY, USER_KEY, as_principal  # noqa: PLC0415
 
     config = read_json(_dir(instance) / "config.json")
-    record = config.get(PRINCIPAL_KEY) or config.get(USER_KEY)
-    return record if isinstance(record, dict) else {}
+    return as_principal(config.get(PRINCIPAL_KEY) or config.get(USER_KEY)) or {}
 
 
 def list_profiles() -> list[dict[str, Any]]:
@@ -199,8 +213,9 @@ def create_profile() -> str:
     behind by an abandoned sign-in is removed first."""
     root = _settings().instances_root
     root.mkdir(parents=True, exist_ok=True)
-    for leftover in [name for name in _instances()[1:] if _profile_data(name).get("pending")]:
-        remove_profile(leftover)
+    for name in _instances()[1:]:
+        if _profile_data(name).get("pending"):
+            remove_profile(name)
     with locked(root / ".profiles.lock"):
         taken_numbers = {profile_number(p.name) for p in root.iterdir() if is_profile(p.name)}
         number = next(n for n in range(2, 10_000) if n not in taken_numbers)
@@ -228,8 +243,7 @@ def _port_is_free(port: int) -> bool:
 
 def _free_port() -> int:
     """The first port of the band that no profile holds and nothing else on this machine listens on."""
-    root = _settings().instances_root
-    held = {read_json(root / name / PROFILE_FILE).get("port") for name in _instances()[1:]}
+    held = {_profile_data(name).get("port") for name in _instances()[1:]}
     for port in range(PORT_BASE, PORT_BASE + PORT_SPAN):
         if port not in held and _port_is_free(port):
             return port
@@ -251,7 +265,7 @@ def sign_in_state(instance: str) -> dict[str, Any]:
     """Where "Add profile" stands for the pending ``instance``: ``waiting`` for the sign-in, ``ready``
     (a new account — it is a profile now), or ``duplicate`` (that account already has the profile
     ``existing``; the new one is removed)."""
-    path = _dir(instance) / PROFILE_FILE
+    path = _profile_path(instance)
     data = read_json(path)
     if not data:
         raise ProfileError("not_found", f"No profile {instance!r}")
@@ -269,7 +283,7 @@ def sign_in_state(instance: str) -> dict[str, Any]:
 
 def rename_profile(instance: str, name: str) -> None:
     """Set the shown name; empty goes back to the account's email."""
-    path = _dir(instance) / PROFILE_FILE
+    path = _profile_path(instance)
     data = read_json(path)
     if instance != DEFAULT_PROFILE and not data:
         raise ProfileError("not_found", f"No profile {instance!r}")
@@ -282,7 +296,6 @@ def profile_env(instance: str) -> dict[str, str]:
     from flow_sdk.utils.environment import without_worker_signal  # noqa: PLC0415
 
     env = without_worker_signal()
-    test_key = env.get(ENV_TEST_PROFILE_SOD_KEY)
     for key in _PARENT_ONLY_ENV:
         env.pop(key, None)
     env.update(
@@ -293,7 +306,7 @@ def profile_env(instance: str) -> dict[str, str]:
             "MINIHUB_RELOAD": "false",
         }
     )
-    if test_key:
+    if test_key := env.get(ENV_TEST_PROFILE_SOD_KEY):
         env["SOD_ENC_KEY"] = test_key
     return env
 
@@ -323,7 +336,7 @@ def start_profile(instance: str) -> None:
 
 
 def _start_locked(instance: str) -> None:
-    path = _dir(instance) / PROFILE_FILE
+    path = _profile_path(instance)
     port = profile_port(instance)
     if _serves(instance, port):
         return
@@ -354,7 +367,7 @@ def _start_locked(instance: str) -> None:
 def stop_profile(instance: str) -> None:
     if instance == DEFAULT_PROFILE:
         raise ProfileError("default_profile", "The default profile is stopped by the app")
-    if _is_running(instance) or (_dir(instance) / "server.json").exists():
+    if (_dir(instance) / "server.json").exists():
         _flow(instance, "stop", timeout=60)
 
 
@@ -378,7 +391,52 @@ def remove_profile(instance: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def gate_token(instance: str) -> str | None:
+def add_profile() -> dict[str, Any]:
+    """ "Add profile": a new empty profile, started, with its sign-in open in the browser. A profile
+    that cannot get that far is removed again."""
+    instance = create_profile()
+    try:
+        start_profile(instance)
+        _start_sign_in(instance)
+    except Exception:
+        remove_profile(instance)
+        raise
+    return {"instance": instance, "status": "waiting"}
+
+
+def _start_sign_in(instance: str) -> None:
+    """Ask the new profile's own backend to open its sign-in, asking for a different account."""
+    import httpx  # noqa: PLC0415
+
+    from flow_sdk.instance_settings.cookie_gate import _HEADER_NAME  # noqa: PLC0415
+
+    token = _gate_token(instance)
+    try:
+        response = httpx.post(
+            f"http://127.0.0.1:{profile_port(instance)}/api/v1/cloud/login",
+            params={"fresh_account": "true"},
+            headers={_HEADER_NAME: token} if token else {},
+            timeout=30.0,
+        )
+    except httpx.HTTPError as exc:
+        raise ProfileError("sign_in_failed", f"The new profile could not start its sign-in: {exc}") from exc
+    if response.status_code >= 400:
+        raise ProfileError("sign_in_failed", f"The new profile could not start its sign-in: {response.text[:300]}")
+
+
+def enter_profile(instance: str) -> dict[str, Any]:
+    """Start ``instance`` if it is down and answer the URL that opens it in a window (through its gate)."""
+    from flow_sdk.instance_settings.cookie_gate import _QUERY_NAME  # noqa: PLC0415
+    from flow_sdk.server.grants import GATE_PATH  # noqa: PLC0415
+
+    if instance != DEFAULT_PROFILE:
+        start_profile(instance)
+    token = _gate_token(instance)
+    query = urlencode({**({_QUERY_NAME: token} if token else {}), "next": "/"})
+    return {"instance": instance, "url": f"http://localhost:{profile_port(instance)}{GATE_PATH}?{query}"}
+
+
+def _gate_token(instance: str) -> str | None:
     """``instance``'s cookie-gate token (its backend writes it on first use)."""
     from flow_sdk.instance_settings.cookie_gate import _TOKEN_FILENAME  # noqa: PLC0415
 

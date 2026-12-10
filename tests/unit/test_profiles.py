@@ -1,6 +1,8 @@
 """Profiles: another account on the same machine — its own instance, the default profile's folders."""
 
 import json
+import socket
+import subprocess
 
 import pytest
 
@@ -48,7 +50,7 @@ def test_added_profile_shares_the_folders_but_not_the_personal_home(flow_home):
 
 
 def _add(flow_home, user_id, email):
-    """"Add profile" through to a signed-in profile."""
+    """ "Add profile" through to a signed-in profile."""
     instance = profiles.create_profile()
     _sign_in(flow_home, instance, user_id, email)
     assert profiles.sign_in_state(instance)["status"] == "ready"
@@ -73,8 +75,6 @@ def test_create_list_rename_remove(flow_home):
 
 
 def test_a_port_another_program_listens_on_is_skipped(flow_home):
-    import socket
-
     with socket.socket() as busy:
         busy.bind(("127.0.0.1", 0))
         taken = busy.getsockname()[1]
@@ -129,8 +129,6 @@ def test_an_abandoned_add_is_cleared_by_the_next_one(flow_home):
 
 def _recorded_flow(monkeypatch):
     """Replace the CLI runner: record what was asked, answer success."""
-    import subprocess
-
     calls = []
 
     def fake(instance, *args, timeout=0):
@@ -142,8 +140,6 @@ def _recorded_flow(monkeypatch):
 
 
 def test_start_moves_a_profile_whose_port_another_program_holds(flow_home, monkeypatch):
-    import socket
-
     added = profiles.create_profile()
     port = profiles.profile_port(added)
     calls = _recorded_flow(monkeypatch)

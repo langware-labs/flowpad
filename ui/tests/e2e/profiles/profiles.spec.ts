@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, hubUnavailable, startRig, stopRig, USER_A, type Rig } from './rig';
+import { api, hubUnavailable, PORT, startRig, stopRig, USER_A, type Rig } from './rig';
 
 /**
  * Flowpad profiles, end to end: add a profile from the account menu, land in it, switch back,
@@ -49,7 +49,7 @@ test('add a profile: a different account signs in and the window moves to it', a
 
   await page.getByTestId('add-profile').click();
   await expect(page.getByTestId('add-profile-dialog')).toBeVisible();
-  await page.waitForURL((url) => url.port !== new URL(rig.api).port);
+  await page.waitForURL((url) => url.port !== String(PORT));
 
   const profiles = await listed();
   expect(profiles.map((p) => p.instance)).toEqual(['prod', 'prod-2']);
@@ -76,10 +76,10 @@ test('switch back from the menu, and rename a profile inline', async ({ page }) 
 
   // Open it, then come back through ITS menu.
   await row.getByTestId('profile-open').click();
-  await page.waitForURL((url) => url.port !== new URL(rig.api).port);
+  await page.waitForURL((url) => url.port !== String(PORT));
   await openMenu(page);
   await page.getByTestId('profile-open').click();
-  await page.waitForURL((url) => url.port === new URL(rig.api).port);
+  await page.waitForURL((url) => url.port === String(PORT));
   await openMenu(page);
   await expect(page.getByTestId('user-menu-header')).toContainText(USER_A);
   await expect(page.getByTestId('profile-row')).toContainText('Personal'); // the name survived both loads
@@ -106,10 +106,10 @@ test('remove deletes the profile and keeps the projects; stopping the default st
 
   expect((await listed())[1].running).toBe(true);
   rig.flow('stop');
-  const pid = JSON.parse(fs.readFileSync(path.join(rig.instances, 'prod-2', 'profile.json'), 'utf8'));
-  expect(pid.port).toBeGreaterThan(0);
+  const profile = JSON.parse(fs.readFileSync(path.join(rig.instances, 'prod-2', 'profile.json'), 'utf8'));
+  expect(profile.port).toBeGreaterThan(0);
   await expect
-    .poll(async () => fetch(`http://localhost:${pid.port}/health/status`).then(() => 'up', () => 'down'))
+    .poll(async () => fetch(`http://localhost:${profile.port}/health/status`).then(() => 'up', () => 'down'))
     .toBe('down');
 
   rig.flow('start', 'service');
