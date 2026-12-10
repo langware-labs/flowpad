@@ -70,3 +70,20 @@ async def test_a_new_task_still_announces_create(tmp_records_root, storage):
     finally:
         unsubscribe()
     assert "entity.created" in seen, seen
+
+
+@pytest.mark.asyncio
+async def test_saving_a_received_task_keeps_its_description(tmp_records_root, storage):
+    """No creator stamp made every save of a received task a create, and a create fills empty fields from
+    the type's template: a status flip from a row read without its body rewrote the ask as "Goal: <…>"."""
+    task_id = str(uuid.uuid4())
+    with remote_reflection():
+        await Task(id=task_id, title=f"received {task_id}", description="the ask", assignee="me@example.com").save()
+
+    task = await Task.get_by_id(task_id)  # read without its body, as a status change reads it
+    task.status = "done"
+    await task.save()
+
+    task = await Task.get_by_id(task_id)
+    await task.expand_blobs()
+    assert task.description == "the ask"
