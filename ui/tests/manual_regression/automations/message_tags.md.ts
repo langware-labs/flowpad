@@ -152,6 +152,8 @@ test('arrival classifies, updates mounted stream_inbox, and stays a single 36px 
     messageId = arrived?.id ?? '';
     return conversationId;
   }).toBeTruthy();
+  // A stranger's message is held until the person lets it run (d4e5d6a0e): Run once releases it to the classifier.
+  await graph('post', `flow_message/${messageId}/run-once`, {});
   const row = streamInboxRow(page);
   await expect(row).toBeVisible();
   await expect.poll(async () => (await message()).message_processing?.classification).toMatch(/succeeded|failed|skipped/);
@@ -160,7 +162,8 @@ test('arrival classifies, updates mounted stream_inbox, and stays a single 36px 
   for (const name of [tagNames[1], tagNames[2]]) await graph('post', `flow_message/${messageId}/tags/${encodeURIComponent(name)}`);
   await expect(row.getByTestId('stream-inbox-message-tags')).toBeVisible();
   expect((await row.boundingBox())!.height).toBe(36);
-  expect((await row.getByTestId('stream-inbox-message-tags').boundingBox())!.width).toBeLessThanOrEqual(112);
+  // The chip's own cap, max-w-[10rem]: the first tag, +N and the ⚡ count fit in it (2dd27d067).
+  expect((await row.getByTestId('stream-inbox-message-tags').boundingBox())!.width).toBeLessThanOrEqual(160);
   await coverage.screen('stream_inbox', page, info);
   await coverage.action('stream_inbox', 'open', async () => {
     await row.click();
