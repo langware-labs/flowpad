@@ -350,12 +350,13 @@ async def _store_values(ctx: DeployContext) -> None:
 
     deployment_id = str(ctx.deployment.id)
     for name, values in (ctx.values or {}).items():
-        # A bare variable the agent reads by name (``{VAR: {VAR: value}}``) has no credential yet. Declared for this
-        # person, not in the project: a deploy must not dirty the checkout it deploys.
-        bare = list(values) == [name] and not (await credential_named(name, ctx.project) or await template_named(name))
-        if bare:
+        # A credential the project never declared (an agent requirement with no credential asset behind it) and a bare
+        # variable the agent reads by name (``{VAR: {VAR: value}}``) have nothing to fill. Declared for this person,
+        # not in the project: a deploy must not dirty the checkout it deploys.
+        if not (await credential_named(name, ctx.project) or await template_named(name)):
+            bare = list(values) == [name]
             await save_credential(
-                manifest={"name": "", "vars": {name: {}}},
+                manifest={"name": "" if bare else name, "vars": {var: {} for var in values}},
                 scope=SCOPE_USER,
                 values=values,
                 deployment_id=deployment_id,

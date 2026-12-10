@@ -152,6 +152,35 @@ async def test_a_typed_bare_variable_is_declared_for_the_person_and_stored_on_th
     ]
 
 
+async def test_a_typed_value_of_an_undeclared_credential_is_declared_under_its_own_name(monkeypatch):
+    """An agent can require ``e2b`` with no credential asset behind it: the deploy declares it, named, for the person."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy, credential_service
+
+    saved: list[dict] = []
+
+    async def nothing(*_, **__):
+        return None
+
+    async def save(**kwargs):
+        saved.append(kwargs)
+
+    monkeypatch.setattr(credential_service, "credential_named", nothing)
+    monkeypatch.setattr(credential_service, "template_named", nothing)
+    monkeypatch.setattr(credential_service, "save_credential", save)
+    ctx = SimpleNamespace(
+        values={"e2b": {"E2B_API_KEY": "v"}},
+        references={},
+        project=SimpleNamespace(id="p"),
+        deployment=SimpleNamespace(id="d"),
+    )
+    await agent_cloud_deploy._store_values(ctx)
+    assert [(s["manifest"], s["scope"], s["values"]) for s in saved] == [
+        ({"name": "e2b", "vars": {"E2B_API_KEY": {}}}, "user", {"E2B_API_KEY": "v"})
+    ]
+
+
 def test_a_value_can_be_named_by_its_vault_key_instead_of_typed():
     body = DeployRequest(references={"notion": {"NOTION_API_KEY": {"vault": "personal", "key": "NOTION_API_KEY"}}})
     ref = body.references["notion"]["NOTION_API_KEY"]

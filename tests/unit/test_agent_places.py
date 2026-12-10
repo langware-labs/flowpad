@@ -97,7 +97,6 @@ async def test_a_place_override_reaches_the_launch_and_only_that_place(tmp_path)
     await set_place_override(agent, local.id, "model", "sonnet")
     await set_place_override(agent, local.id, "permission_mode", "askUser")
 
-    fresh = await Agent.get_by_id(agent.id)
     here = await (await Deployment.get_by_id(local.id)).create_process("hi")
     there = await (await Deployment.get_by_id(cloud.id)).create_process("hi")
     assert here.cli_config["model"] == "sonnet"
@@ -367,7 +366,11 @@ async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the
     async def store(name, values, *, project_id=None, deployment_id=None):
         stored[name] = (values, deployment_id)
 
+    async def declared(*_, **__):
+        return object()
+
     monkeypatch.setattr("flow_sdk.builtin.credential_service.set_credential_by_name", store)
+    monkeypatch.setattr("flow_sdk.builtin.credential_service.credential_named", declared)
     agent = await _agent(tmp_path, "typed")
     project = await agent._owning_project()
     ctx = DeployContext(
