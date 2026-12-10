@@ -698,8 +698,14 @@ async def mirror_hub_response_into_local(entity: Entity, action_name: str, hub_r
                 if current == new_members:
                     return
                 entity.members = new_members
+                # The roster is the one field this mirror owns. ``entity`` was read before the
+                # hub call was awaited; saving it whole wrote back every other field as it was
+                # then — a setup-from-git that saved the checkout meanwhile lost its mount path.
+                row = await type(entity).get_by_id(entity.id) if entity.id else None
+                if row is not None:
+                    row.members = new_members
                 # Best-effort save; never blow up the action if persistence fails.
-                save = getattr(entity, "save", None)
+                save = getattr(row if row is not None else entity, "save", None)
                 if callable(save):
                     await save()
             except Exception as e:  # noqa: BLE001
