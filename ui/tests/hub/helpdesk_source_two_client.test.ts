@@ -159,17 +159,21 @@ describe('help desk as a message source', () => {
       const pool: any[] = await hubJson(staffToken, `/graph/project/${deskId}/helpdesk_conversations`);
       expect(pool.find((r) => r.conversation_id === convId)?.picked_up).toBe(true);
 
-      // 4. The sent copy ingests onto the hub's id — no twin.
+      // 4. The sent copy ingests onto the hub's id — no twin. The local copy mirrors the whole ticket:
+      //    what people said plus the hub's ticket_event log (the pickup).
+      const onHub: any[] = await hubJson(staffToken, `/graph/conversation/${convId}/messages`);
+      expect(onHub.filter((m) => m.kind !== 'ticket_event').map((m) => m.id).sort()).toEqual([inbound.id, reply.id].sort());
+      const hubIds = onHub.map((m) => m.id).sort();
       await postApi(staff.apiUrl, `/graph/data_source/${source.id}/request_poll`, {});
       const rows: any[] = await pollUntil(
         async () => {
           const all: any[] = await messagesOf(convId);
-          return all.some((m) => m.id === reply.id) ? all : null;
+          return all.length >= hubIds.length && all.some((m) => m.id === reply.id) ? all : null;
         },
         15_000,
         'the sent copy landed on the hub message id',
       );
-      expect(rows.map((m) => m.id).sort()).toEqual([inbound.id, reply.id].sort());
+      expect(rows.map((m) => m.id).sort()).toEqual(hubIds);
     } finally {
       if (ownSource) await source.delete();
     }
