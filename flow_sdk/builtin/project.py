@@ -3449,7 +3449,11 @@ class Project(SetupSkippable, Entity):
         it answers; the machine starts after, reported on the project's ``deploy`` activity.
         """
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployRunning  # noqa: PLC0415
+        from flow_sdk.builtin.agent_cloud_deploy import (  # noqa: PLC0415
+            AlreadyPlaced,
+            DeployRunning,
+            PlacedInOtherEnvironment,
+        )
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3485,6 +3489,16 @@ class Project(SetupSkippable, Entity):
                 status_code=409,
                 message=str(exc),
                 data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
+            )
+        except PlacedInOtherEnvironment as exc:
+            return ApiFailResponse(
+                status_code=409,
+                message=str(exc),
+                data={
+                    "code": "placed_in_other_environment",
+                    "environment": exc.environment,
+                    "deployment_id": exc.deployment_id,
+                },
             )
         except NotReady as exc:
             return ApiFailResponse(

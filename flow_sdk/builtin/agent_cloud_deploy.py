@@ -139,6 +139,19 @@ class AlreadyPlaced(RuntimeError):
         self.deployment_id = deployment_id
 
 
+class PlacedInOtherEnvironment(RuntimeError):
+    """The main agent already answers from a placement in another environment of this provider: a second one
+    beside it would leave the hub two places to send its conversations, and it refuses them all."""
+
+    def __init__(self, agent: str, environment: str, deployment_id: str) -> None:
+        super().__init__(
+            f"{agent} already runs in {environment}. Nothing was deployed. Deploy it to {environment}, or delete "
+            "that deployment first."
+        )
+        self.environment = environment
+        self.deployment_id = deployment_id
+
+
 @dataclass
 class DeployContext:
     """What one deploy's steps share: what was asked, then what the steps found. ``token_allocation`` keeps
@@ -206,6 +219,30 @@ async def _unplaced(ctx: DeployContext) -> Optional[str]:
     if row is None:
         return None
     return str(row.id) if row.main_agent_id == _main_typeid(ctx) else None
+
+
+async def _placed_in_other_environment(ctx: DeployContext) -> Optional["Deployment"]:
+    """The main agent's shared placement on this deploy's provider in another environment than the one asked for.
+    A deploy naming its row, or a private one (a template per environment), never meets it."""
+    from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+
+    if ctx.agent is None or ctx.deployment_id or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
+        return None
+    provider = ctx.provider or DEFAULT_CLOUD_PROVIDER
+    rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
+    return next(
+        (
+            row
+            for row in rows
+            if row.main_agent_id == _main_typeid(ctx)
+            and row.target.provider == provider
+            and row.agent_mode != AgentMode.PRIVATE
+            and not row.template_deployment_id
+            and row.environment != ctx.environment
+        ),
+        None,
+    )
 
 
 async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
@@ -486,6 +523,8 @@ async def run_deployment_steps(
             name = main_agent.name or str(main_agent.id)
             raise AlreadyPlaced(name, await _machine_name(elsewhere), str(elsewhere.id))
         ctx.move_from = elsewhere
+    elif other := await _placed_in_other_environment(ctx):
+        raise PlacedInOtherEnvironment(main_agent.name or str(main_agent.id), other.environment, str(other.id))
     subject = str(project.typeid)
     try:
         # Held for as long as the hub may take to place the machine; a holder past it is claimable again.

@@ -253,6 +253,19 @@ async def test_a_deploy_to_another_machine_is_refused_until_the_move_is_confirme
 
 
 @pytest.mark.asyncio
+async def test_a_deploy_to_another_environment_is_refused_while_the_agent_runs_in_one(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import PlacedInOtherEnvironment, run_deployment_steps
+
+    agent = await _agent(tmp_path, "envs")
+    staging = await _cloud_place(agent, environment="staging")
+    project = SimpleNamespace(typeid=f"project-{agent.project_id}", name="p", id=agent.project_id)
+
+    with pytest.raises(PlacedInOtherEnvironment, match="envs already runs in staging") as refused:
+        await run_deployment_steps(project, None, agent, "production", provider="e2b")
+    assert refused.value.deployment_id == str(staging.id)
+
+
+@pytest.mark.asyncio
 async def test_an_own_machine_refuses_a_deployment_whose_worker_cannot_run_there(tmp_path, monkeypatch):
     from flow_sdk.builtin.agentic_process.cli_drivers import cli_worker_base_driver
 
