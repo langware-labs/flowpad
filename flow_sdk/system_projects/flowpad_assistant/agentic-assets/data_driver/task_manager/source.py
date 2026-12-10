@@ -105,7 +105,7 @@ def lives_in_conversation(task: Any) -> bool:
     """A help request (``kind`` vibe) that lives in a conversation has no thread here: that conversation
     is its one thread on both sides. Any other task made from a message keeps its own thread, and a
     delegated task (``owner``) keeps its working log whatever it came from."""
-    if getattr(task, "owner", None) or str(getattr(task, "kind", "") or "") != "vibe":
+    if getattr(task, "owner", None) or getattr(task, "kind", None) != "vibe":
         return False
     return bool(getattr(task, "conversation_id", None))
 
