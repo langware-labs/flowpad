@@ -40,13 +40,10 @@ async def owning_project(entity):
     return await Project.get_one({"id": project_id}) if project_id else None
 
 
-async def actor_author(actor: TypeId) -> GitAuthor:
-    from flow_sdk.builtin.user import User  # noqa: PLC0415
+def actor_author(actor: TypeId | None) -> GitAuthor:
+    from flow_sdk.assets.hub_repo_sync import SNAPSHOT_AUTHOR  # noqa: PLC0415
 
-    user = await User.get_by_typeid(actor)
-    name = ((getattr(user, "name", None) or getattr(user, "email", None)) if user else None) or "FlowPad User"
-    email = (getattr(user, "email", None) if user else None) or "flowpad@local.invalid"
-    return GitAuthor(name=name, email=email, typeid=str(actor))
+    return GitAuthor(name=SNAPSHOT_AUTHOR.name, email=SNAPSHOT_AUTHOR.email, typeid=str(actor) if actor else None)
 
 
 def publish_asset_payload(project_id: str, asset_type: str, asset_id: str, rel_path: str) -> dict:
@@ -148,7 +145,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         rel_path=rel_path,
         is_file=real_asset.is_file(),
         last_tree=last_tree,
-        author=await actor_author(actor),
+        author=actor_author(actor),
         asset_typeid=str(entity.typeid),
     )
 

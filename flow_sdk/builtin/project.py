@@ -2088,7 +2088,6 @@ class Project(SetupSkippable, Entity):
         """Put the project folder into this project's hub-hosted repository and make that
         the hub row's origin. The LOCAL row keeps its own git origin: only recipients read
         the hub's. Git ignore rules apply even when the folder is not a checkout."""
-        from flow_sdk.assets.git_publish import GitAuthor  # noqa: PLC0415
         from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root, sync_project_with_hub  # noqa: PLC0415
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
         from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
@@ -2105,7 +2104,6 @@ class Project(SetupSkippable, Entity):
             raise RuntimeError("Cloud login required to share through the hub repository")
         request_info = get_current_request_info()
         actor = request_info.someone_typeid if request_info else None
-        author = await actor_author(actor) if actor else GitAuthor(name="FlowPad User", email="flowpad@local.invalid")
         await sync_project_with_hub(
             mirror=HubRepoMirror(
                 root=mirror_root(origin.repo_id),
@@ -2116,7 +2114,7 @@ class Project(SetupSkippable, Entity):
                 token=token,
             ),
             checkout=mount,
-            author=author,
+            author=actor_author(actor),
             project_typeid=str(self.typeid),
         )
         # No origin write: the hub serves a hosted project's own repo as its origin.
