@@ -1,5 +1,4 @@
 import type { ShowTarget } from '@sdk';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from './DockPointer';
 import {dockForDisplayTarget} from './display-target-pointer';
 
@@ -33,9 +32,7 @@ export function activeDisplayDock(
   // SCOPE-KEYED — `tabHash` folds every sub-pointer of a scope into one tab — so an
   // un-rebased document would hijack that scope's existing Assets tab and rename it
   // instead of getting an identity of its own.
-  return DockPointer.rebaseAssetsOntoProject(dock, projectId)
-    .withHost(host)
-    .withViewMode(ViewMode.Vibe);
+  return DockPointer.rebaseAssetsOntoProject(dock, projectId).nestedInVibe(host);
 }
 
 export interface OpenActiveDisplayArgs {
@@ -78,7 +75,7 @@ export function openActiveDisplay({
 }: OpenActiveDisplayArgs): boolean {
   const shellId = shellIdFromShowTarget(target);
   if (shellId) {
-    void navigation.openShell(shellId, { viewMode: ViewMode.Vibe, host: host ?? undefined });
+    void navigation.openShellInVibe(shellId, host);
     return true;
   }
 

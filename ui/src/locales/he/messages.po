@@ -14075,6 +14075,10 @@ msgstr "הכניסו תיאור טריגר"
 msgid "Enter trigger name"
 msgstr "הכניסו שם טריגר"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode"
+msgstr "כניסה למצב Vibe"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "ישויות"
@@ -14596,6 +14600,10 @@ msgstr "יציאה ממסך מלא"
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Exit local"
 msgstr "יציאה מהמצב המקומי"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Exit Vibe mode"
+msgstr "יציאה ממצב Vibe"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/browseable-tree/BrowseableTree.tsx
@@ -25466,6 +25474,10 @@ msgstr "פתיחה בטרמינל"
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 msgid "Open in the conversation"
 msgstr ""
+
+#: src/components/links/LinkMenu.tsx
+msgid "Open in Vibe"
+msgstr "פתיחה ב-Vibe"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open in Worktree"

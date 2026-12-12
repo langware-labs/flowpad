@@ -1,10 +1,8 @@
-import { useLingui } from '@lingui/react/macro';
 import { ProcessKind } from '@sdk';
-import { Sparkles } from 'lucide-react';
 import React, { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { useInRouterContext } from 'react-router';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
-import { Button } from '@src/components/ui/button';
+import { VibeSwitch } from '@src/components/view-mode/VibeSwitch';
 import { contentAssetTargetForDock, offersDocChat } from '@src/navigation/content-asset-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
@@ -18,51 +16,13 @@ interface SlotState {
 const SlotContext = createContext<SlotState | null>(null);
 
 /**
- * The viewer's Chat toggle — the ONE in/out control for "chat with this doc".
- * Off: `navigation.enterChat` (resumes the last chat about the doc, in the doc's
- * project, the active one, or no project). On: `navigation.leaveChat` (the plain
- * doc; the chat keeps running). The badge counts the chats about this doc.
+ * The viewer's way into Vibe — the same `VibeSwitch` a session tab has, here for
+ * "this doc beside its chat" (`enterVibe({ doc })`). The badge counts the chats
+ * about this doc. Inside Vibe there is none: the workspace's own switch is the exit.
  */
 function ViewerChatToggle({ count }: { count: number }) {
-  const { t } = useLingui();
-  const { currentDock, navigation } = useDockNavigation();
-  const [busy, setBusy] = useState(false);
-  if (!currentDock) return null;
-
-  const on = !!currentDock.hostProcessId;
-  const label = on ? t`Close chat` : t`Chat about this file`;
-  const onClick = () => {
-    if (on) {
-      navigation.leaveChat(currentDock);
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    void navigation.enterChat(currentDock).finally(() => setBusy(false));
-  };
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      title={label}
-      aria-label={label}
-      aria-pressed={on}
-      disabled={busy}
-      onClick={onClick}
-      data-testid="viewer-chat-toggle"
-      data-active={on ? 'true' : 'false'}
-      className={`relative h-7 gap-1 px-1.5 ${on ? 'bg-primary/15 text-primary' : 'text-muted-foreground'}`}
-    >
-      <Sparkles className="h-3.5 w-3.5" />
-      {count > 0 && (
-        <span className="text-[10px] tabular-nums" data-testid="viewer-chat-count">
-          {count}
-        </span>
-      )}
-    </Button>
-  );
+  const { currentDock } = useDockNavigation();
+  return currentDock ? <VibeSwitch target={{ doc: currentDock }} count={count} /> : null;
 }
 
 /** True when the viewer on screen offers "chat with this doc". False outside an
@@ -93,7 +53,8 @@ export function ViewerChatSlotProvider({ children }: { children: React.ReactNode
 function RoutedSlotProvider({ children }: { children: React.ReactNode }) {
   const [claims, setClaims] = useState(0);
   const { currentDock, windowMode } = useDockNavigation();
-  const available = !!currentDock && !windowMode && offersDocChat(currentDock);
+  // Not inside a workspace: its strip already carries the switch (one exit per screen).
+  const available = !!currentDock && !windowMode && !currentDock.hostProcessId && offersDocChat(currentDock);
   const target = available ? contentAssetTargetForDock(currentDock)?.targetVfsPath : undefined;
   const { processes } = useProcessesForTarget(target, { enabled: available, processType: ProcessKind.Chat });
   const count = processes.length;

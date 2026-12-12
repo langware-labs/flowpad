@@ -35,3 +35,10 @@ export function tabHostFor(viewType: ViewType | null | undefined): TabHost | nul
 export function isHostDock(dock: DockPointer | null | undefined): boolean {
   return !!dock && tabHostFor(dock.viewType) !== null;
 }
+
+/** The session whose Vibe workspace `dock` is in — the host tab itself or a tab it hosts — else null. */
+export function vibeSessionIdForDock(dock: DockPointer | null | undefined): string | null {
+  if (!dock) return null;
+  const owner = isHostDock(dock) ? dock.pointer : dock.hostProcessId;
+  return owner && DockPointer.isAgenticProcessPointer(owner) ? DockPointer.extractAgenticProcessId(owner) : null;
+}

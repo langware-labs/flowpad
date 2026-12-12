@@ -213,7 +213,7 @@ test.describe('Codex durable transcript projection', () => {
     expect(modeSwitchHook).toContain('.switchMode(');
     expect(modeSwitchHook).toContain('loadHistory({ force: true })');
     expect(terminalPanel).toContain('data-pty-mode');
-    expect(modeSwitch).toContain('session-surface-${surface}');
+    expect(modeSwitch).toContain('session-surface-${segment}');
     expect(modeSwitch).toContain('ViewMode.Vibe');
     expect(cliPresentation).toContain("if (normalized === 'codex') return 'codex'");
     expect(cliPresentation).toContain("const parts = ['codex']");

@@ -24,8 +24,10 @@ import {
 import { NavigateFunction } from 'react-router';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { stateKey } from '@sdk/page-state';
+import { transportAsked } from '@sdk/process/transport/transport-controller';
 import {
   UNSTATED_VIEW_MODE,
+  runsAsViewMode,
   sessionOpenViewMode,
   sessionIdForDock,
   VIEW_MODE_SWITCH_STATE,
@@ -50,7 +52,7 @@ import { onServedPage } from './supported-pages';
 import { allScope, projectScope } from '@src/lib/scope-filter';
 import { contentAssetTargetForDock, isContentAssetDock, offersDocChat } from './content-asset-dock';
 import { isAdoptableChildDock, isWorkspaceAnchorDock } from './adoptable-child-dock';
-import { isHostDock } from './tab-hosts';
+import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
 import { withHomePage } from '@src/project-home-page/home-page-state';
@@ -90,6 +92,12 @@ function toStringRecord(obj?: Record<string, unknown>): Record<string, string> {
  * they never asked for, and where a pushed entry would immediately redirect forward
  * again (the classic redirect trap).
  */
+/** What `enterVibe` opens Vibe around: a session, a doc (beside its latest chat), or a link (in `host`'s workspace). */
+export type VibeTarget =
+  | { processId: string }
+  | { doc: DockPointer }
+  | { link: string; source: LinkSource | null; host: AgenticProcess };
+
 export interface NavigationCommitOptions {
   replace?: boolean;
   /**
@@ -201,9 +209,9 @@ function hostToCarry(here: DockPointer | null, target: DockPointer): string | nu
  */
 /** An asset as a Vibe host's child: rebased onto its project, `?host=` the session. */
 function hostedAssetDock(asset: DockPointer, projectId: string | null, processId: string): DockPointer {
-  return DockPointer.rebaseAssetsOntoProject(asset, projectId)
-    .withHost(new TypeId(AgenticProcess.type, processId).toString())
-    .withViewMode(ViewMode.Vibe);
+  return DockPointer.rebaseAssetsOntoProject(asset, projectId).nestedInVibe(
+    new TypeId(AgenticProcess.type, processId).toString(),
+  );
 }
 
 function hostOfWorkspaceAnchor(dock: DockPointer): string | null {
@@ -892,13 +900,13 @@ export class NavigationActions {
   }
 
   /** The link as a tab of `process`'s vibe workspace — the process opens in vibe mode showing it. */
-  async openLinkInVibe(link: string, source: LinkSource | null, process: AgenticProcess): Promise<void> {
+  private async enterVibeWithLink(link: string, source: LinkSource | null, process: AgenticProcess): Promise<void> {
     try {
       const dock = placeDockInProject(
         await this.resolveLinkDock(link, source),
         process.project_id ?? source?.project_id,
       );
-      this.openDock(dock.withHost(process.typeId.toString()).withViewMode(ViewMode.Vibe));
+      this.openDock(dock.nestedInVibe(process.typeId.toString()));
     } catch (error) {
       notifyLinkError(error);
     }
@@ -1018,22 +1026,69 @@ export class NavigationActions {
       projectId,
       workdir,
       navigation: {
-        openShellProcess: (processId) => {
-          if (contentDock) {
-            this.openDock(hostedAssetDock(contentDock, projectId, processId));
-          } else {
-            void this.openShellProcess(processId, { viewMode: ViewMode.Vibe });
-          }
+        enterVibe: ({ processId }) => {
+          if (contentDock) this.openDock(hostedAssetDock(contentDock, projectId, processId));
+          else void this.enterVibe({ processId });
         },
       },
     });
   }
 
   /**
-   * Show a session on another SURFACE — Vibe, Chat or Terminal. The same switch as
-   * the session's own switch makes (marked `viewModeSwitch`, so the mode is recorded):
-   * one tab, re-pointed; the transport follows (`useProcessSurface`). Vibe → its
-   * host dock; leaving Vibe carries the nested tabs out (backend re-point).
+   * THE way INTO Vibe — every control and launcher ends here; nothing else builds
+   * a Vibe address.
+   *  - `{ processId }`: the session becomes its Vibe host tab (one tab, re-pointed).
+   *  - `{ doc }`: the doc opens beside the latest chat about it (a new one when
+   *    there is none), as a child of that chat's Vibe tab.
+   *  - `{ link, source, host }`: the link opens as a tab of `host`'s workspace.
+   */
+  async enterVibe(target: VibeTarget): Promise<void> {
+    if ('processId' in target) this.switchSessionSurface(target.processId, ViewMode.Vibe);
+    else if ('doc' in target) await this.enterVibeWithDoc(target.doc);
+    else await this.enterVibeWithLink(target.link, target.source, target.host);
+  }
+
+  /**
+   * THE way OUT of Vibe: the session's own tab, in whichever of Terminal | Chat it
+   * runs as (a pick still waiting inside the workspace counts). The tabs nested in
+   * the workspace come out beside it, in order (backend re-point).
+   */
+  exitVibe(processId: string): void {
+    const headless = !!AgenticProcess.getByIdFromCache(processId)?.isHeadless;
+    this.switchSessionSurface(processId, runsAsViewMode(transportAsked(processId), headless));
+  }
+
+  /** A plain terminal as a tab inside a Vibe — the Vibe of `host`, else the one on screen. */
+  openShellInVibe(shellId: string, host?: string | null): Promise<Shell | null> {
+    return this.openShell(shellId, { viewMode: ViewMode.Vibe, host: host ?? undefined });
+  }
+
+  /** A NEW plain terminal in the Vibe skin (a journey's try-it terminal). */
+  openNewShellInVibe(options: { cwd?: string } = {}): Promise<{ shellId: string } | null> {
+    return this.openNewShell({ ...options, viewMode: ViewMode.Vibe });
+  }
+
+  /** `enterVibe` for the page on screen — a control with no target of its own (a command,
+   *  a shortcut): its session, else its document; a page that is neither takes the Vibe skin. */
+  enterVibeHere(): void {
+    const here = this.here;
+    const processId = sessionIdForDock(here);
+    if (processId) void this.enterVibe({ processId });
+    else if (offersDocChat(here)) void this.enterVibe({ doc: here });
+    else this.openDock(here.withViewMode(ViewMode.Vibe), undefined, { viewModeSwitch: true });
+  }
+
+  /** `exitVibe` for the Vibe the page on screen is in. False when it is in none. */
+  exitVibeHere(): boolean {
+    const processId = vibeSessionIdForDock(this.here);
+    if (processId) this.exitVibe(processId);
+    return !!processId;
+  }
+
+  /**
+   * Show a session on another SURFACE — Chat or Terminal (Vibe: `enterVibe` /
+   * `exitVibe`, which end here). Marked `viewModeSwitch`, so the mode is recorded:
+   * one tab, re-pointed; the transport follows (`useProcessSurface`).
    */
   switchSessionSurface(processId: string, mode: ViewMode): void {
     this.openDock(DockPointer.forSession(processId).withViewMode(mode), undefined, { viewModeSwitch: true });
@@ -1055,26 +1110,27 @@ export class NavigationActions {
     const tabs = await tabManager.snapshotOrRefresh();
     const here = tabForDockKey(tabs, this.here.tabHash ?? '');
     const anchor = (here?.parent_tab_id && tabs.find((t) => t.id === here.parent_tab_id)) || here;
-    const dock = DockPointer.forSession(processId).withViewMode(ViewMode.Vibe);
+    const dock = DockPointer.forVibeSession(processId);
     return presentDockTab(dock, { afterTabId: anchor?.id ?? null, projectId: anchor?.project_id ?? null });
   }
 
   /**
-   * THE way into "chat with this doc": a Vibe HOST tab with the doc as its child,
+   * `enterVibe({ doc })`: a Vibe HOST tab with the doc as its child,
    * the chat beside it. Resumes the latest chat about the doc (`target_typeid_str`
    * = the doc) in the place it runs, and creates one only when there is none.
    * The place: the doc tab's project → the active project → no project (the
    * backend's chat-scratch folder). Viewers that have no chat-beside mode
    * (`offersDocChat`) are a no-op.
    */
-  async enterChat(asset: DockPointer): Promise<void> {
+  private async enterVibeWithDoc(asset: DockPointer): Promise<void> {
     if (!offersDocChat(asset)) return;
     const [tabs, { lastVibeChatQuery, pickLastVibeChat }, { createVibeProcessForProject }] = await Promise.all([
       tabManager.snapshotOrRefresh(),
       import('@src/pages/flow-page/vibe-process-resolver'),
       import('@src/pages/flow-page/use-start-vibe-session'),
     ]);
-    const projectId = tabForDockKey(tabs, asset.tabHash ?? '')?.project_id ?? dataContext.project?.id ?? null;
+    const own = tabForDockKey(tabs, asset.tabHash ?? '');
+    const projectId = own?.project_id ?? dataContext.project?.id ?? null;
     const target = contentAssetTargetForDock(asset)?.targetVfsPath;
     // The doc rides the chat's context, so the agent knows which file "this" is. Both lookups are independent.
     const [last, doc] = await Promise.all([
@@ -1099,19 +1155,19 @@ export class NavigationActions {
         })
       ).id;
     await this.openDocInChat(asset, processId, projectId);
+    // One document, one tab: the tab the doc was on moves in with it — unless it IS
+    // the row now nested (a tab that came out of this same chat goes back in as itself).
+    const nested = hostedAssetDock(asset, projectId, processId).tabHash;
+    if (own && !own.parent_tab_id && own.dockPointer?.tabHash !== nested) {
+      void tabManager.close(own.id).catch(() => undefined);
+    }
   }
 
   /** `asset` beside the chat `processId` — the doc as a child of that chat's Vibe host
-   *  tab. `enterChat` ends here; the chat's doc chip comes straight here. */
+   *  tab. `enterVibe({ doc })` ends here; the chat's doc chip comes straight here. */
   async openDocInChat(asset: DockPointer, processId: string, projectId: string | null): Promise<void> {
     await this.placeVibeTabBeside(processId);
     this.openDock(hostedAssetDock(asset, projectId, processId));
-  }
-
-  /** Out of "chat with this doc": the same doc, plain. The chat keeps running (Recent, the chat chip). */
-  leaveChat(asset: DockPointer): void {
-    // `topLevel`: otherwise `hostToCarry` puts the host we are leaving straight back.
-    this.openDock(asset.withHost(null).withViewMode(null), undefined, { topLevel: true });
   }
 
   async openShellProcess(

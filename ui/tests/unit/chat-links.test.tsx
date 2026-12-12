@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   openLink: vi.fn(),
-  openLinkInVibe: vi.fn(),
+  enterVibe: vi.fn(),
   showLinkInDisplay: vi.fn(),
   openLinkInBrowser: vi.fn(),
 }));
@@ -89,7 +89,7 @@ describe('chat turn links', () => {
     await screen.findByTestId('link-menu');
     expect(screen.queryByTestId('link-menu-show-in-display')).toBeNull();
     fireEvent.click(screen.getByTestId('link-menu-vibe'));
-    expect(mocks.openLinkInVibe).toHaveBeenCalledWith('https://example.org/pr/1', PROCESS, PROCESS);
+    expect(mocks.enterVibe).toHaveBeenCalledWith({ link: 'https://example.org/pr/1', source: PROCESS, host: PROCESS });
   });
 
   it('before the chat has a process, the turn renders as plain markdown', () => {

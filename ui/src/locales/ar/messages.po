@@ -14075,6 +14075,10 @@ msgstr "وصف المشغّل"
 msgid "Enter trigger name"
 msgstr "اسم المشغّل"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode"
+msgstr "الدخول إلى وضع Vibe"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "الكيانات"
@@ -14596,6 +14600,10 @@ msgstr "الخروج من ملء الشاشة"
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Exit local"
 msgstr "الخروج من العرض المحلي"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Exit Vibe mode"
+msgstr "الخروج من وضع Vibe"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/browseable-tree/BrowseableTree.tsx
@@ -25466,6 +25474,10 @@ msgstr "فتح في المحطة الطرفية"
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 msgid "Open in the conversation"
 msgstr ""
+
+#: src/components/links/LinkMenu.tsx
+msgid "Open in Vibe"
+msgstr "فتح في Vibe"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open in Worktree"

@@ -2,7 +2,6 @@ import { dataContext, isHubOnly } from '@sdk';
 import { redirect } from 'react-router';
 
 import { DockPointer } from '@src/navigation/DockPointer';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { ambientLoadProjectId, registerLoadRedirect } from '@src/routes/loaders/load-redirects';
 import { AGENT_AUTO_LAUNCH_ENABLED, prepareProjectAutoLaunch } from './agent-auto-launch';
 
@@ -36,7 +35,7 @@ export async function agentAutoLaunchRedirect(request: Request): Promise<Respons
   if (!projectId) return null;
   const processId = await prepareProjectAutoLaunch(projectId);
   return processId
-    ? redirect(DockPointer.forShell(`agentic_process-${processId}`).withViewMode(ViewMode.Vibe).toUrl())
+    ? redirect(DockPointer.forVibeSession(processId).toUrl())
     : null;
 }
 

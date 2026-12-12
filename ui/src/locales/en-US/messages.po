@@ -14075,6 +14075,10 @@ msgstr "Enter trigger description"
 msgid "Enter trigger name"
 msgstr "Enter trigger name"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode"
+msgstr "Enter Vibe mode"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "Entities"
@@ -14596,6 +14600,10 @@ msgstr "Exit full screen"
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Exit local"
 msgstr "Exit local"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Exit Vibe mode"
+msgstr "Exit Vibe mode"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/browseable-tree/BrowseableTree.tsx
@@ -25466,6 +25474,10 @@ msgstr "Open in terminal"
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 msgid "Open in the conversation"
 msgstr "Open in the conversation"
+
+#: src/components/links/LinkMenu.tsx
+msgid "Open in Vibe"
+msgstr "Open in Vibe"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open in Worktree"

@@ -3,7 +3,10 @@
  * with the footer's own switch: the same tab (the session's dock), the requested
  * mode, marked as a switch so it is recorded.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { AgenticProcess } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { ViewMode } from '@src/contexts/view-mode-context';
@@ -39,5 +42,64 @@ describe('session surface switch', () => {
     expect(url).toContain(`/dock/shell/agentic_process-${ID}`);
     expect(url).toContain('viewMode=advanced');
     expect(url).not.toContain('host=');
+  });
+});
+
+describe('Vibe in and out is one pair of calls', () => {
+  const VIBE = `/dock/vibe/agentic_process-${ID}`;
+  const act = (fromUrl: string, run: (nav: NavigationActions) => unknown): string => {
+    NavigationActions.resetPendingNavigationForTests();
+    window.history.pushState({}, '', fromUrl);
+    const navigate = vi.fn();
+    void run(new NavigationActions(navigate, DockPointer.fromUrl(fromUrl)));
+    return String(navigate.mock.calls[0][0]);
+  };
+
+  it('enterVibe: the session becomes its Vibe host tab', () => {
+    expect(act(`/dock/shell/agentic_process-${ID}?viewMode=advanced`, (nav) => nav.enterVibe({ processId: ID }))).toContain(VIBE);
+    expect(DockPointer.forVibeSession(ID).toUrl()).toContain(VIBE);
+  });
+
+  it.each([
+    [false, 'advanced'],
+    [true, 'standard'],
+  ])('exitVibe: back to the tab the session runs as (headless=%s → %s)', (isHeadless, mode) => {
+    const cached = vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue({ isHeadless } as never);
+    const url = act(VIBE, (nav) => nav.exitVibe(ID));
+    cached.mockRestore();
+    expect(url).toContain(`/dock/shell/agentic_process-${ID}`);
+    expect(url).toContain(`viewMode=${mode}`);
+  });
+
+  it('from a page: its own session goes in, and the Vibe it is in is left — from a nested tab too', () => {
+    expect(act(`/dock/shell/agentic_process-${ID}?viewMode=advanced`, (nav) => nav.enterVibeHere())).toContain(VIBE);
+    const cached = vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue({ isHeadless: true } as never);
+    const nested = `/dock/editor/notes.md?viewMode=vibe&host=agentic_process-${ID}`;
+    const url = act(nested, (nav) => expect(nav.exitVibeHere()).toBe(true));
+    cached.mockRestore();
+    expect(url).toContain(`/dock/shell/agentic_process-${ID}`);
+    expect(url).toContain('viewMode=standard');
+    // In no Vibe there is nothing to leave: the caller opens what it would anyway.
+    NavigationActions.resetPendingNavigationForTests();
+    window.history.pushState({}, '', '/dock/editor/notes.md?viewMode=standard');
+    const navigate = vi.fn();
+    expect(new NavigationActions(navigate, DockPointer.fromUrl('/dock/editor/notes.md?viewMode=standard')).exitVibeHere()).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('no call site spells a session\'s Vibe address itself', () => {
+    const SRC = resolve(__dirname, '../../../src');
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
+      );
+    // A session's Vibe address, the Vibe home, a tab nested in a Vibe: each is spelled once,
+    // in `DockPointer` / `NavigationActions`. Anything else that states the Vibe mode builds one by hand.
+    const spelled = /openShellProcess\([^)]*ViewMode\.Vibe|viewMode: ViewMode\.Vibe|withViewMode\((ViewMode\.Vibe|VIBE_MODE)\)/;
+    const OWNERS = ['navigation/DockPointer.ts', 'navigation/NavigationActions.ts'];
+    const offenders = files(SRC).filter(
+      (f) => !OWNERS.some((o) => f.endsWith(o)) && spelled.test(readFileSync(f, 'utf-8').replace(/^\s*(\/\/|\*).*$/gm, '')),
+    );
+    expect(offenders.map((f) => f.slice(SRC.length + 1))).toEqual([]);
   });
 });

@@ -118,7 +118,7 @@ export async function runLinkAction(action: LinkAction, link: string, deps: Link
     case 'open':
       return navigation.openLink(link, source);
     case 'vibe':
-      if (host) await navigation.openLinkInVibe(link, source, host);
+      if (host) await navigation.enterVibe({ link, source, host });
       return;
     case 'browser':
       return navigation.openLinkInBrowser(link, source);

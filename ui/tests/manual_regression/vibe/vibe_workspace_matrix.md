@@ -51,7 +51,7 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 | VW-12 | Queue/stress | Create a skill without running it, then queue `open its SKILL.md`, `run it`, and `open the generated report` as ordered follow-ups | Each request executes once and in order; final Display is the report | No dropped/duplicated user turns, no duplicate skill/report, Display history order is coherent, reload restores the final report |
 | VW-13 | Open/Image | `Search for a dog image and show it` | Claude downloads an image file into the project and shows it; Display renders a visible image (`media-viewer-image`), not source bytes | `<img>` src is an fs `download` URL and loads (naturalWidth > 0); hard reload restores the image target |
 | VW-14 | Generate/HTML | `generate crm.html` | Claude writes a single standalone `crm.html` and shows the FILE; Display renders the sandboxed live preview (`html-preview`) | No `http.server`/port is started; not raw source in a code editor; hard reload restores the same HTML target |
-| VW-17 | Asset entry | Open Markdown, Skill, raw source, CSV/XLSX, Whiteboard, Deck, HTML, image, and PDF in Standard; click the viewer's Chat toggle (`viewer-chat-toggle`, 983df222b) | Every single-content viewer exposes ONE Chat toggle (the top bar carries no Discuss action); it is enabled even outside a project — the chat runs in the doc's project, else the active one, else a chat-scratch folder; entering opens the chat's Vibe host with the document as its child, at its own editor tail | No toggle on lists/folders/projects/graph/lens; narrow width is icon-only with an accessible name; reload restores the split |
+| VW-17 | Asset entry | Open Markdown, Skill, raw source, CSV/XLSX, Whiteboard, Deck, HTML, image, and PDF in Standard; click the viewer's Vibe switch (`vibe-switch`, the wand, "Enter Vibe mode") | Every single-content viewer exposes ONE Vibe switch (the top bar carries no Discuss action); it is enabled even outside a project — the chat runs in the doc's project, else the active one, else a chat-scratch folder; entering opens the chat's Vibe host with the document as its child, at its own editor tail | No toggle on lists/folders/projects/graph/lens; narrow width is icon-only with an accessible name; reload restores the split |
 | VW-18 | Update current | From an asset-origin workspace ask `Update/refactor this asset` with an exact marker | The original TypeId/path is included once as prompt context; persisted writes refresh the clean open viewer while the turn is still running | Same content tab/process; no `flow show` required for the same target; an unsaved local buffer is not overwritten |
 | VW-19 | Create another | Ask `Create another <asset type> based on this one and open it` | The new asset is created, and `flow show` from the workspace's process NAVIGATES: the URL becomes that asset's display address (`.../process/<typeid>/display/<tail>?viewMode=vibe`) and the same chat remains mounted | The shown asset is an ordinary child tab of the process; no duplicate process or target-history key; reload restores the new target at the same URL |
 | VW-20 | Open related | Ask `Open the related <known asset>` | The existing related asset is shown at the hosted URL naming that process; reopening an older one from history returns to its display address | Correct viewer/type icon; every shown asset is a child of the process tab; chat and ordered child history stay live |
@@ -60,7 +60,7 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 | VW-23 | Back button | show A → show B → browser Back | Back lands on A's display address rendering A; Forward returns to B | N shows cost ONE history entry beyond the first (agent shows replace; the first pushes so Back returns to where the user arrived, not out of the workspace) |
 | VW-24 | Nothing to promote | From a shown document, look for ⧉ "open in tab" | Not offered: a shown document is already its own child tab of the workspace (the promote path was retired with the re-pointing row, 5f383111f) | The document's child row is present in `tab/list_all` |
 | VW-25 | App address | Register an artifact app, then `flow show app <artifact id>` | The URL becomes `/dock/app/artifact-<uuid>`; the app renders with its runtime toolbar | Toggling dev⇄served changes only `?runtime`, the path is byte-identical, and `tab/list_all` count is unchanged; reload re-enters the chosen runtime |
-| VW-26 | Session surface | Turn Vibe off (`session-surface-vibe`, lit) while an app is displayed; the session runs as a chat (`session-surface-chat` lit) | The session's one tab re-points to its chat dock (`/dock/shell/agentic_process-<id>`, `switchSessionSurface`); no host survives | The displayed app is carried out of the workspace as a top-level tab (`parent_tab_id` null); no console error |
+| VW-26 | Session surface | Leave Vibe (`vibe-switch`, the exit icon) while an app is displayed; the session runs as a chat (`session-surface-chat` lit) | The session's one tab re-points to its chat dock (`/dock/shell/agentic_process-<id>`, `exitVibe`); no host survives | The displayed app is carried out of the workspace as a top-level tab (`parent_tab_id` null); no console error |
 
 ## Full Scenario Steps
 
@@ -181,9 +181,9 @@ Whiteboard, Deck, HTML, image, PDF):
 1. Open the fixture in Standard INSIDE ITS PROJECT — the address the app places a
    project's document at, `/dock/project/<project-id>/<editor tail>` — and verify its
    native viewer. (The bare `/dock/assets/<editor tail>` form is the Global assets
-   scope: the Chat toggle is still offered and ENABLED there — a chat needs no tab
+   scope: the Vibe switch is still offered and ENABLED there — a chat needs no tab
    project, 983df222b.)
-2. Verify the viewer's ONE Chat toggle (`viewer-chat-toggle`) and that the top bar
+2. Verify the viewer's ONE Vibe switch (`vibe-switch`) and that the top bar
    carries no Discuss action.
 3. Click it; the URL becomes the chat's Vibe host with the document as its child:
    `/dock/project/<project-id>/process/agentic_process-<id>/display/<editor tail>?viewMode=vibe`.
@@ -216,6 +216,7 @@ Whiteboard, Deck, HTML, image, PDF):
 4. Verify the existing related asset opens in its native viewer as one child,
    with the same chat/process and ordered child strip.
 5. Hard reload and verify the related child and chat restore.
+| VW-27 | In and out | Show a file in Vibe; leave with the switch; browser Back | ONE switch (`vibe-switch`): the wand reads "Enter Vibe mode", inside Vibe the exit icon reads "Exit Vibe mode" and the file has no switch of its own. Out lands on the session's tab with the file beside it; Back re-enters Vibe on the file | The file is one row throughout: nested (`parent_tab_id`) only while in Vibe; after Back the session's row is a Vibe host again |
 
 ## Bug Gate
 

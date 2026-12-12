@@ -74,24 +74,55 @@ Everything Vibe touches lives in the UI layer. Concretely:
 
 That is the whole surface area. See below for what it explicitly does not touch.
 
-## Entering Vibe
+## Entering and leaving Vibe
 
+One mechanism on every site — one control, one hook, two navigation calls.
+
+- **The switch.** `VibeSwitch` (`ui/src/components/view-mode/VibeSwitch.tsx`,
+  `data-testid="vibe-switch"`, `data-state="in|out"`) is icon only, in the same
+  place on a session tab and on a file tab. Out of Vibe it is the wand,
+  "Enter Vibe mode"; in Vibe the same slot is the exit icon, "Exit Vibe mode".
+  A screen has ONE exit: inside Vibe a file carries no switch of its own.
+- **The hook.** `useVibeSwitch(target)` → `{ inVibe, busy, toggle, label, Icon }`.
+  `inVibe` is read from the URL (a Vibe host dock, or a dock hosted by one) —
+  never from a store, and never from the view mode (a document with no mode
+  stated reads as the Vibe skin).
+- **The calls** (`NavigationActions`):
+  - `enterVibe({ processId })` — the session becomes its Vibe host tab
+    (`DockPointer.forVibeSession`, the one spelling of that address).
+  - `enterVibe({ doc })` — the latest chat about the document, else a new one,
+    with the document as its nested tab. The tab the document was on moves in
+    with it: one document, one tab.
+  - `enterVibe({ link, source, host })` — a link's "Open in Vibe".
+  - `exitVibe(processId)` — the session's own tab, in the mode it runs as (a
+    terminal for a PTY session, a chat for a headless one — derived from the
+    process, never passed by the caller).
+  - `enterVibeHere()` / `exitVibeHere()` — the same two for a control with no
+    target of its own: the "switch to Vibe" command, the Chats rail (from inside a
+    Vibe it is the way out), "answer it in the terminal". A screen Vibe does not
+    show (Project home) opens as its own tab; the Vibe tab is not touched.
+  - The addresses are spelled once, in `DockPointer`: `forVibeSession(id)` (a session
+    in Vibe), `vibeHome()` (the tabless home), `dock.nestedInVibe(host)` (a tab inside
+    a Vibe). A plain terminal inside a Vibe opens through `openShellInVibe` /
+    `openNewShellInVibe`.
+  Every launcher (agent, git pull, deployed agent, live session, Vibe home, the
+  display target) ends in `enterVibe`; no call site outside `DockPointer` / `NavigationActions` states the Vibe mode
+  in an address (`tests/unit/navigation/session-surface-switch.test.ts` fails on one).
+- **What leaving and coming back does to tabs.** The backend moves them when the
+  session's row is re-pointed (`flow_sdk/builtin/tab.py`): out, the nested tabs
+  become top-level tabs right after the session, in order
+  (`_carry_children_out`); a nested tab whose document already has a top-level
+  tab closes into it. A carried-out tab IS that document's tab while it is out
+  (`_carried_out_tab`, `Tab.getKey`), so opening the document lands on it. Back
+  in, the session takes back the tabs that came out of it and are still open
+  (`_adopt_children_back`). Back, Forward and a reload land on a nested tab's
+  address without loading the session's own: `materializeTab` re-points the host
+  then, so the session's row always agrees with the URL.
 - **Vibe is the default.** `preferences.ui.view_mode` defaults to `vibe`
-  (`ts_sdk/src/preferences/prefRegistry.ts` — the ONE place the default lives);
-  users opt *up* to Chat/Terminal/Dev. The footer control is a segmented **mode
-  selector**, labelled by the surface each mode shows rather than by rank — Vibe,
-  Chat (`standard`), Terminal (`advanced`), Dev
-  (`ui/src/components/view-toggle/view-toggle.tsx`). `window.setView('vibe')` works too.
-  Selection is URL-first: on a dock route the click only
-  `openDock(currentDock.withViewMode(next))`; pointerless routes write the
-  preference directly.
-- **VibeHome** is the empty state: a centered hero ("Build something **amazing**")
-  + the `SessionInput` prompt as the focal CTA. It is the `vibe` branch of a
-  `VibeSwap` in `HomeLanding.tsx` — the full Standard 3-column home is the fallback
-  and stays mounted-agnostic.
-- **Asset entry is local and explicit.** Every single asset/file content dock
-  shows a MessageSquare **Discuss** action. It calls only
-  `navigation.openDock(currentDock.withViewMode(ViewMode.Vibe))`.
+  (`ts_sdk/src/preferences/prefRegistry.ts` — the ONE place the default lives).
+- **VibeHome** is the empty state: a centered hero + the `SessionInput` prompt.
+  It is the `vibe` branch of a `VibeSwap` in `HomeLanding.tsx`. The strip's "+" →
+  "New Vibe" goes there.
 
 ## Asset/file → Vibe
 
@@ -268,7 +299,9 @@ Projectless asset entry also requires a project before a Chat can be created.
 | --- | --- |
 | View-mode tier + `data-view` + lazy font | `ui/src/contexts/view-mode-context.tsx` |
 | Layout swap primitive | `ui/src/components/view-mode/VibeSwap.tsx` |
-| Footer toggle | `ui/src/components/view-toggle/view-toggle.tsx` |
+| Enter / exit: the switch and its hook | `ui/src/components/view-mode/VibeSwitch.tsx`, `use-vibe-switch.ts` |
+| Enter / exit: the navigation calls | `ui/src/navigation/NavigationActions.ts` (`enterVibe`, `exitVibe`) |
+| Enter / exit: what happens to nested tabs | `flow_sdk/builtin/tab.py` (`_carry_children_out`, `_adopt_children_back`) |
 | Theme (hub palette + gradients) | `ui/src/styles/index.css` (`[data-view='vibe']`) |
 | VibeHome + build submit | `ui/src/pages/home-landing/HomeLanding.tsx` |
 | Layout rule (workspace vs home vs content) | `ui/src/navigation/dock-layout.ts` (`resolveDockLayout`); `flow-page.tsx` renders it |
