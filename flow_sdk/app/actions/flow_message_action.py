@@ -3975,6 +3975,9 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
 
     # The conversation list is walked page by page (the hub pages every list); ``invitation/pending``
     # is an action answering one plain list.
+    # Fetching pages and mirroring them share one foreground budget. Finish the walk
+    # even when it spends that budget: only a complete list can authorize pruning.
+    reconcile_deadline = time.monotonic() + FOREGROUND_RECONCILE_S
     hub_walk, hub_invs_result = await asyncio.gather(
         HubProxy.walk(BuiltinEntityType.CONVERSATION),
         HubProxy.try_call("GET", BuiltinEntityType.INVITATION, action="pending"),
@@ -4087,7 +4090,8 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
     # row by row, the way every row went before.
     async def reconcile_rows(rows: list[dict], deadline: Optional[float] = None) -> list[dict]:
         for start in range(0, len(rows), RECONCILE_BATCH):
-            if deadline is not None and time.monotonic() > deadline:
+            # Keep the newest batch visible on a cold start even if the walk used the budget.
+            if start and deadline is not None and time.monotonic() > deadline:
                 return rows[start:]
             chunk = rows[start : start + RECONCILE_BATCH]
             ids = [str(c.get("id") or "").strip() for c in chunk]
@@ -4114,7 +4118,7 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         return []
 
     ordered = sorted(hub_convs, key=lambda c: str(c.get("updated_date") or ""), reverse=True)
-    deferred = await reconcile_rows(ordered, time.monotonic() + FOREGROUND_RECONCILE_S)
+    deferred = await reconcile_rows(ordered, reconcile_deadline)
 
     # (d) invitations through the new materializer: the hub embeds the
     # target Conversation + first FlowMessage in each invitation, so the
@@ -4228,8 +4232,7 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
     return response
 
 
-#: Seconds the conversation-list request spends mirroring hub rows before it answers; the rest
-#: continues in the background (``_dispatch_deferred_reconcile``).
+#: Foreground budget from the start of the hub walk. Remaining writes continue in the background.
 FOREGROUND_RECONCILE_S = 3.0
 #: Hub rows mirrored per writer transaction — small, because the batch holds the SQLite writer lock.
 RECONCILE_BATCH = 50

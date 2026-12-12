@@ -295,6 +295,10 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     const files = attachments.filter((a: any) => a.asset_type === 'file').map((a: any) => a.name);
     expect(files).toEqual(expect.arrayContaining(['diagnosis.value.json', 'screen.value.json']));
 
+    const result = await postApi(alice.apiUrl, `/graph/conversation/${conversationId}/help-request-diagnosis`, {});
+    expect(result.data.worker_process_id, 'the diagnosis agent recorded its assessment').toBeTruthy();
+    expect(result.data.diagnosis.local_fix, 'shared triage does not offer a local repair').toBe(false);
+
     const msgs: any[] = ((await alice.sdk.FlowMessage.query(
       new alice.sdk.QueryRequest({ type: 'flow_message', query: { conversation_id: conversationId }, name: 'ask-help all' }),
       true,

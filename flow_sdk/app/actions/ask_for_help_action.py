@@ -411,9 +411,8 @@ async def _dependencies_said(project_id: Optional[str]) -> str:
 
 
 async def _diagnose(ask: AskForHelpRequest):
-    """The request's diagnosis. ``repair`` runs the repairing agent (``flow diagnose``'s runner, which also
-    posts its Home-feed card); ``report`` runs the describing one. Neither raises: a failed run answers the
-    baseline the checks found."""
+    """Report requests use the project's checks. Diagnose & fix uses the CLI agent
+    to assess shared requests and attempt repairs only for private requests."""
     from flow_sdk.diagnose import DiagnosePurpose, build_flow_context, run_diagnose  # noqa: PLC0415
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec  # noqa: PLC0415
 
@@ -427,11 +426,13 @@ async def _diagnose(ask: AskForHelpRequest):
             if event and event.get("type") == "done":
                 done.append(event)
 
+        triage = bool(ask.recipients)
         await _run_diagnose(
             ask.text,
             DEFAULT_TRANSCRIPT_TIMEOUT_S,
             emit=emit,
-            prompt_extra=_REPAIR_ASK + await _dependencies_said(ask.project_id),
+            triage=triage,
+            prompt_extra="" if triage else _REPAIR_ASK + await _dependencies_said(ask.project_id),
             project_id=ask.project_id,
             connection_id=ask.connection_id,
             feed=False,

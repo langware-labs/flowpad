@@ -119,6 +119,8 @@ async def _idle(client, process_id: str, *, parked: bool) -> dict:
         await asyncio.sleep(5)
 
 
+# Approved 2026-12-13: three real minute ticks plus the post-delete observation window.
+@pytest.mark.timeout(600)
 async def test_a_headless_cron_job_keeps_firing_survives_resume_and_ends_when_deleted(hub_and_node, tmp_path):
     client, node_id = hub_and_node
     log = tmp_path / "fires.log"
