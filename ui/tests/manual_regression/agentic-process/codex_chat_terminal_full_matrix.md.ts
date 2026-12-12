@@ -214,7 +214,8 @@ test.describe('Codex durable transcript projection', () => {
     expect(modeSwitchHook).toContain('loadHistory({ force: true })');
     expect(terminalPanel).toContain('data-pty-mode');
     expect(modeSwitch).toContain('session-surface-${segment}');
-    expect(modeSwitch).toContain('ViewMode.Vibe');
+    // Vibe in and out is the one shared switch, drawn beside the Terminal | Chat segments.
+    expect(modeSwitch).toContain('<VibeSwitch');
     expect(cliPresentation).toContain("if (normalized === 'codex') return 'codex'");
     expect(cliPresentation).toContain("const parts = ['codex']");
     expect(cliPresentation).toContain("fullTrustFlag: '--dangerously-bypass-approvals-and-sandbox'");
