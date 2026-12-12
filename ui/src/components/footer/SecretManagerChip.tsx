@@ -1,7 +1,19 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, SecretScope, VaultAccess, type ActiveVault, type DiscoveryChoice, type SecretManagerInfo } from '@sdk';
+import {
+  CloudDriver,
+  credentialsService,
+  QueryRequest,
+  SecretScope,
+  VaultAccess,
+  type ActiveVault,
+  type CloudLink,
+  type DiscoveryChoice,
+  type SecretManagerInfo,
+} from '@sdk';
+import { FlowIcon } from '@sdk/react/FlowIcon';
+import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { managerLabel, SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
-import { useRefreshSecretManager, useSecretManager, useVaultAccess } from '@src/components/credentials/use-secret-manager';
+import { useCloudAccess, useRefreshSecretManager, useSecretManager, useVaultAccess } from '@src/components/credentials/use-secret-manager';
 import { Row, smallBtn } from '@src/components/footer/BrowserChip';
 import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -98,30 +110,128 @@ function ChangeVault({
   );
 }
 
+const cloudDriversQuery = new QueryRequest({ type: CloudDriver.type, scope: [], name: 'footer:cloud-drivers', query: null });
+
 /** The project's cloud project, with Change: the same picker as the project's Customize card. */
-function CloudRow({ projectId }: { projectId: string }) {
-  const [link, setLink] = useCloudLink(projectId);
+function CloudLinkButton({ projectId, link, onLinked }: { projectId: string; link: CloudLink | null | undefined; onLinked: (link: CloudLink | null) => void }) {
   return (
-    <Row
-      testId="secret-manager-row-cloud"
-      icon={<Cloud className="h-3.5 w-3.5 shrink-0" />}
-      name={<Trans>Cloud provider</Trans>}
-      note={link ? cloudLinkLabel(link) : link === null ? <Trans>not linked</Trans> : ''}
-      tone="muted"
-      action={
-        <CloudProjectPopover
-          projectId={projectId}
-          link={link}
-          onLinked={setLink}
-          side="top"
-          trigger={
-            <button type="button" className={smallBtn} data-testid="secret-manager-cloud-change">
-              {link ? <Trans>Change</Trans> : <Trans>Link</Trans>}
-            </button>
-          }
-        />
+    <CloudProjectPopover
+      projectId={projectId}
+      link={link}
+      onLinked={onLinked}
+      side="top"
+      trigger={
+        <button type="button" className={smallBtn} data-testid="secret-manager-cloud-change">
+          {link ? <Trans>Change</Trans> : <Trans>Link</Trans>}
+        </button>
       }
     />
+  );
+}
+
+/** One cloud's command line on this computer: signed in or not, as whom, and Login or Logout. `linkAction`
+ *  is on the row that also carries the project's cloud project. */
+function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; linked?: React.ReactNode; linkAction?: React.ReactNode }) {
+  const { t } = useLingui();
+  const { access, loading, change } = useCloudAccess(driver);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+  const title = driver.title || driver.name || '';
+  const state = access?.state;
+  const act = async (to: 'login' | 'logout') => {
+    setBusy(true);
+    setSaid('');
+    try {
+      await change(to);
+    } catch (err) {
+      setSaid(describeApiError(err, t`Could not reach ${title}.`).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const testId = `cloud-driver-row-${driver.name}`;
+  const reason = said || access?.detail || '';
+  const to = access?.can_logout ? 'logout' : access?.can_login ? 'login' : null;
+  return (
+    <>
+      <Row
+        testId={testId}
+        data={{ 'data-state': state ?? 'loading' }}
+        icon={<FlowIcon icon={driver.icon ?? ''} className="h-3.5 w-3.5 shrink-0" />}
+        name={title}
+        note={
+          state === 'signed_in' ? (
+            <Trans>signed in</Trans>
+          ) : state === 'signed_out' ? (
+            <Trans>signed out</Trans>
+          ) : state === 'not_installed' ? (
+            <Trans>not installed here</Trans>
+          ) : undefined
+        }
+        tone={state === 'signed_in' ? 'ok' : state ? 'warn' : 'muted'}
+        below={
+          access?.account || linked ? (
+            <>
+              {access?.account}
+              {access?.account && linked ? ' · ' : ''}
+              {linked}
+            </>
+          ) : undefined
+        }
+        action={
+          <>
+            {busy || (loading && !access) ? (
+              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+            ) : to ? (
+              <button
+                type="button"
+                className={smallBtn}
+                title={to === 'logout' ? t`Sign ${title} out on this computer, in every terminal` : undefined}
+                onClick={() => void act(to)}
+                data-testid={`${testId}-${to}`}
+              >
+                {to === 'logout' ? <Trans>Logout</Trans> : <Trans>Login</Trans>}
+              </button>
+            ) : null}
+            {linkAction}
+          </>
+        }
+      />
+      {reason && <div className="px-3 pb-1.5 text-[11px] text-muted-foreground">{reason}</div>}
+    </>
+  );
+}
+
+/** The cloud command lines on this computer, one row each; the project's cloud project is on the row of its
+ *  provider (the first row while none is linked). With no cloud driver here, the link alone. */
+export function CloudRows({ projectId }: { projectId: string }) {
+  const [link, setLink] = useCloudLink(projectId);
+  const { data: drivers = [] } = useEntitiesQuery<CloudDriver>(cloudDriversQuery);
+  const linkAction = <CloudLinkButton projectId={projectId} link={link} onLinked={setLink} />;
+  const linked = link ? cloudLinkLabel(link) : link === null ? <Trans>no project linked</Trans> : '';
+  if (!drivers.length)
+    return (
+      <Row
+        testId="secret-manager-row-cloud"
+        icon={<Cloud className="h-3.5 w-3.5 shrink-0" />}
+        name={<Trans>Cloud provider</Trans>}
+        note={link ? cloudLinkLabel(link) : link === null ? <Trans>not linked</Trans> : ''}
+        tone="muted"
+        action={linkAction}
+      />
+    );
+  const holder = drivers.find((d) => d.name === link?.provider) ?? drivers[0];
+  return (
+    <>
+      {drivers.map((driver) => (
+        <CloudDriverRow
+          key={String(driver.id)}
+          driver={driver}
+          linked={driver === holder ? linked : undefined}
+          linkAction={driver === holder ? linkAction : undefined}
+        />
+      ))}
+    </>
   );
 }
 
@@ -334,7 +444,7 @@ export function SecretManagerChip() {
               }
             />
           )}
-          {projectId && <CloudRow projectId={projectId} />}
+          {projectId && <CloudRows projectId={projectId} />}
           <button
             type="button"
             data-testid="secret-manager-add"

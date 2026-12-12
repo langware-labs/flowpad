@@ -292,6 +292,9 @@ class EntityType(StrEnum):
     #: One way a session drives a browser (Flowpad's own window, the user's Chrome through an
     #: extension): a folder asset, ``agentic-assets/browser_driver/<name>/``.
     BROWSER_DRIVER = "browser_driver"
+    #: The command line of one cloud provider, signed in on this machine: a folder asset,
+    #: ``agentic-assets/cloud_driver/<name>/``.
+    CLOUD_DRIVER = "cloud_driver"
     # One thread of ingested cloud messages (a Gmail thread, a Slack
     # `thread_ts`). MANY threads may point at ONE conversation — that is the
     # merge seam, and why the conversation id is not derived from the thread.
