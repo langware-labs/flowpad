@@ -1,4 +1,4 @@
-/** Prompt requests over the real hub, two users (alice = sender/guest, bob = runner/host).
+/** prompt_request.md — prompt requests over the real hub, two users (alice = sender/guest, bob = runner/host).
  *
  * A plain prompt (`flow conversation send --prompt` — the sender's own backend
  * `add_message {prompt_text}`) opens a one-prompt session shown as a
@@ -9,12 +9,13 @@
  *
  * Run (both instances up, cloud-logged-in to the local hub, bob's conversation
  * project-mapped via HOST_PROJECT_ID):
- *   npx playwright test --config ui/tests/hub_playwright/playwright.config.ts prompt_request
+ *   ALICE_UI_URL=… ALICE_BACKEND_URL=… BOB_UI_URL=… BOB_BACKEND_URL=… BOB_CLOUD_EMAIL=… HOST_PROJECT_ID=… \
+ *   npx playwright test --config tests/manual_regression/collaboration/playwright.config.ts prompt_request
  */
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 
-import { ALICE, BOB, assertPreconditions } from './helpers';
-import { HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from './_live_session_setup';
+import { ALICE, BOB, assertPreconditions } from '../../hub_playwright/helpers';
+import { HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from '../../hub_playwright/_live_session_setup';
 
 const SPEC_BUDGET_MS = 120_000;
 const TURN_BUDGET_MS = 60_000; // a real Claude turn on bob's machine
@@ -87,6 +88,15 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   await expect(anchor(bob.page, sid).getByTestId('session-card-update-sent')).toBeVisible({ timeout: 10_000 });
   await shot(alice.page, 'pr-02-alice-update');
   expect((await sessionRow(BOB.backendUrl, sid))?.reply_policy).toBe('auto');
+
+  // 5. A prompt into the ended request never runs.
+  const late = await fetch(`${ALICE.backendUrl}/api/v1/graph/conversation/${convId}/add_message`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Too late.', prompt_text: 'echo nope', remote_worker_session_id: sid }),
+  });
+  expect(late.status).toBe(409);
+  expect(await late.text()).toContain('this live session has ended — send a new prompt to start another');
 });
 
 test('Run: bob runs it, nothing goes back, the session ends', async () => {
