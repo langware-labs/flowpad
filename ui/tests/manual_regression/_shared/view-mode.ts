@@ -37,7 +37,7 @@ const SURFACE: Record<QaViewMode, string> = { vibe: 'vibe', standard: 'chat', ad
  */
 export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void> {
   const part = (name: string) => page.locator(`[data-testid="session-surface-${name}"]:visible`).first();
-  const vibe = part('vibe');
+  const vibe = page.locator('[data-testid="vibe-switch"]:visible').first();
   if (!(await vibe.isVisible().catch(() => false))) return;
   const inVibe = (await vibe.getAttribute('aria-pressed')) === 'true';
   if (mode === 'vibe') {
@@ -45,7 +45,7 @@ export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void
   } else {
     if (inVibe) {
       await vibe.click();
-      await expect(part('vibe')).toHaveAttribute('aria-pressed', 'false');
+      await expect(vibe).toHaveAttribute('aria-pressed', 'false');
     }
     const segment = part(SURFACE[mode]);
     if ((await segment.getAttribute('aria-checked')) !== 'true') await segment.click();
