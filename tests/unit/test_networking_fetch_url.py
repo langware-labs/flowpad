@@ -42,15 +42,18 @@ async def test_fetch_url_retains_nothing_across_distinct_sources(root_folder):
     files = [root_folder / f"f{i}.txt" for i in range(n)]
     for f in files:
         f.write_text("x" * body)
+    # The first read imports and starts what every later one reuses; that is not retention.
+    await networking.fetch_url(str(files[0]))
     gc.collect()
     tracemalloc.start(1)
     try:
-        before = tracemalloc.get_traced_memory()[0]
         for f in files:
             assert len(await networking.fetch_url(str(f))) == body
         gc.collect()
-        after = tracemalloc.get_traced_memory()[0]
+        # tracemalloc counts the whole process, and a long run's threads and event loop keep many
+        # small blocks. A retained body is one block of at least ``body`` bytes: count only those.
+        retained = sum(trace.size for trace in tracemalloc.take_snapshot().traces if trace.size >= body)
     finally:
         tracemalloc.stop()
-    # One retained body per source would be n * body (500 KB); allow allocator noise only.
-    assert after - before < body * 2, f"fetch_url retained {after - before} bytes over {n} fetches"
+    # One retained body per source would be n * body (500 KB); fewer than two may remain.
+    assert retained < body * 2, f"fetch_url retained {retained} bytes of bodies over {n} fetches"
