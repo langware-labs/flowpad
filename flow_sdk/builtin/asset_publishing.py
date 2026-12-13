@@ -149,6 +149,23 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         asset_typeid=str(entity.typeid),
     )
 
+    async def _remember(tree: str, head_commit: str) -> None:
+        await asyncio.to_thread(
+            remember_sync,
+            repo_id,
+            repo=repo["repo"],
+            rel_path=rel_path,
+            tree=tree,
+            head_commit=head_commit,
+            local_path=str(real_asset),
+        )
+
+    # Before the hub is asked to register it: the files are in the repo now, and the hub announces the
+    # row back whether or not its answer reaches this desk. Without this record that echo reads as an
+    # edit and prints the hub's copy over the author's file (a first publish whose answer timed out).
+    if synced.tree:
+        await _remember(str(synced.tree), str(synced.head_commit or ""))
+
     payload = publish_asset_payload(project.id, entity.get_type(), entity.id, rel_path)
     try:
         hub_result = await HubProxy.call("POST", "project", action="publish_asset", payload=payload)
@@ -166,15 +183,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         # late would otherwise record a newer hub edit as "already seen" and hide the next asset_conflict.
         tree=str(synced.tree or hub_result.get("tree") or ""),
     )
-    await asyncio.to_thread(
-        remember_sync,
-        repo_id,
-        repo=origin.repo,
-        rel_path=rel_path,
-        tree=origin.tree,
-        head_commit=origin.head_commit,
-        local_path=str(real_asset),
-    )
+    await _remember(origin.tree, origin.head_commit)
     entity.remote = True
     entity.origin = origin
     warning = None
