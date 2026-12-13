@@ -2518,6 +2518,7 @@ msgstr "+ إضافة قاعدة"
 msgid "+ Add sender"
 msgstr "+ إضافة مرسل"
 
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "+ Add vault"
 msgstr "+ إضافة خزنة"
@@ -37723,8 +37724,12 @@ msgid "This project has no secrets declared yet."
 msgstr "لم يتم التصريح عن أي أسرار في هذا المشروع بعد."
 
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
-msgid "This project has no vault yet. Add one with `flow secrets vault add`."
+msgid "This project has no vault yet."
 msgstr ""
+
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#~ msgid "This project has no vault yet. Add one with `flow secrets vault add`."
+#~ msgstr ""
 
 #: src/components/project-setup/ProjectLoadGate.tsx
 msgid "This project is no longer on this computer. Open it again from the project that uses it."

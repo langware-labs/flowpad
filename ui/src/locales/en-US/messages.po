@@ -2518,6 +2518,7 @@ msgstr "+ Add rule"
 msgid "+ Add sender"
 msgstr "+ Add sender"
 
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "+ Add vault"
 msgstr "+ Add vault"
@@ -37723,8 +37724,12 @@ msgid "This project has no secrets declared yet."
 msgstr "This project has no secrets declared yet."
 
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
-msgid "This project has no vault yet. Add one with `flow secrets vault add`."
-msgstr "This project has no vault yet. Add one with `flow secrets vault add`."
+msgid "This project has no vault yet."
+msgstr "This project has no vault yet."
+
+#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#~ msgid "This project has no vault yet. Add one with `flow secrets vault add`."
+#~ msgstr "This project has no vault yet. Add one with `flow secrets vault add`."
 
 #: src/components/project-setup/ProjectLoadGate.tsx
 msgid "This project is no longer on this computer. Open it again from the project that uses it."

@@ -49,6 +49,7 @@ export function SetValuePanel({
   const [answer, setAnswer] = useState<VaultKeyCheck | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [vaultsLoad, setVaultsLoad] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -63,7 +64,7 @@ export function SetValuePanel({
     return () => {
       alive = false;
     };
-  }, [projectId, t]);
+  }, [projectId, t, vaultsLoad]);
 
   const test = async () => {
     setChecking(true);
@@ -82,7 +83,12 @@ export function SetValuePanel({
 
   if (settingsOpen)
     return (
-      <SecretManagerSettingsCard projectId={projectId} vaults={vaults ?? []} onDone={() => setSettingsOpen(false)} />
+      <SecretManagerSettingsCard
+        projectId={projectId}
+        vaults={vaults ?? []}
+        onAdded={() => setVaultsLoad((n) => n + 1)}
+        onDone={() => setSettingsOpen(false)}
+      />
     );
 
   return (
@@ -127,7 +133,8 @@ export function SetValuePanel({
         <>
           <div className="flex items-center gap-2">
             <select
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+              className="h-8 w-0 min-w-0 flex-1 truncate rounded-md border border-input bg-background px-2 text-xs"
+              title={chosen ? `${chosen.name} · ${chosen.manager_title}` : undefined}
               value={vault}
               onChange={(e) => {
                 setVault(e.target.value);
@@ -145,7 +152,8 @@ export function SetValuePanel({
               ))}
             </select>
             <Input
-              className="h-8 flex-1 font-mono text-xs"
+              className="h-8 w-0 min-w-0 flex-1 font-mono text-xs"
+              title={key}
               value={key}
               aria-label={t`Key in the vault`}
               onChange={(e) => {
