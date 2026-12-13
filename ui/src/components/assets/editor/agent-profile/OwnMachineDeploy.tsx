@@ -1,5 +1,5 @@
 import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
-import type { Agent, AgentRequirement, Project } from '@sdk';
+import type { Agent, AgentRequirement, AgentTokenAllocation, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Trash2 } from 'lucide-react';
@@ -25,6 +25,7 @@ import {
 } from './DeploymentEnvironmentTable';
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
+import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -74,6 +75,10 @@ export function OwnMachineDeploy({
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
   // A hub-made key the person chose to supply themselves instead.
   const [ownKeys, setOwnKeys] = useState<string[]>([]);
+  // `null`: unchecked — the agent spends its owner's capped default, as a cloud deployment does.
+  const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
+  const allocationProblem = useTokenAllocationProblem(tokenAllocation);
+  const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
   const rows = useMemo(() => envRows(needs), [needs]);
   const madeAtLaunch = (row: EnvRow) =>
     row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
@@ -178,6 +183,7 @@ export function OwnMachineDeploy({
         confirmMove: target.move,
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
+        tokenAllocation,
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
         monitorKey: rows.some(madeAtLaunch) || undefined,
@@ -255,6 +261,16 @@ export function OwnMachineDeploy({
               }
             />
           )}
+          <TokenAllocationField
+            project={project}
+            mainAgent={agent}
+            nodeId={machine?.nodeId ?? null}
+            deploymentId={machine?.deploymentId ?? null}
+            identity="deployment"
+            value={tokenAllocation}
+            onChange={setTokenAllocation}
+            disabled={busy}
+          />
           {/* What is missing says it in one line, with the way to install it: the hub's long refusal adds nothing. */}
           {failure && !missing.length && (
             <p className="text-sm text-destructive" role="alert" data-testid="own-machine-failure">
@@ -287,7 +303,7 @@ export function OwnMachineDeploy({
             <>
               <Button
                 onClick={() => void deployOn(machine)}
-                disabled={refused?.readiness.ready === false}
+                disabled={refused?.readiness.ready === false || allocationBlocked}
                 data-testid="own-machine-retry"
               >
                 <Trans>Try again</Trans>
@@ -298,8 +314,12 @@ export function OwnMachineDeploy({
             </>
           ) : (
             <>
-              <YourMachines onPick={(nodeId) => void deployOn({ nodeId })} />
-              <Button onClick={() => setApproving(true)} data-testid="own-machine-enter-code">
+              <YourMachines onPick={(nodeId) => void deployOn({ nodeId })} disabled={allocationBlocked} />
+              <Button
+                onClick={() => setApproving(true)}
+                disabled={allocationBlocked}
+                data-testid="own-machine-enter-code"
+              >
                 <Trans>I have the code</Trans>
               </Button>
             </>
@@ -328,7 +348,7 @@ export function OwnMachineDeploy({
  * is picked here. Whether one is online is not shown (the desktop cannot read a hub machine's status); a machine
  * that is gone is removed here, from the hub, so it is not offered again.
  */
-function YourMachines({ onPick }: { onPick: (nodeId: string) => void }) {
+function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; disabled?: boolean }) {
   const { t } = useLingui();
   const { sandboxes, deleteSandbox, deletingIds } = useSandboxes();
   const [shown, setShown] = useState(false);
@@ -357,7 +377,7 @@ function YourMachines({ onPick }: { onPick: (nodeId: string) => void }) {
           <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
             <span className="truncate text-sm">{node.name}</span>
             <div className="flex items-center gap-1">
-              <Button size="sm" onClick={() => onPick(node.id)} data-testid="own-machine-pick">
+              <Button size="sm" onClick={() => onPick(node.id)} disabled={disabled} data-testid="own-machine-pick">
                 <Trans>Deploy here</Trans>
               </Button>
               <Button

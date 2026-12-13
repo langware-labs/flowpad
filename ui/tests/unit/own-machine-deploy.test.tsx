@@ -13,6 +13,14 @@ vi.mock('@src/hooks/use-sandboxes', async (real) => ({
   ...(await real<typeof import('@src/hooks/use-sandboxes')>()),
   useSandboxes: () => ({ sandboxes: machines.list, deleteSandbox: machines.remove, deletingIds: new Set() }),
 }));
+const ALLOCATION = { source: 'llm_endpoint-88888888-8888-4888-8888-888888888888', model: 'claude-sonnet-4-6' };
+vi.mock('@src/components/assets/editor/agent-profile/TokenAllocationField', async (real) => ({
+  ...(await real<object>()),
+  TokenAllocationField: ({ onChange }: { onChange: (v: typeof ALLOCATION) => void }) => (
+    <button onClick={() => onChange(ALLOCATION)}>allocate</button>
+  ),
+  useTokenAllocationProblem: () => '',
+}));
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
 vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
 
@@ -41,7 +49,7 @@ describe('Your own machine', () => {
     expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
   });
 
-  it('deploys on, or removes, one of your machines, with no code', async () => {
+  it('deploys on, or removes, one of your machines, with no code, on the token source chosen', async () => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
     vi.spyOn(project, 'requirements').mockResolvedValue([]);
     vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
@@ -55,9 +63,10 @@ describe('Your own machine', () => {
     expect(screen.getByTestId('own-machine-yours')).toHaveTextContent('@laptop');
     fireEvent.click(screen.getByTestId('own-machine-remove'));
     expect(machines.remove).toHaveBeenCalledWith(machines.list[0]);
+    fireEvent.click(screen.getByText('allocate'));
     fireEvent.click(screen.getByTestId('own-machine-pick'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
-    expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2' });
+    expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2', tokenAllocation: ALLOCATION });
   });
 
   it('moves an agent running elsewhere only once confirmed', async () => {
