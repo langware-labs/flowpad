@@ -15,7 +15,7 @@
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 
 import { ALICE, BOB, assertPreconditions } from '../../hub_playwright/helpers';
-import { HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from '../../hub_playwright/_live_session_setup';
+import { BOB_EMAIL, HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from '../../hub_playwright/_live_session_setup';
 
 const SPEC_BUDGET_MS = 120_000;
 const TURN_BUDGET_MS = 60_000; // a real Claude turn on bob's machine
@@ -57,12 +57,14 @@ async function expectEnded(sid: string, used: number) {
 
 test.describe.configure({ mode: 'serial' });
 
+// One browser per test: each setup opens an alice and a bob page, and pages kept open from earlier
+// tests keep loading both backends (every one renames the same tab), which slows the next setup's calls.
 let browser: Browser;
-test.beforeAll(async () => {
-  await assertPreconditions();
+test.beforeAll(assertPreconditions);
+test.beforeEach(async () => {
   browser = await chromium.launch();
 });
-test.afterAll(async () => browser?.close());
+test.afterEach(async () => browser?.close());
 
 test('Run & Update: bob runs it, alice gets the update, the session ends', async () => {
   test.setTimeout(SPEC_BUDGET_MS);
@@ -72,7 +74,7 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   const sid = await sendPrompt(convId, 'Run this when you can.', `Reply with exactly the text ${token} and nothing else.`);
 
   await expect(row(alice.page, sid)).toHaveAttribute('data-kind', 'prompt-request', { timeout: 10_000 });
-  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText('Prompt request · prb-2');
+  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText(`Prompt request · ${BOB_EMAIL.split('@')[0]}`);
   await expect(row(alice.page, sid).getByTestId('session-card-status')).toHaveText(/waiting for/);
   await expect(alice.page.getByText('Run this when you can.')).toBeVisible(); // the sender's text stays
   await expect(row(bob.page, sid).getByTestId('session-card-run-update')).toBeVisible({ timeout: 10_000 });
