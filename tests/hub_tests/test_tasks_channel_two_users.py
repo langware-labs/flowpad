@@ -30,6 +30,7 @@ from typing import Callable, Optional
 
 import httpx
 import pytest
+
 from tests.adjustable_timeout import adjusted
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -269,7 +270,7 @@ def test_a_rename_retitles_both_threads(people, c):
                lambda side=side, cid=cid: (_u(c.get(f"{people[side]}{GRAPH}/conversation/{cid}")) or {}).get("title") == new_title)
 
 
-def test_reassigning_hands_the_thread_to_the_new_person_and_closes_it_for_the_old(people, c):
+def test_reassigning_keeps_the_previous_assignee_in_the_discussion(people, c):
     carol = _instance_backend(CAROL_INSTANCE) if CAROL_INSTANCE else None
     carol_email = _logged_in_email(carol) if carol else ""
     if not carol_email:
@@ -277,11 +278,27 @@ def test_reassigning_hands_the_thread_to_the_new_person_and_closes_it_for_the_ol
     task = _shared(c, people, f"Reassign {uuid.uuid4().hex[:6]}")
     _u(c.post(f"{people['owner']}{GRAPH}/task/{task['id']}/assign-task", json={"email": carol_email}))
 
-    closing = f"Reassigned to {carol_email}"
-    _until("bob's thread closing with the hand-over", _says(c, people["assignee"], task["id"], closing))
-    _until("the task reaching carol's thread", lambda: [i for i in _thread(c, carol, task["id"]) if i["body"] == closing])
-    # Bob is out: a later move reaches carol, never him.
+    handover = f"Reassigned to {carol_email}"
+    _until("bob seeing the hand-over", _says(c, people["assignee"], task["id"], handover))
+    _until("the task reaching carol's thread", _says(c, carol, task["id"], handover))
     _u(c.put(f"{carol}{GRAPH}/task/{task['id']}", json={"status": "in_progress"}, headers={"Hub-Reflect": "true"}))
     _until("carol's move in the owner's thread", _says(c, people["owner"], task["id"], "Status: In progress", author=carol_email))
-    time.sleep(1.0)  # bob receives nothing more: the absence is the assertion, after the owner already has it
-    assert not [i for i in _thread(c, people["assignee"], task["id"]) if i["body"] == "Status: In progress"]
+    _until("bob still seeing updates", _says(c, people["assignee"], task["id"], "Status: In progress", author=carol_email))
+
+
+def test_participant_can_join_and_reply_before_becoming_assignee(people, c):
+    task = _task_it(c, people, f"Discuss first {uuid.uuid4().hex[:6]}")
+    target = f"{people['owner']}{GRAPH}/task/{task['id']}"
+    _u(c.post(f"{target}/members", headers={"Hub-Reflect": "true"}, json={
+        "recipient_email": people["assignee_email"],
+        "invitation_targets": [{"typeid": f"task-{task['id']}", "roles": ["reader", "runner"]}],
+    }))
+    cid = _conversation_of(c, people["assignee"], task["id"])
+    assert _u(c.get(target))["assignee"] == people["owner_email"]
+    reply = "I can take this"
+    _u(c.post(f"{people['assignee']}{GRAPH}/conversation/{cid}/send_external", json={"text": reply}))
+    _until("participant's reply", _says(c, people["owner"], task["id"], reply, author=people["assignee_email"]))
+    _assign(c, people, task["id"])
+    _until("assignment in the same thread",
+           _says(c, people["assignee"], task["id"], f"Assigned to {people['assignee_email']}"))
+    assert _conversation_of(c, people["assignee"], task["id"]) == cid

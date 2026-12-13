@@ -7,6 +7,8 @@ thread says, that a second pull lists the same keys, and that sending writes a c
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
@@ -124,6 +126,49 @@ async def test_a_new_task_is_just_its_root():
     task = await _task(reporter=me, assignee=me)
     keys = [k for k in await _keys(_source("user:local", me)) if k.startswith(task.id)]
     assert keys == [f"{task.id}:created"]
+
+
+async def test_direct_participant_receives_older_history_on_resume_and_can_reply(logged_in_as, monkeypatch):
+    from flow_sdk.app.actions.task_receive import materialize_accepted_task_invitation
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.sources.errors import NotFound
+
+    me = logged_in_as(f"{mint_uuid()}@example.test")
+    now = datetime.now(timezone.utc)
+    old = now - timedelta(days=3)
+    task_id, comment_id = mint_uuid(), mint_uuid()
+
+    async def read(method, kind, identifier, action=None, **kwargs):
+        assert method == "GET" and identifier == task_id
+        if action == "comment":
+            return [{"id": comment_id, "created_date": old.isoformat(), "data": {"author": BOB, "text": "Earlier"}}]
+        if action == "task":
+            return []
+        return {"id": task_id, "title": "Shared discussion", "description": "Original post", "reporter": ALICE, "assignee": BOB,
+                "created_date": old.isoformat(), "received_by": "untrusted@example.test"}
+
+    async def share_comment(self, child):
+        child.remote = True
+        return child
+
+    monkeypatch.setattr(HubProxy, "try_call", staticmethod(read))
+    monkeypatch.setattr(Task, "create_child", share_comment)
+    task = await materialize_accepted_task_invitation(task_id, None)
+    assert task.received_by == me and "received_by" not in task._hub_body()
+    source = _source("user:local", me)
+    async with source:
+        page = await source.fetch(f"since:{now.isoformat()}")
+        received = {item.origin.key: item for item in page.items if item.data.task_id == task_id}
+        assert set(received) == {f"{task_id}:created", f"{task_id}:{comment_id}"}
+        root = received[f"{task_id}:created"]
+        assert root.data.sent_at == old and (await source.get(root.origin)).data.text == "Original post"
+        reply = await source.send(MessageData(text="I can help.", conversation=source.thread(task_id)))
+        assert reply.data.sender.address == me
+    other = _source("user:local", "untrusted@example.test")
+    async with other:
+        assert await other.get(root.origin) is None
+        with pytest.raises(NotFound):
+            await other.send(MessageData(text="hello", conversation=other.thread(task_id)))
 
 
 async def test_a_help_request_in_a_conversation_has_no_thread_here():

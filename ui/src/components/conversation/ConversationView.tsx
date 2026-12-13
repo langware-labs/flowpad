@@ -1284,8 +1284,8 @@ export function ConversationView({
   const { cloudUser } = useAuth();
   const cloudUserId = cloudUser?.id ?? null;
   const taskPeople = useMemo(
-    () => ({ members: participants ?? [], me: myEmail, cloudUserId }),
-    [participants, myEmail, cloudUserId],
+    () => ({ members: participants ?? [], me: myEmail, cloudUserId, sourceBacked: !!channel }),
+    [participants, myEmail, cloudUserId, channel],
   );
   // Every id this account sends under: the cloud user, and the backend's local user (which `localUser`
   // is not while signed in) — a message a channel projected as ours names the latter.

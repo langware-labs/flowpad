@@ -1,8 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { useMemo, useState } from 'react';
-import { Cloud, HardDrive, UserPlus } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';
 import {
   dataManager,
+  hubAction,
   fsManager,
   Project,
   QueryRequest,
@@ -12,6 +14,8 @@ import {
   type ConversationParticipant,
   type TaskableMessage,
 } from '@sdk';
+import { grantableRoleSet, Role, roleCapabilities } from '@sdk/models/roles';
+import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { STATUS_FAMILY_CHIP, statusLabel } from '@src/components/task-bar/constants';
 import {
   isDelegatedTask,
@@ -149,11 +153,51 @@ export function TaskOwnerChip({ task, me, onClick }: { task: Task; me?: string |
 
 /** Who a task can be handed to from a conversation: its members, then the address book / an email. */
 export interface TaskPeople {
+  sourceBacked?: boolean;
   members?: ConversationParticipant[];
   /** My address — never offered to myself as "someone else", and how "Me" is recognized. */
   me?: string | null;
   /** My cloud user id — the roster names me by it. */
   cloudUserId?: string | null;
+}
+
+/** Task permissions belong to the task, even when the surrounding channel has no roster. */
+export function taskAccess(task: Task, me: string | null | undefined, roles: string[], available: boolean) {
+  const grants = grantableRoleSet(roles);
+  const canAssign = available && (!task.remote || grants.includes(Role.EDITOR));
+  const canAdd = available && (!task.remote || (grants.includes(Role.READER) && grants.includes(Role.RUNNER)));
+  const canEdit = !task.remote || (available && roleCapabilities(roles).has(Role.EDITOR));
+  const handBack =
+    canEdit && !!me && fold(me) === fold(task.assignee) && !!task.reporter && fold(me) !== fold(task.reporter);
+  return { canAssign, canAdd, canEdit, handBack };
+}
+
+export function useTaskAccess(task: Task, people?: TaskPeople) {
+  const { available, reason } = useMembershipAvailability();
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['task-permissions', task.id, task.assignee, people?.cloudUserId, people?.me],
+    enabled: !!task.remote && available,
+    queryFn: async () => {
+      const action = hubAction('', Task.type, task.id, 'GET');
+      action.queryParameters = { expand: 'permissions' };
+      const row = await dataManager.callAction<undefined, { expand?: { roles?: string[] } }>(action);
+      return row?.expand?.roles ?? [];
+    },
+    retry: false,
+  });
+  const roles = isError ? [] : (data ?? []);
+  const access = taskAccess(task, people?.me, roles, available);
+  let restriction = null;
+  if (!available) {
+    restriction = reason === 'local' ? t`Sharing is unavailable in Local mode.` : t`Sign in to share this task.`;
+  } else if (isLoading) {
+    restriction = t`Checking permissions…`;
+  } else if (!access.canAssign) {
+    restriction = roles.length
+      ? t`Only the task owner or an admin can add people or assign someone new.`
+      : t`Could not confirm task permissions.`;
+  }
+  return { ...access, restriction };
 }
 
 /** An address as compared everywhere (`normalizeEmail`), `''` for none. */
@@ -181,8 +225,8 @@ export async function setTaskStatus(task: Task, status: string): Promise<void> {
 }
 
 /** A task's status as a menu: New / In progress / Done. Read-only for a delegated task (its ledger moves it). */
-export function TaskStatusMenu({ task }: { task: Task }) {
-  if (isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
+export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: boolean }) {
+  if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
   const current = statusFamily(task.status);
   return (
     <DropdownMenu>
@@ -215,10 +259,23 @@ export function TaskStatusMenu({ task }: { task: Task }) {
 /** A task's owner as a menu: where it lives and who owns it, and — on click — hand it to someone: the
  *  conversation's members first, then the address book or an email. Handing it to someone else shares it
  *  through the cloud (`Task.assign`); in Local privacy mode only "Me" is offered. */
-export function TaskOwnerMenu({ task, people }: { task: Task; people?: TaskPeople }) {
+export function TaskOwnerMenu({
+  task,
+  people,
+  access,
+  label,
+  onAssigned,
+}: {
+  task: Task;
+  people?: TaskPeople;
+  access?: ReturnType<typeof useTaskAccess>;
+  label?: string;
+  onAssigned?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<ConversationParticipant[]>([]);
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ensureCloudLogin = useCloudLoginGate();
   const me = fold(people?.me);
   const assignee = fold(task.assignee);
@@ -236,17 +293,20 @@ export function TaskOwnerMenu({ task, people }: { task: Task; people?: TaskPeopl
   if (isDelegatedTask(task)) return <TaskOwnerChip task={task} me={people?.me} />;
 
   const assign = async (person: ConversationParticipant) => {
+    if (access && !access.canAssign && !(access.handBack && emailOf(person) === fold(task.reporter))) return;
     const toMe = !!me && emailOf(person) === me;
     if (!toMe && !guardCloudAction('share')) return;
     setSending(true);
+    setError(null);
     try {
       // In a conversation the people are already here: no second conversation to tell them.
       await task.assign(person, { notify: false, ensureCloudLogin });
       task.markEdit();
+      onAssigned?.();
       setOpen(false);
       setPicked([]);
     } catch (e) {
-      notify.error({ title: t`Could not assign`, message: e instanceof Error ? e.message : String(e) });
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -258,17 +318,25 @@ export function TaskOwnerMenu({ task, people }: { task: Task; people?: TaskPeopl
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setPicked([]);
+        if (!o) {
+          setPicked([]);
+          setError(null);
+        }
       }}
     >
       <PopoverTrigger asChild>
         <button
           type="button"
           className={`${CHIP_LAYOUT} ${chipStyleFor()}`}
-          title={locationTip(task, owner)}
+          title={label ? owner || t`Assign` : locationTip(task, owner)}
           data-testid="task-owner-chip"
         >
-          {owner ? (
+          {label ? (
+            <>
+              {label}
+              <ChevronDown className="size-3" aria-hidden />
+            </>
+          ) : owner ? (
             <OwnerFace task={task} me={people?.me} />
           ) : (
             <>
@@ -281,60 +349,88 @@ export function TaskOwnerMenu({ task, people }: { task: Task; people?: TaskPeopl
       <PopoverContent className="w-80 p-3" align="start" data-testid="task-owner-menu">
         <div className="flex flex-col gap-2">
           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t`Assign to`}</div>
-          {me && assignee !== me && (
-            <button
-              type="button"
-              disabled={sending}
-              onClick={() => void assign({ email: me, name: null })}
-              className="rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
-              data-testid="task-owner-me"
-            >
-              {t`Me`}
-            </button>
+          {error && (
+            <span role="alert" className="text-xs text-destructive">
+              {error}
+            </span>
           )}
-          {others.length > 0 && (
-            <div className="flex flex-col" data-testid="task-owner-members">
-              <div className="px-2 pb-0.5 text-[11px] text-muted-foreground">{t`In this conversation`}</div>
-              {others.map((p) => (
+          {access?.restriction ? (
+            <>
+              <span className="text-xs text-muted-foreground">{access.restriction}</span>
+              {access.handBack && task.reporter && (
+                <Button size="sm" disabled={sending} onClick={() => void assign({ email: task.reporter })}>
+                  {t`Return to ${task.reporter}`}
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              {me && assignee !== me && (
                 <button
-                  key={emailOf(p)}
                   type="button"
                   disabled={sending}
-                  onClick={() => void assign(p)}
-                  className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
-                  data-testid="task-owner-member"
-                  data-email={emailOf(p)}
+                  onClick={() => void assign({ email: me, name: null })}
+                  className="rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
+                  data-testid="task-owner-me"
                 >
-                  <span className="truncate">{p.name || p.email}</span>
-                  {p.name && <span className="truncate text-xs text-muted-foreground">{p.email}</span>}
+                  {t`Me`}
                 </button>
-              ))}
-            </div>
+              )}
+              {others.length > 0 && (
+                <div className="flex flex-col" data-testid="task-owner-members">
+                  <div className="px-2 pb-0.5 text-[11px] text-muted-foreground">{t`In this conversation`}</div>
+                  {others.map((p) => (
+                    <button
+                      key={emailOf(p)}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void assign(p)}
+                      className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
+                      data-testid="task-owner-member"
+                      data-email={emailOf(p)}
+                    >
+                      <span className="truncate">{p.name || p.email}</span>
+                      {p.name && <span className="truncate text-xs text-muted-foreground">{p.email}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ContactPicker
+                value={picked}
+                onChange={setPicked}
+                max={1}
+                includeGroups={false}
+                placeholder={t`Search a contact or type an email`}
+                testId="task-owner-search"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-muted-foreground">
+                  {task.remote ? t`Shared via cloud` : t`Assigning someone else shares it through the cloud`}
+                </span>
+                <Button
+                  size="sm"
+                  disabled={!picked[0]?.email || emailOf(picked[0]) === assignee || sending}
+                  onClick={() => picked[0] && void assign(picked[0])}
+                  data-testid="task-owner-assign"
+                >
+                  {sending ? t`Assigning…` : t`Assign`}
+                </Button>
+              </div>
+            </>
           )}
-          <ContactPicker
-            value={picked}
-            onChange={setPicked}
-            max={1}
-            includeGroups={false}
-            placeholder={t`Search a contact or type an email`}
-            testId="task-owner-search"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">
-              {task.remote ? t`Shared via cloud` : t`Assigning someone else shares it through the cloud`}
-            </span>
-            <Button
-              size="sm"
-              disabled={!picked[0] || sending}
-              onClick={() => picked[0] && void assign(picked[0])}
-              data-testid="task-owner-assign"
-            >
-              {sending ? t`Assigning…` : t`Assign`}
-            </Button>
-          </div>
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function SharedTaskMenus({ task, people }: { task: Task; people: TaskPeople }) {
+  const access = useTaskAccess(task, people);
+  return (
+    <>
+      <TaskStatusMenu task={task} readOnly={!access.canEdit} />
+      <TaskOwnerMenu task={task} people={people} access={access} />
+    </>
   );
 }
 
@@ -354,8 +450,14 @@ export function TaskChips({ task, onOpen, people }: { task: Task; onOpen: () => 
         <TaskItIcon className="h-3 w-3 shrink-0" />
         <span className="max-w-[24rem] truncate">{task.title || t`Task`}</span>
       </button>
-      <TaskStatusMenu task={task} />
-      <TaskOwnerMenu task={task} people={people} />
+      {people?.sourceBacked && task.remote && !isDelegatedTask(task) ? (
+        <SharedTaskMenus task={task} people={people} />
+      ) : (
+        <>
+          <TaskStatusMenu task={task} />
+          <TaskOwnerMenu task={task} people={people} />
+        </>
+      )}
     </div>
   );
 }

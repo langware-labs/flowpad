@@ -38,7 +38,7 @@ from flow_sdk.builtin.user import normalize_email
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.flowpad_types.enums.auth_enums import HubRole
+from flow_sdk.flowpad_types.enums.auth_enums import HubRole, roles_cover
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.request_context.request_info import RequestInfo
 from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
@@ -165,6 +165,33 @@ async def _target_task(action_name: str) -> tuple[Task, RequestInfo, dict]:
     return task, request_info, body
 
 
+async def _invite_assignee(task: Task, email: str | None, message: str | None, *, user_id: str | None = None) -> None:
+    await HubProxy.call(
+        "POST", BuiltinEntityType.TASK, task.id, "members",
+        payload=assignee_invite_body(email, task, message, user_id=user_id), strict=True,
+    )
+
+
+async def _grant_assignee(task: Task, email: str, message: str | None, someone_typeid) -> None:
+    """An existing participant changes role through membership, never a second invitation."""
+    first_share = await ensure_task_on_hub(task, someone_typeid)
+    members = [] if first_share else await HubProxy.call("GET", BuiltinEntityType.TASK, task.id, "members", strict=True)
+    for member in members:
+        if member.get("type", "user") != "user" or member.get("status") != "approved":
+            continue
+        if normalize_email(member.get("user_email") or member.get("email")) != email:
+            continue
+        if roles_cover(member.get("roles"), HubRole.EDITOR):
+            return
+        await HubProxy.call(
+            "PUT", BuiltinEntityType.TASK, task.id, "members",
+            payload={"user_id": member.get("user_id") or member["id"], "roles": [HubRole.EDITOR.value]},
+            strict=True,
+        )
+        return
+    await _invite_assignee(task, email, message)
+
+
 @action.post(action_name="assign-task", types=["task"])
 async def assign_task() -> ApiResponse:
     """``POST /graph/task/<id>/assign-task`` — give this task to ONE person.
@@ -176,7 +203,8 @@ async def assign_task() -> ApiResponse:
     (the hub pushes the row to every role-holder), so there is nothing to sync
     and nothing to accept.
 
-    Assigning to yourself is a local stamp only: no hub write, no invitation.
+    A private task assigned to yourself stays local. On a shared task, changing
+    responsibility leaves the participants' existing access intact.
     """
     task, request_info, body, owner_email = await require_assignable_task("assign-task")
 
@@ -185,50 +213,29 @@ async def assign_task() -> ApiResponse:
         raise HTTPException(status_code=400, detail="assign-task: 'email' required")
     message = str(body.get("message") or "").strip() or None
 
-    previous = normalize_email(task.assignee)
-    held = (task.assignee, task.reporter)
-    task.assignee = email
-    task.reporter = task.reporter or owner_email
+    from flow_sdk.builtin import task_changes  # noqa: PLC0415
 
-    if email == owner_email:
-        await task.save(request_info.someone_typeid)
-        if previous and previous != email and task.remote:
-            # Taken back from someone: the hand-over reached them (the save above), then their role goes.
-            await push_hub_fields(task, ("assignee",))
-            await revoke_on_hub(task, previous)
-        return ApiSuccessResponse(data={"self": True, "assignee": email})
-
-    if task.remote and email == normalize_email(held[1]):
-        # Handed back to the person who asked: they own the hub row already, so there is nobody to
-        # invite (the hub refuses a helper's invite) — the new assignee is the whole change.
-        await task.save(request_info.someone_typeid)
-        await push_hub_fields(task, ("assignee",))
-        return ApiSuccessResponse(data={"self": False, "assignee": email})
-
+    prior = await task_changes.before(task)
+    reporter = task.reporter or owner_email
+    mine = email == owner_email
+    hand_back = task.remote and email == normalize_email(task.reporter)
     try:
-        await assign_on_hub(task, email=email, message=message, someone_typeid=request_info.someone_typeid)
-    except HubError as e:
-        # Refused: nothing changed. The assignee was already written (and pushed) before the hub's
-        # answer, so it is put back on both.
-        task.assignee, task.reporter = held
-        await task.save(request_info.someone_typeid)
+        # Share the unchanged task first. Saving a speculative handover would also
+        # publish a history comment, which a failed invitation cannot take back.
+        if not mine and not hand_back:
+            await _grant_assignee(task, email, message, request_info.someone_typeid)
         if task.remote:
-            await push_hub_fields(task, ("assignee", "reporter"))
+            await HubProxy.call(
+                "PUT", BuiltinEntityType.TASK, task.id,
+                payload={"assignee": email, "reporter": reporter}, strict=True,
+            )
+    except HubError as e:
         return e.fail_response("Could not assign the task")
-    if previous and previous not in (email, owner_email):
-        await revoke_on_hub(task, previous)
-    return ApiSuccessResponse(data={"self": False, "assignee": email})
 
-
-async def revoke_on_hub(task: Task, email: str) -> None:
-    """Take the task back from the person it was handed to before: their hub role on it goes, so it
-    stops reaching them. They already received the hand-over itself (the save before this wrote it as a
-    comment on the task, while they could still read it), so their thread ends with it. Non-fatal: the
-    new assignee has the task either way."""
-    try:
-        await HubProxy.call("DELETE", BuiltinEntityType.TASK, str(task.id), "members", payload={"user_email": email})
-    except Exception as e:  # noqa: BLE001
-        logger.warning("[task-assign] could not revoke %s on task %s (non-fatal): %s", email, task.id, e)
+    task.assignee, task.reporter = email, reporter
+    with task_changes.measured_from(prior):
+        await task.save(request_info.someone_typeid)
+    return ApiSuccessResponse(data={"self": mine, "assignee": email})
 
 
 async def assign_on_hub(
@@ -243,14 +250,7 @@ async def assign_on_hub(
     if not await ensure_task_on_hub(task, someone_typeid):
         await task.save(someone_typeid)
         await push_hub_fields(task, ("assignee", "reporter"))
-    await HubProxy.call(
-        "POST",
-        BuiltinEntityType.TASK,
-        task.id,
-        "members",
-        payload=assignee_invite_body(email, task, message, user_id=user_id),
-        strict=True,
-    )
+    await _invite_assignee(task, email, message, user_id=user_id)
 
 
 @action.post(action_name="link-conversation", types=["task"])

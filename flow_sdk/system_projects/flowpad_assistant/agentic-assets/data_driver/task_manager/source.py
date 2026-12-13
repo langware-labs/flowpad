@@ -112,13 +112,17 @@ def lives_in_conversation(task: Any) -> bool:
 
 def involves(task: Any, principal: str, email: str = "") -> bool:
     """Is ``principal`` in this task? Who asked or does it (``creator`` / ``owner``), or — for a person,
-    known by ``email`` — who it is assigned to or was reported by."""
+    known by ``email`` — who it is assigned to, was reported by or was shared with."""
     if not principal:
         return False
     if principal in (getattr(task, "creator", None), getattr(task, "owner", None)):
         return True
     email = _fold(email) or principal_email(principal)
-    return bool(email) and email in {_fold(getattr(task, "assignee", None)), _fold(getattr(task, "reporter", None))}
+    if not email or ref_kind(principal)[0] != "user":
+        return False
+    if email in {_fold(getattr(task, "assignee", None)), _fold(getattr(task, "reporter", None))}:
+        return True
+    return bool(task.remote and not task.owner and task.kind == "standard" and _fold(task.received_by) == email)
 
 
 class TaskManagerSource(MessageSource, CollectionSource):
@@ -225,11 +229,17 @@ class TaskManagerSource(MessageSource, CollectionSource):
         load their bodies, so an idle pull over a long task list stays a row read."""
         since = getattr(query, "since", None)
         tasks = await self._involved_tasks()
-        comments = await _comments_of(tasks, since=since)
+        # A new participant's first pull must include the original post and prior
+        # discussion, even when those were written before their current cursor.
+        arrived = set()
+        email = self.email
+        if since and email:
+            arrived = {t.id for t in tasks if t.received_by == email and t.received_at and t.received_at >= since}
+        comments = await _comments_of(tasks, since=since, full_history=arrived)
         active = [t for t in tasks if since is None or str(t.typeid) in comments or _touched_since(t, since)]
         await asyncio.gather(*(_expand(task) for task in active))
         entries = [e for task in active for e in self._messages(task, comments.get(str(task.typeid), []))]
-        return sorted((key, raw) for key, raw in entries if _in_window(raw, query))
+        return sorted((key, raw) for key, raw in entries if raw["task_id"] in arrived or _in_window(raw, query))
 
     async def _lookup(self, key: str) -> Any:
         task = await self._task(key.split(":", 1)[0])
@@ -259,7 +269,8 @@ class TaskManagerSource(MessageSource, CollectionSource):
 
         principal, email = self.principal, self.email
         terms = [ExpressionNode(op=QueryOp.EQ, operands=[field, principal]) for field in ("creator", "owner")]
-        terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, email]) for field in ("assignee", "reporter") if email]
+        terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, email])
+                  for field in ("assignee", "reporter", "received_by") if email]
         rows = [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=terms))) or []
                 if involves(t, principal, email) and not lives_in_conversation(t)]
         known = {t.id for t in rows}
@@ -270,8 +281,8 @@ class TaskManagerSource(MessageSource, CollectionSource):
         return rows
 
     async def _formerly_assigned(self) -> list[str]:
-        """Tasks handed away from this person (an assignment comment ``from`` them): their thread keeps
-        the hand-over and what came before it — after the reassignment they hear nothing more."""
+        """Keep past handovers readable even if the person no longer has a direct grant.
+        This history alone does not permit posting."""
         if not self.email:
             return []
         from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
@@ -427,9 +438,10 @@ def _resumes_at(cursor: Optional[str]) -> Optional[datetime]:
     return iso_to_utc(cursor[len(RESUME):])
 
 
-async def _comments_of(tasks: list, *, since: Optional[datetime] = None) -> dict[str, list]:
-    """The comments of these tasks (written at or after ``since``), oldest first, by the task's typeid —
-    one query. A comment whose words are not in ``data.text`` (the task editor's) loads its body."""
+async def _comments_of(
+    tasks: list, *, since: Optional[datetime] = None, full_history: Optional[set[str]] = None
+) -> dict[str, list]:
+    """Read recent comments and all history for newly received tasks in one query, oldest first."""
     if not tasks:
         return {}
     from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
@@ -437,7 +449,12 @@ async def _comments_of(tasks: list, *, since: Optional[datetime] = None) -> dict
 
     match = ExpressionNode(op=QueryOp.IN, operands=["parent_type_id", [str(task.typeid) for task in tasks]])
     if since is not None:
-        match = ExpressionNode(op=QueryOp.AND, operands=[match, ExpressionNode(op=QueryOp.GE, operands=["created_date", since])])
+        window = ExpressionNode(op=QueryOp.GE, operands=["created_date", since])
+        if full_history:
+            parents = [str(task.typeid) for task in tasks if task.id in full_history]
+            newly_shared = ExpressionNode(op=QueryOp.IN, operands=["parent_type_id", parents])
+            window = ExpressionNode(op=QueryOp.OR, operands=[window, newly_shared])
+        match = ExpressionNode(op=QueryOp.AND, operands=[match, window])
     rows = await Comment.get_all(QueryFilter(match=match)) or []
     await asyncio.gather(*(_expand(c) for c in rows if not (c.data or {}).get("text")))
     out: dict[str, list] = {}

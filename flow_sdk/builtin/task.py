@@ -24,6 +24,10 @@ class Task(Entity):
     target_entity: Optional[str] = APIField(None)
     assignee: Optional[str] = APIField(None)
     reporter: Optional[str] = APIField(None)
+    # A direct task invitation on this machine. Never accept a sender's receipt
+    # or put the receiver's identity in a project file.
+    received_by: Optional[str] = APIField(None, persist=Persist.FALSE, sharing=Sharing.PRIVATE)
+    received_at: Optional[datetime] = APIField(None, persist=Persist.FALSE, sharing=Sharing.PRIVATE)
     workspace_id: Optional[str] = APIField(None)  # Should be a reference to organisation entity
     task_type: str = APIField(TaskType.TASK)
     # GROUP-ONLY (``create_group_task`` is the sole writer of both): ``group`` =
