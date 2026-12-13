@@ -14079,6 +14079,10 @@ msgstr "Enter trigger name"
 msgid "Enter Vibe mode"
 msgstr "Enter Vibe mode"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode (opens by itself on the first item)"
+msgstr "Enter Vibe mode (opens by itself on the first item)"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "Entities"

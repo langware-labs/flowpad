@@ -118,6 +118,29 @@ One mechanism on every site — one control, one hook, two navigation calls.
   (`_adopt_children_back`). Back, Forward and a reload land on a nested tab's
   address without loading the session's own: `materializeTab` re-points the host
   then, so the session's row always agrees with the URL.
+- **A session tab's `vibe_mode`: `on`, `off`, `auto`** (`Tab.vibe_mode`, stored on the
+  session's tab row). It answers one question — where does a new child tab of this
+  session go?
+
+  | `vibe_mode` | The tab is | A new child goes | Who changes it |
+  |---|---|---|---|
+  | `on` | a Vibe tab | inside the Vibe | the user (exit → `off`) |
+  | `off` | a plain session tab | a top-level tab beside it | the user (enter → `on`) |
+  | `auto` | a plain session tab | inside — and the tab becomes Vibe, `on` | the system, once |
+
+  `auto` is only where a tab starts (one opened straight in Vibe starts `on`); nothing
+  returns to it. One writer: `ensure_tab_created`, where a row enters (`on`) or leaves
+  (`off`) its Vibe presentation — so the switch, every launcher and Back/Forward keep
+  it right with no call of their own. Children arrive by two routes, and both ask it:
+  - **the agent shows something** — `show_placement` answers `enter` for an `auto` tab,
+    and `use-show-target-listener.ts` (`enterVibeForShow`) follows: on screen, one
+    navigation to the item inside the session's Vibe; in the background nobody's
+    screen moves — the row becomes a Vibe tab (`makeVibeTab`) and the item its child.
+  - **the user opens something from inside that chat** (a file chip, a link) —
+    `navigation.openFromSession(processId, dock)`. An open from anywhere else (the
+    rail, search, the strip) is not that session's child and leaves `auto` alone.
+  The switch shows it: `data-vibe-mode="auto|on|off"`, and in `auto` the tooltip says
+  the tab opens by itself on the first item.
 - **Vibe is the default.** `preferences.ui.view_mode` defaults to `vibe`
   (`ts_sdk/src/preferences/prefRegistry.ts` — the ONE place the default lives).
 - **VibeHome** is the empty state: a centered hero + the `SessionInput` prompt.

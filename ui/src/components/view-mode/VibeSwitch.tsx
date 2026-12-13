@@ -20,7 +20,7 @@ export function VibeSwitch({
   workspace?: boolean;
   count?: number;
 }) {
-  const { inVibe, busy, toggle, label, Icon } = useVibeSwitch(target, { workspace });
+  const { inVibe, busy, toggle, mode, label, Icon } = useVibeSwitch(target, { workspace });
   return (
     <TooltipProvider delayDuration={300}>
       <div className={SEGMENTED_GROUP}>
@@ -33,6 +33,7 @@ export function VibeSwitch({
               disabled={busy}
               data-testid="vibe-switch"
               data-state={inVibe ? 'in' : 'out'}
+              data-vibe-mode={mode}
               {...tagAttrs(MODE_TAGS[ViewMode.Vibe], 'button')}
               onClick={toggle}
               className={`${SEGMENTED_BUTTON} ${count > 0 ? 'w-auto gap-1 px-1.5' : ''} ${SEGMENTED_IDLE}`}

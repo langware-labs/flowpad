@@ -69,7 +69,7 @@ describe('chat turn links', () => {
     const link = screen.getByText('the doc').closest('a')!;
     expect(link.getAttribute('target')).toBeNull();
     fireEvent.click(link);
-    await waitFor(() => expect(mocks.openLink).toHaveBeenCalledWith('docs/x.md#L3', PROCESS));
+    await waitFor(() => expect(mocks.openLink).toHaveBeenCalledWith('docs/x.md#L3', PROCESS, PROCESS.id));
   });
 
   it('in a vibe chat the click shows in the Display, and the menu still offers a tab', async () => {
@@ -80,7 +80,7 @@ describe('chat turn links', () => {
     await screen.findByTestId('link-menu');
     expect(screen.queryByTestId('link-menu-vibe')).toBeNull();
     fireEvent.click(screen.getByTestId('link-menu-open'));
-    expect(mocks.openLink).toHaveBeenCalledWith('ui/src/b.ts', PROCESS);
+    expect(mocks.openLink).toHaveBeenCalledWith('ui/src/b.ts', PROCESS, PROCESS.id);
   });
 
   it('outside vibe the menu offers Vibe for the chat process', async () => {

@@ -876,10 +876,10 @@ export class NavigationActions {
    * document onto its owner before the tab is minted), and the backend places the
    * new tab after the active one — the tab the link was clicked in.
    */
-  async openLink(link: string, source: LinkSource | null): Promise<void> {
+  async openLink(link: string, source: LinkSource | null, fromSession?: string | null): Promise<void> {
     try {
       const dock = await this.resolveLinkDock(link, source);
-      this.openDock(dock);
+      this.openFromSession(fromSession, dock);
       // Show the user which tab the click landed in. Moving to the plain openDock (80b37df5d) dropped
       // the highlight presentDockTab gave it; the key is the one the loader mints (a document rebased
       // onto its owner), and the strip glows the chip as soon as it exists.
@@ -1066,6 +1066,21 @@ export class NavigationActions {
   /** A NEW plain terminal in the Vibe skin (a journey's try-it terminal). */
   openNewShellInVibe(options: { cwd?: string } = {}): Promise<{ shellId: string } | null> {
     return this.openNewShell({ ...options, viewMode: ViewMode.Vibe });
+  }
+
+  /**
+   * Open `dock` from inside session `processId`'s own chat or terminal. While that session's
+   * tab is on Vibe `auto` the dock opens as its child, which makes the tab a Vibe tab (the
+   * backend records `on`) — once; otherwise it opens wherever `openDock` puts it.
+   */
+  openFromSession(processId: string | null | undefined, dock: DockPointer): void {
+    const auto =
+      !!processId &&
+      !dock.hostProcessId &&
+      isAdoptableChildDock(dock) &&
+      tabManager.sessionVibeMode(processId) === 'auto';
+    if (!auto) return this.openDock(dock);
+    this.openDock(hostedAssetDock(dock, ownerProjectId(DockPointer.forSession(processId)), processId));
   }
 
   /** `enterVibe` for the page on screen — a control with no target of its own (a command,

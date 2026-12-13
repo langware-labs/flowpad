@@ -543,4 +543,43 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       await destroyVibeFixture(request, fixture);
     }
   });
+
+  test('VW-28: a tab on Vibe auto enters by itself on the first show, once', async ({ page, request }) => {
+    const fixture = await createVibeFixture(request, 'vibe-auto');
+    try {
+      const first = path.join(fixture.root, 'vw28-first.md');
+      const second = path.join(fixture.root, 'vw28-second.md');
+      writeFileSync(first, '# VW28_FIRST\n', 'utf8');
+      writeFileSync(second, '# VW28_SECOND\n', 'utf8');
+      const sw = page.locator('[data-testid="vibe-switch"]:visible');
+      const session = async () =>
+        (await listTabs(request)).find((t) => t.target_type === 'agentic_process' && t.target_id === fixture.processId);
+      const mode = async () => ((await session()) as { vibe_mode?: string } | undefined)?.vibe_mode;
+      const topLevel = async () => (await listTabs(request)).filter((t) => !t.parent_tab_id).length;
+
+      await page.goto(`/dock/shell/agentic_process-${fixture.processId}?viewMode=advanced`);
+      await expect(sw).toHaveAttribute('data-vibe-mode', 'auto');
+      await expect.poll(mode).toBe('auto');
+      const before = await topLevel();
+
+      // The first show: Vibe, the file inside it, no tab added to the strip.
+      await showPath(request, fixture.processId, first);
+      await expect(page.getByText('VW28_FIRST')).toBeVisible();
+      await expect(sw).toHaveAttribute('data-state', 'in');
+      await expect.poll(mode).toBe('on');
+      expect(await topLevel()).toBe(before);
+
+      // The user leaves: off. The next show opens beside, and the tab stays plain.
+      await sw.click();
+      await expect(sw).toHaveAttribute('data-vibe-mode', 'off');
+      await expect.poll(mode).toBe('off');
+      const out = await topLevel();
+      await showPath(request, fixture.processId, second);
+      await expect.poll(topLevel).toBe(out + 1);
+      await expect(sw).toHaveAttribute('data-state', 'out');
+      expect(await mode()).toBe('off');
+    } finally {
+      await destroyVibeFixture(request, fixture);
+    }
+  });
 });

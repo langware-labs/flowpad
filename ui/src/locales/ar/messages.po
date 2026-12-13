@@ -14079,6 +14079,10 @@ msgstr "اسم المشغّل"
 msgid "Enter Vibe mode"
 msgstr "الدخول إلى وضع Vibe"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode (opens by itself on the first item)"
+msgstr "الدخول إلى وضع Vibe (يُفتح تلقائياً مرة واحدة عند أول عنصر)"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "الكيانات"

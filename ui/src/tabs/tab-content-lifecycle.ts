@@ -1,4 +1,5 @@
-import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { Tab, TabLifecycleState, ViewModeEvent, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { ViewMode } from '@src/contexts/view-mode-context';
 import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -95,9 +96,7 @@ async function materializeTab(
   // A tab shown INSIDE a workspace says its host is in Vibe, whether or not the host's
   // own dock was loaded on the way: Back, Forward and a reload land on the nested tab
   // directly. Without this the host row stays a terminal's, and leaving Vibe then moves nothing.
-  if (hostTab && addressesAdoptable && hostTab.dockPointer?.viewType !== ViewType.VIBE) {
-    tabManager.repoint(DockPointer.forVibeSession(DockPointer.extractAgenticProcessId(dock.hostProcessId!)));
-  }
+  if (hostTab && addressesAdoptable) makeVibeTab(hostTab);
   const parentTabId = addressesAdoptable ? (options.parentTabId ?? hostTabId) : null;
   // Mirror the backend's self-parent guard: a tab can never adopt itself, and
   // would otherwise re-resolve on every return navigation forever.
@@ -248,6 +247,17 @@ function hostTabFromDock(dock: DockPointer): Tab | null {
   if (!host) return null;
   const hostKey = DockPointer.forShell(host).tabHash;
   return tabForDockKey(tabManager.getSnapshot(), hostKey);
+}
+
+/**
+ * Make a session's open tab a Vibe tab without putting it on screen — a tab shown inside it
+ * was loaded directly, or its agent's first show arrived while it sat on Vibe `auto`. The
+ * session also remembers Vibe: it reopens in the mode it remembers, and would otherwise leave.
+ */
+export function makeVibeTab(sessionTab: Tab): void {
+  if (sessionTab.dockPointer?.viewType === ViewType.VIBE || !sessionTab.target_id) return;
+  tabManager.repoint(DockPointer.forVibeSession(sessionTab.target_id));
+  tabManager.recordViewModeEvent(sessionTab, ViewModeEvent.ModeSwitch, ViewMode.Vibe);
 }
 
 function adapterFor(dock: DockPointer, options: SetupTabOptions): TabContentAdapter {

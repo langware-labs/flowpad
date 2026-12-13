@@ -149,6 +149,9 @@ export interface ITab extends IEntity {
   /** Advisory grouping edge to the opener tab (see backend Tab.parent_tab_id).
    *  Never affects ordering/close/recency; children stay ordinary global tabs. */
   parent_tab_id?: string | null;
+  /** A session tab's Vibe mode (backend `Tab.vibe_mode`): `on` in Vibe, `off` left by the
+   *  user, `auto` a plain tab that becomes Vibe on its first child. Read-only here. */
+  vibe_mode?: VibeMode;
   /** Visibility = membership. Non-null; a close broadcasts ``visible=false``. */
   visible?: boolean;
   /**
@@ -200,6 +203,8 @@ export interface INewTabOpts extends IEnsureTabOpts {
   /** False: this caller re-reads the list itself (`applyPingCaller`). */
   pingCaller?: boolean;
 }
+
+export type VibeMode = 'auto' | 'on' | 'off';
 
 /** Backward-compatible name for older call sites/tests during the Tab migration. */
 export interface TabRow extends ITab {
@@ -362,6 +367,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_type: string | null = null;
   target_id: string | null = null;
   parent_tab_id: string | null = null;
+  vibe_mode: VibeMode = 'auto';
   visible: boolean = true;
   icon_key: string | null = null;
   worktree: boolean = false;

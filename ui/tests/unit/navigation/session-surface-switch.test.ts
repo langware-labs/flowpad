@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { AgenticProcess } from '@sdk';
+import { AgenticProcess, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { ViewMode } from '@src/contexts/view-mode-context';
@@ -101,5 +101,19 @@ describe('Vibe in and out is one pair of calls', () => {
       (f) => !OWNERS.some((o) => f.endsWith(o)) && spelled.test(readFileSync(f, 'utf-8').replace(/^\s*(\/\/|\*).*$/gm, '')),
     );
     expect(offenders.map((f) => f.slice(SRC.length + 1))).toEqual([]);
+  });
+
+  it('openFromSession: an item opened from inside a chat follows that session\'s vibe_mode', () => {
+    const from = `/dock/shell/agentic_process-${ID}?viewMode=advanced`;
+    const file = DockPointer.forFile('/ws/notes.md');
+    const open = (mode: 'auto' | 'on' | 'off') => {
+      vi.spyOn(tabManager, 'sessionVibeMode').mockReturnValue(mode);
+      return act(from, (nav) => nav.openFromSession(ID, file));
+    };
+    // auto: inside the session's Vibe, which is what makes its tab a Vibe tab.
+    expect(open('auto')).toContain(`host=agentic_process-${ID}`);
+    // off (and on, whose own strip already nests it): the plain address, as before.
+    expect(open('off')).not.toContain('host=');
+    expect(open('on')).not.toContain('host=');
   });
 });

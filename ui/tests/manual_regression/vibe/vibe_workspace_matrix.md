@@ -217,6 +217,7 @@ Whiteboard, Deck, HTML, image, PDF):
    with the same chat/process and ordered child strip.
 5. Hard reload and verify the related child and chat restore.
 | VW-27 | In and out | Show a file in Vibe; leave with the switch; browser Back | ONE switch (`vibe-switch`): the wand reads "Enter Vibe mode", inside Vibe the exit icon reads "Exit Vibe mode" and the file has no switch of its own. Out lands on the session's tab with the file beside it; Back re-enters Vibe on the file | The file is one row throughout: nested (`parent_tab_id`) only while in Vibe; after Back the session's row is a Vibe host again |
+| VW-28 | Auto | Open a new session as a plain tab; its agent shows a file; leave with the switch; the agent shows another file | The switch says `data-vibe-mode="auto"`. The first show turns the tab into Vibe with the file inside (`on`) and adds no top-level tab. After leaving (`off`) the second show opens beside the session, which stays a plain tab | `vibe_mode` on the session's row goes `auto` → `on` → `off` and never back to `auto` |
 
 ## Bug Gate
 

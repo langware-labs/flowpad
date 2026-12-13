@@ -281,6 +281,9 @@ def tab_id_for(pointer: str) -> str:
     return mint_uuid(key=f"tab:{hash_str}", namespace=uuid.NAMESPACE_URL)
 
 
+VIBE_AUTO, VIBE_ON, VIBE_OFF = "auto", "on", "off"
+
+
 class Tab(ProjectedFields, Entity):
     type: str = APIField(default=EntityType.TAB.value)
 
@@ -306,6 +309,11 @@ class Tab(ProjectedFields, Entity):
     # when a tab is closed on its own. Reopening the host brings back exactly the
     # children that went with it — never one the user closed individually.
     closed_with_parent: bool = APIField(default=False)
+    # A session tab's Vibe mode (``docs/modes/vibe_mode.md``): ``on`` — it is a Vibe tab;
+    # ``off`` — the user left Vibe, what it opens is a tab beside it; ``auto`` — a plain tab
+    # that becomes Vibe by itself on its first child (``show_placement``), once. Written only
+    # by ``ensure_tab_created``, where a row enters or leaves its host presentation.
+    vibe_mode: str = APIField(default=VIBE_AUTO)
 
     # Display primitives the strip draws straight off the Tab, so the chip never
     # has to fetch its backing Shell/AgenticProcess (docs/tab-management.md). Both
@@ -1055,6 +1063,16 @@ async def ensure_tab_created(
             sub = parts[1] if len(parts) > 1 else ""
             existing.pointer = _json.dumps({"viewType": vt, "pointer": sub})
             dirty = True
+        # The one writer of ``vibe_mode``: a host IS on; leaving it is the user's ``off``.
+        if _pointer_is_host(existing.pointer):
+            vibe_mode = VIBE_ON
+        elif left_host:
+            vibe_mode = VIBE_OFF
+        else:
+            vibe_mode = existing.vibe_mode
+        if existing.vibe_mode != vibe_mode:
+            existing.vibe_mode = vibe_mode
+            dirty = True
         reopened = not existing.visible
         # A closed row reopened for DIFFERENT content (Project home landing on the
         # scoped-Assets pointer a closed credential tab used) is a new tab in an old
@@ -1181,6 +1199,7 @@ async def ensure_tab_created(
         worktree=bool(worktree),
         visible=True,
         parent_tab_id=parent_tab_id if parent_tab_id and parent_tab_id != tid else None,
+        vibe_mode=VIBE_ON if _pointer_is_host(pointer) else VIBE_AUTO,
     )
     new_order = compute_insert_new(existing_ids, tid, after_tab_id)
     # Shift the existing rows whose index moved (reuses the reorder persister); the
@@ -1394,8 +1413,10 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     ``host`` is true when the process is open as a HOST tab (Vibe): its own Display
     pane pins the target, and a screen nests as that tab's child. Otherwise the
     target becomes a tab beside ``tab_id`` (or at the end, with no open tab — a
-    background agent). The decision used to be the frontend's, read from the one
-    app-wide view mode, which two sessions shown two ways cannot share.
+    background agent). ``enter`` is true when that tab is still on ``vibe_mode`` auto:
+    the client makes it a Vibe tab and presents the target inside it. The decision
+    used to be the frontend's, read from the one app-wide view mode, which two
+    sessions shown two ways cannot share.
 
     ``project_id`` comes from the calling tab, falling back to the process's
     project when no tab is open. A shown file keeps this presentation project
@@ -1414,7 +1435,9 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     )
     if tab is None:
         return {"tab_id": None, "host": False, "project_id": project_id}
-    return {"tab_id": tab.id, "host": _pointer_is_host(tab.pointer), "project_id": project_id}
+    host = _pointer_is_host(tab.pointer)
+    placement = {"tab_id": tab.id, "host": host, "project_id": project_id}
+    return placement if host or tab.vibe_mode != VIBE_AUTO else {**placement, "enter": True}
 
 
 async def hide_tabs_for_target(target_type: str, target_id: str) -> None:
@@ -1948,6 +1971,7 @@ def _serialize_row(tab: Tab) -> dict:
         "project_id": tab.project_id,
         "name": tab.name,
         "icon_key": tab.icon_key,
+        "vibe_mode": tab.vibe_mode,
         "worktree": tab.worktree,
         "tab_order": tab.tab_order,
         "last_active_at": tab.last_active_at,

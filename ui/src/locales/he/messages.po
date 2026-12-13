@@ -14079,6 +14079,10 @@ msgstr "הכניסו שם טריגר"
 msgid "Enter Vibe mode"
 msgstr "כניסה למצב Vibe"
 
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode (opens by itself on the first item)"
+msgstr "כניסה למצב Vibe (ייפתח אוטומטית עם הפריט הראשון)"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "ישויות"
