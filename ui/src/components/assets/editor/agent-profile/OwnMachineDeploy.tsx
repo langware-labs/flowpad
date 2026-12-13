@@ -255,7 +255,8 @@ export function OwnMachineDeploy({
               }
             />
           )}
-          {failure && (
+          {/* What is missing says it in one line, with the way to install it: the hub's long refusal adds nothing. */}
+          {failure && !missing.length && (
             <p className="text-sm text-destructive" role="alert" data-testid="own-machine-failure">
               {failure}
             </p>

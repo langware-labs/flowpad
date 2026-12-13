@@ -362,9 +362,13 @@ async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str,
     main = str(record.get("main_agent_id") or "")
     agent = await Agent.get_by_id(main.removeprefix("agent-")) if main else None
     if agent is None:
+        logger.info("install-missing %s: agent %s is not on this machine; nothing to check", deployment_id, main)
         return {"missing": [], "installing": False}
     worker = (record.get("main_agent_overrides") or {}).get("worker_type") or agent.worker_type or ""
     missing = await installable_missing(agent, worker)
+    logger.info(
+        "install-missing %s: worker %r lacks %s (install=%s)", deployment_id, worker, missing or "nothing", install
+    )
     if install and missing and deployment_id not in _INSTALLING:
         _INSTALLING.add(deployment_id)
         create_detached_task(_install_and_tell(deployment_id, missing), name=f"install-missing:{deployment_id}")
