@@ -90,7 +90,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: assistant parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return out
+        return _stamp_parent_call(event, out)
 
     if etype == "user":
         try:
@@ -99,7 +99,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: user parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return out
+        return _stamp_parent_call(event, out)
 
     if etype == "system":
         return [status_frame(event.get("subtype") or "system", safe_dump(event))]
@@ -138,6 +138,19 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
         "parent_id": str(event.get("parentUuid") or "") or None,
         "is_sidechain": bool(event.get("isSidechain", False)),
     }
+
+
+def _stamp_parent_call(event: dict[str, Any], frames: list[FlowData]) -> list[FlowData]:
+    """Say which subagent produced ``frames``: ``parent-tool-use-id`` is the
+    ``tool-use-id`` of the call that started it. Main-agent frames do not get it.
+
+    An attribute, not a ``process_entry`` field, so ``to_xml`` carries it too.
+    """
+    parent = str(event.get("parent_tool_use_id") or "")
+    if parent:
+        for frame in frames:
+            frame.attributes["parent-tool-use-id"] = parent
+    return frames
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:
