@@ -111,7 +111,7 @@ describe('FavoritesAddRow — build into the level it sits under', () => {
       isRoot: false,
       toFavoriteJSON: () => '{"viewType":"web_app","pointer":"4098"}',
     };
-    h.allTabs = [{ getKey: () => 'web_app|4098', name: 'localhost:4098' }];
+    h.allTabs = [{ id: 'tab-4098', name: 'localhost:4098', pointer: '{"viewType":"web_app","pointer":"4098"}' }];
     tabManager.adoptGlobal(h.allTabs as never);
     render(<FavoritesAddRow parentId="folder-9" />);
 
