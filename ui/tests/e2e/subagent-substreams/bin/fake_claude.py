@@ -12,13 +12,14 @@ import re
 import sys
 import time
 import uuid
+from itertools import pairwise
 
 SESSION_FLAGS = ("--session-id", "--resume")
 DEBUG, DOCS, NESTED = "toolu_debug", "toolu_docs", "toolu_nested"
 
 
 def session_id(args: list[str]) -> str:
-    for flag, value in zip(args, args[1:]):
+    for flag, value in pairwise(args):
         if flag in SESSION_FLAGS:
             return value
     return str(uuid.uuid4())
@@ -85,10 +86,10 @@ def run(prompt: str) -> None:
 def main() -> None:
     args = sys.argv[1:]
     if "--version" in args or "-v" in args:
-        print("2.1.346 (Claude Code)")
+        sys.stdout.write("2.1.346 (Claude Code)\n")
         return
     if args[:2] == ["auth", "status"]:
-        print('{"loggedIn": true, "authMethod": "claude.ai", "email": "mock@local.test"}')
+        sys.stdout.write('{"loggedIn": true, "authMethod": "claude.ai", "email": "mock@local.test"}\n')
         return
     if "-p" not in args and "--print" not in args:
         return
