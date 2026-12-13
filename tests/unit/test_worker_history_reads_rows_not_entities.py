@@ -41,3 +41,37 @@ async def test_history_builds_only_the_processes_it_returns(monkeypatch):
     await worker_history._project_history_names([entry])
     assert entry.name == "Kept name"
     assert len(filters) == 1 and filters[0]["match"]["operands"] == ["id", [str(named.id)]]
+
+
+async def test_naming_the_rows_reads_each_transcript_where_the_scan_found_it(monkeypatch):
+    """A history row with no process is named from its transcript. The provider scan has already
+    found that file; naming it must not search every Claude folder again for each row (prod
+    2026-12-13: 326 rows x 2,860 folders = 607,927 stat calls, 3-46 s per history request)."""
+    import os
+    import uuid
+
+    from flow_sdk.instance_settings import get_instance_settings
+
+    from .conftest import write_claude_transcript
+
+    projects = get_instance_settings().claude_projects_dir
+    folders = 30
+    for i in range(folders):
+        folder = projects / f"-naming-cost-{i}"
+        folder.mkdir(parents=True, exist_ok=True)
+        write_claude_transcript(folder, str(uuid.uuid4()))
+
+    stats: list[str] = []
+    real = os.stat
+
+    def spy(path, *args, **kwargs):
+        if "-naming-cost-" in str(path):
+            stats.append(str(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", spy)
+    rows = await worker_history.get_worker_history(limit=100)
+    named = [r for r in rows if r.project_cwd is None or True]
+    assert len([r for r in rows if r.worker_type == worker_history.WorkerType.CLAUDE]) >= folders
+    assert all(r.name for r in named if r.worker_type == worker_history.WorkerType.CLAUDE)
+    assert len(stats) <= 4 * folders, f"{len(stats)} stat calls on {folders} transcripts: each row searched every folder"

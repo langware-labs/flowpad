@@ -19,6 +19,8 @@ PAGE_SIZE = 100
 
 
 class StreamInboxGroup(DataSpec):
+    spec_kind = "stream_inbox.group"
+
     id: str
     recency: datetime
     matches: bool
@@ -43,6 +45,8 @@ def _cursor(row) -> str:
 
 
 class StreamInboxPage(DataSpec):
+    spec_kind = "stream_inbox.page"
+
     groups: list[StreamInboxGroup]
     older: str | None
     newer: str | None
@@ -51,6 +55,8 @@ class StreamInboxPage(DataSpec):
 
 
 class StreamInboxQuery(DataSpec):
+    spec_kind = "stream_inbox.query"
+
     view: Literal["all", "unread", "archived", "starred", "invites"] = "all"
     among: list[str] | None = None
     source_ids: list[str] = []
