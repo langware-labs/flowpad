@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react';
 import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
@@ -28,6 +29,7 @@ interface AssetVibeWorkspaceProps {
  */
 export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspaceProps) {
   const { computeNode, project } = useAgentContext();
+  const { i18n } = useLingui();
   const { currentDock, navigation } = useDockNavigation();
   const currentDockRef = useRef(currentDock);
   const navigationRef = useRef(navigation);
@@ -75,7 +77,8 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
       currentDock && isContentAssetDock(currentDock)
         ? assetWorkContextForDock(currentDock, resolvedTypeId, resolvedLabel)
         : null,
-    [currentDock, resolvedLabel, resolvedTypeId],
+    // i18n.locale: the context carries translated text.
+    [currentDock, i18n.locale, resolvedLabel, resolvedTypeId],
   );
 
   useLayoutEffect(() => {

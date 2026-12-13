@@ -35780,6 +35780,10 @@ msgstr "היכולת \"{skillName}\" אינה מותקנת."
 msgid "the {typeNoun}"
 msgstr "ה-{typeNoun}"
 
+#: src/pages/flow-page/asset-work-context.ts
+msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+msgstr "הנכס הפעיל הוא {label} ({reference}). יש לדון בנכס הזה בהקשר של בקשת המשתמש. אם המשתמש מבקש שינוי, יש לערוך או לשכתב את הנכס המקורי."
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr ""
