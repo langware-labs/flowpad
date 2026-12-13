@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, dataManager, FlowMessage, type TypeId } from '@sdk';
 
@@ -31,6 +31,43 @@ afterEach(() => {
 // A row IS its conversation: a new message moving its latest pointer must not unmount it while that
 // message is still being fetched (the "Check for new messages" flicker).
 describe('ConversationListRow while a newer latest message loads', () => {
+  it('keeps the child toggle usable when the context parent has no preview and cannot be selected', () => {
+    vi.spyOn(dataManager, 'getByTypeIdFromCache').mockReturnValue(null);
+    vi.spyOn(dataManager, 'subscribe').mockReturnValue(() => {});
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null);
+    const onToggleChildren = vi.fn();
+    const onToggleSelect = vi.fn();
+    render(
+      <ConversationListRow
+        conv={conversation(OLD_ID, NEW_ID)}
+        revision="1"
+        isFocused={false}
+        childCount={3}
+        onToggleChildren={onToggleChildren}
+        contextOnly
+        selectMode
+        onToggleSelect={onToggleSelect}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onToggleRead={vi.fn()}
+        onRequestDelete={vi.fn()}
+        cloudUserId={null}
+        onVisibilityChange={vi.fn()}
+        attributionFor={() => null}
+        refSetter={vi.fn()}
+      />,
+      { wrapper: TooltipProvider },
+    );
+    const toggle = screen.getByRole('button', { name: 'Show 3 child conversations' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('(2)')).toBeTruthy();
+    expect(screen.getByTestId('stream-inbox-row-select').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(toggle);
+    expect(onToggleChildren).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId('stream-inbox-conversation-row'));
+    expect(onToggleSelect).not.toHaveBeenCalled();
+  });
+
   it('stays mounted with the previous preview, then shows the new one', async () => {
     const old = new FlowMessage({ id: OLD_ID, conversation_id: CONV_ID, text: 'old preview', sender_name: 'Gadi' });
     const fresh = new FlowMessage({ id: NEW_ID, conversation_id: CONV_ID, text: 'new preview', sender_name: 'Gadi' });

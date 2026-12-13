@@ -891,6 +891,7 @@ def new_conversation(
     who: Annotated[str, typer.Argument(help="Email, hub user id, or contact name; separate several with , or ;.")],
     message: Annotated[str, typer.Argument(help="First message text.")],
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
+    parent: Annotated[Optional[str], typer.Option("--parent", help="Group under this conversation in your inbox.")] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
     wait: Annotated[
@@ -948,7 +949,10 @@ def new_conversation(
     owner = _task_owner(people, task_owner) if task_title else None
 
     default_title = ", ".join(p.get("name") or _handle(p) for p in people)
-    created = _post_json(_graph_url(port, "conversation"), {"title": title or default_title, "members": people})
+    payload = {"title": title or default_title, "members": people}
+    if parent is not None:
+        payload["parent_conversation_id"] = _conversation_id(parent)
+    created = _post_json(_graph_url(port, "conversation"), payload)
     cid = str(created.get("id") or "")
     if not cid:
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "conversation was not created")

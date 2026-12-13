@@ -458,6 +458,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "message_ids",
                 "attachment_count",
                 "owner",
+                "parent_conversation_id",
                 "channel_source_id",
                 "is_unread",
                 "unread_count",

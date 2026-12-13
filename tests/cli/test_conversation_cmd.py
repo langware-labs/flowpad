@@ -428,11 +428,14 @@ def test_new_refuses_when_signed_out(conv_cli, contacts, monkeypatch):
 def test_new_creates_with_the_contact_and_reports_the_id_when_invite_fails(conv_cli, contacts, signed_in):
     """No hub in the test server, so the invite fails: the conversation must exist,
     carry the contact as member, and the error must name its id for a retry."""
-    result = conv_cli.invoke(["conversation", "new", f"gadi {contacts}", "hello"])
+    result = conv_cli.invoke(
+        ["conversation", "new", f"gadi {contacts}", "hello", "--parent", f"conversation-{conv_cli.conv_id}"]
+    )
     assert result.exit_code == 7 and "SHARE_FAILED" in result.output, result.output
     cid = result.output.split("conversation ", 1)[1].split(" was created", 1)[0]
     conv = requests.get(f"{conv_cli.base}/api/v1/graph/conversation/{cid}", timeout=10).json()["data"]
     assert [m.get("email") for m in conv["members"]] == [f"gadi-{contacts}@example.com"]
+    assert conv["parent_conversation_id"] == conv_cli.conv_id
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval

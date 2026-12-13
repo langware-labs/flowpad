@@ -322,7 +322,10 @@ async def handle_update_by_id(request: Request):
             fields_to_remove.append(field_name)
     for field_name in fields_to_remove:
         del data[field_name]
-    entity = await entity_model.update_by_id(target_typeid.id, data)
+    try:
+        entity = await entity_model.update_by_id(target_typeid.id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not entity:
         raise HTTPException(
             status_code=403,
@@ -521,6 +524,8 @@ async def handle_create_entity(request: Request):
         err_msg = f"Invalid request data, missing required field: {e}"
         service_log.highlighted_error(err_msg)
         raise HTTPException(status_code=400, detail=err_msg)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     # Reject agent creation without a name
     if request_info.direct_resource_type == "subagent" and not getattr(entity, "name", None):
@@ -534,6 +539,14 @@ async def handle_create_entity(request: Request):
     # reserved-root gate) is a client error, not a server fault — mapped once
     # around the whole branch dispatch so every create path agrees.
     try:
+        if request_info.direct_resource_type == "conversation":
+            # A scoped POST with a caller-supplied ID skips the ordinary upsert path.
+            stored = await entity_model.get_by_id(entity.id) if incoming_id and request_info.target_entity_typeid else None
+            if stored:
+                if stored.parent_conversation_id != entity.parent_conversation_id:
+                    raise ValueError("parent_conversation_id can only be set at creation")
+            else:
+                await entity.validate_inbox_parent(someone_typeid)
         if destination is not None:
             from flow_sdk.builtin.asset_creation import prepare_destination
 

@@ -590,6 +590,7 @@ async def handle_create_project_conversation(
     someone_typeid: str,
     title: Optional[str] = None,
     shared_context_entities: Optional[list] = None,
+    parent_conversation_id: Optional[str] = None,
 ) -> ApiResponse:
     """Create a Conversation directly under a Project (no Task).
 
@@ -615,13 +616,12 @@ async def handle_create_project_conversation(
         return ApiFailResponse(message=f"Project not found: {effective_project_id}", status_code=404)
 
     resolved = list(members or [])
-    await _learn_address_book(resolved)
-
     derived_name = (title or "").strip() or (", ".join(_participant_label(p) for p in resolved) or None)
 
     conv = Conversation.model_validate(
         {
             "task_id": None,
+            "parent_conversation_id": parent_conversation_id,
             "project_id": project.id,
             "members": resolved,  # roster cache (Entity base); populated at create
             # Stamp the shared context at create so the project chip + context
@@ -634,13 +634,16 @@ async def handle_create_project_conversation(
         }
     )
     conv.id = Conversation.allocate_id(conv.model_dump())
+    await conv.validate_inbox_parent(someone_typeid)
+    await _learn_address_book(resolved)
     conv = await conv.save(someone_typeid)
     await project.attach_child(conv)
 
     # Canonical jsonl path is auto-created under records-data root.
     jsonl_path = default_jsonl_path(conv.id)
     rec = from_jsonl(jsonl_path, project.id, conv.id, parent_type=RecordType.PROJECT)
-    rec.save()
+    # Keep the entity's persisted title and private inbox parent in the shadow.
+    rec.save_metadata(rec.meta_dict())
 
     return ApiSuccessResponse(
         data={
@@ -1486,7 +1489,10 @@ async def conversation_create() -> ApiResponse:
             someone_typeid=request_info.someone_typeid,
             title=title,
             shared_context_entities=shared_context_entities,
+            parent_conversation_id=body.get("parent_conversation_id"),
         )
+    except ValueError as e:
+        return ApiFailResponse(message=str(e), status_code=400)
     except Exception as e:
         logger.error("[flow_message_action] conversation-create error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed to create conversation: {str(e)}")

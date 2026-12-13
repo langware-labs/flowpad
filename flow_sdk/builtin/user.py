@@ -485,6 +485,28 @@ class User(Entity):
         if not rows and profile is not None:
             held = await cls.find_by_profile(profile.channel, profile.address)
             rows = [held] if held is not None else []
+        if not rows:
+            from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
+
+            contact = cls(
+                id=mint_uuid(),
+                email=email,
+                user_id=user_id,
+                name=name,
+                picture=picture,
+                remote=remote,
+                profiles=[profile] if profile is not None else [],
+            )
+            try:
+                return await contact.save()
+            except HTTPException as exc:
+                # Another conversation may have learned this address between lookup
+                # and insert. Merge into its row, preserving any extra roster data.
+                if exc.status_code != 409 or not email:
+                    raise
+                rows = await cls._same_person_rows(user_id, email)
+                if not rows or rows[0].email != email:
+                    raise
         if rows:
             existing = rows[0]
             # A second row is the same person only when it holds the same hub id
@@ -521,20 +543,6 @@ class User(Entity):
             if changed:
                 return await existing.save()
             return existing
-
-        from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
-
-        contact = cls(
-            id=mint_uuid(),
-            email=email,
-            user_id=user_id,
-            name=name,
-            picture=picture,
-            remote=remote,
-            profiles=[profile] if profile is not None else [],
-        )
-        await contact.save()
-        return contact
 
     @classmethod
     async def get_or_create_by_email(cls, email: str, name: str | None = None) -> "User":

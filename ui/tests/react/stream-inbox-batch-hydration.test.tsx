@@ -12,7 +12,7 @@
  * FAIL-before: before the fix no FlowMessage ``$IN`` query was issued, so the
  * single-batch assertion fails (rows fell back to N per-row GETs).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, FlowMessage, QueryRequest, dataManager } from '@sdk';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -39,16 +39,35 @@ vi.mock('@src/hooks/useContext', () => ({
   useContext: () => ({ localUser: { id: 'e1e1e1e1-1111-4111-8111-111111111111', email: 'me@example.com' } }),
 }));
 
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({
-    navigation: { openDock: vi.fn() },
-    currentDock: null,
-  }),
-}));
+const { openDock } = vi.hoisted(() => ({ openDock: vi.fn() }));
+vi.mock('@src/navigation/useDockNavigation', async () => {
+  const { DockPointer } = await import('@src/navigation/DockPointer');
+  const currentDock = DockPointer.forStreamInbox().withOption('expanded', 'c1111111-1111-4111-8111-111111111111');
+  const navigation = {
+    openDock,
+    get here() {
+      return openDock.mock.lastCall?.[0] ?? currentDock;
+    },
+  };
+  return { useDockNavigation: () => ({ navigation, currentDock }) };
+});
 
 vi.mock('@src/components/stream-inbox-view/stream-inbox-api', () => ({
   updateMessage: vi.fn(async () => {}),
   bulkUpdateMessages: vi.fn(async () => {}),
+  fetchInboxGroups: vi.fn(({ expanded }: { expanded: string[] }) => {
+    const [child, parent, ...others] = Array.from({ length: N }, (_, i) => conversationId(i));
+    return Promise.resolve({
+      groups: [
+        { id: parent, count: 1, children: expanded.includes(parent) ? [child] : [], matches: false },
+        ...others.map((id) => ({ id, count: 0, children: [], matches: true })),
+      ],
+      older: null,
+      newer: null,
+      has_older: false,
+      source_before: null,
+    });
+  }),
 }));
 
 vi.mock('@src/components/stream-inbox-view/MembershipInvitations', () => ({
@@ -74,6 +93,7 @@ vi.mock('@sdk', async (importOriginal) => {
 import { StreamInboxView } from '@src/components/stream-inbox-view/StreamInboxView';
 
 const N = 5; // conversations → 2N (=10) first+latest FlowMessage pointer ids
+const conversationId = (i: number) => `c${i}111111-1111-4111-8111-111111111111`;
 
 function makeConversations() {
   const convs: Conversation[] = [];
@@ -85,7 +105,7 @@ function makeConversations() {
     const ts2 = `2026-06-1${i}T12:00:00Z`;
     convs.push(
       new Conversation({
-        id: `c${i}111111-1111-4111-8111-111111111111`,
+        id: conversationId(i),
         title: `Conversation ${i}`,
         remote: true,
         created_by: 'someone-else',
@@ -187,6 +207,21 @@ describe('Stream Inbox batch FlowMessage hydration (X2)', () => {
 
     // Sanity: the subscribe spy was used (rows subscribe client-side, no network).
     expect(subscribeSpy).toHaveBeenCalled();
+
+    // An expanded group follows server order, even when its display-only parent
+    // is older than other matches. Select-all only ticks matches.
+    const [parent, child] = screen.getAllByTestId('stream-inbox-conversation-row');
+    expect(parent.dataset.conversationId).toBe(convs[1].id);
+    expect(child.dataset.inboxChild).toBe('last');
+    fireEvent.click(screen.getByTestId('stream-inbox-select-all'));
+    expect(parent.dataset.selected).toBe('false');
+    expect(child.dataset.selected).toBe('true');
+
+    // Neither URL has committed yet. The second toggle composes with the first.
+    const chip = screen.getByRole('button', { name: 'Hide 1 child conversation' });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    expect(openDock.mock.calls.map(([dock]) => dock.options?.expanded)).toEqual([undefined, convs[1].id]);
   });
 
   it('a hub row (no pointer log, only its newest message) joins the same one batch', async () => {

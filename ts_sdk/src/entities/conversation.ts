@@ -249,6 +249,8 @@ export interface IConversation extends IEntity {
   /** Whose stream inbox lists this conversation — a user or agent typeid string;
    *  null on rows written before the field existed (the local user's). */
   owner?: string | null;
+  /** Local grouping only. Independent of the conversation's participants and project. */
+  parent_conversation_id?: string | null;
   /** The hub's owner of the conversation (a cloud user id), copied as is. Null on a conversation
    *  that never left this machine (``remote`` false: its owner is this machine's user). */
   initiated_by?: string | null;
@@ -309,6 +311,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   /** When old plan sessions were last linked into the context (`index-plan-sessions`); null = never. */
   plan_sessions_indexed_at?: string | Date | null;
   owner?: string | null;
+  parent_conversation_id?: string | null;
   initiated_by?: string | null;
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
@@ -347,6 +350,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.archived_at = entity.archived_at ?? null;
     this.plan_sessions_indexed_at = entity.plan_sessions_indexed_at ?? null;
     this.owner = entity.owner ?? null;
+    this.parent_conversation_id = entity.parent_conversation_id ?? null;
     this.initiated_by = entity.initiated_by ?? null;
     this.picked_up_by = entity.picked_up_by ?? [];
     this.staffed = entity.staffed ?? false;
@@ -649,6 +653,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
 export type CreateProjectConversationParams = {
   project_id: string;
   members: ConversationParticipant[];
+  parent_conversation_id?: string;
   /** Optional display name. Backend falls back to a members summary when absent. */
   title?: string;
   /** Serialized TypeIds (e.g. ``"markdown-<uuid>"``) shared into this
