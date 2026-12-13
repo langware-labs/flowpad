@@ -3,7 +3,7 @@
 A ``flow task`` command names only its process (``FLOWPAD_EXECUTION_SCOPE``); the backend decides
 what that process may act as:
 
-* a process started to OWN a task (``context_data.task_id``) acts as that task's owner
+* a process started to OWN a task (the task in its shared context) acts as that task's owner
   (``subagent:<name>``) — on that task only;
 * a process an agent's placement started (``deployment_id``) acts as ``agent:<id>``;
 * anything else is the local user, ``user:local``.
@@ -68,9 +68,10 @@ async def caller_of(process_typeid: str | None) -> Caller:
     process = await AgenticProcess.get_by_id(process_id) if process_id else None
     if process is None:
         return Caller(principal=LOCAL_USER)
-    data = process.context_data or {}
+    from flow_sdk.tasks.ledger import task_id_of  # noqa: PLC0415
+
     conversation = _conversation_of(process)
-    task_id = str(data.get("task_id") or "")
+    task_id = task_id_of(process)
     if task_id:
         from flow_sdk.builtin.task import Task  # noqa: PLC0415
 

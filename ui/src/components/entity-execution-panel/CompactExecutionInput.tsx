@@ -10,6 +10,7 @@ import { Send, Square } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { caretOnFirstLine, caretOnLastLine, type InputHistory } from '@src/hooks/use-input-history';
+import { useTextDirection } from '@src/hooks/use-text-direction';
 import { PromptHistoryList } from './PromptHistoryList';
 import { readDraft, writeDraft } from './composer-drafts';
 
@@ -116,6 +117,7 @@ export function CompactExecutionInput({
   const { t } = useLingui();
   const scope = saveDraft ? draftScope : undefined;
   const [value, setValue] = useState(() => readDraft(scope));
+  const textDir = useTextDirection(value);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -355,6 +357,7 @@ export function CompactExecutionInput({
       />
       <textarea
         ref={taRef}
+        dir={textDir}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onPaste={handlePaste}

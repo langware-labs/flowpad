@@ -15,7 +15,9 @@ export type QueryOp =
   | '$LIKE'
   | '$IS_NULL'
   | '$IS_NOT_NULL'
-  | '$PROP';
+  | '$PROP'
+  // The row has an edge to (or from) one named entity: [edge type, kind, 'out'|'in', '<type>-<uuid>'].
+  | '$EDGE';
 
 /** Several values at one path (a `*` step): a test passes when any of them does. */
 export class Many extends Array<any> {}
@@ -193,6 +195,10 @@ function leafField(leaf: MatchJSON): string {
  * on an empty row, by the same rules `validate` applies. `$AND` / `$OR` then simplify around the answers.
  * `true` = every row passes, `false` = none does; otherwise the part left to ask.
  */
+/** Whether an `$EDGE` test is answered by the row itself: a shared context edge going out to the entity. */
+const onRow = (operands: any[]): boolean =>
+  operands[0] === 'context' && operands[1] === 'shared' && operands[2] === 'out';
+
 export function foldUnkept(match: MatchJSON, kept: (field: string) => boolean): MatchJSON | boolean {
   if (match.op === '$AND' || match.op === '$OR') {
     const decides = match.op === '$OR'; // the answer that settles the whole node
@@ -205,6 +211,7 @@ export function foldUnkept(match: MatchJSON, kept: (field: string) => boolean): 
     if (left.length === 0) return !decides;
     return left.length === 1 ? left[0] : { op: match.op, operands: left };
   }
+  if (match.op === '$EDGE') return match; // an edge is not a field: only the server can answer it
   const field = String(leafField(match)).split('.')[0];
   return kept(field) ? match : new QueryFilter({ match: match as ExpressionNode }).validate({});
 }
@@ -325,6 +332,24 @@ export class QueryFilter extends ExpansionRequest {
     return 0;
   }
 
+  private _asksServer?: boolean;
+
+  /**
+   * True when the match tests an edge that is not on the row (anything but a shared context edge going
+   * out). Such a filter cannot be re-checked on a changed row: `validate` answers only its other tests,
+   * and a live list asks the server again instead of guessing.
+   */
+  get asksServer(): boolean {
+    const walk = (node: any): boolean =>
+      (node?.op === '$EDGE' && !onRow(node.operands)) || (node?.operands ?? []).some((o: any) => walk(o));
+    return (this._asksServer ??= walk(this.match));
+  }
+
+  /** The rows with a `type` edge of `kind` going out to (or coming in from) `other`. */
+  static edge(type: 'context' | 'role', kind: string, direction: 'out' | 'in', other: { toString(): string }) {
+    return new ExpressionNode({ op: '$EDGE', operands: [type, kind, direction, other.toString()] });
+  }
+
   // Validate the data for whether it passes the filter
   validate(data: any): boolean {
     if (!this.match) {
@@ -414,6 +439,12 @@ export class QueryFilter extends ExpansionRequest {
         return valuesOf(fieldOf(data, operands[0])).every((v) => v == null);
       case '$IS_NOT_NULL':
         return valuesOf(fieldOf(data, operands[0])).some((v) => v != null);
+      // A shared context edge going out is on the row (its `shared_context_entities`). Any other edge is
+      // not: the row passes this test and the list is asked again from the server (`asksServer`).
+      case '$EDGE': {
+        const held = onRow(operands) ? (data?.shared_context_entities as unknown[] | undefined) : undefined;
+        return held ? held.some((ref) => String(ref) === operands[3]) : true;
+      }
       default:
         throw new Error(`Unsupported operation: ${op}`);
     }

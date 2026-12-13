@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { Cloud, HardDrive, UserPlus } from 'lucide-react';
 import {
   dataManager,
-  FlowMessage,
   fsManager,
   Project,
   QueryRequest,
@@ -32,8 +31,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { guardCloudAction } from '@src/services/privacy-guard';
-import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
-import { conversationMessagesRequest } from './conversation-messages-query';
 import { CHIP_LAYOUT, chipStyleFor } from './EntityChip';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -44,13 +41,12 @@ import { notify } from '@src/notifications/notify';
 
 /**
  * "Task it" — one click turns a conversation message into a task: a plain {@link Task} assigned to
- * me, pointing back at the message (`origin_conversation` / `origin_message`). The same call serves
+ * me, linked to the message and its conversation. The same call serves
  * the bubble's hover action and the composer's "send as task" toggle.
  */
 
 const UNDO_COMMAND = 'task-it.undo';
 const NO_TASKS: Task[] = [];
-const NO_MESSAGES: FlowMessage[] = [];
 /** Messages whose task is being created right now. The server answers a repeat create with the
  *  first task, but only once that task is saved; a double click lands inside the save. */
 const inFlight = new Set<string>();
@@ -65,18 +61,16 @@ export function TaskItIcon({ className }: { className?: string }) {
 }
 
 /** The request a conversation-less caller holds (its query never runs). */
-const NO_CONVERSATION_MESSAGES = new QueryRequest({ type: FlowMessage.type, name: 'task-it:no-conversation' });
+const NO_CONVERSATION = new QueryRequest({ type: Task.type, name: 'task-it:no-conversation' });
 
-/** The tasks linked to this conversation (`origin_conversation`): made from its messages ("Task it")
- *  or asked in it (the Vibe help button). One query, shared by every reader. */
-function useLinkedTasks(conversationId: string | null | undefined): Task[] {
+/**
+ * Every task of this conversation: the ones with a context edge to it — made from its messages
+ * ("Task it"), asked in it (a help request), or created with it. One query, shared by every reader,
+ * the same on both machines because the link travels with the task.
+ */
+export function useConversationTasks(conversationId: string | null | undefined): Task[] {
   const request = useMemo(
-    () =>
-      new QueryRequest({
-        type: Task.type,
-        name: `messageTasks:${conversationId ?? 'none'}`,
-        query: { origin_conversation: conversationId || '__none__' },
-      }),
+    () => (conversationId ? Task.ofConversation(conversationId) : NO_CONVERSATION),
     [conversationId],
   );
   const { data: tasks = NO_TASKS } = useEntitiesQuery<Task>(request, { enabled: !!conversationId });
@@ -85,40 +79,12 @@ function useLinkedTasks(conversationId: string | null | undefined): Task[] {
 
 /** The tasks made from this conversation's messages, keyed by message id. */
 export function useMessageTasks(conversationId: string | null | undefined): Map<string, Task> {
-  const tasks = useLinkedTasks(conversationId);
+  const tasks = useConversationTasks(conversationId);
   return useMemo(() => {
     const byMessage = new Map<string, Task>();
-    for (const task of tasks) if (task.origin_message) byMessage.set(task.origin_message, task);
+    for (const task of tasks) if (task.messageId) byMessage.set(task.messageId, task);
     return byMessage;
   }, [tasks]);
-}
-
-/**
- * Every task of this conversation, once each: the ones linked to it (`origin_conversation` — the
- * sender's side), the conversation's own task (`ownTaskId` — what an assignee's copy is), and the
- * tasks its messages carry as chips. The last two are how a received task reaches the conversation:
- * its `origin_conversation` is the sender's local link and never travels.
- */
-export function useConversationTasks(conversationId: string | null | undefined, ownTaskId?: string | null): Task[] {
-  const linked = useLinkedTasks(conversationId);
-  const messagesRequest = useMemo(
-    () => (conversationId ? conversationMessagesRequest(conversationId) : NO_CONVERSATION_MESSAGES),
-    [conversationId],
-  );
-  const { data: messages = NO_MESSAGES } = useEntitiesQuery<FlowMessage>(messagesRequest, {
-    enabled: !!conversationId,
-  });
-  const attachedIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (ownTaskId) ids.add(ownTaskId);
-    for (const fm of messages) {
-      for (const tid of fm.sharedContextEntities ?? []) if (tid.type === Task.type) ids.add(String(tid.id));
-    }
-    for (const task of linked) ids.delete(task.id);
-    return [...ids];
-  }, [messages, ownTaskId, linked]);
-  const attached = useEntityBatch<Task>(Task.type, attachedIds);
-  return useMemo(() => (attached.length ? [...linked, ...attached] : linked), [linked, attached]);
 }
 
 /** A task's status as a chip — its bucket's colors (New / In progress / Done). A button when it acts. */

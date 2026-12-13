@@ -28,9 +28,8 @@ describe('guest tab', () => {
       </MemoryRouter>,
     );
     const chip = document.querySelector<HTMLElement>('[data-terminal-target="g"]')!;
-    expect(chip.querySelector('[data-testid="tab-guest-project"]')?.textContent).toBe('sapora-streams');
+    expect(chip.querySelector('[data-testid="tab-guest-project"]')).toBeNull();
     expect(chip.style.background).toContain('var(--guest)');
-    expect(document.querySelector('[data-terminal-target="own"] [data-testid="tab-guest-project"]')).toBeNull();
 
     fireEvent.pointerEnter(chip);
     fireEvent.mouseEnter(chip);

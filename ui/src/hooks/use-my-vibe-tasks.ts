@@ -4,11 +4,10 @@ import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
 import { useMyEmail } from '@src/hooks/use-my-email';
-import { taskConversationId } from '@src/hooks/use-task-conversation';
 
 export interface VibeTaskRow {
   task: Task;
-  /** The conversation the task was asked in (`Task.origin_conversation`); null when none was sent
+  /** The conversation the task was asked in (`Task.conversationId`); null when none was sent
    *  (assigned to yourself). */
   conversationId: string | null;
   /** Messages waiting in that conversation — the backend's `Conversation.unread_count`. */
@@ -46,7 +45,7 @@ export function vibeTaskRows(
 ): { rows: VibeTaskRow[]; unread: number } {
   const unreadById = new Map(conversations.map((c) => [c.id, c.unread_count ?? 0]));
   const rows = open.map((task) => {
-    const conversationId = taskConversationId(task);
+    const conversationId = task.conversationId;
     return { task, conversationId, unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0 };
   });
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
@@ -115,7 +114,7 @@ export function useMyVibeTasks(): {
   const open = useMemo(() => openHelpTasks(tasks, myEmail), [tasks, myEmail]);
   const asked = useMemo(() => incomingHelpTasks(tasks, myEmail), [tasks, myEmail]);
   const conversationIds = useMemo(
-    () => [...open, ...asked].map((task) => task.origin_conversation).filter((id): id is string => !!id),
+    () => [...open, ...asked].map((task) => task.conversationId).filter((id): id is string => !!id),
     [open, asked],
   );
   const conversations = useEntityBatch<Conversation>(Conversation.type, conversationIds);

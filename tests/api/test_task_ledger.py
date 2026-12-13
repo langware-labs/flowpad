@@ -43,10 +43,13 @@ def _in_project(project):
     PROJECT["id"] = project.id
 
 
+CONV_1, CONV_2 = "5a0e2b7c-0c1d-4f6e-8a3b-1f2e3d4c5b6a", "6b1f3c8d-1d2e-4a7f-9b4c-2a3f4e5d6c7b"
+
+
 async def _task(**kw):
     kw.setdefault("creator", CREATOR)
     return await ledger.create(title=kw.pop("title", "Summarise the Q3 notes"), brief=kw.pop("brief", "Read notes/, write summary.md"),
-                               owner=OWNER, origin_conversation=kw.pop("origin_conversation", "conv-1"),
+                               owner=OWNER, conversation_id=kw.pop("conversation_id", CONV_1),
                                project_id=PROJECT["id"], **kw)
 
 
@@ -56,7 +59,7 @@ async def test_a_task_lives_its_whole_life_through_the_ledger_row_comment_and_ev
         task = await _task()
         assert task.status == TaskStatus.SUBMITTED and task.creator == CREATOR and task.owner == OWNER
         assert task.placement == "instance" and not task.asset_ref
-        task = await ledger.record(task, TaskEvent.STARTED, author=OWNER, run="agentic_process-r1")
+        task = await ledger.record(task, TaskEvent.STARTED, author=OWNER)
         task = await ledger.record(task, TaskEvent.NOTE, author=OWNER, text="read 4 of 9 files")
         task = await ledger.record(task, TaskEvent.ASKED, author=OWNER, text="Which quarter — fiscal or calendar?")
         assert task.status == TaskStatus.INPUT_REQUIRED
@@ -65,7 +68,7 @@ async def test_a_task_lives_its_whole_life_through_the_ledger_row_comment_and_ev
         task = await ledger.record(task, TaskEvent.DONE, author=OWNER, result="summary.md written: 3 themes", cost_usd=0.04,
                                    artifacts=["notes/summary.md"])
         assert task.status == TaskStatus.DONE and task.completed_at and task.result.startswith("summary.md")
-        assert task.process_id == "agentic_process-r1" and task.artifacts == ["notes/summary.md"]
+        assert task.artifacts == ["notes/summary.md"]
 
         stored = await Task.get_by_id(task.id)
         assert stored.status == TaskStatus.DONE and stored.cost_usd == 0.04
@@ -75,7 +78,7 @@ async def test_a_task_lives_its_whole_life_through_the_ledger_row_comment_and_ev
         ]
         assert log[3].data["text"] == "Which quarter — fiscal or calendar?"
         assert [tag for tag, _ in heard] == ["task.created", "task.started", "task.note", "task.asked", "task.replied", "task.done"]
-        assert heard[-1][1]["origin_conversation"] == "conv-1" and heard[-1][1]["owner"] == OWNER
+        assert heard[-1][1]["conversation_id"] == CONV_1 and heard[-1][1]["owner"] == OWNER
     finally:
         heard.unsubscribe()
 
@@ -104,8 +107,8 @@ async def test_open_tasks_are_a_principals_unfinished_ones_by_conversation():
     await _task(title="b")
     done = await _task(title="c")
     await ledger.record(done, TaskEvent.FAILED, author="system", text="budget")
-    other = await _task(title="d", creator="agent:other", origin_conversation="conv-2")
-    ids = {t.id for t in await ledger.open_tasks(principal=CREATOR, origin_conversation="conv-1")}
+    other = await _task(title="d", creator="agent:other", conversation_id=CONV_2)
+    ids = {t.id for t in await ledger.open_tasks(principal=CREATOR, conversation_id=CONV_1)}
     assert mine.id in ids and done.id not in ids and other.id not in ids
 
 

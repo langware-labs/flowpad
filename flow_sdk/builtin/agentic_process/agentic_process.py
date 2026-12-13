@@ -1054,8 +1054,8 @@ class AgenticProcess(Entity):
     # ── Status: one writer ────────────────────────────────────────────────────
 
     def is_persons_session(self) -> bool:
-        """A session someone answers: it has a tab and is not a run, analysis, wizard or conversation
-        worker. A background session (no tab, never shown) is nobody's to answer."""
+        """A session someone answers: it has a tab and is not a run, analysis or wizard.
+        A background session (no tab, never shown) is nobody's to answer."""
         return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
 
     def _needs_you(self, status: str, dismissed: bool) -> bool:
@@ -2245,7 +2245,10 @@ class AgenticProcess(Entity):
                 if _shell_compute_is_local(shell):
                     await apply_worker_secret_env(spawn_env, self)
                 spawned = await shell.start_pty(
-                    on_exit=on_exit_cleanup(self, on_exit), spawn_args=spawn_argv, extra_env=spawn_env
+                    on_exit=on_exit_cleanup(self, on_exit),
+                    spawn_args=spawn_argv,
+                    extra_env=spawn_env,
+                    live_session_id=await self.live_session_id(shell),
                 )
                 toplog.log(
                     "agentic_process.load",
@@ -2531,18 +2534,28 @@ class AgenticProcess(Entity):
             }
         )
 
-    def _reject_if_turn_in_flight(self) -> ApiFailResponse | None:
+    async def _reject_if_turn_in_flight(self) -> ApiFailResponse | None:
         """409 when a turn is in flight (``is_turn_busy``), else ``None``.
 
         Spawning or tearing down a worker mid-turn would put two workers on one
         transcript (or drop the in-flight turn), so ``switch-mode`` (both
         directions) and ``restart`` reject while busy. Keys on the SAME
         :func:`is_turn_busy` predicate the frontend toggle gate and the wire
-        ``busy`` status derive from — so the 409 and the toggle can never
-        disagree (the old lock-only check missed a native-xterm turn, which
-        holds no lock, letting a mid-turn switch through).
+        ``busy`` status derive from (the old lock-only check missed a
+        native-xterm turn, which holds no lock, letting a mid-turn switch through).
+
+        The saved status can still read idle here: a headless turn broadcasts its
+        end from inside its task, before the task's tail is done, and a short PTY
+        turn can start and end between two flushes. A client that asked on that
+        idle answer retries on its next busy→idle edge — so the refusal broadcasts
+        the start edge it missed, and the turn's own end then gives that edge.
         """
         if is_turn_busy(self):
+            current = self.fetch_worker_status()
+            if current is not WorkerStatus.PENDING_USER and not ss.is_working(self.status):
+                await self._broadcast_turn_started(current)
+                if not is_turn_busy(self):  # it ended while that was written: give the end edge too
+                    await self.settle_ended_turn()
             return ApiFailResponse(
                 message="a turn is in flight",
                 status_code=409,
@@ -2568,7 +2581,7 @@ class AgenticProcess(Entity):
             return ApiFailResponse(message=str(exc))
         # Both directions: spawning or killing a worker mid-turn would put two
         # workers on one transcript.
-        if (resp := self._reject_if_turn_in_flight()) is not None:
+        if (resp := await self._reject_if_turn_in_flight()) is not None:
             return resp
         if isinstance(switch, SwitchToCliBody):
             # Leaving the PTY kills its background work (a background shell, a
@@ -2606,7 +2619,7 @@ class AgenticProcess(Entity):
         """
         if self.hub_route:
             return self._remote_refusal("restart")
-        if (resp := self._reject_if_turn_in_flight()) is not None:
+        if (resp := await self._reject_if_turn_in_flight()) is not None:
             return resp
         exit_result = await self.exit()
         if isinstance(exit_result, ApiFailResponse) and "No active shell" not in exit_result.message:
@@ -3040,6 +3053,15 @@ class AgenticProcess(Entity):
             logger.exception("%s: terminal notify_updated failed", log_prefix)
         # Push-reindex the files this headless turn wrote/edited (see
         # _schedule_turn_end_reindex — transcript-tail sourced, fire-and-forget).
+        # The tail is read from the streamer's copy, which only advances on a file
+        # event — under load it still lacks the turn's last entries here (seen:
+        # read 303608 of 309349 bytes), and the idle status just broadcast means
+        # no later flush edge rescans them. Catch the copy up to the file first.
+        if self._transcript_streamer() is not None:
+            try:
+                await self._caught_up_transcript()
+            except Exception:
+                logger.debug("%s: transcript catch-up before reindex failed", log_prefix, exc_info=True)
         self._schedule_turn_end_reindex("headless")
         # Turn-end default-name stamp — a headless turn never reaches the PTY
         # flush seam, so this tail is its only chance to name itself.
@@ -6050,13 +6072,40 @@ class AgenticProcess(Entity):
         if descriptor is None or not descriptor.session_id:
             return None
         # Discovery can match by cwd and launch time, which finds a sibling's
-        # session as readily as our own. A session another process already
-        # owns is never ours.
-        owners = await AgenticProcess.local_owners_of_session(descriptor.session_id)
-        if any(owner.id != self.id for owner in owners):
+        # session as readily as our own.
+        if await self._another_process_owns(descriptor.session_id):
             return None
         await self._persist_transcript_session_id(descriptor)
         return self.session_id if self.session_id == descriptor.session_id else None
+
+    async def _another_process_owns(self, session_id: str) -> bool:
+        """A session another process already owns is never ours to adopt."""
+        owners = await AgenticProcess.local_owners_of_session(session_id)
+        return any(owner.id != self.id for owner in owners)
+
+    async def live_session_id(self, shell: "Shell | None" = None) -> str | None:
+        """The session this process's running worker reports now, or None when its harness does
+        not say (``live_session_id`` is optional on a driver) or no worker runs."""
+        report = getattr(self.driver, "live_session_id", None)
+        if report is None:
+            return None
+        shell = shell or await self.shell()
+        if shell is None or not shell.worker_pid:
+            return None
+        return await asyncio.to_thread(report, shell.worker_pid)
+
+    async def adopt_live_session(self) -> None:
+        """Follow the worker when its harness moved it to another session id.
+
+        Claude does it by itself: resuming under another account, or a typed ``/branch``, copies
+        the conversation into a new session and the worker goes on there. A process left on the
+        old id shows a transcript that stopped, and its next ``--resume`` copies the session again.
+        """
+        live = await self.live_session_id()
+        if not live or live == self.session_id or await self._another_process_owns(live):
+            return
+        if self.adopt_worker_session(live):
+            await self.save()
 
     async def _persist_transcript_session_id(self, descriptor) -> None:
         """Adopt a session id discovered in the on-disk transcript (PTY resume
@@ -6458,7 +6507,12 @@ class AgenticProcess(Entity):
         tool_use_id = raw.get("tool_use_id")
         if tool_name not in USER_INPUT_TOOLS or not tool_use_id:
             return
-        pending = {"tool_use_id": tool_use_id, "tool_name": tool_name, "input": raw.get("tool_input") or {}}
+        pending = {
+            "tool_use_id": tool_use_id,
+            "tool_name": tool_name,
+            "input": raw.get("tool_input") or {},
+            "session_id": self.session_id,  # its answer lands in this session's transcript, not a later one's
+        }
         path = self.transcript_path
         try:
             pending["offset"] = path.stat().st_size if path is not None else 0  # the answer lands after this
@@ -6523,6 +6577,9 @@ class AgenticProcess(Entity):
             return pending  # waits until the screen watcher sees the prompt leave
         if not isinstance(pending, dict) or not pending.get("tool_use_id"):
             return None
+        # Asked in an earlier session (or before the stamp existed): the next session never answers it.
+        if pending.get("session_id") != self.session_id:
+            return None
         path = self.transcript_path
         if path is not None:
             needle, offset = f'"tool_use_id":"{pending["tool_use_id"]}"'.encode(), pending.get("offset", 0)
@@ -6530,7 +6587,7 @@ class AgenticProcess(Entity):
                 path, ("answered", needle, offset), lambda: _transcript_has_after(path, needle, offset)
             ):
                 return None
-        return {k: v for k, v in pending.items() if k != "offset"}
+        return {k: pending[k] for k in ("tool_use_id", "tool_name", "input") if k in pending}
 
     async def on_hook(self, data: AgentHookData):
         """Emit and dispatch one canonical, process-targeted hook event.
@@ -9136,11 +9193,12 @@ class AgenticProcess(Entity):
                 size = None
             toplog.log(
                 "pty",
-                "turn_end_transcript_parse process=%s entries=%s bytes=%s watermark=%s touched=%s "
+                "turn_end_transcript_parse process=%s entries=%s bytes=%s read=%s watermark=%s touched=%s "
                 "parse_ms=%.0f scan_ms=%.0f ms=%.0f",
                 self.id,
                 len(entries),
                 size,
+                getattr(tf, "_byte_offset", None),
                 wm,
                 len(touched),
                 parse_ms,
@@ -9808,11 +9866,10 @@ class AgenticProcess(Entity):
 
 #: The saved status and the two flags written with it (``_project_status``).
 _STATUS_FIELDS = ("status", "dismissed", "needs_you")
-#: Sessions no person chats with: their results arrive elsewhere (a run, a conversation message, a wizard).
+#: Sessions no person chats with: their results arrive elsewhere (a run, an analysis, a wizard).
+#: Not CONVERSATION: a background one has no tab (``visible`` keeps it out); one opened from a message is.
 #: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
-_NOT_A_PERSONS_SESSION = frozenset(
-    {ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD, ProcessKind.CONVERSATION}
-)
+_NOT_A_PERSONS_SESSION = frozenset({ProcessKind.EXECUTION, ProcessKind.ANALYSIS, ProcessKind.WIZARD})
 
 
 def _session_ended(status: str | None) -> bool:

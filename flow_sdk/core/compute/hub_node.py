@@ -45,22 +45,23 @@ def _hub(hub: HubCalls | None) -> HubCalls:
     return HubProxy
 
 
-def machine_id() -> str:
-    """A stable enrollment id for this machine, minted once and kept in ``~/.flow``.
+def machine_id(id_file: Path = MACHINE_ID_FILE) -> str:
+    """A stable enrollment id, minted once and kept in ``id_file`` (``~/.flow`` for ``flow connect``; Remote control
+    passes its instance's own file).
 
     Not the ``X-Machine-ID`` fingerprint: that hashes ``uuid.getnode()``, which on
     some hosts (macOS with no resolvable hardware MAC) is a fresh random value per
     process — and an id that moves would enrol a new node on every ``flow connect``.
     """
     try:
-        existing = MACHINE_ID_FILE.read_text(encoding="utf-8").strip()
+        existing = id_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         existing = ""
     if existing:
         return existing
     minted = uuid.uuid4().hex
-    MACHINE_ID_FILE.parent.mkdir(parents=True, exist_ok=True)
-    MACHINE_ID_FILE.write_text(minted + "\n", encoding="utf-8")
+    id_file.parent.mkdir(parents=True, exist_ok=True)
+    id_file.write_text(minted + "\n", encoding="utf-8")
     return minted
 
 

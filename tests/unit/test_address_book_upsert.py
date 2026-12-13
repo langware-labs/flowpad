@@ -208,6 +208,21 @@ async def test_rows_already_sharing_a_hub_id_fold_on_the_next_sighting():
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_sender_still_in_two_rows_is_found_not_an_error():
+    """An inbound message's trust check reads the sender before any sighting folds the rows: two rows
+    holding the hub id must resolve to one contact, or the message is never persisted."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+
+    await User(user_id="hub-noa", name="Noa").save()
+    await User(user_id="hub-noa", email="noa@example.com", name="Noa").save()
+
+    found = await User.find_for_sender(MessageSender.user("hub-noa"))
+    assert found is not None and found.user_id == "hub-noa"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_a_contact_known_only_by_a_channel_address_is_saved_and_found():
     from flow_sdk.builtin.user import User
     from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile

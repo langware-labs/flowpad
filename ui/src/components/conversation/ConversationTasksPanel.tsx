@@ -77,10 +77,10 @@ export function ConversationTasksPanel({
                 {people && <span className="block truncate text-xs text-muted-foreground">{people}</span>}
               </span>
             </button>
-            {task.origin_message && onShowMessage && (
+            {task.messageId && onShowMessage && (
               <button
                 type="button"
-                onClick={() => onShowMessage(task.origin_message!)}
+                onClick={() => onShowMessage(task.messageId!)}
                 className="shrink-0 text-muted-foreground hover:text-foreground"
                 title={t`Show the message it was made from`}
                 data-testid="conversation-task-message"

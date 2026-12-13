@@ -270,17 +270,19 @@ describe.each([
       //    arrives on the staff side as a new, unread message.
       const replyText = `one more thing ${ts}`;
       await hubJson(guestToken, `/graph/conversation/${convId}/add_message`, { text: replyText });
-      const latest: any = await pollUntil(
+      // ``is_unread`` is the stream inbox's projection, stamped by a recompute that follows the
+      // landing row (``stream_inbox.touch``): the reply has arrived once both say so.
+      const f = await pollUntil(
         async () => {
           await postApi(staff.apiUrl, `/graph/data_source/${source.id}/request_poll`, {});
-          return (await messagesOf(convId)).find((m) => m.text === replyText) ?? null;
+          const latest = (await messagesOf(convId)).find((m) => m.text === replyText);
+          const conv: any = latest && (await staff.sdk.Conversation.getById(convId));
+          const facets = conv && conversationFacets({ conv, latestMessage: latest, viewer: staffViewer, staffView: true });
+          return facets?.isUnread ? facets : null;
         },
         15_000,
-        'the post-close reply reached the staff side',
+        'the post-close reply reached the staff side, unread',
       );
-      const conv: any = await staffConv();
-      const f = conversationFacets({ conv, latestMessage: latest, viewer: staffViewer, staffView: true });
-      expect(f.isUnread).toBe(true);
       expect(f.ticket && ticketChip(f.ticket)?.label).toBe('Closed');
     } finally {
       await hubJson(guestToken, `/graph/conversation/${convId}/close`, {}).catch(() => undefined);

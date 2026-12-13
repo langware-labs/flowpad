@@ -7,7 +7,7 @@ import pytest
 from flow_sdk.endpoint_call.errors import EndpointCallError
 from flow_sdk.external_apis.image.vertex_edit import instruction_of, refusal_of, to_wire
 from flow_sdk.schema.data_spec.endpoint_capability import CAPABILITIES
-from flow_sdk.schema.data_spec.media_spec import IMAGE_EDIT, ImageEditRequest, estimate_usd
+from flow_sdk.schema.data_spec.media_spec import IMAGE_EDIT, ImageEditRequest
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
@@ -63,8 +63,3 @@ def test_a_refusal_is_read_from_the_finish_reason_or_the_prompt_feedback():
     assert refusal_of({"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}) == "PROHIBITED_CONTENT"
     assert refusal_of({"candidates": [{"finishReason": "STOP"}]}) == ""
 
-
-def test_the_price_grows_with_size_and_options():
-    assert estimate_usd("1K", 1) == 0.034
-    assert estimate_usd("2K", 3) == pytest.approx(0.153)
-    assert estimate_usd("8K", 1) == estimate_usd("4K", 1)

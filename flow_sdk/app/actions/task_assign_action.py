@@ -257,19 +257,15 @@ async def assign_on_hub(
 async def link_conversation() -> ApiResponse:
     """``POST /graph/task/<id>/link-conversation`` — the conversation this task was asked in.
 
-    Body: ``{"conversation_id": ...}``. Stored as ``origin_conversation``, a PRIVATE field: it is a
-    local row id, the hub's task does not model it, and a shared task's field save round-trips
-    through the hub (``_hub_reflect``), which drops every field the hub does not echo. This action
-    runs HERE — a server-side save never hub-reflects — so the link stays on this machine, where
-    opening the task (the Vibe "Ask for help" button) opens that conversation.
+    Body: ``{"conversation_id": ...}``. The link is the task's ``conversation-<id>`` shared context entry
+    (one per task), mirrored as a context edge here and travelling with the task to the other side.
     """
     task, request_info, body = await _target_task("link-conversation")
     conversation_id = str(body.get("conversation_id") or "").strip()
     if not conversation_id:
         raise HTTPException(status_code=400, detail="link-conversation: 'conversation_id' required")
-    task.origin_conversation = conversation_id
-    task.shared_context_entities = [r for r in task.shared_context_entities or [] if r.type != "conversation"]
+    task.link_conversation(conversation_id)
     await task.save(request_info.someone_typeid)
     if task.remote:
         await push_hub_fields(task, ["shared_context_entities"])  # the other side finds the same conversation
-    return ApiSuccessResponse(data={"origin_conversation": conversation_id})
+    return ApiSuccessResponse(data={"conversation_id": conversation_id})

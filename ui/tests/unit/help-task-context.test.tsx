@@ -39,22 +39,23 @@ const helpTask = (over: Record<string, unknown> = {}) =>
   new Task({ id: crypto.randomUUID(), type: 'task', title: 'Gmail keeps failing', kind: TaskKind.VIBE, ...over });
 
 describe("a help task's conversation", () => {
-  it("is the one the asker's task names", () => {
-    const { result } = renderHook(() => useTaskConversation(helpTask({ origin_conversation: 'conv-1' })));
-    expect(result.current.conversationId).toBe('conv-1');
+  const CONV = 'c0000001-0000-4000-8000-000000000001';
+  const linked = { shared_context_entities: [`conversation-${CONV}`] };
+
+  it('is the one its shared context names, on both machines', () => {
+    expect(renderHook(() => useTaskConversation(helpTask(linked))).result.current.conversationId).toBe(CONV);
   });
 
-  it("is reached through the request's message on the helper's received copy", () => {
+  it("is not guessed from the request's message: a task with no link has no conversation", () => {
     h.message = { id: 'm1', conversation_id: 'conv-2' };
-    const received = helpTask({ shared_context_entities: ['flow_message-11111111-1111-4111-8111-111111111111'] });
-    const { result } = renderHook(() => useTaskConversation(received));
-    expect(result.current.conversationId).toBe('conv-2');
+    const unlinked = helpTask({ shared_context_entities: ['flow_message-11111111-1111-4111-8111-111111111111'] });
+    expect(renderHook(() => useTaskConversation(unlinked)).result.current.conversationId).toBeNull();
   });
 
   it('is none for a task nothing links to one; any task made in a conversation lives there', () => {
     expect(renderHook(() => useTaskConversation(helpTask())).result.current.conversationId).toBeNull();
-    const standard = helpTask({ kind: 'standard', origin_conversation: 'conv-1' });
-    expect(renderHook(() => useTaskConversation(standard)).result.current.conversationId).toBe('conv-1');
+    const standard = helpTask({ kind: 'standard', ...linked });
+    expect(renderHook(() => useTaskConversation(standard)).result.current.conversationId).toBe(CONV);
   });
 });
 

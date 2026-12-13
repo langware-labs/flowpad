@@ -211,7 +211,7 @@ async def _ensure_node() -> str:
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
-    node = await hub_node.ensure_node_strict(hub_node.machine_id(), get_instance_settings().port, locked=True)
+    node = await hub_node.ensure_node_strict(access_keys.machine_id(), get_instance_settings().port, locked=True)
     node_typeid = type_id_str(EntityType.COMPUTE_NODE.value, str(node["id"]))
     # A node set up from here is a Remote control node: locked, and served by this app (never by ``flow connect``).
     access_keys.set_node(node_typeid, str(node.get("name") or "") or None, locked=True)

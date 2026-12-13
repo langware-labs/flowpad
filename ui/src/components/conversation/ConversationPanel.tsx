@@ -287,7 +287,7 @@ export function ConversationPanel({
   const bodyWrapper = variant === 'compact' ? 'mt-1' : 'px-4 pt-3';
 
   // The Tasks tab: every task of this conversation, counted.
-  const conversationTasks = useConversationTasks(conversationId, task?.id);
+  const conversationTasks = useConversationTasks(conversationId);
 
   // Context first, then Tasks, then Runs. Runs is hidden entirely when there's no
   // anchor to query (covered by `showRuns`).

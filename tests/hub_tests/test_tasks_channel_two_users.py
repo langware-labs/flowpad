@@ -126,11 +126,11 @@ def _says(c, be, task_id, body: str, author: Optional[str] = None, *, mine: bool
 
 
 def _task_it(c: httpx.Client, people: dict, text: str) -> dict:
-    """What ``Task.fromMessage`` posts: a plain task, mine, the message's first line its title."""
+    """A plain task, mine, its first line the title. Not tied to a conversation: one that is lives in that
+    conversation and has no thread here (``lives_in_conversation``)."""
     me = people["owner_email"]
     return _u(c.post(f"{people['owner']}{GRAPH}/task", json={
         "type": "task", "title": text.splitlines()[0], "description": text, "assignee": me, "reporter": me,
-        "origin_conversation": f"conv-{uuid.uuid4().hex[:8]}", "origin_message": f"msg-{uuid.uuid4().hex[:8]}",
     }))
 
 

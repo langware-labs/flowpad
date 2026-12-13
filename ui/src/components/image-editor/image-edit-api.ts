@@ -22,7 +22,7 @@ export interface EditRequest {
 }
 
 export type EditResult =
-  | { ok: true; files: string[]; base: string; cost_usd: number }
+  | { ok: true; files: string[]; base: string }
   | { ok: false; reason: string; error: string };
 
 async function post<T>(node: TypeId, body: Record<string, unknown>): Promise<T> {
@@ -31,9 +31,8 @@ async function post<T>(node: TypeId, body: Record<string, unknown>): Promise<T> 
   return dataManager.callAction<Record<string, unknown>, T>(info);
 }
 
-export async function quoteEdit(node: TypeId, n: number, imageSize = '1K'): Promise<number> {
-  const result = await post<{ usd: number }>(node, { op: 'quote', image_size: imageSize, n });
-  return Number(result?.usd ?? 0);
+export async function deleteVersion(node: TypeId, image: string, version: number): Promise<ImageVersion[]> {
+  return (await post<{ versions: ImageVersion[] }>(node, { op: 'delete', image, version })).versions ?? [];
 }
 
 export async function listVersions(node: TypeId, image: string): Promise<ImageVersion[]> {

@@ -601,8 +601,16 @@ async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Strea
             ):
                 return ApiFailResponse(message="File not found", status_code=404)
 
-        # Stream file
-        stream: AsyncIterator[bytes] = storage.stream(fs_info.vpath.abs_vfspath)
+        # Pull the first chunk before answering: a path that exists but cannot be streamed (a folder) must fail
+        # here as a 404, not after a 200 has gone out and the stream dies mid-response.
+        chunks: AsyncIterator[bytes] = storage.stream(fs_info.vpath.abs_vfspath)
+        first = await anext(chunks, b"")
+
+        async def stream() -> AsyncIterator[bytes]:
+            yield first
+            async for chunk in chunks:
+                yield chunk
+
         filename = fs_info.vpath.filename
         media_type = _get_media_type(filename)
         # Use inline disposition for media so browsers can render them in
@@ -614,7 +622,7 @@ async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Strea
             "Content-Disposition": make_content_disposition(filename, inline=is_inline),
         }
         return StreamingResponse(
-            content=stream,
+            content=stream(),
             media_type=media_type,
             headers=headers,
         )

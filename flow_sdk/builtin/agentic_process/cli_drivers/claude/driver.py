@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 from uuid import uuid4
 
+import psutil
+
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.frontmatter_check import WRITE_TOOLS as FRONTMATTER_WRITE_TOOLS
@@ -68,6 +70,7 @@ from flow_sdk.builtin.hooks.types import (
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.flowpad_types.vendors import vendor_for
 from flow_sdk.instance_settings.runtime import get_assigned_compute_node
+from flow_sdk.instances.atomic import read_json
 from flow_sdk.responses.response import ApiFailResponse
 from flow_sdk.transcript_analyzer import (
     TranscriptDescriptor,
@@ -663,6 +666,24 @@ class ClaudeDriver:
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         descriptor = self.transcript_descriptor(process)
         return descriptor.path if descriptor else None
+
+    def live_session_id(self, pid: int) -> str | None:
+        """The session the running worker ``pid`` reports now, from ``<claude home>/sessions/<pid>.json``.
+
+        Claude can move a worker to a new session id by itself (a resume under another account, a
+        typed ``/branch``); this file is where it says so. None when the file is missing, unreadable
+        or older than the process (a reused pid).
+        """
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        path = get_instance_settings().claude_home / "sessions" / f"{pid}.json"
+        try:
+            if path.stat().st_mtime < psutil.Process(pid).create_time():
+                return None
+        except (OSError, psutil.Error):
+            return None
+        session_id = read_json(path).get("sessionId")
+        return session_id if isinstance(session_id, str) and is_valid_entity_id(session_id) else None
 
     def transcript_is_final(self, process: "AgenticProcess", path: Path) -> bool:
         """``<session_id>.jsonl`` is the session's only record; a live turn only appends to it."""

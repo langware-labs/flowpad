@@ -319,22 +319,11 @@ class User(Entity):
         email (the ``_unique`` key) first, then ``user_id`` — where ``user_id``
         may be either the foreign hub id we stored on ``User.user_id`` OR (for
         local-origin participants) the local entity ``id``. Returns the first
-        match, or None.
+        match, or None. A person not yet folded into one row (``_same_person_rows``)
+        resolves to the row ``upsert_contact`` keeps, never to an error.
         """
-        email = normalize_email(email)
-        user_id = (user_id or "").strip() or None
-        if email:
-            existing = await cls.get_one({"email": email})
-            if existing:
-                return existing
-        if user_id:
-            existing = await cls.get_one({"user_id": user_id})
-            if existing:
-                return existing
-            existing = await cls.get_one({"id": user_id})
-            if existing:
-                return existing
-        return None
+        rows = await cls._same_person_rows((user_id or "").strip() or None, normalize_email(email))
+        return rows[0] if rows else None
 
     @classmethod
     async def find_by_profile(cls, channel: str, address: str) -> "User | None":

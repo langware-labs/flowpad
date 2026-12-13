@@ -225,12 +225,15 @@ async def catch_up_open_remote_tasks(someone_typeid) -> int:
     shows the wrong turn on one side until someone acts again (seen under a restart, 2026-12-03).
     The reconnect catch-up calls this. A closed task is left alone: nothing more happens to it.
     """
+    open_ids = [str(t.id) for t in await Task.get_all({"remote": True}) if t.status not in TERMINAL_STATUSES]
+    if not open_ids:
+        return 0
+    # One paged list, not one GET per task: a reconnect after a slow hub otherwise sends it a request
+    # per shared task from every machine at once, which keeps it slow (seen 2026-12-09: 338 per machine).
+    walk = await HubProxy.walk(BuiltinEntityType.TASK, match={"op": "$IN", "operands": ["id", open_ids]})
     refreshed = 0
-    for task in await Task.get_all({"remote": True}):
-        if task.status in TERMINAL_STATUSES:
-            continue
-        row = await hub_task_row(task.id)
-        if row is not None and await materialize_remote_task(row, someone_typeid) is not None:
+    for row in walk.rows:
+        if row.get("id") and await materialize_remote_task(row, someone_typeid) is not None:
             refreshed += 1
     return refreshed
 
