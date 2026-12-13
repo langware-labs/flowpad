@@ -20,6 +20,10 @@ conversation, the token it was last read at and its own message resume point, pl
 watermark. A pass reads messages only of conversations whose token moved, and of conversations
 it has never seen — so an idle conversation costs no fetch.
 
+**A pass reads a few conversations, newest first**, and saves its position: each is a request to
+the hub, so a pass over all of them would outgrow the read limit and save nothing. The rest are
+read by the next passes.
+
 **No ``since`` on the hub's messages.** A conversation's resume point is a watermark on
 ``updated_date`` plus the ids seen AT it (a burst can share a second); an edited message
 re-arrives because its stamp moved.
@@ -250,11 +254,16 @@ def newest_first(pool: list[PoolEntry]) -> list[PoolEntry]:
     return sorted(pool, key=lambda entry: (entry.updated_at, entry.conversation), reverse=True)
 
 
+#: How many conversations one page reads; an unmoved one costs nothing and is not counted.
+CONVERSATIONS_PER_PAGE = 5
+
+
 class HubConversationSource(MessageSource):
     """A pool of hub conversations as ONE stream. A driver names its pool and, when it has one, the
     step that precedes an answer."""
 
     durable_cursor = True
+    pages_per_pass = 1
     #: A ``before`` narrow reads one page of older messages, filtered here over the pool.
     pages_backward = True
     #: Chat-grade while watched.
@@ -379,6 +388,7 @@ class HubConversationSource(MessageSource):
             state.marks = {c: m for c, m in state.marks.items() if c in live}
         items: list[MessageItem] = []
         more = False
+        read = 0
         for entry in pool:
             conversation = entry.conversation
             if only is not None and conversation != only:
@@ -386,7 +396,7 @@ class HubConversationSource(MessageSource):
             mark = state.marks.get(conversation)
             if mark is not None and mark.stamp == entry.stamp:
                 continue  # the pool says nothing moved: no fetch
-            if len(items) >= limit:
+            if len(items) >= limit or read >= CONVERSATIONS_PER_PAGE:
                 more = True
                 break
             if since is not None and (_parse_time(entry.updated_at) or since) < since:
@@ -396,6 +406,7 @@ class HubConversationSource(MessageSource):
                 continue
             mark = mark or _ReadMark()
             children = await self._read_messages(conversation)
+            read += 1
             fresh = [
                 fm
                 for fm in sorted(children, key=_stamp_of)
