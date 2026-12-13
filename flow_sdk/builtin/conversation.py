@@ -347,15 +347,20 @@ class Conversation(ProjectedFields, Entity):
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
 
+    def check_inbox_parent_unchanged(self, parent_id: str | None) -> None:
+        if parent_id != self.parent_conversation_id:
+            raise ValueError("parent_conversation_id can only be set at creation")
+
     async def validate_inbox_parent(self, someone_typeid: str) -> None:
         """A new child and its parent must both belong to the caller's personal inbox."""
-        from flow_sdk.stream_inbox.projection import default_owner, owner_of
-
         parent_id = self.parent_conversation_id
         if parent_id is None:
             return
         if not is_valid_entity_id(parent_id) or parent_id == self.id:
             raise ValueError("Invalid parent_conversation_id")
+
+        from flow_sdk.stream_inbox.projection import default_owner, owner_of
+
         local = await default_owner()
         parent = await Conversation.get_by_id(parent_id)
         if (
@@ -363,16 +368,16 @@ class Conversation(ProjectedFields, Entity):
             or str(local) != str(someone_typeid)
             or not parent
             or parent.system
-            or await owner_of(parent) != local
-            or await owner_of(self) != local
+            or await owner_of(parent, local_owner=local) != local
+            or await owner_of(self, local_owner=local) != local
         ):
             raise ValueError("Parent conversation is unavailable in this inbox")
         if parent.parent_conversation_id:
             raise ValueError("A child conversation cannot have children")
 
     def apply_field_updates(self, fields: dict):
-        if fields.get("parent_conversation_id", self.parent_conversation_id) != self.parent_conversation_id:
-            raise ValueError("parent_conversation_id can only be set at creation")
+        if "parent_conversation_id" in fields:
+            self.check_inbox_parent_unchanged(fields["parent_conversation_id"])
         return super().apply_field_updates(fields)
 
     @classmethod

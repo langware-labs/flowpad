@@ -507,42 +507,42 @@ class User(Entity):
                 rows = await cls._same_person_rows(user_id, email)
                 if not rows or rows[0].email != email:
                     raise
-        if rows:
-            existing = rows[0]
-            # A second row is the same person only when it holds the same hub id
-            # as the kept row. The desktop's own user row is never folded away.
-            hub_id = existing.user_id or user_id
-            duplicates = [
-                row for row in rows[1:] if hub_id and row.user_id == hub_id and not row.uname
-            ]
-            changed = False
-            # Backfill only what's missing/newly-known — never clobber an
-            # existing value with an empty one; email/user_id are stable keys so
-            # only set them when absent.
-            for row in duplicates:
-                email = email or normalize_email(row.email)
-                name = name or row.name
-                picture = picture or row.picture
-            if email and not existing.email:
-                existing.email = email
-                changed = True
-            if user_id and not existing.user_id and existing.id != user_id:
-                existing.user_id = user_id
-                changed = True
-            if name and existing.name != name:
-                existing.name = name
-                changed = True
-            if picture and existing.picture != picture:
-                existing.picture = picture
-                changed = True
-            for row in duplicates:
-                await row.delete()
-            if profile is not None and not existing.has_profile(profile.channel, profile.address):
-                existing.profiles = [*existing.profiles, profile]
-                changed = True
-            if changed:
-                return await existing.save()
-            return existing
+
+        existing = rows[0]
+        # A second row is the same person only when it holds the same hub id
+        # as the kept row. The desktop's own user row is never folded away.
+        hub_id = existing.user_id or user_id
+        duplicates = [
+            row for row in rows[1:] if hub_id and row.user_id == hub_id and not row.uname
+        ]
+        changed = False
+        # Backfill only what's missing/newly-known — never clobber an
+        # existing value with an empty one; email/user_id are stable keys so
+        # only set them when absent.
+        for row in duplicates:
+            email = email or normalize_email(row.email)
+            name = name or row.name
+            picture = picture or row.picture
+        if email and not existing.email:
+            existing.email = email
+            changed = True
+        if user_id and not existing.user_id and existing.id != user_id:
+            existing.user_id = user_id
+            changed = True
+        if name and existing.name != name:
+            existing.name = name
+            changed = True
+        if picture and existing.picture != picture:
+            existing.picture = picture
+            changed = True
+        for row in duplicates:
+            await row.delete()
+        if profile is not None and not existing.has_profile(profile.channel, profile.address):
+            existing.profiles = [*existing.profiles, profile]
+            changed = True
+        if changed:
+            return await existing.save()
+        return existing
 
     @classmethod
     async def get_or_create_by_email(cls, email: str, name: str | None = None) -> "User":

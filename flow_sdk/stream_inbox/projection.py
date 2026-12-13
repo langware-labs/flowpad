@@ -1025,12 +1025,13 @@ async def default_owner() -> "TypeId | None":
     return TypeId(type=EntityType.USER.value, id=str(local.id))
 
 
-async def owner_of(entity) -> "TypeId | None":
+async def owner_of(entity, *, local_owner: "TypeId | None" = None) -> "TypeId | None":
     """Whose row this is — THE reader of ownership, for every caller.
 
     Precedence is the migration in one place: an explicit ``owner`` wins; a
     legacy source that only carries ``config.agent_id`` is that agent's; and
-    anything else is the local user's. Because every reader comes here,
+    anything else is the local user's. A caller checking several rows can pass
+    the local owner it already resolved. Because every reader comes here,
     correctness never depends on the backfill having run — a row written
     before ``owner`` existed answers exactly as it will after.
     """
@@ -1043,7 +1044,7 @@ async def owner_of(entity) -> "TypeId | None":
     agent_id = agent_id_of(entity)
     if agent_id:
         return TypeId(type=EntityType.AGENT.value, id=agent_id)
-    return await default_owner()
+    return local_owner if local_owner is not None else await default_owner()
 
 
 def is_agent_owner(owner) -> bool:

@@ -116,7 +116,7 @@ import {
 } from './channel-owner';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { StreamInboxPager } from './StreamInboxPager';
-import { useInboxGroups } from './useInboxGroups';
+import { type InboxGroupRow, useInboxGroups } from './useInboxGroups';
 import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
@@ -276,7 +276,7 @@ export function matchesColumnFilter(
   return true;
 }
 
-interface ConversationListRowProps {
+interface ConversationListRowProps extends InboxGroupRow {
   /** A help-desk ticket's team notes (its private team conversation), drawn as a chip on its row; null = none. */
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
@@ -287,12 +287,7 @@ interface ConversationListRowProps {
    *  unchanged row skip the list's re-renders (`memo`). */
   revision: string;
   isFocused: boolean;
-  childCount?: number;
-  expanded?: boolean;
   onToggleChildren?: (id: string) => void;
-  childPosition?: 'middle' | 'last';
-  /** Only a child matched the filter. The parent isn't a bulk action target. */
-  contextOnly?: boolean;
   /** Conversation-level archive. Stamps ``Conversation.archived_at = now()``
    *  server-side; row auto-revives when a FlowMessage newer than the stamp
    *  arrives. */
@@ -1184,11 +1179,12 @@ export function StreamInboxView({
       unwatch?.();
     };
   }, [agentId, search, searchActive, tagFilters, grouped]);
-  // What a row still checks itself: the date everywhere, From and Subject where they are not searched.
-  const rowFilter = useMemo<StreamInboxColumns>(
-    () => (desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter),
-    [desktopStreamInbox, columnFilter],
-  );
+  // Only flat lists still filter rows locally. Grouped pages already applied the date and channel.
+  const rowFilter = useMemo(() => {
+    if (grouped) return undefined;
+    const filter = desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter;
+    return isColumnFilterActive(filter) ? filter : undefined;
+  }, [grouped, desktopStreamInbox, columnFilter]);
 
   // Scoped by the backend: the query names the owner, so an agent's stream inbox and the
   // user's never load each other's rows. Owned-by strings, not TypeId instances, key the memo:
@@ -1284,14 +1280,17 @@ export function StreamInboxView({
   const initialLoading = !groups.error && (isLoading || request === null) && !hasLoadedOnce.current;
 
   const { sorted, teamOf } = useMemo(() => {
-    // A ticket's team conversation is read on the ticket's page: it rides on the ticket's row as a chip
-    // (`teamOf`) instead of taking a row -- unless its ticket is not listed, when it stays reachable here.
-    // An expansion changes the watched ids. Keep already cached parents in place while
-    // the new batch loads, and never display rows absent from the current group page.
-    const byId = new Map(conversations.map((c) => [c.id, c]));
-    const ordered = grouped
-      ? [...groupRows.keys()].flatMap((id) => byId.get(id) ?? (isLoading ? Conversation.getByIdFromCache(id) : null) ?? [])
-      : conversations;
+    let ordered = conversations;
+    if (grouped) {
+      // Keep cached parents in place while the expanded set of watched ids loads.
+      const byId = new Map(conversations.map((c) => [c.id, c]));
+      ordered = [];
+      for (const id of groupRows.keys()) {
+        const row = byId.get(id) ?? (isLoading ? Conversation.getByIdFromCache(id) : null);
+        if (row) ordered.push(row);
+      }
+    }
+    // A ticket's team conversation appears as a chip when its ticket is listed.
     const listed = new Set(ordered.map((c) => c.id));
     const teamOf = new Map<string, Conversation>();
     const list = ordered.filter((c) => {
@@ -1520,35 +1519,27 @@ export function StreamInboxView({
   // ── Multi-select derived state ─────────────────────────────────────────────
   // Only visible rows can be acted on — a selected id left behind by a view
   // switch or a row that hid itself is ignored.
-  const selectableIds = useMemo(
-    () => new Set([...visibleIds].filter((id) => !grouped || (groupRows.has(id) && !groupRows.get(id)?.contextOnly))),
-    [visibleIds, grouped, groupRows],
+  const selectable = useMemo(
+    () => sorted.filter((c) => c.id && visibleIds.has(c.id) && !groupRows.get(c.id)?.contextOnly),
+    [sorted, visibleIds, groupRows],
   );
   const selectedConvs = useMemo(
-    () => sorted.filter((c) => c.id && selectedIds.has(c.id) && selectableIds.has(c.id)),
-    [sorted, selectedIds, selectableIds],
+    () => selectable.filter((c) => selectedIds.has(c.id)),
+    [selectable, selectedIds],
   );
   const selectedCount = selectedConvs.length;
   const selectedBuckets = useMemo(() => bucketsFor(selectedConvs), [bucketsFor, selectedConvs]);
   const selectedNeedsHub =
     selectedBuckets.ownerCount + selectedBuckets.nonOwnerCount + selectedBuckets.invitationCount > 0;
-  const allVisibleSelected = selectableIds.size > 0 && selectedCount === selectableIds.size;
+  const allVisibleSelected = selectable.length > 0 && selectedCount === selectable.length;
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
   const toggleSelect = useCallback((convId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(convId)) next.delete(convId);
-      else next.add(convId);
-      return next;
-    });
+    setSelectedIds((prev) => withId(prev, convId, !prev.has(convId)));
   }, []);
   const toggleSelectAll = useCallback(() => {
-    setSelectedIds((prev) => {
-      const allSel = selectableIds.size > 0 && [...selectableIds].every((id) => prev.has(id));
-      return allSel ? new Set() : new Set(selectableIds);
-    });
-  }, [selectableIds]);
+    setSelectedIds(allVisibleSelected ? new Set() : new Set(selectable.map((c) => c.id)));
+  }, [allVisibleSelected, selectable]);
 
   // FlowMessage id of a conversation's latest message — the read/unread flag
   // lives on the message, so bulk read toggles patch the last pointer's FM.
@@ -2095,7 +2086,7 @@ export function StreamInboxView({
             data-testid="stream-inbox-select-all-row"
           >
             <span className="flex w-3.5 shrink-0 items-center">
-              {selectableIds.size > 0 && (
+              {selectable.length > 0 && (
                 <Checkbox
                   checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
                   onCheckedChange={toggleSelectAll}
@@ -2278,7 +2269,7 @@ export function StreamInboxView({
                 cloudUserId={cloudUserId}
                 onVisibilityChange={handleRowVisibility}
                 channelMatch={grouped ? undefined : channelMatch}
-                columnFilter={!grouped && isColumnFilterActive(rowFilter) ? rowFilter : undefined}
+                columnFilter={rowFilter}
                 attributionFor={attributionFor}
                 refSetter={setRowRef}
                 agentId={agentId}

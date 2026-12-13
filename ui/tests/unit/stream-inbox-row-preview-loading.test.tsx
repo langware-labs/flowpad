@@ -23,6 +23,19 @@ const pointers = (...ids: string[]) =>
 const conversation = (...ids: string[]) =>
   new Conversation({ id: CONV_ID, title: 'FLOWPAD-2246', message_ids: pointers(...ids), message_count: ids.length });
 
+const rowProps = {
+  revision: '1',
+  isFocused: false,
+  onArchive: vi.fn(),
+  onUnarchive: vi.fn(),
+  onToggleRead: vi.fn(),
+  onRequestDelete: vi.fn(),
+  cloudUserId: null,
+  onVisibilityChange: vi.fn(),
+  attributionFor: () => null,
+  refSetter: vi.fn(),
+};
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -39,22 +52,13 @@ describe('ConversationListRow while a newer latest message loads', () => {
     const onToggleSelect = vi.fn();
     render(
       <ConversationListRow
+        {...rowProps}
         conv={conversation(OLD_ID, NEW_ID)}
-        revision="1"
-        isFocused={false}
         childCount={3}
         onToggleChildren={onToggleChildren}
         contextOnly
         selectMode
         onToggleSelect={onToggleSelect}
-        onArchive={vi.fn()}
-        onUnarchive={vi.fn()}
-        onToggleRead={vi.fn()}
-        onRequestDelete={vi.fn()}
-        cloudUserId={null}
-        onVisibilityChange={vi.fn()}
-        attributionFor={() => null}
-        refSetter={vi.fn()}
       />,
       { wrapper: TooltipProvider },
     );
@@ -77,21 +81,10 @@ describe('ConversationListRow while a newer latest message loads', () => {
     vi.spyOn(dataManager, 'subscribe').mockReturnValue(() => {});
     vi.spyOn(dataManager, 'getByTypeId').mockImplementation((async (t: TypeId) => (t.id === NEW_ID ? newFetch : null)) as never);
 
-    const props = {
-      isFocused: false,
-      onArchive: vi.fn(),
-      onUnarchive: vi.fn(),
-      onToggleRead: vi.fn(),
-      onRequestDelete: vi.fn(),
-      cloudUserId: null,
-      onVisibilityChange: vi.fn(),
-      attributionFor: () => null,
-      refSetter: () => {},
-    };
-    const view = render(<ConversationListRow {...props} conv={conversation(OLD_ID)} />, { wrapper: TooltipProvider });
+    const view = render(<ConversationListRow {...rowProps} conv={conversation(OLD_ID)} />, { wrapper: TooltipProvider });
     expect(await screen.findByText(/old preview/)).toBeTruthy();
 
-    view.rerender(<ConversationListRow {...props} conv={conversation(OLD_ID, NEW_ID)} />);
+    view.rerender(<ConversationListRow {...rowProps} conv={conversation(OLD_ID, NEW_ID)} />);
     expect(screen.getByText(/old preview/)).toBeTruthy();
 
     await act(async () => releaseNew(fresh));

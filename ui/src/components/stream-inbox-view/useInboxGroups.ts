@@ -7,10 +7,11 @@ import { useEffect, useMemo } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { fetchInboxGroups, type InboxGroupRequest } from './stream-inbox-api';
 
-interface GroupRow {
+export interface InboxGroupRow {
   childCount?: number;
   expanded?: boolean;
   childPosition?: 'middle' | 'last';
+  /** Only a child matched the filter. The parent isn't a bulk action target. */
   contextOnly?: boolean;
 }
 
@@ -72,7 +73,7 @@ export function useInboxGroups(owner: string, filters: Omit<InboxGroupRequest, '
   }, [client, enabled, key, refetch]);
 
   const rows = useMemo(() => {
-    const rows = new Map<string, GroupRow>();
+    const rows = new Map<string, InboxGroupRow>();
     for (const group of page?.groups ?? []) {
       const open = expanded.has(group.id);
       rows.set(group.id, { childCount: group.count, expanded: open, contextOnly: !group.matches });
