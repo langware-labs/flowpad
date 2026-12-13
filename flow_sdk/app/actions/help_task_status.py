@@ -155,7 +155,8 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
     if task_id:
         task = await Task.get_by_id(task_id)
     elif conversation_id:
-        task = next(iter(await _help_tasks(conversation_id)), None)
+        # Its help task first; else any task of it (`flow conversation send --task` opens a standard one).
+        task = next(iter(await _help_tasks(conversation_id) or await Task.of_conversation(conversation_id)), None)
     else:
         raise HelpTaskStatusError("name the task (task id) or its conversation (--conversation)")
     if task is None:

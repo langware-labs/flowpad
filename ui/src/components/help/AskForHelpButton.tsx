@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Plus } from 'lucide-react';
 import { Conversation, type HelpOrigin, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
@@ -13,7 +13,14 @@ import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { isWaitingForReply, needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import {
+  type HelpDirection,
+  isWaitingForReply,
+  needsMe,
+  splitHelpRows,
+  useMyVibeTasks,
+  type VibeTaskRow,
+} from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -47,20 +54,23 @@ export function AskForHelpButton({
   origin: HelpOrigin;
 }) {
   const { t } = useLingui();
-  const people = useTaskPeople();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, unread } = useMyVibeTasks();
+  const { rows, incoming, local, staffTickets, unread } = useMyVibeTasks();
+  const people = useTaskPeople();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   // Bumped after a ticket is closed from the list, so the list is read again.
   const [closedCount, setClosedCount] = useState(0);
   const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
   const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
-  const total = rows.length + incoming.length + tickets.length;
+  // My own tasks and the desk tickets I staff all wait on me: they are in both tabs.
+  const mineCount = local.length + staffTickets.length;
+  const total = rows.length + incoming.length + tickets.length + mineCount;
   const hasList = total > 0;
   // The badge counts only what waits on me; "Open tasks" lists every open request, both ways.
   const waitingOnMe = splitHelpRows(rows, incoming, tickets);
-  const needsMeCount = waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length;
+  const needsMeCount =
+    waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length + mineCount;
   const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
@@ -99,7 +109,15 @@ export function AskForHelpButton({
     );
   };
 
-  const taskRow = (row: VibeTaskRow, direction: 'incoming' | 'outgoing') => (
+  /** Who a row is from or with, under its title. */
+  const subtitle = (row: VibeTaskRow, direction: HelpDirection) => {
+    if (direction === 'incoming') return t`From ${people.label(taskReporter(row.task))}`;
+    if (direction === 'outgoing') return people.label(taskAssignee(row.task));
+    if (row.task.sender_name) return t`From ${row.task.sender_name}`;
+    return taskAssignee(row.task) ? t`Assigned to you` : t`No assignee`;
+  };
+
+  const taskRow = (row: VibeTaskRow, direction: HelpDirection) => (
     <div
       key={row.task.id}
       role="button"
@@ -112,11 +130,7 @@ export function AskForHelpButton({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
-        <span className="block truncate text-xs text-foreground/75">
-          {direction === 'incoming'
-            ? t`From ${people.label(taskReporter(row.task))}`
-            : people.label(taskAssignee(row.task))}
-        </span>
+        <span className="block truncate text-xs text-foreground/75">{subtitle(row, direction)}</span>
         {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
           <HelpAsk conversationId={row.conversationId} task={row.task} />
         )}
@@ -138,7 +152,7 @@ export function AskForHelpButton({
       {hasList ? (
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <PopoverTrigger asChild>{button}</PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-1" data-testid="vibe-help-tasks">
+          <PopoverContent align="end" className="max-h-[70vh] w-80 overflow-y-auto p-1" data-testid="vibe-help-tasks">
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
@@ -158,19 +172,17 @@ export function AskForHelpButton({
             )}
             {shown.incoming.length > 0 && (
               <>
-                <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                  <ArrowDownLeft className="h-3 w-3" />
+                <SectionHeader icon={ArrowDownLeft}>
                   <Trans>Asked of you</Trans>
-                </div>
+                </SectionHeader>
                 {shown.incoming.map((row) => taskRow(row, 'incoming'))}
               </>
             )}
             {shown.outgoing.length + shown.tickets.length > 0 && (
               <>
-                <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                  <ArrowUpRight className="h-3 w-3" />
+                <SectionHeader icon={ArrowUpRight}>
                   <Trans>You asked</Trans>
-                </div>
+                </SectionHeader>
                 {shown.outgoing.map((row) => taskRow(row, 'outgoing'))}
                 <HelpRequestList
                   rows={shown.tickets}
@@ -184,6 +196,40 @@ export function AskForHelpButton({
                       .then(() => setClosedCount((n) => n + 1))
                   }
                 />
+              </>
+            )}
+            {local.length > 0 && (
+              <>
+                <SectionHeader icon={ListTodo}>
+                  <Trans>Your tasks</Trans>
+                </SectionHeader>
+                {local.map((row) => taskRow(row, 'local'))}
+              </>
+            )}
+            {staffTickets.length > 0 && (
+              <>
+                <SectionHeader icon={LifeBuoy}>
+                  <Trans>Desk tickets</Trans>
+                </SectionHeader>
+                {staffTickets.map((ticket) => (
+                  <button
+                    key={ticket.id}
+                    type="button"
+                    onClick={() => {
+                      setListOpen(false);
+                      navigation.openDock(DockPointer.forConversation(ticket.id));
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
+                    data-testid={`vibe-help-staff-ticket-${ticket.id}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{ticket.title || t`Untitled request`}</span>
+                      <span className="block truncate text-xs text-foreground/75">
+                        {ticket.picked_up_by?.length ? t`Picked up by you` : t`Waiting for pickup`}
+                      </span>
+                    </span>
+                  </button>
+                ))}
               </>
             )}
             <div className="my-1 border-t" />
@@ -220,6 +266,16 @@ export function AskForHelpButton({
         />
       )}
     </>
+  );
+}
+
+/** A group's heading in the list. */
+function SectionHeader({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
+      <Icon className="h-3 w-3" />
+      {children}
+    </div>
   );
 }
 
