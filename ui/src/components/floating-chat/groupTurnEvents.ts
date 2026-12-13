@@ -3,6 +3,8 @@ import { useMemo, useRef } from 'react';
 
 import { transcriptEntry } from './transcriptEntry';
 
+import { isSpawnCall, parentCallOf } from './subagents';
+
 /**
  * Groups a flat FlowData stream into a sequence of "turn groups" suitable for
  * the dense floating-chat layout: text-shaped messages stay as-is, and any
@@ -36,6 +38,8 @@ export type TurnGroup =
   /** STATUS `exit-error`: its own visible row (the launch-failure card), never a hidden dense chip. */
   | { kind: 'launch-failure'; flowData: FlowData; index: number }
   | { kind: 'dense'; events: FlowData[]; index: number }
+  /** The call that started a subagent: its own row, never folded into a tool run. */
+  | { kind: 'subagent-launch'; flowData: FlowData; index: number }
   /** Every REASONING frame between two messages, collected into its own collapsible row (`ThinkingSummary`), separate from `dense` and its "show tool calls" gate. */
   | { kind: 'thinking'; events: FlowData[]; index: number };
 
@@ -109,7 +113,8 @@ export interface TurnGrouper {
   next(items: readonly FlowData[]): TurnGroup[];
 }
 
-export function createTurnGrouper(): TurnGrouper {
+/** Groups one agent's frames: the main agent's, or the subagent started by call `agentId`. */
+export function createTurnGrouper(agentId?: string): TurnGrouper {
   let prevItems: readonly FlowData[] = [];
   let lastOutput: TurnGroup[] = [];
   /** Frozen groups: message groups, and dense groups sealed by a later message. */
@@ -188,6 +193,7 @@ export function createTurnGrouper(): TurnGrouper {
   };
 
   const consume = (item: FlowData) => {
+    if (parentCallOf(item) !== agentId) return;
     const t: string = item.elementType;
     if (MESSAGE_TYPES.has(t)) {
       // Thinking precedes the tool/status summary, which precedes the
@@ -233,6 +239,13 @@ export function createTurnGrouper(): TurnGrouper {
       if (source) retract(source);
 
       const toolUseId = getToolUseId(item);
+      if (isSpawnCall(item)) {
+        flushThinkingTail();
+        flushTail();
+        if (toolUseId) droppedCallIds.add(toolUseId);
+        committed.push({ kind: 'subagent-launch', flowData: item, index: committed.length });
+        return;
+      }
       if (t === FlowElementTypes.TOOL_RESULT) {
         // Drop only a genuinely orphaned result: its call was suppressed AND no
         // survivor claims the id. A refinement INHERITS its source's
@@ -291,9 +304,9 @@ export function createTurnGrouper(): TurnGrouper {
  * Committed groups keep referential identity across appends, so memoized row
  * components skip re-rendering on every live frame.
  */
-export function useTurnGroups(items: FlowData[]): TurnGroup[] {
+export function useTurnGroups(items: FlowData[], agentId?: string): TurnGroup[] {
   const grouperRef = useRef<TurnGrouper | null>(null);
-  if (grouperRef.current === null) grouperRef.current = createTurnGrouper();
+  if (grouperRef.current === null) grouperRef.current = createTurnGrouper(agentId);
   return useMemo(() => grouperRef.current!.next(items), [items]);
 }
 

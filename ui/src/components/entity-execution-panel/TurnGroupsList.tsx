@@ -1,6 +1,7 @@
 import { AgenticProcess, FlowData, FlowElementTypes, PrefKey, type Agent } from '@sdk';
 import { Fragment, memo, useMemo } from 'react';
 import { ThinkingSummary } from '@src/components/floating-chat/ThinkingSummary';
+import { SubagentLaunchRow } from '@src/components/floating-chat/SubagentLaunchRow';
 import { ToolEntryRow } from '@src/components/floating-chat/ToolEntryRow';
 import { planTurnFiles } from '@src/components/floating-chat/turnFiles';
 import type { TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
@@ -47,7 +48,7 @@ function TurnDivider() {
  * is touched.
  */
 export function isRenderedGroup(g: TurnGroup, showTools: boolean): boolean {
-  if (g.kind === 'worker-unavailable' || g.kind === 'launch-failure') return true;
+  if (g.kind === 'worker-unavailable' || g.kind === 'launch-failure' || g.kind === 'subagent-launch') return true;
   // Mirrors ToolEntryRow's own `totalCount === 0 → null`: its `total` counts
   // every event exactly once (a result either fills its call's pair or lands
   // in `orphanResults`), so `total === 0` is precisely an empty run. A
@@ -174,7 +175,9 @@ export function TurnGroupsList({
               ? `${g.kind}-${i}-${g.flowData.timestamp ?? ''}`
               : g.kind === 'thinking'
                 ? `thinking-${i}`
-                : `dense-${i}`;
+                : g.kind === 'subagent-launch'
+                  ? `subagent-${i}`
+                  : `dense-${i}`;
         return (
           <Fragment key={key}>
             {i > 0 && <TurnDivider />}
@@ -249,6 +252,8 @@ const TurnGroupRow = memo(function TurnGroupRow({
       )
     ) : group.kind === 'thinking' ? (
       <ThinkingSummary events={group.events} />
+    ) : group.kind === 'subagent-launch' ? (
+      <SubagentLaunchRow call={group.flowData} />
     ) : (
       <ToolEntryRow events={group.events} />
     );
