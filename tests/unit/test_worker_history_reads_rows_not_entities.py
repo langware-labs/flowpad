@@ -56,22 +56,23 @@ async def test_naming_the_rows_reads_each_transcript_where_the_scan_found_it(mon
 
     projects = get_instance_settings().claude_projects_dir
     folders = 30
-    for i in range(folders):
+    sessions = {str(uuid.uuid4()) for _ in range(folders)}
+    for i, sid in enumerate(sessions):
         folder = projects / f"-naming-cost-{i}"
         folder.mkdir(parents=True, exist_ok=True)
-        write_claude_transcript(folder, str(uuid.uuid4()))
+        write_claude_transcript(folder, sid)
 
     stats: list[str] = []
     real = os.stat
 
     def spy(path, *args, **kwargs):
-        if "-naming-cost-" in str(path):
+        if os.path.basename(str(path)).removesuffix(".jsonl") in sessions:
             stats.append(str(path))
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "stat", spy)
     rows = await worker_history.get_worker_history(limit=100)
-    named = [r for r in rows if r.project_cwd is None or True]
-    assert len([r for r in rows if r.worker_type == worker_history.WorkerType.CLAUDE]) >= folders
-    assert all(r.name for r in named if r.worker_type == worker_history.WorkerType.CLAUDE)
-    assert len(stats) <= 4 * folders, f"{len(stats)} stat calls on {folders} transcripts: each row searched every folder"
+    mine = [r for r in rows if r.worker_id in sessions]
+    assert len(mine) == folders and all(r.name for r in mine), "every session is listed and named"
+    # A few looks at each transcript is the scan; one per FOLDER per row is the search again.
+    assert len(stats) < 10 * folders, f"{len(stats)} stat calls for {folders} transcripts: each row searched every folder"

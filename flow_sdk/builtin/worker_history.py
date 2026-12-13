@@ -25,7 +25,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.fs_store.indexer.roots import load_project_mounts
@@ -121,6 +121,8 @@ class WorkerHistoryEntry(BaseModel):
     # transcript CONTENT recency only; clients that sort by "last active OR
     # last opened" take max(last_active_time, last_active_at).
     last_active_at: Optional[int] = None
+    # Where the scan found the transcript: naming reads it there instead of searching every project folder.
+    transcript_path: Optional[Path] = Field(None, exclude=True)
 
 
 ProcessIndex = dict[str, tuple[str, Optional[str], Optional[int]]]
@@ -547,6 +549,7 @@ def _collect_claude_entries_sync(
                 message_count=message_count,
                 agentic_process_id=ap_id,
                 last_active_at=ap_last_active_at,
+                transcript_path=jsonl_path,
             )
         )
 
@@ -1247,7 +1250,9 @@ async def _project_history_names(entries: list[WorkerHistoryEntry]) -> None:
             unresolved.append(entry)
     if unresolved:
         def resolve_batch() -> list[Optional[str]]:
-            return [_unmanaged_session_name_sync(entry.worker_type, entry.worker_id, prompt_fallback=True)
+            return [_unmanaged_session_name_sync(
+                entry.worker_type, entry.worker_id, jsonl_path=entry.transcript_path, prompt_fallback=True
+            )
                     for entry in unresolved]
 
         titles = await _run_worker_history_blocking(resolve_batch)
