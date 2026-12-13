@@ -170,7 +170,7 @@ class _PickerDisk:
 
         monkeypatch.setattr(ap, "scan_project_cwds", lambda: real_scan(include_temp=True))
         monkeypatch.setattr(ap, "join_projects", read_only_join)
-        monkeypatch.setattr(project_list, "is_valid_project_cwd", lambda _cwd: True)
+        monkeypatch.setattr(project_list, "is_indexable_project_folder", lambda _cwd: True)
         monkeypatch.setattr(project_list, "_codex_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_copilot_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_index_claude_dirs_by_cwd", lambda _root: {})

@@ -67,7 +67,7 @@ async def test_get_worker_history_shares_identical_in_flight_scan(monkeypatch):
         return [_entry(WorkerType.CLAUDE, "shared", "2026-05-06T12:00:00")]
 
     monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
-    monkeypatch.setattr(wh, "_cwd_to_project_id", _no_projects)
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
     monkeypatch.setattr(wh, "_load_agentic_processes", _noop_processes)
     monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda procs, seen, pids=None, cwd_map=None: [])
 
@@ -97,7 +97,7 @@ async def test_get_worker_history_waiter_cancellation_does_not_cancel_scan(monke
         return [_entry(WorkerType.CLAUDE, "survivor", "2026-05-06T12:00:00")]
 
     monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
-    monkeypatch.setattr(wh, "_cwd_to_project_id", _no_projects)
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
     monkeypatch.setattr(wh, "_load_agentic_processes", _noop_processes)
     monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda procs, seen, pids=None, cwd_map=None: [])
 

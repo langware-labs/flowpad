@@ -326,19 +326,26 @@ def get_claude_session(uid: str, project: str | Path | None = None) -> FSRecord 
         return None
 
 
-def find_claude_session_path(uid: str, project: str | Path | None = None) -> Path | None:
-    """Where session ``uid``'s transcript is, without opening it. O(1) when ``project`` is the cwd."""
+def find_claude_session_path(uid: str, project: str | Path | None = None, *, search: bool = True) -> Path | None:
+    """Where session ``uid``'s transcript is, without opening it. O(1) when ``project`` is the cwd.
+
+    ``search=False`` looks only where the cwd says the file is and never lists the project
+    folders: the answer for a caller on the event loop that has already been told "not found".
+    """
     projects_dir = get_instance_settings().claude_projects_dir
     if not projects_dir.is_dir():
         return None
     fname = f"{uid}.jsonl"
     if project:
-        # Claude names the folder after the cwd with every non-alphanumeric char as ``-``;
-        # a wrong guess falls through to the listing of every project folder below.
-        candidate = projects_dir / re.sub(r"[^a-zA-Z0-9]", "-", str(project)) / fname
-        if candidate.exists():
-            return candidate
-    return _find_in_listing(projects_dir, fname)
+        # Claude names the folder after the cwd it runs in, every non-alphanumeric char as
+        # ``-``, and that cwd is the resolved one: a workdir under a linked folder (macOS
+        # ``/tmp``, ``/var``) is filed under its real path. A wrong guess falls through to
+        # the listing of every project folder below.
+        for cwd in (str, os.path.realpath):
+            candidate = projects_dir / re.sub(r"[^a-zA-Z0-9]", "-", cwd(project)) / fname
+            if candidate.exists():
+                return candidate
+    return _find_in_listing(projects_dir, fname) if search else None
 
 
 # Each project folder's session files, kept with the folder's mtime. A lookup that missed the

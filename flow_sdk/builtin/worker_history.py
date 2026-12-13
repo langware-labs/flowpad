@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 from pydantic import BaseModel
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.fs_store.indexer.roots import load_project_mounts
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -213,24 +214,6 @@ def _pick_last_prompt(value: Optional[str]) -> Optional[str]:
     if not v:
         return None
     return f"{v[:120]}…" if len(v) > 120 else v
-
-
-async def _cwd_to_project_id() -> dict[str, str]:
-    """Canonical project cwd → Project **entity** id.
-
-    Lets history entries carry the real entity id (not the path-derived alias),
-    so they match the entity ids clients send and the per-project cap buckets by
-    one key per project. Best-effort; a cwd with no Project entity is absent.
-    """
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
-
-    out: dict[str, str] = {}
-    for proj in await Project.get_all():
-        mount = getattr(proj, "fs_storage_mount_path", None)
-        if mount:
-            out[canonical_posix_path(mount)] = proj.id
-    return out
 
 
 def _project_id_for(
@@ -1153,7 +1136,7 @@ async def _collect_worker_history(
     # buckets one key per project. A cwd with no Project entity falls back to the
     # alias (and simply won't match an entity-id scope — the active scope is
     # always a materialized project).
-    cwd_to_pid = await _cwd_to_project_id()
+    cwd_to_pid = dict(await load_project_mounts())
 
     processes = await _load_agentic_processes()
     process_index = _build_agentic_process_index(processes)

@@ -22,7 +22,7 @@ from flow_sdk.fs_store.indexer.functions.codex_projects import (
     codex_projects_fn,
 )
 from flow_sdk.fs_store.operations.project_cleanup import summarize
-from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import canonical_posix_path, is_indexable_project_folder, scan_admits_project_folder
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.scope import Scope
 from flow_sdk.instance_settings import get_instance_settings
@@ -96,7 +96,7 @@ def _index_claude_dirs_by_cwd(claude_root: Path, *, include_temp: bool = False) 
         if not child.is_dir():
             continue
         real = decode_claude_project_dir(child)
-        if real is None or not is_valid_project_cwd(real, include_temp=include_temp):
+        if real is None or not scan_admits_project_folder(real, include_temp=include_temp):
             continue
         try:
             out[canonical_posix_path(real)] = child
@@ -176,7 +176,7 @@ def _copilot_activity_by_cwd() -> dict[str, dict[str, Any]]:
         return activity
     for workspace in root.glob("*/workspace.yaml"):
         cwd = _read_copilot_workspace_cwd(workspace)
-        if not cwd or not is_valid_project_cwd(cwd):
+        if not cwd or not is_indexable_project_folder(cwd):
             continue
         canonical = canonical_posix_path(cwd)
         item = activity.setdefault(
@@ -231,7 +231,7 @@ def _read_codex_session_cwd(path: Path) -> str | None:
         if raw.get("type") == "session_meta":
             payload = raw.get("payload") or {}
             cwd = payload.get("cwd")
-            if isinstance(cwd, str) and is_valid_project_cwd(cwd):
+            if isinstance(cwd, str) and is_indexable_project_folder(cwd):
                 return cwd
             return None
     return None
@@ -477,7 +477,7 @@ def _build_project_rows(all_projects: list, snapshot: _DiskSnapshot) -> dict[str
     projects_by_cwd: dict[str, dict[str, Any]] = {}
     for info in all_projects:
         canonical = info.cwd
-        if not is_valid_project_cwd(canonical):
+        if not is_indexable_project_folder(canonical):
             continue
         if "claude" in info.worker_types:
             stats = snapshot.claude_stats.get(canonical)

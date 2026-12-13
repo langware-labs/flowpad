@@ -320,7 +320,7 @@ async def test_one_failing_provider_does_not_drop_the_others(monkeypatch):
     async def _no_cwd_map():
         return {}
 
-    monkeypatch.setattr(wh, "_cwd_to_project_id", _no_cwd_map)
+    monkeypatch.setattr(wh, "load_project_mounts", _no_cwd_map)
 
     result = await wh.get_worker_history(limit=10)
     assert [e.worker_id for e in result] == ["ok-1"]

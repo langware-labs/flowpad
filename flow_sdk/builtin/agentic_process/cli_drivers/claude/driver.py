@@ -635,9 +635,12 @@ class ClaudeDriver:
         """Path to the Claude session JSONL — None when no session_id yet."""
         if not process.session_id:
             return None
+        from flow_sdk.builtin.agentic_process import transcript_cache  # noqa: PLC0415
         from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path
 
-        path = find_claude_session_path(process.session_id, process.workdir)
+        path = find_claude_session_path(
+            process.session_id, process.workdir, search=transcript_cache.may_search()
+        )
         if path is None:
             return None
         return TranscriptDescriptor(

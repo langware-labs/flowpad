@@ -53,7 +53,7 @@ def iter_claude_project_paths(include_temp: bool = False) -> Iterator[Path]:
     if not projects_dir.is_dir():
         return
 
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import scan_admits_project_folder  # noqa: PLC0415
 
     seen: set[Path] = set()
     for project_dir in sorted(projects_dir.iterdir()):
@@ -65,7 +65,7 @@ def iter_claude_project_paths(include_temp: bool = False) -> Iterator[Path]:
             # Windows-only: encoded name lacked a drive letter — undecodable.
             continue
 
-        if not is_valid_project_cwd(real, include_temp=include_temp):
+        if not scan_admits_project_folder(real, include_temp=include_temp):
             continue
 
         try:
