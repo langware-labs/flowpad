@@ -18,6 +18,7 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
+    stamp_parent_call,
     final_end_frame,
     safe_dump,
     status_frame,
@@ -164,11 +165,7 @@ def _stamp_parent_call(event: dict[str, Any], frames: list[FlowData]) -> list[Fl
 
     An attribute, not a ``process_entry`` field, so ``to_xml`` carries it too.
     """
-    parent = str(event.get("parent_tool_use_id") or "")
-    if parent:
-        for frame in frames:
-            frame.attributes["parent-tool-use-id"] = parent
-    return frames
+    return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), frames)
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:

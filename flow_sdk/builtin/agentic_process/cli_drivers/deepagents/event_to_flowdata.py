@@ -15,6 +15,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     final_end_frame,
     safe_dump,
+    stamp_parent_call,
     status_frame,
     wrap_live,
 )
@@ -66,7 +67,7 @@ class DeepAgentsEventConverter:
         out = [wrap_live(entry, _element_type_for_kind) for entry in entries]
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
-        return out
+        return stamp_parent_call(str(event.get("parent_tool_call_id") or ""), out)
 
     def convert_line(self, line: str) -> list[FlowData]:
         line = line.strip()

@@ -18,7 +18,9 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     final_end_frame,
     safe_dump,
+    stamp_parent_call,
     status_frame,
+    task_frame,
 )
 
 logger = logging.getLogger(__name__)
@@ -32,8 +34,29 @@ class CopilotEventConverter:
         self._line_index = 0
         self._message_ids_with_deltas: set[str] = set()
         self._reasoning_ids_with_deltas: set[str] = set()
+        #: Subagent ``agentId`` to the ``toolCallId`` that started it.
+        self._subagent_calls: dict[str, str] = {}
 
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
+        agent_id = str(event.get("agentId") or "")
+        lifecycle = self._subagent_lifecycle(event, agent_id)
+        frames = lifecycle or self._convert(event)
+        return stamp_parent_call("" if lifecycle else self._subagent_calls.get(agent_id, ""), frames)
+
+    def _subagent_lifecycle(self, event: dict[str, Any], agent_id: str) -> list[FlowData]:
+        event_type = str(event.get("type") or "")
+        if event_type not in ("subagent.started", "subagent.completed", "subagent.failed") or not agent_id:
+            return []
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        call_id = str(data.get("toolCallId") or self._subagent_calls.get(agent_id) or "")
+        self._subagent_calls[agent_id] = call_id
+        if event_type == "subagent.started":
+            description = str(data.get("agentDescription") or data.get("agentDisplayName") or "")
+            return [task_frame("task_started", agent_id, call_id, description=description)]
+        status = "completed" if event_type == "subagent.completed" else "failed"
+        return [task_frame("task_notification", agent_id, call_id, status=status)]
+
+    def _convert(self, event: dict[str, Any]) -> list[FlowData]:
         event_type = event.get("type")
         flowpad_terminal = flowpad_terminal_event_frames(event)
         if flowpad_terminal is not None:

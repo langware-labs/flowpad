@@ -70,6 +70,29 @@ def status_frame(subtype: str, value: str = "") -> FlowData:
     )
 
 
+def stamp_parent_call(call_id: str, frames: list[FlowData]) -> list[FlowData]:
+    """Say which subagent produced ``frames``: ``parent-tool-use-id`` is the
+    ``tool-use-id`` of the call that started it. Main-agent frames do not get it."""
+    if call_id:
+        for frame in frames:
+            frame.attributes["parent-tool-use-id"] = call_id
+    return frames
+
+
+def task_frame(subtype: str, task_id: str, call_id: str, *, description: str = "", status: str = "") -> FlowData:
+    """A subagent run started (``task_started``) or ended (``task_notification``).
+
+    The same attributes Claude's own task events carry, for harnesses that say it another way.
+    """
+    frame = status_frame(subtype)
+    frame.attributes.update({"task-id": task_id, "task-call-id": call_id, "task-type": "local_agent"})
+    if description:
+        frame.attributes["task-description"] = description
+    if status:
+        frame.attributes["task-status"] = status
+    return frame
+
+
 def error_frame(message: str) -> FlowData:
     """An ``<flow-error>`` frame."""
     return FlowData(
