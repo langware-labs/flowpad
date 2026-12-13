@@ -634,7 +634,7 @@ async def handle_create_project_conversation(
         }
     )
     conv.id = Conversation.allocate_id(conv.model_dump())
-    await conv.validate_inbox_parent(someone_typeid)
+    await conv.validate_stream_inbox_parent(someone_typeid)
     await _learn_address_book(resolved)
     conv = await conv.save(someone_typeid)
     await project.attach_child(conv)
@@ -642,7 +642,7 @@ async def handle_create_project_conversation(
     # Canonical jsonl path is auto-created under records-data root.
     jsonl_path = default_jsonl_path(conv.id)
     rec = from_jsonl(jsonl_path, project.id, conv.id, parent_type=RecordType.PROJECT)
-    # Keep the entity's persisted title and private inbox parent in the shadow.
+    # Keep the entity's persisted title and private Stream Inbox parent in the shadow.
     rec.save_metadata(rec.meta_dict())
 
     return ApiSuccessResponse(

@@ -2,7 +2,7 @@ import { ActionInfo, Agent, dataManager } from '@sdk';
 import { ConnectionManager } from '@sdk/websocket';
 import type { ConversationScope, StreamInboxViewMode } from './channel-owner';
 
-export interface InboxGroup {
+export interface StreamInboxGroup {
   id: string;
   /** False when the parent is only context for a matching child. */
   matches: boolean;
@@ -12,15 +12,15 @@ export interface InboxGroup {
   recency: string;
 }
 
-export interface InboxGroupPage {
-  groups: InboxGroup[];
+export interface StreamInboxGroupPage {
+  groups: StreamInboxGroup[];
   older: string | null;
   newer: string | null;
   has_older: boolean;
   source_before: string | null;
 }
 
-export interface InboxGroupRequest {
+export interface StreamInboxGroupRequest {
   view: StreamInboxViewMode;
   among?: readonly string[];
   source_ids?: readonly string[];
@@ -30,11 +30,11 @@ export interface InboxGroupRequest {
   expanded: string[];
 }
 
-export function fetchInboxGroups(params: InboxGroupRequest, signal: AbortSignal): Promise<InboxGroupPage> {
+export function fetchStreamInboxGroups(params: StreamInboxGroupRequest, signal: AbortSignal): Promise<StreamInboxGroupPage> {
   const action = new ActionInfo('stream-inbox-groups', null, null, 'POST');
   action.bodyParameters = { ...params };
   action.abortSignal = signal;
-  return dataManager.callAction<InboxGroupRequest, InboxGroupPage>(action);
+  return dataManager.callAction<StreamInboxGroupRequest, StreamInboxGroupPage>(action);
 }
 
 export interface FetchResult {

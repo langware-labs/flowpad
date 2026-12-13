@@ -139,6 +139,7 @@ _NOT_ROUND_TRIPPED = {
     "group_name", "reporter", "reporter_id",                        # KNOWN DRIFT — see above
     # A task.md exists only for a repo task (the default a reindex restores); an instance task has no file.
     "placement",
+    "received_by", "received_at",                                   # this machine's receipt of an invitation
 }
 
 

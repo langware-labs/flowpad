@@ -6,7 +6,7 @@ import { Conversation, QueryRequest } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { loadOlderConversations, type InboxGroupPage } from './stream-inbox-api';
+import { loadOlderConversations, type StreamInboxGroupPage } from './stream-inbox-api';
 import {
   type ConversationScope,
   newerBoundaryRequest,
@@ -44,7 +44,7 @@ export function StreamInboxPager({
   /** The page shown, newest first. */
   rows: Conversation[];
   /** Private grouping uses its own group cursors, independent of the displayed parent timestamps. */
-  page?: InboxGroupPage;
+  page?: StreamInboxGroupPage;
 }) {
   const { navigation, currentDock } = useDockNavigation();
   const before = currentDock?.pageBefore ?? null;

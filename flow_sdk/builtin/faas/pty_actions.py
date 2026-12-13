@@ -75,7 +75,6 @@ class _PtyOutbox:
                 if not await send(*chunk):
                     self._park("send failed")
                     return
-                await asyncio.sleep(0)  # RCA PROBE
         finally:
             self.sending = False
             if not self.chunks:

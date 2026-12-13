@@ -18,7 +18,7 @@ from flow_sdk.utils.serialization import iso_to_utc
 PAGE_SIZE = 100
 
 
-class InboxGroup(DataSpec):
+class StreamInboxGroup(DataSpec):
     id: str
     recency: datetime
     matches: bool
@@ -42,15 +42,15 @@ def _cursor(row) -> str:
     return f"{iso_to_utc(row.recency).isoformat()}|{row.id}"
 
 
-class InboxPage(DataSpec):
-    groups: list[InboxGroup]
+class StreamInboxPage(DataSpec):
+    groups: list[StreamInboxGroup]
     older: str | None
     newer: str | None
     has_older: bool
     source_before: datetime | None
 
 
-class InboxQuery(DataSpec):
+class StreamInboxQuery(DataSpec):
     view: Literal["all", "unread", "archived", "starred", "invites"] = "all"
     among: list[str] | None = None
     source_ids: list[str] = []
@@ -119,7 +119,7 @@ class InboxQuery(DataSpec):
             .cte("matching")
         )
 
-    async def page(self, owner: str) -> InboxPage:
+    async def page(self, owner: str) -> StreamInboxPage:
         # Older bookmarks hold just an ISO time. A group's id breaks ties without rounding away
         # microseconds, while source history still gets only the time.
         timestamp, sep, root = (self.before or "").partition("|")
@@ -156,8 +156,8 @@ class InboxQuery(DataSpec):
             rows = (await db.execute(page.limit(PAGE_SIZE + (2 if before else 1)))).all()
 
         bound = rows.pop(0) if before and rows and rows[0].boundary else None
-        visible = [InboxGroup.from_row(row) for row in rows[:PAGE_SIZE]]
-        return InboxPage(
+        visible = [StreamInboxGroup.from_row(row) for row in rows[:PAGE_SIZE]]
+        return StreamInboxPage(
             groups=visible,
             older=_cursor(visible[-1]) if visible else None,
             newer=_cursor(bound) if bound else None,

@@ -891,7 +891,7 @@ def new_conversation(
     who: Annotated[str, typer.Argument(help="Email, hub user id, or contact name; separate several with , or ;.")],
     message: Annotated[str, typer.Argument(help="First message text.")],
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
-    parent: Annotated[Optional[str], typer.Option("--parent", help="Group under this conversation in your inbox.")] = None,
+    parent: Annotated[Optional[str], typer.Option("--parent", help="Group under this conversation in your Stream Inbox.")] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
     wait: Annotated[

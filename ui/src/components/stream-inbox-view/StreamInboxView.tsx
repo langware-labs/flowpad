@@ -116,7 +116,7 @@ import {
 } from './channel-owner';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { StreamInboxPager } from './StreamInboxPager';
-import { type InboxGroupRow, useInboxGroups } from './useInboxGroups';
+import { type StreamInboxGroupRow, useStreamInboxGroups } from './useStreamInboxGroups';
 import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
@@ -276,7 +276,7 @@ export function matchesColumnFilter(
   return true;
 }
 
-interface ConversationListRowProps extends InboxGroupRow {
+interface ConversationListRowProps extends StreamInboxGroupRow {
   /** A help-desk ticket's team notes (its private team conversation), drawn as a chip on its row; null = none. */
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
@@ -667,7 +667,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   return (
     <div
       ref={rowRef}
-      data-inbox-child={childPosition}
+      data-stream-inbox-child={childPosition}
       data-testid="stream-inbox-conversation-row"
       data-conversation-id={conv.id ?? ''}
       data-focused={isFocused ? 'true' : 'false'}
@@ -787,7 +787,7 @@ export const ConversationListRow = memo(function ConversationListRow({
               aria-expanded={expanded}
               title={toggleLabel}
               aria-label={toggleLabel}
-              className="inbox-child-count inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-1.5 text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-ring"
+              className="stream-inbox-child-count inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-1.5 text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(event) => {
                 event.stopPropagation();
                 onToggleChildren?.(convId);
@@ -1231,7 +1231,7 @@ export function StreamInboxView({
   // included — or the starred ones.
   const among = searchActive ? hitIds : viewMode === 'starred' ? starredIds : undefined;
   const since = windowStart(columnFilter.date);
-  const groups = useInboxGroups(
+  const groups = useStreamInboxGroups(
     ownerKey,
     grouped && scope && 'owner' in scope
       ? {

@@ -1,4 +1,4 @@
-"""The local inbox groups filtered hits, then pages groups in event order."""
+"""The local Stream Inbox groups filtered hits, then pages groups in event order."""
 
 import json
 from datetime import datetime, timedelta, timezone
@@ -13,7 +13,7 @@ from flow_sdk.app.actions import stream_inbox_action as action
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.db import session
 from flow_sdk.db.drivers.sqlite.connection import EntitySchema
-from flow_sdk.stream_inbox.groups import InboxQuery
+from flow_sdk.stream_inbox.groups import StreamInboxQuery
 
 OWNER = f"user-{mint_uuid()}"
 NOW = datetime.now(timezone.utc)
@@ -43,7 +43,7 @@ async def test_group_pages_do_not_split_ties_or_put_a_matching_child_on_a_separa
     parent = add(NOW - timedelta(days=1))
     child = add(NOW + timedelta(seconds=1), parent_conversation_id=parent)
     await save()
-    query = InboxQuery(among=[*roots, child])
+    query = StreamInboxQuery(among=[*roots, child])
     first = await query.page(OWNER)
     assert first.has_older and first.source_before == NOW
     group = first.groups[0]
@@ -54,7 +54,7 @@ async def test_group_pages_do_not_split_ties_or_put_a_matching_child_on_a_separa
     assert third.newer == first.older and not third.has_older and second.newer is None
 
 
-async def test_inbox_action_uses_local_scope_and_counts_only_matching_children(seed, monkeypatch):
+async def test_stream_inbox_action_uses_local_scope_and_counts_only_matching_children(seed, monkeypatch):
     add, save = seed
     parent = add(owner=OWNER)
     source = mint_uuid()

@@ -543,9 +543,9 @@ async def handle_create_entity(request: Request):
             # A scoped POST with a caller-supplied ID skips the ordinary upsert path.
             stored = await entity_model.get_by_id(entity.id) if incoming_id and request_info.target_entity_typeid else None
             if stored:
-                stored.check_inbox_parent_unchanged(entity.parent_conversation_id)
+                stored.check_stream_inbox_parent_unchanged(entity.parent_conversation_id)
             else:
-                await entity.validate_inbox_parent(someone_typeid)
+                await entity.validate_stream_inbox_parent(someone_typeid)
         if destination is not None:
             from flow_sdk.builtin.asset_creation import prepare_destination
 

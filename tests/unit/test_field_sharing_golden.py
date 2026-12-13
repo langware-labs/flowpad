@@ -254,6 +254,9 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "project_name",
                 "project_root",
                 "placement",
+                # A direct task invitation's receipt on THIS machine: never shared, never persisted.
+                "received_by",
+                "received_at",
             ],
             BASE_LOCAL_ONLY,
             [

@@ -5,9 +5,9 @@ import { ConnectionManager } from '@sdk/websocket';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { fetchInboxGroups, type InboxGroupRequest } from './stream-inbox-api';
+import { fetchStreamInboxGroups, type StreamInboxGroupRequest } from './stream-inbox-api';
 
-export interface InboxGroupRow {
+export interface StreamInboxGroupRow {
   childCount?: number;
   expanded?: boolean;
   childPosition?: 'middle' | 'last';
@@ -18,7 +18,7 @@ export interface InboxGroupRow {
 const expandedIds = (raw = '') => new Set(raw.split(',').filter(isValidEntityId));
 
 /** The grouped page owns membership and order. The SDK still watches the visible conversations. */
-export function useInboxGroups(owner: string, filters: Omit<InboxGroupRequest, 'expanded'> | null) {
+export function useStreamInboxGroups(owner: string, filters: Omit<StreamInboxGroupRequest, 'expanded'> | null) {
   const { currentDock, navigation } = useDockNavigation();
   const raw = currentDock?.options?.expanded;
   const expanded = useMemo(() => expandedIds(raw), [raw]);
@@ -38,10 +38,10 @@ export function useInboxGroups(owner: string, filters: Omit<InboxGroupRequest, '
   const { data: page, refetch, error } = useQuery({
     queryKey: key,
     enabled,
-    queryFn: ({ signal }) => fetchInboxGroups({ ...filters!, expanded: [...expanded] }, signal),
+    queryFn: ({ signal }) => fetchStreamInboxGroups({ ...filters!, expanded: [...expanded] }, signal),
     // Toggling a chip keeps the rest of the list mounted while its child ids arrive.
     placeholderData: (previous, query) => (query?.queryKey[1] === list ? previous : undefined),
-    // Keep the ordinary inbox warm, not a copy of every expansion and search result.
+    // Keep the ordinary Stream Inbox warm, not a copy of every expansion and search result.
     gcTime: expanded.size || filters?.among ? 0 : undefined,
     staleTime: 0,
     retry: false,
@@ -73,7 +73,7 @@ export function useInboxGroups(owner: string, filters: Omit<InboxGroupRequest, '
   }, [client, enabled, key, refetch]);
 
   const rows = useMemo(() => {
-    const rows = new Map<string, InboxGroupRow>();
+    const rows = new Map<string, StreamInboxGroupRow>();
     for (const group of page?.groups ?? []) {
       const open = expanded.has(group.id);
       rows.set(group.id, { childCount: group.count, expanded: open, contextOnly: !group.matches });

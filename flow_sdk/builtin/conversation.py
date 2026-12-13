@@ -202,7 +202,7 @@ class Conversation(ProjectedFields, Entity):
     # `None` on rows written before the field existed; `stream_inbox.projection.owner_of`
     # resolves those to the local user. PRIVATE — never travels.
     owner: Optional[TypeId] = APIField(default=None, sharing=Sharing.PRIVATE)
-    # Local inbox grouping only. This never changes containment, membership or sharing.
+    # Local Stream Inbox grouping only. This never changes containment, membership or sharing.
     parent_conversation_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     # The channel this conversation replies through. Every conversation has one: born
     # ``flowpad`` (Flowpad's own chat, `conversation_channel.HOME_CHANNEL`), and adopted by
@@ -347,12 +347,12 @@ class Conversation(ProjectedFields, Entity):
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
 
-    def check_inbox_parent_unchanged(self, parent_id: str | None) -> None:
+    def check_stream_inbox_parent_unchanged(self, parent_id: str | None) -> None:
         if parent_id != self.parent_conversation_id:
             raise ValueError("parent_conversation_id can only be set at creation")
 
-    async def validate_inbox_parent(self, someone_typeid: str) -> None:
-        """A new child and its parent must both belong to the caller's personal inbox."""
+    async def validate_stream_inbox_parent(self, someone_typeid: str) -> None:
+        """A new child and its parent must both belong to the caller's personal Stream Inbox."""
         parent_id = self.parent_conversation_id
         if parent_id is None:
             return
@@ -371,13 +371,13 @@ class Conversation(ProjectedFields, Entity):
             or await owner_of(parent, local_owner=local) != local
             or await owner_of(self, local_owner=local) != local
         ):
-            raise ValueError("Parent conversation is unavailable in this inbox")
+            raise ValueError("Parent conversation is unavailable in this Stream Inbox")
         if parent.parent_conversation_id:
             raise ValueError("A child conversation cannot have children")
 
     def apply_field_updates(self, fields: dict):
         if "parent_conversation_id" in fields:
-            self.check_inbox_parent_unchanged(fields["parent_conversation_id"])
+            self.check_stream_inbox_parent_unchanged(fields["parent_conversation_id"])
         return super().apply_field_updates(fields)
 
     @classmethod
