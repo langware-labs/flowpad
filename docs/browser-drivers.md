@@ -183,20 +183,31 @@ prints it) before its first browser action.
 
 The setup page proves the browser without a session (`flow_sdk/core/browser_check.py`): it steps
 through **Name → Connect the browser → Verify**, and starts the check by itself once the browser is
-named (`POST /api/v1/browser-setup/check {browser}`; it polls `GET …/check?browser=`, a
-`browser.check` value: `connect`, `verify`, `found`, `error`, plus the row's `name`, `state`, `via`).
-The check opens `whoami?check=<one-use token>` through the browser's own transport:
+named (`POST /api/v1/browser-setup/check {browser, worker}`; it polls `GET …/check?browser=&worker=`, a
+`browser.check` value: `worker`, `connect`, `verify`, `found`, `error`, plus the row's `name`,
+`state`, `via` and `workers`).
 
-* a window of Flowpad's (`managed`): the backend asks its debugging port for a tab on the page
-  (`PUT /json/new`) and closes it after; no model is involved;
-* a browser of the person's own: the extension must be in that profile (else `connect: missing`, and
-  the page links to its store entry), then one headless `claude_code_cli` turn on haiku, given that
-  browser (`--chrome`), opens the page. Its session's own startup check (`whoami?process=`) answers
-  the check too.
+**A check is for one worker.** A browser can be reached by one worker and not by another, so the
+page has a worker select beside **Check again**. `workers` lists the workers installed here that
+the browser's driver supports; with none named, the first of them runs. A worker outside that list
+is not asked.
 
-A match is saved per machine (`preferences.browser.verified {<browser>: at}`), clears the row's
-error, and selects the browser when none is selected; the row is `connected`. Any other answer is
-`wrong_profile` and reported on the row (`WRONG_PROFILE`).
+The check has one headless turn of that worker, on its small model and given that browser, open
+`whoami?check=<one-use token>`. Its session's own startup check (`whoami?process=`) answers the
+check too. Before the turn:
+
+* a window of Flowpad's (`managed`) is started when it is not running (`connect`);
+* a browser of the person's own must hold the worker's extension in that profile (else
+  `connect: missing`, and the page links to its store entry).
+
+Every result is kept per machine and per worker (`preferences.browser.checks
+{<browser>: {<worker>: {ok, at, error}}}`) and comes with the browser as `checks`: the footer menu's
+row and `flow browser list` show each worker with ✓ or ✕.
+
+* A match is the browser's proof (`preferences.browser.verified {<browser>: at}`): it clears the
+  row's error and selects the browser when none is selected; the row is `connected`.
+* Any failed end is reported on the row, which turns `failing`: a page that opened elsewhere
+  (`WRONG_PROFILE`), or a worker whose turn ended with no page opened (`<worker>: <reason>`).
 
 ## Settings are this machine's
 

@@ -34,6 +34,7 @@ from flow_sdk.schema.data_spec.browser_driver_spec import (
     BrowserProbe,
     BrowserSpec,
     BrowserState,
+    BrowserWorkerCheckSpec,
     WorkerSetupSpec,
     browser_id_of,
     parse_browser_id,
@@ -56,7 +57,9 @@ PREF_ERRORS = "preferences.browser.errors"
 PREF_HIDDEN = "preferences.browser.hidden"
 #: When setup's round trip proved a browser, per machine: ``{<browser id>: <ISO time>}``.
 PREF_VERIFIED = "preferences.browser.verified"
-_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN, PREF_VERIFIED)
+#: Setup's last round trip per worker: ``{browser: {worker type: {ok, at, error}}}``.
+PREF_CHECKS = "preferences.browser.checks"
+_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN, PREF_VERIFIED, PREF_CHECKS)
 #: A profile is a folder name of Flowpad's own — never a path, never a real user profile.
 _PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 
@@ -318,8 +321,8 @@ def _managed_profile(driver: str, profile: str = "") -> str:
     return f"{driver}-{profile or 'default'}"
 
 
-def _browser_prefs() -> tuple[dict, dict, dict, dict]:
-    """What this machine keeps per browser — ``(names, errors, hidden, verified)`` — in one file read. A key
+def _browser_prefs() -> tuple[dict, dict, dict, dict, dict]:
+    """What this machine keeps per browser — ``(names, errors, hidden, verified, checks)`` — in one file read. A key
     saved in the old kind form is read as the browser it named; what is saved in the new one wins."""
     from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
 
@@ -409,6 +412,38 @@ def record_verified(browser: str, at: str) -> None:
     report_error(browser, "")
 
 
+def record_check(browser: str, worker: str, *, ok: bool, at: str, error: str = "", report: str = "") -> None:
+    """Setup's round trip to ``browser`` with ``worker`` ended: kept as that worker's result. A pass
+    is the browser's proof (:func:`record_verified`); a failure shows on its row (``report``: the
+    row's message, else ``error``)."""
+    kept = dict(_browser_prefs()[_BROWSER_PREFS.index(PREF_CHECKS)].get(browser_id_of(browser) or browser) or {})
+    kept[worker] = {"ok": ok, "at": at, "error": "" if ok else error}
+    _set_browser_pref(PREF_CHECKS, browser, kept)
+    if ok:
+        record_verified(browser, at)
+    else:
+        report_error(browser, report or error)
+
+
+def worker_title(worker: str) -> str:
+    """A worker type as a person reads it: the vendor's own name, else the type itself."""
+    from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
+
+    vendor = vendor_or_none(worker)
+    return vendor.label if vendor is not None else worker
+
+
+def _checks_of(kept: object) -> list[BrowserWorkerCheckSpec]:
+    return [
+        BrowserWorkerCheckSpec(
+            worker=worker, title=worker_title(worker),
+            ok=bool(one.get("ok")), at=str(one.get("at") or ""), error=str(one.get("error") or ""),
+        )
+        for worker, one in (kept.items() if isinstance(kept, dict) else ())
+        if isinstance(one, dict)
+    ]
+
+
 def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str, str] = ("", "")) -> list[BrowserSpec]:
     """Every browser on this machine, one per profile: the list a person sees in the footer menu
     and an agent reads with ``flow browser list``. A browser the person hid stays in it, marked
@@ -424,7 +459,7 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
     from flow_sdk.core import agent_browser  # noqa: PLC0415
     from flow_sdk.core.browser_profiles import folder_times  # noqa: PLC0415
 
-    names, errors, hidden, verified = _browser_prefs()
+    names, errors, hidden, verified, checks = _browser_prefs()
     rows: list[BrowserSpec] = []
     for spec in list_drivers():
         if not (spec.listed or unlisted):
@@ -449,7 +484,8 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
 
     def mine(row: BrowserSpec) -> BrowserSpec:
         """The browser as this machine keeps it: its own name for it, and a reported failure."""
-        made: dict[str, Any] = {"name": names.get(row.id) or row.name, "hidden": bool(hidden.get(row.id))}
+        made: dict[str, Any] = {"name": names.get(row.id) or row.name, "hidden": bool(hidden.get(row.id)),
+                                "checks": _checks_of(checks.get(row.id))}
         failure = errors.get(row.id) or {}
         if _unnamed(row.id, names):
             # Not named by the person yet: nothing else about it matters until they set it up.
