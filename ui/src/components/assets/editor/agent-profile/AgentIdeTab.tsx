@@ -59,7 +59,7 @@ export function AgentIdeTab({
     try {
       if (local) await local.delete();
       else
-        await new Project({ id: agent.project_id }).deploy({
+        await (Project.getByIdFromCache<Project>(agent.project_id) ?? new Project({ id: agent.project_id })).deploy({
           provider: 'local',
           mainAgentId: `${Agent.type}-${agent.id}`,
         });
