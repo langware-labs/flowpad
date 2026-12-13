@@ -4642,8 +4642,8 @@ msgid "Already attached to this project."
 msgstr "Already attached to this project."
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Already connected"
-msgstr "Already connected"
+#~ msgid "Already connected"
+#~ msgstr "Already connected"
 
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Already diagnosed — see the conversation"
@@ -10514,6 +10514,10 @@ msgstr "Could not remove the key"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Could not remove the link"
 msgstr "Could not remove the link"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Could not remove the machine"
+msgstr "Could not remove the machine"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
@@ -29539,6 +29543,10 @@ msgstr "Remove this file from the next commit (git restore --staged)"
 msgid "Remove this link"
 msgstr "Remove this link"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Remove this machine"
+msgstr "Remove this machine"
+
 #: src/components/conversation/MessageBubble.tsx
 msgid "Remove this message from Flowpad?"
 msgstr "Remove this message from Flowpad?"
@@ -41396,6 +41404,10 @@ msgstr "Your local value of {credential} is copied into the vault, and the crede
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "your machine"
 msgstr "your machine"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Your machines"
+msgstr "Your machines"
 
 #: src/components/image-annotator/ImageAnnotator.tsx
 msgid "Your markup and caption on this image will be lost."

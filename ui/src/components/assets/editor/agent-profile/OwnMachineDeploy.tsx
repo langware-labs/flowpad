@@ -1,8 +1,8 @@
-import { Deployment, MachineInstallState, TypeId } from '@sdk';
+import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
 import type { Agent, AgentRequirement, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
@@ -297,7 +297,7 @@ export function OwnMachineDeploy({
             </>
           ) : (
             <>
-              <ConnectedMachines onPick={(nodeId) => void deployOn({ nodeId })} />
+              <YourMachines onPick={(nodeId) => void deployOn({ nodeId })} />
               <Button onClick={() => setApproving(true)} data-testid="own-machine-enter-code">
                 <Trans>I have the code</Trans>
               </Button>
@@ -322,24 +322,60 @@ export function OwnMachineDeploy({
   );
 }
 
-/** The person's machines already enrolled: `flow connect` on a signed-in machine shows no code, so it is picked here. */
-function ConnectedMachines({ onPick }: { onPick: (nodeId: string) => void }) {
-  const { sandboxes } = useSandboxes();
+/**
+ * The person's enrolled machines, folded under one link: `flow connect` on a signed-in machine shows no code, so it
+ * is picked here. Whether one is online is not shown (the desktop cannot read a hub machine's status); a machine
+ * that is gone is removed here, from the hub, so it is not offered again.
+ */
+function YourMachines({ onPick }: { onPick: (nodeId: string) => void }) {
+  const { t } = useLingui();
+  const { sandboxes, deleteSandbox, deletingIds } = useSandboxes();
+  const [shown, setShown] = useState(false);
   const machines = sandboxes.filter(isUserMachine);
   if (!machines.length) return null;
+  const remove = async (node: ComputeNode) => {
+    try {
+      await deleteSandbox(node);
+    } catch (e) {
+      notify.error({ title: t`Could not remove the machine`, message: errorMessage(e, ''), error: e });
+    }
+  };
   return (
-    <div className="space-y-2" data-testid="own-machine-connected">
-      <p className="text-sm text-muted-foreground">
-        <Trans>Already connected</Trans>
-      </p>
-      {machines.map((node) => (
-        <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
-          <span className="truncate text-sm">{node.name}</span>
-          <Button size="sm" onClick={() => onPick(node.id)} data-testid="own-machine-pick">
-            <Trans>Deploy here</Trans>
-          </Button>
-        </div>
-      ))}
+    <div className="space-y-2" data-testid="own-machine-yours">
+      <button
+        type="button"
+        className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+        data-testid="own-machine-yours-toggle"
+      >
+        <Trans>Your machines</Trans>
+      </button>
+      {shown &&
+        machines.map((node) => (
+          <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
+            <span className="truncate text-sm">{node.name}</span>
+            <div className="flex items-center gap-1">
+              <Button size="sm" onClick={() => onPick(node.id)} data-testid="own-machine-pick">
+                <Trans>Deploy here</Trans>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void remove(node)}
+                disabled={deletingIds.has(node.id)}
+                aria-label={t`Remove this machine`}
+                data-testid="own-machine-remove"
+              >
+                {deletingIds.has(node.id) ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+          </div>
+        ))}
     </div>
   );
 }

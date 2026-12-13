@@ -8,10 +8,10 @@ vi.mock('@src/components/hub/AddMachineDialog', () => ({
   AddMachineDialog: ({ open, onApproved }: { open: boolean; onApproved: (id: string) => void }) =>
     open ? <button onClick={() => onApproved('node-1')}>approve</button> : null,
 }));
-const machines = vi.hoisted(() => ({ list: [] as unknown[] }));
+const machines = vi.hoisted(() => ({ list: [] as unknown[], remove: vi.fn() }));
 vi.mock('@src/hooks/use-sandboxes', async (real) => ({
   ...(await real<typeof import('@src/hooks/use-sandboxes')>()),
-  useSandboxes: () => ({ sandboxes: machines.list }),
+  useSandboxes: () => ({ sandboxes: machines.list, deleteSandbox: machines.remove, deletingIds: new Set() }),
 }));
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
 vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
@@ -41,7 +41,7 @@ describe('Your own machine', () => {
     expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
   });
 
-  it('deploys on a machine already connected, with no code', async () => {
+  it('deploys on, or removes, one of your machines, with no code', async () => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
     vi.spyOn(project, 'requirements').mockResolvedValue([]);
     vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
@@ -50,7 +50,11 @@ describe('Your own machine', () => {
     const agent = new Agent({ id: '77777777-7777-4777-8777-777777777777', name: 'brief' } as never);
     render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
 
-    expect(screen.getByTestId('own-machine-connected')).toHaveTextContent('@laptop');
+    expect(screen.queryByTestId('own-machine-pick')).toBeNull();
+    fireEvent.click(screen.getByTestId('own-machine-yours-toggle'));
+    expect(screen.getByTestId('own-machine-yours')).toHaveTextContent('@laptop');
+    fireEvent.click(screen.getByTestId('own-machine-remove'));
+    expect(machines.remove).toHaveBeenCalledWith(machines.list[0]);
     fireEvent.click(screen.getByTestId('own-machine-pick'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
     expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2' });
