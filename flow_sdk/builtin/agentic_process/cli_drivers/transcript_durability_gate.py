@@ -72,7 +72,9 @@ class TranscriptDurabilityGate:
             self._pending_terminal = []
             return released
 
-        terminal = event is not None and self.is_terminal_candidate(event, frames)
+        # A subagent's last words are not the turn's answer, whichever CLI it runs in.
+        from_subagent = any("parent-tool-use-id" in frame.attributes for frame in frames)
+        terminal = event is not None and not from_subagent and self.is_terminal_candidate(event, frames)
 
         if self._pending_terminal:
             if self.is_continuation(event_type):

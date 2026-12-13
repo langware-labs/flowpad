@@ -157,11 +157,9 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
         <AutoScrollContainer ref={scrollRef} className="flex-1 overflow-y-auto">
           {selected ? (
             <SubagentStream
-              key={selected.id}
               items={items}
               agent={selected}
               onBack={() => select(null)}
-              worker={process.worker_type ?? undefined}
               runningAs={launchingAgent}
               process={process}
             />

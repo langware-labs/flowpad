@@ -14,15 +14,14 @@ OUR protocol (the engine is a provider mirror, the wire is ours):
     reasoning    message_id, text, agent
     tool_call    tool_call_id, name, input, message_id, agent
     tool_result  tool_call_id, name, output, is_error, agent
-
-A subagent's four block events also carry ``parent_tool_call_id``: the ``task`` call running it.
     usage        message_id, model, input_tokens, output_tokens, cache_read_tokens, reasoning_tokens
     error        message, kind                          — non-terminal; a ``result`` follows.
                  ``kind="incomplete"``: the stream ended but the last message said nothing
     result       subtype, is_error, num_turns, duration_ms, usage   — terminal
 
 Every line also carries ``type``, ``session_id`` and an ISO-8601 UTC ``timestamp``. ``agent`` is
-``None`` for the main agent and a label for a subagent's subgraph. The terminal event is spelled
+``None`` for the main agent and a label for a subagent's subgraph, whose four block events also
+carry ``parent_tool_call_id``: the ``task`` call running it. The terminal event is spelled
 ``result`` because the shared ``TranscriptDurabilityGate`` locks on that literal.
 
 Sessions are LangGraph threads checkpointed to ONE SQLite file per session id, so two processes
@@ -207,7 +206,6 @@ class TurnTranslator:
         self._tool_names: dict[str, str] = {}
         #: Subgraph namespace segment (``tools:<task id>``) to the ``task`` call running in it.
         self._subagent_calls: dict[str, str] = {}
-        self._parent_call: str | None = None
         self.num_turns = 0
         #: Whether the MAIN agent's last message called a tool or answered in text. A completed
         #: turn always ends on one that does; one that does neither was cut short — an upstream
@@ -228,9 +226,11 @@ class TurnTranslator:
                 self._subagent_calls[f"tools:{task.get('id')}"] = str(call.get("id") or "")
 
     def feed(self, namespace: tuple, update: Any) -> None:
-        agent = SUBAGENT_LABEL if namespace else None
-        segment = str(namespace[-1]) if namespace else ""
-        self._parent_call = self._subagent_calls.get(segment)
+        # Who said it: ``agent`` names a subagent, ``parent_tool_call_id`` the ``task`` call running it.
+        owner: dict[str, str | None] = {"agent": SUBAGENT_LABEL if namespace else None}
+        parent_call = self._subagent_calls.get(str(namespace[-1])) if namespace else None
+        if parent_call:
+            owner["parent_tool_call_id"] = parent_call
         if not isinstance(update, dict):
             return
         for node_update in update.values():
@@ -240,30 +240,24 @@ class TurnTranslator:
             # A reducer-wrapped update (``Overwrite``) carries its list on ``.value``.
             messages = getattr(messages, "value", messages)
             for message in messages or []:
-                self._message(message, agent)
+                self._message(message, owner)
 
-    def _owner(self, agent: str | None) -> dict[str, str | None]:
-        owner = {"agent": agent}
-        if self._parent_call:
-            owner["parent_tool_call_id"] = self._parent_call
-        return owner
-
-    def _message(self, message: Any, agent: str | None) -> None:
+    def _message(self, message: Any, owner: dict[str, str | None]) -> None:
         kind = type(message).__name__
         if kind in ("AIMessage", "AIMessageChunk"):
-            self._ai_message(message, agent)
+            self._ai_message(message, owner)
         elif kind == "ToolMessage":
-            self._tool_message(message, agent)
+            self._tool_message(message, owner)
 
-    def _ai_message(self, message: Any, agent: str | None) -> None:
+    def _ai_message(self, message: Any, owner: dict[str, str | None]) -> None:
         message_id = getattr(message, "id", None)
         text, reasoning = _text_of(getattr(message, "content", ""))
-        if agent is None:
+        if owner["agent"] is None:
             self.num_turns += 1
             self.answered = bool(text.strip() or getattr(message, "tool_calls", None))
             self.finish_reason = (getattr(message, "response_metadata", None) or {}).get("finish_reason")
         if reasoning.strip():
-            self._emit("reasoning", message_id=message_id, text=reasoning, **self._owner(agent))
+            self._emit("reasoning", message_id=message_id, text=reasoning, **owner)
         for call in getattr(message, "tool_calls", None) or []:
             call_id = call.get("id")
             self._tool_names[str(call_id)] = str(call.get("name") or "")
@@ -273,10 +267,10 @@ class TurnTranslator:
                 name=call.get("name"),
                 input=call.get("args") or {},
                 message_id=message_id,
-                **self._owner(agent),
+                **owner,
             )
         if text.strip():
-            self._emit("text", message_id=message_id, text=text, **self._owner(agent))
+            self._emit("text", message_id=message_id, text=text, **owner)
         usage = getattr(message, "usage_metadata", None)
         if usage:
             fields = _usage_fields(dict(usage))
@@ -284,7 +278,7 @@ class TurnTranslator:
                 self.totals[key] += value
             self._emit("usage", message_id=message_id, model=self._model, **fields)
 
-    def _tool_message(self, message: Any, agent: str | None) -> None:
+    def _tool_message(self, message: Any, owner: dict[str, str | None]) -> None:
         call_id = str(getattr(message, "tool_call_id", "") or "")
         output, _ = _text_of(getattr(message, "content", ""))
         self._emit(
@@ -293,7 +287,7 @@ class TurnTranslator:
             name=getattr(message, "name", None) or self._tool_names.get(call_id),
             output=output[:MAX_TOOL_OUTPUT_CHARS],
             is_error=getattr(message, "status", "success") == "error",
-            **self._owner(agent),
+            **owner,
         )
 
 

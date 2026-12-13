@@ -2,12 +2,13 @@
  * The composer's list of this turn's subagents, and one subagent's own stream (FLOWPAD-2352).
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowElementTypes, SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, type FlowData } from '@sdk';
+import { SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, type FlowData } from '@sdk';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
-import { listSubagents, type Subagent } from '@src/components/floating-chat/subagents';
+import { createSubagentTracker, lastWords, type Subagent, type SubagentTracker } from '@src/components/floating-chat/subagents';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
+import { useClock } from '@src/hooks/useActivity';
 import { cn } from '@src/lib/utils';
 import { ActivityLineView } from './ChatActivityLine';
 import { describeCurrentActivity } from './current-activity';
@@ -21,7 +22,9 @@ const stateOf = (agent: Subagent, turnActive: boolean) => agent.state ?? (turnAc
 
 /** This turn's subagents, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[]) {
-  const all = useMemo(() => listSubagents(items), [items]);
+  const tracker = useRef<SubagentTracker | null>(null);
+  tracker.current ??= createSubagentTracker();
+  const all = useMemo(() => tracker.current!.next(items), [items]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const subagents = useMemo(() => all.filter((agent) => !dismissed.has(runKey(agent))), [all, dismissed]);
@@ -29,13 +32,6 @@ export function useSubagents(items: FlowData[]) {
   /** Take a finished subagent off the list; its open stream closes with it. */
   const dismiss = (agent: Subagent) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
   return { subagents, selected, select: setSelectedId, dismiss };
-}
-
-const REPLY_TYPES = new Set<string>([FlowElementTypes.CHAT, FlowElementTypes.TEXT]);
-
-function lastReply(agent: Subagent): string {
-  const reply = [...agent.events].reverse().find((fd) => REPLY_TYPES.has(fd.elementType));
-  return String(reply?.content ?? '').trim();
 }
 
 export function SubagentList({
@@ -53,12 +49,7 @@ export function SubagentList({
 }) {
   const { t } = useLingui();
   const running = subagents.some((agent) => stateOf(agent, turnActive) === 'running');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [running]);
+  const now = useClock(running);
 
   if (!subagents.length) return null;
   return (
@@ -90,7 +81,7 @@ export function SubagentList({
               <span className="flex w-full min-w-0 items-center gap-1 text-muted-foreground">
                 {agent.state === 'done' && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
                 <span className="flex-shrink-0">{agent.state === 'done' ? <Trans>Done</Trans> : <Trans>Stopped</Trans>}</span>
-                <span className="min-w-0 truncate">{lastReply(agent) || agent.result}</span>
+                <span className="min-w-0 truncate">{lastWords(agent)}</span>
               </span>
             )}
           </button>
@@ -112,22 +103,21 @@ export function SubagentList({
   );
 }
 
-/** One subagent's own output, in place of the main chat. */
-export function SubagentStream({
-  items,
-  agent,
-  onBack,
-  worker,
-  runningAs,
-  process,
-}: {
+interface SubagentStreamProps {
   items: FlowData[];
   agent: Subagent;
   onBack: () => void;
-  worker?: string;
   runningAs?: Agent | null;
   process?: AgenticProcess | null;
-}) {
+}
+
+/** One subagent's own output, in place of the main chat. */
+export function SubagentStream(props: SubagentStreamProps) {
+  // Its grouper is made for one agent: another subagent gets a fresh one.
+  return <OneSubagentStream key={props.agent.id} {...props} />;
+}
+
+function OneSubagentStream({ items, agent, onBack, runningAs, process }: SubagentStreamProps) {
   const groups = useTurnGroups(items, agent.id);
   return (
     <div className="px-4 py-2">
@@ -148,7 +138,7 @@ export function SubagentStream({
           <Trans>Live output is not available for this subagent.</Trans>
         </p>
       )}
-      <TurnGroupsList groups={groups} worker={worker} agent={runningAs} process={process} />
+      <TurnGroupsList groups={groups} worker={process?.worker_type ?? undefined} agent={runningAs} process={process} />
     </div>
   );
 }

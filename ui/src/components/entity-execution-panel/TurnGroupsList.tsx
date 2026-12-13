@@ -171,13 +171,11 @@ export function TurnGroupsList({
         const key =
           g.kind === 'message'
             ? `msg-${i}-${g.flowData.timestamp ?? ''}`
-            : g.kind === 'worker-unavailable' || g.kind === 'launch-failure'
+            : 'flowData' in g
               ? `${g.kind}-${i}-${g.flowData.timestamp ?? ''}`
               : g.kind === 'thinking'
                 ? `thinking-${i}`
-                : g.kind === 'subagent-launch'
-                  ? `subagent-${i}`
-                  : `dense-${i}`;
+                : `dense-${i}`;
         return (
           <Fragment key={key}>
             {i > 0 && <TurnDivider />}

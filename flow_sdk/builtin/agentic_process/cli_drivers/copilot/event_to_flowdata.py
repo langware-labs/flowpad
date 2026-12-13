@@ -40,8 +40,9 @@ class CopilotEventConverter:
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
         agent_id = str(event.get("agentId") or "")
         lifecycle = self._subagent_lifecycle(event, agent_id)
-        frames = lifecycle or self._convert(event)
-        return stamp_parent_call("" if lifecycle else self._subagent_calls.get(agent_id, ""), frames)
+        if lifecycle:
+            return lifecycle
+        return stamp_parent_call(self._subagent_calls.get(agent_id, ""), self._convert(event))
 
     def _subagent_lifecycle(self, event: dict[str, Any], agent_id: str) -> list[FlowData]:
         event_type = str(event.get("type") or "")

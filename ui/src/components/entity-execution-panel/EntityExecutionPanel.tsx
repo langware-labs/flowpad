@@ -999,11 +999,9 @@ export function EntityExecutionPanel({
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
           {selected ? (
             <SubagentStream
-              key={selected.id}
               items={items}
               agent={selected}
               onBack={() => select(null)}
-              worker={activeProcess?.worker_type ?? undefined}
               runningAs={launchingAgent}
               process={activeProcess}
             />

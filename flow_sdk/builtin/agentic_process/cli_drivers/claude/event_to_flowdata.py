@@ -18,10 +18,11 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
-    stamp_parent_call,
     final_end_frame,
     safe_dump,
+    stamp_parent_call,
     status_frame,
+    task_frame,
 )
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
@@ -91,7 +92,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: assistant parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return _stamp_parent_call(event, out)
+        return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "user":
         try:
@@ -100,10 +101,10 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: user parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return _stamp_parent_call(event, out)
+        return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
-        return [_stamp_task(event, status_frame(event.get("subtype") or "system", safe_dump(event)))]
+        return [_system_frame(event)]
     if etype == "rate_limit_event":
         return [status_frame("rate-limit", safe_dump(event))]
     if etype == "result":
@@ -141,31 +142,20 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
     }
 
 
-_TASK_ATTRIBUTES = {
-    "task_id": "task-id",
-    "tool_use_id": "task-call-id",
-    "task_type": "task-type",
-    "status": "task-status",
-    "description": "task-description",
-}
-
-
-def _stamp_task(event: dict[str, Any], frame: FlowData) -> FlowData:
-    """Which background task a ``task_*`` event is about, as attributes: the frame's text is cut at 400 characters."""
-    if str(event.get("subtype") or "").startswith("task_"):
-        for field, attribute in _TASK_ATTRIBUTES.items():
-            if event.get(field):
-                frame.attributes[attribute] = str(event[field])
-    return frame
-
-
-def _stamp_parent_call(event: dict[str, Any], frames: list[FlowData]) -> list[FlowData]:
-    """Say which subagent produced ``frames``: ``parent-tool-use-id`` is the
-    ``tool-use-id`` of the call that started it. Main-agent frames do not get it.
-
-    An attribute, not a ``process_entry`` field, so ``to_xml`` carries it too.
-    """
-    return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), frames)
+def _system_frame(event: dict[str, Any]) -> FlowData:
+    """A ``system`` event's status frame; a ``task_*`` one also says which background task it is about."""
+    subtype = str(event.get("subtype") or "system")
+    if not subtype.startswith("task_"):
+        return status_frame(subtype, safe_dump(event))
+    return task_frame(
+        subtype,
+        str(event.get("task_id") or ""),
+        str(event.get("tool_use_id") or ""),
+        task_type=str(event.get("task_type") or ""),
+        description=str(event.get("description") or ""),
+        status=str(event.get("status") or ""),
+        value=safe_dump(event),
+    )
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:

@@ -20,7 +20,8 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowDataType,
     FlowElementType,
 )
-from flow_sdk.transcript_analyzer.entry import EntryKind
+from flow_sdk.transcript_analyzer.entries import AgentSpawnEntry, ToolResultEntry
+from flow_sdk.transcript_analyzer.entry import EntryKind, TranscriptEntry
 from flow_sdk.transcript_analyzer.parsers.codex import CodexParser
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
@@ -78,25 +79,18 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
         # stays continuous but no process_entry is emitted.
         return [status_frame(str(etype) or "unknown", safe_dump(event))]
 
-    return [_wrap_live(e) for e in entries] + _subagent_runs(event)
+    return [_wrap_live(e) for e in entries] + [frame for e in entries if (frame := _subagent_run(e))]
 
 
-def _subagent_runs(event: dict[str, Any]) -> list[FlowData]:
-    """Start and end of the subagent runs a completed ``collab_tool_call`` reports."""
-    item = event.get("item") or {}
-    if event.get("type") != "item.completed" or item.get("type") != "collab_tool_call":
-        return []
-    if item.get("tool") == "spawn_agent":
-        prompt = str(item.get("prompt") or "")
-        return [
-            task_frame("task_started", str(thread), str(thread), description=prompt)
-            for thread in item.get("receiver_thread_ids") or []
-        ]
-    return [
-        task_frame("task_notification", str(thread), str(thread), status=str(state.get("status")))
-        for thread, state in (item.get("agents_states") or {}).items()
-        if state.get("status") in ("completed", "errored", "shutdown")
-    ]
+def _subagent_run(entry: TranscriptEntry) -> FlowData | None:
+    """A subagent run's start or end: the parser turns ``spawn_agent`` into its spawn and a ``wait``
+    into its result, both keyed by the subagent's thread id."""
+    if isinstance(entry, AgentSpawnEntry):
+        return task_frame("task_started", entry.tool_use_id, entry.tool_use_id, description=entry.description)
+    if isinstance(entry, ToolResultEntry) and entry.tool_name == "spawn_agent":
+        status = "failed" if entry.is_error else "completed"
+        return task_frame("task_notification", entry.tool_use_id, entry.tool_use_id, status=status)
+    return None
 
 
 def convert_line(line: str) -> list[FlowData]:

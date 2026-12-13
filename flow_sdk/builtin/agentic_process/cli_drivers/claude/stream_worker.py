@@ -165,8 +165,7 @@ class _TranscriptDurabilityGate(TranscriptDurabilityGate):
     result_proves_durability = True
 
     def is_terminal_candidate(self, event: dict, frames: list[FlowData]) -> bool:
-        # A subagent's last words are not the turn's answer.
-        if event.get("type") != "assistant" or event.get("parent_tool_use_id"):
+        if event.get("type") != "assistant":
             return False
         raw_message = event.get("message")
         message = raw_message if isinstance(raw_message, dict) else {}

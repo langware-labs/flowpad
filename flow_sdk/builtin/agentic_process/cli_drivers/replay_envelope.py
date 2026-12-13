@@ -79,17 +79,29 @@ def stamp_parent_call(call_id: str, frames: list[FlowData]) -> list[FlowData]:
     return frames
 
 
-def task_frame(subtype: str, task_id: str, call_id: str, *, description: str = "", status: str = "") -> FlowData:
-    """A subagent run started (``task_started``) or ended (``task_notification``).
+def task_frame(
+    subtype: str,
+    task_id: str,
+    call_id: str,
+    *,
+    task_type: str = "local_agent",
+    description: str = "",
+    status: str = "",
+    value: str = "",
+) -> FlowData:
+    """A subagent run's ``task_started`` / ``task_notification`` (Claude: any ``task_*``) frame.
 
-    The same attributes Claude's own task events carry, for harnesses that say it another way.
+    The run's fields are attributes: a status frame's text is cut at 400 characters.
     """
-    frame = status_frame(subtype)
-    frame.attributes.update({"task-id": task_id, "task-call-id": call_id, "task-type": "local_agent"})
-    if description:
-        frame.attributes["task-description"] = description
-    if status:
-        frame.attributes["task-status"] = status
+    frame = status_frame(subtype, value)
+    fields = {
+        "task-id": task_id,
+        "task-call-id": call_id,
+        "task-type": task_type,
+        "task-description": description,
+        "task-status": status,
+    }
+    frame.attributes.update({name: field for name, field in fields.items() if field})
     return frame
 
 
