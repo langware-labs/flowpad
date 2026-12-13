@@ -29,13 +29,15 @@ export function subagentName(call: FlowData | undefined): string {
 }
 
 export interface Subagent {
-  /** The spawning call's `tool-use-id`. */
+  /** The `tool-use-id` of the call that first started it; its frames carry this, resumed runs included. */
   id: string;
   name: string;
   /** The subagent's own frames, in arrival order. */
   events: FlowData[];
-  /** Its spawning call has a result. */
-  done: boolean;
+  /** How its latest run stands. `null`: nothing says yet, so it runs for as long as the turn does. */
+  state: 'running' | 'done' | 'stopped' | null;
+  /** How many times it has been started: a resumed subagent is a new run. */
+  runs: number;
   startedAt: number | null;
 }
 
@@ -43,34 +45,71 @@ function isTurnStart(fd: FlowData): boolean {
   return fd.elementType === FlowElementTypes.USER_MESSAGE && !parentCallOf(fd) && fd.attributes['is-meta'] !== 'true';
 }
 
-/** Every subagent of the current turn, nested ones included, as one flat list in start order. */
+/**
+ * This turn's subagents, and any still running from an earlier one, nested ones included, as one
+ * flat list in start order.
+ *
+ * The CLI's `task_started` / `task_notification` events say when a run starts and ends: a
+ * background subagent outlives both its call's result and the turn. Without them (other CLIs),
+ * the call's result means done.
+ */
 export function listSubagents(items: readonly FlowData[]): Subagent[] {
-  let turnStart = 0;
-  items.forEach((fd, i) => {
-    if (isTurnStart(fd)) turnStart = i;
-  });
   const agents = new Map<string, Subagent>();
+  /** Task id to subagent id: a resumed run is announced under the call that resumed it. */
+  const tasks = new Map<string, string>();
+  let thisTurn = new Set<string>();
   const agent = (id: string): Subagent => {
     let found = agents.get(id);
     if (!found) {
-      found = { id, name: subagentName(undefined), events: [], done: false, startedAt: null };
+      found = { id, name: subagentName(undefined), events: [], state: null, runs: 0, startedAt: null };
       agents.set(id, found);
     }
+    thisTurn.add(id);
     return found;
   };
-  for (const fd of items.slice(turnStart)) {
+  const startedAt = (fd: FlowData) => Date.parse(fd.timestamp ?? '') || null;
+
+  for (const fd of items) {
+    if (isTurnStart(fd)) thisTurn = new Set();
     const parent = parentCallOf(fd);
     if (parent) agent(parent).events.push(fd);
+
+    const taskId = fd.attributes['task-id'];
+    if (taskId) {
+      const subtype = fd.attributes['subtype'];
+      if (subtype === 'task_started' && fd.attributes['task-type'] === 'local_agent') {
+        const description = fd.attributes['task-description'];
+        const callId = fd.attributes['task-call-id'];
+        // A resume whose first run this stream no longer holds is matched by its description.
+        const id =
+          tasks.get(taskId) ??
+          (agents.has(callId) ? callId : [...agents.values()].find((a) => a.name === description)?.id) ??
+          callId;
+        tasks.set(taskId, id);
+        const run = agent(id);
+        if (description && run.name === subagentName(undefined)) run.name = description;
+        run.state = 'running';
+        run.runs += 1;
+        run.startedAt = startedAt(fd);
+      } else if (subtype === 'task_notification') {
+        const id = tasks.get(taskId);
+        if (id) agent(id).state = fd.attributes['task-status'] === 'completed' ? 'done' : 'stopped';
+      }
+      continue;
+    }
+
     const callId = fd.attributes['tool-use-id'];
     if (!callId) continue;
     if (isSpawnCall(fd)) {
       const spawned = agent(callId);
       spawned.name = subagentName(fd);
-      spawned.startedAt = Date.parse(fd.timestamp ?? '') || null;
+      spawned.startedAt ??= startedAt(fd);
     } else if (fd.elementType === FlowElementTypes.TOOL_RESULT) {
       const spawned = agents.get(callId);
-      if (spawned) spawned.done = true;
+      if (!spawned) continue;
+      // A background launch answers at once; only an untracked subagent is done by its result.
+      if (!spawned.runs) spawned.state = 'done';
     }
   }
-  return [...agents.values()];
+  return [...agents.values()].filter((a) => thisTurn.has(a.id) || a.state === 'running');
 }

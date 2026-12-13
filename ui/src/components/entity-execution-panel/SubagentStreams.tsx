@@ -13,6 +13,9 @@ import { ActivityLineView } from './ChatActivityLine';
 import { describeCurrentActivity } from './current-activity';
 import { TurnGroupsList } from './TurnGroupsList';
 
+/** Without a word from the CLI, a subagent runs for as long as the turn does. */
+const stateOf = (agent: Subagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
+
 /** This turn's subagents, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[]) {
   const subagents = useMemo(() => listSubagents(items), [items]);
@@ -39,7 +42,7 @@ export function SubagentList({
   onSelect: (id: string) => void;
   turnActive: boolean;
 }) {
-  const running = turnActive && subagents.some((agent) => !agent.done);
+  const running = subagents.some((agent) => stateOf(agent, turnActive) === 'running');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;
@@ -51,33 +54,37 @@ export function SubagentList({
   return (
     <div className="mx-3 mt-2 flex max-h-48 flex-shrink-0 flex-col overflow-y-auto rounded-xl border p-1">
       {subagents.map((agent) => (
-        <button
+        <div
           key={agent.id}
-          type="button"
           data-testid="subagent-entry"
-          aria-pressed={agent.id === selectedId}
-          onClick={() => onSelect(agent.id)}
           className={cn(
-            'flex w-full flex-shrink-0 flex-col rounded-lg px-2 py-1 text-start text-xs hover:bg-muted/60',
+            'flex w-full flex-shrink-0 items-center rounded-lg hover:bg-muted/60',
             agent.id === selectedId && 'bg-muted',
           )}
         >
-          <span className="w-full truncate font-medium">{agent.name}</span>
-          {!agent.done && turnActive ? (
-            <ActivityLineView
-              activity={describeCurrentActivity(agent.events, null)}
-              label={sessionStatusLabel(SessionStatus.WORKING)}
-              elapsed={agent.startedAt != null ? formatClock(now - agent.startedAt) : null}
-              className="mt-0 py-0"
-            />
-          ) : (
-            <span className="flex w-full min-w-0 items-center gap-1 text-muted-foreground">
-              {agent.done && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
-              <span className="flex-shrink-0">{agent.done ? <Trans>Done</Trans> : <Trans>Stopped</Trans>}</span>
-              <span className="min-w-0 truncate">{lastReply(agent)}</span>
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            aria-pressed={agent.id === selectedId}
+            onClick={() => onSelect(agent.id)}
+            className="flex min-w-0 flex-1 flex-col px-2 py-1 text-start text-xs"
+          >
+            <span className="w-full truncate font-medium">{agent.name}</span>
+            {stateOf(agent, turnActive) === 'running' ? (
+              <ActivityLineView
+                activity={describeCurrentActivity(agent.events, null)}
+                label={sessionStatusLabel(SessionStatus.WORKING)}
+                elapsed={agent.startedAt != null ? formatClock(now - agent.startedAt) : null}
+                className="mt-0 py-0"
+              />
+            ) : (
+              <span className="flex w-full min-w-0 items-center gap-1 text-muted-foreground">
+                {agent.state === 'done' && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
+                <span className="flex-shrink-0">{agent.state === 'done' ? <Trans>Done</Trans> : <Trans>Stopped</Trans>}</span>
+                <span className="min-w-0 truncate">{lastReply(agent)}</span>
+              </span>
+            )}
+          </button>
+        </div>
       ))}
     </div>
   );

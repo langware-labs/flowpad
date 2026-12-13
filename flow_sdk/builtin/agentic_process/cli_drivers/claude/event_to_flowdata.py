@@ -102,7 +102,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
         return _stamp_parent_call(event, out)
 
     if etype == "system":
-        return [status_frame(event.get("subtype") or "system", safe_dump(event))]
+        return [_stamp_task(event, status_frame(event.get("subtype") or "system", safe_dump(event)))]
     if etype == "rate_limit_event":
         return [status_frame("rate-limit", safe_dump(event))]
     if etype == "result":
@@ -138,6 +138,24 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
         "parent_id": str(event.get("parentUuid") or "") or None,
         "is_sidechain": bool(event.get("isSidechain", False)),
     }
+
+
+_TASK_ATTRIBUTES = {
+    "task_id": "task-id",
+    "tool_use_id": "task-call-id",
+    "task_type": "task-type",
+    "status": "task-status",
+    "description": "task-description",
+}
+
+
+def _stamp_task(event: dict[str, Any], frame: FlowData) -> FlowData:
+    """Which background task a ``task_*`` event is about, as attributes: the frame's text is cut at 400 characters."""
+    if str(event.get("subtype") or "").startswith("task_"):
+        for field, attribute in _TASK_ATTRIBUTES.items():
+            if event.get(field):
+                frame.attributes[attribute] = str(event[field])
+    return frame
 
 
 def _stamp_parent_call(event: dict[str, Any], frames: list[FlowData]) -> list[FlowData]:

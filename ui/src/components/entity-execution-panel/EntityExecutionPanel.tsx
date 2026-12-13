@@ -1069,7 +1069,7 @@ export function EntityExecutionPanel({
         subagents={subagents}
         selectedId={selected?.id ?? null}
         onSelect={select}
-        turnActive={busy}
+        turnActive={busy || activity.active}
       />
       <CompactExecutionInput
         onSend={handleComposerSend}
