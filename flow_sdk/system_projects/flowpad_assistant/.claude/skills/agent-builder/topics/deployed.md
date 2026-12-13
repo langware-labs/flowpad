@@ -48,7 +48,11 @@ real people can reach it, so this topic is the one where the user's go matters m
    that says "I've opened the form" is telling them something false. If the agent also
    runs in the app, its prompt says: on a channel, put the questions and links in the
    reply instead of showing a form or page.
-5. `machine_size` (`sm` / `md` / `lg`) matters only for a cloud machine.
+5. **The prompt never says where to send a result.** A scheduled run's prompt already
+   carries its delivery instruction, and a person who wrote gets the reply. So write no
+   `flow conversation new`, and keep no conversation id in a file: a cloud machine may not
+   open a conversation, and an id saved on this computer ships with the deploy and fails there.
+6. `machine_size` (`sm` / `md` / `lg`) matters only for a cloud machine.
 
 ## Channels — how people reach it
 
