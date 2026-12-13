@@ -434,6 +434,15 @@ class Deployment(Entity):
 
         return await HubProxy.call("POST", self.type, self.id, "monitor-key", strict=True) or {}
 
+    async def install_on_machine(self, node_id: str, *, install: bool) -> dict:
+        """What the person's own machine ``node_id`` lacks for this deployment that Flowpad can install there, and
+        with ``install`` start installing it. Answers ``{missing, installing}``; the end arrives as this row's
+        ``status`` (``installed`` / ``install_failed``), pushed by the hub."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        payload = {"node_id": node_id, "install": install}
+        return await HubProxy.call("POST", self.type, self.id, "install-missing", payload=payload, strict=True) or {}
+
     async def revoke(self, provider: str) -> list[str]:
         """Take back ``provider``: the machine's next token ask is refused."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
@@ -1147,6 +1156,11 @@ class Deployment(Entity):
         """`POST /deployment/<id>/renew_monitor_key` — a fresh read-only cloud key; answers `{email, expires_at}`."""
         return await self._answer("renew_monitor_key", self.renew_monitor_key)
 
+    @action.post(action_name="install_on_machine")
+    async def install_on_machine_action(self, node_id: str, install: bool = False):
+        """`POST /deployment/<id>/install_on_machine {node_id, install}` — see :meth:`install_on_machine`."""
+        return await self._answer("install on the machine", lambda: self.install_on_machine(node_id, install=install))
+
     @action.get(action_name="timeline")
     async def timeline_action(self):
         """`GET /deployment/<id>/timeline?limit=&before=&conversation=` — what reached it, what it
@@ -1538,6 +1552,23 @@ async def adopt_deployment_action():
     except ScheduleError as exc:
         return ApiFailResponse(message=str(exc), status_code=exc.status_code)
     return ApiSuccessResponse(data=adopted.model_dump(mode="json"))
+
+
+@action.post(action_name="install-missing", types=[EntityType.DEPLOYMENT.value], allow_missing_target=True)
+async def install_missing_on_machine_action():
+    """`POST /deployment/<id>/install-missing {<the hub's deployment record>, install}` — on a person's own machine,
+    what its main agent lacks here that Flowpad can install, and with ``install`` start installing it. Answers
+    ``{missing, installing}`` at once. The row need not exist here: the adopt that found it missing wrote nothing."""
+    from flow_sdk.builtin import agent_places  # noqa: PLC0415
+    from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+    from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        return ApiFailResponse(message="install-missing requires deployment/<id>/install-missing", status_code=400)
+    body = (await request_info.get_post_data()) or {}
+    record = {**body, "id": str(request_info.target_entity_typeid.id)}
+    return ApiSuccessResponse(data=await agent_places.install_missing(record, install=bool(body.get("install"))))
 
 
 @action.post(action_name="unadopt", types=[EntityType.DEPLOYMENT.value], allow_missing_target=True)

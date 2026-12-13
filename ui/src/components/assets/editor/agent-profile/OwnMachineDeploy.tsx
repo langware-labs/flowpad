@@ -1,3 +1,4 @@
+import { Deployment, MachineInstallState, TypeId } from '@sdk';
 import type { Agent, AgentRequirement, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -8,12 +9,19 @@ import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import { useEntity } from '@src/hooks/entity-hooks';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
-import { DeploymentEnvironmentTable, envRows, referencedValues, type EnvRef } from './DeploymentEnvironmentTable';
+import {
+  DeploymentEnvironmentTable,
+  envRows,
+  referencedValues,
+  type EnvRef,
+  type EnvRow,
+} from './DeploymentEnvironmentTable';
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 
@@ -63,9 +71,18 @@ export function OwnMachineDeploy({
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
+  // A hub-made key the person chose to supply themselves instead.
+  const [ownKeys, setOwnKeys] = useState<string[]>([]);
   const rows = useMemo(() => envRows(needs), [needs]);
+  const madeAtLaunch = (row: EnvRow) =>
+    row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const activity = useActivitySpec('deploy', project.typeId.toString());
-  const busy = sending || !!placing;
+  // What the machine lacks that Flowpad can install there, asked once a deploy on it failed; installing: since when.
+  const [missing, setMissing] = useState<string[]>([]);
+  const [installing, setInstalling] = useState<{ before?: string | null } | null>(null);
+  const placementId = machine?.deploymentId;
+  const { data: placed } = useEntity<Deployment>(placementId ? new TypeId(Deployment.type, placementId) : null);
+  const busy = sending || !!placing || !!installing;
 
   useEffect(() => {
     if (!open) return;
@@ -101,10 +118,55 @@ export function OwnMachineDeploy({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, activity]);
 
+  useEffect(() => {
+    if (!failure || !machine || !placed || installing) return;
+    let live = true;
+    void placed
+      .installOnMachine(machine.nodeId, false)
+      .then((answer) => live && setMissing(answer.missing))
+      .catch(() => live && setMissing([]));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failure, machine?.nodeId, placed?.id]);
+
+  // The machine says when the install ends, as this placement's status: deploy again on it, nothing polls.
+  const state = placed?.status?.provider_state;
+  useEffect(() => {
+    if (!installing || !machine || placed?.status?.observed_at === installing.before) return;
+    if (state === MachineInstallState.Installed) {
+      setInstalling(null);
+      setMissing([]);
+      void deployOn(machine);
+    } else if (state === MachineInstallState.Failed) {
+      setInstalling(null);
+      setFailure(placed?.status?.message ?? t`The install on your machine failed.`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installing, state, placed?.status?.observed_at]);
+
+  const installThere = async () => {
+    if (!machine || !placed) return;
+    setInstalling({ before: placed.status?.observed_at });
+    setFailure(null);
+    try {
+      const answer = await placed.installOnMachine(machine.nodeId, true);
+      if (!answer.installing) {
+        setInstalling(null);
+        void deployOn(machine);
+      }
+    } catch (e) {
+      setInstalling(null);
+      setFailure(errorMessage(e, t`Could not start the install on your machine.`));
+    }
+  };
+
   const deployOn = async (target: OwnMachine) => {
     keep(target);
     setSending(true);
     setFailure(null);
+    setMissing([]);
     const before = activity?.activity_id;
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
@@ -117,6 +179,7 @@ export function OwnMachineDeploy({
         identity: 'deployment',
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
+        monitorKey: rows.some(madeAtLaunch) || undefined,
       });
       const deploymentId = data.deployment?.id ?? data.deployment_id;
       setRefused(null);
@@ -138,6 +201,7 @@ export function OwnMachineDeploy({
   const forget = () => {
     keep(null);
     setFailure(null);
+    setMissing([]);
     setRefused(null);
   };
 
@@ -178,8 +242,9 @@ export function OwnMachineDeploy({
               refs={refs}
               projectId={project.id}
               disabled={busy}
-              madeAtLaunch={() => false}
-              onOwnKey={() => undefined}
+              madeAtLaunch={madeAtLaunch}
+              onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
+              onHubKey={(variable) => setOwnKeys((prev) => prev.filter((v) => v !== variable))}
               onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
               onRef={(name, ref) =>
                 setRefs((prev) => {
@@ -194,11 +259,28 @@ export function OwnMachineDeploy({
               {failure}
             </p>
           )}
-          {busy ? (
+          {installing ? (
+            <Button disabled data-testid="own-machine-installing">
+              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Trans>Installing on your machine…</Trans>
+            </Button>
+          ) : busy ? (
             <Button disabled data-testid="own-machine-deploying">
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
               <Trans>Deploying…</Trans>
             </Button>
+          ) : machine && missing.length > 0 ? (
+            <>
+              <p className="text-sm text-muted-foreground" data-testid="own-machine-missing">
+                <Trans>Missing on that machine: {missing.join(', ')}</Trans>
+              </p>
+              <Button onClick={() => void installThere()} data-testid="own-machine-install">
+                <Trans>Install it there</Trans>
+              </Button>
+              <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
+                <Trans>Use another machine</Trans>
+              </Button>
+            </>
           ) : machine ? (
             <>
               <Button

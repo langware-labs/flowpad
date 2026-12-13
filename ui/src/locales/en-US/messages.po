@@ -10903,6 +10903,10 @@ msgstr "Could not start the fix"
 msgid "Could not start the install"
 msgstr "Could not start the install"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Could not start the install on your machine."
+msgstr "Could not start the install on your machine."
+
 #: src/components/conversation/ConversationView.tsx
 msgid "Could not start the live session"
 msgstr "Could not start the live session"
@@ -18179,6 +18183,10 @@ msgstr "Install global"
 msgid "Install in project"
 msgstr "Install in project"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Install it there"
+msgstr "Install it there"
+
 #: src/components/browseable-tree/adapters/assetContextFoldersRoot.tsx
 msgid "Install package"
 msgstr "Install package"
@@ -18232,6 +18240,10 @@ msgstr "Installed, and no sign-in check has run yet"
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing and restarting Flowpad… this can take up to a minute."
 msgstr "Installing and restarting Flowpad… this can take up to a minute."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Installing on your machine…"
+msgstr "Installing on your machine…"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing…"
@@ -21217,6 +21229,11 @@ msgstr "Missing attachments"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Missing folder"
 msgstr "Missing folder"
+
+#. placeholder {0}: missing.join(', ')
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Missing on that machine: {0}"
+msgstr "Missing on that machine: {0}"
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "Missing packages"
@@ -36414,6 +36431,10 @@ msgstr "The in-app terminal is always the primary shell. This controls whether a
 msgid "The index was not changed."
 msgstr "The index was not changed."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "The install on your machine failed."
+msgstr "The install on your machine failed."
+
 #: src/components/conversation/SteerLine.tsx
 #~ msgid "The internal agent"
 #~ msgstr "The internal agent"
@@ -39339,6 +39360,7 @@ msgstr "Use agent"
 msgid "Use an API key"
 msgstr "Use an API key"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Use another machine"
 msgstr "Use another machine"

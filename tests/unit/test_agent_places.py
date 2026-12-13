@@ -384,3 +384,42 @@ async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the
     assert stored and project is not None
     names = [step.name for step in DEPLOYMENT_STEPS]
     assert names.index("values") < names.index("readiness")
+
+
+async def test_an_owner_asked_install_starts_once_and_tells_the_hub_how_it_ended(tmp_path, monkeypatch):
+    import asyncio
+
+    from flow_sdk.builtin import agent_places
+
+    agent = await _agent(tmp_path, "installer")
+    record = {"id": str(uuid.uuid4()), "main_agent_id": str(agent.typeid)}
+    started, told, release = [], [], asyncio.Event()
+
+    async def missing(_agent, _worker):
+        return ["claude-code"]
+
+    async def install(names, root):
+        started.append(names)
+        await release.wait()
+        return {}
+
+    async def hub(*args, payload, strict):
+        told.append((args[-1], payload))
+
+    monkeypatch.setattr("flow_sdk.builtin.readiness.installable_missing", missing)
+    monkeypatch.setattr("flow_sdk.builtin.project_setup.install_tools", install)
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
+
+    assert await agent_places.install_missing(record, install=False) == {
+        "missing": ["claude-code"],
+        "installing": False,
+    }
+    assert await agent_places.install_missing(record, install=True) == {"missing": ["claude-code"], "installing": True}
+    await agent_places.install_missing(record, install=True)
+    await asyncio.sleep(0)
+    release.set()
+    while record["id"] in agent_places._INSTALLING:
+        await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert started == [["claude-code"]]
+    assert told == [("installed", {"problems": {}})]

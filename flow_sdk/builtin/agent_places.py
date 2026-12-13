@@ -345,6 +345,51 @@ async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
         raise PlaceError(f"{why}, then deploy again.", status_code=409)
 
 
+#: Deployments whose missing tools are being installed on this machine: a second ask joins the first.
+_INSTALLING: set[str] = set()
+
+
+async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str, Any]:
+    """``POST deployment/<id>/install-missing`` on a person's own machine: what the record's main agent lacks here
+    that Flowpad can install (``readiness.installable_missing``). ``install``: the owner asked for it from the deploy
+    dialog -- the one case a person's own machine installs anything -- so it starts, and the hub is told when it ends
+    (``deployment/<id>/installed``), which tells the owner's app. Answers at once: an install takes minutes."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import installable_missing  # noqa: PLC0415
+    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+    deployment_id = str(record.get("id") or "")
+    main = str(record.get("main_agent_id") or "")
+    agent = await Agent.get_by_id(main.removeprefix("agent-")) if main else None
+    if agent is None:
+        return {"missing": [], "installing": False}
+    worker = (record.get("main_agent_overrides") or {}).get("worker_type") or agent.worker_type or ""
+    missing = await installable_missing(agent, worker)
+    if install and missing and deployment_id not in _INSTALLING:
+        _INSTALLING.add(deployment_id)
+        create_detached_task(_install_and_tell(deployment_id, missing), name=f"install-missing:{deployment_id}")
+    return {"missing": missing, "installing": deployment_id in _INSTALLING}
+
+
+async def _install_and_tell(deployment_id: str, names: list[str]) -> None:
+    from flow_sdk.builtin.project_setup import install_tools  # noqa: PLC0415
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+    try:
+        problems = await install_tools(names, root=f"deployment-{deployment_id}")
+    except Exception as exc:  # noqa: BLE001 -- the owner is told, whatever failed
+        logger.exception("installing %s failed", ", ".join(names))
+        problems = {name: f"{name} could not be installed: {exc}" for name in names}
+    finally:
+        _INSTALLING.discard(deployment_id)
+    try:
+        await HubProxy.call(
+            "POST", "deployment", deployment_id, "installed", payload={"problems": problems}, strict=True
+        )
+    except Exception:  # noqa: BLE001 -- a deploy again still finds what is here now
+        logger.exception("could not tell the hub the install for %s ended", deployment_id)
+
+
 async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     """``POST deployment/<id>/adopt`` on a cloud machine: make this machine's local deployment of the
     record's project carry the hub's id, main agent and environment. One deployment, one id everywhere —

@@ -10903,6 +10903,10 @@ msgstr "התחלת התיקון נכשלה"
 msgid "Could not start the install"
 msgstr "לא ניתן היה להתחיל את ההתקנה"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Could not start the install on your machine."
+msgstr ""
+
 #: src/components/conversation/ConversationView.tsx
 msgid "Could not start the live session"
 msgstr "לא ניתן היה להתחיל את סשן זמן האמת"
@@ -18179,6 +18183,10 @@ msgstr "התקנה גלובלית"
 msgid "Install in project"
 msgstr "התקנה בפרויקט"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Install it there"
+msgstr ""
+
 #: src/components/browseable-tree/adapters/assetContextFoldersRoot.tsx
 msgid "Install package"
 msgstr "התקנת חבילה"
@@ -18232,6 +18240,10 @@ msgstr "מותקן, ועדיין לא בוצעה בדיקת התחברות"
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing and restarting Flowpad… this can take up to a minute."
 msgstr "מתקין והפעלת Flowpad מחדש... זה עשוי להימשך עד דקה אחת."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Installing on your machine…"
+msgstr ""
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing…"
@@ -21217,6 +21229,11 @@ msgstr "קבצים מצורפים חסרים"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Missing folder"
 msgstr "תיקייה חסרה"
+
+#. placeholder {0}: missing.join(', ')
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Missing on that machine: {0}"
+msgstr ""
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "Missing packages"
@@ -36414,6 +36431,10 @@ msgstr "הטרמינל שבתוך האפליקציה הוא תמיד המעטפ�
 msgid "The index was not changed."
 msgstr "האינדקס לא השתנה."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "The install on your machine failed."
+msgstr ""
+
 #: src/components/conversation/SteerLine.tsx
 #~ msgid "The internal agent"
 #~ msgstr "הסוכן הפנימי"
@@ -39339,6 +39360,7 @@ msgstr "השתמשו בסוכן"
 msgid "Use an API key"
 msgstr "שימוש במפתח API"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Use another machine"
 msgstr "שימוש במכונה אחרת"

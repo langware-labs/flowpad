@@ -10903,6 +10903,10 @@ msgstr "تعذّر بدء الإصلاح"
 msgid "Could not start the install"
 msgstr "تعذّر بدء التثبيت"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Could not start the install on your machine."
+msgstr ""
+
 #: src/components/conversation/ConversationView.tsx
 msgid "Could not start the live session"
 msgstr "تعذّر بدء الجلسة المباشرة"
@@ -18179,6 +18183,10 @@ msgstr "تثبيت عالمياً"
 msgid "Install in project"
 msgstr "تثبيت في المشروع"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Install it there"
+msgstr ""
+
 #: src/components/browseable-tree/adapters/assetContextFoldersRoot.tsx
 msgid "Install package"
 msgstr "تثبيت الحزمة"
@@ -18232,6 +18240,10 @@ msgstr "مثبّت، ولم يُجرَ فحص تسجيل الدخول بعد"
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing and restarting Flowpad… this can take up to a minute."
 msgstr "جاري تثبيت Flowpad وإعادة تشغيله… قد تستغرق العملية حتى دقيقة واحدة."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Installing on your machine…"
+msgstr ""
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing…"
@@ -21217,6 +21229,11 @@ msgstr "مرفقات مفقودة"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Missing folder"
 msgstr "مجلد مفقود"
+
+#. placeholder {0}: missing.join(', ')
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Missing on that machine: {0}"
+msgstr ""
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "Missing packages"
@@ -36414,6 +36431,10 @@ msgstr "الطرفية داخل التطبيق هي دائمًا الصدفة ا
 msgid "The index was not changed."
 msgstr "لم يُعدَّل الفهرس."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "The install on your machine failed."
+msgstr ""
+
 #: src/components/conversation/SteerLine.tsx
 #~ msgid "The internal agent"
 #~ msgstr "الوكيل الداخلي"
@@ -39339,6 +39360,7 @@ msgstr "استخدام الوكيل"
 msgid "Use an API key"
 msgstr "استخدام مفتاح API"
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Use another machine"
 msgstr "استخدم جهازًا آخر"

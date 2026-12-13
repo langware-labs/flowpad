@@ -96,6 +96,13 @@ export interface PlacementOrigin {
   url?: string;
 }
 
+/** `status.provider_state` while missing tools are installed on a person's own machine (`installOnMachine`). */
+export enum MachineInstallState {
+  Installing = 'installing',
+  Installed = 'installed',
+  Failed = 'install_failed',
+}
+
 export interface DeploymentStatus {
   sync_state: DeploymentSyncState;
   provider_state?: string | null;
@@ -506,6 +513,16 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
    *  when it needs one; your refresh token never leaves the hub. */
   async authorize(provider: string, permissions: string[] = []): Promise<void> {
     await this.post('authorize', { provider, permissions });
+  }
+
+  /** What your own machine `nodeId` lacks for this deployment that Flowpad can install there; with `install`,
+   *  start installing it. Its end arrives as this row's `status.provider_state` (`installed` / `install_failed`). */
+  async installOnMachine(nodeId: string, install: boolean): Promise<{ missing: string[]; installing: boolean }> {
+    const data = (await this.post('install_on_machine', { node_id: nodeId, install })) as {
+      missing?: string[];
+      installing?: boolean;
+    } | null;
+    return { missing: data?.missing ?? [], installing: !!data?.installing };
   }
 
   /** A fresh 30-day read-only Google Cloud key; the older one ends. */
