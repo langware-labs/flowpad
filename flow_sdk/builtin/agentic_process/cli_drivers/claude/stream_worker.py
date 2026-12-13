@@ -165,7 +165,8 @@ class _TranscriptDurabilityGate(TranscriptDurabilityGate):
     result_proves_durability = True
 
     def is_terminal_candidate(self, event: dict, frames: list[FlowData]) -> bool:
-        if event.get("type") != "assistant":
+        # A subagent's last words are not the turn's answer.
+        if event.get("type") != "assistant" or event.get("parent_tool_use_id"):
             return False
         raw_message = event.get("message")
         message = raw_message if isinstance(raw_message, dict) else {}
@@ -667,6 +668,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         # ``--print --output-format stream-json --verbose`` — exactly these flags). It is
         # what tells a parked worker from a busy one without counting turns.
         env["CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"] = "1"
+        # A subagent's text and thinking too, not only its tool calls (FLOWPAD-2352). The variable, not
+        # ``--forward-subagent-text``: a CLI older than 2.1.211 ignores it instead of refusing to start.
+        env["CLAUDE_CODE_FORWARD_SUBAGENT_TEXT"] = "1"
         argv = resolve_worker_argv0("claude", argv, env)
         return argv, env, stdin_payload
 
