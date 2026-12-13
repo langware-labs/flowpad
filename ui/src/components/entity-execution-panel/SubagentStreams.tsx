@@ -90,7 +90,7 @@ export function SubagentList({
               <span className="flex w-full min-w-0 items-center gap-1 text-muted-foreground">
                 {agent.state === 'done' && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
                 <span className="flex-shrink-0">{agent.state === 'done' ? <Trans>Done</Trans> : <Trans>Stopped</Trans>}</span>
-                <span className="min-w-0 truncate">{lastReply(agent)}</span>
+                <span className="min-w-0 truncate">{lastReply(agent) || agent.result}</span>
               </span>
             )}
           </button>

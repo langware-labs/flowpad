@@ -39,10 +39,18 @@ export interface Subagent {
   /** How many times it has been started: a resumed subagent is a new run. */
   runs: number;
   startedAt: number | null;
+  /** What its call answered with: the only output of a subagent whose CLI does not stream it. */
+  result: string;
 }
 
 function isTurnStart(fd: FlowData): boolean {
   return fd.elementType === FlowElementTypes.USER_MESSAGE && !parentCallOf(fd) && fd.attributes['is-meta'] !== 'true';
+}
+
+/** A result's text, without the envelope OpenCode wraps a task's answer in. */
+function resultText(fd: FlowData): string {
+  const text = String(fd.content ?? '');
+  return (/<task_result>([\s\S]*?)<\/task_result>/.exec(text)?.[1] ?? text).trim();
 }
 
 /**
@@ -61,7 +69,7 @@ export function listSubagents(items: readonly FlowData[]): Subagent[] {
   const agent = (id: string): Subagent => {
     let found = agents.get(id);
     if (!found) {
-      found = { id, name: subagentName(undefined), events: [], state: null, runs: 0, startedAt: null };
+      found = { id, name: subagentName(undefined), events: [], state: null, runs: 0, startedAt: null, result: '' };
       agents.set(id, found);
     }
     thisTurn.add(id);
@@ -107,6 +115,7 @@ export function listSubagents(items: readonly FlowData[]): Subagent[] {
     } else if (fd.elementType === FlowElementTypes.TOOL_RESULT) {
       const spawned = agents.get(callId);
       if (!spawned) continue;
+      spawned.result = resultText(fd);
       // A background launch answers at once; only an untracked subagent is done by its result.
       if (!spawned.runs) spawned.state = 'done';
     }
