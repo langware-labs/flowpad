@@ -502,7 +502,7 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
-  const { subagents, selected, select } = useSubagents(items);
+  const { subagents, selected, select, dismiss } = useSubagents(items);
   const messages = useMemo(() => {
     return items.filter((d) => {
       if (parentCallOf(d)) return false;
@@ -1069,6 +1069,7 @@ export function EntityExecutionPanel({
         subagents={subagents}
         selectedId={selected?.id ?? null}
         onSelect={select}
+        onDismiss={dismiss}
         turnActive={busy || activity.active}
       />
       <CompactExecutionInput

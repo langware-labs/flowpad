@@ -1,9 +1,9 @@
 /**
  * The composer's list of this turn's subagents, and one subagent's own stream (FLOWPAD-2352).
  */
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { FlowElementTypes, SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, type FlowData } from '@sdk';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
 import { listSubagents, type Subagent } from '@src/components/floating-chat/subagents';
@@ -13,15 +13,22 @@ import { ActivityLineView } from './ChatActivityLine';
 import { describeCurrentActivity } from './current-activity';
 import { TurnGroupsList } from './TurnGroupsList';
 
+/** A dismissal is of one run: a resumed subagent comes back to the list. */
+const runKey = (agent: Subagent) => `${agent.id}:${agent.runs}`;
+
 /** Without a word from the CLI, a subagent runs for as long as the turn does. */
 const stateOf = (agent: Subagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
 /** This turn's subagents, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[]) {
-  const subagents = useMemo(() => listSubagents(items), [items]);
+  const all = useMemo(() => listSubagents(items), [items]);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const subagents = useMemo(() => all.filter((agent) => !dismissed.has(runKey(agent))), [all, dismissed]);
   const selected = subagents.find((agent) => agent.id === selectedId) ?? null;
-  return { subagents, selected, select: setSelectedId };
+  /** Take a finished subagent off the list; its open stream closes with it. */
+  const dismiss = (agent: Subagent) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
+  return { subagents, selected, select: setSelectedId, dismiss };
 }
 
 const REPLY_TYPES = new Set<string>([FlowElementTypes.CHAT, FlowElementTypes.TEXT]);
@@ -35,13 +42,16 @@ export function SubagentList({
   subagents,
   selectedId,
   onSelect,
+  onDismiss,
   turnActive,
 }: {
   subagents: Subagent[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onDismiss: (agent: Subagent) => void;
   turnActive: boolean;
 }) {
+  const { t } = useLingui();
   const running = subagents.some((agent) => stateOf(agent, turnActive) === 'running');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -84,6 +94,18 @@ export function SubagentList({
               </span>
             )}
           </button>
+          {agent.state === 'done' && (
+            <button
+              type="button"
+              data-testid="subagent-dismiss"
+              aria-label={t`Remove from list`}
+              title={t`Remove from list`}
+              onClick={() => onDismiss(agent)}
+              className="me-1 flex-shrink-0 rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ))}
     </div>
