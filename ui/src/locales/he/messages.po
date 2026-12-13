@@ -4641,6 +4641,10 @@ msgstr "כבר חבר — שנו את התפקיד שלהם ברשימה למע�
 msgid "Already attached to this project."
 msgstr "כבר מצורף לפרויקט הזה."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Already connected"
+msgstr ""
+
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Already diagnosed — see the conversation"
 msgstr "כבר אובחן — ראו את השיחה"
@@ -12535,6 +12539,10 @@ msgstr "פרסו"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "הפריסה נכשלה."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Deploy here"
+msgstr ""
 
 #: src/components/agent-resources/AgentSchedulesSection.tsx
 msgid "Deploy the agent first — a schedule runs on a deployment"

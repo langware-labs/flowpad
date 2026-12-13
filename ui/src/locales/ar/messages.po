@@ -4641,6 +4641,10 @@ msgstr "عضو بالفعل — يمكن تغيير دوره من القائمة
 msgid "Already attached to this project."
 msgstr "مرتبط بهذا المشروع بالفعل."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Already connected"
+msgstr ""
+
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Already diagnosed — see the conversation"
 msgstr "تم تشخيصه بالفعل — راجع المحادثة"
@@ -12535,6 +12539,10 @@ msgstr "نشر"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "فشل النشر."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Deploy here"
+msgstr ""
 
 #: src/components/agent-resources/AgentSchedulesSection.tsx
 msgid "Deploy the agent first — a schedule runs on a deployment"

@@ -4641,6 +4641,10 @@ msgstr "Already a member — change their role in the list above"
 msgid "Already attached to this project."
 msgstr "Already attached to this project."
 
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Already connected"
+msgstr "Already connected"
+
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Already diagnosed — see the conversation"
 msgstr "Already diagnosed — see the conversation"
@@ -12535,6 +12539,10 @@ msgstr "Deploy"
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "Deploy failed."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Deploy here"
+msgstr "Deploy here"
 
 #: src/components/agent-resources/AgentSchedulesSection.tsx
 msgid "Deploy the agent first — a schedule runs on a deployment"

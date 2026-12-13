@@ -216,6 +216,26 @@ async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machin
 
 
 @pytest.mark.asyncio
+async def test_an_own_machine_deploy_continues_the_row_it_planned_before_a_machine(tmp_path):
+    """A refused or taken-back deploy leaves its planned row on no machine: the retry continues it, not a new one."""
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
+
+    agent = await _agent(tmp_path, "own-machine-planned")
+    planned = Deployment(
+        name="planned",
+        parent_type_id=f"project-{agent.project_id}",
+        main_agent_id=str(agent.typeid),
+        environment="production",
+        target={"provider": "user_machine", "scope": "machine"},
+    )
+    await planned.save()
+    project = SimpleNamespace(typeid=f"project-{agent.project_id}")
+    ctx = DeployContext(project, agent, None, None, None, None, mode_fields={"node_id": HUB_ID})
+
+    assert await _unplaced(ctx) == str(planned.id)
+
+
+@pytest.mark.asyncio
 async def test_a_deploy_to_another_machine_is_refused_until_the_move_is_confirmed(tmp_path, monkeypatch):
     from flow_sdk.builtin import agent_cloud_deploy
     from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployContext, _placed_elsewhere

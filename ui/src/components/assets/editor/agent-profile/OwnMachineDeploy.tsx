@@ -10,6 +10,7 @@ import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { isUserMachine, useSandboxes } from '@src/hooks/use-sandboxes';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
@@ -295,9 +296,12 @@ export function OwnMachineDeploy({
               </Button>
             </>
           ) : (
-            <Button onClick={() => setApproving(true)} data-testid="own-machine-enter-code">
-              <Trans>I have the code</Trans>
-            </Button>
+            <>
+              <ConnectedMachines onPick={(nodeId) => void deployOn({ nodeId })} />
+              <Button onClick={() => setApproving(true)} data-testid="own-machine-enter-code">
+                <Trans>I have the code</Trans>
+              </Button>
+            </>
           )}
         </DialogContent>
       </Dialog>
@@ -315,5 +319,27 @@ export function OwnMachineDeploy({
         onApproved={(nodeId) => void deployOn({ nodeId })}
       />
     </>
+  );
+}
+
+/** The person's machines already enrolled: `flow connect` on a signed-in machine shows no code, so it is picked here. */
+function ConnectedMachines({ onPick }: { onPick: (nodeId: string) => void }) {
+  const { sandboxes } = useSandboxes();
+  const machines = sandboxes.filter(isUserMachine);
+  if (!machines.length) return null;
+  return (
+    <div className="space-y-2" data-testid="own-machine-connected">
+      <p className="text-sm text-muted-foreground">
+        <Trans>Already connected</Trans>
+      </p>
+      {machines.map((node) => (
+        <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
+          <span className="truncate text-sm">{node.name}</span>
+          <Button size="sm" onClick={() => onPick(node.id)} data-testid="own-machine-pick">
+            <Trans>Deploy here</Trans>
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }

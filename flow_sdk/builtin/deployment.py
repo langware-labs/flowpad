@@ -506,7 +506,8 @@ class Deployment(Entity):
             # of the same element on the same provider are two rows.
             if environment is not None and (row.environment or DEFAULT_ENVIRONMENT) != environment:
                 continue
-            if node_id is not None and row.compute_node_id != node_id:
+            # A row planned for an own machine and on none yet (a deploy refused or taken back) is continued there.
+            if node_id is not None and row.compute_node_id not in (node_id, None):
                 continue
             return row
         return None

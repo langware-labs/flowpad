@@ -8,12 +8,20 @@ vi.mock('@src/components/hub/AddMachineDialog', () => ({
   AddMachineDialog: ({ open, onApproved }: { open: boolean; onApproved: (id: string) => void }) =>
     open ? <button onClick={() => onApproved('node-1')}>approve</button> : null,
 }));
+const machines = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock('@src/hooks/use-sandboxes', async (real) => ({
+  ...(await real<typeof import('@src/hooks/use-sandboxes')>()),
+  useSandboxes: () => ({ sandboxes: machines.list }),
+}));
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
 vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
 
 import { OwnMachineDeploy } from '@src/components/assets/editor/agent-profile/OwnMachineDeploy';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  machines.list = [];
+});
 
 describe('Your own machine', () => {
   it('shows why the deploy failed and retries on the same machine', async () => {
@@ -31,6 +39,21 @@ describe('Your own machine', () => {
     fireEvent.click(screen.getByTestId('own-machine-retry'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
     expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
+  });
+
+  it('deploys on a machine already connected, with no code', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment_id: 'dep-1' } as never);
+    machines.list = [new ComputeNode({ id: 'node-2', name: '@laptop', node_provider: 'user_machine' } as never)];
+    const agent = new Agent({ id: '77777777-7777-4777-8777-777777777777', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    expect(screen.getByTestId('own-machine-connected')).toHaveTextContent('@laptop');
+    fireEvent.click(screen.getByTestId('own-machine-pick'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
+    expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2' });
   });
 
   it('moves an agent running elsewhere only once confirmed', async () => {
