@@ -67,5 +67,11 @@ export function useCloudAccess(driver: CloudDriver) {
     },
     [qc, id, driver],
   );
-  return { access: query.data ?? null, loading: query.isFetching, change };
+  const linkBrowser = useCallback(
+    async (browser: string) => {
+      qc.setQueryData<CloudAccessState>(['cloud-access', id], await driver.linkBrowser(browser));
+    },
+    [qc, id, driver],
+  );
+  return { access: query.data ?? null, loading: query.isFetching, change, linkBrowser };
 }

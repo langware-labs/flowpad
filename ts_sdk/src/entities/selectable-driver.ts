@@ -66,6 +66,10 @@ export interface CloudAccessState {
   can_logout: boolean;
   /** Why a login or a logout did not work. */
   detail: string;
+  /** The browser its login opens in, by id; '' is the default browser. */
+  browser?: string;
+  /** The browsers that can be linked; empty when its login cannot be pointed at one. */
+  browsers?: { id: string; name: string }[];
 }
 
 @registerEntity
@@ -97,7 +101,14 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     return this.call('logout', 'POST');
   }
 
-  private call(action: string, method: 'GET' | 'POST'): Promise<CloudAccessState> {
-    return dataManager.callAction<undefined, CloudAccessState>(new ActionInfo(action, CloudDriver.type, String(this.id), method));
+  /** The browser its login opens in, on this computer; '' is the default browser. */
+  linkBrowser(browser: string): Promise<CloudAccessState> {
+    return this.call('browser', 'POST', { browser });
+  }
+
+  private call(action: string, method: 'GET' | 'POST', body?: { browser: string }): Promise<CloudAccessState> {
+    const info = new ActionInfo(action, CloudDriver.type, String(this.id), method);
+    if (body) info.bodyParameters = body;
+    return dataManager.callAction<undefined, CloudAccessState>(info);
   }
 }

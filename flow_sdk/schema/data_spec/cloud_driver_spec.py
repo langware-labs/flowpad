@@ -34,6 +34,9 @@ class CloudDriverSpec(AssetDocumentSpec):
     status: str = ""
     #: Prints the signed-in account's name on its first line. Never a credential.
     account: str = ""
+    #: The variable the tool's login reads for the program that opens its page (``BROWSER``): how
+    #: the page opens in the browser a person linked. Empty: it opens wherever the tool decides.
+    browser_env: str = ""
 
 
 class CloudAccess(StrEnum):
@@ -42,6 +45,13 @@ class CloudAccess(StrEnum):
     SIGNED_IN = "signed_in"
     SIGNED_OUT = "signed_out"
     NOT_INSTALLED = "not_installed"
+
+
+class CloudBrowserSpec(DataSpec):
+    """A browser of this machine a cloud's login can be opened in."""
+
+    id: str
+    name: str = ""
 
 
 class CloudAccessSpec(DataSpec):
@@ -56,3 +66,7 @@ class CloudAccessSpec(DataSpec):
     can_logout: bool = False
     #: Why a login or a logout did not work — the tool's last line.
     detail: str = ""
+    #: The browser its login opens in, by id; "" is wherever the tool decides (the default browser).
+    browser: str = ""
+    #: The browsers that can be linked; empty when the driver's login cannot be pointed at one.
+    browsers: list[CloudBrowserSpec] = Field(default_factory=list)

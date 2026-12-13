@@ -10,5 +10,6 @@
   },
   "logout": "gcloud auth revoke --quiet",
   "status": "gcloud auth print-access-token",
-  "account": "gcloud config get account"
+  "account": "gcloud config get account",
+  "browser_env": "BROWSER"
 }

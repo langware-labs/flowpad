@@ -133,16 +133,16 @@ function CloudLinkButton({ projectId, link, onLinked }: { projectId: string; lin
  *  is on the row that also carries the project's cloud project. */
 function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; linked?: React.ReactNode; linkAction?: React.ReactNode }) {
   const { t } = useLingui();
-  const { access, loading, change } = useCloudAccess(driver);
+  const { access, loading, change, linkBrowser } = useCloudAccess(driver);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const title = driver.title || driver.name || '';
   const state = access?.state;
-  const act = async (to: 'login' | 'logout') => {
+  const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setSaid('');
     try {
-      await change(to);
+      await work();
     } catch (err) {
       setSaid(describeApiError(err, t`Could not reach ${title}.`).message);
     } finally {
@@ -152,6 +152,28 @@ function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; l
   const testId = `cloud-driver-row-${driver.name}`;
   const reason = said || access?.detail || '';
   const to = access?.can_logout ? 'logout' : access?.can_login ? 'login' : null;
+  const browsers = access?.browsers ?? [];
+  // Where its login opens the provider's page: a linked browser of this computer, else the default one.
+  const opensIn = browsers.length > 0 && (
+    <label className="inline-flex items-center gap-1">
+      <Trans>opens in</Trans>
+      <select
+        className="max-w-[9rem] truncate rounded border bg-background px-1 text-[11px]"
+        value={access?.browser ?? ''}
+        disabled={busy}
+        onChange={(e) => void act(() => linkBrowser(e.target.value))}
+        data-testid={`${testId}-browser`}
+      >
+        <option value="">{t`Default browser`}</option>
+        {browsers.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name || one.id}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const below = [access?.account, linked, opensIn].filter(Boolean);
   return (
     <>
       <Row
@@ -170,12 +192,15 @@ function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; l
         }
         tone={state === 'signed_in' ? 'ok' : state ? 'warn' : 'muted'}
         below={
-          access?.account || linked ? (
-            <>
-              {access?.account}
-              {access?.account && linked ? ' · ' : ''}
-              {linked}
-            </>
+          below.length > 0 ? (
+            <span className="inline-flex flex-wrap items-center gap-x-1">
+              {below.map((part, i) => (
+                <span key={i} className="inline-flex items-center gap-x-1">
+                  {i > 0 && '·'}
+                  {part}
+                </span>
+              ))}
+            </span>
           ) : undefined
         }
         action={
@@ -187,7 +212,7 @@ function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; l
                 type="button"
                 className={smallBtn}
                 title={to === 'logout' ? t`Sign ${title} out on this computer, in every terminal` : undefined}
-                onClick={() => void act(to)}
+                onClick={() => void act(() => change(to))}
                 data-testid={`${testId}-${to}`}
               >
                 {to === 'logout' ? <Trans>Logout</Trans> : <Trans>Login</Trans>}

@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import stat
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -128,6 +130,28 @@ def open_browser(browser: str, url: str = "") -> None:
         agent_browser.show_window(driver=spec.name, url=url)
     else:
         open_profile(app, profile, url)
+
+
+#: What a program that opens a page is told (:func:`opener_env`): the browser to open it in.
+OPEN_IN = "FLOWPAD_OPEN_BROWSER"
+
+
+def opener_env(browser: str, variable: str) -> dict[str, str]:
+    """What a command line is run with so the page it opens lands in ``browser``: ``variable``
+    (the one the tool reads for its browser program, ``BROWSER``) names a small launcher in the
+    instance's folder, called with the page's URL; it runs this module, which opens the URL
+    through :func:`open_browser`."""
+    from flow_sdk.core.compute.exec import flow_env  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    windows = sys.platform == "win32"
+    path = get_instance_settings().instance_dir / "bin" / ("open-in-browser.cmd" if windows else "open-in-browser")
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'@"%FLOWPAD_PYTHON%" -m {__name__} %1\r\n' if windows else f'#!/bin/sh\nexec "$FLOWPAD_PYTHON" -m {__name__} "$1"\n',
+                        encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return {**flow_env(), variable: str(path), OPEN_IN: browser}
 
 
 #: The browser setup page (``server/routes/browser_profiles.py``); ``/whoami`` under it reads its mark.
@@ -500,3 +524,7 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
         return row.model_copy(update=made)
 
     return [mine(row) for row in rows]
+
+
+if __name__ == "__main__":  # the launcher of :func:`opener_env`: open the page in the browser it names
+    open_browser(os.environ[OPEN_IN], sys.argv[1])

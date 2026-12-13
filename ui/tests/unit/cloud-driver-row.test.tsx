@@ -69,3 +69,17 @@ it('a command line that is not installed has no button, and no driver leaves the
   show();
   expect(await screen.findByTestId('secret-manager-row-cloud')).toHaveTextContent('not linked');
 });
+
+it('its login can be linked to a browser of this computer', async () => {
+  const browsers = [{ id: 'chrome:Profile 2', name: 'Work' }];
+  vi.spyOn(gcp, 'access').mockResolvedValue(access({ can_login: true, browsers }));
+  const link = vi.spyOn(gcp, 'linkBrowser').mockResolvedValue(access({ can_login: true, browsers, browser: 'chrome:Profile 2' }));
+  show();
+
+  const picker = (await screen.findByTestId('cloud-driver-row-gcp-browser')) as HTMLSelectElement;
+  expect(picker.value).toBe('');
+  fireEvent.change(picker, { target: { value: 'chrome:Profile 2' } });
+
+  await vi.waitFor(() => expect((screen.getByTestId('cloud-driver-row-gcp-browser') as HTMLSelectElement).value).toBe('chrome:Profile 2'));
+  expect(link).toHaveBeenCalledWith('chrome:Profile 2');
+});

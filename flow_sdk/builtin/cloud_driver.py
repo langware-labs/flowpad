@@ -5,6 +5,7 @@ key menu calls: the command line's sign-in on this machine, and signing it in or
 """
 from __future__ import annotations
 
+import asyncio
 from typing import ClassVar, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
@@ -31,6 +32,7 @@ class CloudDriver(Entity):
     logout: str = APIField(default="")
     status: str = APIField(default="")
     account: str = APIField(default="")
+    browser_env: str = APIField(default="")
 
     _api_visible: ClassVar[bool] = True
 
@@ -60,3 +62,17 @@ class CloudDriver(Entity):
     async def logout_action(self):
         """`POST /cloud_driver/<id>/logout` — sign it out, for every terminal on this machine."""
         return await self._access(AccessChange.LOGOUT)
+
+    @core_action.post(action_name="browser")
+    async def browser_action(self, browser: str = ""):
+        """`POST /cloud_driver/<id>/browser {browser}` — the browser its login opens in, on this
+        machine; "" is the default browser. Answers the access after."""
+        from flow_sdk.responses.response import ApiFailResponse  # noqa: PLC0415
+
+        try:
+            await asyncio.to_thread(cloud_drivers.link_browser, self.name or "", browser)
+        except cloud_drivers.UnknownCloudDriver as exc:
+            return ApiFailResponse(message=str(exc), status_code=404)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return await self._access()

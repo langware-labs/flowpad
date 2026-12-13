@@ -1,5 +1,6 @@
 """Cloud drivers — a cloud's command line is a folder; its sign-in state comes from its own commands."""
 import json
+import os
 import sys
 
 import pytest
@@ -67,3 +68,44 @@ async def test_login_and_logout_run_the_drivers_command_and_answer_the_state_aft
     assert (await cd.change_access("acme", cd.AccessChange.LOGOUT)).state is CloudAccess.SIGNED_OUT
     failed = await cd.change_access("acme", cd.AccessChange.LOGOUT)  # nothing to remove: the tool's last line
     assert failed.state is CloudAccess.SIGNED_OUT and "FileNotFoundError" in failed.detail
+
+
+async def test_a_linked_browser_is_where_the_login_opens_its_page(drivers, tmp_path, monkeypatch):
+    """The login is given a launcher in the variable the driver names, and the browser to open;
+    with no link it is given neither."""
+    from types import SimpleNamespace
+
+    prefs: dict = {}
+    monkeypatch.setattr("flow_sdk.preferences.read_instance_pref", lambda key, default: prefs.get(key, default))
+    monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", lambda key, value: prefs.__setitem__(key, value) or True)
+    work = SimpleNamespace(id="chrome:Profile 2", name="Work", pickable=True, hidden=False)
+    monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda: [work])
+
+    def known(name):
+        if name not in ("", work.id):
+            raise ValueError(f"browser {name!r} is not a browser")
+        return name
+
+    monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.known_browser", known)
+    seen = tmp_path / "seen"
+    said = f"{PY} -c \"import os; open(r'{seen}', 'w').write(os.environ.get('ACME_BROWSER', '') + '|' + os.environ.get('FLOWPAD_OPEN_BROWSER', ''))\""
+    drivers("acme", status=f"{PY} -c pass", browser_env="ACME_BROWSER", login={system: said for system in ("darwin", "linux", "win32")})
+    drivers("plain", status=f"{PY} -c pass")
+
+    assert (await cd.change_access("acme", cd.AccessChange.LOGIN)).browser == ""
+    assert seen.read_text() == "|", "no link: the tool opens its page wherever it decides"
+
+    with pytest.raises(ValueError):
+        cd.link_browser("acme", "chrome:Gone")
+    with pytest.raises(ValueError):
+        cd.link_browser("plain", work.id)  # its login cannot be pointed at a browser
+    cd.link_browser("acme", work.id)
+    after = await cd.change_access("acme", cd.AccessChange.LOGIN)
+    assert (after.browser, [(one.id, one.name) for one in after.browsers]) == (work.id, [(work.id, "Work")])
+    launcher, opened_in = seen.read_text().split("|")
+    assert opened_in == work.id
+    assert "flow_sdk.core.browser_drivers" in open(launcher).read() and os.access(launcher, os.X_OK)
+    assert (await cd.access_of("plain")).browsers == [], "a driver that cannot be linked offers no browser"
+
+    cd.link_browser("acme", "")
+    assert (await cd.access_of("acme")).browser == ""

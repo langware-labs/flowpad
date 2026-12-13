@@ -21,6 +21,7 @@ Shipped: `gcp` (Google Cloud, `gcloud`).
 | `logout` | signs it out. Empty: it cannot be signed out from here |
 | `status` | exits 0 while it is signed in. It must never prompt. Its output is never read: it may print a token |
 | `account` | prints the signed-in account's name on its first line |
+| `browser_env` | the variable the tool's login reads for the program that opens its page (`gcp`: `BROWSER`). Empty: the login cannot be linked to a browser |
 
 Commands are split into arguments and run without a shell.
 
@@ -32,12 +33,29 @@ Commands are split into arguments and run without a shell.
 tool's last line when it did not work.
 
 The row's actions: `GET /cloud_driver/<id>/access`, `POST /cloud_driver/<id>/login`,
-`POST /cloud_driver/<id>/logout`.
+`POST /cloud_driver/<id>/logout`, `POST /cloud_driver/<id>/browser {browser}`.
+
+## The linked browser
+
+A login opens the provider's page in a browser. A driver with `browser_env` can be linked to one
+of this computer's set-up browsers ([browser-drivers](browser-drivers.md)), so the page opens in
+that profile — the one signed in to the right account. The link is optional and kept per machine
+(`preferences.cloud.browser {<driver>: <browser id>}`), never in git.
+
+`link_browser(name, browser)` sets it ("" unlinks). The access carries `browser` (the linked id)
+and `browsers` (the ones that can be chosen).
+
+With a link, the login runs with what `browser_drivers.opener_env` answers: `browser_env` set to a
+small launcher in the instance's folder (`bin/open-in-browser`) and `FLOWPAD_OPEN_BROWSER` set to
+the browser's id. The variable takes one program, called with the page's URL; the launcher runs
+`python -m flow_sdk.core.browser_drivers <url>`, which opens the URL through `open_browser`. With no link, the login runs as before
+and the tool opens its page in the default browser.
 
 ## Where it shows
 
 The footer's key menu has one row per cloud driver: its state, the account, **Login** or
-**Logout**, and the project's cloud project with **Link** / **Change**.
+**Logout**, the project's cloud project with **Link** / **Change**, and "opens in" — the browser
+its login uses.
 
 ## Limits
 
@@ -47,3 +65,5 @@ The footer's key menu has one row per cloud driver: its state, the account, **Lo
   Google Cloud Secret Manager vault reads with the application default sign-in, opened and closed
   from the vault's own row ([secret_share](secret_share.md)).
 - The list of cloud projects that **Link** offers still comes from the secret manager.
+- A linked browser that cannot be opened (its profile was removed) does not stop the login: the
+  tool then opens its page in the default browser.
