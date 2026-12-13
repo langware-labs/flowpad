@@ -1,12 +1,21 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, normalizeEmail, QueryRequest, type Task, TaskKind } from '@sdk';
+import {
+  FlowMessage,
+  isTaskAssignee,
+  QueryRequest,
+  type Task,
+  taskAssignee,
+  TaskKind,
+  taskReporter,
+  type TaskViewer,
+} from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { sendReply } from '@sdk/entities/notifications';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { statusFamily, TaskStatus } from '@src/components/task-bar/task-utils';
-import { nameFromEmail } from '@src/components/conversation/participant-display';
 import { conversationMessagesRequest } from '@src/components/conversation/conversation-messages-query';
 import {
   indexForms,
@@ -15,7 +24,6 @@ import {
   type MessageForm,
 } from '@src/components/conversation/message-form';
 import { setTaskStatus, useConversationTasks } from '@src/components/conversation/task-it';
-import { useMyEmail } from '@src/hooks/use-my-email';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { cn } from '@src/lib/utils';
@@ -37,10 +45,10 @@ type Turn = 'mine' | 'theirs' | 'done';
 const finished = (task: Pick<Task, 'status'>) => statusFamily(task.status) === TaskStatus.DONE;
 
 /** Whose move a help task waits on, seen from me: the helper moves while it is open, the asker while it waits. */
-export function helpTurn(task: Pick<Task, 'status' | 'assignee' | 'reporter'>, me: string | null): Turn {
+export function helpTurn(task: Pick<Task, 'status' | 'assignee_id' | 'assignee'>, me: TaskViewer): Turn {
   if (finished(task)) return 'done';
   const helperTurn = task.status !== TaskStatus.WAITING_REPLY;
-  const iAmHelper = !!me && normalizeEmail(task.assignee) === me;
+  const iAmHelper = isTaskAssignee(task, me);
   return helperTurn === iAmHelper ? 'mine' : 'theirs';
 }
 
@@ -80,16 +88,15 @@ const time = (fm: FlowMessage | null) =>
 /** The chip beside a conversation's title: whose move it is, and who acted last and when. */
 export function HelpTurnChip({ conversationId }: { conversationId: string }) {
   const { t } = useLingui();
-  const me = useMyEmail();
+  const { me, name } = useTaskPeople();
   const tasks = useConversationTasks(conversationId);
   const help = tasks.find((task) => task.kind === TaskKind.VIBE);
   const { last } = useHelpForms(help ? conversationId : null);
   if (!help) return null;
   const lastLine = last ? `${last.sender_name ?? ''} · ${time(last)}` : '';
   const turn = helpTurn(help, me);
-  const other = normalizeEmail(help.assignee) === me ? help.reporter : help.assignee;
-  const label =
-    turn === 'done' ? t`✓ Request done` : turn === 'mine' ? t`● Your turn` : t`Waiting for ${nameFromEmail(other)}`;
+  const other = name(isTaskAssignee(help, me) ? taskReporter(help) : taskAssignee(help));
+  const label = turn === 'done' ? t`✓ Request done` : turn === 'mine' ? t`● Your turn` : t`Waiting for ${other}`;
   return (
     <span
       title={lastLine}
@@ -111,16 +118,16 @@ export function HelpTurnChip({ conversationId }: { conversationId: string }) {
 /** "Fixed / Need info / Close" — above the composer, for the person a request was asked of, on their turn. */
 export function HelpRequestBar({ conversationId }: { conversationId: string }) {
   const { t } = useLingui();
-  const me = useMyEmail();
+  const { me, name } = useTaskPeople();
   const tasks = useConversationTasks(conversationId);
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const task = tasks.find(
-    (x) => x.kind === TaskKind.VIBE && normalizeEmail(x.assignee) === me && helpTurn(x, me) === 'mine',
+    (x) => x.kind === TaskKind.VIBE && isTaskAssignee(x, me) && helpTurn(x, me) === 'mine',
   );
   if (!task) return null;
-  const asker = nameFromEmail(task.reporter);
+  const asker = name(taskReporter(task));
 
   const send = async (text: string, form?: MessageForm) => {
     setBusy(true);
@@ -228,9 +235,10 @@ export function HelpRequestBar({ conversationId }: { conversationId: string }) {
 export function HelpAsk({ conversationId, task }: { conversationId: string; task: Task }) {
   const { t } = useLingui();
   const { open } = useHelpForms(conversationId);
+  const people = useTaskPeople();
   const [busy, setBusy] = useState(false);
   if (!open) return null;
-  const name = open.from.sender_name || nameFromEmail(task.assignee);
+  const name = open.from.sender_name || people.name(taskAssignee(task));
   const answer = async (values: Record<string, string>) => {
     setBusy(true);
     try {

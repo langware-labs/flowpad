@@ -63,6 +63,7 @@ async def _adopt_hub_row(task):
     # that make it the hub's row are set here.
     adopted.remote = True
     adopted.reporter = adopted.reporter or row.get("reporter")
+    adopted.reporter_id = adopted.reporter_id or row.get("reporter_id")
     adopted.status, adopted.completed_at = status, completed_at
     return adopted
 
@@ -76,7 +77,8 @@ async def _save_and_push(task, fields: list[str], mine: set[str]) -> None:
     if not task.remote:
         task = await _adopt_hub_row(task)
     await task.save()
-    people = {normalize_email(task.reporter), normalize_email(task.assignee)} - {None, ""}
+    emails = {normalize_email(task.reporter), normalize_email(task.assignee)}
+    people = (emails | {(i or "").lower() for i in (task.reporter_id, task.assignee_id)}) - {None, ""}
     if task.remote or people - mine:
         from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415 — heavy module
 

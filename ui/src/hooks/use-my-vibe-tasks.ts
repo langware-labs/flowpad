@@ -1,9 +1,18 @@
 import { useMemo } from 'react';
-import { Conversation, normalizeEmail, QueryRequest, Task, TaskKind } from '@sdk';
+import {
+  Conversation,
+  isSelfAssigned,
+  isTaskAssignee,
+  isTaskReporter,
+  QueryRequest,
+  Task,
+  TaskKind,
+  type TaskViewer,
+} from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
-import { useMyEmail } from '@src/hooks/use-my-email';
+import { useTaskViewer } from '@src/hooks/use-my-email';
 
 export interface VibeTaskRow {
   task: Task;
@@ -16,25 +25,17 @@ export interface VibeTaskRow {
 
 /**
  * My open help tasks, newest first: still going (not done / failed / canceled, not archived) and
- * opened by me. "Opened by me" is the task's `reporter` — assigning stamps the asker's email there —
- * so the helper's received copy (reporter unset, assignee = them) is never listed on their button.
+ * opened by me. "Opened by me" is the task's reporter — assigning stamps the asker there, by hub user id
+ * and email — so the helper's received copy is never listed on their button.
  */
-export function openHelpTasks(tasks: Task[], myEmail: string | null): Task[] {
-  return tasks
-    .filter((task) => !!myEmail && normalizeEmail(task.reporter) === myEmail && isOpenTask(task))
-    .sort(byNewestTask);
+export function openHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
+  return tasks.filter((task) => isTaskReporter(task, me) && isOpenTask(task)).sort(byNewestTask);
 }
 
 /** Open help tasks someone else asked of me: assigned to me, reported by another person. */
-export function incomingHelpTasks(tasks: Task[], myEmail: string | null): Task[] {
+export function incomingHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
   return tasks
-    .filter(
-      (task) =>
-        !!myEmail &&
-        normalizeEmail(task.assignee) === myEmail &&
-        normalizeEmail(task.reporter) !== myEmail &&
-        isOpenTask(task),
-    )
+    .filter((task) => isTaskAssignee(task, me) && !isTaskReporter(task, me) && isOpenTask(task))
     .sort(byNewestTask);
 }
 
@@ -80,8 +81,7 @@ export function splitHelpRows<T extends { unread: number }>(
  *  the unread count, not the badge. */
 export function needsMe(row: VibeTaskRow, direction: 'incoming' | 'outgoing'): boolean {
   if (direction === 'incoming') return !isWaitingForReply(row.task);
-  const { assignee, reporter } = row.task;
-  return isWaitingForReply(row.task) || (!!assignee && normalizeEmail(assignee) === normalizeEmail(reporter));
+  return isWaitingForReply(row.task) || isSelfAssigned(row.task);
 }
 
 // Every project and none: a request does not follow the project on screen.
@@ -109,10 +109,10 @@ export function useMyVibeTasks(): {
   const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS);
   const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(SHARED_PLAIN_TASKS);
   const tasks = useMemo(() => [...help, ...plain], [help, plain]);
-  const myEmail = useMyEmail();
+  const me = useTaskViewer();
 
-  const open = useMemo(() => openHelpTasks(tasks, myEmail), [tasks, myEmail]);
-  const asked = useMemo(() => incomingHelpTasks(tasks, myEmail), [tasks, myEmail]);
+  const open = useMemo(() => openHelpTasks(tasks, me), [tasks, me]);
+  const asked = useMemo(() => incomingHelpTasks(tasks, me), [tasks, me]);
   const conversationIds = useMemo(
     () => [...open, ...asked].map((task) => task.conversationId).filter((id): id is string => !!id),
     [open, asked],

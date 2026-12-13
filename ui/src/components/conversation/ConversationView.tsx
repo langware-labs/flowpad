@@ -1270,9 +1270,11 @@ export function ConversationView({
   const taskOfMessage = (id: string): Task | null =>
     messageTasks.get(id) ?? refTaskById.get(refs.byMessage.get(id) ?? '') ?? null;
   const myEmail = useMyEmail();
+  const myUserId = useAuth().cloudUser?.id ?? null;
   const handleTaskIt = useCallback(
-    (message: TaskableMessage) => void taskIt(message, { me: myEmail, projectId: attachmentProjectId }),
-    [myEmail, attachmentProjectId],
+    (message: TaskableMessage) =>
+      void taskIt(message, { me: myEmail, meId: myUserId, projectId: attachmentProjectId }),
+    [myEmail, myUserId, attachmentProjectId],
   );
   // Staged bundle attachments (one query for the whole panel). Drives the
   // dashed staged chips + review modal in each bubble.

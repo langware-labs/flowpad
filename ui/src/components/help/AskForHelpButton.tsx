@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, settleTicket, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -10,6 +10,7 @@ import { NavBadge } from '@src/components/ui/nav-badge';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Badge } from '@src/components/ui/badge';
 import { statusLabel } from '@src/components/task-bar/constants';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { isWaitingForReply, needsMe, splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
@@ -46,6 +47,7 @@ export function AskForHelpButton({
   origin: HelpOrigin;
 }) {
   const { t } = useLingui();
+  const people = useTaskPeople();
   const { navigation } = useDockNavigation();
   const { rows, incoming, unread } = useMyVibeTasks();
   const [listOpen, setListOpen] = useState(false);
@@ -111,7 +113,9 @@ export function AskForHelpButton({
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
         <span className="block truncate text-xs text-foreground/75">
-          {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
+          {direction === 'incoming'
+            ? t`From ${people.label(taskReporter(row.task))}`
+            : people.label(taskAssignee(row.task))}
         </span>
         {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
           <HelpAsk conversationId={row.conversationId} task={row.task} />

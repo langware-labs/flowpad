@@ -105,6 +105,14 @@ def test_who_a_task_involves(fields, principal, email, expected):
     assert involves(Task(**fields), principal, email) is expected
 
 
+def test_a_person_is_in_a_task_by_their_hub_user_id():
+    """A task can name its people by hub user id alone — the hub never discloses another person's email."""
+    mine = Task(assignee_id="u-alice", reporter_id="u-bob")
+    assert involves(mine, "user:local", "", "u-alice") is True
+    assert involves(mine, "user:local", ALICE, "u-carol") is False
+    assert involves(Task(assignee_id="u-bob", assignee=ALICE), "user:local", ALICE, "u-alice") is False
+
+
 async def test_a_plain_task_is_a_thread_root_then_its_comments():
     me = f"{mint_uuid()[:8]}@example.test"
     task = await _task(reporter=me, assignee=BOB, status="in_progress", description="Set up the studio.")

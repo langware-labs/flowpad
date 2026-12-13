@@ -68,11 +68,8 @@ def scope_body_to_assignee_fields(entity: Entity, body: dict[str, Any]) -> dict[
     owned = tuple(getattr(SchemaRegistry.get(entity.get_type()), "assignee_owned_fields", ()) or ())
     if not owned:
         return body
-    assignee = normalize_email(getattr(entity, "assignee", None) or "")
-    if not assignee:
-        return body
-    reporter = normalize_email(getattr(entity, "reporter", None) or "")
-    if reporter and reporter == assignee:
+    is_assignee = getattr(entity, "is_assignee", None)
+    if is_assignee is None or not (entity.assignee_id or entity.assignee) or entity.self_assigned:
         return body
 
     # The CLOUD identity, not ``User.get_local()`` — that one is the desktop user
@@ -84,8 +81,8 @@ def scope_body_to_assignee_fields(entity: Entity, body: dict[str, Any]) -> dict[
     # to both.
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
 
-    me = normalize_email((get_user() or {}).get("email"))
-    if not me or me != assignee:
+    me = get_user() or {}
+    if not is_assignee(me.get("id"), normalize_email(me.get("email"))):
         return body
 
     scoped = {k: v for k, v in body.items() if k in owned}

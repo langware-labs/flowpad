@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro';
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { channelLabel } from '@src/components/conversation/channel-attribution';
-import { participantLabel } from '@src/components/conversation/participant-display';
+import { participantLabel, personName } from '@src/components/conversation/participant-display';
 import { PRIORITY_CONFIG, statusLabel } from '@src/components/task-bar/constants';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { humanizeType } from '@src/utils/humanize';
@@ -139,7 +139,7 @@ const ROWS: Record<string, RowSpec[]> = {
     // The task screens' own words: a `to_do` task reads "New" everywhere.
     [msg`Status`, (e) => (text(e.status) ? statusLabel(text(e.status)) : '')],
     [msg`Priority`, (e) => PRIORITY_CONFIG[text(e.priority)]?.label ?? word(e.priority)],
-    [msg`Assignee`, (e) => text(e.assignee)],
+    [msg`Assignee`, (e) => text(e.assignee) || (text(e.assignee_id) ? personName({ user_id: text(e.assignee_id) }) : '')],
     [msg`Due`, (e) => ago(e.due_at)],
   ],
   graph_workflow: [[msg`Enabled`, (e) => onOff(e.enabled)], UPDATED],

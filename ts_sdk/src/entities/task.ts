@@ -31,6 +31,42 @@ export interface TaskAssignOptions {
   ensureCloudLogin?: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
+/** A person a task names or is shown to: their hub user id, their email, or both. */
+export interface TaskPerson {
+  user_id?: string | null;
+  email?: string | null;
+}
+
+/** Who is asking "is this mine": a person, or a bare email. */
+export type TaskViewer = TaskPerson | string | null | undefined;
+
+/** Are these one person? The ids decide when both sides have one; else the emails do. */
+export function samePerson(a: TaskViewer, b: TaskViewer): boolean {
+  const [x, y] = [a, b].map((p) => (typeof p === 'string' ? { email: p } : p));
+  if (!x || !y) return false;
+  if (x.user_id && y.user_id) return x.user_id === y.user_id;
+  const email = normalizeEmail(x.email);
+  return !!email && email === normalizeEmail(y.email);
+}
+
+type Assigned = Pick<ITask, 'assignee_id' | 'assignee'>;
+type Reported = Pick<ITask, 'reporter_id' | 'reporter'>;
+
+/** The person a task is assigned to, or null when nobody is. */
+export function taskAssignee(task: Assigned): TaskPerson | null {
+  return task.assignee_id || task.assignee ? { user_id: task.assignee_id, email: task.assignee } : null;
+}
+
+/** The person who asked for a task, or null when nobody is recorded. */
+export function taskReporter(task: Reported): TaskPerson | null {
+  return task.reporter_id || task.reporter ? { user_id: task.reporter_id, email: task.reporter } : null;
+}
+
+export const isTaskAssignee = (task: Assigned, viewer: TaskViewer) => samePerson(taskAssignee(task), viewer);
+export const isTaskReporter = (task: Reported, viewer: TaskViewer) => samePerson(taskReporter(task), viewer);
+/** The person who asked is the person who does it. */
+export const isSelfAssigned = (task: Assigned & Reported) => samePerson(taskAssignee(task), taskReporter(task));
+
 export interface TaskAssignResult {
   /** Notification conversation id; null when not sent. */
   conversationId: string | null;
@@ -57,7 +93,11 @@ export interface ITask extends IEntity {
   ttl?: number | null;
   target_entity?: string | null;
   archived_at?: string | null;
+  /** Who does it: the hub user id is the identity, the email only an address (set when known). */
+  assignee_id?: string | null;
   assignee?: string;
+  /** Who asked, the same way. Compare people with `isTaskAssignee` / `isTaskReporter`, never the fields. */
+  reporter_id?: string | null;
   reporter?: string;
   workspace_id?: string;
   task_type?: string;
@@ -134,7 +174,11 @@ export class Task extends APIEntity<Task> implements ITask {
   ttl?: number | null;
   target_entity?: string | null;
   archived_at?: string | null;
+  /** Who does it: the hub user id is the identity, the email only an address (set when known). */
+  assignee_id?: string | null;
   assignee?: string;
+  /** Who asked, the same way. Compare people with `isTaskAssignee` / `isTaskReporter`, never the fields. */
+  reporter_id?: string | null;
   reporter?: string;
   workspace_id?: string;
   task_type?: string;
@@ -201,7 +245,9 @@ export class Task extends APIEntity<Task> implements ITask {
     this.ttl = entity.ttl;
     this.target_entity = entity.target_entity;
     this.archived_at = entity.archived_at;
+    this.assignee_id = entity.assignee_id;
     this.assignee = entity.assignee;
+    this.reporter_id = entity.reporter_id;
     this.reporter = entity.reporter;
     this.workspace_id = entity.workspace_id;
     this.task_type = entity.task_type;
@@ -327,7 +373,8 @@ export class Task extends APIEntity<Task> implements ITask {
    * the task is linked to it — the conversation it lives in.
    *
    * `person` may be a bare email or a picker participant (member / contact /
-   * free-form email). Assigning to yourself only stamps `assignee` locally.
+   * free-form email) — known by their hub user id, their email, or both. Assigning to yourself only
+   * stamps the assignee locally.
    */
   async assign(
     person: ConversationParticipant | string,
@@ -336,20 +383,23 @@ export class Task extends APIEntity<Task> implements ITask {
     const participant: ConversationParticipant =
       typeof person === 'string' ? { email: person } : person;
     const email = normalizeEmail(participant.email);
-    if (!email) throw new Error('Task.assign: a recipient email is required');
+    const userId = participant.user_id || null;
+    if (!email && !userId) throw new Error('Task.assign: a recipient is required');
 
     const info = new ActionInfo('assign-task', Task.type, this.id, 'POST');
     info.bodyParameters = {
-      email,
+      ...(userId ? { user_id: userId } : {}),
+      ...(email ? { email } : {}),
       ...(participant.name ? { name: participant.name } : {}),
       ...(opts.message?.trim() ? { message: opts.message.trim() } : {}),
     };
     const { self } = await dataManager.callAction<
       Record<string, unknown>,
-      { self: boolean; assignee: string }
+      { self: boolean; assignee_id: string | null; assignee: string | null }
     >(info);
 
-    this.assignee = email;
+    this.assignee_id = userId;
+    this.assignee = email ?? undefined;
     if (self || opts.notify === false) return { conversationId: null, self };
 
     // One ask, one task chip (plus the transcript when the caller attached one).
@@ -428,7 +478,7 @@ export class Task extends APIEntity<Task> implements ITask {
    */
   static async fromMessage(
     message: TaskableMessage,
-    opts: { me?: string | null; project?: { typeId?: TypeId } | null } = {},
+    opts: { me?: string | null; meId?: string | null; project?: { typeId?: TypeId } | null } = {},
   ): Promise<Task> {
     const text = (message.text ?? '').trim();
     const base = taskTitleFromText(text) || (message.sender_name ? `Message from ${message.sender_name}` : 'Message');
@@ -437,7 +487,9 @@ export class Task extends APIEntity<Task> implements ITask {
       {
         title: base,
         description: text || undefined,
+        assignee_id: opts.meId || undefined,
         assignee: opts.me || undefined,
+        reporter_id: opts.meId || undefined,
         reporter: opts.me || undefined,
         sender_name: message.sender_name ?? null,
         shared_context_entities: [

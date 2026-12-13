@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { File, MessageSquare, UserRoundCheck } from 'lucide-react';
-import { attachmentDataString, type FlowMessage, HELP_REQUEST_FILE, type Task } from '@sdk';
+import { attachmentDataString, type FlowMessage, HELP_REQUEST_FILE, type Task, taskReporter } from '@sdk';
 import { isImagePromptFileAttachment } from '@src/components/conversation/attachment-actions/prompt-attachment';
 import { isDownloadableFileAttachment } from '@src/components/conversation/attachment-url';
 import { DiagnosisSummary } from '@src/components/conversation/DiagnosisSummary';
 import { EntityChip } from '@src/components/conversation/EntityChip';
-import { personName } from '@src/components/conversation/participant-display';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { useFlowMessageAttachments } from '@src/components/conversation/useMessageAttachments';
 import { useHelpRequestDiagnosis } from '@src/components/conversation/use-help-request-diagnosis';
 import { Button } from '@src/components/ui/button';
@@ -26,13 +26,15 @@ const SECTION_LABEL = 'text-[10px] font-medium uppercase tracking-wide text-mute
 
 /** Who asked, and when — beside the owner. */
 export function AskedByChip({ task }: { task: Task }) {
-  if (!task.reporter) return null;
-  const who = personName({ email: task.reporter });
+  const people = useTaskPeople();
+  const reporter = taskReporter(task);
+  if (!reporter) return null;
+  const who = people.name(reporter);
   const when = formatDay(task.created_date);
   return (
     <span
       className="flex items-center gap-1.5 rounded-full border border-foreground/20 bg-muted px-2.5 py-1 text-xs text-foreground"
-      title={task.reporter}
+      title={reporter.email || undefined}
       data-testid="task-asked-by"
     >
       <UserRoundCheck className="h-3.5 w-3.5" />

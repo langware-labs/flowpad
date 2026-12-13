@@ -157,6 +157,34 @@ def test_s2_assigning_gives_both_people_the_thread(people, c):
     assert any(i["external_id"] == f"{task['id']}:created" for i in assignee_thread), assignee_thread
 
 
+def _hub_user_id(c: httpx.Client, be: str) -> str:
+    return str(_u(c.get(f"{be}/api/v1/cloud/status"))["login"]["principal"]["id"])
+
+
+def test_a_task_is_given_by_hub_user_id_alone_and_handed_back(people, c):
+    """The hub names people by user id and discloses no email: the task is assigned with the id only, the
+    assignee owns its status and nothing else, and gives it back by id. No conversation is involved."""
+    owner_id, assignee_id = _hub_user_id(c, people["owner"]), _hub_user_id(c, people["assignee"])
+    task = _u(c.post(f"{people['owner']}{GRAPH}/task", json={"type": "task", "title": f"By id {uuid.uuid4().hex[:6]}"}))
+    url = f"{GRAPH}/task/{task['id']}"
+    _u(c.post(f"{people['owner']}{url}/assign-task", json={"user_id": assignee_id}))
+
+    def on(side: str, **want) -> Callable[[], Optional[dict]]:
+        def probe():
+            rows = _list(c, people[side], "task", id=task["id"])
+            return rows[0] if rows and all(rows[0].get(k) == v for k, v in want.items()) else None
+        return probe
+
+    theirs = _until("the task reaching the assignee", on("assignee", assignee_id=assignee_id, reporter_id=owner_id))
+    assert theirs.get("assignee") is None and not theirs.get("shared_context_entities"), theirs
+    _u(c.put(f"{people['assignee']}{url}", json={**theirs, "status": "done", "title": "rewritten"}, headers={"Hub-Reflect": "true"}))
+    mine = _until("the status reaching the owner", on("owner", status="done"))
+    assert mine["title"] == task["title"], "the assignee owns the status, not the title"
+
+    _u(c.post(f"{people['assignee']}{url}/assign-task", json={"user_id": owner_id}))
+    _until("the owner holding the task again", on("owner", assignee_id=owner_id, reporter_id=owner_id))
+
+
 def test_s3_the_assignees_status_reaches_the_owners_thread(people, c):
     task = _task_it(c, people, f"Generate the report {uuid.uuid4().hex[:6]}")
     _assign(c, people, task["id"])

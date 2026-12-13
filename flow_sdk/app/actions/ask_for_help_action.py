@@ -989,7 +989,8 @@ async def _write_task(ask: AskForHelpRequest, conv_id: str, someone) -> Task:
             title=base if n == 1 else f"{base} ({n})",
             description=ask.text,
             kind=TaskKind.VIBE,
-            assignee=recipient.email or recipient.user_id,
+            assignee_id=recipient.user_id or None,
+            assignee=recipient.email or None,
         )
         task.link_conversation(conv_id)
         if project is not None:
@@ -1147,8 +1148,9 @@ async def _open_person_ask(conv: Conversation, opening: FlowMessage) -> None:
     email, user_id = member.get("email"), member.get("user_id")
     task = await _task_of(conv.id)
     if task is not None:
-        if not task.reporter:
-            task.reporter = await _my_email()
+        from flow_sdk.tasks.identity import local_email, local_user_id  # noqa: PLC0415
+
+        task.reporter_id, task.reporter = task.reporter_as(local_user_id(), local_email())
         await assign_on_hub(task, email=email, user_id=user_id, message=opening.text, someone_typeid=None)
     if not await resolve_hub_credential():
         raise HubError(0, "signed out", kind=HubFailureKind.SIGNED_OUT)

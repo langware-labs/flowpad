@@ -7,13 +7,15 @@ import {
   Task,
   TypeId,
   normalizeEmail,
+  taskAssignee,
+  taskReporter,
   type Conversation,
   type ConversationParticipant,
 } from '@sdk';
 import { Role } from '@sdk/models/roles';
 import { useAuth, useEntity } from '@sdk/react/hooks';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
-import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { isDelegatedTask } from '@src/components/task-bar/task-utils';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -67,7 +69,7 @@ function TaskLine({ task }: { task: Task }) {
   const { t } = useLingui();
   const me = useMyEmail();
   const { cloudUser } = useAuth();
-  const { contacts } = useContacts();
+  const taskPeople = useTaskPeople();
   const viewer = { me, cloudUserId: cloudUser?.id };
   const access = useTaskAccess(task, viewer);
   const { members, addMembers, refresh, error } = useMembers(access.canAdd ? task.typeId : null);
@@ -75,15 +77,13 @@ function TaskLine({ task }: { task: Task }) {
   const [picked, setPicked] = useState<ConversationParticipant[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const person = (email?: string | null) => {
-    if (!email) return null;
-    const address = normalizeEmail(email);
-    if (address && address === me) return { email, id: cloudUser?.id, name: cloudUser?.name || t`Me` };
-    const contact = contacts.find((c) => normalizeEmail(c.email) === address);
-    return { email, id: contact?.user_id, name: contact?.name || email };
+  // `participantIsUser` matches a roster row by `id` or email.
+  const person = (who: ReturnType<typeof taskAssignee>) => {
+    const known = taskPeople.person(who);
+    return known && { ...known, id: known.user_id };
   };
-  const opener = person(task.reporter);
-  const assignee = person(task.assignee);
+  const opener = person(taskReporter(task));
+  const assignee = person(taskAssignee(task));
   const { people, includes } = useMemo(() => taskParticipants(access.canAdd ? members : []), [access.canAdd, members]);
   const hasTaskRole = (p: ConversationParticipant) => participantIsUser(p, opener) || participantIsUser(p, assignee);
   const others = people.filter((p) => !hasTaskRole(p));
@@ -112,7 +112,7 @@ function TaskLine({ task }: { task: Task }) {
     >
       <span className="inline-flex items-center gap-1">
         <span className="text-muted-foreground">{t`Opened by`}</span>
-        <span title={task.reporter || undefined} className="font-medium">
+        <span title={opener?.email || undefined} className="font-medium">
           {opener?.name || t`Unknown`}
         </span>
       </span>

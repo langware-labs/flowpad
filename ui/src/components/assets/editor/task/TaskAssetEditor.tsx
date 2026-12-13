@@ -9,7 +9,8 @@ import { useParentTask } from '@src/hooks/use-parent-task';
 import { useTaskConversation } from '@src/hooks/use-task-conversation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ActionInfo, dataManager, FSRef, Task, TaskKind } from '@sdk';
+import { ActionInfo, dataManager, FSRef, Task, taskAssignee, TaskKind } from '@sdk';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Archive, ArrowLeft, FileText, User as UserIcon } from 'lucide-react';
@@ -83,6 +84,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   );
   const task = providedTask ?? discoveredTask;
   const { navigation } = useDockNavigation();
+  const taskPeople = useTaskPeople();
 
   // Keyed on the STABLE typeId so a metadata save() (which hands back a new
   // task ref) doesn't churn child state.
@@ -177,7 +179,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   // status and its own attachments. Parent missing (deleted / not yet
   // materialized) → plain editor on the child's own fields, never a blank screen.
   const memberMode = !!parentId && !!parent;
-  const assignee = task.assignee;
+  const assignee = taskPeople.label(taskAssignee(task));
 
   // Status segmented control — always the task's OWN status (a member task owns
   // nothing but this), so it's identical in both modes. A delegated task's status

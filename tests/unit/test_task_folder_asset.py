@@ -136,7 +136,7 @@ def test_archived_task_stays_archived_across_reindex(tmp_path):
 _NOT_ROUND_TRIPPED = {
     "asset_ref", "my_process_id", "project_name", "project_root",   # derived / sender-local
     "last_viewed_at", "ttl", "target_entity", "workspace_id",       # local-only state
-    "group_name", "reporter",                                       # KNOWN DRIFT — see above
+    "group_name", "reporter", "reporter_id",                        # KNOWN DRIFT — see above
     # A task.md exists only for a repo task (the default a reindex restores); an instance task has no file.
     "placement",
 }
