@@ -323,7 +323,7 @@ def _latchable_process(**overrides):
         sidecar_shell_id=None,
         session_id=None,  # skip the _index_session_on_close task
         context_data={},
-        status="running",
+        status="ready",
         start_failure=None,
     )
     base.update(overrides)
@@ -362,7 +362,7 @@ async def test_instant_exit_latches_failed_to_start():
     mock_save = await _fire_exit_callback(process, lifetime=0.9, exit_code=None)
 
     assert mock_save.await_count, "_update_state never ran"
-    assert process.status == "failed"
+    assert process.status == "error.crashed"
     assert process.start_failure is not None
     assert "0.9s after launch" in process.start_failure
 
@@ -378,7 +378,7 @@ async def test_termination_signal_stays_recoverable():
     )
 
     assert mock_save.await_count == 0
-    assert process.status == "running"
+    assert process.status == "ready"
     assert process.start_failure is None
 
 
@@ -393,7 +393,7 @@ async def test_crash_signal_latches_failed_process():
     )
 
     assert mock_save.await_count == 1
-    assert process.status == "failed"
+    assert process.status == "error.crashed"
     assert process.start_failure == (
         f"Worker terminated by crash signal {int(signal.SIGABRT)}."
     )
@@ -433,7 +433,7 @@ async def test_clean_exit_during_backend_restart_stays_recoverable():
         mock_save = await _fire_exit_callback(process, lifetime=0.9, exit_code=0)
 
     assert mock_save.await_count == 0
-    assert process.status == "running"
+    assert process.status == "ready"
     assert process.start_failure is None
 
 
@@ -445,7 +445,7 @@ async def test_long_lived_exit_stays_recoverable():
     mock_save = await _fire_exit_callback(process, lifetime=120.0, exit_code=None)
 
     assert mock_save.await_count, "_update_state never ran"
-    assert process.status == "stopped"
+    assert process.status == "closed"
     assert process.start_failure is None
 
 
@@ -455,7 +455,7 @@ async def test_open_gate_refuses_latched_process():
     this is what stops the 5s auto-recovery sweep from relaunching it."""
     from flow_sdk.responses.response import ApiFailResponse
 
-    process = _latchable_process(status="failed", start_failure="Worker exited 0.9s after launch (exit code 1).")
+    process = _latchable_process(status="error.crashed", start_failure="Worker exited 0.9s after launch (exit code 1).")
 
     with patch.object(AgenticProcess, "reap_if_orphaned", new_callable=AsyncMock, return_value=False), \
          patch.object(AgenticProcess, "get_project", new_callable=AsyncMock) as mock_get_project:
@@ -474,7 +474,7 @@ async def test_open_gate_refuses_latched_process():
 async def test_open_gate_retry_clears_latch():
     """open(retry=True) — the explicit user retry — clears the latch and
     proceeds into the launch path."""
-    process = _latchable_process(status="failed", shell_id=None, start_failure="Worker exited 0.9s after launch (exit code 1).")
+    process = _latchable_process(status="error.crashed", shell_id=None, start_failure="Worker exited 0.9s after launch (exit code 1).")
 
     # Let the launch path proceed past the gate, then stop it deterministically
     # at cli-options finalization — we only assert gate semantics here.

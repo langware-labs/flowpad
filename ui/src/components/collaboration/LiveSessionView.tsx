@@ -200,6 +200,8 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   const approvedKinds = session.effectiveTurnKinds;
   const approvedKindsLine = approvedKinds.length > 1 ? kindsLine(approvedKinds) : '';
   const terminal = isSessionTerminal(status);
+  // "idle" reads as nothing going on; the session is waiting for the next prompt.
+  const statusLabel = status === RemoteWorkerSessionStatus.IDLE ? t`waiting for input` : status;
   const running =
     status === RemoteWorkerSessionStatus.RUNNING || (status === RemoteWorkerSessionStatus.IDLE && !!pendingPrompt);
   // Either side ends the session from here; the guest's header is the smaller row.
@@ -325,7 +327,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                 <Trans>Live session with {guestName} on your machine · waiting for instructions</Trans>
               ) : (
                 <Trans>
-                  Live session with {guestName} on your machine · {status}
+                  Live session with {guestName} on your machine · {statusLabel}
                 </Trans>
               )}
             </span>
@@ -461,11 +463,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                     className="flex flex-col gap-0.5 border-s-2 border-sky-500/60 ps-3"
                   >
                     <span className="select-none font-sans text-[10.5px] font-medium uppercase tracking-wide text-sky-700 dark:text-sky-300">
-                      {turn.kind === 'command'
-                        ? machineName
-                        : turn.kind === 'control'
-                          ? flowpadName
-                          : replyAuthor}
+                      {turn.kind === 'command' ? machineName : turn.kind === 'control' ? flowpadName : replyAuthor}
                       <span className="ms-1.5 normal-case tracking-normal text-muted-foreground">
                         {turn.kind === 'command' ? (
                           <Trans>· command · exit {turn.exitCode ?? '?'}</Trans>

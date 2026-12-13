@@ -32,3 +32,4 @@ source_hash: 1f8de586d9cabc6e
 - A worker in a hidden project shows its terminal, not an empty page.
 - A closed help desk ticket gets nothing more sent into it.
 - A sequence chart keeps its left-to-right layout on a Hebrew page.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

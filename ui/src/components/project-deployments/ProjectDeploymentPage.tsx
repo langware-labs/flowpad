@@ -5,7 +5,7 @@ import { roleOf } from '@src/components/items/role';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRight, Settings2 } from 'lucide-react';
-import { Agent, cloudManager, Deployment, TypeId, type DeploymentThread, type Project } from '@sdk';
+import { Agent, cloudManager, Deployment, TypeId, type DeploymentThread, type Project, AgentMode } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
 import { TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer';
@@ -61,6 +61,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const worker = deployment?.main_agent_overrides?.worker_type ?? agent?.worker_type;
   const failed =
     deployment?.status.sync_state === 'error' ? deployment.status.message || t`The deployment failed.` : null;
+  const toolProblems = Object.entries(deployment?.tool_problems ?? {});
   // "On" is a wish; a local deployment's process is the fact.
   const [notRunning, setNotRunning] = useState(false);
   const local = deployment?.target.provider === 'local';
@@ -160,6 +161,20 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       {failed && (
         <p className="border-b px-6 py-2 text-sm text-destructive" role="alert" data-testid="deployment-failed">
           {failed}
+        </p>
+      )}
+      {toolProblems.length > 0 && (
+        <ul className="border-b px-6 py-2 text-sm text-destructive" role="alert" data-testid="deployment-tool-problems">
+          {toolProblems.map(([tool, why]) => (
+            <li key={tool}>{why}</li>
+          ))}
+        </ul>
+      )}
+      {deployment?.agent_mode === AgentMode.Private && (
+        <p className="border-b px-6 py-2 text-sm text-muted-foreground" data-testid="deployment-private-note">
+          <Trans>
+            Private: this deployment runs no machine of its own. Each person's machine starts on their first message.
+          </Trans>
         </p>
       )}
       {deployment && (

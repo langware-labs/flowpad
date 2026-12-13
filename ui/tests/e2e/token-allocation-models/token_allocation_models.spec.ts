@@ -45,8 +45,9 @@ test('the model is picked from a searchable list of the models the source offers
   const offered = [...new Set(((await relayed.json()).data as { id: string }[]).map((m) => m.id))].sort();
 
   await page.goto(AGENT_PATH);
-  // "Deploy" opens the project's Deployments with this agent preset: New deployment is open there.
+  // "Deploy" opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
   await page.getByTestId('agent-summary-new-deployment').click();
+  await page.getByTestId('new-deployment-kind-machine').click();
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();
   await dialog.getByTestId('new-deployment-next').click();

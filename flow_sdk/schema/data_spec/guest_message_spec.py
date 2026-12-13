@@ -50,6 +50,8 @@ class GuestMessageRef(DataSpec):
     decided_by: Optional[str] = None
     #: Its files, once the message passed.
     files: list[GuestFileRef] = Field(default_factory=list)
+    #: A reply for the customer the agent did not send because a person handles the ticket.
+    draft: bool = False
 
     @classmethod
     def from_hub(cls, meta: Any) -> Optional["GuestMessageRef"]:
@@ -64,6 +66,7 @@ class GuestMessageRef(DataSpec):
                 status=meta.get("status") or GuestMessageStatus.PENDING,
                 reasons=[str(r) for r in meta.get("reasons") or []],
                 decided_by=meta.get("decided_by") or None,
+                draft=meta.get("draft") is True,
                 files=[
                     GuestFileRef(
                         name=str(f.get("name") or ""),
@@ -85,6 +88,8 @@ class SteerDeliveryStatus(StrEnum):
     SENDING = "sending"
     #: The agent's process ran the turn.
     RAN = "ran"
+    #: The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft.
+    HELD = "held"
     #: The delivery failed (no machine reached, a refusal).
     FAILED = "failed"
     #: The ticket's process was in a turn already.
@@ -114,5 +119,37 @@ class SteerRef(DataSpec):
                 ticket=str(meta["ticket"]),
                 status=meta.get("status") or SteerDeliveryStatus.SENDING,
             )
+        except (ValidationError, ValueError):
+            return None
+
+
+class TicketEventKind(StrEnum):
+    """An act on a help-desk ticket. Every one is a ``ticket_event`` message in the ticket, written by the hub."""
+
+    PICKED_UP = "picked_up"
+    RETURNED = "returned"
+    CLOSED = "closed"
+    REOPENED = "reopened"
+    SOLVED = "solved"
+
+
+class TicketEventRef(DataSpec):
+    """``metadata.ticket_event`` of a ticket event: what happened and on whose side (``requester`` or ``desk``). The
+    message's own ``sender_id`` is who did it; its text, under the desk's name, is what the requester reads."""
+
+    spec_kind: ClassVar[str] = "message.ticket_event"
+
+    event: TicketEventKind
+    by: str = "desk"
+
+    @classmethod
+    def from_hub(cls, meta: Any) -> Optional["TicketEventRef"]:
+        """The hub's ``metadata.ticket_event``, field by field. A line written before ``event`` existed names only its
+        ``status`` (``closed`` / ``open`` / ``solved``)."""
+        if not isinstance(meta, dict):
+            return None
+        event = meta.get("event") or {"open": "reopened"}.get(meta.get("status"), meta.get("status"))
+        try:
+            return cls(event=event, by=str(meta.get("by") or "desk"))
         except (ValidationError, ValueError):
             return None

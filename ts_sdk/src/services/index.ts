@@ -14,6 +14,8 @@ export * from './budgets-service';
 export * from './notification-rules-service';
 export * from './access-key';
 export * from './remote-control-service';
+export * from './device-key';
+export * from './remote-access';
 export * from './secretApprovalGate';
 export * from './membershipService';
 export * from './navigationService';

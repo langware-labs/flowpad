@@ -51,7 +51,7 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.builtin.task import Task
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.request_context.methods import get_current_request_info, request_fields
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.help_request_spec import (
@@ -175,6 +175,10 @@ async def ask_for_help() -> ApiResponse:
     if running:
         pass
     elif background:
+        # The person is told at once: the task goes to them and the conversation is shared now; only the
+        # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
+        for conv, _task, opening in answers:
+            await _open_person_ask_early(conv, opening)
         _in_background(_diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), answers[0][0].id)
     else:
         for conv, _task, _opening in answers:
@@ -468,6 +472,20 @@ async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, so
             logger.warning("[ask-for-help] posting the diagnosis into %s failed", conv_id, exc_info=True)
         if conv.hub_bound:
             await _first_delivery(conv, "ask-for-help")
+
+
+async def _open_person_ask_early(conv: Conversation, opening: FlowMessage) -> None:
+    """Stage 0 of a person ask before its diagnosis: assign the task and share the conversation, without
+    sending the opening message (it is still waiting for the diagnosis). A desk ticket opens WITH its opening
+    message, so it waits. A failure lands on the message; the later delivery tries stage 0 again."""
+    if not (conv.hub_bound and conv.awaits_hub) or _is_ticket(conv):
+        return
+    try:
+        failure = await open_on_hub(conv, opening)
+        if failure is not None:
+            await opening.record_delivery_failure(failure)
+    except Exception as e:  # noqa: BLE001 — the delivery after the diagnosis retries
+        logger.warning("[ask-for-help] early open of %s failed: %s", conv.id, e, exc_info=True)
 
 
 async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> bool:
@@ -958,7 +976,7 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
 
 
 async def _task_of(conv_id: str) -> Optional[Task]:
-    rows = await Task.get_all(QueryFilter(match={"origin_conversation": conv_id}, limit=1))
+    rows = await Task.of_conversation(conv_id)
     return rows[0] if rows else None
 
 
@@ -984,8 +1002,8 @@ async def _write_task(ask: AskForHelpRequest, conv_id: str, someone) -> Task:
             description=ask.text,
             kind=TaskKind.VIBE,
             assignee=recipient.email or recipient.user_id,
-            origin_conversation=conv_id,
         )
+        task.link_conversation(conv_id)
         if project is not None:
             task.project_id = project.id
         try:
@@ -1002,6 +1020,25 @@ async def _opening_message(conv: Conversation) -> Optional[FlowMessage]:
     """The request's first message, when an earlier send of the same request already wrote it --
     the first of mine, since a diagnosis may follow it."""
     return next((fm for fm in await conv.messages() if fm.written_here), None)
+
+
+async def _opening_messages(conv_ids: list[str]) -> dict[str, FlowMessage]:
+    """``_opening_message`` for many conversations in ONE query: only the messages written here (no body join --
+    the rows read delivery state, never text). Building every message of every conversation, one query each, froze
+    the event loop for 2.5 s on prod (RCA 2026-12-03)."""
+    if not conv_ids:
+        return {}
+    written_here = ExpressionNode(op=QueryOp.OR, operands=[
+        ExpressionNode(op=QueryOp.EQ, operands=["outbound", True]),
+        ExpressionNode(op=QueryOp.EQ, operands=["delivery_status", DeliveryStatus.PENDING_SEND.value]),
+    ])
+    rows = await FlowMessage.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[
+        ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]), written_here])), hydrate=False)
+    firsts: dict[str, FlowMessage] = {}
+    # Same order as ``Conversation.messages``: event time first, then arrival; drafts are not in a conversation.
+    for fm in sorted((r for r in rows if not r.is_draft), key=lambda m: str(m.sent_at or m.created_date or "")):
+        firsts.setdefault(str(fm.conversation_id), fm)
+    return firsts
 
 
 async def _discard(conv: Conversation, task: Optional[Task]) -> None:
@@ -1251,18 +1288,21 @@ async def help_requests() -> ApiResponse:
 
     match = {"origin_project_id": project_id} if project_id else {}
     convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
+    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
+    task_ids = sorted({str(t.conversation_id) for t in tasks})
+    task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
+        match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
+    openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
+
     for conv in convs:
-        opening = await _opening_message(conv)
+        opening = openings.get(str(conv.id))
         if opening is None:
             continue  # a ticket someone else opened (the desk side), not my request
         rows.append(_request_row(conv, opening, None))
-
-    task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
-    for task in await Task.get_all(QueryFilter(match=task_match)):
-        if not task.origin_conversation:
-            continue
-        conv = await Conversation.get_one({"id": task.origin_conversation})
-        opening = await _opening_message(conv) if conv else None
+    for task in tasks:
+        conv = task_convs.get(str(task.conversation_id))
+        opening = openings.get(str(conv.id)) if conv else None
         if conv is None or opening is None:
             continue
         rows.append(_request_row(conv, opening, task))

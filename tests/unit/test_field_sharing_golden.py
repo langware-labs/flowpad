@@ -248,17 +248,12 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # `git_origin`: re-declared PRIVATE here, so this type keeps the
             # pre-2259df26 answer while the base now shares it.
             # `placement`: where THIS machine keeps the row (repo folder vs instance-only) — a receiver decides its own.
-            # `origin_conversation`: a local conversation row id — the hub's task has no such field, and a
-            # shared task's save round-trips through the hub (the Vibe help button lost its link that way).
-            # `origin_message`: the message "Task it" made it from — a local row id, same reason.
             [
                 "origin",
                 "my_process_id",
                 "project_name",
                 "project_root",
                 "placement",
-                "origin_conversation",
-                "origin_message",
             ],
             BASE_LOCAL_ONLY,
             [
@@ -310,6 +305,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # string, so a hub refresh must never turn an agent's reply back into a person.
             # `reactions`: who reacted with what on a channel message, projected from the SourceItem.
             # `mark`: what a channel message did (a review's verdict), projected from the SourceItem.
+            # `rsvp`: our answer to the calendar invite a channel message carries, projected from the SourceItem.
             # `outbound` / `delivery_failure`: this machine's outbox — "I wrote this to send" and why
             # the hub does not have it yet. Facts about this machine's sending, nowhere else.
             [
@@ -319,6 +315,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "envelope",
                 "sender",
                 "reactions",
+                "rsvp",
                 "mark",
                 "outbound",
                 "delivery_failure",
@@ -332,6 +329,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 # re-derived from the hub's metadata on every arrival.
                 "guest_message",
                 "steer",
+                # `ticket_event`: an act on a help-desk ticket, re-derived from the hub's metadata like `steer`.
+                "ticket_event",
                 # `app`: an app message's status and header line, written by this machine when it posts one.
                 "app",
                 # `message_processing`: this machine's classification, tag provenance and automation queue.
@@ -387,6 +386,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "sender",
                 "shared_context_entities",
                 "steer",
+                "ticket_event",
             ],
         ),
         (
@@ -441,6 +441,9 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
             # `channel_spec`: the channel's traits, derived locally from `channel` — never travels.
             # `address`/`started_at`/`ended_at`: who a channel conversation is with and when it ran —
             # stamped by the local projection from the channel's own messages.
+            # `room`: the room it is held in, as the channel names it — stamped by the local projection.
+            # `participants`/`untrusted_count`: the same people with their names, and how many of them the
+            # user has a held message from — trust is this machine's own.
             # `channel_provider`: the driver behind the channel (two drivers speak `whatsapp`) — local.
             # `awaits_hub`/`origin_project_id`: an ask for help captured here for the hub, and the
             # project it was asked from — this machine's bookkeeping until delivery.
@@ -461,6 +464,9 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "archived",
                 "channel_spec",
                 "address",
+                "participants",
+                "room",
+                "untrusted_count",
                 "started_at",
                 "ended_at",
                 "channel_provider",
@@ -500,6 +506,10 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "archived",
                 # Stamped by the local projection with `channel_source_id`, never by a caller.
                 "channel_answered",
+                # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.
+                "participants",
+                "room",
+                "untrusted_count",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

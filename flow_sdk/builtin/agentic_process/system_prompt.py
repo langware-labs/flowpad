@@ -18,7 +18,7 @@ Order (each layer present only when its scope applies and it has text):
 ``AGENTS``          persona / embedded agents (vibe.md, standard.md, wizards…)
 ``AUTO_OPEN``       what a vibe session's ``auto_open`` already showed
 ``LANGUAGE``        the project's ``# Language`` directive (non-English locale)
-``BROWSER``         the session's browser driver: which browser it has and what drives it
+``BROWSER``         the session's browser: its name and id, the rules for it, what drives it
 ``CREDENTIALS``     the project's credentials, by name
 ``SECRET_MANAGER``  the active vault's manager: how that vault behaves
 ``SUBJECT``         the file an app chat was opened about (``target_typeid_str``)
@@ -161,13 +161,55 @@ async def compose_layers(
         (LayerKey.AGENTS, agents_block),
         (LayerKey.AUTO_OPEN, auto_open),
         (LayerKey.LANGUAGE, await _language_layer(process)),
-        (LayerKey.BROWSER, browser.instructions() if browser is not None else ""),
+        (LayerKey.BROWSER, browser_layer(browser) if browser is not None else ""),
         (LayerKey.CREDENTIALS, await _credentials_layer(process)),
         (LayerKey.SECRET_MANAGER, await _secret_manager_layer(process)),
         (LayerKey.SUBJECT, subject_layer(process.target_typeid_str) if is_app_launch(data) else ""),
     )
     stripped = ((key, text.strip()) for key, text in candidates)
     return [PromptLayer(key=key, text=text) for key, text in stripped if text]
+
+
+#: Why a session has the browser it has, by who decided (``BrowserLaunch.source``).
+_BROWSER_WHY = {
+    "user": "the user chose it for this session",
+    "launch": "this launch names it",
+    "selected": "the browser selected on this computer",
+}
+#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user.
+_NO_BROWSER = {
+    "nothing_selected": (
+        "none is selected on this computer",
+        "`! flow browser setup` opens the browser they used last so they can name it; naming it selects it.",
+    ),
+    "not_on_this_computer": (
+        "`{asked}` is not a browser on this computer",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
+    "setup_required": (
+        "{name} (`{asked}`) is not set up yet",
+        "`! flow browser setup {asked}` opens it so they can finish setting it up.",
+    ),
+    "worker_cannot_use": (
+        "{name} (`{asked}`) cannot be used by this session's worker ({worker})",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
+}
+
+
+def browser_layer(launch: "BrowserLaunch") -> str:
+    """The ``BROWSER`` layer: the session's browser by name and id, the rules for it, then its
+    driver's own lines — or, with no browser, why and the one thing to hand the user."""
+    from flow_sdk.core import browser_drivers  # noqa: PLC0415
+    from flow_sdk.utils.templates import fill  # noqa: PLC0415
+
+    if not launch.browser:
+        why, way = _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])
+        values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
+        return fill(shipped_layer("browser_none"), {"why": fill(why, values), "way": fill(way, values)})
+    rules = fill(shipped_layer("browser"), {"name": launch.name or launch.browser, "id": launch.browser,
+                                             "why": _BROWSER_WHY.get(launch.source, _BROWSER_WHY["selected"])})
+    return "\n\n".join(part for part in (rules, browser_drivers.instructions_for(launch.kind)) if part)
 
 
 def subject_layer(target: str | None) -> str:

@@ -19,7 +19,7 @@ export function chainPrompt(process: Pick<AgenticProcess, 'worker_type' | 'sessi
 }
 
 /**
- * Chain session: pick a project (this one by default), launch a context worker there whose
+ * Forward session: pick a project (this one by default), launch a context worker there whose
  * first turn reviews this session, and open it.
  */
 export function useChainSession(process: AgenticProcess): { start: () => void; picker: ReactNode } {
@@ -62,9 +62,9 @@ export function useChainSession(process: AgenticProcess): { start: () => void; p
     >
       <DialogContent className="sm:max-w-md" data-testid="chain-session-picker">
         <DialogHeader>
-          <DialogTitle>{t`Chain session`}</DialogTitle>
+          <DialogTitle>{t`Forward session`}</DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {t`Choose where this review runs and which worker handles it.`}
+            {t`Choose the project this session is forwarded to and which worker handles it.`}
           </p>
         </DialogHeader>
         <div className="space-y-4">
@@ -88,7 +88,7 @@ export function useChainSession(process: AgenticProcess): { start: () => void; p
               {t`Cancel`}
             </Button>
             <Button type="button" disabled={!projectId} onClick={() => void launch()}>
-              {t`Start review`}
+              {t`Forward`}
             </Button>
           </div>
         </div>

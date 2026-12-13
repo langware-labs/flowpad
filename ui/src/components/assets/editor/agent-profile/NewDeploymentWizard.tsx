@@ -1,12 +1,15 @@
 import {
   ComputeNodeSize,
+  Project,
+  TypeId,
   type Agent,
   type NewPublicInviteCode,
   type PublicDeploymentMode,
   type PublicDeploymentsState,
 } from '@sdk';
+import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ExternalLink, Link2, Loader2, Server, Ticket, X } from 'lucide-react';
+import { ExternalLink, Laptop, Link2, Loader2, Server, Ticket, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
@@ -16,7 +19,6 @@ import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import {
   DEFAULT_CAP_USD,
@@ -25,8 +27,10 @@ import {
   openPcLink,
   turnOnPublicDeployments,
 } from './AgentAutoLaunchTab';
+import { NewDeploymentDialog } from './NewDeploymentDialog';
 import { useVisitorRole } from './AgentVisibilitySection';
 import { defaultInviteSize, MachineSizeChips, useMachineSizeLine } from './MachineSizeChips';
+import { OwnMachineDeploy } from './OwnMachineDeploy';
 
 type Step = 'kind' | 'settings' | 'launch' | 'code';
 const STEPS: Step[] = ['kind', 'settings', 'launch'];
@@ -46,7 +50,6 @@ export function NewDeploymentWizard({
   onOpenInvite: () => void;
 }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
   const [role] = useVisitorRole(agent, true);
   const [step, setStep] = useState<Step>('kind');
   const [mode, setMode] = useState<PublicDeploymentMode>('code');
@@ -62,6 +65,14 @@ export function NewDeploymentWizard({
   const [oneCode, setOneCode] = useState<NewPublicInviteCode | null>(null);
   const [oneName, setOneName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ownMachineOpen, setOwnMachineOpen] = useState(false);
+  // The cloud deploy opens over the agent page: the person stays where they were, with their chat beside it.
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const projectTypeId = useMemo(
+    () => (agent.project_id ? new TypeId(Project.type, agent.project_id) : null),
+    [agent.project_id],
+  );
+  const { data: project } = useEntity<Project>(projectTypeId);
   // The size of the machine the next code opens: the agent's own size until one is picked on the tile.
   const [size, setSize] = useState(() => defaultInviteSize(agent));
   const sizeLine = useMachineSizeLine();
@@ -87,7 +98,6 @@ export function NewDeploymentWizard({
     };
   }, [agent]);
 
-  const deployPage = agent.deployPagePointer;
   const at = STEPS.indexOf(step);
   const link = openPcLink(agent);
   const ready = Boolean(chosenSource) && cap !== null && cap > 0;
@@ -249,7 +259,7 @@ export function NewDeploymentWizard({
 
       <div className="mb-3">
         <h2 className="text-base font-semibold">
-          {step === 'kind' && <Trans>New deployment — who will use it?</Trans>}
+          {step === 'kind' && <Trans>New deployment — where will it run?</Trans>}
           {step === 'code' && <Trans>Here is the code — give it to one user</Trans>}
           {step === 'settings' && <Trans>Settings — how many, and who pays</Trans>}
           {step === 'launch' && <Trans>Launch — share the link</Trans>}
@@ -262,36 +272,46 @@ export function NewDeploymentWizard({
         </p>
       )}
       {step === 'kind' &&
-        !readError &&
-        (invitesOn === null ? (
+        (invitesOn === null && !readError ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row">
+            {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not. */}
+            {!readError &&
+              tile(
+                Ticket,
+                invitesOn ? t`Get an invite code` : t`Invite codes`,
+                invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
+                () => pick('code'),
+                'new-deployment-kind-code',
+                undefined,
+                <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
+              )}
+            {!readError &&
+              tile(
+                Link2,
+                t`Public link`,
+                invitesOn
+                  ? t`Already on — open it to change who can open it.`
+                  : t`Anyone with the link gets their own machine.`,
+                () => pick('link'),
+                'new-deployment-kind-link',
+              )}
             {tile(
-              Ticket,
-              invitesOn ? t`Get an invite code` : t`Invite codes`,
-              invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
-              () => pick('code'),
-              'new-deployment-kind-code',
-              undefined,
-              <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
-            )}
-            {tile(
-              Link2,
-              t`Public link`,
-              invitesOn
-                ? t`Already on — open it to change who can open it.`
-                : t`Anyone with the link gets their own machine.`,
-              () => pick('link'),
-              'new-deployment-kind-link',
+              Laptop,
+              t`Your own machine`,
+              t`Any VM — Azure, GCP, AWS, on-prem. Can sit behind a firewall.`,
+              project ? () => setOwnMachineOpen(true) : null,
+              'new-deployment-kind-own-machine',
+              agent.project_id ? undefined : t`Needs the agent's project on this hub.`,
             )}
             {tile(
               Server,
-              t`Cloud machine`,
-              t`One shared machine, always on.`,
-              deployPage ? () => navigation.openDock(deployPage) : null,
+              t`Flowpad cloud`,
+              t`We run the machine.`,
+              project ? () => setCloudOpen(true) : null,
               'new-deployment-kind-machine',
-              deployPage ? undefined : t`Needs the agent's project on this hub.`,
+              agent.project_id ? undefined : t`Needs the agent's project on this hub.`,
             )}
           </div>
         ))}
@@ -452,6 +472,24 @@ export function NewDeploymentWizard({
             </Button>
           </div>
         </div>
+      )}
+      {project && (
+        <OwnMachineDeploy
+          agent={agent}
+          project={project}
+          open={ownMachineOpen}
+          onClose={() => setOwnMachineOpen(false)}
+          onDeployed={() => onClose()}
+        />
+      )}
+      {cloudOpen && project && (
+        <NewDeploymentDialog
+          project={project}
+          presetMainAgentId={agent.id}
+          open
+          onOpenChange={setCloudOpen}
+          onLaunched={() => onClose()}
+        />
       )}
     </section>
   );

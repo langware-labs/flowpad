@@ -4,14 +4,17 @@
  * A ticket is reachable without being in it only as desk staff (the hub's `part_of_access`),
  * so "not in it" IS the staff case: they may pick it up (or just reply, which picks it up too)
  * and may close or reopen it. Anyone in it — the requester or staff who picked it up — may settle.
+ * A ticket another staffer picked up shows as theirs: it is taken over from the status button or by replying
+ * (whoever answered last holds it), not picked up.
  */
-/** A staffer's own reply picks the ticket up on the hub; the roster that says so is now stale. */
+/** A staffer's own reply picks the ticket up on the hub, or takes it over; the roster that says so is now stale.
+ *  `outside`: they are staff who are not in the ticket. */
 export function replyPickedUp(
-  canPickup: boolean,
+  outside: boolean,
   lastSenderId: string | null | undefined,
   cloudUserId: string | null | undefined,
 ) {
-  return canPickup && !!cloudUserId && lastSenderId === cloudUserId;
+  return outside && !!cloudUserId && lastSenderId === cloudUserId;
 }
 
 export function ticketAffordances(viewer: {
@@ -19,9 +22,13 @@ export function ticketAffordances(viewer: {
   cloudUserId: string | null | undefined;
   isOwner: boolean;
   isParticipant: boolean;
+  /** Another staffer picked the ticket up. */
+  pickedByOther: boolean;
 }): { canPickup: boolean; canSettle: boolean } {
-  const canPickup = viewer.helpdesk && !!viewer.cloudUserId && !viewer.isOwner && !viewer.isParticipant;
-  // Closing is the desk's: the person who asked sees a conversation, not a ticket to manage.
+  const canPickup =
+    viewer.helpdesk && !!viewer.cloudUserId && !viewer.isOwner && !viewer.isParticipant && !viewer.pickedByOther;
+  // In the conversation, closing is the desk's: the person who asked sees a conversation, not a ticket to
+  // manage. They close their own ticket from their request list (`HelpRequestList`).
   const canSettle = viewer.helpdesk && !viewer.isOwner && (viewer.isParticipant || !!viewer.cloudUserId);
   return { canPickup, canSettle };
 }

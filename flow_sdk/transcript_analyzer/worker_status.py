@@ -534,6 +534,11 @@ def _scan_reversed(
         # the previous turn's ``end_turn`` from reading as this turn's.
         if last_type is None and _is_stop_report(entry):
             continue
+        # An ``isMeta`` user row is Claude Code's own notice (a ``/goal`` it rewrites after every turn, with its
+        # ORIGINAL timestamp), not a prompt: read as one, every finished goal turn was already ``api_timeout``.
+        # Skipped anywhere, not only as the newest row: as the boundary it would hide the ``end_turn`` before it.
+        if t == "user" and entry.get("isMeta"):
+            continue
         # A compaction summary is Claude's own rewrite of the finished history, not a prompt: nothing
         # answers it, so read as a user turn it pins an idle session at ``working`` for good. It closes
         # that history like an ``end_turn`` — and stopping here keeps the tail read from widening past it.

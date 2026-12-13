@@ -187,6 +187,23 @@ def local_post(url: str, **kwargs: Any) -> "requests.Response":
     return local_request("POST", url, **kwargs)
 
 
+def tell_backend_of_sign_in() -> bool:
+    """Ask the running backend to connect to the hub with the sign-in this process just stored.
+
+    A CLI sign-in is finalized in the CLI's own short-lived process: the hub connection and the
+    message catch-up it starts end with it, and the backend that is already running keeps no
+    connection. False when no backend runs or it does not connect — the next start connects anyway."""
+    import requests  # noqa: PLC0415
+
+    port = discover_port(required=False)
+    if port is None:
+        return False
+    try:
+        return local_post(f"http://127.0.0.1:{port}/api/v1/cloud/ws/connect", timeout=15).status_code == 200
+    except requests.RequestException:
+        return False
+
+
 def bad_response_message(resp: "requests.Response") -> str:
     """Describe a response that is not the JSON envelope, naming the gate.
 

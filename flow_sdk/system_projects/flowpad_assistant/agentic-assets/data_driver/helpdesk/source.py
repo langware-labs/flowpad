@@ -48,6 +48,7 @@ from flow_sdk.sources.hub_conversations import (
 )
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
+from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG as ARRIVED_TAG
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
 CHANNEL = "helpdesk"
@@ -58,6 +59,8 @@ class HelpdeskMessageData(HubMessageData):
 
     #: Someone other than the ticket's requester wrote it: a person of the desk (or another of its agents).
     from_team: bool = False
+    #: A ``ticket_event`` line the hub writes (a pickup, a return, a close): the ticket's log, not a call to act.
+    quiet: bool = False
 
 
 #: A desk this login holds no role on: a source reading it would see no tickets and raise no error.
@@ -88,8 +91,15 @@ class HelpdeskSource(HubConversationSource):
     default_reply_mode = AgentReplyMode.AUTO
     tracks_attendance = True
     single_place = True
+    #: The customer is thanked once; later messages are relayed to the team without an answer.
+    answers_once = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: A Flowpad conversation message arriving here (the hub sends a ticket's to the desk's staff and agents) says
+    #: "pull now".
+    bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
+    #: The hub lets only the desk's support agent send a guest message, and an agent's pickup is no person attending.
+    speaks_as_agent = True
     #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
     _requesters: Mapping[str, str] = {}
 
@@ -110,7 +120,7 @@ class HelpdeskSource(HubConversationSource):
     def build(cls, binding: SourceBinding) -> "HelpdeskSource":
         from .transport import AppHub  # noqa: PLC0415
 
-        return cls(binding, hub=AppHub())
+        return cls(binding, hub=AppHub(binding.acting_as))
 
     @classmethod
     async def choices_for(cls, row: Any, field: str) -> list:
@@ -221,12 +231,21 @@ class HelpdeskSource(HubConversationSource):
         return newest_first(pool)
 
     def _item_of(self, conversation: str, fm: dict) -> MessageItem:
+        from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
+
         item = super()._item_of(conversation, fm)
+        if fm.get("kind") == FlowMessageKind.TICKET_EVENT.value:
+            # The desk's own pickup line answered as a message ran a second turn on the session still in use.
+            return MessageItem(origin=item.origin, data=item.data.model_copy(update={"quiet": True}))
         requester, sender = self._requesters.get(conversation), str(fm.get("sender_id") or "").strip()
         # An unknown requester leaves the author the customer: the less trusted of the two.
         if not requester or not sender or sender == requester:
             return item
         return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
+
+    @classmethod
+    def wants(cls, tag: str, data: dict) -> bool:
+        return tag == ARRIVED_TAG
 
     @classmethod
     def team_author(cls, data: Any) -> bool:
@@ -253,6 +272,24 @@ class HelpdeskSource(HubConversationSource):
             for row in rows
             if str(row.get("conversation_id") or "").strip() == ticket
         )
+
+    # ── steers, pulled from the hub ─────────────────────────────────────────
+    async def queued_steers(self) -> list[dict]:
+        """The steers the hub holds for the agent this source asks as: its own login on its machine, or the agent this
+        computer names (``binding.acting_as``). A source asking as a person has none."""
+        agent = await self.hub.agent()
+        return rows_of(await self.hub.get("agent", agent, "steers")) if agent else []
+
+    async def report_steer(self, message_id: str, status: str) -> None:
+        agent = await self.hub.agent()
+        if not agent:
+            raise Rejected("only an agent's own source reports its steers")
+        await self.hub.post("agent", {"status": status}, agent, "steers", sub_path=message_id)
+
+    async def hand_to_team(self, conversation: str, text: str) -> None:
+        """The reply goes to the ticket's team conversation as a draft guest message: screened like any, read only by
+        the team."""
+        await self.hub.post("conversation", {"text": text, "draft": True}, conversation, "guest_message")
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:

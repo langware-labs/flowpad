@@ -365,22 +365,38 @@ async def conversation_add_message() -> ApiResponse:
     # `--on-reply`: the session waits for the reply to this message (builtin/reply_callbacks.py).
     on_reply = str(body.pop("on_reply", "") or "").strip()
     wait_seconds = body.pop("wait_seconds", None)
+    follow = bool(body.pop("follow", False))
     if on_reply and not origin_process:
         return ApiFailResponse(
             message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
         )
-    from flow_sdk.builtin.agent_serve import REPLY_MODE_REFUSAL, deployed_agent_of, may_speak_in  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
+        REPLY_MODE_REFUSAL,
+        channel_send_refusal,
+        deployed_agent_of,
+        may_speak_in,
+        note_agent_said,
+    )
 
     # An agent a deployment runs speaks under its reply mode whichever way it writes into its channel's conversation.
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    # Any session's `send` (it names its process), not only an agent's: on a channel conversation it reaches nobody.
+    # The app's own send box names no process and is not refused.
+    if origin_process and not (body.get("is_draft") or body.get("private")):
+        wrong_command = await channel_send_refusal(body["conversation_id"])
+        if wrong_command:
+            return ApiFailResponse(message=wrong_command, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,
         pending_send=pending_send,
         origin_process=origin_process,
     )
+    sent = isinstance(response, ApiSuccessResponse) and not (body.get("is_draft") or body.get("private"))
+    if agent is not None and sent:
+        note_agent_said(body["conversation_id"])
     if on_reply and isinstance(response, ApiSuccessResponse) and isinstance(response.data, dict):
         from datetime import timedelta  # noqa: PLC0415
 
@@ -394,6 +410,7 @@ async def conversation_add_message() -> ApiResponse:
                 str(message_id),
                 on_reply,
                 timedelta(seconds=float(wait_seconds)) if wait_seconds else None,
+                follow=follow,
             )
         except ValueError as exc:
             response.data["waiting"] = {"error": str(exc)}
@@ -470,7 +487,7 @@ async def conversation_send_external() -> ApiResponse:
 
     Returns as soon as the send is DISPATCHED, not when it lands: an agent turn
     is tens of seconds and the conversation must stay usable. The reply appears
-    by the ordinary ingest route once the worker records it, sorted into place
+    by the ordinary ingest route once the send records it, sorted into place
     by its own timestamp — there is no outbound rendering path.
     """
     from flow_sdk.stream_inbox.outbound import dispatch_channel_reply  # noqa: PLC0415
@@ -558,6 +575,25 @@ async def flow_message_react() -> ApiResponse:
     except (SourceError, ValueError, LookupError) as exc:
         return channel_refusal(exc)
     return ApiSuccessResponse(data={"reactions": [r.model_dump(mode="json") for r in reactions]})
+
+
+@action.post(action_name="answer_invite", types=["flow_message"])
+async def flow_message_answer_invite() -> ApiResponse:
+    """``POST /graph/flow_message/<id>/answer_invite`` ``{answer}`` — answer the calendar invite a channel
+    message carries: ``accepted``, ``declined`` or ``tentative``. Synchronous, so the channel's refusal
+    reaches the person who clicked. Answers ``{rsvp}``."""
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.invites import answer_invite  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="answer_invite: target message typeid required")
+    body = await request_info.get_post_data() or {}
+    try:
+        await answer_invite(request_info.target_entity_typeid.id, str(body.get("answer") or "").strip().lower())
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={})
 
 
 @action.post(action_name="act", types=["conversation"])

@@ -42,6 +42,10 @@ export interface CloudSchedule {
   prompt: string;
   project_id?: string | null;
   enabled?: boolean;
+  /** The deployment each run goes to; empty: the agent's one deployment. */
+  runs_on?: string;
+  /** Who gets each run's result (email), in a new conversation per run. */
+  deliver_to?: string;
 }
 
 /**
@@ -231,6 +235,8 @@ export interface ITrigger extends IEntity {
   timezone?: string | null;
   /** The place (Deployment id) a schedule runs on; empty = every machine (legacy). */
   runs_on?: string | null;
+  /** Who gets each run's result — this machine's row only, never the trigger's file. */
+  deliver_to?: string | null;
   next_run?: Date;
   last_run?: Date;
   instruction?: string;
@@ -270,6 +276,7 @@ export interface TriggerActionRow {
   callback_name?: string | null;
   target_type_id?: string | null;
   prompt?: string | null;
+  deliver_to?: string | null;
 }
 
 // `implements ITrigger` only checks the class; it contributes no members, so every
@@ -316,6 +323,7 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   timezone?: string | null;
   /** The place (Deployment id) a schedule runs on; empty = every machine (legacy). */
   runs_on?: string | null;
+  deliver_to?: string | null;
   next_run?: Date;
   last_run?: Date;
   instruction?: string;
@@ -360,6 +368,7 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     this.sched_trigger_type = entity.sched_trigger_type;
     this.timezone = entity.timezone ?? null;
     this.runs_on = entity.runs_on ?? null;
+    this.deliver_to = entity.deliver_to ?? null;
     this.next_run = entity.next_run;
     this.last_run = entity.last_run;
     this.instruction = entity.instruction;
@@ -613,7 +622,15 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
       expr: schedule.expr,
       sched_trigger_type: schedule.sched_trigger_type ?? 'cron',
       timezone: schedule.timezone,
-      actions: [{ action_type: 'run_agent', target_type_id: agent, prompt: schedule.prompt }],
+      actions: [
+        {
+          action_type: 'run_agent',
+          target_type_id: agent,
+          prompt: schedule.prompt,
+          ...(schedule.deliver_to ? { deliver_to: schedule.deliver_to } : {}),
+        },
+      ],
+      ...(schedule.runs_on ? { runs_on: schedule.runs_on } : {}),
       enabled: schedule.enabled ?? true,
       project_id: schedule.project_id ?? null,
     };

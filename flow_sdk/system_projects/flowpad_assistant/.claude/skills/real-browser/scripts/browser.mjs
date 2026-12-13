@@ -4,16 +4,19 @@
 // so the same script runs from bash, Git Bash and PowerShell on macOS, Linux and
 // Windows. Every command prints what it did.
 //
+// The agent profile's window is Flowpad's internal browser. Flowpad owns it: this
+// script starts, finds, raises and closes it only through `flow browser window`,
+// and keeps nothing about it. What it keeps is its own chrome-devtools session.
+//
 //   browser start          launch the user's installed Chrome (or Edge) on the agent profile
 //   browser start --real   attach to the user's own running Chrome (consent flow)
 //   browser run <tool> …   run one chrome-devtools tool in this instance's session
-//   browser front          ask the OS to bring the agent's browser window forward, by pid
+//   browser front          ask Flowpad to bring the agent's browser window forward
 //   browser status         print mode, browser, pid, port, session
-//   browser stop           end the session; closes the browser only if this script launched it
-import { spawn, spawnSync } from 'node:child_process';
+//   browser stop           end the session; closes the agent's browser window, never the user's own
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -21,8 +24,8 @@ const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
 const INSTANCE = process.env.FLOW_INSTANCE || 'prod';
 const BASE = path.join(os.homedir(), '.flow', 'instances', INSTANCE, 'browser');
-const STATE = path.join(BASE, 'state.json');
-const PROFILE = path.join(BASE, 'profile');
+// This script's own: which browser it is attached to (`agent` | `real`) and its chrome-devtools session.
+const STATE = path.join(BASE, 'skill.json');
 fs.mkdirSync(BASE, { recursive: true });
 
 const fail = (code, ...lines) => { for (const l of lines) console.error(l); process.exit(code); };
@@ -43,24 +46,19 @@ function cli(args, opts = {}) {
   return spawnSync(line, { shell: true, encoding: 'utf8', ...opts });
 }
 
-// The user's installed browsers, preferred first. Edge is last on purpose: it is
-// what a Windows user has when they never installed Chrome.
-function findBrowser() {
-  const env = process.env;
-  const candidates = [env.CHROME_BIN];
-  if (MAC) candidates.push(
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    path.join(os.homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
-    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge');
-  else if (WIN) for (const root of [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean)) candidates.push(
-    path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    path.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
-  else for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge']) {
-    const r = spawnSync('which', [name], { encoding: 'utf8' });
-    if (r.status === 0) candidates.push(r.stdout.trim());
-  }
-  if (WIN) candidates.sort((a, b) => Number(/msedge/i.test(a ?? '')) - Number(/msedge/i.test(b ?? '')));
-  return candidates.find(c => c && fs.existsSync(c));
+// Flowpad's internal browser window, through its one entry point. Answers
+// `{up, pid, port, browser, was_up}` (`was_up`: it ran before this change); a refusal exits with
+// the code the caller acts on.
+const WINDOW_EXIT = { NO_BROWSER: 2, BROWSER_DID_NOT_START: 3 };
+function flowWindow(change) {
+  const r = WIN
+    ? spawnSync(`flow browser window ${change}`, { shell: true, encoding: 'utf8' })
+    : spawnSync('flow', ['browser', 'window', change], { encoding: 'utf8' });
+  const last = text => { try { return JSON.parse((text ?? '').trim().split('\n').pop()); } catch { return null; } };
+  if (r.status === 0) return last(r.stdout) ?? {};
+  const refused = last(r.stderr) ?? {};
+  fail(WINDOW_EXIT[refused.error_code] ?? 3, `${refused.error_code ?? 'WINDOW_FAILED'}: ${refused.error ?? (r.stderr || 'the `flow` command did not answer')}`,
+    ...(refused.error_code === 'NO_BROWSER' ? [`  ${SETUP}`] : []));
 }
 
 // Chrome's own data dir — where --autoConnect looks for DevToolsActivePort.
@@ -70,15 +68,6 @@ function userChromeDir() {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'google-chrome');
 }
 
-const pidAlive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
-async function cdpUp(port) {
-  try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
-}
-const agentAlive = async () => state.mode === 'agent' && pidAlive(state.pid) && await cdpUp(state.port);
-const freePort = () => new Promise(res => {
-  const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
-});
-
 // `chrome-devtools start` RESTARTS a running daemon, which would cut off another
 // agent mid-call on the same session — so start only when none is running.
 function startDaemon(connectArgs) {
@@ -87,30 +76,12 @@ function startDaemon(connectArgs) {
   if (r.status !== 0) fail(6, 'DAEMON_FAILED:', r.stdout ?? '', r.stderr ?? '');
 }
 
-async function startAgent() {
-  if (await agentAlive()) {
-    console.log(`reusing agent browser pid=${state.pid} port=${state.port}`);
-  } else {
-    const exe = findBrowser();
-    if (!exe) fail(2, 'NO_BROWSER: neither Chrome nor Edge is installed.', `  ${SETUP}`);
-    const port = await freePort();
-    const log = fs.openSync(path.join(BASE, 'browser.log'), 'w');
-    const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${PROFILE}`,
-      '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: ['ignore', log, log] });
-    child.unref();
-    for (let i = 0; i < 75 && !(await cdpUp(port)); i++) {
-      if (!pidAlive(child.pid)) break;
-      await new Promise(r => setTimeout(r, 200));
-    }
-    if (!(await cdpUp(port))) fail(3,
-      'BROWSER_DID_NOT_START: the agent profile may already be open in another browser process',
-      `  profile: ${PROFILE}`, fs.readFileSync(path.join(BASE, 'browser.log'), 'utf8').split('\n').slice(-5).join('\n'));
-    state = { mode: 'agent', browser: exe, pid: child.pid, port, session: state.session };
-    console.log(`launched agent browser ${path.basename(exe)} pid=${child.pid} port=${port} profile=${PROFILE}`);
-  }
-  state.session ||= randomUUID();
+function startAgent() {
+  const now = flowWindow('start');
+  console.log(`${now.was_up ? 'reusing' : 'launched'} agent browser ${now.browser} pid=${now.pid} port=${now.port}`);
+  state = { mode: 'agent', session: state.mode === 'agent' && state.session ? state.session : randomUUID() };
   saveState(state);
-  startDaemon(['--browserUrl', `http://127.0.0.1:${state.port}`]);
+  startDaemon(['--browserUrl', `http://127.0.0.1:${now.port}`]);
   console.log(`session=${state.session} ready`);
 }
 
@@ -137,20 +108,15 @@ function startReal() {
 }
 
 function front() {
-  if (state.mode !== 'agent' || !pidAlive(state.pid)) fail(1, `nothing to bring forward (mode=${state.mode ?? 'none'}); ask the user to switch to the window`);
-  const r = MAC
-    ? spawnSync('osascript', ['-l', 'JavaScript', '-e', `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${state.pid}).activateWithOptions(3)`])
-    : WIN
-      ? spawnSync('powershell', ['-NoProfile', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate(${state.pid}) | Out-Null`])
-      : { status: 1 };
-  if (r.status !== 0) fail(1, 'could not request focus on this OS; ask the user to switch to the window');
-  console.log(`focus requested for agent browser pid=${state.pid}; the OS may keep a full-screen app in front, so confirm with the user`);
+  if (state.mode !== 'agent' || !flowWindow('status').up) fail(1, `nothing to bring forward (mode=${state.mode ?? 'none'}); ask the user to switch to the window`);
+  const now = flowWindow('front');
+  console.log(`focus requested for agent browser pid=${now.pid}; the OS may keep a full-screen app in front, so confirm with the user`);
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'start':
-    if (rest[0] === '--real') startReal(); else await startAgent();
+    if (rest[0] === '--real') startReal(); else startAgent();
     break;
   case 'run': {
     if (!state.session) fail(5, "NOT_STARTED: run 'browser start' first");
@@ -158,17 +124,15 @@ switch (cmd) {
     process.exit(r.status ?? 1);
   }
   case 'front': front(); break;
-  case 'status':
-    console.log(`mode=${state.mode ?? 'none'} browser=${state.browser ?? ''} pid=${state.pid ?? ''} port=${state.port ?? ''} session=${state.session ?? ''}`);
+  case 'status': {
+    const now = state.mode === 'agent' ? flowWindow('status') : {};
+    console.log(`mode=${state.mode ?? 'none'} browser=${now.browser ?? ''} pid=${now.pid ?? ''} port=${now.port ?? ''} session=${state.session ?? ''}`);
     if (state.session) process.stdout.write(cli(['status', '--sessionId', state.session]).stdout ?? '');
     break;
+  }
   case 'stop':
     if (state.session) cli(['stop', '--sessionId', state.session]);
-    if (state.mode === 'agent' && state.pid && pidAlive(state.pid)) {
-      if (WIN) spawnSync('taskkill', ['/PID', String(state.pid), '/T', '/F'], { stdio: 'ignore' });
-      else process.kill(state.pid);
-      console.log(`closed agent browser pid=${state.pid}`);
-    }
+    if (state.mode === 'agent' && flowWindow('stop').was_up) console.log('closed agent browser');
     fs.rmSync(STATE, { force: true });
     console.log('stopped');
     break;

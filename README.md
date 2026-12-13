@@ -4,6 +4,8 @@ id: 4a1f6926-a591-55ab-94d7-5abbfdd3d6db
 
 # Flowpad
 
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 A local-first AI development environment powered by Claude Code. Run AI-assisted workflows directly on your machine with full control over your data.
 
 ## Install
@@ -134,4 +136,8 @@ Flowpad is open source. To set up a local development environment, run the tests
 
 ## License
 
-Copyright (c) 2024 Langware Labs. All rights reserved.
+Flowpad is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+Copyright Langware Inc.
+
+Third-party components included in or distributed with Flowpad remain under their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

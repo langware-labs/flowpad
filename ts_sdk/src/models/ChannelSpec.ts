@@ -47,6 +47,8 @@ export interface IChannelSpec {
   quotes?: boolean;
   /** People can put an emoji on a message here, and so can we. */
   reacts?: boolean;
+  /** A calendar invite that arrives here can be answered Yes / No / Maybe. */
+  answers_invites?: boolean;
   needs_cloud_login: boolean;
   hosts_sessions: boolean;
   /** Verbs on the whole conversation this channel offers. */

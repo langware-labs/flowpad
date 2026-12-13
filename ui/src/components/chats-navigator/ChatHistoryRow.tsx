@@ -1,14 +1,13 @@
-import { AgenticProcess, TypeId, WorkerStatus, copyToClipboard } from '@sdk';
+import { AgenticProcess, SessionStatus, TypeId, copyToClipboard, isWorking } from '@sdk';
 import { useMemo, type ComponentType } from 'react';
 import { cn, RAIL_DIM_WHEN_CLOSED } from '@src/lib/utils';
-import { Check, Copy, List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
+import { Copy, List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { WorkerIcon, pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import type { WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
-import { useIsBurning, useWorkerStatus } from '@src/store/pending-actions-store';
-import { compactWorkerStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
+import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { sessionDetailsText } from '@src/components/terminal/interactive-terminal/SessionInfoPopover';
 import { ChatPromptsPopover } from './ChatPromptsPopover';
@@ -120,26 +119,13 @@ export function ChatHistoryRow({
   const { data: watched } = useEntity<AgenticProcess>(typeId, { enabled: !!cached });
   const process = watched ?? cached;
   const title = pickHistoryTitle(process, entry);
-  // Live "this chat is working" signal — true while its worker is mid-turn.
-  const busy = useIsBurning(entry.agentic_process_id);
-  // Live tracker first; a non-live chat falls back to its cached process.
-  const liveStatus = useWorkerStatus(entry.agentic_process_id);
-  // A past session with no live tracker and no process has no worker: it is inactive.
-  const workerStatus = liveStatus ?? (process ? process.workerStatus : WorkerStatus.INACTIVE);
-  // Every busy state draws one spinner; the tooltip names the actual status.
-  // A met /goal → green check; else the worker status's own mark (Unknown when none is known).
-  const cfg = compactWorkerStatusConfig(workerStatus);
-  const mark =
-    busy || cfg.animate
-      ? {
-          key: 'busy',
-          icon: Loader2,
-          cls: 'animate-spin text-emerald-500',
-          label: cfg.animate ? cfg.label : t`Working…`,
-        }
-      : process?.goal_met
-        ? { key: 'goal_met', icon: Check, cls: 'text-emerald-500', label: t`Goal completed` }
-        : { key: workerStatus ?? WorkerStatus.UNKNOWN, icon: cfg.icon, cls: cfg.color, label: cfg.label };
+  // The session's saved status draws the mark; a past session with no process row has ended.
+  const status = process?.status ?? SessionStatus.CLOSED;
+  const busy = isWorking(status);
+  const cfg = sessionStatusConfig(status, { dismissed: process?.dismissed });
+  const mark = busy
+    ? { key: status, icon: Loader2, cls: 'animate-spin text-emerald-500', label: cfg.label }
+    : { key: status, icon: cfg.icon, cls: cfg.color, label: cfg.label };
   // Project · branch survive only as a hover tooltip on the row (no visible subline).
   const meta = [entry.project_name, entry.git_branch].filter(Boolean).join(' · ');
   const hasMsgs = !!entry.message_count && entry.message_count > 0;
@@ -172,8 +158,8 @@ export function ChatHistoryRow({
       title={meta || undefined}
     >
       <div className="flex items-center gap-1.5">
-        {/* Leftmost status gutter — spinner while working, green check for a met /goal, else the worker
-            status's mark; reserved so rows stay aligned. Hovering it opens the status card (the tab card's delay). */}
+        {/* Leftmost status gutter — the session status's mark; reserved so rows stay aligned. Hovering it
+            opens the status card (the tab card's delay). */}
         {/* Its own provider: the row also renders outside the app's root provider (lists, tests). */}
         <TooltipProvider delayDuration={600}>
           <Tooltip>

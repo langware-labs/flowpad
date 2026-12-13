@@ -24,7 +24,7 @@ from flow_sdk.core.network.connections import (
     remove_connection as remove_registry_connection,
 )
 
-from .ws_rest import handle_rest_message
+from .ws_rest import forget_keystroke_nodes, handle_rest_message
 
 websocket_router = APIRouter()
 
@@ -428,10 +428,11 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
                     _announce_tab_ready(connection_id, info)
                     # Mirror remote entities in this context to hub watches so
                     # the hub fans their updates back to us (cross-user live
-                    # updates). Cloud-facing + best-effort; never breaks the WS.
+                    # updates). Cloud-facing + best-effort, in the background: it loads every
+                    # context entity and may call the hub, and this lane carries the terminals.
                     from flow_sdk.cloud_client.context_watch import browser_context_watch
 
-                    await browser_context_watch.on_context(connection_id, ctx)
+                    browser_context_watch.submit(connection_id, ctx)
 
         elif message_type == "ui_command_result":
             # A tab's answer to a ``run_script`` ui_command — the one request/response on that channel.
@@ -595,11 +596,12 @@ async def _cleanup_connection(connection_id: str, disconnect_reason: str) -> Non
     # other connection still holds in context).
     from flow_sdk.cloud_client.context_watch import browser_context_watch
 
-    await browser_context_watch.on_disconnect(connection_id)
+    browser_context_watch.on_disconnect(connection_id)
 
     # Park this connection's PTY subscriptions (kept, not closed) so a
     # reconnect of the same id auto-restores delivery. PTYs stay alive.
     _dispatch_pty_ws_lifecycle(connection_id, "disconnect", disconnect_reason)
+    forget_keystroke_nodes(connection_id)
 
     logger.info(
         f"Client {connection_id} removed (reason={disconnect_reason}). "

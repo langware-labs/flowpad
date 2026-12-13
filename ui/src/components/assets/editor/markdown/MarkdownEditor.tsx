@@ -630,12 +630,13 @@ function MarkdownEditorContent({
         return;
       }
       // Relative link: the path first, then a search by file name.
-      void resolveSmartLink(fsRef, href, assetType).then((answer) => {
+      const assetPath = (editEntity as { asset_ref?: string } | undefined)?.asset_ref;
+      void resolveSmartLink(fsRef, href, assetType, assetPath).then((answer) => {
         if (answer.kind === 'open') navigation.openDock(answer.pointer);
         else setLinkSuggest(answer);
       });
     },
-    [fsRef, currentDock, navigation, wikiLinkTarget, nested],
+    [fsRef, editEntity, currentDock, navigation, wikiLinkTarget, nested],
   );
 
   // Deep-link scroll: when opened with a `fragment` (wiki anchor), scroll to the

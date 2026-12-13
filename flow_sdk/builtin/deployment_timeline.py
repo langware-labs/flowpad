@@ -80,9 +80,9 @@ async def _scan(deployment, *, conversation: Optional[str] = None, per_conversat
     """Every event on *deployment* — or only in *conversation* — at most *per_conversation* messages each."""
     from flow_sdk.builtin.agent_serve import admits, answers_here, turns_of  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
 
     scan = _Scan()
     match: dict[str, Any] = {"deployment_id": deployment.id}
@@ -162,7 +162,7 @@ async def _scan(deployment, *, conversation: Optional[str] = None, per_conversat
             at = _utc(record.get("at")) if isinstance(record, dict) else None
             if at is not None:
                 scan.events.append(TimelineEvent(at=at, kind="turn_started", who=scan.agent_name, text=str(process.name or ""), **common))
-        if str(getattr(process, "status", "")) == ProcessStatus.FAILED.value:
+        if is_session_error(str(getattr(process, "status", ""))):
             at = _utc(getattr(process, "updated_date", None))
             if at is not None:
                 reason = str(getattr(process, "start_failure", "") or "")
@@ -189,11 +189,11 @@ def _status(
     conversation_id: str, process, events: list[TimelineEvent], live: set[str], timeout: Optional[int] = None,
     ended_at: Optional[datetime] = None,
 ) -> str:
-    from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import is_working  # noqa: PLC0415
 
     if conversation_id in live:
         return "live"
-    if process is not None and is_turn_busy(process):
+    if process is not None and is_working(process.status):
         return "working"
     if ended_at is not None:  # the conversation says so: a call hung up, a chat the timeout retired
         return "ended"

@@ -37,7 +37,6 @@ from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.utils.serialization import now_epoch_ms
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
         AgentOptions,
         WorkerExecutionInfo,
@@ -45,6 +44,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
     from flow_sdk.builtin.faas.pty_session import Pty
     from flow_sdk.fs_store.type_id import TypeId
+    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
 logger = logging.getLogger(__name__)
 
@@ -480,8 +480,13 @@ class Shell(Entity):
 
         return True
 
-    def _live_pty_matches_spawn_args(self, spawn_args: list[str]) -> bool:
-        """True if the current live PTY already runs the requested direct worker."""
+    def _live_pty_matches_spawn_args(self, spawn_args: list[str], live_session_id: str | None = None) -> bool:
+        """True if the current live PTY already runs the requested direct worker.
+
+        ``live_session_id`` is the session the live worker reports now. A harness can move a
+        worker off the id it was launched with; when the requested session is that one, the
+        launch-time id on its argv is not a mismatch.
+        """
         if not self.compute_node_id or not spawn_args:
             return False
 
@@ -498,6 +503,8 @@ class Shell(Entity):
         expected_session_id = self._argv_flag_value(spawn_args, "--session-id") or self._argv_flag_value(
             spawn_args, "--resume"
         )
+        if live_session_id and live_session_id == expected_session_id:
+            expected_session_id = None
         return self._cmdline_matches_expected(
             cmdline,
             expected_exe=spawn_args[0],
@@ -614,6 +621,7 @@ class Shell(Entity):
         connection_id: str | None = None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        live_session_id: str | None = None,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -639,7 +647,7 @@ class Shell(Entity):
             existing = cn.get_pty(self.id)
 
             if existing and existing.is_alive:
-                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args):
+                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args, live_session_id):
                     await existing.kill()
                     existing = None
                 else:
@@ -659,6 +667,10 @@ class Shell(Entity):
                 return False
             elif self.status in ("running", "closed"):
                 await self._cleanup_stale_session()
+            if existing is None and self._session_id():
+                # No handle at all (a backend restart) is no proof either: a detached worker can
+                # still run the session, and a fresh ``--resume`` beside it answers everything twice.
+                await self.terminate_worker()
 
             # A terminal on this node sees the project's ATTACHED secrets, the
             # same set a worker gets. Transient: it reaches the child process
@@ -747,6 +759,31 @@ class Shell(Entity):
             return False
         return owner == get_instance_settings().instance_name
 
+    async def detached_workers(self) -> list[psutil.Process]:
+        """Workers still running this shell's session with no live PTY of this backend attached:
+        the terminal link was lost (a backend restart, a dead PTY reader) but the process kept the
+        session. Such a worker is not dead — relaunching beside it puts two workers on one session.
+        Empty while the PTY is alive (its worker is attached, not detached) or without a session."""
+        session_id = self._session_id()
+        if not session_id:
+            return []
+        if self.compute_node_id:
+            pty_handle = self.compute_node.get_pty(self.id)
+            if pty_handle is not None and pty_handle.is_alive:
+                return []
+        return await asyncio.to_thread(self._session_worker_procs, session_id, set())
+
+    def _session_id(self) -> str | None:
+        """The worker session this shell last launched (``--session-id``/``--resume``), or None.
+        It is the id on the worker's argv and stays so when the harness moves the worker to
+        another session: the process follows the live id, the shell keeps the launch id."""
+        launch_cmd = getattr(self, "last_launch_cmd", None)
+        return launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+
+    async def is_detached(self) -> bool:
+        """Whether a worker runs this shell's session with no terminal attached (``detached_workers``)."""
+        return bool(await self.detached_workers())
+
     async def terminate_worker(self) -> None:
         """Gracefully kill EVERY worker on this shell's session and wait for full reap.
 
@@ -776,8 +813,7 @@ class Shell(Entity):
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
 
-        launch_cmd = getattr(self, "last_launch_cmd", None)
-        session_id = launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+        session_id = self._session_id()
         if session_id:
             seen = {p.pid for p in victims}
 
@@ -1564,11 +1600,11 @@ class Shell(Entity):
         if self.agentic_process_id:
             try:
                 from flow_sdk.builtin.agentic_process import AgenticProcess
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 owner = await AgenticProcess.get_by_id(self.agentic_process_id)
                 if owner is not None and owner.shell_id == self.id:
-                    owner.status = ProcessStatus.STOPPING.value
+                    owner.apply_status(StatusEvent.EXIT_REQUESTED)
                     owner.context_data = {
                         **owner.context_data,
                         "_shell_exit_pending": True,
@@ -1604,7 +1640,7 @@ class Shell(Entity):
         # read cannot race the PTY reader thread's on_exit callback.
         if owner is not None:
             try:
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 latest_owner = await type(owner).get_by_id(owner.id)
                 if latest_owner is not None and latest_owner.shell_id == self.id:
@@ -1612,7 +1648,7 @@ class Shell(Entity):
                         key: value for key, value in latest_owner.context_data.items() if key != "_shell_exit_pending"
                     }
                     latest_owner.sidecar_shell_id = None
-                    latest_owner.status = ProcessStatus.STOPPED.value
+                    latest_owner.apply_status(StatusEvent.WORKER_EXITED)
                     latest_owner.visible = False
                     await latest_owner.save()
             except Exception as e:

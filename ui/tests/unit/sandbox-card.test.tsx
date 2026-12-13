@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   // This machine's own remote control (the desktop's local route) and the account's access keys.
   ownStatus: vi.fn(),
   listAccessKeys: vi.fn(),
+  // What a person's own machine answers about its remote control, asked through the hub.
+  remoteStatus: vi.fn(),
 }));
 
 vi.mock('@sdk', async (importOriginal) => {
@@ -37,6 +39,8 @@ vi.mock('@sdk', async (importOriginal) => {
     dataManager: { ...(actual.dataManager as object), delete: vi.fn(() => Promise.resolve()) },
     remoteControlService: { status: h.ownStatus },
     listAccessKeys: h.listAccessKeys,
+    remoteAccess: { status: h.remoteStatus },
+    deviceKey: () => Promise.resolve({ deviceId: 'dev-1', code: '4F2A' }),
   };
 });
 vi.mock('@src/navigation/hub-runtime', () => ({ isHubOnly: () => h.hubOnly }));
@@ -114,6 +118,7 @@ beforeEach(() => {
   // By default the machine answers nothing and the account's keys are not read, as before these existed.
   h.ownStatus.mockRejectedValue(new Error('no backend'));
   h.listAccessKeys.mockRejectedValue(new Error('no backend'));
+  h.remoteStatus.mockRejectedValue(new Error('no backend'));
   (dataContext as unknown as { bootstrapInfo: unknown }).bootstrapInfo = { sandboxes_enabled: true };
   h.sandboxes.length = 0;
   for (const k of Object.keys(h.details)) delete h.details[k];
@@ -365,9 +370,10 @@ describe('one card per machine inside the desktop app', () => {
     expect(screen.getByTestId('machine-filter-all').textContent).toContain('(1)');
   });
 
-  it('on the hub nothing changes: the hub node keeps its card, its line and Connect a shell', async () => {
+  it('on the hub, a machine no device was added to keeps its card, its line and Connect a shell', async () => {
     h.hubOnly = true;
     h.sandboxes.shift();
+    h.remoteStatus.mockResolvedValue({ open: false, devices_count: 0, device: 'unknown' });
     renderHome();
 
     expect((await screen.findByTestId('sandbox-access-key-state')).textContent).toBe(
@@ -376,6 +382,17 @@ describe('one card per machine inside the desktop app', () => {
     expect(screen.getByTestId('sandbox-name').textContent).toBe('@MacBook Pro');
     expect(screen.getByTestId('machine-connect').textContent).toBe('Connect a shell');
     expect(h.ownStatus).not.toHaveBeenCalled();
+  });
+
+  it('on the hub, a machine with this phone on its list says Locked and offers Unlock', async () => {
+    h.hubOnly = true;
+    h.sandboxes.shift();
+    h.remoteStatus.mockResolvedValue({ open: false, devices_count: 1, device: 'approved', running: false });
+    renderHome();
+
+    expect((await screen.findByTestId('remote-access-line')).textContent).toBe('Remote control · LockedUnlock');
+    expect(h.remoteStatus).toHaveBeenCalledWith('compute_node-node-m', 'dev-1');
+    expect(screen.queryByTestId('sandbox-access-key-state')).toBeNull();
   });
 });
 

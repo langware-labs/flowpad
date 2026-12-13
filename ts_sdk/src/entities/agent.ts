@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import { launchSurfaceField } from '../process/launch-surface';
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { QueryFilter, QueryRequest } from '../FlowSync/query';
@@ -76,7 +77,7 @@ export interface AgentAutoLaunchState {
  */
 /** One thing an agent needs (`agent.requirement`). Never a value. */
 export interface AgentRequirement {
-  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding';
+  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding' | 'tool';
   name: string;
   vars: string[];
   scopes: string[];
@@ -263,6 +264,14 @@ export interface AgentReadinessItem {
   remedy: '' | 'use_mine' | 'authorize';
 }
 
+/** Mirrors `flow_sdk.schema.data_spec.requirement_spec.ADVISORY_KINDS`: a missing one never refuses a deploy. */
+export const ADVISORY_REQUIREMENT_KINDS: ReadonlySet<AgentRequirement['kind']> = new Set([
+  'funding',
+  'credential',
+  'variable',
+  'tool',
+]);
+
 export interface AgentReadiness {
   agent_id: string;
   deployment_id: string;
@@ -327,6 +336,10 @@ export class Agent extends APIEntity<Agent> {
   // harness allows, an empty list revokes it. Never normalize one to the other.
   tools?: string[] | null;
   disallowed_tools?: string[] | null;
+  /** Under `permission_mode` `dontAsk`, the only tool patterns it may use (Claude). */
+  allowed_tools?: string[] | null;
+  /** Run without the machine owner's own instruction files (their user CLAUDE.md and rules). */
+  ignore_user_instructions?: boolean | null;
   skills: string[];
   mcp_servers: string[];
   /** SubAgent NAMES this agent may delegate to. */
@@ -410,6 +423,8 @@ export class Agent extends APIEntity<Agent> {
     // Preserve the tri-state: absent stays absent, [] stays [].
     this.tools = entity.tools;
     this.disallowed_tools = entity.disallowed_tools;
+    this.allowed_tools = entity.allowed_tools;
+    this.ignore_user_instructions = entity.ignore_user_instructions;
     this.skills = entity.skills || [];
     this.mcp_servers = entity.mcp_servers || [];
     this.subagents = entity.subagents || [];
@@ -1073,7 +1088,7 @@ export interface AgentChannels {
   deployments: {
     typeid: string;
     node_typeid: string | null;
-    agent_mode?: 'shared' | 'private';
+    agent_mode?: AgentMode;
     channels?: string[];
     idle_pause_seconds?: number | null;
     template_deployment_id?: string | null;

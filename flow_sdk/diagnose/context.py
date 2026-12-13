@@ -83,12 +83,12 @@ async def _session(typeid: str) -> Optional[SessionState]:
 
 async def _other_sessions(typeid: Optional[str]) -> list[SessionState]:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     running = await AgenticProcess.get_all(
         QueryFilter(
-            match={"status": ProcessStatus.RUNNING.value},
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
             order_by=[{"updated_date": "desc"}],
             limit=MAX_OTHER_SESSIONS + 1,
         )

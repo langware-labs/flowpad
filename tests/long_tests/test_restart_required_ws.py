@@ -17,7 +17,9 @@ from typing import Any, Callable
 
 import pytest
 
+from flow_sdk.builtin.agentic_process import session_status as ss
 from tests.test_settings import test_service_config
+from tests.utils.session_status import set_status
 
 pytestmark = [
     pytest.mark.skipif(
@@ -144,7 +146,7 @@ def _setup_running_process(tc, worker_type: str) -> str:
         # Now force RUNNING and capture the snapshot. The save-hook is
         # suppressed during start() lifecycle; here we mimic that by setting
         # last_started_hash before the RUNNING save so the hook sees a match.
-        proc.status = "running"
+        set_status(proc, ss.READY)
         proc.last_started_hash = proc._restart_snapshot()
         proc.restart_required = False
         await proc.save()
@@ -403,14 +405,14 @@ def test_not_running_gate_blocks_flip(worker_type: str):
 
         async def _create() -> str:
             from flow_sdk.builtin.agentic_process import AgenticProcess
-            proc = AgenticProcess(id=str(uuid.uuid4()), worker_type=worker_type)
+            proc = AgenticProcess(id=str(uuid.uuid4()), worker_type=worker_type, status=ss.CLOSED)
             await proc.save()
             return proc.id
 
         proc_id = asyncio.run(_create())
 
-        # status defaults to "new"; explicitly seed last_started_hash so the
-        # only thing keeping the flag at False is the RUNNING gate.
+        # No worker is up (``closed``); explicitly seed last_started_hash so the
+        # only thing keeping the flag at False is the ``worker_up`` gate.
         resp = tc.put(
             f"/api/v1/graph/agentic_process/{proc_id}",
             json={"last_started_hash": "STALE_HASH"},
@@ -427,7 +429,7 @@ def test_not_running_gate_blocks_flip(worker_type: str):
             )
             assert resp.status_code == 200
 
-            # Tracked-field mutation. status is NEW so the gate blocks the flip.
+            # Tracked-field mutation. No worker is up, so the gate blocks the flip.
             resp = tc.put(
                 f"/api/v1/graph/agentic_process/{proc_id}",
                 json={"cli_config": {"model": "restart-gate-model"}},
@@ -594,7 +596,7 @@ def test_in_start_lifecycle_suppresses_hook(worker_type: str):
         await proc.save()
 
         # Force RUNNING with stale hash so ANY save would normally flip the flag.
-        proc.status = "running"
+        set_status(proc, ss.READY)
         proc.last_started_hash = "STALE"
         proc.restart_required = False
         proc._set_start_lifecycle(True)

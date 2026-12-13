@@ -22,8 +22,9 @@ group flow depends on the primitive, never the reverse.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from json import JSONDecodeError
-from typing import Iterable
+from typing import Any, Iterable
 
 from fastapi import HTTPException
 
@@ -106,10 +107,18 @@ async def push_hub_fields(task: Task, fields: Iterable[str]) -> None:
             "PUT",
             BuiltinEntityType.TASK,
             str(task.id),
-            payload={name: getattr(task, name, None) for name in names},
+            payload={name: _wire(getattr(task, name, None)) for name in names},
         )
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-assign] hub field push %s failed (non-fatal): %s", names, e)
+
+
+def _wire(value: Any) -> Any:
+    """A field value as JSON: a list of TypeIds (``shared_context_entities``) goes as their strings, a
+    datetime (``completed_at``) as ISO — else the whole push fails and the other side never sees "done"."""
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return value.isoformat() if isinstance(value, datetime) else value
 
 
 async def require_assignable_task(action_name: str) -> tuple[Task, RequestInfo, dict, str | None]:
@@ -177,6 +186,7 @@ async def assign_task() -> ApiResponse:
     message = str(body.get("message") or "").strip() or None
 
     previous = normalize_email(task.assignee)
+    held = (task.assignee, task.reporter)
     task.assignee = email
     task.reporter = task.reporter or owner_email
 
@@ -188,9 +198,22 @@ async def assign_task() -> ApiResponse:
             await revoke_on_hub(task, previous)
         return ApiSuccessResponse(data={"self": True, "assignee": email})
 
+    if task.remote and email == normalize_email(held[1]):
+        # Handed back to the person who asked: they own the hub row already, so there is nobody to
+        # invite (the hub refuses a helper's invite) — the new assignee is the whole change.
+        await task.save(request_info.someone_typeid)
+        await push_hub_fields(task, ("assignee",))
+        return ApiSuccessResponse(data={"self": False, "assignee": email})
+
     try:
         await assign_on_hub(task, email=email, message=message, someone_typeid=request_info.someone_typeid)
     except HubError as e:
+        # Refused: nothing changed. The assignee was already written (and pushed) before the hub's
+        # answer, so it is put back on both.
+        task.assignee, task.reporter = held
+        await task.save(request_info.someone_typeid)
+        if task.remote:
+            await push_hub_fields(task, ("assignee", "reporter"))
         return e.fail_response("Could not assign the task")
     if previous and previous not in (email, owner_email):
         await revoke_on_hub(task, previous)
@@ -234,16 +257,15 @@ async def assign_on_hub(
 async def link_conversation() -> ApiResponse:
     """``POST /graph/task/<id>/link-conversation`` — the conversation this task was asked in.
 
-    Body: ``{"conversation_id": ...}``. Stored as ``origin_conversation``, a PRIVATE field: it is a
-    local row id, the hub's task does not model it, and a shared task's field save round-trips
-    through the hub (``_hub_reflect``), which drops every field the hub does not echo. This action
-    runs HERE — a server-side save never hub-reflects — so the link stays on this machine, where
-    opening the task (the Vibe "Ask for help" button) opens that conversation.
+    Body: ``{"conversation_id": ...}``. The link is the task's ``conversation-<id>`` shared context entry
+    (one per task), mirrored as a context edge here and travelling with the task to the other side.
     """
     task, request_info, body = await _target_task("link-conversation")
     conversation_id = str(body.get("conversation_id") or "").strip()
     if not conversation_id:
         raise HTTPException(status_code=400, detail="link-conversation: 'conversation_id' required")
-    task.origin_conversation = conversation_id
+    task.link_conversation(conversation_id)
     await task.save(request_info.someone_typeid)
-    return ApiSuccessResponse(data={"origin_conversation": conversation_id})
+    if task.remote:
+        await push_hub_fields(task, ["shared_context_entities"])  # the other side finds the same conversation
+    return ApiSuccessResponse(data={"conversation_id": conversation_id})

@@ -37,10 +37,12 @@ import { notify } from '@src/notifications';
 import {
   cloudAllowed,
   defaultDraft,
+  draftFromJson,
   draftFromTrigger,
   draftProblems,
   draftToCloudSchedule,
   draftToFields,
+  withRunsOn,
   type AutomationDraft,
 } from './automation-draft';
 import { RunsOnPicker } from '@src/components/assets/editor/agent-profile/RunsOnPicker';
@@ -113,10 +115,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
       // Started from the event bus: the event is already chosen.
       if (route.tag && base.kind === 'event') base = { ...base, event: { ...base.event, pattern: route.tag } };
     } else if (triggerQuery.data && automation)
-      base = {
-        ...draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule),
-        ...(onHub ? { runsOn: { kind: 'hub' } as RunsOn } : {}),
-      };
+      base = draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule, onHub);
     if (base) setLoaded({ key: loadKey, base, draft: base });
   }, [loadKey, loaded?.key, isNew, route.creating, route.recipe, route.tag, triggerQuery.data, automation, onHub]);
 
@@ -526,11 +525,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
                             onClick={() => {
                               try {
                                 const parsed = JSON.parse(jsonText) as ITrigger;
-                                const next = draftFromTrigger(parsed, null);
-                                // A schedule's preset comes from the backend's reading; JSON is the raw form.
-                                if (next.kind === 'schedule')
-                                  next.schedule = { ...next.schedule, preset: 'cron', cron: parsed.expr ?? '' };
-                                setDraft(next);
+                                setDraft(draftFromJson(parsed, draft));
                                 setJsonError(null);
                               } catch (e) {
                                 setJsonError(errorMessage(e, t`That is not valid JSON.`));
@@ -574,18 +569,15 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
         confirmLabel={t`Delete`}
         variant="destructive"
         onConfirm={() =>
-          remove.mutate(
-            triggerId as string,
-            {
-              onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
-              onError: (e) =>
-                notify.error({
-                  title: t`Could not delete`,
-                  message: errorMessage(e, t`Delete failed`),
-                  forceToast: true,
-                }),
-            },
-          )
+          remove.mutate(triggerId as string, {
+            onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
+            onError: (e) =>
+              notify.error({
+                title: t`Could not delete`,
+                message: errorMessage(e, t`Delete failed`),
+                forceToast: true,
+              }),
+          })
         }
       />
     </div>
@@ -714,7 +706,7 @@ function RunsOnBlock({
     >
       <RunsOnPicker
         value={draft.runsOn}
-        onChange={(runsOn) => onChange({ ...draft, runsOn })}
+        onChange={(runsOn) => onChange(withRunsOn(draft, runsOn, places ?? []))}
         places={places ?? []}
         cloudAllowed={cloudAllowed(draft)}
         saved={saved}

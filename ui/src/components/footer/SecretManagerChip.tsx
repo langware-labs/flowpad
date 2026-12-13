@@ -1,6 +1,6 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, SecretScope, VaultAccess, type ActiveVault } from '@sdk';
-import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
+import { credentialsService, SecretScope, VaultAccess, type ActiveVault, type DiscoveryChoice, type SecretManagerInfo } from '@sdk';
+import { managerLabel, SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { useRefreshSecretManager, useSecretManager, useVaultAccess } from '@src/components/credentials/use-secret-manager';
 import { Row, smallBtn } from '@src/components/footer/BrowserChip';
 import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
@@ -9,8 +9,121 @@ import { useProjectLocation } from '@src/hooks/use-project-location';
 import { describeApiError } from '@src/lib/error-message';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
-import { KeyRound, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { CloudProjectPopover, cloudLinkLabel, useCloudLink } from '@src/components/project-home/ProjectCloudProjectCard';
+import { Cloud, KeyRound, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+/** Change which place a vault points at (another 1Password vault): the manager's own choices, the current one
+ *  marked. Shown for a manager that declares a `choice_field`. */
+function ChangeVault({
+  projectId,
+  row,
+  manager,
+  onChanged,
+}: {
+  projectId: string;
+  row: ActiveVault;
+  manager: SecretManagerInfo;
+  onChanged: () => Promise<void>;
+}) {
+  const { t } = useLingui();
+  const field = manager.choice_field ?? '';
+  const current = String(row.vault.config?.[field] ?? '');
+  const [choices, setChoices] = useState<DiscoveryChoice[] | null>(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const load = async () => {
+    setChoices(null);
+    setError('');
+    try {
+      const found = await credentialsService.discoverManager(manager.name, projectId);
+      setChoices(found?.choices ?? []);
+      if (found?.needs) setError(found.detail || t`${managerLabel(manager)} is not ready on this computer.`);
+    } catch (err) {
+      setError(describeApiError(err, t`Could not list the vaults.`).message);
+      setChoices([]);
+    }
+  };
+  const pick = async (value: string) => {
+    if (value === current) return setOpen(false);
+    try {
+      await credentialsService.addVault(projectId, row.name, {
+        manager: manager.name,
+        config: { ...row.vault.config, [field]: value },
+      });
+      setOpen(false);
+      await onChanged();
+    } catch (err) {
+      setError(describeApiError(err, t`Could not change the vault.`).message);
+    }
+  };
+  return (
+    <Popover open={open} onOpenChange={(o) => (setOpen(o), o && void load())}>
+      <PopoverTrigger asChild>
+        <button type="button" className={smallBtn} data-testid={`secret-manager-change-${row.name}`}>
+          <Trans>Change</Trans>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-80 p-2" data-testid="secret-manager-change-list">
+        <div className="px-2 pb-1 text-xs font-semibold">
+          <Trans>{managerLabel(manager)} vault</Trans>
+        </div>
+        {choices === null ? (
+          <Loader2 className="m-2 h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <div role="radiogroup">
+            {choices.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                role="radio"
+                aria-checked={c.value === current}
+                onClick={() => void pick(c.value)}
+                className={cn(
+                  'flex h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs hover:bg-accent',
+                  c.value === current && 'bg-accent',
+                )}
+                data-testid={`secret-manager-change-choice-${c.value}`}
+              >
+                <span className="w-3">{c.value === current ? '●' : '○'}</span>
+                <span>{c.label}</span>
+                {c.detail && <span className="text-muted-foreground">· {c.detail}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {error && <div className="px-2 pt-1 text-[11px] text-muted-foreground">{error}</div>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The project's cloud project, with Change: the same picker as the project's Customize card. */
+function CloudRow({ projectId }: { projectId: string }) {
+  const [link, setLink] = useCloudLink(projectId);
+  return (
+    <Row
+      testId="secret-manager-row-cloud"
+      icon={<Cloud className="h-3.5 w-3.5 shrink-0" />}
+      name={<Trans>Cloud provider</Trans>}
+      note={link ? cloudLinkLabel(link) : link === null ? <Trans>not linked</Trans> : ''}
+      tone="muted"
+      action={
+        <CloudProjectPopover
+          projectId={projectId}
+          link={link}
+          onLinked={setLink}
+          side="top"
+          trigger={
+            <button type="button" className={smallBtn} data-testid="secret-manager-cloud-change">
+              {link ? <Trans>Change</Trans> : <Trans>Link</Trans>}
+            </button>
+          }
+        />
+      }
+    />
+  );
+}
 
 /** One vault: its access on this computer (open / sealed), Open or Close, and a click on its name opens
  *  it in the manager's own screen. */
@@ -102,6 +215,20 @@ export function SecretManagerChip() {
   const { access } = useVaultAccess(projectId, data.active);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<'project' | 'global' | null>(null);
+  const [managers, setManagers] = useState<SecretManagerInfo[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    credentialsService
+      .listManagers()
+      .then((list) => live && setManagers(list))
+      .catch(() => live && setManagers([]));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  /** Managers whose vault can be re-pointed (a `choice_field`): they get Change. */
+  const choosable = new Map(managers.filter((m) => m.choice_field).map((m) => [m.name, m]));
 
   if (!projectId || !isSuccess) return null;
 
@@ -162,6 +289,9 @@ export function SecretManagerChip() {
           </div>
           {rows.map((row) => (
             <VaultRow key={row.name} projectId={projectId} row={row} selected={!globalActive && active?.name === row.name}>
+              {choosable.get(row.vault.manager) && (
+                <ChangeVault projectId={projectId} row={row} manager={choosable.get(row.vault.manager)!} onChanged={refresh} />
+              )}
               {pickButton(row.name, !globalActive && active?.name === row.name)}
               {!row.is_default && (
                 <button
@@ -204,6 +334,7 @@ export function SecretManagerChip() {
               }
             />
           )}
+          {projectId && <CloudRow projectId={projectId} />}
           <button
             type="button"
             data-testid="secret-manager-add"

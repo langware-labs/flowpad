@@ -50,3 +50,18 @@ it('tells the guest when its frame is shown and when it is parked, and answers w
   render(<PersistentIframe src={SRC} />);
   expect(visibility(told).at(-1)).toBe(false);
 });
+
+it('paints the frame above the dialog it sits in, not level with it', () => {
+  const src = 'about:blank#stack';
+  // A tie at z-50 goes to DOM order: a dialog re-opened over a reused portal painted over the frame.
+  render(
+    <div style={{ zIndex: 50, position: 'fixed' }}>
+      <PersistentIframe src={src} />
+    </div>,
+  );
+  const iframe = document.querySelector<HTMLIFrameElement>(`iframe[src="${src}"]`)!;
+  act(() => {
+    iframe.dispatchEvent(new Event('load'));
+  });
+  expect(iframe.parentElement!.parentElement!.style.zIndex).toBe('51');
+});

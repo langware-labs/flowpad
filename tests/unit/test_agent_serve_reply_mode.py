@@ -7,6 +7,7 @@ the engine, the source and the message, so each case takes no database and no wo
 from __future__ import annotations
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -292,3 +293,191 @@ def test_on_an_agents_box_a_write_that_names_no_process_is_still_the_agents(monk
 
     monkeypatch.setattr(hub_conversations, "try_resolve_login_agent", signed_in_as_a_person)
     assert asyncio.run(serve.deployed_agent_of("")) is None, "a person's own session speaks for the person"
+
+
+TICKET = "d0d0d0d0-0000-4000-8000-000000000001"
+
+
+def test_an_agent_that_answered_by_itself_during_the_turn_is_not_sent_again(rig, monkeypatch):
+    async def ticket(message, source):
+        return TICKET
+
+    class SendsItself(_Engine):
+        async def run(self, turn, *, process=None):
+            serve.note_agent_said(TICKET)
+            return await super().run(turn, process=process)
+
+    monkeypatch.setattr(serve, "conversation_of", ticket)
+    agent, ap = SimpleNamespace(reply_mode=None, name="a"), _Process()
+    first, second = _Message(), _Message()
+    assert asyncio.run(serve.answer_one(SendsItself(agent, ap), first, process=ap))
+    assert first.replies == [] and first.acked == 1
+    assert asyncio.run(serve.answer_one(_Engine(agent, ap), second, process=ap))
+    assert [r["body"] for r in second.replies] == ["We are on it."], "an earlier turn's send does not silence this one"
+
+
+def test_a_channel_that_answers_once_sends_the_first_turns_text_only(rig, monkeypatch):
+    """A help desk thanks the customer on their first message; later turns relay to the team, and their text (empty or
+    not) goes nowhere -- the message is still taken, never handed to the agent again."""
+
+    class Once(serve.driver_class(None)):
+        answers_once = True
+
+    class SaysNothing(_Engine):
+        async def run(self, turn, *, process=None):
+            return SimpleNamespace(ok=True, text="", ran=True, detail="")
+
+    monkeypatch.setattr(serve, "driver_class", lambda source: Once)
+    agent = SimpleNamespace(reply_mode=None, name="a")
+    first, second, third = _Message(), _Message(), _Message()
+    ap = _Process()
+    assert _answer(agent, ap, first)[1] and len(first.replies) == 1
+    ap.context_data = {**ap.context_data, serve.TURNS: {serve.turn_key(first): serve.done_record(None, "thanks")}}
+    second.external_id, third.external_id = "m2", "m3"
+    assert _answer(agent, ap, second)[1] and second.replies == [] and second.acked == 1
+    assert asyncio.run(serve.answer_one(SaysNothing(agent, ap), third, session="conversation-1", process=ap))
+    assert third.replies == [] and third.acked == 1
+    later = _Message()
+    later.external_id = "m4"
+    assert _answer(SimpleNamespace(reply_mode="always", name="a"), ap, later)[1]
+    assert len(later.replies) == 1, "an agent that says always carries the conversation on"
+
+
+def test_a_team_members_opening_turn_does_not_use_up_the_customers_one_answer(rig, monkeypatch):
+    """A welcome ticket opens with the desk's own message: the agent's turn on it answers no one, so the customer's
+    first message still gets the agent's text."""
+
+    class Once(serve.driver_class(None)):
+        answers_once = True
+
+        @classmethod
+        def team_author(cls, data):
+            return data.from_team
+
+    class Recording(_Engine):
+        async def run(self, turn, *, process=None):
+            outcome = await super().run(turn, process=process)
+            await serve.stamp_turn(self.ap, turn.key, serve.done_record(None, outcome.text))
+            return outcome
+
+    monkeypatch.setattr(serve, "driver_class", lambda source: Once)
+    agent, ap = SimpleNamespace(reply_mode=None, name="a"), _Process()
+    welcome, customer = _Message(), _Message()
+    welcome.data, customer.data = SimpleNamespace(quiet=False, from_team=True), SimpleNamespace(quiet=False, from_team=False)
+    customer.external_id = "m2"
+    assert asyncio.run(serve.answer_one(Recording(agent, ap), welcome, session="conversation-1", process=ap))
+    assert welcome.replies == []
+    asyncio.run(serve.answer_one(Recording(agent, ap), customer, session="conversation-1", process=ap))
+    assert [r["body"] for r in customer.replies] == ["We are on it."]
+
+
+def test_an_agents_flow_conversation_send_is_remembered_for_its_turn(monkeypatch):
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.responses.response import ApiSuccessResponse
+
+    async def body():
+        return {"text": "hi"}
+
+    async def agent_of(process_id):
+        return SimpleNamespace(reply_mode=None)
+
+    async def allowed(agent, conversation_id):
+        return True
+
+    async def allowed_command(conversation_id):
+        return None  # a ticket: `send` reaches the person
+
+    async def added(*_a, **_kw):
+        return ApiSuccessResponse(data={})
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="ticket-sent"),
+        someone_typeid="user-1",
+        get_post_data=body,
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", agent_of)
+    monkeypatch.setattr(serve, "may_speak_in", allowed)
+    monkeypatch.setattr(serve, "channel_send_refusal", allowed_command)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    began = time.time()
+    asyncio.run(share_action.conversation_add_message())
+    assert serve.agent_said_since("ticket-sent", began)
+
+
+def test_an_agents_chat_send_on_a_source_channel_is_refused_and_does_not_count_as_its_answer(monkeypatch):
+    """``flow conversation send`` writes Flowpad's own chat. Into a WhatsApp conversation it reached nobody, and --
+    remembered as the agent's answer -- kept the turn's text from going out: the customer got nothing."""
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
+
+    async def body():
+        return {"text": "hi", "origin_process": "p-1"}
+
+    async def agent_of(process_id):
+        return SimpleNamespace(reply_mode=None)
+
+    async def allowed(agent, conversation_id):
+        return True
+
+    async def added(*_a, **_kw):
+        raise AssertionError("a refused send writes no message")
+
+    async def on_whatsapp(conversation_id):
+        spec = SimpleNamespace(transport=ChannelTransport.SOURCE)
+        return SimpleNamespace(remote=False, channel="whatsapp", channel_spec=spec)
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="chat-on-whatsapp"),
+        someone_typeid="user-1",
+        get_post_data=body,
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", agent_of)
+    monkeypatch.setattr(serve, "may_speak_in", allowed)
+    monkeypatch.setattr(Conversation, "get_by_id", on_whatsapp)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    began = time.time()
+    refused = asyncio.run(share_action.conversation_add_message())
+    assert 'flow conversation reply chat-on-whatsapp "<text>"' in refused.message
+    assert not serve.agent_said_since("chat-on-whatsapp", began)
+
+
+@pytest.mark.parametrize("origin, refused", [("p-person", True), ("", False)])
+def test_a_persons_session_send_on_a_source_channel_is_refused_the_send_box_is_not(monkeypatch, origin, refused):
+    """A person's own session wrote into a WhatsApp conversation with `send`: saved here, the person got nothing.
+    Every session's send is refused there now; the app's send box (no process) is not."""
+    from flow_sdk.app.actions import notification_action, share_action
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.responses.response import ApiSuccessResponse
+    from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
+
+    async def body():
+        return {"text": "hi", **({"origin_process": origin} if origin else {})}
+
+    async def no_agent(process_id):
+        return None
+
+    async def on_whatsapp(conversation_id):
+        return SimpleNamespace(remote=False, channel="whatsapp", channel_spec=SimpleNamespace(transport=ChannelTransport.SOURCE))
+
+    async def added(*_a, **_kw):
+        return ApiSuccessResponse(data={})
+
+    async def linked(*_a, **_kw):
+        return None
+
+    info = SimpleNamespace(
+        target_entity_typeid=SimpleNamespace(type="conversation", id="wa"), someone_typeid="user-1", get_post_data=body
+    )
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: info)
+    monkeypatch.setattr(share_action, "add_message_gate", lambda b: (None, False))
+    monkeypatch.setattr(serve, "deployed_agent_of", no_agent)
+    monkeypatch.setattr(Conversation, "get_by_id", on_whatsapp)
+    monkeypatch.setattr(notification_action, "handle_add_message", added)
+    monkeypatch.setattr(notification_action, "link_origin_session", linked, raising=False)
+    answer = asyncio.run(share_action.conversation_add_message())
+    assert ("flow conversation reply wa" in (getattr(answer, "message", "") or "")) is refused

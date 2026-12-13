@@ -1,35 +1,47 @@
 import { useLingui } from '@lingui/react/macro';
-import { CornerDownRight } from 'lucide-react';
 import { SteerStatus, type SteerMeta } from '@sdk';
+import { AgentCard } from './AgentCard';
 
 /**
- * The internal agent's steer into the support agent's ticket process, as the team conversation shows it: what was
- * sent and how the delivery ended. The status is all that ever comes back; the support agent's words never do.
+ * The internal agent's steer into the support agent's ticket process, as the team conversation shows it: a card in
+ * the sender's name saying what was sent to whom and how the delivery ended. The status is all that ever comes
+ * back; the support agent's words never do.
  */
-export function SteerLine({ steer, senderName, text }: { steer: SteerMeta; senderName: string; text: string }) {
+export function SteerLine({
+  steer,
+  senderName,
+  senderId,
+  text,
+  timestamp,
+}: {
+  steer: SteerMeta;
+  senderName: string;
+  senderId?: string | null;
+  text: string;
+  timestamp?: string;
+}) {
   const { t } = useLingui();
-  const who = senderName || t`The internal agent`;
   const status = {
-    [SteerStatus.SENDING]: t`Sending`,
-    [SteerStatus.RAN]: t`Delivered, the agent ran it`,
-    [SteerStatus.FAILED]: t`Not delivered`,
-    [SteerStatus.BUSY]: t`The agent was busy`,
-    [SteerStatus.CAPPED]: t`Not run: the turn limit for this ticket was reached`,
+    [SteerStatus.SENDING]: t`Status: sending`,
+    [SteerStatus.RAN]: t`Status: ran`,
+    [SteerStatus.HELD]: t`Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft`,
+    [SteerStatus.FAILED]: t`Status: not delivered`,
+    [SteerStatus.BUSY]: t`Status: the support agent was busy`,
+    [SteerStatus.CAPPED]: t`Status: not run, the turn limit for this ticket was reached`,
   }[steer.status];
   return (
-    <div
-      className="my-1 flex flex-col gap-0.5 px-2 text-xs text-muted-foreground"
+    <AgentCard
+      senderName={senderName || t`Team agent`}
+      senderId={senderId}
+      timestamp={timestamp}
+      kind={t`Steer → @Support agent`}
       data-testid="steer-line"
       data-status={steer.status}
     >
-      <span className="flex items-center gap-1.5">
-        <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span>{t`${who} steered the support agent`}</span>
-      </span>
-      {text && <p className="whitespace-pre-wrap pl-5 text-sm text-foreground">{text}</p>}
-      <span className="pl-5 italic" data-testid="steer-status">
+      {text && <p className="whitespace-pre-wrap text-sm">{text}</p>}
+      <span className="text-xs italic text-muted-foreground" data-testid="steer-status">
         {status}
       </span>
-    </div>
+    </AgentCard>
   );
 }

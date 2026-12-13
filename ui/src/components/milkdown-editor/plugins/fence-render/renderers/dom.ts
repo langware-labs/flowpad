@@ -32,12 +32,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 const tagChips = new Map<string, string>();
 
-/** The app's tag chip for `name`, as markup. Kept per name: a doc draws one per block. */
-export function tagChipMarkup(name: string): string {
-  let markup = tagChips.get(name);
+/** The app's tag chip for `name`, as markup. Kept per name and size: a doc draws one per block. */
+export function tagChipMarkup(name: string, size: 'sm' | 'lg' = 'sm'): string {
+  const key = `${size}\u0000${name}`;
+  let markup = tagChips.get(key);
   if (markup == null) {
-    markup = renderToStaticMarkup(createElement(TagChip, { name }));
-    tagChips.set(name, markup);
+    markup = renderToStaticMarkup(createElement(TagChip, { name, size }));
+    tagChips.set(key, markup);
   }
   return markup;
 }

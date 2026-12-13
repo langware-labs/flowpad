@@ -37,6 +37,7 @@ def test_an_api_key_permission_names_the_variable_that_grants_it():
 
 def test_a_drivers_needs_come_from_its_own_manifest():
     assert [n.permission for n in permissions.needs_of_driver("teams")] == [
+        "permission.microsoft.teams.channels.read",
         "permission.microsoft.teams.messages.read",
         "permission.microsoft.teams.messages.send",
     ]

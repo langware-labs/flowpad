@@ -12,6 +12,9 @@ import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } fr
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
 
+/** How a calendar invite is answered. */
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
 /** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
 export enum GuestMessageStatus {
   /** Waiting for the screening to answer; the text is not readable. */
@@ -51,12 +54,16 @@ export interface GuestMessageMeta {
   decided_by?: string;
   /** Its files; named here only once the message passed (a name is attacker-written text). */
   files?: GuestFileMeta[];
+  /** A reply for the customer the agent did not send because a person handles the ticket. */
+  draft?: boolean;
 }
 
 /** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
 export enum SteerStatus {
   SENDING = 'sending',
   RAN = 'ran',
+  /** The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft. */
+  HELD = 'held',
   FAILED = 'failed',
   BUSY = 'busy',
   CAPPED = 'capped',
@@ -67,6 +74,12 @@ export interface SteerMeta {
   agent: string;
   ticket: string;
   status: SteerStatus;
+}
+
+/** An act on a help-desk ticket (`metadata.ticket_event`); the message's `sender_id` is who did it. */
+export interface TicketEventMeta {
+  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved';
+  by: string;
 }
 
 /** A Monitoring message's issue, as the hub stamps it (`metadata.issue`) and keeps it current. */
@@ -334,7 +347,8 @@ export interface MessageAutomationEntry {
   queued_at?: string;
 }
 export interface MessageProcessing {
-  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  /** `blocked`: the sender is not trusted, so nothing runs on the message until the user lets it. */
+  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
   classification_error?: string;
   assignments: Record<string, MessageTagAssignment>;
   queue: MessageAutomationEntry[];
@@ -492,6 +506,8 @@ export interface IFlowMessage extends IEntity {
   guest_message?: GuestMessageMeta | null;
   /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
@@ -514,6 +530,8 @@ export interface IFlowMessage extends IEntity {
   source_item_id?: string | null;
   /** Who reacted with what on a channel message — projection-owned. */
   reactions?: IMessageReaction[];
+  /** Our answer to the calendar invite this message carries: accepted / declined / tentative, '' when none. */
+  rsvp?: string;
   /** What the channel message did (approved, merged) — projection-owned; null when it only says something. */
   mark?: IMessageMark | null;
 }
@@ -561,6 +579,16 @@ export function steerOf(metadata: Record<string, unknown> | null | undefined): S
   return steer && typeof steer === 'object' && typeof steer.ticket === 'string' && steer.ticket
     ? (steer as SteerMeta)
     : null;
+}
+
+/** The act a ticket event's `metadata.ticket_event` names (a line from before `event` names only its `status`). */
+export function ticketEventOf(metadata: Record<string, unknown> | null | undefined): TicketEventMeta | null {
+  const raw = metadata?.ticket_event as { event?: unknown; status?: unknown; by?: unknown } | undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const event = raw.event ?? (raw.status === 'open' ? 'reopened' : raw.status);
+  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved'];
+  const act = known.find((k) => k === event);
+  return act ? { event: act, by: typeof raw.by === 'string' ? raw.by : 'desk' } : null;
 }
 
 /** The Issue a Monitoring message's `metadata.issue` carries (it names `issue_typeid`), else null. */
@@ -639,6 +667,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   issue_reply?: IssueReplyMeta | null;
   guest_message?: GuestMessageMeta | null;
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -649,6 +679,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
+  rsvp?: string;
   mark?: IMessageMark | null;
   static type: string = 'flow_message';
 
@@ -748,6 +779,21 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     await this.tagAction('rerun-automation', { entry });
   }
 
+  /** Whether the message waits for the user's approval of its sender: not classified, no automation ran. */
+  get automationBlocked(): boolean {
+    return this.message_processing?.classification === 'blocked';
+  }
+
+  /** Let this held message run. Its sender stays untrusted. */
+  async runOnce(): Promise<void> {
+    await this.tagAction('run-once', {});
+  }
+
+  /** Trust whoever wrote this message (added to the contacts when new): everything held from them runs. */
+  async runAlways(): Promise<void> {
+    await this.tagAction('run-always', {});
+  }
+
   private async tagAction(name: string, body: Record<string, unknown>): Promise<void> {
     const action = new ActionInfo(name, FlowMessage.type, this.id ?? null, 'POST');
     action.bodyParameters = body;
@@ -805,6 +851,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
     this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
+    this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
     this.app = entity.app ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
@@ -813,7 +860,17 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
+    this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */
+  async answerInvite(answer: InviteAnswer): Promise<void> {
+    if (!this.id) throw new Error('answerInvite requires this.id');
+    const action = new ActionInfo('answer_invite', FlowMessage.type, this.id, 'POST');
+    action.bodyParameters = { answer };
+    await dataManager.callAction<unknown, unknown>(action);
+    this.rsvp = answer;
   }
 
   /**

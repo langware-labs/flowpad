@@ -37,6 +37,8 @@ ul { list-style: none; margin: 0; padding: 4px; }
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 main.empty { align-items: center; justify-content: center; color: hsl(var(--muted-foreground)); }
 main iframe { flex: 1; border: 0; width: 100%; }
+main > .term { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+main > [hidden] { display: none !important; }
 .tpl { display: grid; gap: 2px; font-size: 11px; color: hsl(var(--muted-foreground)); }
 .tpl input { font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 5px; border: 1px solid hsl(var(--border));
   background: hsl(var(--background)); color: hsl(var(--foreground)); }
@@ -70,7 +72,7 @@ main iframe { flex: 1; border: 0; width: 100%; }
     <ul id="list"></ul>
     <p class="err" id="err" hidden></p>
   </aside>
-  <main id="main" class="empty"><div id="hint">Pick an issue.</div></main>
+  <main id="main" class="empty"><div class="view">Pick an issue.</div></main>
 </div>
 <script>window.FORKIT = /*FORKIT_CONFIG*/{};</script>
 <script type="module">
@@ -89,7 +91,7 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
-const TEMPLATE = 'lets focus on issue {identifier}';
+const TEMPLATE = 'Lets review issue #{identifier}';
 const TPL_KEY = `forkit.template.${CFG.run}`;
 const DONE_KEY = `forkit.done.${CFG.run}`;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -124,13 +126,11 @@ async function startFork(row, message) {
   state.busy.add(row.key);
   render();
   try {
+    // The run's root is the snapshot session: every fork starts at the answer to "List the issues to handle".
     const made = await post(`/graph/agentic_process/${row.input.root}/fork`, { visible: false });
     if (!made?.id) throw new Error('the fork returned no process id');
-    // The first message goes in the fork's queue BEFORE anything opens it: whoever starts the worker first (this
-    // page, its terminal frame, a Flowpad tab) boots it with the queue head. An `/open {instruction}` that loses
-    // that race is answered "success" and the message is silently dropped.
-    await send(made.id, message);
-    await post(`/graph/agentic_process/${made.id}/open`, {});
+    // ONE starter, carrying the first message as the launch prompt; the frame mounts after it and only attaches.
+    await post(`/graph/agentic_process/${made.id}/open`, { instruction: message });
     await state.ds.put(row.key, { input: { ...row.input, process_id: made.id } }, { expected: row.version });
   } catch (e) {
     fail(`Could not fork #${row.input.id}: ${e?.message || e}`);
@@ -196,8 +196,17 @@ function renderMain() {
   const row = state.rows.find((r) => r.key === state.sel);
   const pid = row?.input.process_id;
   const want = pid ? `/win/shell/agentic_process-${pid}` : null;
-  const frame = main.querySelector('iframe');
-  if (want && frame?.dataset.src === want) return;   // keep the live terminal; never reload it on a render
+  // One terminal per fork, kept for the page's life: switching issues hides it, never reloads it.
+  const live = new Set(state.rows.map((r) => r.input.process_id).filter(Boolean));
+  for (const t of main.querySelectorAll(':scope > .term')) {
+    if (!live.has(t.dataset.pid)) t.remove();
+    else t.hidden = t.dataset.pid !== pid;
+  }
+  const view = main.querySelector(':scope > .view');
+  if (want && main.querySelector(`:scope > .term[data-pid="${pid}"]`)) {
+    view.hidden = true; main.className = ''; delete main.dataset.ask; return;
+  }
+  view.hidden = false;
   const asking = row && canStart(row);
   if (asking && main.dataset.ask === row.key) return;   // keep the message being edited
   delete main.dataset.ask;
@@ -205,7 +214,7 @@ function renderMain() {
   if (asking) {
     // The fork starts only when the person approves its first message.
     main.dataset.ask = row.key;
-    main.innerHTML = `<div class="ask"><b>#${esc(row.input.id)} · ${esc(row.input.title)}</b>`
+    view.innerHTML = `<div class="ask"><b>#${esc(row.input.id)} · ${esc(row.input.title)}</b>`
       + `<label for="first">The fork starts with this message:</label>`
       + `<textarea id="first" rows="3">${esc(firstMessage(row))}</textarea>`
       + `<button id="start">Start fork</button></div>`;
@@ -215,12 +224,17 @@ function renderMain() {
     const msg = !row ? 'Pick an issue.'
       : row.input.status === 'done' ? `#${esc(row.input.id)} is done. ↺ Open returns it to the list.`
         : `Forking #${esc(row.input.id)} from the root…`;
-    main.innerHTML = `<div>${msg}</div>`;
+    view.innerHTML = `<div>${msg}</div>`;
     return;
   }
-  main.innerHTML = `<div class="th"><b>#${esc(row.input.id)} · ${esc(row.input.title)}</b>`
+  view.hidden = true;
+  const term = document.createElement('div');
+  term.className = 'term';
+  term.dataset.pid = pid;
+  term.innerHTML = `<div class="th"><b>#${esc(row.input.id)} · ${esc(row.input.title)}</b>`
     + `<span>${esc(pid.slice(0, 8))} · forked from ${esc(row.input.root.slice(0, 8))}</span></div>`
-    + `<iframe data-src="${want}" src="${esc(framed(want))}" title="terminal"></iframe>`;
+    + `<iframe src="${esc(framed(want))}" title="terminal"></iframe>`;
+  main.appendChild(term);
 }
 
 function render() {
@@ -240,6 +254,7 @@ function render() {
     return `<li class="it${r.key === state.sel ? ' sel' : ''}${isDone ? ' dn' : ''}" data-key="${esc(r.key)}">`
       + `<span class="dot ${dot}"></span><b>#${esc(i.id)}</b><span class="t" title="${esc(i.title)}">${esc(i.title)}</span>`
       + `<button class="nf${state.info === r.key ? ' on' : ''}" data-info title="What is it about">ⓘ</button>`
+      + (canStart(r) ? `<button class="st" data-quick title="Start the fork now with its first message">▶ Start</button>` : '')
       + `<button class="st" data-status="${isDone ? 'open' : 'done'}" title="${isDone ? 'Change status to open' : 'Change status to done'}">${isDone ? '↺ Open' : '✓ Done'}</button>`
       + `<small>${i.process_id ? (isDone ? 'finishing… ' : '') + `fork ${esc(i.process_id.slice(0, 8))}` : isDone ? 'closed' : 'not started'}</small>`
       + (state.info === r.key ? `<p class="desc">${esc(i.desc || 'No description.')}</p>` : '')
@@ -255,6 +270,7 @@ $('list').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-info]')) { state.info = state.info === row.key ? null : row.key; render(); return; }
   const st = ev.target.closest('[data-status]');
   if (st) { setStatus(row, st.dataset.status); return; }
+  if (ev.target.closest('[data-quick]')) { select(row.key); startFork(row, firstMessage(row)); return; }
   select(row.key);
 });
 $('main').addEventListener('click', (ev) => {

@@ -15,5 +15,10 @@ def _no_ambient_worker_signal(monkeypatch):
     ``test_server_launch_monitor.py`` calling ``_stop_all_guarded`` directly). CI has no worker, so
     this never surfaces there; clearing it unconditionally keeps the tests hermetic regardless of
     where they run. The gate's own tests set the variable explicitly.
+
+    ``FLOWPAD_EXECUTION_SCOPE`` goes with it: it names the calling session, so a worker or CLI a
+    test spawns would act on that live session (a ``flow artifact`` from a long test opened a tab
+    in the app that ran pytest). Tests that need a scope set their own.
     """
     monkeypatch.delenv("FLOWPAD_WORKER", raising=False)
+    monkeypatch.delenv("FLOWPAD_EXECUTION_SCOPE", raising=False)

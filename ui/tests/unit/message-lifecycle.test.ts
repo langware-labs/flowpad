@@ -24,7 +24,7 @@ describe('lifecyclesOf', () => {
   });
 
   it('on a channel nobody here answers, only a message an automation took gets a line', () => {
-    const sessions = new Map([['b', { id: 'p', status: 'running' } as never]]);
+    const sessions = new Map([['b', { id: 'p', status: 'working' } as never]]);
     const got = onlyWithSessions(lifecyclesOf([inbound('a'), inbound('b')], new Set(), sessions), sessions);
     expect(states(got)).toEqual({ b: LifecycleState.Handling });
   });

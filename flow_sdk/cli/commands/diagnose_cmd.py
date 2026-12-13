@@ -584,9 +584,11 @@ async def _run_diagnose(
     if fix_of:
         prompt_text = (
             "The person pressed Fix on the diagnosis you recorded in this session: they ASKED you to apply the "
-            "fix you described in --fix. Apply exactly that, nothing wider. Then run the skill's recording step "
+            "fix you described in --fix, as the skill's Step 7 says (a backup in it goes first), nothing wider. "
+            "Then run the skill's recording step "
             f"(report.py in {skill_dir}) AGAIN with the outcome: --status fixed and --local-fix no when it "
-            "worked (--fix says what you changed), else --status needs_action saying why it could not be "
+            "worked (--fix says what you changed, and the backup path and how to restore it), else "
+            "--status needs_action saying why it could not be "
             "applied. Do NOT end your turn before it has printed its JSON."
         )
 

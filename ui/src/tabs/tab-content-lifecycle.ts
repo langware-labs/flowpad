@@ -1,4 +1,5 @@
 import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
@@ -53,6 +54,8 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
   // materialize a persisted dock. Views render directly from the DockPointer.
   if (isHubOnly()) return false;
   if (!dock.tabHash) return false;
+  // A framed view (forkit's terminal) runs a tab of its own page, never a saved one (embedded-tab.ts).
+  if (isEmbeddedView(dock)) return false;
   if (dock.viewType === ViewType.AGENTIC_PROCESS) return false;
   return !(dock.viewType === ViewType.SHELL && dock.pointer === 'new_terminal');
 }
@@ -186,18 +189,10 @@ async function materializeTab(
     // Vibe dock's tabHash folds onto the shell's). The row's stored pointer is what
     // its chip reopens, so when the presentation changed, re-point it — in the
     // background: the row's identity, label and project are unchanged, so nothing
-    // on screen waits for it (I4: a warm visit asks the backend for nothing).
-    // `new_tab` broadcasts `tabs_changed`, which refreshes the snapshot by itself;
-    // until it lands the row still reads the old presentation, so a re-point in
-    // flight is not sent twice.
-    const key = dock.tabHash!;
-    if (presentationChanged(existingTab, dock) && !repointsInFlight.has(key)) {
-      repointsInFlight.add(key);
-      void tabManager
-        .ensureDock(dock, { viewMode: dock.viewMode })
-        .catch((err: unknown) => console.warn('[tabs] re-pointing a process tab failed', err))
-        .finally(() => repointsInFlight.delete(key));
-    }
+    // on screen waits for it (I4: a warm visit asks the backend for nothing). The
+    // row reads the new presentation at once (`tabManager.repoint`), so a visit
+    // made before the backend answered is compared with what was shown last.
+    if (presentationChanged(existingTab, dock)) tabManager.repoint(dock);
     return { tab: existingTab, tabs: existing };
   }
 
@@ -221,9 +216,6 @@ async function materializeTab(
   const all = tabManager.getSnapshot();
   return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
 }
-
-/** Background presentation re-points in flight, by tabHash (see `materializeTab`). */
-const repointsInFlight = new Set<string>();
 
 /** Is `dock` a session shown in another presentation (Vibe host ⇄ shell) than the
  *  one `tab` last stored? Only those two fold onto one identity. */
@@ -472,7 +464,6 @@ export async function setupTabAndAdopt(
 
 export function resetTabContentLifecycleForTests(): void {
   setupInFlight.clear();
-  repointsInFlight.clear();
   adapters.clear();
   tabManager.lifecycle.resetForTests();
 }

@@ -60,7 +60,15 @@ const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'bri
 
 function renderField(value: AgentTokenAllocation) {
   const onChange = vi.fn();
-  render(<TokenAllocationField project={project} mainAgent={agent} environment="production" value={value} onChange={onChange} />);
+  render(
+    <TokenAllocationField
+      project={project}
+      mainAgent={agent}
+      environment="production"
+      value={value}
+      onChange={onChange}
+    />,
+  );
   return onChange;
 }
 
@@ -202,7 +210,15 @@ describe('token allocation by size', () => {
     expect(screen.getByTestId('token-allocation-model')).toHaveTextContent('lg · google/gemini-3.1-pro-preview');
   });
 
-  it('a budget the person holds is a source; one they may only spend is not', async () => {
+  it("a size the source has no model for is said before it is used, in the hub's words", () => {
+    h.models.mockReturnValue(offered('openai/gpt-5'));
+    const reason = "no endpoint on the chain declares a 'md' model";
+    h.chain.mockReturnValue({ data: { effective_tiers: { md: { model: null, set_by: null, reason } } } });
+    renderField(allocation('md'));
+    expect(screen.getByTestId('token-allocation-problem')).toHaveTextContent(reason);
+  });
+
+  it('a budget the person holds is a source; one they may only spend is not', () => {
     h.models.mockReturnValue(offered());
     renderField(allocation());
     const select = screen.getByTestId('token-allocation-source');

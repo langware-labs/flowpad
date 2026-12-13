@@ -11,6 +11,7 @@ import { Switch } from '@src/components/ui/switch';
 import { StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState } from '@src/components/items/item-state';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { BusyButton } from '@src/components/assets/editor/agent-profile/DeploymentSecretsGate';
 import { NewDeploymentDialog } from '@src/components/assets/editor/agent-profile/NewDeploymentDialog';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { errorMessage } from '@src/lib/error-message';
@@ -37,6 +38,17 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const options = currentDock?.options ?? {};
   const selectedId = options[PROJECT_DEPLOYMENT_OPTION] ?? null;
   const presetMainAgent = options[PROJECT_DEPLOY_MAIN_AGENT_OPTION] ?? null;
+  // Closing the cloud NewDeploymentDialog removes `deploy_main_agent` from the URL so it does not
+  // reopen, but the user may have dismissed it to toggle "Run on this computer" behind it — keep
+  // the preset main agent for this project so the local switch still deploys that agent as main.
+  const [presetForProject, setPresetForProject] = useState<{ projectId: string; agentId: string } | null>(() =>
+    presetMainAgent ? { projectId: String(project.id), agentId: presetMainAgent } : null,
+  );
+  useEffect(() => {
+    if (presetMainAgent) setPresetForProject({ projectId: String(project.id), agentId: presetMainAgent });
+  }, [project.id, presetMainAgent]);
+  const localMainAgent =
+    presetMainAgent ?? (presetForProject?.projectId === String(project.id) ? presetForProject.agentId : null);
   const [newOpen, setNewOpen] = useState(false);
   const dialogOpen = newOpen || !!presetMainAgent;
 
@@ -68,13 +80,20 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
   const closeDialog = (open: boolean) => {
     if (open) return;
     setNewOpen(false);
-    if (presetMainAgent && currentDock) navigation.openDock(currentDock.withOption(PROJECT_DEPLOY_MAIN_AGENT_OPTION, null));
+    if (presetMainAgent && currentDock)
+      navigation.openDock(currentDock.withOption(PROJECT_DEPLOY_MAIN_AGENT_OPTION, null));
   };
 
   if (selectedId) {
     return (
       <div className="flex h-full min-h-0 flex-col" data-testid="project-deployments-selected">
-        <Button variant="ghost" size="sm" className="mb-2 self-start" onClick={() => go()} data-testid="project-deployments-back">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mb-2 self-start"
+          onClick={() => go()}
+          data-testid="project-deployments-back"
+        >
           <ChevronLeft className="me-1 h-4 w-4" />
           <Trans>Deployments</Trans>
         </Button>
@@ -96,7 +115,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
         </Button>
       </div>
 
-      {!hub && <LocalSwitch project={project} local={local} presetMainAgent={presetMainAgent} />}
+      {!hub && <LocalSwitch project={project} local={local} presetMainAgent={localMainAgent} />}
 
       {isLoading ? null : deployments.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="project-deployments-empty">
@@ -105,7 +124,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
       ) : (
         <ul className="flex flex-col divide-y rounded-md border" data-testid="project-deployments-list">
           {[...(local ? [local] : []), ...cloud].map((d) => (
-            <li key={d.id}>
+            <li key={d.id} className="flex items-center">
               <button
                 type="button"
                 className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-start hover:bg-muted/60"
@@ -119,7 +138,10 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{d.isLocal ? t`This computer` : d.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground" data-testid={`project-deployment-context-${d.id}`}>
+                  <span
+                    className="block truncate text-xs text-muted-foreground"
+                    data-testid={`project-deployment-context-${d.id}`}
+                  >
                     {[
                       agentName(d) ?? t`No agent`,
                       deskSources
@@ -136,6 +158,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
                 </span>
                 <StatePill state={deploymentRowState(d)} />
               </button>
+              {deploymentRowState(d) === 'paused' && <ResumeButton deployment={d} onResumed={refetch} />}
             </li>
           ))}
         </ul>
@@ -151,6 +174,36 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
         />
       )}
     </section>
+  );
+}
+
+/** Wake a sleeping machine from the list, without opening it. */
+function ResumeButton({ deployment, onResumed }: { deployment: Deployment; onResumed: () => Promise<void> }) {
+  const { t } = useLingui();
+  const [busy, setBusy] = useState(false);
+  const resume = async () => {
+    setBusy(true);
+    try {
+      await deployment.resume();
+      await onResumed();
+    } catch (e) {
+      const failure = t`Could not resume the deployment`;
+      notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="shrink-0 pe-3">
+      <BusyButton
+        label={t`Resume`}
+        testId={`project-deployment-resume-${deployment.id}`}
+        variant="outline"
+        busy={busy}
+        disabled={busy}
+        onClick={() => void resume()}
+      />
+    </div>
   );
 }
 
@@ -215,7 +268,7 @@ const runningDeploys = new Set<string>();
  * A cloud deploy runs on after its dialog closed, reporting on the project's `deploy` activity: re-read the list
  * as it moves, and say so when it fails — nothing else on screen would.
  */
-function useDeployProgress(project: Project, reload: () => Promise<void>) {
+export function useDeployProgress(project: Project, reload: () => Promise<void>) {
   const { t } = useLingui();
   useWatch(project.typeId, true);
   const deploy = useActivitySpec('deploy', project.typeId.toString());

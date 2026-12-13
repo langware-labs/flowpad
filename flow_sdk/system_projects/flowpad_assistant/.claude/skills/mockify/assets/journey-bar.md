@@ -7,7 +7,7 @@
 **Back and Next never move.** They sit side by side, before everything whose width changes (the title, the changes
 switch, the Execute count), and the bar is held by its left edge — so repeated clicks on Next land on Next.
 
-Every popup (☰ screens, feedback, review, approve, save) opens with the same toolbar: **💬 Feedback · Review · ✓ Approve · 💾 Save to repo**.
+Every popup (☰ screens, feedback, review, approve, save) opens with the same toolbar: **💬 Feedback · Review · ✓ Approve · 💾 Save to repo**, then a muted "Last updated <time> · <ago>" line (the page's `document.lastModified`).
 
 ## What the page defines (before the script)
 
@@ -24,7 +24,7 @@ window.MOCK_BAR_AT = 'bottom';
 
 `build_mock.py` validates the row's `tree` (`scripts/tree.py`), compiles it and writes it into the page as
 `MOCKIFY.tree`: the screens **in DFS order**, each with `num`, `depth`, `parent`, `via` / `via_kind`, `when` and
-`state`. It inlines `assets/mock-tree.js` before the bar, which exposes the walk:
+`state`. It inlines `assets/mock-tree.js` and the flow-js skill's `assets/session-link.js` (send to the session, copy) before the bar. The first exposes the walk:
 
 ```js
 mock.next()   mock.back()   mock.reset()   mock.go('<screen id>')   // each returns false when it cannot move

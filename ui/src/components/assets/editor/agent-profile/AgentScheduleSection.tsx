@@ -1,10 +1,4 @@
-import {
-  Agent,
-  Trigger,
-  placeOf,
-  type AutomationSummary,
-  type TypeId,
-} from '@sdk';
+import { Agent, Trigger, dataContext, placeOf, type AutomationSummary, type TypeId } from '@sdk';
 import type { AgentScheduleFields } from '@sdk/entities/agent';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQueryClient } from '@tanstack/react-query';
@@ -64,7 +58,8 @@ function isOwnedBy(agent: Agent, row: AutomationSummary): boolean {
 function runsOnOfRow(row: AutomationSummary): RunsOn {
   const place = placeOf(row);
   if (row.source === 'hub') return { kind: 'hub' };
-  if (place.kind === 'cloud_machine' && place.deployment_id) return { kind: 'cloud_machine', deploymentId: place.deployment_id };
+  if (place.kind === 'cloud_machine' && place.deployment_id)
+    return { kind: 'cloud_machine', deploymentId: place.deployment_id };
   return { kind: 'local', deploymentId: place.deployment_id ?? null };
 }
 
@@ -94,15 +89,22 @@ export function AgentScheduleSection({
   const places = useMemo(() => loadedPlaces ?? [], [loadedPlaces]);
   const [editing, setEditing] = useState<AutomationSummary | 'new' | null>(null);
   const [prompt, setPrompt] = useState('');
-  // The list's own place: where a new schedule goes unless another is picked.
+  // This list is a deployment on another machine.
+  const remote = !onHub && !isLocal;
+  // A person's own machine (`flow connect`) is not one Flowpad can wake.
+  const ownMachine = places.some(
+    (p) => p.deployment.id === deploymentId && p.deployment.target.provider === 'user_machine',
+  );
+  // Where a new schedule goes unless another is picked: the list's own place — except a Flowpad cloud machine,
+  // which pauses when idle and whose own clock cannot wake it. Flowpad cloud's schedule does.
   const listPlace = useMemo<RunsOn>(
     () =>
-      onHub
-        ? { kind: 'hub' }
-        : isLocal
-          ? { kind: 'local', deploymentId }
-          : { kind: 'cloud_machine', deploymentId },
-    [onHub, isLocal, deploymentId],
+      isLocal && !onHub
+        ? { kind: 'local', deploymentId }
+        : remote && ownMachine
+          ? { kind: 'cloud_machine', deploymentId }
+          : { kind: 'hub' },
+    [onHub, isLocal, remote, ownMachine, deploymentId],
   );
   const [runsOn, setRunsOn] = useState<RunsOn>(listPlace);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,9 +117,11 @@ export function AgentScheduleSection({
       allSchedules.filter((row) => {
         if (onHub) return row.source === 'hub';
         const runsOn = placeOf(row).deployment_id;
-        return row.source !== 'hub' && (runsOn === deploymentId || (!runsOn && isLocal));
+        // A deployment's list also holds the Flowpad cloud schedules that run on it.
+        if (row.source === 'hub') return remote && (!runsOn || runsOn === deploymentId);
+        return runsOn === deploymentId || (!runsOn && isLocal);
       }),
-    [allSchedules, deploymentId, isLocal, onHub],
+    [allSchedules, deploymentId, isLocal, onHub, remote],
   );
 
   const labels = useScheduleLabels();
@@ -148,7 +152,11 @@ export function AgentScheduleSection({
   const submit = async (data: Partial<ScheduleFormValue>) => {
     const text = prompt.trim();
     if (!text) {
-      notify.error({ title: t`A schedule needs a prompt`, message: t`Write what the agent should do when it runs.`, forceToast: true });
+      notify.error({
+        title: t`A schedule needs a prompt`,
+        message: t`Write what the agent should do when it runs.`,
+        forceToast: true,
+      });
       return;
     }
     const every = (data.trigger_type as ScheduleKind | undefined) ?? 'cron';
@@ -187,7 +195,12 @@ export function AgentScheduleSection({
           enabled: fields.enabled,
         };
         if (row && !moving) await Trigger.updateAutomation(row.id, Trigger.cloudScheduleFields(cloud));
-        else await Trigger.createOnCloud(cloud);
+        else
+          await Trigger.createOnCloud({
+            ...cloud,
+            runs_on: remote ? deploymentId : undefined,
+            deliver_to: dataContext.currentUser?.email ?? undefined,
+          });
       } else if (!row || moving) {
         await agent.addSchedule(fields);
       } else if (isOwnedBy(agent, row)) {
@@ -237,7 +250,7 @@ export function AgentScheduleSection({
     try {
       // A cloud machine's schedule runs on THAT machine, which only the hub can reach; any other row is the
       // overview's *Run now* (the hub's fire for a hub row).
-      if (!onHub && !isLocal) await agent.placeAction(deploymentId, 'run_now', row.id);
+      if (remote && row.source !== 'hub') await agent.placeAction(deploymentId, 'run_now', row.id);
       else await Trigger.runNow(row);
       notify.success({ title: t`Scheduled run started`, message: row.name });
       await refetch();
@@ -335,7 +348,12 @@ export function AgentScheduleSection({
               <div key={row.id} className="rounded-md border p-2 text-sm" data-testid={`agent-schedule-${index}`}>
                 <div className="flex items-center gap-2">
                   <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <PlaceBadge place={placeOf(row)} places={places} className="text-[10px]" testId={`agent-schedule-place-${index}`} />
+                  <PlaceBadge
+                    place={placeOf(row)}
+                    places={places}
+                    className="text-[10px]"
+                    testId={`agent-schedule-place-${index}`}
+                  />
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate text-start font-medium hover:underline"
@@ -359,7 +377,10 @@ export function AgentScheduleSection({
                 <div className="mt-0.5 truncate text-xs" title={when.prompt}>
                   {when.prompt}
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground" data-testid={`agent-schedule-status-${index}`}>
+                <div
+                  className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground"
+                  data-testid={`agent-schedule-status-${index}`}
+                >
                   {/* A spent one-shot keeps its old `next_run`; only a future run is "next". */}
                   {row.enabled && row.next_run && new Date(row.next_run).getTime() > Date.now() ? (
                     <span>{t`next ${new Date(row.next_run).toLocaleString()}`}</span>
@@ -369,29 +390,59 @@ export function AgentScheduleSection({
                 </div>
                 <div className="mt-1 flex items-center gap-1">
                   {/* A disabled trigger's fire is a no-op — offering Run now would toast a run that never starts. */}
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]" disabled={rowBusy || !row.enabled}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 gap-1 px-1.5 text-[11px]"
+                    disabled={rowBusy || !row.enabled}
                     title={row.enabled ? undefined : t`Enable the schedule to run it`}
-                    onClick={() => void runNow(row)} data-testid={`agent-schedule-run-${index}`}>
+                    onClick={() => void runNow(row)}
+                    data-testid={`agent-schedule-run-${index}`}
+                  >
                     {rowBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
                     <Trans>Run now</Trans>
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]"
-                    onClick={() => openRuns(row)} data-testid={`agent-schedule-runs-${index}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 gap-1 px-1.5 text-[11px]"
+                    onClick={() => openRuns(row)}
+                    data-testid={`agent-schedule-runs-${index}`}
+                  >
                     <History className="h-3 w-3" />
                     <Trans>Runs</Trans>
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]"
-                    onClick={() => openTrigger(row)} data-testid={`agent-schedule-trigger-${index}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 gap-1 px-1.5 text-[11px]"
+                    onClick={() => openTrigger(row)}
+                    data-testid={`agent-schedule-trigger-${index}`}
+                  >
                     <ExternalLink className="h-3 w-3" />
                     <Trans>Open trigger</Trans>
                   </Button>
                   <span className="flex-1" />
-                  <Button size="sm" variant="ghost" className="h-6 px-1.5" disabled={rowBusy}
-                    onClick={() => startEdit(row)} title={t`Edit schedule`} data-testid={`agent-schedule-edit-${index}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5"
+                    disabled={rowBusy}
+                    onClick={() => startEdit(row)}
+                    title={t`Edit schedule`}
+                    data-testid={`agent-schedule-edit-${index}`}
+                  >
                     <Pencil className="h-3 w-3" />
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-6 px-1.5" disabled={rowBusy}
-                    onClick={() => remove(row)} title={t`Delete schedule`} data-testid={`agent-schedule-delete-${index}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5"
+                    disabled={rowBusy}
+                    onClick={() => remove(row)}
+                    title={t`Delete schedule`}
+                    data-testid={`agent-schedule-delete-${index}`}
+                  >
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </div>
@@ -423,10 +474,7 @@ export function useAgentSchedules(agentTypeId: TypeId) {
   // Polled only while this agent has schedules: their rows show run state ("ran N×", next run) that a
   // scheduled fire changes server-side. Same query, so this observer just adds the interval.
   useAutomations({ enabled: schedules.length > 0 });
-  const refetch = useCallback(
-    () => client.invalidateQueries({ queryKey: ['automations', 'overview'] }),
-    [client],
-  );
+  const refetch = useCallback(() => client.invalidateQueries({ queryKey: ['automations', 'overview'] }), [client]);
   return { schedules, isLoading, refetch };
 }
 
@@ -445,4 +493,3 @@ export function useScheduleLabels(): ScheduleDescribeLabels {
     [t],
   );
 }
-

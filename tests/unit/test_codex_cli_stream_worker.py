@@ -44,6 +44,7 @@ from tests.utils.fake_cli import (
     seed_harness_capability,
     suppress_on_path_binary,
 )
+from tests.utils.session_status import FakeStatusMixin, set_status
 
 # ``_build_spawn`` takes ``(context, prompt)`` and returns a 3-tuple
 # ``(argv, env, stdin)`` — codex delivers the prompt over the child's stdin
@@ -280,8 +281,8 @@ async def test_headless_prompt_missing_binary_ends_process_failed(tmp_path: Path
     """Driver-level D02 contract: a headless turn whose codex executable can't
     be resolved must end the process FAILED with the start_failure latch (not
     crash, not stay RUNNING with an empty transcript)."""
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.cli_drivers.codex.driver import CodexDriver
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
 
     empty_dir = tmp_path / "empty-bin"
     empty_dir.mkdir()
@@ -293,7 +294,7 @@ async def test_headless_prompt_missing_binary_ends_process_failed(tmp_path: Path
         classmethod(lambda cls, _pid: cls(transcript_path=tmp_path / "codex.jsonl")),
     )
 
-    class _FakeProcess:
+    class _FakeProcess(FakeStatusMixin):
         id = "aaaaaaaa-1111-4111-9111-000000000001"
         typeid = None
         driver = CodexDriver()
@@ -304,7 +305,7 @@ async def test_headless_prompt_missing_binary_ends_process_failed(tmp_path: Path
             self.session_id = None
             self.project_id = None
             self.resolved_add_dirs = []
-            self.status = ProcessStatus.STOPPED.value
+            set_status(self, ss.CLOSED)
             self.start_failure = None
             self.emitted: list[dict] = []
 
@@ -336,7 +337,7 @@ async def test_headless_prompt_missing_binary_ends_process_failed(tmp_path: Path
             pass
 
         def latch_launch_failure(self, error, **_) -> None:  # AgenticProcess's latch: legacy text + FAILED
-            self.status, self.start_failure = ProcessStatus.FAILED.value, error.detail
+            self.status, self.start_failure = ss.ERROR_CRASHED, error.detail
 
         async def notify_updated(self) -> None:
             pass
@@ -358,7 +359,7 @@ async def test_headless_prompt_missing_binary_ends_process_failed(tmp_path: Path
 
     # With no codex there is nothing to fund the turn either, and that check runs first: the
     # LLM-source refusal is the honest earliest cause, latched the same way a spawn failure is.
-    assert proc.status == ProcessStatus.FAILED.value
+    assert proc.status == ss.ERROR_CRASHED
     assert proc.start_failure is not None and "codex is not installed" in proc.start_failure
     assert any("codex is not installed" in str(fd.get("flow_value", "")) for fd in proc.emitted)
 

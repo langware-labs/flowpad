@@ -104,6 +104,15 @@ class ReadMarking(Protocol):
 
 
 @runtime_checkable
+class InviteAnswering(Protocol):
+    """Answer a calendar invite (``flow_sdk.sources.calendar``) that arrived as ``target``: send its
+    ``organizer`` the ``METHOD:REPLY`` body ``ics`` with ``subject``, as the account owner, and answer the
+    message sent. Only the transport is the driver's; the reply's content is the generic iTIP one."""
+
+    async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem: ...
+
+
+@runtime_checkable
 class Acting(Protocol):
     """Act on a whole conversation (approve, close, merge) — the channel's ``actions`` say which.
     ``conversation`` is the conversation's origin on this source (``kind``/``namespace`` of its
@@ -212,6 +221,7 @@ CAPABILITIES: dict[str, type] = {
     "drafting": Drafting,
     "reacting": Reacting,
     "read_marking": ReadMarking,
+    "invite_answering": InviteAnswering,
     "acting": Acting,
     "verifiable": Verifiable,
     "choosing": Choosing,
@@ -235,6 +245,7 @@ __all__ = [
     "Choosing",
     "Drafting",
     "Identified",
+    "InviteAnswering",
     "Listable",
     "Messaging",
     "Mutable",

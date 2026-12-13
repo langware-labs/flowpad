@@ -431,9 +431,15 @@ class ProcessAssets:
 
         # Decided ONCE: the prompt's browser block and the launch switches below read this.
         launch = await resolve_for(self.process)
-        # And kept: a later change of the project default never moves this session to another browser.
-        keep_choice(self.process, launch.chosen or launch.kind)
+        # And kept: a later change of the selected browser never moves this session to another
+        # one. A session with no browser keeps nothing, so its next launch decides again.
+        if launch.browser:
+            keep_choice(self.process, launch.browser, launch.source)
         instructions = await self._prepare_system_instruction_assets(launch)
+        # A person's session tells Flowpad when it blocks on them: Claude keeps a pending question or
+        # plan out of its transcript, so the PreToolUse hook is the only way it reaches "Needs you".
+        if self.process.is_persons_session():
+            self.process.enable_worker_report_hooks()
         hook_runtime = ProcessHookRuntime()
         supports_hooks = bool(getattr(self.process.driver, "supports_process_hooks", False))
         if self.process.process_hook_events or supports_hooks:
@@ -470,8 +476,11 @@ class ProcessAssets:
         browser_server = launch.mcp_spec()
         servers = list(self.process.resolved_mcp_servers())
         # The browser's server is ADDED to the user's own servers: when it is the whole set,
-        # the launch is not strict, so ``~/.claude.json`` still applies.
-        additive = browser_server is not None and not servers
+        # the launch is not strict, so ``~/.claude.json`` still applies — unless the process
+        # asked to run without the owner's servers (a short internal turn that uses none of
+        # them should not wait for each of them to start).
+        own_only = bool((self.process.cli_config or {}).get("ignore_user_mcp_servers"))
+        additive = browser_server is not None and not servers and not own_only
         if browser_server is not None and all(s.name != browser_server.name for s in servers):
             servers.append(browser_server)
         mcp_runtime = prepare_mcp(servers)

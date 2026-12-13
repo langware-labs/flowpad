@@ -30,6 +30,7 @@ from flow_sdk.builtin.flow_message import (
 from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession, scratch_workdir
 from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus as S
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.preferences import live_session_invite_hours
 from tests.api._session_helpers import inbound_prompt_fm, make_conversation, make_session
 from tests.api.test_run_session_turn import fake_worker  # noqa: F401 — the shared worker seam
 
@@ -73,7 +74,11 @@ async def test_the_button_opens_a_pending_session_and_asks_the_host(bootstrapped
     marker = _marker(line)
     assert marker[LIVE_SESSION_EVENT_MARKER_KEY] == "requested"
     # Notifies the host like an opening prompt, and asks for every kind of turn by default.
-    assert marker[SESSION_START_MARKER_KEY] == {"reply_policy": "auto", "turn_kinds": ["prompt", "command", "control"]}
+    assert marker[SESSION_START_MARKER_KEY] == {
+        "reply_policy": "auto",
+        "turn_kinds": ["prompt", "command", "control"],
+        "invite_valid_hours": live_session_invite_hours(),
+    }
     assert marker["snapshot"]["requested_turn_kinds"] == ["prompt", "command", "control"]
     assert marker["snapshot"]["status"] == S.PENDING.value  # the host's mirror materializes from it
 
@@ -87,7 +92,9 @@ async def test_the_button_on_an_open_session_opens_that_one(bootstrapped_client,
     assert len(lines) == 1  # no second request
 
 
-async def test_a_member_known_by_email_alone_is_asked_of_the_hub_before_refusing(bootstrapped_client, user, monkeypatch):
+async def test_a_member_known_by_email_alone_is_asked_of_the_hub_before_refusing(
+    bootstrapped_client, user, monkeypatch
+):
     """A conversation opened a moment ago: its other member is an invited email until the roster syncs."""
     from flow_sdk.app.actions import members_action
 
@@ -189,7 +196,9 @@ async def test_an_approved_guest_still_waits_for_approval_next_time(bootstrapped
     in the same project-less chat, waits at PENDING for the host's click."""
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, guest_user_id="guest-remote")
-    resp = await bootstrapped_client.post(f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True})
+    resp = await bootstrapped_client.post(
+        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+    )
     assert resp.json().get("status") == "SUCCESS", resp.text
 
     conv = await Conversation.get_one({"id": conv_id})

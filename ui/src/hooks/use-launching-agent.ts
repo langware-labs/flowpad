@@ -21,6 +21,14 @@ export function useLaunchingAgent(
   process: LaunchedProcess | null | undefined,
   options?: { enabled?: boolean },
 ): Agent | null {
+  return useLaunchingAgentLookup(process, options).agent;
+}
+
+/** {@link useLaunchingAgent}, with whether its lookups are still out. */
+function useLaunchingAgentLookup(
+  process: LaunchedProcess | null | undefined,
+  options?: { enabled?: boolean },
+): { agent: Agent | null; isLoading: boolean } {
   const enabled = options?.enabled !== false;
   const target = process?.target_typeid_str ?? null;
   const namedAgent = useMemo(() => {
@@ -33,9 +41,10 @@ export function useLaunchingAgent(
     () => (deploymentId ? new TypeId(Deployment.type, deploymentId) : null),
     [deploymentId],
   );
-  const deployment = useEntity<Deployment>(deploymentTypeId, { enabled }).data;
-  const agentTypeId = namedAgent ?? deployment?.mainAgentTypeId ?? null;
-  return useEntity<Agent>(agentTypeId, { enabled }).data ?? null;
+  const deployment = useEntity<Deployment>(deploymentTypeId, { enabled });
+  const agentTypeId = namedAgent ?? deployment.data?.mainAgentTypeId ?? null;
+  const agent = useEntity<Agent>(agentTypeId, { enabled });
+  return { agent: agent.data ?? null, isLoading: deployment.isLoading || agent.isLoading };
 }
 
 /**
@@ -47,4 +56,14 @@ export function useVibeOnlyAgent(processId: string | null | undefined): Agent | 
   const process = useEntity<AgenticProcess>(typeId).data;
   const agent = useLaunchingAgent(process);
   return agent?.vibe_only ? agent : null;
+}
+
+/**
+ * Whether `process` was launched through a vibe-only Agent — `undefined` until
+ * the lookups have answered, for a caller that must not act on a guess.
+ */
+export function useIsVibeOnlySession(process: LaunchedProcess | null | undefined): boolean | undefined {
+  const { agent, isLoading } = useLaunchingAgentLookup(process);
+  if (!process || isLoading) return undefined;
+  return !!agent?.vibe_only;
 }

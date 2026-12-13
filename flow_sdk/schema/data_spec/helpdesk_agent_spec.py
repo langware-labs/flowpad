@@ -17,6 +17,15 @@ class HelpdeskAgentSide(StrEnum):
     TEAM = "team"
 
 
+class HelpdeskAgentPermissions(StrEnum):
+    """How the agent's actions are permitted -- the agent's ``permission_mode``."""
+
+    #: Every action runs without asking (``--dangerously-skip-permissions``).
+    SKIP = "bypassPermissions"
+    #: Claude's auto mode: a classifier blocks some risky actions. Not a security boundary; Claude only.
+    AUTO = "auto"
+
+
 class TicketVerdict(StrEnum):
     """What the desk's staff (its support agent too) say about a ticket."""
 
@@ -35,6 +44,12 @@ class HelpdeskAgent(DataSpec):
     side: HelpdeskAgentSide
     #: What it does, in the owner's words; empty takes the side's default.
     instructions: str = ""
+    #: Chosen at setup.
+    permissions: HelpdeskAgentPermissions = HelpdeskAgentPermissions.SKIP
+    #: Its email channel, chosen at setup: the support agent answers customers who write by email; the internal agent's
+    #: report is also emailed to ``team_email``, the account email of someone on the desk's team.
+    email: bool = False
+    team_email: Optional[str] = None
     #: Set once it exists.
     agent_id: Optional[str] = None
     agent_name: Optional[str] = None

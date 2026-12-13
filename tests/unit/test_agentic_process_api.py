@@ -4,14 +4,15 @@ Tests construction, lifecycle methods, classmethods, and state properties.
 No real Claude CLI required — PTYs are plain shell sessions.
 """
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.agentic_process import build_run_result
 from flow_sdk.fs_store.record_paths import (
     get_default_records_data_root,
     get_default_records_root,
@@ -21,6 +22,7 @@ from flow_sdk.fs_store.record_paths import (
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, PromptResult
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import set_status
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +48,7 @@ def _proc(**kwargs) -> AgenticProcess:
 def test_defaults():
     """New process has NEW lifecycle status, no session_id, no shell_id."""
     proc = AgenticProcess()
-    assert proc.status == ProcessStatus.NEW.value
+    assert proc.status == ss.READY
     assert proc.session_id is None
     assert proc.shell_id is None
 
@@ -97,7 +99,7 @@ async def test_is_running_returns_false_when_no_shell():
 async def test_wait_returns_when_no_transcript():
     """wait() returns quickly when lifecycle has already failed and no transcript exists."""
     proc = _proc()
-    proc.status = ProcessStatus.FAILED.value
+    set_status(proc, ss.ERROR_CRASHED)
     await proc.wait(timeout=2.0)
 
 
@@ -367,7 +369,7 @@ async def test_context_manager_calls_start_and_stop():
 async def test_start_promotes_stuck_starting_process_to_live_when_pty_is_attachable():
     """A wedged STARTING process should heal back to LIVE when its shell PTY is still attachable."""
     proc = _proc(
-        status=ProcessStatus.STARTING.value,
+        status=ss.STARTING,
         shell_id="shell-123",
         session_id="session-123",
     )
@@ -389,7 +391,7 @@ async def test_start_promotes_stuck_starting_process_to_live_when_pty_is_attacha
         result = await proc.start_pty()
 
     assert isinstance(result, ApiSuccessResponse)
-    assert proc.status == ProcessStatus.RUNNING.value
+    assert proc.status == ss.READY
     shell.ensure_live_compute_node_binding.assert_awaited_once_with()
     shell.has_attachable_pty.assert_awaited_once()
     shell.worker_alive.assert_awaited_once()
@@ -401,7 +403,7 @@ async def test_start_promotes_stuck_starting_process_to_live_when_pty_is_attacha
 async def test_start_persists_visible_true_on_running_reattach():
     """Opening a hidden live process should make it visible without relaunching the worker."""
     proc = _proc(
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         shell_id="shell-123",
         session_id="session-123",
         visible=False,
@@ -425,7 +427,7 @@ async def test_start_persists_visible_true_on_running_reattach():
 
     assert isinstance(result, ApiSuccessResponse)
     assert proc.visible is True
-    assert proc.status == ProcessStatus.RUNNING.value
+    assert proc.status == ss.READY
     save.assert_awaited_once()
     get_project.assert_not_awaited()
 
@@ -464,7 +466,7 @@ async def test_set_session_id_updates_field():
 def _answer_when(status: WorkerStatus) -> "tuple[AgenticProcess, PromptResult]":
     proc = _proc()
     with patch.object(AgenticProcess, "fetch_worker_status", return_value=status):
-        return proc, _build_run_result(proc)
+        return proc, asyncio.run(build_run_result(proc))
 
 
 def test_a_finished_turn_is_ok_and_names_its_process():
@@ -539,6 +541,6 @@ def test_is_idle_true_when_not_running():
 
 def test_is_idle_false_when_running():
     """is_idle is False when lifecycle is LIVE."""
-    proc = _proc()
-    proc.status = ProcessStatus.RUNNING.value
+    proc = _proc(pty_mode=True, shell_id="shell-1")
+    set_status(proc, ss.READY)
     assert proc.is_idle is False

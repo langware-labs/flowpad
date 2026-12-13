@@ -19,27 +19,22 @@ agent_transport = asset_module("agent", "transport")
 RECEIPT_FILENAME = asset_module("agent", "transport").RECEIPT_FILENAME
 SEND_RECEIPT_FILENAME = asset_module("agent", "transport").SEND_RECEIPT_FILENAME
 HarnessWorker = asset_module("agent", "transport").HarnessWorker
-_send_slots = asset_module("agent", "transport")._send_slots
-_slots = asset_module("agent", "transport")._slots
 send_instruction = asset_module("agent", "transport").send_instruction
 send_result_from = asset_module("agent", "transport").send_result_from
 
 
-class TestBudgetIsSeparate:
-    def test_a_reply_never_queues_behind_a_mailbox_poll(self):
-        # Sharing `_slots` would park a foreground reply behind up to two
-        # 300-second fetches while the user watches a spinner.
-        assert _send_slots is not _slots
-
-    def test_but_a_reply_is_still_bounded(self):
-        # The alternative failure: N clicks spawning N unbounded workers.
-        assert _send_slots._value >= 1
+class TestBudgetIsTheManifests:
+    def test_reads_and_sends_are_bounded_separately_by_the_engine(self):
+        # A reply never queues behind two mailbox polls, and N clicks never spawn N workers: both are the
+        # manifest's `limits`, which the engine enforces in its own pools.
+        limits = DataDriver.loaded("agent").limits
+        assert (limits.read_seconds, limits.send_seconds, limits.concurrent_reads, limits.concurrent_sends) == (120, 120, 2, 2)
 
 
 class TestReceiptReading:
     def test_a_confirmed_send_yields_its_ids(self):
-        out = send_result_from({"sent": True, "external_id": "m-1", "recorded": True})
-        assert out == {"external_id": "m-1", "drafted": False, "recorded": True, "artifact_id": ""}
+        out = send_result_from({"sent": True, "external_id": "m-1", "item": "the copy"})
+        assert out == {"external_id": "m-1", "drafted": False, "item": "the copy"}
 
     def test_a_receipt_without_confirmation_is_not_an_outcome(self):
         # No error, no send and no draft is ambiguous, and ambiguity must not
@@ -55,7 +50,7 @@ class TestReceiptReading:
         out = send_result_from({"drafted": True, "draft_id": "r-1"})
         assert (out["drafted"], out["external_id"]) == (True, "r-1")
         # A draft has reached nobody, so it is never recorded as a message.
-        assert out["recorded"] is False
+        assert out["item"] is None
 
     def test_a_reported_error_is_never_retryable(self):
         with pytest.raises(LaunchError) as caught:
@@ -67,32 +62,35 @@ class TestReceiptReading:
             send_result_from({"error": "no_connector"})
         assert caught.value.health is LaunchHealth.CONFIG_ERROR
 
-    def test_the_mail_can_be_sent_even_when_recording_failed(self):
-        # The mail is gone. Reporting this as a failure invites a re-send.
-        out = send_result_from({"sent": True, "external_id": "m-1", "recorded": False, "error": None})
-        assert (out["external_id"], out["recorded"]) == ("m-1", False)
+    def test_the_mail_is_sent_even_when_the_worker_wrote_no_copy(self):
+        # The mail is gone. Reporting this as a failure invites a re-send; the engine records what it knows.
+        out = send_result_from({"sent": True, "external_id": "m-1", "error": "the batch could not be written"})
+        assert (out["external_id"], out["item"]) == ("m-1", None)
 
 class TestTimeoutIsNotRetryable:
     """THE test. `fetch` classes a timeout transient — "the next attempt may
     succeed" — which for a send means mailing the recipient twice."""
 
-    @pytest.mark.long  # 1.00s
     @pytest.mark.asyncio
-    async def test_a_timed_out_send_refuses_a_retry(self, monkeypatch):
+    async def test_a_send_past_its_limit_is_unknown_and_its_worker_is_stopped(self, monkeypatch):
+        stopped = asyncio.Event()
+
         async def _never(*a, **kw):
-            await asyncio.sleep(10)
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                stopped.set()  # the run's `finally` ends the worker process from here
+                raise
 
         monkeypatch.setattr(HarnessWorker, "_run_send", _never)
         monkeypatch.setattr(agent_transport, "ensure_launchable", _async_none)
+        driver = DataDriver.loaded("agent")
+        monkeypatch.setattr(driver, "limits", driver.limits.model_copy(update={"send_seconds": 0.05}))
 
-        source = _source(send_deadline_seconds=1)
-        with pytest.raises(LaunchError) as caught:
-            await DataDriver.loaded("agent").send(source, thread_key="t", to="a@b.c", text="hi")
-
-        # CONFIG, never TRANSIENT: transient is what tells the caller to try
-        # again, and there must not be a next attempt.
-        assert caught.value.health is LaunchHealth.CONFIG_ERROR
-        assert "may or may not" in caught.value.detail
+        # A refused send, never source health: there must not be an automatic next attempt.
+        with pytest.raises(ValueError, match="may or may not have been sent"):
+            await driver.send(_source(), thread_key="t", to="a@b.c", text="hi")
+        assert stopped.is_set()
 
     @pytest.mark.asyncio
     async def test_a_send_failure_never_parks_the_data_source(self, monkeypatch):
@@ -124,7 +122,7 @@ class TestInstruction:
     def test_the_body_is_fenced_verbatim(self):
         text = "please  DON'T   fix my spacing\nor my grammer"
         out = send_instruction(
-            _source(), {"connector": "gmail"}, "/tmp/sent.json",
+            _source(), {"connector": "gmail"}, "/tmp/sent.json", "/tmp/batch.json",
             thread_key="t-1", to="a@b.c", text=text, subject="Re: x",
         )
         # Fenced so the model can see exactly where the user's words begin and
@@ -132,18 +130,17 @@ class TestInstruction:
         assert f"```\n{text}\n```" in out
         assert "send exactly this" in out.lower()
 
-    def test_it_carries_the_absolute_cli_path(self):
+    def test_it_names_the_receipt_and_the_batch_and_records_nothing_itself(self):
         out = send_instruction(
-            _source(), {"connector": "gmail"}, "/tmp/sent.json",
+            _source(), {"connector": "gmail"}, "/tmp/sent.json", "/tmp/batch.json",
             thread_key="t", to="a@b.c", text="hi", subject="",
         )
-        # A bare `flow` on PATH resolved to a pyenv shim of an older build.
-        assert "by absolute path" in out
-        assert "/tmp/sent.json" in out
+        assert "/tmp/sent.json" in out and "/tmp/batch.json" in out
+        assert "record create" not in out  # the engine records the sent copy
 
     def test_a_threadless_send_says_so_rather_than_sending_blank(self):
         out = send_instruction(
-            _source(), {"connector": "gmail"}, "/tmp/sent.json",
+            _source(), {"connector": "gmail"}, "/tmp/sent.json", "/tmp/batch.json",
             thread_key="", to="a@b.c", text="hi", subject="Hello",
         )
         assert "start a new thread" in out

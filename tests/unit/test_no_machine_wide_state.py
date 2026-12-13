@@ -35,6 +35,8 @@ ALLOWED: dict[str, str] = {
     "instances/manager.py": "refuses an unscoped sweep under a redirected root",
     # Recognises scratch cwd prefixes in transcripts; writes nothing.
     "builtin/worker_history.py": "matches transcript cwd prefixes",
+    # Reads the desktop shell's own window-freeze reports; writes nothing. Approved by the user 2026-12-02.
+    "system_projects/flowpad_assistant/agentic-assets/diagnose/flowpad/diagnose.py": "reads the desktop app's renderer-failure reports",
 }
 
 

@@ -290,6 +290,9 @@ class SourceItem(ProjectedFields, Entity):
     # (``stream_inbox.reactions``). Local state like ``read``: a reaction is never a
     # record of its own, and the provider's redelivery of the message must not clear it.
     reactions: list[MessageReaction] = APIField(default_factory=list, persist=Persist.TRUE)
+    # Our answer to the calendar invite the message carries (``stream_inbox.invites``): accepted /
+    # declined / tentative, "" when unanswered. Local state like ``reactions``.
+    rsvp: str = APIField(default="", persist=Persist.TRUE)
 
     _api_visible: ClassVar[bool] = True
 

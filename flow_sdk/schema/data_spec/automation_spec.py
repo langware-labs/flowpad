@@ -36,7 +36,7 @@ class AutomationRef(DataSpec):
 
 
 #: Where the run a message reports stands — the Status chip of the message's card.
-AutomationResultStatus = Literal["done", "expired", "cancelled", "needs_review", "failed"]
+AutomationResultStatus = Literal["done", "expired", "cancelled", "needs_review", "failed", "missed"]
 
 
 class AutomationResultDetail(DataSpec):
@@ -46,6 +46,15 @@ class AutomationResultDetail(DataSpec):
 
     label: str
     value: str
+
+
+class AutomationResultAction(DataSpec):
+    """A button on the card: its label and the backend route it POSTs (a path, never a URL)."""
+
+    spec_kind: ClassVar[str] = "automation.result.action"
+
+    label: str
+    path: str
 
 
 class AutomationResult(DataSpec):
@@ -59,6 +68,8 @@ class AutomationResult(DataSpec):
     details: list[AutomationResultDetail] = Field(default_factory=list)
     #: The session it called back (``agentic_process-<id>``): one click away from the card.
     session: Optional[str] = None
+    #: What the person can do from the card (Run now on a missed run).
+    actions: list[AutomationResultAction] = Field(default_factory=list)
 
     @classmethod
     def of(cls, status: AutomationResultStatus, summary: str, details: Optional[dict[str, Any]] = None,

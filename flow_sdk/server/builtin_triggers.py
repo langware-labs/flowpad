@@ -80,7 +80,7 @@ def _service_trigger_specs() -> list[dict[str, Any]]:
     from flow_sdk.ingest import poller as _ingest_poller  # noqa: F401  decorator side-effect
     from flow_sdk.rag import reconcile as _rag_reconcile  # noqa: F401  decorator side-effect
     from flow_sdk.server import system_heartbeat as _heartbeat  # noqa: F401  decorator side-effect
-    from flow_sdk.transcript_streamer.triggers import transcript_watcher_trigger_specs
+    from flow_sdk.transcript_streamer import catch_up as _transcript_scan  # noqa: F401  decorator side-effect
 
     settings = get_instance_settings()
     specs: list[dict[str, Any]] = [
@@ -132,7 +132,6 @@ def _service_trigger_specs() -> list[dict[str, Any]]:
         tag_pattern=MESSAGE_PROJECTED,
         enabled=bool(get_config("message_classification", {}).get("enabled", True)),
     ))
-    specs.extend(transcript_watcher_trigger_specs(settings))
     return specs
 
 
@@ -197,6 +196,23 @@ async def _upsert_one(spec: dict[str, Any], *, existing: "Optional[Trigger]" = N
         _log.exception("Failed to update builtin trigger %r", uname)
 
 
+#: Builtin triggers Flowpad no longer ships. A row an older version seeded is deleted at boot
+#: (approved 2026-12-05): the two transcript folder watches — a session's transcript is read by the
+#: scans now (``agentic_process/transcript_scan.py``), never from an OS file event.
+_RETIRED_UNAMES = ("builtin_claude_transcript_watcher", "builtin_codex_transcript_watcher")
+
+
+async def _delete_retired() -> None:
+    for uname in _RETIRED_UNAMES:
+        try:
+            existing = await Trigger.get_by_uname(uname)
+            if existing is not None:
+                await existing.delete()  # disarms: the watch stops with the row
+                _log.info("Deleted retired builtin trigger %r", uname)
+        except Exception:
+            _log.exception("Failed to delete retired builtin trigger %r", uname)
+
+
 async def _register_post_save(entity: Trigger) -> None:
     """Mirror the post-save registration the public create route runs — the
     entity save alone does not tell APScheduler / the FSOp watcher / the bus
@@ -238,6 +254,7 @@ async def set_service_triggers() -> None:
     """
     for spec in _service_trigger_specs():
         await _upsert_one(spec)
+    await _delete_retired()
 
     # Seed the watched toplog.json so awatch attaches cleanly on boot. Tracing does
     # not survive a restart unless the file asks to `persist`: the reset clears the

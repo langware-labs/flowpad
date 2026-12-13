@@ -16,14 +16,22 @@ script's own, so sizes can differ from what the editor draws.
 
 import importlib.util
 import json
+import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 _spec = importlib.util.spec_from_file_location("export_page", Path(__file__).resolve().parents[1] / "export_page.py")
 shared = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(shared)
 wrap, text, esc = shared.wrap, shared.text, shared.esc
+
+# The project a chart is in is found as the checks find it (the flowchart check's own lookup).
+_spec = importlib.util.spec_from_file_location(
+    "check_flowchart", Path(__file__).resolve().parents[1] / "flowchart" / "check_flowchart.py")
+_flow = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_flow)
 
 HEAD_W, HEAD_H, COL_GAP, MARGIN, TOP = 230, 66, 44, 32, 50
 LINE, SUB_LINE, LABEL_CHAR_W, META_CHAR_W = 17, 15, 6.9, 6.6
@@ -57,9 +65,28 @@ def icon_svg(tag: str, folder: Path) -> str:
     return ""
 
 
+def files_of(item: dict, folder: Path, root: Path) -> list[dict]:
+    """An element's `files`: `label` (`path:line — about`) and `href`, the file relative to this HTML with
+    the line as `#L<line>` (the component_tree copy's links). Listed behind the refs link, never drawn."""
+    out = []
+    for f in item.get("files") or []:
+        path = text(f.get("path")) if isinstance(f, dict) else ""
+        if not path:
+            continue
+        line = f["line"] if isinstance(f.get("line"), int) else None
+        about = text(f.get("about"))
+        full = root / path
+        href = os.path.relpath(full, folder).replace(os.sep, "/") + (f"#L{line}" if line else "")
+        # Inside Flowpad the link opens the code editor instead: its dock address (`flow show view`).
+        view = "/dock/editor/compute_node-%40local" + quote(full.resolve().as_posix()) + (f"?line={line}" if line else "")
+        out.append({"label": f"{path}{f':{line}' if line else ''}{f' — {about}' if about else ''}", "href": href, "view": view})
+    return out
+
+
 def read(folder: Path) -> dict:
     """The chart as plain data; a malformed entry is dropped, like the editor does."""
     data = shared.read_json(folder, SOURCE)
+    root = _flow.project_root(folder)
     people, seen = [], set()
     for item in data.get("participants") or []:
         pid = text(item.get("id")) if isinstance(item, dict) else ""
@@ -68,11 +95,13 @@ def read(folder: Path) -> dict:
         seen.add(pid)
         people.append(
             {"id": pid, "label": text(item.get("label")) or pid, "sublabel": text(item.get("sublabel")),
-             "note": text(item.get("note")), "icon": icon_svg(text(item.get("icon")), folder)}
+             "note": text(item.get("note")), "icon": icon_svg(text(item.get("icon")), folder),
+             "files": files_of(item, folder, root)}
         )  # fmt: skip
     messages = [
         {"from": m["from"], "to": m["to"], "label": text(m.get("label")), "note": text(m.get("note")),
-         "dashed": m.get("style") == "dashed", "ref": text(m.get("ref")), "returns": text(m.get("returns"))}
+         "dashed": m.get("style") == "dashed", "ref": text(m.get("ref")), "returns": text(m.get("returns")),
+         "files": files_of(m, folder, root)}
         for m in data.get("messages") or []
         if isinstance(m, dict) and m.get("from") in seen and m.get("to") in seen
     ]  # fmt: skip
@@ -181,15 +210,16 @@ def render(value: dict) -> str:
 
     table = "".join(
         f'<tr><td>{r["n"]}</td><td>{esc(name[r["m"]["from"]])}</td><td>{esc(name[r["m"]["to"]])}</td>'
-        f'<td>{esc(r["m"]["label"])}{" ↩" if r["m"]["dashed"] else ""}</td><td>{esc(r["detail"])}</td></tr>'
+        f'<td>{esc(r["m"]["label"])}{" ↩" if r["m"]["dashed"] else ""}</td><td>{esc(" · ".join(filter(None, [r["detail"], *(f["label"] for f in r["m"]["files"])])))}</td></tr>'
         for r in lay["rows"]
     )
     info = {
         "m": {
-            r["n"]: {"label": r["m"]["label"], "path": f'{name[r["m"]["from"]]} → {name[r["m"]["to"]]}', "note": r["detail"]}
+            r["n"]: {"label": r["m"]["label"], "path": f'{name[r["m"]["from"]]} → {name[r["m"]["to"]]}', "note": r["detail"],
+                     "files": r["m"]["files"]}
             for r in lay["rows"]
         },
-        "p": {p["id"]: {"label": p["label"], "sub": p["sublabel"], "note": p["note"]} for p in people},
+        "p": {p["id"]: {"label": p["label"], "sub": p["sublabel"], "note": p["note"], "files": p["files"]} for p in people},
     }
     marks = {
         "__SUMMARY__": f'{len(people)} participants · {len(lay["rows"])} messages',
@@ -248,15 +278,35 @@ const clear=()=>{document.querySelectorAll('.hot').forEach(el=>el.classList.remo
 const place=e=>{tip.style.left=Math.max(8,Math.min(innerWidth-328,e.clientX+14))+'px';tip.style.top=Math.max(8,e.clientY+16)+'px'};
 // The tooltip and the highlight are set once on the way in; a move only carries the tooltip along.
 const hover=(el,enter)=>{
-  const show=e=>{if(drag)return;clear();el.classList.add('hot');tip.innerHTML=enter();tip.style.display='block';place(e)};
+  const show=e=>{if(drag||refs.style.display==='block')return;clear();el.classList.add('hot');tip.innerHTML=enter();tip.style.display='block';place(e)};
   el.addEventListener('pointerenter',show);el.addEventListener('pointermove',e=>{if(tip.style.display==='block')place(e)});el.addEventListener('pointerleave',clear);
   el.addEventListener('focus',()=>{const r=el.getBoundingClientRect();show({clientX:r.left,clientY:r.bottom})});el.addEventListener('blur',clear)};
+const files=i=>(i.files||[]).length?'<span class="k">'+i.files.length+' refs · click the step to open</span>':'';
+const refs=document.createElement('div');refs.id='refs';
+refs.style.cssText='position:fixed;z-index:11;display:none;max-width:420px;border:1px solid var(--hairline-strong);border-radius:8px;background:var(--surface-1);padding:8px 10px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.18)';
+document.body.appendChild(refs);
+document.addEventListener('pointerdown',e=>{if(!refs.contains(e.target)&&!e.target.closest('.m,.p'))refs.style.display='none'});
+// The pan drag captures the pointer, so a click lands on the svg: find the element under it.
+svg.addEventListener('click',e=>{const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.m,.p');if(!el)return;
+  const i=el.classList.contains('m')?INFO.m[el.dataset.n]:INFO.p[el.dataset.id];if(!(i.files||[]).length)return;clear();
+  refs.innerHTML='<b>'+esc(i.label)+'</b>'+(i.path?'<span style="display:block;color:var(--text-secondary)">'+esc(i.path)+'</span>':'')
+    +(i.note?'<span style="display:block;margin-top:4px;color:var(--text-muted)">'+esc(i.note)+'</span>':'')
+    +'<a href="#" class="reflink" style="display:inline-block;margin-top:6px;color:var(--text-secondary)">'+i.files.length+' refs ▸</a>'
+    +'<div class="reflist" style="display:none">'+i.files.map(f=>'<a data-view="'+esc(f.view)+'" href="'+esc(f.href)+'" target="_blank" rel="noopener" style="display:block;margin-top:4px;font-family:ui-monospace,monospace;overflow-wrap:anywhere;color:var(--focus,#2a78d6)">'+esc(f.label)+'</a>').join('')+'</div>';
+  // Shown in Flowpad (the server wrote the process id in): open the file in its code editor, beside this page.
+  refs.querySelectorAll('.reflist a').forEach(a=>a.onclick=ev=>{const pid=globalThis.__FLOWPAD_PROCESS_ID__;if(!pid)return;ev.preventDefault();
+    fetch((globalThis.__FLOWPAD_API_URL__||'')+'/api/v1/graph/agentic_process/'+pid+'/show',{method:'POST',
+      headers:{'Content-Type':'application/json',...(globalThis.__FLOWPAD_STATE_KEY__?{'X-Flowpad-State':globalThis.__FLOWPAD_STATE_KEY__}:{})},
+      body:JSON.stringify({view:a.dataset.view})})});
+  refs.querySelector('.reflink').onclick=ev=>{ev.preventDefault();const l=refs.querySelector('.reflist'),open=l.style.display==='none';
+    l.style.display=open?'block':'none';ev.target.textContent=i.files.length+' refs '+(open?'▾':'▸')};
+  refs.style.left=Math.min(e.clientX+12,innerWidth-440)+'px';refs.style.top=Math.min(e.clientY+12,innerHeight-160)+'px';refs.style.display='block'});
 const messages=document.querySelectorAll('.m');
 messages.forEach(el=>hover(el,()=>{const i=INFO.m[el.dataset.n];
-  return '<b>'+el.dataset.n+'. '+esc(i.label)+'</b><span class="k">'+esc(i.path)+'</span>'+(i.note?'<span class="n">'+esc(i.note)+'</span>':'')}));
+  return '<b>'+el.dataset.n+'. '+esc(i.label)+'</b><span class="k">'+esc(i.path)+'</span>'+(i.note?'<span class="n">'+esc(i.note)+'</span>':'')+files(i)}));
 document.querySelectorAll('.p').forEach(el=>hover(el,()=>{const i=INFO.p[el.dataset.id];svg.classList.add('dim');
   messages.forEach(m=>{if(m.dataset.from===el.dataset.id||m.dataset.to===el.dataset.id)m.classList.add('hot')});
-  return '<b>'+esc(i.label)+'</b>'+(i.sub?'<span class="k">'+esc(i.sub)+'</span>':'')+(i.note?'<span class="n">'+esc(i.note)+'</span>':'')}));
+  return '<b>'+esc(i.label)+'</b>'+(i.sub?'<span class="k">'+esc(i.sub)+'</span>':'')+(i.note?'<span class="n">'+esc(i.note)+'</span>':'')+files(i)}));
 </script></body></html>
 """
 )

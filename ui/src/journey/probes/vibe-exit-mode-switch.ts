@@ -13,8 +13,9 @@ import { JourneyGraph, registerMemoryJourney, type JourneyStep, type JourneyWait
  * journey opens a live build (chat pane, display, its own tab strip), makes you
  * look at it, and only then takes the exit.
  *
- * The exit under review: the session's own switch (`SessionSurfaceSwitch`)
- * renders Vibe / Chat / Terminal side by side and always offers all three. A mode
+ * The exit under review: the session's own switch (`SessionSurfaceSwitch`) is
+ * Terminal | Chat — what the session runs as, which never leaves the workspace —
+ * and the wand beside it, which turns the workspace itself on and off. A mode
  * belongs to a session tab (docs/viewmodes.md) and the home is always Vibe, so the
  * exit lives inside the build itself. A non-technical user is still one unlabelled click from losing
  * the workspace, with no confirmation and nothing naming what went.
@@ -101,8 +102,8 @@ export const VIBE_EXIT_MODE_SWITCH = new JourneyGraph({
     exitStep(
       'leave',
       'Now take the exit',
-      "Click the speech bubble in the build's mode switch — Chat. One click, no confirmation.",
-      'ViewModeChat',
+      "Click the wand in the build's mode switch again — it is lit, and it turns the workspace off. One click, no confirmation.",
+      'ViewModeVibe',
       // The workspace is really gone — not "they clicked the button".
       { element: { gone: 'VibeDisplay' } },
     ),

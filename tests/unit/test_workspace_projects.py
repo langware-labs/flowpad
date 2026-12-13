@@ -732,6 +732,9 @@ async def test_a_session_inside_an_existing_project_mints_no_project(project_db,
     import flow_sdk.fs_store.operations.all_projects as ap
     monkeypatch.setattr(ap, "get_instance_settings", lambda: patched)
     monkeypatch.setattr(isettings, "get_instance_settings", lambda: patched)
+    # The workspace root follows ``user_home`` only on the prod instance; any other instance name keeps it
+    # in the run's instance dir, shared by every test. This test scans its own.
+    monkeypatch.setattr("flow_sdk.config.agent_workspace_root", lambda: home / "Flowpad workspace")
 
     projects = await ap.get_all_projects(include_temp=True, create_missing=True)
 

@@ -13,6 +13,7 @@ Request-body is supplied via the same ``get_current_request_info`` mock the
 existing fork-action tests use — the HTTP transport boundary, not the logic.
 """
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -72,6 +73,52 @@ async def test_switch_mode_cli_flips_to_headless():
 
 
 @pytest.mark.asyncio
+async def test_switch_mode_cli_over_a_dead_pty_still_flips_to_headless():
+    """The worker ended on its own and took the PTY along: asking whether it runs raises,
+    and Chat must still be one click away — there is nothing left to exit."""
+    proc = _proc(visible=True, pty_mode=True, shell_id=str(uuid.uuid4()))
+
+    with (
+        patch(
+            "flow_sdk.builtin.agentic_process.agentic_process.get_current_request_info",
+            return_value=_req("cli"),
+        ),
+        patch.object(AgenticProcess, "is_running", new=AsyncMock(side_effect=RuntimeError("PTY session is not alive"))),
+        patch.object(AgenticProcess, "exit", new=AsyncMock()) as exit_,
+    ):
+        resp = await proc.switch_mode()
+
+    assert isinstance(resp, ApiSuccessResponse)
+    assert resp.data["pty_mode"] is False
+    exit_.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_recovery_that_raced_the_switch_to_cli_does_not_bring_the_pty_back():
+    """The watchdog saw a dead PTY while the switch was ending it. It waits for the
+    switch (one lock), then reads a row that is on chat: nothing is started."""
+    proc = _proc(visible=True, pty_mode=True, shell_id=str(uuid.uuid4()))
+    await proc.save()
+    racing: list[asyncio.Task] = []
+
+    async def exit_while_the_watchdog_arrives(self):
+        racing.append(asyncio.create_task(proc.start_pty(recovering=True)))
+        await asyncio.sleep(0)  # the recovery is now waiting on the lock
+
+    with (
+        patch.object(AgenticProcess, "is_running", new=AsyncMock(return_value=True)),
+        patch.object(AgenticProcess, "exit", new=exit_while_the_watchdog_arrives),
+        patch.object(AgenticProcess, "_perform_open", new=AsyncMock()) as launch,
+    ):
+        switched = await proc._enter_cli_mode()
+        recovered = await racing[0]
+
+    assert isinstance(switched, ApiSuccessResponse) and switched.data["pty_mode"] is False
+    assert isinstance(recovered, ApiFailResponse) and recovered.status_code == 409
+    launch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_switch_mode_interactive_routes_to_open():
     """mode=interactive dispatches to the canonical PTY open path with visible=True.
     ``terminal_theme`` rides along because this is now the only route the UI takes
@@ -127,7 +174,7 @@ async def test_failed_open_restores_headless_transport_and_latches_failure():
     proc = _proc(
         visible=False,
         pty_mode=False,
-        status="stopped",
+        status="closed",
         shell_id=shell_id,
         session_id=str(uuid.uuid4()),
     )
@@ -153,7 +200,7 @@ async def test_failed_open_restores_headless_transport_and_latches_failure():
 
     assert isinstance(result, ApiFailResponse)
     assert result.message == "C15 spawn failed"
-    assert proc.status == "failed"
+    assert proc.status == "error.unknown"
     assert proc.start_failure == "C15 spawn failed"
     assert proc.visible is False
     assert proc.pty_mode is False
@@ -170,7 +217,7 @@ async def test_failed_launch_after_shell_bind_stops_partial_shell_and_rolls_back
     proc = _proc(
         visible=False,
         pty_mode=False,
-        status="stopped",
+        status="closed",
         shell_id=prior_shell_id,
         session_id=str(uuid.uuid4()),
         shell_mode=True,  # legacy branch: first shell call is start_pty → raise
@@ -211,7 +258,7 @@ async def test_failed_launch_after_shell_bind_stops_partial_shell_and_rolls_back
     assert proc.shell_id == prior_shell_id
     assert proc.visible is False
     assert proc.pty_mode is False
-    assert proc.status == "failed"
+    assert proc.status == "error.unknown"
     # Fresh failure latches (no pre-existing latch was cleared by this retry),
     # so auto-recovery won't spin on a spawn that can't succeed.
     assert proc.start_failure == result.message

@@ -10,11 +10,14 @@
   ``declared`` (a key is present; what it allows cannot be checked); else ``missing``;
 * an OAuth permission or connection — the connection is held and grants the mapped scopes → ``verified``;
 * an API-key permission — the variable that grants it is present → ``declared``; a variable that is one way of
-  a ONE_OF credential stands for the whole group: whichever way the credential uses grants it.
+  a ONE_OF credential stands for the whole group: whichever way the credential uses grants it;
+* a command-line tool — the shipped op's check passes here → ``verified``; on a machine the hub makes it is
+  ``declared`` (installed when it starts); no shipped op → ``missing``, not available.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -30,16 +33,20 @@ from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
     REQUIREMENT_FUNDING,
     REQUIREMENT_PERMISSION,
+    REQUIREMENT_TOOL,
     REQUIREMENT_VARIABLE,
     ReadinessItemSpec,
     ReadinessSpec,
     RequirementSpec,
 )
+from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.builtin.deployment import Deployment
+
+logger = logging.getLogger(__name__)
 
 #: ``${NAME}`` / ``$NAME`` — an MCP server env value that reads a variable instead of carrying one.
 _VAR_REF = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
@@ -212,6 +219,118 @@ async def refresh_requirements(agent: "Agent") -> bool:
     return True
 
 
+# ── command-line tools ────────────────────────────────────────────────────────
+
+
+async def tool_op(name: str) -> Any:
+    """The op that checks and installs the tool ``name``: this install's own ``<name>-on-path``, or ``None``.
+    Never a project's or an agent's, which would let a repository supply an install command."""
+    from flow_sdk.builtin.compute_op import ComputeOp  # noqa: PLC0415
+    from flow_sdk.config import is_running_install_path  # noqa: PLC0415
+
+    try:
+        op = await ComputeOp.by_name(f"{name}-on-path")
+    except ValueError:  # several rows, none of them this install's
+        return None
+    return op if op is not None and op.asset_ref and is_running_install_path(op.asset_ref) else None
+
+
+def _tool_fix(name: str, op: Any) -> str:
+    if op is None:
+        return f"{name} is not available: Flowpad has no installer for it"
+    return f"{name} is not installed: run the project's setup on that machine (`flow project setup`)"
+
+
+async def missing_tools(agent: "Agent") -> list[tuple[str, Any]]:
+    """``(name, op)`` for each tool ``agent`` declares that is not on THIS machine. Only checks."""
+    missing = []
+    for req in getattr(agent, "requirements", None) or []:
+        if req.kind != REQUIREMENT_TOOL:
+            continue
+        op = await tool_op(req.name)
+        if op is None or (await op.check()).exit_code is not ExitCode.OK:
+            missing.append((req.name, op))
+    return missing
+
+
+async def tools_blocker(agent: "Agent") -> str:
+    """What a person's own machine lacks for ``agent``, pointing at the project's setup there; ``""`` when
+    nothing can be installed by it. Nothing is installed."""
+    return "; ".join(_tool_fix(name, op) for name, op in await missing_tools(agent) if op is not None)
+
+
+async def prepare_tools(agent: "Agent", deployment: "Deployment") -> None:
+    """Before ``deployment`` answers on THIS machine: on one the hub made for it, install the declared tools
+    (``project_setup.install_tools``); on any other, install nothing. What is still missing is written on the
+    deployment (``tool_problems``)."""
+    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import install_tools  # noqa: PLC0415
+
+    names = [r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL]
+    if getattr(deployment, "machine_provider", "") not in HUB_MADE_PROVIDERS:
+        problems = {name: _tool_fix(name, op) for name, op in await missing_tools(agent)}
+    else:
+        try:
+            problems = await install_tools(names, root=f"deployment-{deployment.id}")
+        except Exception as exc:  # noqa: BLE001 -- the agent still answers; the owner is told
+            logger.exception("installing %s failed", ", ".join(names))
+            problems = {name: f"{name} could not be installed: {exc}" for name in names}
+    if problems:
+        logger.warning("deployment %s: %s", deployment.id, "; ".join(problems.values()))
+    await _record_tool_problems(str(deployment.id), problems)
+
+
+async def recheck_tools(deployment: "Deployment") -> dict[str, str]:
+    """The recorded ``tool_problems`` that still hold: a tool installed since, or no longer declared, is dropped
+    from the deployment. Only checks, and only while something was missing."""
+    if not deployment.tool_problems:
+        return {}
+    agent = await deployment.main_agent()
+    still = {name for name, _ in await missing_tools(agent)} if agent is not None else set()
+    problems = {name: why for name, why in deployment.tool_problems.items() if name in still}
+    if problems != deployment.tool_problems:
+        await _record_tool_problems(str(deployment.id), problems)
+    return problems
+
+
+async def _record_tool_problems(deployment_id: str, problems: dict[str, str]) -> None:
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+
+    # Read now: an install takes minutes, and saving the row held before it would undo what changed meanwhile.
+    row = await Deployment.get_by_id(deployment_id)
+    if row is None or row.tool_problems == problems:
+        return
+    row.tool_problems = problems
+    await row.save()
+
+
+async def describe_tools(wanted: list[RequirementSpec]) -> list[RequirementSpec]:
+    """``wanted`` as the deploy dialog lists it: each tool says what a cloud machine will do about it."""
+    out = []
+    for req in wanted:
+        if req.kind == REQUIREMENT_TOOL:
+            op = await tool_op(req.name)
+            why = "installed when the machine starts" if op is not None else _tool_fix(req.name, None)
+            req = req.model_copy(update={"why": why})
+        out.append(req)
+    return out
+
+
+async def _tool_item(req: RequirementSpec, deployment: Optional["Deployment"]) -> ReadinessItemSpec:
+    """``deployment``: the cloud placement asked about, ``None`` for this computer."""
+    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS  # noqa: PLC0415
+
+    op = await tool_op(req.name)
+    if op is None:
+        return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=_tool_fix(req.name, None))
+    if deployment is None:
+        if (await op.check()).exit_code is ExitCode.OK:
+            return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where="installed on this computer")
+    elif deployment.target.provider in HUB_MADE_PROVIDERS:
+        return ReadinessItemSpec(requirement=req, status=STATUS_DECLARED, where="installed when the machine starts")
+    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=_tool_fix(req.name, op))
+
+
 # ── readiness ─────────────────────────────────────────────────────────────────
 
 
@@ -305,6 +424,48 @@ async def _local_funding_item(agent: "Agent", project: Any) -> Optional[Readines
     )
 
 
+async def worker_blocker(worker_type: str, project: Any, *, hub_funds: bool = False) -> str:
+    """Why the worker an agent runs on (``worker_type``; blank: the default) cannot take a turn on THIS
+    machine, ``""`` when it can: its CLI is not installed, or nothing funds it (signed out, no key, no
+    budget). ``hub_funds``: the placement brings its own token allocation, so no sign-in is needed here.
+    Says what to do on this machine; asks the CLI again, so a fix made a moment ago counts."""
+    from flow_sdk.builtin.agentic_process.cli_drivers import get_driver  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
+        worker_is_installed,
+    )
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import funding_status  # noqa: PLC0415
+    from flow_sdk.builtin.capability import Capability  # noqa: PLC0415
+    from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.llm_source_spec import LLMScope  # noqa: PLC0415
+
+    driver = get_driver(worker_type or None)
+    vendor = vendor_or_none(driver.name)
+    if vendor is None:
+        return ""
+    if not worker_is_installed(vendor.key):
+        wizard = f"llm-setup-{vendor.worker_type.replace('_', '-')}"
+        return (
+            f"{vendor.label} is not installed on this machine. Install it there with "
+            f"`flow wizard run {wizard}`, then deploy again."
+        )
+    if hub_funds:
+        return ""
+    try:
+        if (cap := await Capability.get_by_kind(vendor.capability_kind)) is not None:
+            await cap.refresh_login_state()
+        funding = await funding_status(refresh=True, scope=LLMScope.of_project(str(getattr(project, "id", "") or "")))
+    except Exception:  # noqa: BLE001 — an unanswerable question does not block a deploy
+        logger.warning("could not tell what funds %s here", vendor.key, exc_info=True)
+        return ""
+    # A harness the funding record does not list cannot be judged here.
+    if funding.resolved.get(vendor.capability_kind, True) is not None:
+        return ""
+    reason = funding.blocked.get(vendor.capability_kind) or f"{vendor.label} is not signed in"
+    spec = getattr(driver, "device_login_spec", None)
+    how = f" (`{' '.join(spec.login_argv)}`)" if spec is not None else ""
+    return f"{vendor.label} cannot run on this machine: {reason}. Sign in on that machine{how}, then deploy again."
+
+
 def _needed_names(row, declared: list[str] = ()) -> list[str]:
     """The values a credential requirement stands on: ``declared`` (what a driver names; default: none), every
     MUST one, and of a ONE_OF group its active way (``active_way`` — whatever holds it: a store, a sign-in, a
@@ -393,9 +554,13 @@ async def readiness(
         if req.kind == REQUIREMENT_CREDENTIAL:
             if (row := rows.get(req.name)) is not None:
                 return credential_item(req, row, req.vars)
-            return _values_item(req, list(req.vars or []), present, f"flow credentials set {req.name} --stdin", use_mine)
+            return _values_item(
+                req, list(req.vars or []), present, f"flow credentials set {req.name} --stdin", use_mine
+            )
         if req.kind == REQUIREMENT_VARIABLE:
             return _values_item(req, [req.name], present, f"declare a credential with {req.name}", use_mine)
+        if req.kind == REQUIREMENT_TOOL:
+            return await _tool_item(req, deployment if cloud else None)
         if grant := connection_of(req):
             held = await _connection_item(req, *grant)
             if not cloud or held.status == STATUS_MISSING:
@@ -439,9 +604,15 @@ __all__ = [
     "auth_of",
     "connection_of",
     "derive_requirements",
+    "describe_tools",
     "merge",
+    "missing_tools",
+    "prepare_tools",
     "readiness",
+    "recheck_tools",
     "refresh_requirements",
     "requirements",
     "requirements_of_source",
+    "tool_op",
+    "tools_blocker",
 ]

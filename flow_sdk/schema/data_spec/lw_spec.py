@@ -90,8 +90,8 @@ class StatementSpec(DataSpec):
     spec_kind: ClassVar[str] = "lw.statement"
 
     text: str
-    #: ``stated`` by the owner, or ``proven`` by a test or a root cause.
-    basis: Optional[Literal["stated", "proven"]] = None
+    #: ``stated`` by the owner, ``proven`` by a test or a root cause, or ``proposed`` — offered for the owner to accept.
+    basis: Optional[Literal["stated", "proven", "proposed"]] = None
     #: What in today's code violates the statement. Empty means it passes.
     issues: list[str] = []
     #: The files the statement is about: ``path`` or ``path:line``, from the project root.

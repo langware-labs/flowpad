@@ -5,10 +5,13 @@ One requirement per thing a person has to provide:
 * ``pack`` — a credential (a Credential) the project declares or a data source names: an ``env`` one with the
   values it still lacks in development, or an ``oauth`` one (a connection a source acts through, declared with
   the union of the scopes its requesters need) that is not connected yet;
+* ``tool`` — a command-line tool an agent declares (``requirement_spec.REQUIREMENT_TOOL``), installed by
+  Flowpad's own ``<name>-on-path`` op;
 * ``gap`` — something the project needs that nothing declares how to provide. Reported, never run.
 
 Names and presence only: no value ever appears in these shapes.
 """
+
 from __future__ import annotations
 
 from typing import ClassVar, Optional
@@ -17,7 +20,12 @@ from pydantic import ConfigDict
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec
-from flow_sdk.schema.data_spec.credential_contract import CredentialRequirement, CredentialVarKind, Requirement, is_valid_env_var
+from flow_sdk.schema.data_spec.credential_contract import (
+    CredentialRequirement,
+    CredentialVarKind,
+    Requirement,
+    is_valid_env_var,
+)
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec, CredentialWaySpec, group_held
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -123,15 +131,15 @@ class SetupRequirementSpec(DataSpec):
     spec_kind: ClassVar[str] = "project.setup.requirement"
     model_config = ConfigDict(frozen=True)
 
-    #: ``pack`` / ``gap`` / ``dependency`` / ``source`` / ``webapp`` / ``automation``.
+    #: ``pack`` / ``gap`` / ``dependency`` / ``tool`` / ``source`` / ``webapp`` / ``automation``.
     kind: str
-    #: The credential's name (pack), the dependency's, the source's or the web app's.
+    #: The credential's name (pack), the dependency's, the tool's, the source's or the web app's.
     name: str
     title: str = ""
     #: pack: what the credential is needed for, in one line, and the full reason (``CredentialSpec``).
     needed_for: str = ""
     justification: str = ""
-    #: The record this requirement IS (a Credential, DataSource, WebApp; the Project for a dependency).
+    #: The record this requirement IS (a Credential, DataSource, WebApp; the Project for a dependency or a tool).
     typeid: str = ""
     #: pack: ``env`` (values to provide) or ``oauth`` (a provider's grant to connect).
     credential_kind: str = "env"

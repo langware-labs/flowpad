@@ -267,10 +267,11 @@ describe('hub launched-instance isolation source policy', () => {
   it('keeps full-history stream inbox reconciliation behind the explicit refresh action', () => {
     expect(STREAM_INBOX_VIEW).not.toMatch(/useEffect\(\(\) => \{\s*void fetchConversations\(\)/);
     expect(STREAM_INBOX_VIEW).toContain('const handleRefresh = useCallback(async () => {');
-    // The call is scoped per agent now (`fetchConversations(agentId)`); what this
-    // guards is WHERE it happens — inside the explicit handler, never a mount
-    // effect — so match the call, not its argument list.
-    expect(STREAM_INBOX_VIEW).toContain('await fetchConversations(');
+    // What this guards is WHERE the full read happens: only once a read that ↻ started has landed
+    // something new (the landed-reads effect), never on mount.
+    const calls = STREAM_INBOX_VIEW.match(/fetchConversations\(agentId\)/g) ?? [];
+    expect(calls).toHaveLength(1);
+    expect(STREAM_INBOX_VIEW).toMatch(/if \(fresh\) \{\s*void fetchConversations\(agentId\)/);
     expect(STREAM_INBOX_VIEW).toContain('onClick={() => void handleRefresh()}');
   });
 

@@ -8,37 +8,36 @@
 
 // Shared types (canonical source - breaks circular dependency)
 export {
-  ProcessStatus,
   WorkerStatus,
   WorkerMode,
   WorkerModelTier,
   parseUIUri,
-  isProcessRunning,
-  isProcessLive,
-  isProcessFailed,
-  isProcessActive,
-  isProcessStartable,
-  isProcessEnded,
-  isWorkerRunning,
-  isWorkerTerminal,
-  isWorkerTurnOver,
-  hasWorkerStarted,
-  isReadyForInput,
-  isBusy,
-  getDisplayStatus,
   getWorkerMode,
   ExecutionMode,
-  ERROR_WORKER_STATUSES,
-  WORKER_BUSY_STATUSES,
-  classifyExecutionMode,
   supportedExecutionModes,
 } from './agentic-types';
+export {
+  SessionStatus,
+  statusFamily,
+  isTurnError,
+  isSessionError,
+  isWorking,
+  needsYou,
+  isEnded,
+  workerUp,
+  hasWorker,
+  isStartable,
+  acceptsPrompt,
+  errorReason,
+} from './session-status';
+export type { SessionStatusFamily, StatusCarrier } from './session-status';
 export type { ParsedUIUri, ProcessIconKey, UIComponentPayload, StatusBearingProcess, WorkerType } from './agentic-types';
 export { processIconTag } from './agentic-types';
 export { releaseWhenWatched } from './watch-lease';
-export { WORKER_STATUS_LABEL, PROCESS_STATUS_LABEL, workerStatusText } from './status-labels';
+export { WORKER_STATUS_LABEL, sessionStatusLabel, workerStatusText } from './status-labels';
 
 export { AgenticProcess, AgenticProcessEventName } from './agentic-process';
+export type { SessionRecap, SessionRecapSuggestion } from './agentic-process';
 export type {
   AgenticProcessReportEventResult,
   DisplayContextState,

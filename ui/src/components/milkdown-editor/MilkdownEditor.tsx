@@ -91,6 +91,7 @@ import { sourceBullet, tightLists } from './plugins/list-spread';
 import './plugins/fence-render/renderers/interface';
 import './plugins/fence-render/renderers/breadcrumb';
 import './plugins/fence-render/renderers/lw';
+import './plugins/fence-render/renderers/card';
 import {
   bidiPlugins,
   setDirCommand,
@@ -519,6 +520,7 @@ interface ActiveState {
   bulletList: boolean;
   orderedList: boolean;
   codeBlock: boolean;
+  table: boolean; // selection is inside a table (cursor in a cell or a cell selection)
   link: boolean; // cursor is inside or selection contains a link
   canAddLink: boolean; // selection is non-empty, not already a link, not in code block
   bidiDir: BidiActiveDir;
@@ -533,6 +535,7 @@ const EMPTY_ACTIVE: ActiveState = {
   bulletList: false,
   orderedList: false,
   codeBlock: false,
+  table: false,
   link: false,
   canAddLink: false,
   bidiDir: null,
@@ -563,8 +566,10 @@ function getActiveState(state: EditorState): ActiveState {
 
   let bulletList = false;
   let orderedList = false;
+  let table = false;
   for (let depth = $from.depth; depth > 0; depth--) {
     const node = $from.node(depth);
+    if (node.type.name === 'table') table = true;
     if (node.type.name === 'bullet_list') bulletList = true;
     if (node.type.name === 'ordered_list') orderedList = true;
   }
@@ -609,11 +614,29 @@ function getActiveState(state: EditorState): ActiveState {
     bulletList,
     orderedList,
     codeBlock,
+    table,
     link,
     canAddLink,
     bidiDir,
     bidiAlign,
   };
+}
+
+/**
+ * The table-block component hides the row/column handle as soon as the pointer comes within
+ * 8px of a cell edge (it shows its "+" add-line handle there instead). The row handle sits just
+ * left of the table and the column handle just above it, so reaching either crosses that strip
+ * and the handle vanishes under the pointer. Along the table's outer left and top edges, keep the
+ * component from seeing the move: the handle that is showing stays put until it is reached.
+ */
+const TABLE_EDGE_PX = 8; // the table-block component's own edge threshold
+
+function keepTableHandlesReachable(e: PointerEvent) {
+  // The table the pointer is over: the block also holds a hidden drag-preview copy.
+  const table = (e.target as Element).closest('.milkdown-table-block table');
+  if (!table) return;
+  const rect = table.getBoundingClientRect();
+  if (e.clientX < rect.left + TABLE_EDGE_PX || e.clientY < rect.top + TABLE_EDGE_PX) e.stopPropagation();
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
@@ -752,7 +775,7 @@ function MilkdownToolbar({
     />
   );
 
-  const { headingLevel, bulletList, orderedList, codeBlock, bidiDir, bidiAlign } = activeState;
+  const { headingLevel, bulletList, orderedList, codeBlock, table, bidiDir, bidiAlign } = activeState;
 
   // Direction / alignment button click handlers: clicking the active button
   // clears the attr (back to default null); clicking an inactive button or
@@ -824,12 +847,14 @@ function MilkdownToolbar({
         codeBlock,
       )}
       <FormatButton
-        title={t`Insert table`}
+        title={table ? t`In a table` : t`Insert table`}
         icon={<TableIcon className="h-3.5 w-3.5" />}
+        active={table}
         testId="milkdown-toolbar-table"
         onMouseDown={(e) => {
           e.preventDefault();
-          act(callCommand(insertTableCommand.key, { row: 3, col: 3 }));
+          // Markdown tables don't nest: inside one, the button shows where you are, it inserts nothing.
+          if (!table) act(callCommand(insertTableCommand.key, { row: 3, col: 3 }));
         }}
       />
       <div className="mx-1.5 h-4 w-px bg-border" />
@@ -1494,8 +1519,16 @@ function MilkdownEditorInner({
     }
   }, [displayContent, get]);
 
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    el.addEventListener('pointermove', keepTableHandlesReachable, true);
+    return () => el.removeEventListener('pointermove', keepTableHandlesReachable, true);
+  }, []);
+
   return (
-    <div className="milkdown-editor-wrapper h-full" dir={direction}>
+    <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
     </div>
   );

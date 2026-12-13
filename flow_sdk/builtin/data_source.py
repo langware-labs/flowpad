@@ -156,7 +156,15 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
     return parsed, None
 
 
+#: A source in one of these states is not picked for a channel on its own (``pick``).
+_UNUSABLE_HEALTH = ("config_error", "auth_error")
+_NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
+
 #: What a data source that arrived as a file waits for.
+#: Set while a person turns a source on or off (``set_enabled``): their status is the news, so a pause
+#: made meanwhile is theirs to undo -- every other runtime save keeps it.
+_PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_status", default=False)
+
 #: Set by ``save_runtime``: the one suppressed save whose runtime fields are the news.
 _RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
@@ -190,6 +198,9 @@ class DataSource(SetupSkippable, Entity):
     name: str = APIField(default="")
     kind: str = APIField(default="", description="Ontology kind, e.g. datasource.feed.rss", persist=Persist.FALSE)
     provider: str = APIField(default="", description="Driver registry key: rss | hackernews")
+    #: What this machine made the source for by itself, as a TypeId string: a deployment (its chat) or an agent
+    #: (its conversations). Empty: a person made it. Only a marked source is removed with its placement.
+    made_for: str = APIField(default="", sharing=Sharing.PRIVATE, persist=Persist.FALSE)
     account_key: str = APIField(default="", description="The remote account/feed-set identity", persist=Persist.FALSE)
     # The user-facing CHANNEL — a kind the driver declares (e.g. voice,
     # whatsapp), which several drivers may share. Deliberately NOT
@@ -311,6 +322,11 @@ class DataSource(SetupSkippable, Entity):
     )
     #: Times a request waits out the provider's rate limit (its Retry-After) before failing. 0 = fail at once.
     rate_limit_retries: int = APIField(default=0, ge=0, le=10, description="Rate-limit waits before a request fails")
+    #: Seconds one read may take before it is stopped and retried at the next check. None = the driver's own
+    #: limit (``data_driver.json`` ``limits.read_seconds``; a message channel's default is 30s).
+    read_limit_seconds: Optional[int] = APIField(
+        default=None, ge=1, description="Seconds one read may take; empty = the channel's own limit"
+    )
     next_poll_at: Optional[datetime] = APIField(default=None, persist=Persist.FALSE)
     last_synced_at: Optional[datetime] = APIField(default=None, persist=Persist.FALSE)
 
@@ -549,6 +565,52 @@ class DataSource(SetupSkippable, Entity):
             raise LookupError(f"no data source type {self.provider!r}")
         return SourceSession(self, await stype.open(self, persona=persona))
 
+    @property
+    def posts_to_rooms(self) -> bool:
+        """Whether a room's conversation can be opened through this source now: a channel whose driver sends
+        and lists rooms (its class says so by defining ``rooms``), set up and not broken."""
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.sources.families import MessageSource  # noqa: PLC0415
+
+        driver = DataDriver.loaded(self.provider or "")
+        lists = getattr(getattr(driver, "cls", None), "rooms", MessageSource.rooms) is not MessageSource.rooms
+        return bool(self.channel and driver is not None and driver.sends and lists and self.usable)
+
+    @classmethod
+    async def posting_to_rooms(cls, channel: str = "") -> "list[DataSource]":
+        """The running sources a room's conversation can be opened through now, of ``channel`` or of every one."""
+        scope = {"status": SourceStatus.ACTIVE.value, **({"channel": channel} if channel else {})}
+        return [s for s in await cls.get_all(scope) or [] if s.posts_to_rooms]
+
+    @property
+    def usable(self) -> bool:
+        """Set up and not broken: a source work can go through now."""
+        return self.health not in _UNUSABLE_HEALTH and self.status not in _NOT_RUNNING
+
+    async def rooms(self) -> list:
+        """The rooms this source's account can post in, as its driver lists them (``ChatRoom``); none
+        when it has none or cannot be asked now."""
+        from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom  # noqa: PLC0415
+
+        try:
+            async with await self.open() as live:
+                listed = await live.source.rooms()
+            return [
+                ChatRoom(channel=self.channel, address=str(r["id"]), name=str(r.get("name") or "") or None)
+                for r in listed
+            ]
+        except Exception as exc:  # noqa: BLE001 — a channel that is down, or lists a room with no id, lists no rooms
+            logger.warning("[ingest] %s: rooms not listed: %s", self.name or self.provider, exc)
+            return []
+
+    async def named_room(self, room):
+        """``room`` with the name its channel gives it: from a conversation already held there, else the driver."""
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+        known = next((c.room for c in await Conversation.in_room(room) if c.room.name), None)
+        known = known or next((r for r in await self.rooms() if r.is_same(room.channel, room.address)), None)
+        return room.model_copy(update={"name": known.name}) if known is not None and known.name else room
+
     # ── the asset: where the file lands, and what may touch it ─────────────────
     async def _resolve_scope_project(self):
         """The project whose ``agentic-assets/data_source/`` holds this source.
@@ -609,9 +671,12 @@ class DataSource(SetupSkippable, Entity):
             fresh = await type(self).get_by_id(str(self.id))
             if fresh is None:
                 return
-            moved = fresh.status != self.status
+            # A person paused it while the engine held the row: the pause is theirs, never undone by a read ending.
+            paused = fresh.status == "disabled" and self.status != "disabled" and not _PERSON_SETS_STATUS.get()
+            moved = fresh.status != self.status and not paused
             for name in RUNTIME_FIELDS:
-                setattr(fresh, name, getattr(self, name))
+                if not (paused and name == "status"):
+                    setattr(fresh, name, getattr(self, name))
             await fresh.save()
         finally:
             _RUNTIME_WRITE.reset(runtime)
@@ -823,7 +888,7 @@ class DataSource(SetupSkippable, Entity):
                 await ingest_items([reply])
                 return reply
             else:
-                await sync_source(self, now=datetime.now(timezone.utc))
+                await sync_source(self, now=datetime.now(timezone.utc), trigger="reply")
 
     def is_due(self, now: Optional[datetime] = None) -> bool:
         now = now or datetime.now(timezone.utc)
@@ -945,22 +1010,18 @@ class DataSource(SetupSkippable, Entity):
 
     @classmethod
     async def nudge(cls, provider: str) -> int:
-        """Every healthy source of ``provider`` polls on the next tick — the hub said something waits for
-        them. The same gates as ``request_poll`` (a parked or disabled source stays put). How many woke."""
-        from flow_sdk.ingest.poller import wake_attention_lane  # noqa: PLC0415
+        """Every healthy source of ``provider`` polls once, now — the hub said something waits for them. A push,
+        not a lane: nothing polls again until the standing cadence. The same gates as ``request_poll`` (a parked or
+        disabled source stays put). How many were polled. The polls run detached, so the hub bridge never waits
+        on a provider."""
+        from flow_sdk.ingest.poller import poll_source  # noqa: PLC0415
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
-        woke = 0
-        for row in await cls.get_all({"provider": provider}) or []:
-            if row.poll_refusal():
-                continue
-            if row.next_poll_at is not None:
-                row.next_poll_at = None
-                await row.save_runtime()
-            row.note_attention()
-            woke += 1
-        if woke:
-            wake_attention_lane()
-        return woke
+        rows = [row for row in await cls.get_all({"provider": provider}) or [] if not row.poll_refusal()]
+        for row in rows:
+            # ``follow_up``: a poll already in flight may have read before the news landed — it makes one more pass.
+            create_detached_task(poll_source(row, follow_up=True), name=f"source-nudge-{row.id}")
+        return len(rows)
 
     @core_action.post(action_name="request_poll")
     async def request_poll_action(self) -> ApiResponse:
@@ -1246,7 +1307,11 @@ class DataSource(SetupSkippable, Entity):
             # its model defaults ``status`` to NEW, which would re-run the create rules and park a working source.
             stored = await type(self).get_by_id(str(self.id))
             if stored is not None and stored.status != SourceStatus.NEW.value:
-                self.status, self.setup_detail, self.setup_needs = stored.status, stored.setup_detail, stored.setup_needs
+                self.status, self.setup_detail, self.setup_needs = (
+                    stored.status,
+                    stored.setup_detail,
+                    stored.setup_needs,
+                )
         if not self.exist_in_db or self.status == SourceStatus.NEW.value or (self.config and self._driver() is None):
             # An authored source's folder loads on first use, so the create rules can ask its class — and so
             # can the file writer, which leaves out what the class declares private (``file_value``). A
@@ -1778,23 +1843,77 @@ class DataSource(SetupSkippable, Entity):
     async def items_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/items — this source's records, newest first.
 
-        Body: ``{"limit"?}`` (default 20). Item bodies are ``PREVIEW_CHARS``-character previews;
+        Body: ``{"limit"?, "text"?, "since"?}`` (limit default 20). ``text`` keeps the records whose body,
+        title or sender contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
+        ``PREVIEW_CHARS``-character previews;
         ``body_truncated`` and ``full_body_length`` describe that preview, not storage.
         ``name`` is complete, including original ellipses and newlines. GET each item's
         ``full_record_path`` on this worker's local instance for its complete stored body;
         use instance discovery and the cookie-gated transport (see ``flow source items --help``),
         not the hub or a host from legacy CLI configuration."""
         body = await self._body()
-        return ApiSuccessResponse(data={"items": await self.recent_items(int(body.get("limit") or 20))})
+        since, problem = parse_since(str(body.get("since") or ""))
+        if problem:
+            return ApiFailResponse(message=problem, status_code=400)
+        items = await self.recent_items(
+            int(body.get("limit") or 20), text=str(body.get("text") or "").strip(), since=since
+        )
+        return ApiSuccessResponse(data={"items": items})
 
-    async def recent_items(self, limit: int = 20) -> list[dict]:
+    @core_action.post(action_name="pick")
+    async def pick_action(cls) -> ApiResponse:
+        """POST /api/v1/graph/data_source/pick — the one source to use on a channel, by its name.
+
+        Body: ``{"channel", "source_id"?, "sending"?}``. ``source_id`` names it outright. Otherwise the
+        only usable source (not broken, not paused, not waiting on setup) — and a send asks whenever the
+        channel has several accounts, broken or not: it must never go out from an account the person did
+        not mean just because the other one is down. A refusal carries ``data.error_code`` (``NO_CHANNEL``
+        / ``AMBIGUOUS_SOURCE`` / ``CHANNEL_BROKEN`` / ``NOT_FOUND``) and the channel's ``sources``."""
+        body = await cls._body()
+        name = str(body.get("channel") or "").strip().lower()
+        source_id = str(body.get("source_id") or "")
+        rows = await cls.get_all({"channel": name}) if name else []
+        choices = [
+            {"source_id": str(r.id), "name": r.name, "health": r.health, "error_detail": r.error_detail} for r in rows
+        ]
+
+        def refuse(code: str, message: str, status: int = 409) -> ApiResponse:
+            return ApiFailResponse(message=message, status_code=status, data={"error_code": code, "sources": choices})
+
+        if source_id:
+            at = next((i for i, r in enumerate(rows) if str(r.id) == source_id), None)
+            if at is None:
+                return refuse("NOT_FOUND", f"no data source {source_id} on channel {name!r}", 404)
+            return ApiSuccessResponse(data={"source": choices[at]})
+        if not rows:
+            return refuse(
+                "NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404
+            )
+        usable = [i for i, r in enumerate(rows) if r.usable]
+        if len(usable) == 1 and not (body.get("sending") and len(rows) > 1):
+            return ApiSuccessResponse(data={"source": choices[usable[0]]})
+        if not usable:
+            return refuse("CHANNEL_BROKEN", f"every {name!r} source needs fixing first")
+        return refuse("AMBIGUOUS_SOURCE", f"{name!r} has several sources — pass --source")
+
+    async def recent_items(self, limit: int = 20, *, text: str = "", since: "Optional[datetime]" = None) -> list[dict]:
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
+        terms = [ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)])]
+        if text:
+            likes = [
+                ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"])
+                for f in ("body", "name", "author_display", "author_external_id")
+            ]
+            terms.append(ExpressionNode(op=QueryOp.OR, operands=likes))
+        if since is not None:
+            terms.append(ExpressionNode(op=QueryOp.GE, operands=["occurred_at", since.isoformat()]))
+        match = terms[0] if len(terms) == 1 else ExpressionNode(op=QueryOp.AND, operands=terms)
         rows = (
             await SourceItem.get_all(
                 QueryFilter(
-                    match=ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)]),
+                    match=match,
                     order_by=[{"occurred_at": "desc"}, {"created_date": "desc"}],
                     limit=max(limit, 0),
                 )
@@ -1824,6 +1943,43 @@ class DataSource(SetupSkippable, Entity):
                 }
             )
         return items
+
+    @core_action.post(action_name="start_read")
+    async def start_read_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/start_read — start a read NOW and answer at once. Not ``read``:
+        that is every type's GET of a row, and a type's own ``read`` would shadow it. The answer is
+        ADMISSION, never the outcome: what the read brings, or how it ends, arrives as the source's
+        ``ingest.<provider>.sync.progress`` events (and ``read_status``). Like ``sync`` it un-latches
+        ``config_error`` first, and a source waiting on setup or paused is not read (``admitted: false``
+        with the reason). A source already reading reads once more when that read ends."""
+        from flow_sdk.ingest.poller import poll_source  # noqa: PLC0415
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        await self._make_due()
+        await self.save_runtime()
+        if self.status in (SourceStatus.SETUP.value, SourceStatus.DISABLED.value):
+            return ApiSuccessResponse(data={"admitted": False, "detail": self.poll_refusal(), "status": self.status})
+        requested_at = datetime.now(timezone.utc).isoformat()
+        create_detached_task(poll_source(self, follow_up=True, trigger="pull"), name=f"source-read-{self.id}")
+        return ApiSuccessResponse(data={"admitted": True, "requested_at": requested_at, "detail": ""})
+
+    @core_action.get(action_name="read_status")
+    async def read_status_action(self) -> ApiResponse:
+        """GET /api/v1/graph/data_source/{id}/read_status — this source's running read, or how its last one
+        ended (an ``ingest.read_progress`` value); null when it has not been read since the app started."""
+        from flow_sdk.ingest.read_run import last_run  # noqa: PLC0415
+
+        run = last_run(str(self.id))
+        return ApiSuccessResponse(data=run.model_dump(mode="json") if run is not None else None)
+
+    @core_action.post(action_name="stop")
+    async def stop_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/stop — stop this source's running read, as its time limit
+        would: nothing it read is saved, and the next check reads again. ``stopped: false`` when no read
+        was running (or it was already saving)."""
+        from flow_sdk.ingest.read_run import stop  # noqa: PLC0415
+
+        return ApiSuccessResponse(data={"stopped": stop(str(self.id))})
 
     @core_action.post(action_name="sync")
     async def sync_action(self) -> ApiResponse:
@@ -1885,6 +2041,13 @@ class DataSource(SetupSkippable, Entity):
         before it was paused does not owe it again. It returns to where it stood (what the row still
         says: words about a setup mean it was in setup), and a driver with a check of its own is asked
         once (``verify``), so what it says now decides. A provider that does not answer leaves it there."""
+        token = _PERSON_SETS_STATUS.set(True)
+        try:
+            await self._set_enabled(enabled)
+        finally:
+            _PERSON_SETS_STATUS.reset(token)
+
+    async def _set_enabled(self, enabled: bool) -> None:
         if not enabled:
             self.status = SourceStatus.DISABLED.value
             await self.save_runtime()
@@ -2734,7 +2897,7 @@ class DataSource(SetupSkippable, Entity):
         """
         from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
 
-        return await sync_source(self)
+        return await sync_source(self, trigger="pull")
 
     def _driver(self):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
@@ -2772,7 +2935,7 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
         from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
         from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
-        from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes  # noqa: PLC0415
+        from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes, group_credentials  # noqa: PLC0415
 
         connector = str(manifest.auth.connector or "")
         wants = [
@@ -2782,7 +2945,9 @@ class DataSource(SetupSkippable, Entity):
         ]
         if not wants:
             return None
-        granted = await granted_scopes(provider, await _connection_user())  # one read, whatever the needs
+        # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
+        name = await group_credentials(provider, str(manifest.auth.group or ""))
+        granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:
                 title = shipped_provider_title(provider) or provider.title()

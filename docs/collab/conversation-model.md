@@ -50,6 +50,19 @@ is **hub-authoritative** — stamped by `Project.start_guest_conversation` on th
 hub and **never** honored from a client-supplied payload (anti-spoof). Treat any
 `kind` arriving in a client write as untrusted.
 
+#### A help-desk ticket (`HELPDESK`) reads the same for everyone
+- **The ticket is the requester's view, and every participant sees exactly that.** No staff name appears in it,
+  neither as a sender nor in a line's text: every sender but the requester shows as the desk
+  (`helpdesk.display_name`), and a line that names its staff sender names the desk (the hub masks the copy it relays).
+- **Staff names live only on the ticket page's team side**, read from typed fields (the message's real
+  `sender_id`, `ticket_event`, the session row), never from text.
+- **Every act on a ticket is a `ticket_event` message the hub writes** in the call that does it: `picked_up`
+  (pickup, join, or the reply that seats a staffer), `returned`, `closed`, `reopened`, `solved` —
+  `metadata.ticket_event = {event, by}`, kept as `FlowMessage.ticket_event`. Its text is for the requester,
+  under the desk's name. State fields (`picked_up_by`, `status`) say what is true now; the messages are the history.
+- **A ticket is one thread.** Its messages are never folded into threads of their own, and a reply quoting a
+  ticket message never roots a thread.
+
 ### `initiated_by`
 The hub-side owner, copied as is from the hub's `Conversation.initiated_by` (a
 plain `HUB_READ` field, same name on both sides). Owner checks read it: the

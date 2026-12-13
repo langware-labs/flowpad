@@ -2,7 +2,7 @@
 id: 301ed182-e1ed-46f3-84c0-f263bb37adff
 name: telegram_sender
 description: Send one message into a one-to-one Telegram chat through the session's
-  signed-in browser, then record it as a SourceItem. Delivery only — never
+  signed-in browser, then write it to the run's batch. Delivery only — never
   composes, never edits the body.
 model: sonnet
 ---
@@ -55,11 +55,11 @@ Then:
    outgoing side, with a time beside it. Only then is it sent. If you cannot
    see it, report `"sent": false, "error": "unconfirmed"` — do NOT send again.
 
-## 2. Record what you sent — only if you confirmed it
+## 2. Write what you sent to the batch — only if you confirmed it
 
 Read back from the page the day heading above your message as a calendar date
 (`Today` is the date of "now, on the page's clock" in your run details) and the
-clock time shown beside it. Write one observed message and build the record
+clock time shown beside it. Write one observed message and build the batch
 with the page-batch command from your run details — the same script the reader
 uses, with the same `sender`, so the two agree on the message's id:
 
@@ -71,23 +71,19 @@ json.dump([{"conversation": "<chat id>", "sender": "Me", "mine": True,
 ```
 
 ```bash
-<the page-batch command> --in /tmp/tg_sent.json --out /tmp/tg_sent_batch.json
-<the absolute flow path> record create source_item --json /tmp/tg_sent_batch.json
+<the page-batch command> --in /tmp/tg_sent.json --out <the batch path>
 ```
 
-If recording fails, put its stderr in `error` and set `recorded: false` — but
-keep `sent: true`. A recording failure is not a send failure. On success keep
-`outcomes[0].entity_id` from the output and register the artifact:
-
-```bash
-<the absolute flow path> artifact entity source_item-<entity_id> --no-show
-```
+That writes the sent copy as one row at the batch path from your run details.
+Run nothing after it: **do not record anything yourself** — Flowpad records the
+sent copy after the run. The one id the script prints is the message's id —
+the receipt's `external_id`. If the script fails, put its stderr in `error` —
+but keep `sent: true`. A failed batch is not a failed send.
 
 ## 3. Write the receipt
 
 ```json
-{"sent": true, "drafted": false, "external_id": "<from the script>", "thread_key": "<the chat id>",
- "occurred_at": "<high_water from the script>", "recorded": true, "entity_id": "…", "artifact_id": "…", "error": null}
+{"sent": true, "drafted": false, "external_id": "<the id the script printed>", "thread_key": "<the chat id>", "error": null}
 ```
 
 `sent` is `true` only if you saw the message in the chat. Close the tab you

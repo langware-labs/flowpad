@@ -18,7 +18,8 @@ async function fetchMapping(): Promise<ProjectMapping> {
   return res?.mapping ?? {};
 }
 
-function ensureLoaded(): Promise<ProjectMapping> {
+/** The mapping table, loaded once and shared — for a caller outside React that needs it now. */
+export function loadProjectMapping(): Promise<ProjectMapping> {
   if (_cache) return Promise.resolve(_cache);
   if (_loading) return _loading;
   _loading = fetchMapping().then((m) => {
@@ -31,15 +32,15 @@ function ensureLoaded(): Promise<ProjectMapping> {
 }
 
 /**
- * Module-level mapping write — usable from anywhere (apply-project-choice,
- * the gate's auto-persist effect). Keeps the shared in-memory cache in sync
- * so other subscribers (e.g. the gate hook) see the new mapping immediately
- * without waiting for a re-fetch.
+ * Module-level mapping write — usable from anywhere. Keeps the shared in-memory
+ * cache in sync so subscribers see the new mapping immediately without a
+ * re-fetch. A pair the table already holds is not written again.
  */
 export async function writeProjectMapping(
   remoteProjectId: string,
   localProjectId: string,
 ): Promise<ProjectMapping> {
+  if (_cache?.[remoteProjectId] === localProjectId) return _cache;
   const action = new ActionInfo('set-project-mapping', null, null, 'POST');
   action.bodyParameters = { remote_project_id: remoteProjectId, local_project_id: localProjectId };
   const res = await dataManager.callAction<
@@ -62,7 +63,7 @@ export function useProjectMapping({ enabled = true }: { enabled?: boolean } = {}
   useEffect(() => {
     if (!enabled) return;
     _listeners.add(setLocal);
-    void ensureLoaded().then(() => setLoaded(true));
+    void loadProjectMapping().then(() => setLoaded(true));
     return () => { _listeners.delete(setLocal); };
   }, [enabled]);
 

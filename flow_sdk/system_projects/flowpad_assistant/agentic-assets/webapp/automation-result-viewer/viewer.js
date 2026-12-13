@@ -6,7 +6,7 @@
 
 export const contract = 1;
 
-const LABEL = { done: 'Done', expired: 'Expired', cancelled: 'Cancelled', needs_review: 'Needs review', failed: 'Failed' };
+const LABEL = { done: 'Done', expired: 'Expired', cancelled: 'Cancelled', needs_review: 'Needs review', failed: 'Failed', missed: 'Missed' };
 
 function line(h, name, ...value) {
   return h('div', { class: 'ar-line' }, h('span', { class: 'ar-name' }, name), h('span', { class: 'ar-value' }, ...value));
@@ -38,11 +38,21 @@ const single = {
       ? h('button', { class: 'ar-button', type: 'button', 'data-testid': 'automation-result-session',
           onclick: () => ctx.navigate(v.session) }, 'Open the session')
       : null;
+    // A button per action the card offers (Run now on a missed run): it POSTs its route once.
+    const acts = ctx.act ? (v.actions || []).map((a) => {
+      const b = h('button', { class: 'ar-button', type: 'button', 'data-testid': 'automation-result-action',
+        onclick: async () => {
+          b.disabled = true;
+          try { await ctx.act(a.path); b.textContent = `${a.label} ✓`; }
+          catch (e) { b.disabled = false; b.title = String(e?.message ?? e); }
+        } }, a.label);
+      return b;
+    }) : [];
     el.append(
       h('div', { class: 'ar-root', 'data-testid': 'automation-result-card', 'data-status': v.status || '' },
         line(h, 'Status', status),
         line(h, 'Summary', v.summary || ''),
-        toggle || session ? h('div', { class: 'ar-actions' }, toggle, session) : null,
+        toggle || session || acts.length ? h('div', { class: 'ar-actions' }, ...acts, toggle, session) : null,
         rows));
     return {};
   },
@@ -61,6 +71,7 @@ export const styles = `
 .ar-done { border-color: rgb(34 197 94 / .5); background: rgb(34 197 94 / .15); }
 .ar-expired, .ar-needs_review { border-color: rgb(234 179 8 / .5); background: rgb(234 179 8 / .15); }
 .ar-failed { border-color: rgb(239 68 68 / .6); background: rgb(239 68 68 / .15); }
+.ar-missed { border-color: rgb(245 158 11 / .6); background: rgb(245 158 11 / .15); }
 .ar-actions { display: flex; gap: .5rem; }
 .ar-button { padding: .1rem .6rem; border-radius: 6px; font-size: 12px; cursor: pointer;
   border: 1px solid hsl(var(--border)); background: transparent; color: hsl(var(--foreground)); }

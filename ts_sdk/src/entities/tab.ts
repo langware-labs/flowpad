@@ -363,6 +363,28 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_remote?: boolean;
   target_project_id?: string | null;
 
+  /**
+   * The stored pointer this client is still sending (`TabManager.repoint`), or
+   * null. A row is re-pointed in the background, so a list answered meanwhile
+   * carries the presentation the row had BEFORE: while this is set, a wire
+   * `pointer` that disagrees is older than what is on screen and is dropped before
+   * the merge — the desired-value latch `AgenticProcess._pendingTransport` is.
+   */
+  private _sendingPointer: string | null = null;
+
+  /** Read `pointer` as this row's stored one from now on, against any list that
+   *  still says otherwise; `null` once the backend has it. */
+  holdPointer(pointer: string | null): void {
+    this._sendingPointer = pointer;
+    if (pointer) this.pointer = pointer;
+  }
+
+  /** @internal Runs before every merge of wire data into this cached row
+   *  (`fromResponse`, and the cache's own). */
+  protected onEntityUpdate(data: Partial<ITab>): void {
+    if (this._sendingPointer && 'pointer' in data && data.pointer !== this._sendingPointer) delete data.pointer;
+  }
+
   /** Computed DockPointer from the stored pointer. Parsed directly (SDK layer, no UI dependency). */
   get dockPointer(): IDockPointer | null {
     if (!this.pointer) return null;
@@ -623,7 +645,11 @@ export class Tab extends APIEntity<Tab> implements ITab {
         typeof t.target_remote === 'boolean' ? t.target_remote : undefined;
       const cached = Tab.getByIdFromCache<Tab>(t.id ?? '');
       const tab = cached ?? new Tab(t);
-      Object.assign(tab, t);
+      // The same hook the cache runs before its own merge: a row keeps what it
+      // is still sending (`holdPointer`).
+      const wire = tab._sendingPointer ? { ...t } : t;
+      tab.onEntityUpdate(wire);
+      Object.assign(tab, wire);
       tab.target_remote = targetRemote;
       tab.target_project_id = t.target_project_id ?? null;
       return tab;

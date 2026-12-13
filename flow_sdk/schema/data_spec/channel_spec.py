@@ -75,6 +75,8 @@ class ChannelSpec(DataSpec):
     quotes: bool = False
     #: People can put an emoji on a message, and so can we.
     reacts: bool = False
+    #: A calendar invite that arrives here can be answered Yes / No / Maybe (``InviteAnswering``).
+    answers_invites: bool = False
     needs_cloud_login: bool = False
     hosts_sessions: bool = False
     #: What a person can do to the whole conversation here (``Acting.actions``); empty when nothing.

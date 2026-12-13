@@ -10,7 +10,8 @@
  * fit.fit() is the authoritative size, and every attach asserts that.
  */
 
-import { HAS_RTL, RTL } from '@src/lib/link-matches';
+import { instancePreferences, PREF_REGISTRY, PrefKey } from '@sdk';
+import { HAS_RTL, RTL } from '@src/lib/rtl';
 import type { WorkerCliVendor } from './process-cli-presentation';
 
 export const FONT_FAMILY = '"Cascadia Code", "Fira Code", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace';
@@ -132,7 +133,9 @@ export function estimateRows(innerHeight: number): number {
 /** The options every terminal view opens its xterm with; each passes its own `scrollback`. */
 export const XTERM_BASE_OPTIONS = {
   convertEol: true,
-  cursorBlink: true,
+  // A blinking cursor restarts on every key: xterm toggles a class on the terminal, the browser owes a
+  // frame for it, and the echo waits for that frame (key to screen 21 ms; 10 ms steady, as VS Code ships).
+  cursorBlink: false,
   scrollOnUserInput: true,
   disableStdin: false,
   cursorStyle: 'block',
@@ -143,3 +146,16 @@ export const XTERM_BASE_OPTIONS = {
   allowTransparency: true,
   allowProposedApi: true,
 } as const;
+
+/** A full 133-column terminal holds ~27 MB at 10,000 lines and ~114 MB at 50,000 (xterm 5.5), and every open
+ *  terminal tab stays mounted. */
+export const DEFAULT_SCROLLBACK_LINES = Number(PREF_REGISTRY[PrefKey.SCROLLBACK_LINES].defaultValue);
+const MIN_SCROLLBACK_LINES = 1_000;
+const MAX_SCROLLBACK_LINES = 100_000;
+
+/** The "Terminal scrollback lines" setting for a terminal mounted now, kept to its stated range. */
+export function terminalScrollback(): number {
+  const raw = Number(instancePreferences.get(PrefKey.SCROLLBACK_LINES));
+  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_SCROLLBACK_LINES;
+  return Math.min(MAX_SCROLLBACK_LINES, Math.max(MIN_SCROLLBACK_LINES, Math.round(raw)));
+}

@@ -383,6 +383,6 @@ async def _prompt_and_wait(
     # was always `satisfied` here, so an agent op with no completion check — a
     # continuation, say — reported a crashed agent as done.) Even a clean stop is
     # NOT proof the work landed; that is what the completion check is for.
-    from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.agentic_process import build_run_result  # noqa: PLC0415
 
-    return _build_run_result(process).model_copy(update={"duration_s": time.monotonic() - started})
+    return (await build_run_result(process)).model_copy(update={"duration_s": time.monotonic() - started})

@@ -154,8 +154,15 @@ def _viewer_joined(conv, self_ids: set, viewer_email: Optional[str]) -> bool:
 def in_stream_inbox_of(conv, owner) -> bool:
     """Whether ``conv`` is listed in ``owner``'s stream inbox. A row written before
     ``owner`` existed is the local user's (``owner_of``'s rule), so it counts for the
-    user whose typeid is passed as the local owner."""
-    return conv.owner is None or (owner is not None and str(conv.owner) == str(owner))
+    user whose typeid is passed as the local owner. A help-desk ticket is listed too, whoever owns it: an agent
+    of the desk may own the ticket it answers, and the desk's owner still has to see it arrive."""
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
+    return (
+        conv.owner is None
+        or conv.kind == ConversationKind.HELPDESK
+        or (owner is not None and str(conv.owner) == str(owner))
+    )
 
 
 @dataclass(frozen=True)
@@ -219,7 +226,9 @@ def project_unread(
     return UnreadProjection(total=total, by_conversation=flags, counts=counts)
 
 
-def unclassified_ids(*, conversations, fm_by_id: dict, root: str, pending_conv_ids=(), stream_inbox_owner=None) -> list[str]:
+def unclassified_ids(
+    *, conversations, fm_by_id: dict, root: str, pending_conv_ids=(), stream_inbox_owner=None
+) -> list[str]:
     """The conversations that wait for a tag, newest first -- pure, over the rows :func:`project_unread` reads.
     One rule: a conversation of the stream inbox (not archived, not a pending invitation, not an automation's
     own) whose newest message carries no tag from the tree under ``root``."""
@@ -245,8 +254,13 @@ def _waiting_for_a_tag(rows: dict) -> list[str]:
     from flow_sdk.stream_inbox.message_tags import settings  # noqa: PLC0415
 
     pending = [inv for inv in rows["invitations"] if invitation_is_pending(inv, rows["viewer_email"], rows["now"])]
-    return unclassified_ids(conversations=rows["conversations"], fm_by_id=rows["fm_by_id"], root=settings().root,
-                            pending_conv_ids=pending_conversation_ids(pending), stream_inbox_owner=rows["stream_inbox_owner"])
+    return unclassified_ids(
+        conversations=rows["conversations"],
+        fm_by_id=rows["fm_by_id"],
+        root=settings().root,
+        pending_conv_ids=pending_conversation_ids(pending),
+        stream_inbox_owner=rows["stream_inbox_owner"],
+    )
 
 
 async def unclassified() -> list[str]:
@@ -470,8 +484,14 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
             await fresh.save(None, notify=True)
         waiting = len(_waiting_for_a_tag(rows))
         if (manager.unread, manager.unclassified) != (projection.total, waiting):
-            logger.info("[stream-inbox] unread %d -> %d, unclassified %d -> %d (%s)",
-                        manager.unread, projection.total, manager.unclassified, waiting, reason)
+            logger.info(
+                "[stream-inbox] unread %d -> %d, unclassified %d -> %d (%s)",
+                manager.unread,
+                projection.total,
+                manager.unclassified,
+                waiting,
+                reason,
+            )
             manager.unread, manager.unclassified = projection.total, waiting
             await manager.save(owner, notify=True)
         return manager

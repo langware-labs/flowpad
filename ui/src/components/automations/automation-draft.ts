@@ -6,14 +6,7 @@
  * a schedule chosen as "Every weekday at 09:00" saves as `0 9 * * 1-5` and
  * reads back as the same preset (the backend's `read_schedule` is the inverse).
  */
-import type {
-  AutomationKind,
-  CloudSchedule,
-  ITrigger,
-  ScheduleWhen,
-  SchedulePreset,
-  TriggerActionRow,
-} from '@sdk';
+import type { AutomationKind, CloudSchedule, ITrigger, ScheduleWhen, SchedulePreset, TriggerActionRow } from '@sdk';
 import type { RunsOn } from '@src/components/assets/editor/agent-profile/runs-on';
 import { toLocalInputValue } from '@src/components/cron-view/CronForm';
 
@@ -56,6 +49,11 @@ export interface AutomationDraft {
   advanced: { fireOnce: boolean; maxFiresPerMinute: number | null };
   /** Where a schedule runs. Flowpad cloud saves as a hub Trigger (`draftToCloudSchedule`). */
   runsOn: RunsOn;
+  /** Who gets each agent run's result (email or user id). A cloud schedule keeps it on the action, a local one
+   *  on this machine's row — never in a file. The builder does not edit it, only carries it. */
+  deliverTo?: string;
+  /** The cloud machine a Flowpad cloud schedule runs on, and the agent it was chosen for. */
+  cloudPlace?: { deploymentId: string; agentTypeId: string } | null;
 }
 
 function defaultSchedule(): ScheduleDraft {
@@ -168,6 +166,7 @@ export function draftToFields(d: AutomationDraft): Partial<ITrigger> & { name: s
     fire_once: d.advanced.fireOnce,
   };
   if (d.advanced.maxFiresPerMinute) fields.max_fires_per_minute = d.advanced.maxFiresPerMinute;
+  if (d.deliverTo) fields.deliver_to = d.deliverTo;
   if (d.kind === 'schedule') {
     Object.assign(fields, scheduleExpr(d.schedule), { timezone: d.schedule.timezone || null });
     // A named machine is kept; none is every machine (the legacy shape), so no key is sent for it.
@@ -194,8 +193,9 @@ function autoName(d: AutomationDraft): string {
   return 'On agent activity';
 }
 
-/** An existing automation (its Trigger row + the backend's schedule reading) as a draft. */
-export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null): AutomationDraft {
+/** An existing automation (its Trigger row + the backend's schedule reading) as a draft. `onHub`: the row is
+ *  Flowpad cloud's, so its `runs_on` is a cloud machine. */
+export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, onHub = false): AutomationDraft {
   const kind = kindOfTriggerType(t.trigger_type);
   const d = defaultDraft(kind);
   d.name = t.name ?? '';
@@ -205,13 +205,16 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null): A
   d.file = { path: t.watch_path ?? '', glob: t.watch_glob ?? '', recursive: !!t.recursive };
   d.hook = { events: [...(t.hook_events ?? [])] };
   d.advanced = { fireOnce: !!t.fire_once, maxFiresPerMinute: t.max_fires_per_minute ?? null };
-  d.runsOn = { kind: 'local', deploymentId: t.runs_on ?? null };
+  d.runsOn = onHub ? { kind: 'hub' } : { kind: 'local', deploymentId: t.runs_on ?? null };
+  if (t.deliver_to) d.deliverTo = t.deliver_to;
 
   const actions = [...(t.actions ?? [])];
   // The first editable step becomes the "Then"; everything else is kept untouched.
   const index = actions.findIndex((a) => ['run_agent', 'run_script', 'notify_entity'].includes(a.action_type));
   if (index >= 0) {
     const a = actions.splice(index, 1)[0];
+    if (a.deliver_to) d.deliverTo = a.deliver_to;
+    if (onHub && t.runs_on) d.cloudPlace = { deploymentId: t.runs_on, agentTypeId: a.target_type_id ?? '' };
     d.then =
       a.action_type === 'run_agent'
         ? { choice: 'run_agent', agentTypeId: a.target_type_id ?? '', prompt: a.prompt ?? '', scriptPath: '' }
@@ -223,6 +226,17 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null): A
   }
   d.keptActions = actions;
   return d;
+}
+
+/** The JSON editor's text, applied over the draft being edited. */
+export function draftFromJson(parsed: ITrigger, current: AutomationDraft): AutomationDraft {
+  // The JSON is the saved fields, which do not say "Flowpad cloud" or its machine: both stay as they are.
+  const onHub = current.runsOn.kind === 'hub';
+  const next = draftFromTrigger(parsed, null, onHub);
+  if (onHub) next.cloudPlace ??= current.cloudPlace;
+  // A schedule's preset comes from the backend's reading; JSON is the raw form.
+  if (next.kind === 'schedule') next.schedule = { ...next.schedule, preset: 'cron', cron: parsed.expr ?? '' };
+  return next;
 }
 
 /** Something missing before a draft can be saved; the UI words each. */
@@ -249,6 +263,19 @@ export function cloudAllowed(d: AutomationDraft): boolean {
   return d.kind === 'schedule' && d.then.choice === 'run_agent' && !!d.then.agentTypeId && !!d.then.prompt.trim();
 }
 
+/** The draft with another "Runs on". Going to Flowpad cloud from one of the agent's cloud machines keeps that
+ *  machine; this computer is not one the cloud can run on. */
+export function withRunsOn(
+  d: AutomationDraft,
+  runsOn: RunsOn,
+  places: { is_local: boolean; deployment: { id: string } }[],
+): AutomationDraft {
+  const from = d.runsOn.kind === 'hub' ? null : d.runsOn.deploymentId;
+  if (runsOn.kind !== 'hub' || !from || !places.some((p) => !p.is_local && p.deployment.id === from))
+    return { ...d, runsOn };
+  return { ...d, runsOn, cloudPlace: { deploymentId: from, agentTypeId: d.then.agentTypeId } };
+}
+
 /** A draft as a Flowpad cloud schedule. The zone is always explicit — the hub reads an empty one as UTC — so a
  *  draft with none takes `fallbackTimezone` (the author's). */
 export function draftToCloudSchedule(
@@ -265,5 +292,8 @@ export function draftToCloudSchedule(
     prompt: d.then.prompt.trim(),
     project_id: options.projectId ?? null,
     enabled: d.enabled,
+    deliver_to: d.deliverTo || undefined,
+    // A machine chosen for another agent is not this one's.
+    runs_on: d.cloudPlace?.agentTypeId === d.then.agentTypeId ? d.cloudPlace.deploymentId : undefined,
   };
 }

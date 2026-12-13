@@ -59,13 +59,24 @@ def _problem(error: dict) -> str:
     return f"{where}: {message}" if where else message
 
 
-def parse_blocks(text: str, path: Path) -> list[Block]:
-    """Every lw block of one doc — what a markdown reader sees as a code block whose language is
-    one of ``BLOCK_KINDS``, whatever its fence (backticks or tildes, any length, indented
-    up to three spaces). A block shown inside another fence, as docs do for examples, is text and not
-    a block; so is a fence that is never closed."""
+@dataclass
+class Fence:
+    """One closed fenced block: where it sits, its language and its body (dedented)."""
+
+    line: int  # 1-based line of the opening fence
+    end_line: int  # 1-based line of the closing fence
+    info: str
+    body: str
+    indent: str
+
+
+def scan_fences(text: str, languages: "set[str] | tuple[str, ...]") -> list[Fence]:
+    """Every fenced block whose language is one of ``languages`` — what a markdown reader sees as a
+    code block, whatever its fence (backticks or tildes, any length, indented up to three spaces).
+    A block shown inside another fence is text, not a block; so is a fence that is never closed.
+    Shared by lw blocks and cards (``flow_sdk/cards``)."""
     lines = text.split("\n")
-    blocks, i = [], 0
+    found, i = [], 0
     while i < len(lines):
         opened = _FENCE.match(lines[i].rstrip("\r"))
         if not opened:
@@ -75,14 +86,22 @@ def parse_blocks(text: str, path: Path) -> list[Block]:
         close = i + 1
         while close < len(lines) and not _closes(lines[close], marker):
             close += 1
-        if info in BLOCK_KINDS and close < len(lines):
+        if info in languages and close < len(lines):
             body = "\n".join(_dedent(line.rstrip("\r"), indent) for line in lines[i + 1:close])
-            try:
-                spec, problems = validate(info, yaml.safe_load(body))
-            except yaml.YAMLError as exc:
-                spec, problems = None, [f"invalid YAML: {str(exc).splitlines()[0]}"]
-            blocks.append(Block(path, i + 1, close + 1, info, spec, problems, indent))
+            found.append(Fence(i + 1, close + 1, info, body, indent))
         i = close + 1
+    return found
+
+
+def parse_blocks(text: str, path: Path) -> list[Block]:
+    """Every lw block of one doc: the fences whose language is one of ``BLOCK_KINDS``, validated."""
+    blocks = []
+    for fence in scan_fences(text, BLOCK_KINDS):
+        try:
+            spec, problems = validate(fence.info, yaml.safe_load(fence.body))
+        except yaml.YAMLError as exc:
+            spec, problems = None, [f"invalid YAML: {str(exc).splitlines()[0]}"]
+        blocks.append(Block(path, fence.line, fence.end_line, fence.info, spec, problems, fence.indent))
     return blocks
 
 

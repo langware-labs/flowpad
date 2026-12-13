@@ -289,8 +289,8 @@ async def test_live_worker_snapshot_scan_of_a_checkout_prunes_ignored_trees(home
     # The live-worker branch: inventory_process_view freezes the launched
     # workdir as a RECURSIVE project source. On a checkout-shaped tree that is
     # where an unpruned walker turns a poll into a node_modules scan.
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.asset_availability import inventory_process_view
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
     from flow_sdk.builtin.project import Project
     from tests.fixtures.checkout_tree import build_checkout_tree
 
@@ -298,7 +298,7 @@ async def test_live_worker_snapshot_scan_of_a_checkout_prunes_ignored_trees(home
     project = Project(id=Project.derive_id_for_path(str(tree.root)), name='checkout', fs_storage_mount_path=str(tree.root))
     await project.save()
     try:
-        value = process(tree.root, project_id=str(project.id), pty_mode=True, shell_id=mint_uuid(), status=ProcessStatus.RUNNING.value)
+        value = process(tree.root, project_id=str(project.id), pty_mode=True, shell_id=mint_uuid(), status=ss.READY)
         value.last_started_snapshot = value._restart_snapshot_payload()
         inspection = await inventory_process_view(value)
         assert inspection.__dict__.get('_asset_inventory_snapshot')

@@ -29,6 +29,8 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     WorkerSpawnError,
     get_driver,
 )
+from flow_sdk.builtin.agentic_process import session_status as ss
+from tests.utils.session_status import FakeStatusMixin, set_status
 
 _VENDORS = ("claude", "codex", "copilot", "opencode", "deepagents")
 
@@ -116,8 +118,8 @@ async def test_the_runner_owns_the_slot_for_the_whole_turn():
 async def test_a_turn_nothing_can_fund_ends_the_process_failed():
     """A driver's funding refusal runs as the turn's failure: the chat hears it, the process
     latches FAILED, the worker never starts, and the slot is released like any turn's."""
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
 
     calls: list[str] = []
     emitted: list[dict] = []
@@ -139,7 +141,7 @@ async def test_a_turn_nothing_can_fund_ends_the_process_failed():
             await asyncio.sleep(0)
 
         assert started == []
-        assert process.status == ProcessStatus.FAILED.value
+        assert process.status == ss.ERROR_CRASHED
         assert "no usable LLM source" in (process.start_failure or "")
         assert any("no usable LLM source" in str(fd.get("flow_value", "")) for fd in emitted)
         assert ap_mod.prompt_worker_active(process.id) is False
@@ -172,7 +174,7 @@ def test_claude_alone_skips_the_running_save():
     source = _headless_prompt_source("claude")
     assert "save_running_status=False" in source
     # …and the save really is still there, ahead of the delegation.
-    assert source.index("ProcessStatus.RUNNING") < source.index("run_headless_turn(")
+    assert source.index("StatusEvent.TURN_STARTED") < source.index("run_headless_turn(")
 
 
 @pytest.mark.parametrize("vendor", ["codex", "copilot", "opencode"])
@@ -237,12 +239,12 @@ class _FakeWorker:
         return None
 
 
-class _FakeProcess:
+class _FakeProcess(FakeStatusMixin):
     """Records the lifecycle calls the runner makes, in order."""
 
     def __init__(self, calls: list[str], *, adopter_boom: bool = False) -> None:
         self.id = "proc-headless-turn"
-        self.status = "running"
+        set_status(self, ss.READY)
         self.calls = calls
         self._adopter_boom = adopter_boom
 
@@ -250,7 +252,8 @@ class _FakeProcess:
         self.calls.append("save")
 
     def latch_launch_failure(self, error, **_):  # AgenticProcess's latch: legacy text + FAILED
-        self.status, self.start_failure = "failed", error.detail
+        set_status(self, ss.ERROR_CRASHED)
+        self.start_failure = error.detail
 
     async def notify_updated(self):
         self.calls.append("notify")
@@ -388,7 +391,7 @@ async def test_spawn_failure_latches_and_still_ends_the_turn():
             await asyncio.sleep(0)
 
         # Latched: the UI surfaces the message and auto-recovery stops.
-        assert process.status == "failed"
+        assert process.status == "error.crashed"
         assert "no binary on PATH" in (process.start_failure or "")
         # Caught, not propagated — the turn still reached its finally.
         assert "end_headless_turn" in calls

@@ -14,6 +14,7 @@ Real DB, no mocks (session SQLite fixture from tests/conftest.py).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 
@@ -159,6 +160,10 @@ async def test_visible_query_over_mixed_kinds() -> None:
     # "mixed kinds" query tests membership, not orphan reaping.
     live_shell = Shell(id=str(uuid.uuid4()))
     await live_shell.save()
+    # Start from an empty strip, so the desktop tab cap closes none of these.
+    for stale in await Tab.get_all({"visible": True}):
+        stale.visible = False
+        await stale.save()
     opened = [
         await ensure_tab(f"dock/shell#{tag}", target_type="shell", target_id=live_shell.id),
         await ensure_tab(f"editor/markdown#{tag}", target_type="markdown", target_id=f"md-{tag}"),
@@ -754,6 +759,31 @@ async def test_activate_deleted_snapshot_fails_without_phantom_notification() ->
     assert response.status_code == 404
     assert notifications == []
     assert await _TabTargetProbe.get_one({"id": probe.id}) is None
+
+
+@pytest.mark.asyncio
+async def test_list_all_requests_of_one_tab_change_share_one_computation(monkeypatch) -> None:
+    """Every open page refetches list_all on the same tabs_changed ping: one computation answers all of them,
+    and a later ping computes afresh."""
+    import flow_sdk.builtin.tab as tab_module  # noqa: PLC0415
+
+    runs = 0
+    real = tab_module._compute_list_all
+
+    async def counted():
+        nonlocal runs
+        runs += 1
+        return await real()
+
+    monkeypatch.setattr(tab_module, "_compute_list_all", counted)
+    await tab_module.broadcast_tabs_changed()
+    burst = await asyncio.gather(*(tab_module._http_list_all(Tab) for _ in range(3)))
+    assert runs == 1
+    assert burst[0].data == burst[1].data == burst[2].data
+
+    await tab_module.broadcast_tabs_changed()
+    await tab_module._http_list_all(Tab)
+    assert runs == 2
 
 
 @pytest.mark.asyncio

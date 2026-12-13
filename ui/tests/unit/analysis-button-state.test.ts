@@ -5,9 +5,9 @@ function trace(createdIso: string) {
   return { created_date: new Date(createdIso) } as any;
 }
 
-// isBusy(p) keys off status/worker_status — a RUNNING worker is busy.
+// A busy analysis is one whose saved status is working.
 function busyProcess() {
-  return { status: 'running', worker_status: 'thinking' } as any;
+  return { status: 'working' } as any;
 }
 function doneProcess() {
   return { status: 'complete', worker_status: 'complete' } as any;

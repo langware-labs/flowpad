@@ -16,8 +16,9 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal,
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, text, update
+from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from flow_sdk._compat import UTC
@@ -38,7 +39,7 @@ from flow_sdk.db.drivers.db_driver import (
     _lifecycle_in_progress,
 )
 from flow_sdk.db.drivers.path_model import NodeConnection, NodesPath
-from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp, order_terms
+from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp, order_terms
 from flow_sdk.db.load_context import lenient_entity_load
 from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
@@ -76,7 +77,6 @@ class TransactionHandler:
 
 from dataclasses import dataclass
 
-from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
 from .connection import (
     Base,
     EntitySchema,
@@ -86,6 +86,7 @@ from .connection import (
     get_database_url,
     install_pragmas_and_immediate,
 )
+from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
 
 _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
@@ -767,7 +768,13 @@ class SQLiteDBDriver(DBDriver):
                 params,
             )
 
-    async def fts_upsert(self, entry: "FtsEntry | list[FtsEntry]", batch_size: int = 500) -> None:
+    async def fts_upsert(
+        self,
+        entry: "FtsEntry | list[FtsEntry]",
+        batch_size: int = 500,
+        *,
+        skip_delete: bool = False,
+    ) -> None:
         """Insert or replace one or more rows in the FTS5 ``entities_fts`` table.
 
         Accepts a single FtsEntry or a list. All entries share one connection
@@ -786,7 +793,7 @@ class SQLiteDBDriver(DBDriver):
 
         proven_new = PROVEN_NEW_ROW.get()
         async with self._session_ctx() as session:
-            stale = [e.entity_id for e in entries if str(e.entity_id) != proven_new]
+            stale = [] if skip_delete else [e.entity_id for e in entries if str(e.entity_id) != proven_new]
             if stale:
                 await self._fts_delete_batch(session, stale, batch_size)
             await self._fts_insert_batch(session, entries, batch_size)
@@ -1490,6 +1497,7 @@ class SQLiteDBDriver(DBDriver):
         """Save entity (create or update)."""
         async with self._session_ctx() as session:
             if PROVEN_NEW_ROW.get() == str(entity.id):
+                entity._inserted = True
                 return await self._create_entity(entity, owner, session)
             # Check if entity exists by ID
             result = await session.execute(select(EntitySchema).where(EntitySchema.id == entity.id))
@@ -1505,6 +1513,7 @@ class SQLiteDBDriver(DBDriver):
                 return await self._update_entity(entity, session, stored=existing.data)
 
             # Create new entity - _create_entity checks unique constraints
+            entity._inserted = True
             return await self._create_entity(entity, owner, session)
 
     async def _stamp_data_field(
@@ -1814,7 +1823,9 @@ class SQLiteDBDriver(DBDriver):
         """Create a new entity.
 
         Uses session.flush() to surface IntegrityError early so the
-        type_uname → HTTPException(409) mapping stays local. The outer
+        type_uname → HTTPException(409) mapping stays local. A row proven new
+        (``PROVEN_NEW_ROW``) with no uname cannot violate that constraint, so its
+        flush is skipped and the INSERT goes out with the commit. The outer
         _session_ctx (or request middleware) drives the commit.
         """
         # Check unique constraints (app-level for fields not covered by DB constraints)
@@ -1831,16 +1842,20 @@ class SQLiteDBDriver(DBDriver):
         # Convert to schema
         schema = self._entity_to_schema(entity)
         session.add(schema)
-        try:
-            await session.flush()
-        except Exception as e:
-            if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
-                label = entity.get_type().capitalize()
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
-                ) from e
-            raise
+        # A row proven absent with no uname cannot hit the unique type_uname constraint, so its
+        # INSERT waits for the commit instead of costing a flush of its own.
+        can_defer_flush = PROVEN_NEW_ROW.get() == str(entity.id) and entity.uname is None
+        if not can_defer_flush:
+            try:
+                await session.flush()
+            except IntegrityError as e:
+                if "UNIQUE constraint failed" in str(e) and "type_uname" in str(e):
+                    label = entity.get_type().capitalize()
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Save error(already exist) - {label}: uname = {entity.uname}",
+                    ) from e
+                raise
 
         await sync_context_rows(session, entity, None, schema.data)
 
@@ -2269,7 +2284,8 @@ class SQLiteDBDriver(DBDriver):
                 if not complete:
                     all_complete = False
             if not parts:
-                return None, False
+                # No conditions (``get_all({})``, ``{"match": {}}``) matches every row -- in SQL, so LIMIT stays there.
+                return (true(), True) if all_complete else (None, False)
             return and_(*parts), all_complete
 
         if expr.op == QueryOp.OR:
@@ -2282,6 +2298,9 @@ class SQLiteDBDriver(DBDriver):
                     return None, False  # partial OR is semantically unsafe
                 parts.append(cond)
             return (or_(*parts), True) if parts else (None, False)
+
+        if expr.op == QueryOp.EDGE:
+            return self._edge_to_sql(EdgeTest.of(expr)), True
 
         # Leaf node. The null-test ops are unary — ``operands=[field]`` is the
         # canonical wire shape (a trailing JSON null does not survive axios GET
@@ -2308,6 +2327,19 @@ class SQLiteDBDriver(DBDriver):
             cond = self._json_op_to_sql(field_name, expr.op, value, n)
 
         return cond, cond is not None
+
+    @staticmethod
+    def _edge_to_sql(test: EdgeTest):
+        """``$EDGE`` as a correlated EXISTS on the relationships table (``from_id`` / ``to_id`` are indexed)."""
+        rel = RelationshipSchema
+        mine, other_id, other_type = (rel.from_id, rel.to_id, rel.to_type) if test.out else (rel.to_id, rel.from_id, rel.from_type)
+        conds = [rel.type == test.type, mine == EntitySchema.id, other_id == test.other_id, other_type == test.other_type]
+        if test.type == "role":
+            if test.kind == "child":
+                conds.append(rel.is_child.is_(True))
+        elif test.kind:
+            conds.append(func.json_extract(rel.data, "$.kind") == test.kind)
+        return exists().where(*conds)
 
     def _col_op_to_sql(self, field_name: str, op: QueryOp, value: Any, n: int):
         """Translate a column-level leaf to a SQLAlchemy condition."""
@@ -3248,24 +3280,38 @@ class SQLiteDBDriver(DBDriver):
             return dt.replace(tzinfo=UTC)
         return dt
 
-    async def get_all_rows(self, entity_type: str) -> list[dict]:
+    async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
+        """See the base. ``match`` must run in SQL: a Python post-filter would need the entities after all."""
+        column = getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
+        query = select(column).where(EntitySchema.type.in_(list(entity_types))).distinct()
+        if match is not None:
+            cond, complete = self._expr_to_sql(match, [0])
+            if cond is None or not complete:
+                raise ValueError(f"field_values needs a match that runs in SQL: {match!r}")
+            query = query.where(cond)
+        async with self._session_ctx(write=False) as session:
+            return [value for (value,) in (await session.execute(query)).all() if value is not None]
+
+    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
+        ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.
 
         Building is the cost of a whole-type read: 1,382 processes take ~370 ms to hydrate and
         ~30 ms to read this way (perf hunt 2026-11-07, worker-history on every project switch).
         """
-        query = select(EntitySchema.id, EntitySchema.updated_date, EntitySchema.data).where(
-            EntitySchema.type == entity_type
-        )
+        columns = [EntitySchema.data] if fields is None else [literal_column(json_path_sql(f)) for f in fields]
+        query = select(EntitySchema.id, EntitySchema.updated_date, *columns).where(EntitySchema.type == entity_type)
         async with self._session_ctx(write=False) as session:
-            result = await session.execute(query)
-            raw = result.all()
+            raw = (await session.execute(query)).all()
         rows: list[dict] = []
-        for row_id, updated_date, data in raw:
-            try:
-                row = json.loads(data) if data else {}
-            except ValueError:
-                continue
+        for row_id, updated_date, *values in raw:
+            if fields is not None:
+                row = dict(zip(fields, values))
+            else:
+                try:
+                    row = json.loads(values[0]) if values[0] else {}
+                except ValueError:
+                    continue
             row["id"] = row_id
             row["updated_date"] = self._ensure_utc(updated_date)
             rows.append(row)
@@ -3446,6 +3492,11 @@ class SQLiteDBDriver(DBDriver):
                 self._evaluate_expression(op, attributes) if isinstance(op, ExpressionNode) else False
                 for op in expression.operands
             )
+
+        if expression.op == QueryOp.EDGE:
+            # An edge is not a property of the row: it is answered in SQL only (an $OR that mixes an edge
+            # test with a test SQL cannot express ends here).
+            raise ValueError("$EDGE cannot be combined with this filter")
 
         # Null-test ops are unary: [field] is canonical, [field, None] accepted.
         if expression.op in (QueryOp.IS_NULL, QueryOp.IS_NOT_NULL):

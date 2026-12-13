@@ -182,3 +182,23 @@ async def test_cancel_ends_it_and_keeps_the_row():
     await _tick(trigger)
 
     assert status(await Trigger.get_by_id(trigger.id)) == "cancelled" and process.queue.read()["entries"] == []
+
+
+@async_context
+async def test_a_fired_callback_names_the_sessions_other_triggers_to_turn_off():
+    process = await _session()
+    follow_up = await _repeating(process)
+    other = await _callback(process, prompt="answer from Ami")
+    await _tick(follow_up)
+    line = process.queue.read()["entries"][0]["prompt"]
+    assert f"{other.id} (once)" in line and "flow process unschedule <id>" in line
+    assert f"{follow_up.id} (" not in line.split("still waiting:")[1]
+
+
+@async_context
+async def test_a_turn_holding_the_session_keeps_a_callback_set_during_it():
+    held = await _session()  # what a headless turn holds from its start
+    trigger = await _callback(await AgenticProcess.get_by_id(held.id))  # set from inside the turn
+    await held.take_stored_links()  # the turn's tail (cli_drivers/headless_turn) before its saves
+    await held.save()
+    assert [t.id for t in await pending_callbacks(await AgenticProcess.get_by_id(held.id))] == [trigger.id]

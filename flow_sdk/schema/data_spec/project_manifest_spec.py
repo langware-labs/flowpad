@@ -25,9 +25,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.fs_store.origin.field import OriginField
@@ -137,11 +137,15 @@ class PublishedAssetSpec(DataSpec):
         return split_typeid(self.typeid)[1]
 
 
-def browser_names() -> tuple[str, ...]:
-    """The browsers a project can recommend — the shipped browser drivers' names, the default first."""
-    from flow_sdk.core import browser_drivers  # noqa: PLC0415  (lazy: reads asset folders)
+class CloudLinkSpec(DataSpec):
+    """The cloud project a Flowpad project is linked to — a provider and its project id, never a credential.
+    Google Cloud Secret Manager takes its project from it; a machine may hold one as its default
+    (``credential_service.cloud_link``)."""
 
-    return browser_drivers.names() or (browser_drivers.DEFAULT,)
+    spec_kind: ClassVar[str] = "project.cloud_link"
+
+    provider: Literal["gcp", "aws", "azure"]
+    project_id: str = Field(min_length=1)
 
 
 class ProjectManifestSpec(DataSpec):
@@ -197,17 +201,15 @@ class ProjectManifestSpec(DataSpec):
     #: The vault this project's agents and shares use when nothing more specific names one
     #: (``flow_sdk/secrets/active.py``). Empty: the first of ``secret_vaults`` by name.
     default_secret_vault: str = ""
-    #: The browser this project RECOMMENDS for its agent sessions — a browser driver's name
-    #: (``agentic-assets/browser_driver/<name>/``). A person's own pick on their computer wins over
-    #: it (``browser_choice``); a harness with no extension switch always gets the default.
-    browser: str = "agent"
+    #: The cloud project this project is linked to (``CloudLinkSpec``). None: not linked.
+    cloud: Optional[CloudLinkSpec] = None
 
-    @field_validator("browser", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def _known_browser(cls, value: object) -> str:
-        """Lenient like ``home_page``: an unknown value is the default, not a broken ledger."""
-        known = browser_names()
-        return value if value in known else known[0]
+    def _drop_retired_keys(cls, value: object) -> object:
+        """A manifest written when a project could recommend a ``browser`` still loads: the
+        browser is this computer's choice now (``browser_choice``), and the key says nothing."""
+        return {k: v for k, v in value.items() if k != "browser"} if isinstance(value, dict) and "browser" in value else value
 
     @field_validator("env_files", mode="before")
     @classmethod
@@ -321,9 +323,6 @@ class ProjectManifestSpec(DataSpec):
             document.pop("subkind", None)
         else:
             document["subkind"] = str(document["subkind"])
-        if document.get("browser") == "agent":
-            # Silent for ``home_page``'s second reason: an older desk would refuse the key.
-            document.pop("browser", None)
         if not document.get("env_files"):
             # Silent for ``home_page``'s second reason: an older desk would refuse the key.
             document.pop("env_files", None)
@@ -333,6 +332,9 @@ class ProjectManifestSpec(DataSpec):
         if not document.get("default_secret_vault"):
             # Silent for ``home_page``'s second reason: an older desk would refuse the key.
             document.pop("default_secret_vault", None)
+        if document.get("cloud") is None:
+            # Silent for ``home_page``'s second reason: an older desk would refuse the key.
+            document.pop("cloud", None)
         return document
 
 

@@ -1,7 +1,8 @@
 """TranscriptStreamerRegistry — singleton mapping session_id → TranscriptStreamer
 + global subscriber dispatch + eviction.
 
-Entry point for the FSOp route callback: ``notify_change(jsonl_path)`` resolves
+Entry point of the transcript scans (``agentic_process/transcript_scan.py``,
+``catch_up.full_scan``): ``notify_change(jsonl_path)`` resolves
 or creates the per-session streamer, parses the delta, and fans out to all
 registered subscribers. Subscriber failures are isolated.
 
@@ -70,7 +71,7 @@ class TranscriptStreamerRegistry:
 
     def __init__(self) -> None:
         # Primary index: path → streamer. Path is unique per file/session and
-        # known at FSOp dispatch time. Codex stems are not session_ids, so
+        # known at dispatch time. Codex stems are not session_ids, so
         # path is the only reliable key.
         self._by_path: dict[Path, TranscriptStreamer] = {}
         self._subscribers: dict[str, SubscriberCb] = {}
@@ -145,11 +146,10 @@ class TranscriptStreamerRegistry:
     def remove_by_path(self, jsonl_path: Path) -> None:
         self._by_path.pop(Path(jsonl_path), None)
 
-    # ── FSOp entry point ─────────────────────────────────────────────────────
+    # ── scan entry point ─────────────────────────────────────────────────────
 
     async def notify_change(self, jsonl_path: Path) -> bool:
-        """Called by the FSOp route callback whenever a watched transcript
-        JSONL file changes. Resolves or creates the streamer, parses the
+        """Called by a transcript scan for a JSONL file that is ahead of its cursor. Resolves or creates the streamer, parses the
         delta, dispatches to subscribers. Returns True when a subscriber
         claimed the session (see ``SubscriberCb``).
         """
@@ -209,7 +209,7 @@ class TranscriptStreamerRegistry:
         and folded — until the idle sweeper's TTL. A streamer that already
         existed before this call belongs to a live event and is left alone;
         a live event landing after the drop rebuilds it, the same
-        over-delivery the FSOp path already treats as safe.
+        over-delivery every scan already treats as safe.
         """
         path = Path(jsonl_path)
         existed = path in self._by_path

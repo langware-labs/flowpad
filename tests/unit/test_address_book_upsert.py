@@ -204,3 +204,52 @@ async def test_rows_already_sharing_a_hub_id_fold_on_the_next_sighting():
     rows = await User.get_all({"user_id": "hub-erez"})
     assert [u.id for u in rows] == [kept.id]
     assert kept.email == "erez@example.com"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_sender_still_in_two_rows_is_found_not_an_error():
+    """An inbound message's trust check reads the sender before any sighting folds the rows: two rows
+    holding the hub id must resolve to one contact, or the message is never persisted."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+
+    await User(user_id="hub-noa", name="Noa").save()
+    await User(user_id="hub-noa", email="noa@example.com", name="Noa").save()
+
+    found = await User.find_for_sender(MessageSender.user("hub-noa"))
+    assert found is not None and found.user_id == "hub-noa"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_contact_known_only_by_a_channel_address_is_saved_and_found():
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+
+    phone = ContactProfile(channel="whatsapp", address="+972 50 555 0142", name="Dana")
+    dana = await User.upsert_contact(name="Dana", profile=phone)
+    assert dana is not None and dana.email is None and dana.user_id is None
+    assert (await User.upsert_contact(profile=phone)).id == dana.id, "the same profile is the same contact"
+    assert (await User.find_by_profile("whatsapp", " +972 50 555 0142 ")).id == dana.id
+    assert await User.find_by_profile("telegram", "+972 50 555 0142") is None, "an address belongs to its channel"
+
+    assert not await User.sender_trusted(MessageSender.external("whatsapp", "+972 50 555 0142")), "nobody starts trusted"
+    dana = await dana.add_profile("gmail", "Dana@Acme.example")
+    assert len((await dana.add_profile("gmail", "dana@acme.example")).profiles) == 2, "adding a profile twice adds it once"
+    await dana.set_trusted(True)
+    assert await User.sender_trusted(MessageSender.external("gmail", "dana@acme.example"))
+    assert await User.sender_trusted(MessageSender.external("whatsapp", "+972 50 555 0142"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_an_email_contact_is_the_sender_of_mail_from_that_address():
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+
+    noa = await User.upsert_contact(email="noa.trust@example.com", user_id="hub-noa-trust")
+    assert (await User.find_for_sender(MessageSender.external("gmail", "Noa.Trust@example.com"))).id == noa.id
+    assert (await User.find_for_sender(MessageSender.user("hub-noa-trust"))).id == noa.id
+    assert await User.find_for_sender(MessageSender.agent("some-agent")) is None

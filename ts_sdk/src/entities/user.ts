@@ -1,4 +1,6 @@
-import { APIEntity, isNonEmptyString, registerEntity } from '../APIEntity';
+import { APIEntity, dataManager, isNonEmptyString, registerEntity } from '../APIEntity';
+import { ActionInfo } from '../models/ActionInfo';
+import { foldAddress, sameProfile, type IContactProfile } from '../models/ContactProfile';
 import { EntityMerge } from '../IEntity';
 import { IUser } from './user-types';
 export type * from './user-types';
@@ -22,6 +24,8 @@ export class User extends APIEntity<User> implements IUser {
   organization_roles?: string[];
   onboarded?: boolean;
   occupation?: string;
+  profiles: IContactProfile[];
+  trusted: boolean;
   static type: string = 'user';
 
   constructor(entity: Partial<IUser> = {}) {
@@ -35,6 +39,46 @@ export class User extends APIEntity<User> implements IUser {
     this.organization_roles = entity.organization_roles;
     this.onboarded = entity.onboarded;
     this.occupation = entity.occupation;
+    this.profiles = entity.profiles ?? [];
+    this.trusted = entity.trusted ?? false;
+  }
+
+  /** The user adds a contact: a name with a profile (`channel` + `address`), an `email` or a hub `user_id`.
+   *  `trusted` also trusts them. Answers the contact (the existing one when the person is already known). */
+  static async addContact(contact: {
+    name?: string;
+    channel?: string;
+    address?: string;
+    email?: string;
+    user_id?: string;
+    trusted?: boolean;
+  }): Promise<User> {
+    const action = new ActionInfo('contact-add', null, null, 'POST');
+    action.bodyParameters = contact;
+    return new User((await dataManager.callAction<unknown, IUser>(action))!);
+  }
+
+  /** The user trusts this contact, or stops. Trusting runs the messages held from them. */
+  async setTrusted(trusted: boolean): Promise<void> {
+    await this.contactAction('trust', { trusted });
+  }
+
+  /** The user adds a way to reach this contact. */
+  async addProfile(channel: string, address: string): Promise<void> {
+    await this.contactAction('add-profile', { channel, address });
+  }
+
+  /** Whether `address` on `channel` is this contact: one of their profiles, or their email. */
+  holds(channel: string, address: string): boolean {
+    if (this.profiles.some((p) => sameProfile(p, channel, address))) return true;
+    return !!this.email && address.includes('@') && foldAddress(this.email) === foldAddress(address);
+  }
+
+  private async contactAction(name: string, body: Record<string, unknown>): Promise<void> {
+    const action = new ActionInfo(name, User.type, this.id ?? null, 'POST');
+    action.bodyParameters = body;
+    const result = await dataManager.callAction<unknown, IUser>(action);
+    if (result) dataManager.deepAssign(this, result);
   }
 
   /**

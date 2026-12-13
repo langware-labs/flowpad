@@ -53,13 +53,18 @@ export async function syncConversationMessages(conversationId: string, agentId?:
   await dataManager.callAction(action);
 }
 
-/** Bulk mark all read / unread / archive all */
+/** Bulk mark read / unread / archive — the given messages in one call, or all when `messageIds` is omitted. */
 export async function bulkUpdateMessages(
   patch: { is_read?: boolean; is_archived?: boolean },
   agentId?: string,
+  messageIds?: string[],
 ): Promise<BulkUpdateResult> {
   const action = new ActionInfo('stream-inbox-bulk-update', null, null, 'POST');
-  action.bodyParameters = { ...patch, ...(agentId ? { agent_id: agentId } : {}) };
+  action.bodyParameters = {
+    ...patch,
+    ...(agentId ? { agent_id: agentId } : {}),
+    ...(messageIds ? { flow_message_ids: messageIds } : {}),
+  };
   const result = await dataManager.callAction<typeof patch, BulkUpdateResult>(action);
   return result ?? { updated: 0 };
 }

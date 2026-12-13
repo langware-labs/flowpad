@@ -113,13 +113,10 @@ function ownedInstance(): OwnedInstance {
 }
 
 async function restartOwnedInstance(instance: OwnedInstance): Promise<void> {
-  // `launch` scans UPWARD for a free port, so a port the dying backend still
-  // holds moves the instance — and this suite pins `API` at import, turning one
-  // restart into `ECONNREFUSED` for every test after it. Preventing that needs a
-  // fast backend-only restart that PRESERVES the DB (kill-then-wait blows the
-  // 60s test budget; `reset --backend-only` wipes the DB this test is proving
-  // survives), so until one exists we detect the drift rather than avoid it.
-  execFileSync(path.join(REPO_ROOT, 'scripts', 'instance_ctl.sh'), ['launch', instance.name], {
+  // Restart ONLY the backend while preserving the DB and keeping the pinned
+  // port + warm Vite dev server (restart-backend reuses the existing env file
+  // and data dir without wiping SQLite or cold-restarting Vite).
+  execFileSync(path.join(REPO_ROOT, 'scripts', 'instance_ctl.sh'), ['restart-backend', instance.name], {
     cwd: REPO_ROOT,
     stdio: 'pipe',
   });
@@ -132,11 +129,6 @@ async function restartOwnedInstance(instance: OwnedInstance): Promise<void> {
       `'${instance.name}' came back on backend port ${relaunched.backendPort}, but this run is pinned to ${instance.backendPort}`,
     );
   }
-  // `launch` waits for the BACKEND only, but it restarts vite too. Reloading
-  // the moment it returns hit a dev server that was not listening yet, so
-  // `terminal-panels` never appeared and every later test talked to a backend
-  // the page had never reconnected to. Gate on the frontend answering — a
-  // readiness probe, not a budget: it returns the instant the server responds.
   const base = `http://localhost:${process.env.VITE_PORT ?? '4097'}`;
   const deadline = Date.now() + 90_000;
   for (;;) {
@@ -1016,9 +1008,18 @@ test.describe('Interactive tabs / project filtering matrix', () => {
   test('test 28: "Switch Project" modal (top bar → Open project) switches end-to-end', async ({ page }) => {
     const rq = await api();
     const rootA = disposableProjectRoot('switch-modal-a');
+    const rootB = disposableProjectRoot('switch-modal-b');
     const suffix = Date.now();
     const nameA = `Modal-A-${suffix}`;
+    // Match folder basename as project name (the Switch Project modal renders
+    // the folder basename from list-projects while the top-nav chip renders
+    // project.name).
+    const nameB = path.basename(rootB);
     const projectA = await createProject(rq, nameA, rootA);
+    // Seed a second disposable project with no open tabs so Recent always has a
+    // self-contained target on this instance instead of falling back to an
+    // unrelated host folder from shared Claude history.
+    const projectB = await createProject(rq, nameB, rootB);
     const shellA = await createShell(rq, projectA);
     const beforeResponse = await rq.get(`${API}/api/v1/graph/project`);
     expect(beforeResponse.status()).toBe(200);
@@ -1092,8 +1093,10 @@ test.describe('Interactive tabs / project filtering matrix', () => {
       if (selectedProjectId && !preexistingProjectIds.has(selectedProjectId)) {
         await rq.delete(`${API}/api/v1/graph/project/${selectedProjectId}`);
       }
+      await rq.delete(`${API}/api/v1/graph/project/${projectB}`);
       await rq.delete(`${API}/api/v1/graph/project/${projectA}`);
       await rq.dispose();
+      rmSync(rootB, { recursive: true, force: true });
       rmSync(rootA, { recursive: true, force: true });
     }
   });
@@ -1422,9 +1425,9 @@ test.describe('Interactive tabs / project filtering matrix', () => {
     for (let r = 0; r < 2; r++) {
       await clickHome(page);
       await waitForRootUrl(page);
-      // Re-enter the way gotoDockShell entered: a bare /dock/shell shows the UNSTATED mode (Vibe), whose
-      // strip lists no shell tabs, so the count read 0.
-      await page.goto(withViewMode('/dock/shell', 'advanced'));
+      // Re-enter via the sidebar Chats/Shell rail item (in-SPA nav) rather than a full
+      // hard reload: tests rail round-trip dock preservation without burning Vite reload budget.
+      await page.locator('[data-rail-item="chats"]').click();
       await page.waitForURL(/\/dock\/shell/, { timeout: 15_000 });
       await expect.poll(async () => (await tabIds(page)).length, { timeout: 15_000 }).toBe(3);
       expect(await tabIds(page)).toEqual(before);

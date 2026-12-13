@@ -14,6 +14,7 @@ import pytest
 from flow_sdk.builtin import deployment_process
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.deployment import Deployment
+from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 from tests.long_tests._deployments import WRAPPER, agent, alive, end, ready, run
 
@@ -32,11 +33,17 @@ def _answered(backend: str, chat, text: str) -> None:
 
 
 @pytest.mark.long  # ~8s: a real backend boot, two processes, three turns on the mock worker
-def test_two_local_deployments_are_two_processes_each_answering_its_chat(deployments_backend):
-    first = run(agent("proc-agent").run_locally(snippet=WRAPPER))
-    second = run(agent("proc-agent-2").run_locally(snippet=WRAPPER))
+def test_two_local_deployments_are_two_processes_each_answering_its_chat(deployments_backend, tmp_path):
+    project_a = Project(name="proc-proj-1", fs_storage_mount_path=str(tmp_path / "proj-1"))
+    project_b = Project(name="proc-proj-2", fs_storage_mount_path=str(tmp_path / "proj-2"))
+    (tmp_path / "proj-1").mkdir()
+    (tmp_path / "proj-2").mkdir()
+    run(project_a.save())
+    run(project_b.save())
+    first = run(agent("proc-agent", project_id=project_a.id).run_locally(snippet=WRAPPER))
+    second = run(agent("proc-agent-2", project_id=project_b.id).run_locally(snippet=WRAPPER))
     try:
-        assert first.id != second.id, "two agents here: two deployments"
+        assert first.id != second.id, "two projects here: two local deployments"
         logs = {d.id: ready(d, 1) for d in (first, second)}
         pids = {deployment_process.pid_of(alive(d)) for d in (first, second)}
         assert len(pids) == 2, "two deployments, two processes"

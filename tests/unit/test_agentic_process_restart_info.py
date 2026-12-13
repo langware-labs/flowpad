@@ -14,8 +14,9 @@ import uuid
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums.worker_enums import WorkerType
-
+from tests.utils.session_status import set_status
 
 # ── _diff_snapshot_fields ─────────────────────────────────────────────────────
 
@@ -109,7 +110,8 @@ async def test_restart_info_after_simulated_start_no_drift():
     # Simulate the start_pty() success path: capture snapshot + hash, flag off.
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
-    proc.status = "running"
+    set_status(proc, ss.READY)
+    proc.shell_id = "shell-started"  # start_pty bound its terminal
     proc.restart_required = False
 
     resp = await proc.restart_info_action()
@@ -136,7 +138,7 @@ async def test_restart_info_post_start_workdir_edit():
     )
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.restart_required = False
 
     # User edits workdir after the worker is already running.
@@ -174,7 +176,7 @@ async def test_restart_info_post_start_worker_field_edit():
     )
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.restart_required = False
 
     proc.cli_config = {"model": "claude-opus-4-7"}
@@ -203,7 +205,7 @@ async def test_restart_info_non_tracked_field_edit():
     )
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.restart_required = False
 
     proc.favorite_index = 7
@@ -224,7 +226,7 @@ def _simulate_started(proc: AgenticProcess) -> None:
     """Mirror the start_pty() success path: capture snapshot + hash."""
     proc.last_started_snapshot = proc._restart_snapshot_payload()
     proc.last_started_hash = proc._restart_snapshot()
-    proc.status = "running"
+    set_status(proc, ss.READY)
     proc.restart_required = False
 
 

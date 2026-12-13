@@ -1004,7 +1004,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
     async def _terminal_close(self, body: dict, background_tasks: BackgroundTasks) -> ApiResponse:
         from flow_sdk.builtin.agentic_process import AgenticProcess
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
         from flow_sdk.builtin.shell import Shell as ShellEntity
 
         targets = body.get("targets") if isinstance(body, dict) else None
@@ -1034,7 +1034,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                     missing.append(canonical)
                     continue
                 shell_id = getattr(proc, "shell_id", None)
-                proc.status = ProcessStatus.STOPPING.value
+                proc.apply_status(StatusEvent.EXIT_REQUESTED)
                 proc.visible = False
                 await proc.save()
                 # Strip membership is the Tab entity (visible=true), not
@@ -2249,9 +2249,9 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         """Mutating git operations (e.g. ``push``). Delegates to GitRepo.dispatch().
 
         Routing (via sub_path):
-            POST /git-ops/push          body { workdir } → commit-all + pull --rebase + push
+            POST /git-ops/push          body { workdir } → commit-all + bring the remote in + push
             POST /git-ops/fetch         body { workdir } → git fetch, then status (fresh ``behind``)
-            POST /git-ops/pull          body { workdir } → pull --rebase --autostash
+            POST /git-ops/pull          body { workdir } → fetch, then rebase (or merge over an unpushed merge)
             POST /git-ops/init          body { workdir } → git init + Flowpad config (idempotent)
             POST /git-ops/restore-file  { workdir, file, hash } → checkout file at revision
             POST /git-ops/discard-file  { workdir, file, status } → undo a file's pending change

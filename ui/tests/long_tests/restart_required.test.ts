@@ -11,7 +11,7 @@
  * `watch()` (see resource_tracker:_resolve_recipients).
  */
 
-import { AgenticProcess } from '@sdk';
+import { AgenticProcess, workerUp } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -33,7 +33,7 @@ async function waitForEntity<T>(
 }
 
 /**
- * Create a process and bring it to status=RUNNING via the real backend
+ * Create a process and bring its worker up via the real backend
  * lifecycle. After ``start()`` the snapshot hash is captured and
  * ``restart_required`` is False — that's the post-start invariant we want.
  */
@@ -43,7 +43,7 @@ async function setupRunningProcess(): Promise<AgenticProcess> {
   await waitForEntity(
     proc,
     (p) =>
-      p.status === ('running' as any) &&
+      workerUp(p.status) &&
       p.last_started_hash !== null &&
       p.restart_required === false,
     'process running with hash captured',
@@ -148,9 +148,9 @@ describe('AgenticProcess.restart_required (live SDK + WS, mirrors test_restart_r
   }, TIMEOUT);
 
   it('not-running gate blocks the flip', async () => {
-    // Process not started — status defaults to NEW. last_started_hash stays null.
+    // Process not started — last_started_hash stays null.
     // Even mutating a tracked field must NOT flip the flag because the gate is
-    // `status == RUNNING && last_started_hash`.
+    // `worker_up(status) && last_started_hash`.
     const proc = await new AgenticProcess({}).save([]);
     cleanup.push(proc);
 
@@ -161,7 +161,7 @@ describe('AgenticProcess.restart_required (live SDK + WS, mirrors test_restart_r
       (p) => (p.cli_config as any)?.chrome === true,
       'tracked mutation reflected',
     );
-    expect(proc.restart_required, 'NEW status — flag should not flip').toBe(false);
+    expect(proc.restart_required, 'never started — flag should not flip').toBe(false);
   }, TIMEOUT);
 
   it('external set via API: direct attribute assignment + save flips in either direction', async () => {

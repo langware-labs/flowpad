@@ -2,7 +2,7 @@
 
 ``TranscriptStreamerRegistry.catch_up`` delivers a pending file's entries
 and keeps the parsed streamer only when a subscriber claimed the session.
-The walk in ``flow_sdk.server.app._transcript_catch_up_walk`` enters through
+The full scan (``flow_sdk.transcript_streamer.catch_up.full_scan``) enters through
 it, so a fresh instance no longer parks a parsed copy of every transcript on
 the machine until the idle TTL.
 
@@ -20,8 +20,7 @@ from typing import Any
 
 import pytest
 
-from flow_sdk.server import app as app_mod  # imported here so its load is not timed as the walk
-from flow_sdk.server.routes.bootstrap import first_bootstrap_served
+from flow_sdk.transcript_streamer import catch_up as catch_up_mod
 from flow_sdk.transcript_streamer.registry import TranscriptStreamerRegistry
 
 # do not increase timeout without approval
@@ -171,7 +170,7 @@ def walk_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry) -> None:
-    """Enter where the product enters: ``_transcript_catch_up_walk`` on a fresh
+    """Enter where the product enters: ``catch_up.full_scan`` on a fresh
     instance (no cursor file) over sessions no process owns. The walk parses
     them in its child process and writes their cursor rows; nothing is
     dispatched in-process (nobody owns them), the registry is as empty as
@@ -185,13 +184,12 @@ async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry)
         delivered["entries"] += len(entries)
 
     reg.subscribe("probe", probe)
-    first_bootstrap_served.set()
 
     # Warm-up: one tiny session through the same walk, so the lazy imports
     # and the cursor file's first write are not counted below.
     warm = settings.claude_projects_dir / "warm" / "45000000-0000-4000-8000-000000000000.jsonl"
     _write_session(warm, warm.stem, turns=1)
-    await app_mod._transcript_catch_up_walk()
+    await catch_up_mod.full_scan()
     assert not reg.needs_catch_up(warm)
     assert delivered["files"] == 0
 
@@ -207,7 +205,7 @@ async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry)
     try:
         gc.collect()
         base = tracemalloc.get_traced_memory()[0]
-        await app_mod._transcript_catch_up_walk()
+        await catch_up_mod.full_scan()
         gc.collect()
         retained = tracemalloc.get_traced_memory()[0] - base
     finally:
@@ -230,7 +228,7 @@ async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry)
 
     reg.catch_up = counting  # type: ignore[method-assign]
     try:
-        await app_mod._transcript_catch_up_walk()
+        await catch_up_mod.full_scan()
     finally:
         del reg.catch_up
     assert calls["n"] == 0

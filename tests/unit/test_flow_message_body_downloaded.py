@@ -102,7 +102,8 @@ def test_one_unmaterialized_entity_pegs_message_not_downloaded(records_root):
     assert fm.model_dump()["body_downloaded"] is False
 
 
-@pytest.mark.parametrize("etype", ["task", "conversation", "flow_message"])
+# git_repo: a hub-hosted repository lives on the hub only; no desktop ever holds a row or folder for it.
+@pytest.mark.parametrize("etype", ["task", "conversation", "flow_message", "git_repo"])
 def test_non_materializing_type_ids_do_not_gate(records_root, etype):
     """A message whose only TYPE_ID is structural plumbing is "downloaded"
     immediately — there is no file-backed asset to pull for those."""

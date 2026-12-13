@@ -10,6 +10,7 @@ import { QuickCreatePanel, useQuickCreatePick } from '@src/components/quick-crea
 import { ProjectAgentsStrip } from '@src/components/agents/ProjectAgentsStrip';
 import type { PanelHandlers } from '@src/components/quick-create';
 import { HomeCustomizationCard } from './HomeCustomizationCard';
+import { ProjectCloudProjectCard } from './ProjectCloudProjectCard';
 import { ProjectLanguageCard } from './ProjectLanguageCard';
 import { ProjectDataSources } from './ProjectDataSources';
 import { ProjectApps } from './ProjectApps';
@@ -30,6 +31,9 @@ import { tagAttrs } from '@src/tags/tag-attrs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { PeoplePanel } from '@src/components/stakeholders/PeoplePanel';
 
 /** Journey anchor for the session launcher (`?highlight=NewSession`). */
 const NEW_SESSION_TAG = 'NewSession';
@@ -44,6 +48,8 @@ interface ProjectHomeProps {
   setupPage?: boolean;
   /** Draw the project's Deployments page (`/dock/project/<id>/project-deployments`). */
   deploymentsPage?: boolean;
+  /** Open on the People tab (`/dock/project/<id>/project-people`): members beside stakeholders. */
+  peoplePage?: boolean;
   /** Hub-owned body rendered inside the shared Project Home shell. When set,
    *  local Git/setup/create controls are omitted; the Hub body owns content. */
   cloudContent?: React.ReactNode;
@@ -116,7 +122,6 @@ const Overview: React.FC<{ project: Project | null; panelProps: PanelHandlers; d
         onOpenChange={setNewOpen}
         panelProps={panelProps}
         project={project}
-        sections={['build', 'write', 'connect', 'project']}
         showAddExisting
         allUserTypes
       />
@@ -148,8 +153,10 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
   createOnly = false,
   setupPage = false,
   deploymentsPage = false,
+  peoplePage = false,
   cloudContent,
 }) => {
+  const { navigation } = useDockNavigation();
   const dataCtx = useDataContext();
   const cloudMode = cloudContent !== undefined;
 
@@ -259,7 +266,16 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
           ) : createOnly ? (
             overview
           ) : (
-            <Tabs value={tab} onValueChange={setTab} data-testid="project-home-tabs">
+            // People is a page of its own (in the URL); Overview and Customize are the landing's two faces.
+            <Tabs
+              value={peoplePage ? 'people' : tab}
+              onValueChange={(next) => {
+                if (next !== 'people') setTab(next);
+                if (!projectId || (next === 'people') === peoplePage) return;
+                navigation.openDock(next === 'people' ? DockPointer.forProjectPeople(projectId) : DockPointer.forProject(projectId));
+              }}
+              data-testid="project-home-tabs"
+            >
               <TabsList>
                 <TabsTrigger value="create" data-testid="project-home-tab-create">
                   <Trans>Overview</Trans>
@@ -267,13 +283,19 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
                 <TabsTrigger value="customize" data-testid="project-home-tab-customize">
                   <Trans>Customize</Trans>
                 </TabsTrigger>
+                <TabsTrigger value="people" data-testid="project-home-tab-people">
+                  <Trans>People</Trans>
+                </TabsTrigger>
               </TabsList>
+
+              <TabsContent value="people">{resolvedProject && <PeoplePanel project={resolvedProject} />}</TabsContent>
 
               <TabsContent value="create">{overview}</TabsContent>
 
               <TabsContent value="customize" className="flex flex-col gap-6">
                 {project && (
                   <>
+                    <ProjectCloudProjectCard project={project} />
                     <ProjectLanguageCard project={project} />
                     <HomeCustomizationCard project={project} />
                     <VibeAgentsCard project={project} />

@@ -84,7 +84,7 @@ const statement = z.unknown().superRefine(noIdNoRequirements).pipe(
   z
     .object({
       text: sentence,
-      basis: z.enum(['stated', 'proven']).optional(),
+      basis: z.enum(['stated', 'proven', 'proposed']).optional(),
       issues: z.array(sentence).optional(),
       about: z.array(about).optional(),
     })
@@ -121,7 +121,7 @@ export type LwFileRef = Omit<BreadcrumbSite, 'note'>;
 
 export interface LwStatement {
   text: string;
-  basis?: 'stated' | 'proven';
+  basis?: 'stated' | 'proven' | 'proposed';
   /** What in today's code violates the statement. Empty means it passes. */
   issues: string[];
   about: LwFileRef[];

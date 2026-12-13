@@ -8,6 +8,7 @@ send are real. The diagnose is a project-style one in a temp folder.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import textwrap
 import uuid
@@ -123,8 +124,6 @@ def _ask(text: str = "my build broke", **over) -> dict:
 
 async def _settle() -> None:
     """Wait for the background diagnoses the requests started."""
-    import asyncio
-
     while afh._DIAGNOSING:
         await asyncio.gather(*list(afh._DIAGNOSING))
 
@@ -422,15 +421,24 @@ async def test_a_private_diagnosis_keeps_a_message_of_its_own(hub):
     assert request.kind == FlowMessageKind.HELP_REQUEST and diagnosis.kind == FlowMessageKind.DIAGNOSIS
 
 
-async def test_a_diagnosis_that_ends_after_the_request_already_left_follows_as_its_own_message(hub):
+async def test_a_diagnosis_that_ends_after_the_request_already_left_follows_as_its_own_message(hub, monkeypatch):
     """A long diagnosis can outlast a hub reconnect or a restart, whose delivery sends what the conversation owes --
     the waiting request included. A message already sent is never edited: the diagnosis follows it instead."""
+    delivered = asyncio.Event()
+    diagnose = afh._diagnose
+
+    async def ends_after_the_delivery(ask):
+        await delivered.wait()  # a fast diagnosis would otherwise join the request before it left
+        return await diagnose(ask)
+
+    monkeypatch.setattr(afh, "_diagnose", ends_after_the_delivery)
     body = _ask()
     await _call(afh.ask_for_help, body)
     (request,) = await _messages(body["conversation_id"])
     assert "on its way" in request.text
 
     await request.mark_sent()  # the outbox delivered it while the diagnosis still ran
+    delivered.set()
     await _settle()
 
     sent, diagnosis = await _messages(body["conversation_id"])

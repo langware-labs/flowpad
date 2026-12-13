@@ -16,7 +16,9 @@ import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutatio
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { tagChipMarkup } from './renderers/dom';
+import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
+import { t } from '@lingui/core/macro';
+import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -84,6 +86,87 @@ function defaultFenceView(node: PMNode): NodeView {
   return { dom: dom as HTMLElement, contentDOM: contentDOM ?? undefined };
 }
 
+const ICONS = {
+  grip: iconMarkup(GripVertical),
+  up: iconMarkup(ArrowUp),
+  down: iconMarkup(ArrowDown),
+  remove: iconMarkup(Trash2),
+};
+
+function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'fence-render-action');
+  button.type = 'button';
+  button.dataset.testid = testId;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = markup;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+/** The nearest ancestor that scrolls vertically, or the page's own scroller. */
+function scrollParent(node: HTMLElement): Element | null {
+  for (let at = node.parentElement; at; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight) continue;
+    const { overflowY } = getComputedStyle(at);
+    if (overflowY === 'auto' || overflowY === 'scroll') return at;
+  }
+  return document.scrollingElement;
+}
+
+const RELEASE_ON = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const;
+let unpin: (() => void) | null = null;
+
+/**
+ * Keep `target` at `top` on screen while the document settles — a moved block is
+ * drawn anew and fills in after this tick, which would otherwise cut the scroll
+ * short — until the person does anything else.
+ */
+function pinOnScreen(scroller: Element, target: HTMLElement, top: number, editor: HTMLElement): void {
+  unpin?.();
+  const align = () => {
+    if (target.isConnected) scroller.scrollBy(0, target.getBoundingClientRect().top - top);
+  };
+  align();
+  const observer = new ResizeObserver(align);
+  observer.observe(editor);
+  const release = () => {
+    observer.disconnect();
+    RELEASE_ON.forEach((type) => window.removeEventListener(type, release, true));
+    unpin = null;
+  };
+  RELEASE_ON.forEach((type) => window.addEventListener(type, release, true));
+  unpin = release;
+}
+
+const EDGE = 64;
+
+/** While dragging near the scroller's top or bottom edge, scroll toward it — faster the closer. dragover repeats while the pointer rests. */
+function edgeScroll(scroller: Element | null, clientY: number): void {
+  if (!scroller) return;
+  const box = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+  const fromTop = clientY - box.top;
+  const fromBottom = box.bottom - clientY;
+  if (fromTop < EDGE) scroller.scrollBy(0, -Math.ceil((EDGE - fromTop) / 3));
+  else if (fromBottom < EDGE) scroller.scrollBy(0, Math.ceil((EDGE - fromBottom) / 3));
+}
+
+/** The gap between top-level blocks nearest `clientY`: its document position and its height on screen. */
+function dropGap(view: EditorView, clientY: number): { pos: number; y: number } {
+  let pos = 0;
+  let last = { pos: 0, y: view.dom.getBoundingClientRect().top };
+  for (let i = 0; i < view.state.doc.childCount; i++) {
+    const child = view.state.doc.child(i);
+    const box = (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect();
+    if (box) {
+      if (clientY < box.top + box.height / 2) return { pos, y: box.top };
+      last = { pos: pos + child.nodeSize, y: box.bottom };
+    }
+    pos += child.nodeSize;
+  }
+  return last;
+}
+
 class FenceRenderNodeView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -106,6 +189,8 @@ class FenceRenderNodeView implements NodeView {
   /** The renderer's extra tabs, rebuilt from its `chrome` after each good render. */
   private viewTabs: HTMLButtonElement[] = [];
   private tagChip: HTMLElement | null = null;
+  /** Move up / move down / delete, at the end of the row: a block is moved and deleted as one piece. */
+  private readonly actions: HTMLElement;
   /** What the row was last drawn from, so an unchanged block does not rebuild it. */
   private chromeKey = '';
 
@@ -161,7 +246,10 @@ class FenceRenderNodeView implements NodeView {
 
     this.renderTab = this.makeTab(renderer.tabLabel, 'render');
     this.codeTab = this.makeTab('Code', 'code');
-    this.tabs.append(this.renderTab, this.codeTab);
+    this.actions = document.createElement('span');
+    this.actions.className = 'fence-render-actions';
+    this.drawActions();
+    this.tabs.append(this.renderTab, this.codeTab, this.actions);
 
     // ── panes ──
     this.preview = document.createElement('div');
@@ -266,10 +354,136 @@ class FenceRenderNodeView implements NodeView {
       this.tagChip = document.createElement('span');
       this.tagChip.className = 'fence-render-tag';
       this.tagChip.setAttribute('data-testid', 'fence-render-tag');
-      this.tagChip.innerHTML = tagChipMarkup(chrome.tag);
-      this.tabs.appendChild(this.tagChip);
+      this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
+      // The tag names the block: it leads the row, like a title.
+      this.tabs.prepend(this.tagChip);
     }
     this.markTabs();
+  }
+
+  /** The row's own buttons: move up, move down, delete — delete asks first, in place. */
+  private drawActions(confirming = false): void {
+    if (confirming) {
+      const yes = actionButton('fence-render-delete-yes', t`Delete`, t`Delete`, () => this.removeBlock());
+      yes.classList.add('fence-render-action-danger');
+      const no = actionButton('fence-render-delete-no', t`Keep`, t`Keep`, () => this.drawActions());
+      this.actions.replaceChildren(el('span', 'fence-render-confirm', t`Delete this block?`), yes, no);
+      yes.focus();
+      return;
+    }
+    // A handle, not a button: it is dragged, never pressed. The arrows are the keyboard way to move.
+    const grip = el('span', 'fence-render-action fence-render-grip');
+    grip.draggable = true;
+    grip.dataset.testid = 'fence-render-drag';
+    grip.title = t`Drag to move`;
+    grip.innerHTML = ICONS.grip;
+    grip.addEventListener('dragstart', (event) => this.startDrag(event));
+    // `data-step` lets a move find the same arrow on the block's new view.
+    const up = actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1));
+    up.dataset.step = '-1';
+    const down = actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1));
+    down.dataset.step = '1';
+    this.actions.replaceChildren(
+      grip,
+      up,
+      down,
+      actionButton('fence-render-delete', t`Delete block`, ICONS.remove, () => this.drawActions(true)),
+    );
+  }
+
+  /**
+   * Drag the whole block between the document's top-level blocks. The drop is ours,
+   * not ProseMirror's: the other blocks' chrome swallows drag events, and a drop by
+   * coordinates could land inside a quote or a list. A line marks where it will go.
+   */
+  private startDrag(event: DragEvent): void {
+    const at = this.placed();
+    if (!at || !event.dataTransfer) return;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', at.node.textContent);
+    event.dataTransfer.setDragImage(this.dom, 16, 16);
+
+    const editor = this.view.dom;
+    const scroller = scrollParent(editor);
+    const marker = el('div', 'fence-render-drop-marker');
+    const box = editor.getBoundingClientRect(); // a drag moves up and down; the editor's sides stay put
+    marker.style.left = `${box.left}px`;
+    marker.style.width = `${box.width}px`;
+    document.body.appendChild(marker);
+    let target: number | null = null;
+
+    const over = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      edgeScroll(scroller, e.clientY);
+      const gap = dropGap(this.view, e.clientY);
+      target = gap.pos;
+      marker.style.top = `${gap.y - 1}px`;
+    };
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (target != null) this.moveTo(target);
+      end();
+    };
+    const end = () => {
+      marker.remove();
+      editor.removeEventListener('dragover', over, true);
+      editor.removeEventListener('drop', drop, true);
+      window.removeEventListener('dragend', end, true);
+    };
+    editor.addEventListener('dragover', over, true);
+    editor.addEventListener('drop', drop, true);
+    window.addEventListener('dragend', end, true);
+  }
+
+  /** Move the block to `target`, a position between two top-level blocks. */
+  /** Move the block to the gap at `target`; returns where it now starts, or null when it did not move. */
+  private moveTo(target: number): number | null {
+    const at = this.placed();
+    if (!at) return null;
+    const end = at.pos + at.node.nodeSize;
+    if (target >= at.pos && target <= end) return null; // dropped onto itself
+    const to = target > at.pos ? target - at.node.nodeSize : target;
+    this.view.dispatch(this.view.state.tr.delete(at.pos, end).insert(to, at.node));
+    return to;
+  }
+
+  /** This block's place in the document, while it is still this block. */
+  private placed(): { pos: number; node: PMNode } | null {
+    if (!this.view.editable) return null;
+    const pos = this.getPos();
+    if (pos == null) return null;
+    const node = this.view.state.doc.nodeAt(pos);
+    return node?.type === this.node.type ? { pos, node } : null;
+  }
+
+  /** Swap the block with its neighbour above (-1) or below (+1), whatever that neighbour is. */
+  private moveBlock(step: -1 | 1): void {
+    const at = this.placed();
+    if (!at) return;
+    const { state } = this.view;
+    const $pos = state.doc.resolve(at.pos);
+    const index = $pos.index();
+    const parent = $pos.parent;
+    if (index + step < 0 || index + step >= parent.childCount) return;
+    const neighbour = parent.child(index + step);
+    const gap = step < 0 ? at.pos - neighbour.nodeSize : at.pos + at.node.nodeSize + neighbour.nodeSize;
+    const before = this.dom.querySelector(`[data-step="${step}"]`)?.getBoundingClientRect().top;
+    const to = this.moveTo(gap);
+    if (to == null) return;
+    // The moved block is drawn anew: scroll so its arrow lands under the pointer again, so the next click moves it again.
+    const arrow = (this.view.nodeDOM(to) as HTMLElement | null)?.querySelector<HTMLElement>(`[data-step="${step}"]`);
+    if (!arrow || before == null) return;
+    const scroller = scrollParent(this.view.dom);
+    if (scroller) pinOnScreen(scroller, arrow, before, this.view.dom);
+    arrow.focus({ preventScroll: true });
+  }
+
+  private removeBlock(): void {
+    const at = this.placed();
+    if (at) this.view.dispatch(this.view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
   }
 
   /**
@@ -379,6 +593,8 @@ class FenceRenderNodeView implements NodeView {
     const token = ++this.renderToken;
     const theme = currentTheme();
     const editable = this.view.editable;
+    // Moving and deleting change the document: an editor's controls only.
+    this.actions.hidden = !editable;
     const host = document.createElement('div');
     host.className = 'fence-render-output';
     host.dataset.layout = this.renderer.layout ?? 'centered';

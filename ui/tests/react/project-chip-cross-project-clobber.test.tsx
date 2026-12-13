@@ -68,7 +68,7 @@ function tabRow(id: string, dock: DockPointer, processId: string, projectId: str
     worktree: false,
     tab_order: 0,
     last_active_at: Date.now(),
-    status: 'running',
+    status: 'ready',
     is_disabled: false,
   };
 }
@@ -78,7 +78,7 @@ function processPayload(processId: string, projectId: string) {
     type: AgenticProcess.type,
     id: processId,
     name: `Claude ${processId.slice(0, 4)}`,
-    status: 'running',
+    status: 'ready',
     project_id: projectId,
     workdir: '/tmp/flowpad-project',
     shell_id: null,

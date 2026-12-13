@@ -2011,7 +2011,7 @@ def setup_desktop_filesystem() -> None:
         "preferences.notifications.sound_key": "supershort-ping",
         PREF_SHARE_MESSAGE_STATUS: DEFAULT_SHARE_MESSAGE_STATUS,
         PREF_SMART_NAVIGATION_LOG: DEFAULT_SMART_NAVIGATION_LOG,
-        "preferences.advanced.scrollback_lines": 1000,
+        "preferences.advanced.scrollback_lines": 10000,
         "preferences.advanced.experimental_flags": {},
         # Disk I/O engine: "python" | "rust" (the vendored flowpad-diskio-scan binary;
         # falls back to python when unavailable). Read per scan — no restart needed.

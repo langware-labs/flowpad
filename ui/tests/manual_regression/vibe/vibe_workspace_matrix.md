@@ -60,7 +60,7 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 | VW-23 | Back button | show A → show B → browser Back | Back lands on A's display address rendering A; Forward returns to B | N shows cost ONE history entry beyond the first (agent shows replace; the first pushes so Back returns to where the user arrived, not out of the workspace) |
 | VW-24 | Nothing to promote | From a shown document, look for ⧉ "open in tab" | Not offered: a shown document is already its own child tab of the workspace (the promote path was retired with the re-pointing row, 5f383111f) | The document's child row is present in `tab/list_all` |
 | VW-25 | App address | Register an artifact app, then `flow show app <artifact id>` | The URL becomes `/dock/app/artifact-<uuid>`; the app renders with its runtime toolbar | Toggling dev⇄served changes only `?runtime`, the path is byte-identical, and `tab/list_all` count is unchanged; reload re-enters the chosen runtime |
-| VW-26 | Session surface | Switch the SESSION from Vibe to Chat (`session-surface-chat`) while an app is displayed | The session's one tab re-points to its chat dock (`/dock/shell/agentic_process-<id>`, `switchSessionSurface`); no host survives | The displayed app is carried out of the workspace as a top-level tab (`parent_tab_id` null); no console error |
+| VW-26 | Session surface | Turn Vibe off (`session-surface-vibe`, lit) while an app is displayed; the session runs as a chat (`session-surface-chat` lit) | The session's one tab re-points to its chat dock (`/dock/shell/agentic_process-<id>`, `switchSessionSurface`); no host survives | The displayed app is carried out of the workspace as a top-level tab (`parent_tab_id` null); no console error |
 
 ## Full Scenario Steps
 

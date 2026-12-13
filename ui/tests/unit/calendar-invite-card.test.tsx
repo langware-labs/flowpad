@@ -1,0 +1,70 @@
+/**
+ * A channel message carrying a calendar invite shows the event, and Yes / No / Maybe only where the
+ * channel answers invites (`ChannelSpec.answers_invites`) and the calendar is a REQUEST.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const ICS = (method: string) =>
+  [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `METHOD:${method}`,
+    'BEGIN:VEVENT',
+    'UID:1@example.com',
+    'DTSTART:20261203T050000Z',
+    'DTEND:20261203T053000Z',
+    'SUMMARY:Voyage planning',
+    'ORGANIZER:mailto:chair@example.com',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+let content = ICS('REQUEST');
+vi.mock('@src/hooks/use-fs-ref-content', () => ({
+  useFSRefContent: () => ({ content, isLoading: false, loadError: null, isMissing: false }),
+}));
+
+import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
+
+const message = (answerInvite = vi.fn((_answer: string) => Promise.resolve())) =>
+  ({
+    id: 'f0f0f0f0-0000-4000-8000-000000000001',
+    rsvp: '',
+    answerInvite,
+  }) as never;
+
+describe('CalendarInviteCard', () => {
+  afterEach(() => {
+    cleanup();
+    content = ICS('REQUEST');
+  });
+
+  it('shows the event, and the answers only on a channel that answers invites', async () => {
+    const { rerender } = render(<CalendarInviteCard fm={message()} file="data/invite.ics" canAnswer={false} />);
+    await waitFor(() => expect(screen.getByText('Voyage planning')).toBeTruthy());
+    expect(screen.queryByTestId('calendar-invite-accepted')).toBeNull();
+    rerender(<CalendarInviteCard fm={message()} file="data/invite.ics" canAnswer />);
+    expect(screen.getByTestId('calendar-invite-accepted')).toBeTruthy();
+  });
+
+  it('a click sends that answer and marks it; a refusal says why', async () => {
+    const answerInvite = vi.fn((_answer: string) => Promise.resolve());
+    render(<CalendarInviteCard fm={message(answerInvite)} file="data/invite.ics" canAnswer />);
+    fireEvent.click(await screen.findByTestId('calendar-invite-tentative'));
+    await waitFor(() =>
+      expect(screen.getByTestId('calendar-invite-tentative').getAttribute('aria-pressed')).toBe('true'),
+    );
+    expect(answerInvite).toHaveBeenCalledWith('tentative');
+
+    answerInvite.mockRejectedValueOnce(new Error('this invite does not list you as an attendee'));
+    fireEvent.click(screen.getByTestId('calendar-invite-declined'));
+    expect((await screen.findByTestId('calendar-invite-error')).textContent).toContain('does not list you');
+  });
+
+  it('a calendar that is not a request (a reply, a cancel) has nothing to answer', async () => {
+    content = ICS('REPLY');
+    render(<CalendarInviteCard fm={message()} file="data/invite.ics" canAnswer />);
+    await waitFor(() => expect(screen.getByText('Voyage planning')).toBeTruthy());
+    expect(screen.queryByTestId('calendar-invite-accepted')).toBeNull();
+  });
+});

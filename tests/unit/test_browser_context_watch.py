@@ -9,9 +9,17 @@ contract without DB or auth). Two tests at the end cover the real
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from flow_sdk.cloud_client.context_watch import BrowserContextWatch
+
+
+async def _settle(bcw, connection_id: str) -> None:
+    """Let the connection's background reconcile finish."""
+    while connection_id in bcw._workers:
+        await asyncio.sleep(0)
 
 
 def _make():
@@ -82,7 +90,8 @@ async def test_swap_active_entity_watches_new_unwatches_old():
 async def test_disconnect_unwatches_held_entities():
     bcw, calls = _make()
     await bcw.on_context("c1", {"keys": ["conversation:a", "conversation:b"]})
-    await bcw.on_disconnect("c1")
+    bcw.on_disconnect("c1")
+    await _settle(bcw, "c1")
     assert ("unwatch", "conversation:a") in calls
     assert ("unwatch", "conversation:b") in calls
     assert bcw._refcount == {}
@@ -95,7 +104,8 @@ async def test_disconnect_respects_other_holders():
     bcw, calls = _make()
     await bcw.on_context("c1", {"keys": ["conversation:a"]})
     await bcw.on_context("c2", {"keys": ["conversation:a"]})
-    await bcw.on_disconnect("c1")
+    bcw.on_disconnect("c1")
+    await _settle(bcw, "c1")
     assert calls == [("watch", "conversation:a")]  # c2 still holds → no unwatch
     assert bcw._refcount == {"conversation:a": 1}
 
@@ -164,3 +174,31 @@ async def test_a_failed_watch_is_sent_once_more_while_still_held(monkeypatch, st
         await asyncio.sleep(0)
     assert sent == (["watch", "watch"] if still_held else ["watch"])
     assert bcw._retrying == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_submit_never_blocks_and_reconciles_the_latest_snapshot_in_order():
+    """The handler returns at once; a burst reconciles only its newest snapshot; a disconnect releases what was held."""
+    bcw, calls = _make()
+    gate = asyncio.Event()
+    real = bcw.on_context
+
+    async def slow(connection_id, context):
+        await gate.wait()  # a slow reconcile: an entity load, a hub round-trip
+        await real(connection_id, context)
+
+    bcw.on_context = slow  # type: ignore[assignment]
+    bcw.submit("c1", {"keys": ["conversation:a"]})
+    bcw.submit("c1", {"keys": ["conversation:b"]})
+    bcw.submit("c1", {})
+    assert calls == []  # the caller did not wait
+    gate.set()
+    await _settle(bcw, "c1")
+    assert calls == []  # only the newest snapshot ({}) ran: nothing held, nothing to watch
+    bcw.submit("c1", {"keys": ["conversation:a"]})
+    await _settle(bcw, "c1")
+    bcw.submit("c1", {})  # the disconnect
+    await _settle(bcw, "c1")
+    assert calls == [("watch", "conversation:a"), ("unwatch", "conversation:a")]
+    assert bcw._refcount == {}

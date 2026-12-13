@@ -1,5 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AgenticProcess, dataContext, isBusy, UserWarning, WARNING_IDS, type WarningColor } from '@sdk';
+import { AgenticProcess, dataContext, isWorking, UserWarning, WARNING_IDS, type WarningColor } from '@sdk';
 import { ProcessRunLine } from '@src/components/agentic-progress/shared/process-run-line';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -328,7 +328,7 @@ function WarningItem({ warning, onClick, onAction, onDiagnose, onDismiss }: Warn
   const run = useMemo(() => mostRecentProcess(processes), [processes]);
   // One run at a time: the button is off while it is being started and while it is working.
   const [starting, setStarting] = useState(false);
-  const actionBusy = starting || (!!run && isBusy(run));
+  const actionBusy = starting || (!!run && isWorking(run.status));
 
   return (
     <div className={`${ITEM_CLASS} ${colors.border}`} data-testid="warnings-popover-warning">

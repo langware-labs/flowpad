@@ -12,6 +12,7 @@ import {
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
+import { DEVICE_REQUEST_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { readRemoteControlStatus, useRemoteControlStatus } from '@src/components/remote-control/RemoteControlPanel';
@@ -37,6 +38,8 @@ import { ShareSandboxDialog } from './ShareSandboxDialog';
 import { LoginAccessDialog } from './LoginAccessDialog';
 import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { AccessKeysSection, useAccessKeys } from './AccessKeysSection';
+import { DeviceSetupPage } from './DeviceSetupPage';
+import { RemoteAccessLine } from './RemoteAccessLine';
 import { TurnOnRemoteControlDialog } from './TurnOnRemoteControlDialog';
 import { HomeTiles, useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
 import { HomePropertiesPanel } from '@src/components/home-tiles/HomePropertiesPanel';
@@ -402,6 +405,8 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   const accessKeys = useAccessKeys(showMachines && !!currentUser);
   const accessKeyRequest = currentDock?.accessKeyRequest ?? null;
   const turnOnRequest = currentDock?.remoteControlConfirm ?? null;
+  // A phone that scanned a machine's code: the page is the setup question until it is answered.
+  const deviceRequest = (showMachines && currentUser && currentDock?.deviceRequest) || null;
   const ownRemoteControl = useOwnRemoteControl(showMachines && !!currentUser, accessKeys.keys?.length);
 
   /** Open the Credentials view.
@@ -445,6 +450,11 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   const requestMachine = useMemo(
     () => (requestNode ? (sandboxes.find((d) => d.typeId.toString() === requestNode) ?? null) : null),
     [sandboxes, requestNode],
+  );
+  const deviceRequestNode = deviceRequest?.node ?? null;
+  const deviceRequestMachine = useMemo(
+    () => (deviceRequestNode ? (sandboxes.find((d) => d.typeId.toString() === deviceRequestNode) ?? null) : null),
+    [sandboxes, deviceRequestNode],
   );
   const turnOnNode = turnOnRequest?.node ?? null;
   const turnOnMachine = useMemo(
@@ -603,7 +613,23 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
           </>
         )}
 
-        {showMachines && (
+        {showMachines && deviceRequest && (
+          <DeviceSetupPage
+            request={deviceRequest}
+            machineName={deviceRequestMachine?.name}
+            email={currentUser?.email ?? ''}
+            firstKey={accessKeys.keys?.length === 0}
+            onDone={(offered) => {
+              // Off the address by a replace: Back or a reload must not ask again.
+              navigation.replaceDock(
+                navigation.here.withOption(DEVICE_REQUEST_PARAM, null).withOption(NODE_PARAM, null),
+              );
+              if (offered) void accessKeys.reload();
+            }}
+          />
+        )}
+
+        {showMachines && !deviceRequest && (
           <>
             {/* Pending invitations, also listed here beside the hub's Stream Inbox
             (`/dock/hub/stream_inbox`). Above Sandboxes deliberately: a sandbox share is the
@@ -883,7 +909,8 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                           {remoteControlOf(d) ? <Trans>Connect a shell</Trans> : <Trans>Connect</Trans>}
                         </Button>
                       )}
-                      {isUserMachine(d) && isOperable(details[d.id]) && (
+                      {/* A locked machine takes only its Remote control conversation: no terminal to offer. */}
+                      {isUserMachine(d) && isOperable(details[d.id]) && d.node_config?.locked !== true && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -1032,10 +1059,19 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                     />
                     <NodeAgents node={d} />
                     {/* The app's own card says what the machine itself reports; any other, what it last told the hub. */}
-                    {(isUserMachine(d) || isOwnCard(d)) && accessKeys.keys && (
-                      <AccessKeyState
-                        hasKey={accessKeys.keys.length > 0}
-                        on={isOwnCard(d) ? ownRemoteControl?.on === true : remoteControlOf(d)?.on === true}
+                    {isOwnCard(d) && accessKeys.keys && (
+                      <AccessKeyState hasKey={accessKeys.keys.length > 0} on={ownRemoteControl?.on === true} />
+                    )}
+                    {/* Someone's own machine, seen from another device: what the machine itself answers. */}
+                    {isUserMachine(d) && !isOwnCard(d) && (
+                      <RemoteAccessLine
+                        nodeTypeId={`compute_node-${d.id}`}
+                        machineName={cardName(d)}
+                        whenOff={
+                          accessKeys.keys && (
+                            <AccessKeyState hasKey={accessKeys.keys.length > 0} on={remoteControlOf(d)?.on === true} />
+                          )
+                        }
                       />
                     )}
                   </div>

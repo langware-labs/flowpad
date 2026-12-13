@@ -7,7 +7,7 @@ import type { ITask } from '@sdk/entities/task';
 import type { ConversationMessagePointer } from '@sdk/entities/conversation';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { resolveWorkdir } from './apply-project-choice';
+import { type ConversationProject, savedOrScratch } from './useConversationProject';
 import { buildReceiverContextPrompt } from './useMyProcess';
 import { PLAN_ROLE, planSessionEntries } from './conversation-session-role';
 import { isHubOnly } from '@src/navigation/hub-runtime';
@@ -22,9 +22,9 @@ interface UseImplementPlanOptions {
    *  plan-implementation session (live or in-flight). Reference-stable while
    *  the underlying Conversation entity hasn't changed. */
   pointers: readonly ConversationMessagePointer[];
-  /** Wraps any action that needs a `cwd`/project. When provided, the start-session run is deferred until the
-   *  mapping dialog has resolved. */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions (`useConversationProject`): the plan runs in the project it
+   *  resolves — saved, or asked. Omitted: only a project the task is already filed under will do. */
+  project?: ConversationProject;
 }
 
 interface UseImplementPlanResult {
@@ -62,7 +62,7 @@ export function useImplementPlan({
   conversationId,
   conversation,
   pointers,
-  ensureMapped,
+  project: projectApi,
 }: UseImplementPlanOptions): UseImplementPlanResult {
   const { navigation: dockNavigation } = useDockNavigation();
 
@@ -76,12 +76,14 @@ export function useImplementPlan({
   const runImplementPlan = useCallback(
     (messageId: string) => {
       if (!task) return;
-      const run = async () => {
-        const workdir = await resolveWorkdir(task.project_id);
-        if (!workdir) {
-          notify.warning({ title: t`Map this conversation to a local project first.` });
-          return;
-        }
+      void (async () => {
+        // A plan is implemented in a real project — never the scratch folder.
+        const { resolveProject, rememberProject } = projectApi ?? savedOrScratch({ task, conversation });
+        const choice = await resolveProject({ allowScratch: false });
+        if (choice.kind === 'scratch') notify.warning({ title: t`Map this conversation to a local project first.` });
+        if (choice.kind !== 'project') return;
+        const { project } = choice;
+        if (choice.picked) void rememberProject(project);
         try {
           const instruction = await buildReceiverContextPrompt(
             task as Task,
@@ -92,8 +94,8 @@ export function useImplementPlan({
           const cliConfig = new ClaudeAgentOptions({ permission_mode: 'bypassPermissions' });
           const proc = await new AgenticProcess({
             cli_config: cliConfig.toJson(),
-            context_data: { project_id: task.project_id ?? undefined },
-            workdir,
+            context_data: { project_id: project.id ?? undefined },
+            workdir: project.fs_storage_mount_path ?? undefined,
             visible: true,
             shared_context_entities: [fmTypeIdString],
           }).save();
@@ -112,11 +114,9 @@ export function useImplementPlan({
           console.error('[useImplementPlan] failed', err);
           notify.error({ title: t`Failed to start session` });
         }
-      };
-      if (ensureMapped) ensureMapped(run);
-      else void run();
+      })();
     },
-    [task, conversationId, conversation, ensureMapped],
+    [task, conversationId, conversation, projectApi],
   );
 
   // The plan sessions the conversation links (`PLAN_ROLE` + message id), fetched by id — never a scan of

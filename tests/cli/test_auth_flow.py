@@ -85,9 +85,9 @@ def test_user_config_persistence():
     # Set user
     set_user(test_user)
 
-    # Get user and validate
+    # Get user and validate (set_user normalizes via set_principal, stamping type and typeid)
     retrieved_user = get_user()
-    assert retrieved_user == test_user, "User data should persist"
+    assert retrieved_user == {**test_user, "type": "user", "typeid": "user-test_123"}, "User data should persist"
 
     # Clear user
     clear_user()

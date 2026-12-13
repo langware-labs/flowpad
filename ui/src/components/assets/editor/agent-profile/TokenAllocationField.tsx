@@ -52,7 +52,7 @@ export interface TokenAllocationFieldProps {
   provider: CloudDeployProvider;
   /** The existing deployment whose allocation this changes; `null` = a new deployment (Configure plans a new one). */
   deploymentId: string | null;
-  /** Who the planned machine signs in as: an existing deployment's own identity (a plan re-casts the row). */
+  /** Who a NEW deployment's machine signs in as; omitted for an existing one, whose own the hub keeps. */
   identity?: DeploymentIdentity;
   /** `null` = unchecked: the agent spends its owner's capped default. */
   value: AgentTokenAllocation | null;
@@ -104,6 +104,7 @@ export function TokenAllocationField({
     );
 
   const noSources = !isLoading && sources.length === 0;
+  const problem = useTokenAllocationProblem(value);
 
   return (
     <div className="flex flex-col gap-2" data-testid="token-allocation">
@@ -190,6 +191,11 @@ export function TokenAllocationField({
               disabled={disabled}
             />
           </div>
+          {problem && (
+            <span className="text-xs text-destructive" role="alert" data-testid="token-allocation-problem">
+              {problem}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -374,6 +380,19 @@ function ConfigureButton({
       <Trans>Configure</Trans>
     </Button>
   );
+}
+
+/**
+ * Why a turn on this allocation would be refused: it names a size (sm/md/lg) the source's chain has no model for —
+ * the hub's own reason. Empty while the chain is unread, so an unanswered read never takes Launch away.
+ */
+export function useTokenAllocationProblem(value: AgentTokenAllocation | null): string {
+  const { t } = useLingui();
+  const size = LLM_MODEL_SIZES.find((s) => s === value?.model);
+  const chain = useLlmEndpointChain(size && value?.source ? new TypeId(value.source).id : undefined);
+  const tier = size ? chain.data?.effective_tiers?.[size] : undefined;
+  if (!tier || tier.model) return '';
+  return tier.reason || t`The token source has no model for size ${size}.`;
 }
 
 /** Whether a checked allocation says enough to deploy with. */

@@ -1,6 +1,7 @@
 import {
   Agent,
   Conversation,
+  ConversationKind,
   type DataSource,
   EVERY_ROW,
   ExpressionNode,
@@ -62,9 +63,17 @@ export const allOf = (clauses: ExpressionNode[]): ExpressionNode | undefined =>
 
 function ownerMatch(owner: TypeId): ExpressionNode {
   const owned = new ExpressionNode({ op: '$EQ', operands: ['owner', owner.toString()] });
-  return owner.type === Agent.type
-    ? owned
-    : new ExpressionNode({ op: '$OR', operands: [owned, new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] })] });
+  if (owner.type === Agent.type) return owned;
+  // The user's also holds the tickets of the help desks on this machine: an agent of the desk may own the ticket it
+  // answers, and the desk's owner still has to see it arrive.
+  return new ExpressionNode({
+    op: '$OR',
+    operands: [
+      owned,
+      new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] }),
+      new ExpressionNode({ op: '$EQ', operands: ['kind', ConversationKind.HELPDESK] }),
+    ],
+  });
 }
 
 function sourceMatch(sourceId: string): ExpressionNode {
@@ -78,13 +87,19 @@ export function sourceConversationsRequest(sourceId: string): QueryRequest {
   return new QueryRequest({ type: Conversation.type, query: new QueryFilter({ match: sourceMatch(sourceId) }) });
 }
 
-/** Whether ONE source has delivered any conversation: a single row is enough to know. */
+/** Whether ONE source has a live (not archived, not deleted) conversation: a single row is enough to know. */
 export function sourceHasConversationRequest(sourceId: string): QueryRequest {
   return new QueryRequest({
     type: Conversation.type,
     name: `stream-inbox:source-has:${sourceId}`,
-    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notDeleted()]), limit: 1 }),
+    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notArchived(), notDeleted()]), limit: 1 }),
   });
+}
+
+/** Whether the owner has a live conversation on ONE built-in channel (Flowpad, Diagnosis, Automations). */
+export function channelHasConversationRequest(owner: TypeId, channel: string): QueryRequest {
+  const clauses = [...scopeClauses({ owner, channels: [channel] }), notArchived(), notDeleted()];
+  return recentConversationsRequest(clauses, 1, `stream-inbox:channel-has:${owner.toString()}:${channel}`);
 }
 
 /** `invites` lists every invite the user received (shares of machines, teams, projects, conversations),

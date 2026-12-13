@@ -7,14 +7,14 @@
  * session that was long closed. Real store, real `AgenticProcess`, the socket reported
  * connected; only the HTTP POST is counted instead of sent.
  */
-import { AgenticProcess, apiClient, connectionManager, dataManager, ProcessStatus, TypeId } from '@sdk';
+import { AgenticProcess, apiClient, connectionManager, dataManager, SessionStatus, TypeId } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasLaunchWatch, holdLaunchWatch, releaseLaunchWatch } from '@src/components/agents/launch-watch';
 
 const PROCESS_ID = '7b1a0c2e-0000-4000-8000-0000000000b7';
 const typeId = new TypeId(AgenticProcess.type, PROCESS_ID);
 
-function seedProcess(status = ProcessStatus.RUNNING): AgenticProcess {
+function seedProcess(status = SessionStatus.READY): AgenticProcess {
   const ref = (dataManager as unknown as { getRef(t: TypeId): { entity: unknown; status: string } }).getRef(typeId);
   const proc = new AgenticProcess({ id: PROCESS_ID, status });
   ref.entity = proc;
@@ -51,7 +51,7 @@ describe('launch watch lease', () => {
   });
 
   it('takes no lease on a process that already ended — nothing would give it back', async () => {
-    holdLaunchWatch(seedProcess(ProcessStatus.STOPPED));
+    holdLaunchWatch(seedProcess(SessionStatus.CLOSED));
     await settle();
     expect(hasLaunchWatch(PROCESS_ID)).toBe(false);
     expect(count()).toBe(0);
@@ -84,7 +84,7 @@ describe('launch watch lease', () => {
   });
 
   it('the process ending releases the lease by itself — no view had to open', async () => {
-    const proc = seedProcess(ProcessStatus.STARTING);
+    const proc = seedProcess(SessionStatus.STARTING);
     holdLaunchWatch(proc);
     await settle();
     expect(count()).toBe(1);
@@ -92,7 +92,7 @@ describe('launch watch lease', () => {
     (dataManager as unknown as { onDataOp(t: string, op: string, d: object): void }).onDataOp(typeId.toString(), 'update', {
       type: AgenticProcess.type,
       id: PROCESS_ID,
-      status: ProcessStatus.STOPPED,
+      status: SessionStatus.CLOSED,
     });
     await settle();
     expect(hasLaunchWatch(PROCESS_ID)).toBe(false);

@@ -10,7 +10,7 @@
  *   has no commits yet.
  */
 
-import { AgenticProcess, isWorkerRunning } from '@sdk';
+import { AgenticProcess, isWorking } from '@sdk';
 import type { ComputeNode } from '@sdk';
 import { useContext } from '@sdk/react/hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -39,7 +39,7 @@ export function useCommitMerge(process: AgenticProcess, onInjectPrompt: (text: s
   // worker status transition out of a running state (WORKING/THINKING/TOOL_*).
   useEffect(() => {
     if (!awaitingCompletion) return;
-    const workerBusy = isWorkerRunning(process.workerStatus);
+    const workerBusy = isWorking(process.status);
     if (workerBusy) {
       wasActiveRef.current = true;
     } else if (wasActiveRef.current) {

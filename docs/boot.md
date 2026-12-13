@@ -52,18 +52,28 @@ still move filesystem walks and parsing off the event loop:
 |------|--------------|---------------------|
 | `capability-discovery` | env probe for claude/codex/chrome | subprocess |
 | `pty-recovery` | respawn visible sessions whose worker died | loop (cheap) + 5s watchdog |
-| `transcript-catch-up` | parse transcripts changed while down | thread per parse (see §3) |
+| `transcript-full-scan` | every transcript ahead of its cursor, once a minute | child process (see §3) |
+| `transcript-fast-scan` | follow live sessions' transcripts every 5 s | loop (stat per session) |
 | `system-content-index` | system projects + markdown docs + assistant assets | DB-bound, hash-gated (see §4) |
 
-## 3. Transcript streamer catch-up
+## 3. Transcript scans
 
 Claude/Codex/Copilot CLI sessions write JSONL transcripts on disk; the
-backend tails them (FSOp watcher → `TranscriptStreamerRegistry.notify_change`)
-to power live transcript views, summaries, and naming. The watcher only sees
-changes while the server is up, so startup schedules a one-shot catch-up walk
-(`app.py:_transcript_catch_up_walk`) for the "modified while down" gap.
+backend follows them to power status, live transcript views, summaries, and
+naming. It finds a change by looking, not from an OS file event — macOS
+`fseventsd` was seen to deliver nothing for minutes (2026-12-05), and a silent
+watcher looks the same as a silent session. Two scans end in
+`TranscriptStreamerRegistry.notify_change`:
 
-Four mechanisms keep the walk near-free:
+- **Fast scan**, every 5 s (`agentic_process/transcript_scan.py`): only
+  sessions that have a worker. One query, one `stat` per session; a session
+  with no session id yet asks its driver for its file.
+- **Full scan**, once a minute on the heartbeat, starting after the first
+  bootstrap (`transcript_streamer/catch_up.full_scan`): every transcript
+  under the Claude and Codex folders. One at a time; its first run also closes
+  the "modified while down" gap.
+
+Four mechanisms keep the full scan near-free:
 
 - **Persisted cursors** (`flow_sdk/transcript_streamer/cursors.py`):
   `~/.flow/instances/<name>/transcript_cursors.json` maps each transcript path

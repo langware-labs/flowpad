@@ -22,9 +22,10 @@ import uuid
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _LAST_BROADCAST_KEYS, _REINDEX_WATERMARKS
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -36,7 +37,7 @@ async def _make_ap() -> AgenticProcess:
         session_id="00000000-0000-0000-0000-000000000001",
         worker_type=WorkerType.CLAUDE_CODE,
     )
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     await ap.save(notify=False)
     ap._last_broadcast_key = ("running", True, "thinking")
     _REINDEX_WATERMARKS[str(ap.id)] = 42

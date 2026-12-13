@@ -24,7 +24,7 @@ import sys
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import IO, Optional
+from typing import IO, NamedTuple, Optional
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import quote_powershell_literal
 
@@ -147,21 +147,50 @@ def pid_of(deployment) -> Optional[int]:
     return _starting(deployment)
 
 
+class ProcessKey(NamedTuple):
+    """A process's last two argv words — ``<file> <deployment id>`` for a deployment's loop."""
+
+    file: str
+    deployment_id: str
+
+
 def _starting(deployment) -> Optional[int]:
     """The process typed for *deployment* (``… <file> <id>``), still importing. Exactly that tail:
     anything else naming the id — a ``grep``, a script driving the deployment — is not it, and taking
     it for the loop left the deployment dead with nobody starting it."""
-    table = _table.get()
-    return (table if table is not None else _scan()).get((str(file_of(deployment)), str(deployment.id)))
+    active_pass = _table.get()
+    table = active_pass.current() if active_pass is not None else None
+    return (table if table is not None else _scan()).get(ProcessKey(str(file_of(deployment)), str(deployment.id)))
+
+
+class _TablePass:
+    """One ``process_table()`` snapshot, valid only while its pass is open and only for the task that opened it.
+    A task spawned inside the pass inherits ``_table``, so without this it would reuse a pre-start snapshot."""
+
+    __slots__ = ("table", "owner", "active")
+
+    def __init__(self, table: dict[ProcessKey, int], owner: Optional[asyncio.Task]) -> None:
+        self.table = table
+        self.owner = owner
+        self.active = True
+
+    def current(self) -> Optional[dict[ProcessKey, int]]:
+        if not self.active:
+            return None
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:
+            return self.table
+        return self.table if task is self.owner else None
 
 
 # Reading the process list asks the kernel for every process's command line: ~20ms for 750 processes
 # on a calm Mac, seconds under swap. Done once per deployment on the loop, a reconcile over 124
 # deployments held prod's loop 2.9s every 10s and every terminal froze with it.
-_table: ContextVar[Optional[dict[tuple[str, str], int]]] = ContextVar("deployment_process_table", default=None)
+_table: ContextVar[Optional[_TablePass]] = ContextVar("deployment_process_table", default=None)
 
 
-def _scan() -> dict[tuple[str, str], int]:
+def _scan() -> dict[ProcessKey, int]:
     """Every process's last two argv words → its pid (the first one wins), this process excluded."""
     import psutil  # noqa: PLC0415
 
@@ -169,21 +198,24 @@ def _scan() -> dict[tuple[str, str], int]:
     for proc in psutil.process_iter(["pid", "cmdline"]):
         cmdline = proc.info.get("cmdline") or []
         if len(cmdline) >= 2 and proc.info["pid"] != me:
-            table.setdefault((cmdline[-2], cmdline[-1]), proc.info["pid"])
+            table.setdefault(ProcessKey(cmdline[-2], cmdline[-1]), proc.info["pid"])
     return table
 
 
 @asynccontextmanager
 async def process_table():
     """One read of the process list, off the loop, for every ``alive``/``pid_of`` inside the block —
-    a pass over many deployments. Nested blocks share the outer read."""
-    if _table.get() is not None:
+    a pass over many deployments. Nested blocks in the same task share the outer read."""
+    existing = _table.get()
+    if existing is not None and existing.current() is not None:
         yield
         return
-    token = _table.set(await asyncio.to_thread(_scan))
+    opened = _TablePass(await asyncio.to_thread(_scan), asyncio.current_task())
+    token = _table.set(opened)
     try:
         yield
     finally:
+        opened.active = False
         _table.reset(token)
 
 

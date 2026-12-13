@@ -777,6 +777,10 @@ class WhatsAppSource(MessageSource):
         params: dict[str, Any] = {k: v for k, v in (("limit", limit), ("after", after)) if v}
         return await self._graph("GET", f"{self._number()}/groups", params=params)
 
+    async def rooms(self) -> list[dict]:
+        return [{"id": str(g["id"]), "name": str(g.get("subject") or g["id"])}
+                for g in (await self.list_groups()).get("data") or [] if g.get("id")]
+
     async def group_info(self, group_id: str) -> dict:
         """The group's subject, description, participants, their count and its join approval mode."""
         return await self._graph("GET", _group_id(group_id), params={"fields": GROUP_FIELDS})

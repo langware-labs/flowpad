@@ -22,7 +22,7 @@
  * flows for an ended process, so the held watch costs nothing.
  */
 import { act, cleanup, render } from '@testing-library/react';
-import { AgenticProcess, apiClient, dataManager, ProcessStatus, Shell, TypeId } from '@sdk';
+import { AgenticProcess, apiClient, dataManager, SessionStatus, Shell, TypeId } from '@sdk';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -273,7 +273,7 @@ const store = dataManager as unknown as Store;
 let post: ReturnType<typeof vi.spyOn<typeof apiClient, 'post'>>;
 
 /** The process, seeded in the real store the way a loader leaves it. */
-function seedProcess(status: ProcessStatus): AgenticProcess {
+function seedProcess(status: SessionStatus): AgenticProcess {
   const proc = new AgenticProcess({
     id: PROCESS_ID,
     status,
@@ -289,7 +289,7 @@ function seedProcess(status: ProcessStatus): AgenticProcess {
 }
 
 /** The backend's save after the PTY exited (or a restart), as the store applies the WS op. */
-const deliverStatus = (status: ProcessStatus) =>
+const deliverStatus = (status: SessionStatus) =>
   act(() => store.onDataOp(processTypeId.toString(), 'update', { type: AgenticProcess.type, id: PROCESS_ID, status }));
 
 /** A shell whose PTY is attached, as the loader's open leaves it. */
@@ -341,7 +341,7 @@ afterEach(() => {
 async function mountLive() {
   const shell = attachedShell();
   live.shell = shell;
-  const proc = seedProcess(ProcessStatus.RUNNING);
+  const proc = seedProcess(SessionStatus.READY);
   const view = render(ui(proc));
   flush(); // xterm opens, the view is ready, the attach hook is listening
   expect(xtermSpies.lastTerm).not.toBeNull();
@@ -362,7 +362,7 @@ describe('InteractiveTerminal — a process that ended holds nothing a live sess
     const { shell } = await mountLive();
     const resetsBefore = xtermSpies.lastTerm!.resets;
 
-    deliverStatus(ProcessStatus.STOPPED);
+    deliverStatus(SessionStatus.CLOSED);
     await settle();
 
     expect(viewWatch()).toBe(0);
@@ -382,7 +382,7 @@ describe('InteractiveTerminal — a process that ended holds nothing a live sess
     await settle();
     expect(viewWatch()).toBe(2);
 
-    deliverStatus(ProcessStatus.STOPPED);
+    deliverStatus(SessionStatus.CLOSED);
     await settle();
 
     expect(hasLaunchWatch(PROCESS_ID)).toBe(false);
@@ -393,11 +393,11 @@ describe('InteractiveTerminal — a process that ended holds nothing a live sess
 
   it('a restart attaches and watches again, and new output reaches the screen', async () => {
     const { shell } = await mountLive();
-    deliverStatus(ProcessStatus.STOPPED);
+    deliverStatus(SessionStatus.CLOSED);
     await settle();
     expect(listeners(shell)).toBe(0);
 
-    deliverStatus(ProcessStatus.STARTING);
+    deliverStatus(SessionStatus.STARTING);
     await settle();
     // The PTY comes up: the shell reports connected, the attach runs as on a mount.
     act(() => void shell.emit('status', 'connected'));
@@ -412,19 +412,19 @@ describe('InteractiveTerminal — a process that ended holds nothing a live sess
 
   it('a failed start is an end too; a Retry re-acquires', async () => {
     const { shell } = await mountLive();
-    deliverStatus(ProcessStatus.FAILED);
+    deliverStatus(SessionStatus.ERROR_CRASHED);
     await settle();
     expect(viewWatch()).toBe(0);
     expect(listeners(shell)).toBe(0);
 
-    deliverStatus(ProcessStatus.STARTING);
+    deliverStatus(SessionStatus.STARTING);
     await settle();
     expect(viewWatch()).toBe(1);
   });
 
   it('closing the tab after the exit releases nothing twice and leaves no watch', async () => {
     const { view, shell } = await mountLive();
-    deliverStatus(ProcessStatus.STOPPED);
+    deliverStatus(SessionStatus.CLOSED);
     await settle();
 
     view.unmount();

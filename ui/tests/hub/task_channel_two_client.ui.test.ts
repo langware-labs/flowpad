@@ -40,7 +40,7 @@ import {
   readEnvFile,
   type ResolvedInstance,
 } from './_instances';
-import { launchBrowser, openConversation, openInstancePage, type InstancePage } from './_browser';
+import { launchBrowser, openInstancePage, type InstancePage } from './_browser';
 import { adjusted } from '../adjustableTimeout';
 
 const CAROL_INST = process.env.CAROL_INST?.trim() || '';
@@ -59,7 +59,6 @@ const token = randomUUID().slice(0, 8);
 const TITLE = `Set up the studio ${token}`;
 const RENAMED = `Set up the studio and CRM ${token}`;
 const REPLY = `On it, will report ${token}`;
-let conversationId = '';
 let taskId = '';
 
 beforeAll(async () => {
@@ -128,6 +127,20 @@ async function chooseStatus(page: Page, status: 'to_do' | 'in_progress' | 'done'
   await page.getByTestId(`task-status-${status}`).click();
 }
 
+/** Hand the task to someone from the first task chip's owner menu, by email. */
+async function assignFromChip(page: Page, email: string): Promise<void> {
+  const chips = page.getByTestId('message-task-chips').first();
+  await chips.waitFor({ state: 'visible', timeout: adjusted(20_000) });
+  await chips.getByTestId('task-owner-chip').click();
+  const search = page.getByTestId('task-owner-search');
+  await search.click();
+  await page.waitForTimeout(400); // the popover's open animation eats the first keystrokes
+  await search.pressSequentially(email, { delay: 15 });
+  if ((await search.inputValue()) !== email) await search.fill(email);
+  await search.press('Enter');
+  await page.getByTestId('task-owner-assign').click();
+}
+
 async function count(page: Page, text: string): Promise<number> {
   return page.getByText(text, { exact: true }).count();
 }
@@ -143,63 +156,35 @@ async function openWholeThread(inst: InstancePage, title: string): Promise<void>
 }
 
 describe('tasks in conversations — one thread both people read and act on', () => {
-  it('1: alice Task-its a message — a local, private task, mine, with its thread in my stream inbox', async () => {
-    const conv = new alice.sdk.Conversation({ title: `studio talk ${token}` });
-    await conv.save();
-    await conv.share([bob.email]); // bob is a member: a quick pick when handing the task over
-    conversationId = conv.id;
-    const added = await postApi(alice.apiUrl, `/graph/conversation/${conv.id}/add_message`, {
-      message: `${TITLE}\nwith the CRM`,
+  it('1: alice makes a task — a local, private task, mine, with its thread in my stream inbox', async () => {
+    // A plain task, not one made from a message: a task that lives in a conversation has that
+    // conversation as its one thread and no Tasks-channel thread (lives_in_conversation).
+    const made = await postApi(alice.apiUrl, '/graph/task', {
+      type: 'task', title: TITLE, description: `${TITLE}\nwith the CRM`, assignee: alice.email, reporter: alice.email,
     });
-    const fmId = added?.data?.flow_message_id as string;
-    expect(fmId, JSON.stringify(added)).toBeTruthy();
+    taskId = made?.data?.id as string;
+    expect(taskId, JSON.stringify(made)).toBeTruthy();
 
     const { page } = alicePage;
-    await openConversation(alicePage, conv.id);
-    const bubble = page.getByText(TITLE, { exact: false }).first();
-    await bubble.waitFor({ state: 'visible', timeout: adjusted(20_000) });
-    await bubble.hover();
-    await page.getByTestId('message-actions-menu').first().click();
-    await page.getByTestId('message-task-it').click();
-
+    await openThread(alicePage, TITLE);
+    await seeText(page, 'with the CRM');
     const owner = page.getByTestId('message-task-chips').first().getByTestId('task-owner-chip');
     await owner.waitFor({ state: 'visible', timeout: adjusted(20_000) });
     await expect.poll(() => owner.textContent()).toContain('Me');
     expect(await owner.getAttribute('title')).toBe('This task is local on this machine');
     expect(await owner.locator('[data-task-location="local"]').count()).toBe(1);
-
-    const task = await pollUntil(
-      async () => {
-        const rows = ((await alice.sdk.Task.query(
-          new alice.sdk.QueryRequest({ type: 'task', query: { origin_message: fmId }, name: `task-it ${token}` }),
-          true,
-        ).catch(() => [])) ?? []) as any[];
-        return rows[0] ?? null;
-      },
-      15_000,
-      'the task made from the message',
-    );
-    taskId = task.id;
-    await shot(alicePage, '1-message');
-
-    await openThread(alicePage, TITLE);
-    await seeText(page, 'with the CRM');
-    await page.getByTestId('message-task-chips').first().waitFor({ state: 'visible', timeout: adjusted(20_000) });
     await shot(alicePage, '1-thread');
   }, adjusted(120_000));
 
-  it('2: alice hands it to bob from the message — shared through the cloud, bob has the thread', async () => {
+  it('2: alice hands it to bob from her thread — shared through the cloud, bob has the thread', async () => {
     const { page } = alicePage;
-    await openConversation(alicePage, conversationId);
-    const chips = page.getByTestId('message-task-chips').first();
-    await chips.waitFor({ state: 'visible', timeout: adjusted(20_000) });
-    await chips.getByTestId('task-owner-chip').click();
-    await page.locator(`[data-testid="task-owner-member"][data-email="${bob.email}"]`).click();
+    await openThread(alicePage, TITLE);
+    await assignFromChip(page, bob.email);
 
-    const owner = chips.getByTestId('task-owner-chip');
+    const owner = page.getByTestId('message-task-chips').first().getByTestId('task-owner-chip');
     await owner.locator('[data-task-location="cloud"]').waitFor({ state: 'attached', timeout: adjusted(20_000) });
     expect(await owner.getAttribute('title')).toBe(`Shared via cloud with ${bob.email}`);
-    await shot(alicePage, '2-message');
+    await shot(alicePage, '2-thread');
 
     await openThread(bobPage, TITLE);
     await seeText(bobPage.page, `Assigned to ${bob.email}`);
@@ -210,10 +195,9 @@ describe('tasks in conversations — one thread both people read and act on', ()
     await chooseStatus(bobPage.page, 'in_progress');
     await seeText(bobPage.page, 'Status: In progress');
 
-    await openConversation(alicePage, conversationId);
+    await openThread(alicePage, TITLE);
     const status = alicePage.page.getByTestId('message-task-chips').first().getByTestId('task-status-chip');
     await expect.poll(() => status.textContent(), { timeout: adjusted(20_000) }).toBe('In progress');
-    await openThread(alicePage, TITLE);
     await seeText(alicePage.page, 'Status: In progress');
     await shot(alicePage, '3-thread');
     await openTaskEditor(alicePage);
@@ -290,17 +274,8 @@ describe('tasks in conversations — one thread both people read and act on', ()
       console.error('[task-channel] step 8 needs CAROL_INST (a third logged-in instance)');
       return ctx.skip();
     }
-    const { page } = alicePage;
-    await openConversation(alicePage, conversationId);
-    const chips = page.getByTestId('message-task-chips').first();
-    await chips.getByTestId('task-owner-chip').click();
-    const search = page.getByTestId('task-owner-search');
-    await search.click();
-    await page.waitForTimeout(400); // the popover's open animation eats the first keystrokes
-    await search.pressSequentially(carolEmail, { delay: 15 });
-    if ((await search.inputValue()) !== carolEmail) await search.fill(carolEmail);
-    await search.press('Enter');
-    await page.getByTestId('task-owner-assign').click();
+    await openThread(alicePage, RENAMED);
+    await assignFromChip(alicePage.page, carolEmail);
 
     await openThread(bobPage, RENAMED);
     await seeText(bobPage.page, `Reassigned to ${carolEmail}`);

@@ -14,8 +14,10 @@ test.describe('Multiple Terminal Tabs', () => {
     await gotoShell(page);
     await page.waitForTimeout(1_000);
 
-    // Step 2: count initial tabs
-    const initialTabCount = await page.locator('[data-testid^="tab-"]').count();
+    // Step 2: count initial terminal tabs (narrowed to tab-shell| so non-tab
+    // chrome like tab-favorite-star / tab-strip-lead-pad is excluded).
+    const tabSelector = '[data-testid^="tab-shell|"]';
+    const initialTabCount = await page.locator(tabSelector).count();
     expect(initialTabCount).toBeGreaterThan(0);
 
     // Identify newly added tabs by snapshotting testids before/after each add —
@@ -23,7 +25,7 @@ test.describe('Multiple Terminal Tabs', () => {
     // sort after our newly-created shell.
     async function snapshotIds(): Promise<Set<string>> {
       return new Set(
-        await page.locator('[data-testid^="tab-"]').evaluateAll((els) =>
+        await page.locator(tabSelector).evaluateAll((els) =>
           els.map((el) => el.getAttribute('data-testid') ?? ''),
         ),
       );
@@ -31,7 +33,7 @@ test.describe('Multiple Terminal Tabs', () => {
     async function newIdSince(before: Set<string>): Promise<string> {
       let found = '';
       await expect(async () => {
-        const after = await page.locator('[data-testid^="tab-"]').evaluateAll((els) =>
+        const after = await page.locator(tabSelector).evaluateAll((els) =>
           els.map((el) => el.getAttribute('data-testid') ?? ''),
         );
         const fresh = after.filter((id) => id && !before.has(id));
@@ -69,7 +71,7 @@ test.describe('Multiple Terminal Tabs', () => {
     await expect(activePanel).toBeVisible();
 
     // Step 8: close the second newly created tab via its X button.
-    const countBeforeClose = await page.locator('[data-testid^="tab-"]').count();
+    const countBeforeClose = await page.locator(tabSelector).count();
     const tabToClose = page.locator(`[data-testid="${secondNewTabId}"]`);
     const closeButton = tabToClose.locator('button[aria-label="Close tab"]');
     await tabToClose.hover(); // X button appears on hover
@@ -81,7 +83,7 @@ test.describe('Multiple Terminal Tabs', () => {
     // so we assert the closed tab specifically and that count strictly
     // decreased from the snapshot.
     await expect(page.locator(`[data-testid="${secondNewTabId}"]`)).toHaveCount(0, { timeout: adjusted(15000) });
-    const countAfterClose = await page.locator('[data-testid^="tab-"]').count();
+    const countAfterClose = await page.locator(tabSelector).count();
     expect(countAfterClose).toBeLessThan(countBeforeClose);
   });
 });

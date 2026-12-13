@@ -716,6 +716,14 @@ class SlackSource(MessageSource):
             profiles.append(UserProfile(origin=CloudOrigin(kind="slack", namespace=team, key=bot_id)))
         return tuple(profiles)
 
+    async def rooms(self) -> list[dict]:
+        """The configured channel, or every channel and group DM the person is in."""
+        key, label = self.channel
+        if key:
+            return [{"id": key, "name": label}]
+        return [{"id": str(c["id"]), "name": str(c.get("name") or c["id"])}
+                for c in await self._conversations() if not c.get("is_im")]
+
     async def choices(self, field: str) -> list[dict]:
         """Every channel the token can SEE, not only those the bot has joined: "not a member yet"
         is a setup state the person fixes with an invite, so hiding it would hide the channel

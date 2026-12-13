@@ -12,6 +12,7 @@ from contextvars import ContextVar
 DEFAULT_BROWSE_LIMIT = 20
 import types
 from typing import (
+    TYPE_CHECKING,
     Any,
     AsyncIterator,
     Awaitable,
@@ -135,6 +136,26 @@ def suppress_store():
 # second fresh instance for the same id in the batch is create-over-existing again and merges.
 _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent", default=None)
 
+# Proven-new FTS entries buffered inside a ``mirror_batch`` transaction so one multi-row FTS
+# INSERT replaces per-row aiosqlite round trips. Any other FTS write flushes the buffer first, so an
+# update keeps its order; a delete does not see the buffer (a row created and deleted in one batch would
+# keep its FTS entry), and no caller deletes a row in the batch that created it.
+_PENDING_PROVEN_NEW_FTS: "ContextVar[list[FtsEntry] | None]" = ContextVar("_pending_proven_new_fts", default=None)
+
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.db_driver import DBDriver
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+
+
+async def _flush_pending_fts(driver: "DBDriver", pending: "list[FtsEntry] | None") -> None:
+    """Write the buffered proven-new FTS entries in one multi-row insert and empty the buffer."""
+    if pending:
+        entries = list(pending)
+        pending.clear()
+        await driver.fts_upsert(entries, skip_delete=True)
+
+
 _MIRROR_DELETE: "ContextVar[bool]" = ContextVar("_mirror_delete", default=False)
 
 
@@ -216,6 +237,20 @@ def _declared_fields(cls: type) -> frozenset[str]:
         | {f.alias for f in fields if f.alias}
         | {f.validation_alias for f in fields if isinstance(f.validation_alias, str)}
     )
+
+
+#: GET-time refreshes that failed, by (type, id) → the source token they failed on. Without it a refresh that
+#: fails the same way (a copied project folder claiming a taken name, 2026-12-01) re-ran with a full
+#: traceback on every poll of the record; it is retried once the source changes.
+_FAILED_REFRESH: dict[tuple[str, str], str] = {}
+
+
+def _refresh_token(record) -> str:
+    """What a refresh was attempted on: the source's freshness token plus where it lives."""
+    try:
+        return f"{record.record_hash}|{record._path_digest()}"
+    except Exception:  # noqa: BLE001 — no token means "always retry", the old behaviour
+        return ""
 
 
 @dataclass
@@ -671,8 +706,7 @@ class Entity(DBEntity):
     # context lists every entity has. The driver's save mirrors each one that names
     # an entity as a ``context`` relationship row (``sqlite/context_mirror.py``), so
     # the entity it points at can list it. A process declares its ``target``; a field
-    # holding a list of references declares each of them. A field holding a bare id
-    # names the type it points at: ``{"origin_message": "origin:flow_message"}``.
+    # holding a list of references declares each of them.
     context_fields: ClassVar[dict[str, str]] = {}
 
     # Optional per-instance FS storage configuration
@@ -1488,9 +1522,14 @@ class Entity(DBEntity):
         ``from_entity`` for a row-only type."""
         from flow_sdk.db import get_db_driver
 
+        pending = _PENDING_PROVEN_NEW_FTS.get()
+        if pending is not None and PROVEN_NEW_ROW.get() == str(entry.entity_id):
+            if entry.has_content:
+                pending.append(entry)
+            return
         driver = get_db_driver()
-        if hasattr(driver, "fts_upsert"):
-            await driver.fts_upsert(entry)
+        await _flush_pending_fts(driver, pending)
+        await driver.fts_upsert(entry)
 
     async def _fts_upsert(self, type_name: str, record) -> bool:
         """Write the record's four weighted text columns into FTS5.
@@ -1507,6 +1546,9 @@ class Entity(DBEntity):
             return False
         await self._fts_write(entry)
         return True
+
+    async def on_activated(self) -> None:
+        """Called after the person opened this entity (``activate``). Types override; default does nothing."""
 
     async def get_record(self) -> "FSRecord | None":
         """Return the fs-record associated with this entity, or None if none exists."""
@@ -1572,24 +1614,12 @@ class Entity(DBEntity):
         held by a ``ShapeForm`` field lands as its authoring form, a model as
         its JSON. The record writer never has to know what a field holds.
         """
-        from flow_sdk.api.api_types.api_field import Persist, persist_policy
         from flow_sdk.fs_store.schema_registry import SchemaRegistry
         from flow_sdk.schema.type_info.base_meta import BaseMeta
 
         info = SchemaRegistry.get(self.get_type())
         meta_model = (getattr(info, "effective_meta_model", None) if info else None) or BaseMeta
-        model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
-
-        persisted: set[str] = set()
-        for name, field in self.__class__.model_fields.items():
-            if name in ("id", "type") or name.startswith("_"):
-                continue
-            policy = persist_policy(field)
-            if policy == Persist.FALSE:
-                continue
-            if policy == Persist.DEFAULT and name not in model_field_names:
-                continue
-            persisted.add(name)
+        persisted = _metadata_persisted_names(self.__class__, meta_model)
         return self.model_dump(mode="json", include=persisted, exclude_none=True)
 
     def shadow_kept_payload(self) -> dict:
@@ -1797,14 +1827,21 @@ class Entity(DBEntity):
             record.ensure_asset_ref()
             if not record.index_required:
                 return False
+            key = (self.get_type(), str(self.id))
+            token = _refresh_token(record)
+            if token and _FAILED_REFRESH.get(key) == token:
+                return False  # failed on exactly this source already: retried once the source changes
             try:
                 if not await self._reparse_asset(record):
                     await record.sync_to_db()
                 record.write_hash()
+                _FAILED_REFRESH.pop(key, None)
             except Exception:
+                if token:
+                    _FAILED_REFRESH[key] = token
                 logging.getLogger(__name__).warning(
                     "[record-sync] refresh of %s/%s failed; the DB row still reflects "
-                    "the previous index of the asset",
+                    "the previous index of the asset (not retried until the asset changes)",
                     self.get_type(),
                     self.id,
                     exc_info=True,
@@ -2767,9 +2804,16 @@ class Entity(DBEntity):
                 rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted])))
                 found = {str(r.id): r for r in rows if r.id}
             token = _VERIFIED_ABSENT.set({i for i in wanted if i not in found})
+            pending_fts: list[FtsEntry] = []
+            fts_token = _PENDING_PROVEN_NEW_FTS.set(pending_fts)
             try:
                 yield found
+                if pending_fts:
+                    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
+                    await _flush_pending_fts(get_db_driver(), pending_fts)
             finally:
+                _PENDING_PROVEN_NEW_FTS.reset(fts_token)
                 _VERIFIED_ABSENT.reset(token)
 
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
@@ -3025,8 +3069,8 @@ class Entity(DBEntity):
         # asset_ref / parent_path on the entity BEFORE the DB write, so the
         # row carries them on first save. After this call, ``store()`` only
         # has to upsert main_ref and sync_from_entity.
-        # Captured before the write flips ``exist_in_db``: a fresh entity can't yet
-        # have a Tab pointing at it, so the project-reconcile below is update-only.
+        # What the CALLER believes, captured before the write; whether the row was really
+        # inserted is ``self._inserted`` after it (a hub-received row has no creator stamp).
         was_create = not self.exist_in_db
         # ONLY on the anomalous create-over-existing-row: the caller believes it
         # is creating, but a row is already there. That is the shape that loses
@@ -3116,7 +3160,7 @@ class Entity(DBEntity):
             # check so the disk→DB adopt / bulk-indexer path never triggers it.
             # Best-effort — the Tab type may be absent (e.g. a pytest env without
             # register_all), so a failure here must never block the save.
-            if not was_create and self.type != "tab" and hasattr(self, "project_id"):
+            if not self._inserted and self.type != "tab" and hasattr(self, "project_id"):
                 try:
                     from flow_sdk.builtin.tab import reconcile_tab_project
 
@@ -3863,13 +3907,17 @@ class Entity(DBEntity):
         """Return the sidecar data dict for a typeid, or None if not present.
         Checks both shared and private sidecars (private wins on collision —
         consistent with the read-time precedence of explicit private storage).
+
+        The entry's ``context_via`` stamp is left out: it is the context's own bookkeeping (read from the raw
+        sidecar by the context mirror), not the caller's data. Returned, every stored entry differed from the
+        same data built fresh and no entry looked empty (2026-12-03).
         """
         key = str(typeid)
         priv = self.private_context_entity_data or {}
-        if key in priv:
-            return priv[key]
-        shared = self.shared_context_entity_data or {}
-        return shared.get(key)
+        data = priv[key] if key in priv else (self.shared_context_entity_data or {}).get(key)
+        if not isinstance(data, dict):
+            return data
+        return {k: v for k, v in data.items() if k != CONTEXT_VIA_KEY}
 
     def _bucket_view(self, bucket: Literal["shared", "private", "both"]) -> List[TypeId]:
         if bucket == "shared":
@@ -4252,6 +4300,25 @@ _action_registry.register(
 )
 
 
+@functools.lru_cache(maxsize=256)
+def _metadata_persisted_names(entity_cls: type, meta_model: type) -> frozenset[str]:
+    """The names of ``entity_cls``'s fields mirrored into metadata.json — a fact of (class, meta_model)."""
+    from flow_sdk.api.api_types.api_field import Persist, persist_policy  # noqa: PLC0415
+
+    model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
+    persisted: set[str] = set()
+    for name, field in entity_cls.model_fields.items():
+        if name in ("id", "type") or name.startswith("_"):
+            continue
+        policy = persist_policy(field)
+        if policy == Persist.FALSE:
+            continue
+        if policy == Persist.DEFAULT and name not in model_field_names:
+            continue
+        persisted.add(name)
+    return frozenset(persisted)
+
+
 @functools.cache
 def _shadow_kept_names(entity_cls: type) -> frozenset[str]:
     """The names of ``entity_cls``'s ``Persist.TRUE`` fields — a fact of the class."""
@@ -4370,7 +4437,8 @@ async def _http_activate(self: Entity):
         # cannot emit first and then be followed by this older full-row update.
         # The payload is the freshly persisted row, never stale ``self``.
         await _publish_server_managed_field_update(self, persisted, "last_active_at")
-        return ApiSuccessResponse(data={"last_active_at": stamped_at})
+    await self.on_activated()
+    return ApiSuccessResponse(data={"last_active_at": stamped_at})
 
 
 _action_registry.register(

@@ -8,7 +8,7 @@
  */
 
 import { AgenticProcess } from '@sdk';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
@@ -21,7 +21,7 @@ export function RestartButton({ process }: { process: AgenticProcess }) {
   const { t } = useLingui();
   const [isRestarting, setIsRestarting] = useState(false);
   const [showCommandStatus, setShowCommandStatus] = useState(false);
-  const started = isProcessRunning(process.status);
+  const started = hasWorker(process);
   const restartHint = useRestartRequiredHint(process);
   const showChanges = !!restartHint && !isRestarting;
 

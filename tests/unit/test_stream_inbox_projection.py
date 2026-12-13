@@ -19,6 +19,14 @@ from flow_sdk.stream_inbox.projection import (
 )
 
 
+async def _trust(channel: str, address: str) -> None:
+    """The user trusts this sender: its messages are processed and announced on arrival."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+
+    await (await User.upsert_contact(profile=ContactProfile(channel=channel, address=address))).set_trusted(True)
+
+
 class TestEnvelope:
     """The bubble renders a message's header from `FlowMessage.envelope`; the projection
     reads it from the item's payload, lifting a row the migration has not reached."""
@@ -156,6 +164,7 @@ class TestConcurrentPlacement:
             author_external_id="7", author_display="Someone",
         )
         await item.save()
+        await _trust("telegram", "7")
 
         # `known_unplaced=True` on both mimics the worst case: each lane has
         # already "proved" there is no row before either inserted.
@@ -192,6 +201,7 @@ class TestConcurrentPlacement:
             author_external_id="7", author_display="Someone",
         )
         await item.save()
+        await _trust("telegram", "7")
         projected = []
         monkeypatch.setattr(
             "flow_sdk.stream_inbox.stream_inbox_on_tag.emit_projected_tag",
@@ -359,6 +369,7 @@ class TestProjectedAnnounce:
             author_external_id="7", author_display="Someone",
         )
         await item.save()
+        await _trust("telegram", "7")
 
         # The sweep gets there first and places (and announces) the row …
         await project_source_item(item, source=source, notify=False, recount=False, announce=True)

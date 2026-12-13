@@ -117,7 +117,7 @@ export function TranscriptViewer({
   const VendorIcon = workerIcon(workerType);
 
   // ── Live process / worker status for the session backing this transcript ──
-  // Resolve the AgenticProcess by worker id, watch it for live ProcessStatus
+  // Resolve the AgenticProcess by worker id, watch it for its live session status
   // patches, and derive the mid-turn WorkerStatus off its FlowData stream. The
   // busy spinner is the canonical `config.animate` flag inside
   // ProcessStatusIndicator (same source EntityExecutionPanel uses) — no

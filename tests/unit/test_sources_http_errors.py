@@ -20,6 +20,15 @@ def test_a_rate_limit_or_a_failing_service_is_not_blamed_on_the_address_or_key(s
     assert says in str(error) and HINT not in str(error)
 
 
+async def test_a_403_that_says_rate_limit_is_a_wait_and_any_other_403_a_refusal():
+    def client(message):
+        return httpx.AsyncClient(transport=httpx.MockTransport(lambda _r: httpx.Response(403, json={"message": message})))
+    with pytest.raises(SourceUnavailable, match="secondary rate limit"):
+        await http.request(client("You have exceeded a secondary rate limit."), "GET", "https://x.test/")
+    with pytest.raises(AccessDenied, match="Bad credentials"):
+        await http.request(client("Bad credentials"), "GET", "https://x.test/")
+
+
 def test_the_services_own_words_are_always_said():
     assert "daily quota used up" in str(error_for_status(429, reason="daily quota used up"))
 

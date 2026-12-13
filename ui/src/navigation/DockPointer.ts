@@ -3,7 +3,13 @@ import {
   automationsPointer,
   type AutomationsRoute,
 } from '@src/components/automations/automations-pointer';
-import { PROJECT_DEPLOY_MAIN_AGENT_PARAM, PROJECT_DEPLOYMENT_PARAM, UUID_SOURCE, pointerForWebUrl, webUrlFromPointer } from '@sdk';
+import {
+  PROJECT_DEPLOY_MAIN_AGENT_PARAM,
+  PROJECT_DEPLOYMENT_PARAM,
+  UUID_SOURCE,
+  pointerForWebUrl,
+  webUrlFromPointer,
+} from '@sdk';
 import {
   Agent,
   AgenticProcess,
@@ -28,6 +34,7 @@ import {
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
+import { stateKey } from '@sdk/page-state';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -40,6 +47,7 @@ import {
   AssetRoutingMethod,
   editorForPath,
   editorForType,
+  isFileOnlyEditor,
   LOCAL_COMPUTE_NODE,
 } from './asset-doc-types';
 import {
@@ -168,15 +176,7 @@ export const CHILD_PARAM = 'child';
 export const CHILD_SECTION_PARAM = 'child_section';
 const CHILD_SEGMENT = 'child';
 /** The sections a child can be opened from. */
-export const CHILD_SECTIONS = [
-  'channel',
-  'data_source',
-  'schedule',
-  'mcp',
-  'skill',
-  'doc',
-  'credential',
-] as const;
+export const CHILD_SECTIONS = ['channel', 'data_source', 'schedule', 'mcp', 'skill', 'doc', 'credential'] as const;
 export type ChildSection = (typeof CHILD_SECTIONS)[number];
 
 function isChildSection(value: string | undefined): value is ChildSection {
@@ -349,6 +349,15 @@ export const CAPABILITY_PARAM = 'capability';
  * added) and is excluded from `tabHash`. Pairs with `DockPointer.accessKeyRequest`.
  */
 export const ACCESS_KEY_REQUEST_PARAM = 'access-key-request';
+
+/**
+ * URL query-param key carrying a machine's request for a new DEVICE onto the hub's Machines page
+ * (`/dock/hub/machines?device-request=<id>&node=<compute_node typeid>`). The machine mints the id
+ * (it lives 10 minutes) and shows that URL as a code; the phone that scans it offers itself to the
+ * machine with the id, and waits there for Approve. Travels with {@link NODE_PARAM}. Rides in
+ * `options` and is excluded from `tabHash`. Pairs with `DockPointer.deviceRequest`.
+ */
+export const DEVICE_REQUEST_PARAM = 'device-request';
 
 /**
  * URL query-param key asking the app to open the Remote control panel — the one that drops from
@@ -851,6 +860,16 @@ export class DockPointer implements IDockPointer {
    */
   get accessKeyRequest(): { id: string; node: string } | null {
     const id = this.options?.[ACCESS_KEY_REQUEST_PARAM];
+    const node = this.options?.[NODE_PARAM];
+    return id && node ? { id, node } : null;
+  }
+
+  /**
+   * The device request this dock carries — its id and the machine (a compute_node typeid) that
+   * shows the code — or null. Both or nothing. See {@link DEVICE_REQUEST_PARAM}.
+   */
+  get deviceRequest(): { id: string; node: string } | null {
+    const id = this.options?.[DEVICE_REQUEST_PARAM];
     const node = this.options?.[NODE_PARAM];
     return id && node ? { id, node } : null;
   }
@@ -1390,6 +1409,14 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** Project Home's People tab, rebased onto `/dock/project/<projectId>/project-people`. */
+  static forProjectPeople(projectId: string, layout: Layout = Layout.DOCK): DockPointer {
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_PEOPLE, undefined, layout),
+      projectId,
+    );
+  }
+
   /**
    * The project's Deployments page, rebased onto `/dock/project/<projectId>/project-deployments`: on one
    * deployment (`deploymentId`), or with New deployment open and `mainAgentId` (an agent id) preset as main.
@@ -1403,7 +1430,12 @@ export class DockPointer implements IDockPointer {
     if (opts.deploymentId) options[PROJECT_DEPLOYMENT_PARAM] = opts.deploymentId;
     if (opts.mainAgentId) options[PROJECT_DEPLOY_MAIN_AGENT_PARAM] = opts.mainAgentId;
     return DockPointer.rebaseAssetsOntoProject(
-      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_DEPLOYMENTS, Object.keys(options).length ? options : undefined, layout),
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_DEPLOYMENTS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
       projectId,
     );
   }
@@ -1475,7 +1507,7 @@ export class DockPointer implements IDockPointer {
    * `compute_node-@local`; live UUIDs remain an I/O concern.
    */
   canonicalLegacyAssetFsDock(): DockPointer | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     const canonicalPrefix = `fs/${AssetRoutingMethod.VFS}/`;
     if (!assetsPointer?.startsWith('fs/') || assetsPointer.startsWith(canonicalPrefix)) {
       return null;
@@ -2626,6 +2658,19 @@ export class DockPointer implements IDockPointer {
     return this.toJSON() ?? (this.isRoot ? this.plainJSON : null);
   }
 
+  /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
+   *  project — a project pointer is re-rooted at `projectId`, any other dock drops
+   *  its presenting project. */
+  inOwnProject(projectId: string): DockPointer {
+    const pointer =
+      this.viewType === ViewType.PROJECT
+        ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+        : this.pointer;
+    const copy = new DockPointer(this.viewType, pointer, this.options, this.layout, this.page);
+    copy.storedWorkspaceContent = this.storedWorkspaceContent;
+    return copy;
+  }
+
   /** This dock, presented in `projectId` (see {@link presentedIn}). */
   presentedInProject(projectId: string): DockPointer {
     const copy = new DockPointer(this.viewType, this.pointer, this.options, this.layout, this.page);
@@ -2642,8 +2687,14 @@ export class DockPointer implements IDockPointer {
     // backend reconciles by this hash (`_pointer_to_hash`), so it is the row's identity.
     const host = this.workspaceHost ? { tabHash: this.tabHash } : null;
     const presented = this.presentedIn ? { presentedIn: this.presentedIn } : null;
-    if (!json || (!host && !presented)) return json;
-    return JSON.stringify({ ...JSON.parse(json), ...host, ...presented });
+    // A page an agent showed runs with the key its session minted, and that key is how the page finds
+    // the session: the tab keeps it, or reopening the tab hands the page the app's own key instead.
+    const pageKey = this.options?.[STATE_KEY_PARAM];
+    const keyed = pageKey && pageKey !== stateKey() ? pageKey : null;
+    if (!json || (!host && !presented && !keyed)) return json;
+    const stored = JSON.parse(json) as { options?: Record<string, string> };
+    const options = keyed ? { options: { ...stored.options, [STATE_KEY_PARAM]: keyed } } : null;
+    return JSON.stringify({ ...stored, ...options, ...host, ...presented });
   }
 
   private baseJSON(): string | null {
@@ -2696,7 +2747,10 @@ export class DockPointer implements IDockPointer {
     // ASSETS scope-folding above, and the same reduction `tabHash` keys on.
     const folded = this.foldedPointer;
     if (folded !== null) {
-      return JSON.stringify({ viewType: this.viewType, pointer: folded });
+      // A project page held by a workspace keeps its address: its chip reopens the page, not the project,
+      // and the backend can tell it from the project anchor.
+      const pointer = this.projectLandingPage && this.workspaceHost ? this.pointer : folded;
+      return JSON.stringify({ viewType: this.viewType, pointer });
     }
     return this.plainJSON;
   }
@@ -2902,7 +2956,7 @@ export class DockPointer implements IDockPointer {
    * - raw editor when its pointer already carries an absolute VFS path
    */
   get resourceVfsPath(): VFSPath | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     if (assetsPointer) {
       const fsPath = DockPointer.parseAssetFsPointer(assetsPointer);
       if (fsPath) return fsPath;
@@ -2928,6 +2982,39 @@ export class DockPointer implements IDockPointer {
     }
 
     return null;
+  }
+
+  /**
+   * This PATH-addressed document dock, addressed by its record's id instead — the
+   * one address a document's tab is kept under. Null when this is not a path
+   * document dock, or the record's type opens in a different editor than the path.
+   */
+  documentById(typeId: TypeId): DockPointer | null {
+    const editor = assetEditorOf(this.pathDocumentSub);
+    if (!editor || editorForType(typeId.type) !== editor) return null;
+    const byId = DockPointer.forAssetEditorByTypeId(typeId.type, typeId, this.layout);
+    const rebased =
+      this.viewType === ViewType.PROJECT
+        ? DockPointer.rebaseAssetsOntoProject(byId, DockPointer.splitProjectPointer(this.pointer).projectId)
+        : byId;
+    return new DockPointer(rebased.viewType, rebased.pointer, this.options, this.layout, this.page);
+  }
+
+  /** Whether this dock addresses a document by PATH in an editor that has a record behind it. */
+  get isPathDocument(): boolean {
+    return this.pathDocumentSub !== null;
+  }
+
+  /** The Assets sub-pointer this dock carries, as a plain Assets dock or rebased under a project. */
+  private get assetsPointer(): string | null {
+    return this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+  }
+
+  private get pathDocumentSub(): string | null {
+    const sub = this.assetsPointer;
+    if (!this.assetEditorValue(sub, AssetRoutingMethod.VFS)) return null;
+    const editor = assetEditorOf(sub);
+    return editor && !isFileOnlyEditor(editor) ? sub : null;
   }
 
   /**

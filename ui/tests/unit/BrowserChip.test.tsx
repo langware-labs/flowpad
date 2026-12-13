@@ -2,17 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { BrowserStatus } from '@sdk';
 import { chipState } from '@src/components/footer/BrowserChip';
 
-const base: BrowserStatus = {
-  setting: 'agent',
-  pick: '',
-  effective: 'agent',
-  effective_browser: '',
-  source: 'default',
-  requested: '',
-  worker: 'claude',
-  browsers: [],
-  last_use: null,
-};
+const session = { browser: 'canary:chrome_debug-default', name: 'Chrome debug', kind: 'chrome_debug', source: 'selected', worker: 'claude', asked: '', reason: '' } as const;
+const base: BrowserStatus = { selected: session.browser, session, browsers: [], last_use: null };
 const now = Date.parse('2026-11-15T12:00:00Z');
 const use = (family: string, secondsAgo: number, failed = false) => ({
   family,
@@ -24,10 +15,12 @@ const use = (family: string, secondsAgo: number, failed = false) => ({
 
 describe('chipState', () => {
   it('idle with no call', () => expect(chipState(base, now)).toBe('idle'));
-  it('live right after a call on its own browser', () => expect(chipState({ ...base, last_use: use('agent', 3) }, now)).toBe('live'));
-  it('idle after a while', () => expect(chipState({ ...base, last_use: use('agent', 60) }, now)).toBe('idle'));
-  it('dropped when the last call on the extension failed', () =>
-    expect(chipState({ ...base, effective: 'extension', last_use: use('extension', 3, true) }, now)).toBe('dropped'));
+  it('live right after a call on its own browser', () => expect(chipState({ ...base, last_use: use('chrome_debug', 3) }, now)).toBe('live'));
+  it('idle after a while', () => expect(chipState({ ...base, last_use: use('chrome_debug', 60) }, now)).toBe('idle'));
+  it('dropped when the last call on its browser failed', () =>
+    expect(chipState({ ...base, session: { ...session, kind: 'extension' }, last_use: use('extension', 3, true) }, now)).toBe('dropped'));
+  it('a session with no browser is never lit', () =>
+    expect(chipState({ ...base, session: { ...session, browser: '', kind: '', source: 'none', reason: 'nothing_selected' }, last_use: use('', 3) }, now)).toBe('idle'));
   it('a call on another browser does not light it', () =>
     expect(chipState({ ...base, last_use: use('playwright', 3) }, now)).toBe('idle'));
 });

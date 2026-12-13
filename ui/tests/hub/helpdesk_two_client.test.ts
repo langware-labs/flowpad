@@ -76,14 +76,14 @@ beforeAll(async () => {
     if (!probe?.conversation_id) {
       skipReason = 'help desk project advertised but a guest could not open a ticket';
     }
-  } catch {
+  } catch (e) { console.error("PROBE open", e);
     skipReason =
       'help desk project not usable on this hub (start_guest_conversation failed) — ' +
       'restart the hub from source with HELPDESK_STAFF_EMAILS to run the help desk suite';
   }
 }, 30_000);
 
-beforeEach((context: any) => {
+beforeEach((context: any) => { console.error("PROBE skip", skipReason);
   if (skipReason) context.skip();
 });
 
@@ -174,14 +174,17 @@ describe('help desk — authorization', () => {
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
 
-    // It lands locally as a hub-mirrored helpdesk ticket.
+    // It lands locally as a hub-mirrored helpdesk ticket. askForHelp returns once the request is
+    // written here; delivery (stage 0 opens it on the hub) follows, so wait for it to go remote.
     const guestConv: any = await pollUntil(
-      () => guest.sdk.Conversation.getById(convId),
+      async () => {
+        const conv: any = await guest.sdk.Conversation.getById(convId);
+        return conv?.remote ? conv : null;
+      },
       3_000,
-      'guest local helpdesk conversation',
+      'guest local helpdesk conversation, opened on the hub',
     );
     expect(guestConv.kind).toBe('helpdesk');
-    expect(guestConv.remote).toBe(true);
     const guestHubId: string = guestConv.created_by; // guest's hub id (initiated_by)
 
     // 2. Staff discover it in the help desk queue — unpicked, with a preview.

@@ -27,6 +27,12 @@ export interface AddAccessKeyDialogProps {
   /** The machine request this page was opened with, if any: the new key is tied to it. */
   request?: { id: string; node: string } | null;
   onAdded: (key: AccessKey) => void;
+  /**
+   * The authenticator already holds one of the account's passkeys. With this set the dialog closes
+   * and hands over, instead of saying so and staying open — for a caller that only needs a passkey
+   * to exist on this device.
+   */
+  onDuplicate?: () => void;
 }
 
 /**
@@ -46,6 +52,7 @@ export function AddAccessKeyDialog({
   firstKey = false,
   request,
   onAdded,
+  onDuplicate,
 }: AddAccessKeyDialogProps) {
   const { t } = useLingui();
   const [code, setCode] = useState('');
@@ -87,7 +94,14 @@ export function AddAccessKeyDialog({
       onOpenChange(false);
     } catch (error) {
       console.error('[AddAccessKeyDialog] add failed', error);
-      setFailure(accessKeyFailure(error));
+      const failed = accessKeyFailure(error);
+      // Only the browser's own "already here" — the hub's 409 for a credential it holds is not that.
+      if (failed === 'duplicate' && onDuplicate && (error as { name?: string } | null)?.name === 'InvalidStateError') {
+        onOpenChange(false);
+        onDuplicate();
+        return;
+      }
+      setFailure(failed);
     } finally {
       setBusy(false);
     }

@@ -50,7 +50,7 @@ const live = vi.hoisted(() => ({
   ptyMode: false as boolean,
 }));
 
-const switchMode = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const switchMode = vi.hoisted(() => vi.fn((_mode: string) => Promise.resolve()));
 const openDock = vi.hoisted(() => vi.fn());
 
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: () => ({ data: live.proc }) }));
@@ -107,8 +107,8 @@ function processFor(c: TransportSwitchCase) {
   } as never;
 }
 
-function Surface() {
-  useProcessSurface({ process: live.proc as never });
+function Surface({ workspace }: { workspace?: boolean }) {
+  useProcessSurface({ process: live.proc as never, workspace: workspace ? null : undefined });
   return null;
 }
 
@@ -153,6 +153,15 @@ describe('the reconcile effect issues exactly the call the route accepts', () =>
     expect(switchMode).toHaveBeenCalledTimes(1);
     const [mode] = switchMode.mock.calls[0] as unknown as [string];
     expect(mode).toBe(c.pty_mode ? 'cli' : 'interactive');
+  });
+
+  // Every row that names no route — re-picking the transport it is on, and Vibe,
+  // which is a layout: over a PTY it shows the terminal, mid-turn or crashed.
+  const still = CASES.filter((c) => !c.needs_switch);
+  it.each(still.map((c) => [c.label, c] as const))('no call: %s', async (_label, c) => {
+    expect(still.some((r) => r.view_mode === 'vibe' && r.pty_mode), 'fixture must cover Vibe over a PTY').toBe(true);
+    await driveSurfaceTo(c);
+    expect(switchMode).not.toHaveBeenCalled();
   });
 
   it('a mid-turn →terminal does NOT go out any more (FLOWPAD-2130)', async () => {
@@ -221,5 +230,101 @@ describe('the session switch greys exactly what the effect would refuse', () => 
     expect(seg(ViewMode.Advanced).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(seg(ViewMode.Advanced));
     expect(openDock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the session switch has two parts', () => {
+  const part = (name: 'terminal' | 'chat' | 'vibe') => screen.getByTestId(`session-surface-${name}`);
+  const idle = (ptyMode: boolean) => {
+    live.ptyMode = ptyMode;
+    live.mode = ptyMode ? ViewMode.Advanced : ViewMode.Standard;
+    live.proc = processFor({ status: 'ready', busy: false, pty_mode: ptyMode, session_id: 's1' } as TransportSwitchCase);
+  };
+  /** Click, and let the request it makes (and a refusal of it) play out. */
+  const clickAndSettle = async (el: HTMLElement) => {
+    fireEvent.click(el);
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+  /** The workspace as mounted: the screen reports no transport, the strip draws the switch. */
+  const renderWorkspace = async () => {
+    const view = render(
+      <>
+        <Surface workspace />
+        <SessionSurfaceSwitch process={live.proc as never} workspace />
+      </>,
+    );
+    await act(async () => {});
+    return view;
+  };
+
+  it('on a tab: Terminal | Chat is the tab’s mode and re-points it; Vibe opens the workspace', () => {
+    idle(true);
+    render(<SessionSurfaceSwitch process={live.proc as never} />);
+
+    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expect(part('chat').getAttribute('aria-checked')).toBe('false');
+    expect(part('vibe').getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(part('chat'));
+    fireEvent.click(part('vibe'));
+    expect(openDock.mock.calls).toEqual([
+      ['p-1', ViewMode.Standard],
+      ['p-1', ViewMode.Vibe],
+    ]);
+  });
+
+  it('in a workspace: Terminal | Chat is what the session runs as, and a pick asks the session', async () => {
+    idle(true);
+    await renderWorkspace();
+    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expect(part('vibe').getAttribute('aria-pressed')).toBe('true');
+
+    await clickAndSettle(part('chat'));
+    expect(switchMode.mock.calls).toEqual([['cli']]);
+    expect(openDock, 'a pick in a workspace is not a navigation').not.toHaveBeenCalled();
+  });
+
+  it('in a workspace: Vibe off goes to the tab of whichever is lit', async () => {
+    for (const [ptyMode, tab] of [
+      [true, ViewMode.Advanced],
+      [false, ViewMode.Standard],
+    ] as const) {
+      idle(ptyMode);
+      const view = await renderWorkspace();
+      fireEvent.click(part('vibe'));
+      expect(openDock.mock.calls.at(-1)).toEqual(['p-1', tab]);
+      expect(switchMode).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it('a pick still waiting is lit as picked, and picking the other one takes it back', async () => {
+    idle(true);
+    switchMode.mockRejectedValueOnce(new Error('409: background tasks are running'));
+    await renderWorkspace();
+
+    await clickAndSettle(part('chat'));
+    expect(part('chat').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(part('vibe'));
+    expect(openDock.mock.calls.at(-1), 'Vibe off follows the pick').toEqual(['p-1', ViewMode.Standard]);
+
+    await clickAndSettle(part('terminal'));
+    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expect(switchMode).toHaveBeenCalledTimes(1);
+  });
+
+  it('greys a pick mid-turn in a workspace too, and the click asks nothing', async () => {
+    const busyPty = CASES.find((r) => r.needs_switch && r.busy && r.pty_mode)!;
+    live.ptyMode = true;
+    live.mode = ViewMode.Advanced;
+    live.proc = processFor(busyPty);
+    await renderWorkspace();
+
+    expect(part('chat').getAttribute('aria-disabled')).toBe('true');
+    await clickAndSettle(part('chat'));
+    expect(switchMode).not.toHaveBeenCalled();
+    expect(part('vibe').getAttribute('aria-disabled'), 'the layout is never refused').toBeNull();
   });
 });

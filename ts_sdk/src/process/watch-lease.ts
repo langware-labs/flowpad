@@ -1,4 +1,4 @@
-import { isProcessEnded, type ProcessStatus } from './agentic-types';
+import { isEnded } from './session-status';
 
 /**
  * The watch on a process that no view holds yet, kept as a LEASE.
@@ -20,9 +20,9 @@ interface Lease {
 /** What the lease needs from a process — `AgenticProcess` satisfies it. */
 export interface LeasableProcess {
   id: string;
-  status: ProcessStatus;
+  status: string;
   watch(): Promise<() => Promise<void>>;
-  on(eventType: string, callback: (status: ProcessStatus) => void): () => void;
+  on(eventType: string, callback: (status: string) => void): () => void;
 }
 
 const leases = new Map<string, Lease>();
@@ -35,9 +35,9 @@ export function holdProcessWatch(proc: LeasableProcess): Promise<void> {
   const held = leases.get(proc.id);
   if (held) return settled(held.watch);
   // An ended process emits no further status, so nothing would ever give its lease back.
-  if (isProcessEnded(proc.status)) return Promise.resolve();
-  const off = proc.on('status', (status: ProcessStatus) => {
-    if (!isProcessEnded(status)) return;
+  if (isEnded(proc.status)) return Promise.resolve();
+  const off = proc.on('status', (status: string) => {
+    if (!isEnded(status)) return;
     // After the fan-out, not inside it: releasing removes this listener, and the entity's
     // other `status` listeners must all hear the end first.
     queueMicrotask(() => {

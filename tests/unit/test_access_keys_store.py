@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from flow_sdk.core.compute import access_keys
+from flow_sdk.core.compute import access_keys, device_keys
 
 NODE = "compute_node-8c353ca8-8d88-40f9-8958-020255a952ef"
 OTHER_NODE = "compute_node-0d1b6c1e-5a52-4b0c-9a6e-3f1c2d4e5f60"
@@ -273,3 +273,215 @@ def test_concurrent_writers_keep_the_file_whole(store):
         writer.join()
     on_disk = json.loads(store.read_text())
     assert sorted(on_disk["keys"]) == sorted(f"{p}{i}" for p in ("a", "b") for i in range(per_writer))
+
+
+# ── devices ──────────────────────────────────────────────────────────────
+
+
+def device_jwk(seed: int) -> dict:
+    """A real P-256 public key, the same one for the same ``seed``."""
+    from cryptography.hazmat.primitives.asymmetric import ec  # noqa: PLC0415
+
+    numbers = ec.derive_private_key(seed, ec.SECP256R1()).public_key().public_numbers()
+    return {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": device_keys.b64url(numbers.x.to_bytes(32, "big")),
+        "y": device_keys.b64url(numbers.y.to_bytes(32, "big")),
+    }
+
+
+PHONE = device_jwk(7)
+PHONE_ID = device_keys.device_id_of(PHONE)
+TABLET = device_jwk(11)
+TABLET_ID = device_keys.device_id_of(TABLET)
+
+
+def device_states(store, now: datetime = T0) -> dict:
+    state = access_keys.read_state(store)
+    return {device_id: access_keys.device_state(state, device_id, now) for device_id in state["devices"]}
+
+
+def allowed(store, jwk: dict = PHONE, now: datetime = T0) -> str:
+    device_id = device_keys.device_id_of(jwk)
+    request = access_keys.new_device_request(now=now, path=store)
+    access_keys.offer_device(request["id"], device_id, jwk, "iPhone · Safari", now=now, path=store)
+    assert access_keys.approve_device(device_id, now=now, path=store) is not None
+    return device_id
+
+
+def test_a_device_id_and_its_code_come_from_the_public_key_alone():
+    assert len(PHONE_ID) == 16 and PHONE_ID != TABLET_ID
+    code = device_keys.code_of(PHONE)
+    assert len(code) == 4 and code == code.upper() and int(code, 16) >= 0
+    assert device_keys.device_id_of({**PHONE, "alg": "ES256", "ext": True}) == PHONE_ID
+    assert device_keys.public_jwk({"kty": "EC", "crv": "P-256", "x": PHONE["x"], "y": PHONE["x"]}) is None
+    assert device_keys.public_jwk({**PHONE, "crv": "P-384"}) is None
+
+
+def test_an_offer_needs_a_live_device_request_of_this_machine(store):
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device("made-up", PHONE_ID, PHONE, now=T0, path=store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    late = T0 + access_keys.REQUEST_TTL + timedelta(seconds=1)
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=late, path=store)
+    key_request = access_keys.new_request(now=T0, path=store)
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device(key_request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    assert access_keys.read_state(store)["devices"] == {}
+
+
+def test_an_offer_makes_the_device_pending_and_nothing_more(store):
+    request = access_keys.new_device_request(now=T0, path=store)
+    made = access_keys.offer_device(request["id"], PHONE_ID, PHONE, "  iPhone ·   Safari ", now=T0, path=store)
+    assert made["state"] == "pending" and made["label"] == "iPhone · Safari"
+    assert made["code"] == device_keys.code_of(PHONE) and made["added_at"] is None
+    assert device_states(store) == {PHONE_ID: "pending"}
+    assert access_keys.approved_devices(access_keys.read_state(store)) == []
+
+
+def test_an_offer_for_another_key_than_the_device_id_is_refused(store):
+    request = access_keys.new_device_request(now=T0, path=store)
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device(request["id"], TABLET_ID, PHONE, now=T0, path=store)
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device(request["id"], PHONE_ID, {"kty": "EC", "crv": "P-256"}, now=T0, path=store)
+    assert access_keys.read_state(store)["devices"] == {}
+
+
+def test_a_pending_device_is_gone_when_its_request_runs_out(store):
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    late = T0 + access_keys.REQUEST_TTL + timedelta(seconds=1)
+    assert access_keys.device_state(access_keys.read_state(store), PHONE_ID, late) == "unknown"
+    assert access_keys.approve_device(PHONE_ID, now=late, path=store) is None
+    assert access_keys.read_state(store)["devices"] == {}
+    assert view(store, late)["devices"] == []
+
+
+def test_a_second_offer_on_one_request_replaces_the_first(store):
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    access_keys.offer_device(request["id"], TABLET_ID, TABLET, now=T0, path=store)
+    assert device_states(store) == {TABLET_ID: "pending"}
+
+
+def test_approve_puts_the_device_on_the_list_and_uses_the_request_up(store):
+    device_id = allowed(store)
+    state = access_keys.read_state(store)
+    assert device_states(store) == {device_id: "approved"}
+    assert [device["device_id"] for device in access_keys.approved_devices(state)] == [device_id]
+    assert state["device_requests"] == {}
+    assert access_keys.approve_device(device_id, now=T0, path=store) is None, "approved once"
+
+
+def test_an_offer_from_a_device_already_on_the_list_leaves_it_there(store):
+    device_id = allowed(store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    again = access_keys.offer_device(request["id"], device_id, PHONE, "renamed", now=T0, path=store)
+    assert again["state"] == "approved" and again["label"] == "iPhone · Safari"
+
+
+def test_approving_a_device_accepts_the_passkey_made_through_its_request(store):
+    access_keys.set_node(NODE, "@box", path=store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    seen = access_keys.apply_hub_keys([hub_key("k1", request["id"], NODE)], NODE, T0, path=store)
+    assert states(seen) == {"k1": "pending"}, (
+        "a device request is not a key request: nothing is accepted before approve"
+    )
+    after = access_keys.approve_device(PHONE_ID, now=T0, path=store)
+    assert states(after) == {"k1": "accepted"}
+
+
+def test_a_passkey_the_hub_lists_after_the_approve_is_accepted_too(store):
+    access_keys.set_node(NODE, "@box", path=store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    access_keys.approve_device(PHONE_ID, now=T0, path=store)
+    later = T0 + timedelta(minutes=1)
+    hub = [
+        hub_key("k1", request["id"], NODE),
+        hub_key("k2", request["id"], NODE),
+        hub_key("k3", request["id"], OTHER_NODE),
+    ]
+    after = access_keys.apply_hub_keys(hub, NODE, later, path=store)
+    assert states(after) == {"k1": "accepted", "k2": "pending", "k3": "pending"}, "one key per request, this node's"
+
+
+def test_a_denied_device_and_its_request_are_gone(store):
+    access_keys.set_node(NODE, "@box", path=store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    after = access_keys.deny_device(PHONE_ID, now=T0, path=store)
+    assert after["devices"] == {} and after["device_requests"] == {}
+    assert access_keys.deny_device(PHONE_ID, now=T0, path=store) is None
+    with pytest.raises(access_keys.DeviceOfferRefused):
+        access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    seen = access_keys.apply_hub_keys([hub_key("k1", request["id"], NODE)], NODE, T0, path=store)
+    assert states(seen) == {"k1": "pending"}
+
+
+def test_deny_does_not_take_a_device_off_the_list(store):
+    device_id = allowed(store)
+    assert access_keys.deny_device(device_id, now=T0, path=store) is None
+    assert device_states(store) == {device_id: "approved"}
+
+
+def test_a_remote_challenge_is_made_only_for_a_device_on_the_list(store):
+    access_keys.apply_hub_keys([hub_key("k1")], NODE, T0, path=store)
+    access_keys.allow("k1", now=T0, path=store)
+    with pytest.raises(access_keys.DeviceNotApproved):
+        access_keys.new_turn_on(1, T0, device_id=PHONE_ID, path=store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], PHONE_ID, PHONE, now=T0, path=store)
+    with pytest.raises(access_keys.DeviceNotApproved):
+        access_keys.new_turn_on(1, T0, device_id=PHONE_ID, path=store)
+    assert access_keys.read_state(store)["challenges"] == []
+    access_keys.approve_device(PHONE_ID, now=T0, path=store)
+    made = access_keys.new_turn_on(1, T0, device_id=PHONE_ID, path=store)
+    assert access_keys.read_state(store)["challenges"][0]["device_id"] == PHONE_ID
+    with pytest.raises(access_keys.DeviceNotApproved):
+        access_keys.open_with(made["challenge"], T0, credential_id="k1", device_id=TABLET_ID, path=store)
+    assert not is_on(store, T0), "another device's answer opens nothing and does not use the challenge up"
+    access_keys.open_with(made["challenge"], T0, credential_id="k1", device_id=PHONE_ID, path=store)
+    assert is_on(store, T0)
+
+
+def test_removing_the_last_allowed_device_closes_the_window(store):
+    access_keys.apply_hub_keys([hub_key("k1")], NODE, T0, path=store)
+    access_keys.allow("k1", now=T0, path=store)
+    phone, tablet = allowed(store), allowed(store, TABLET)
+    opened(store)
+    after = access_keys.remove_device(tablet, now=T0, path=store)
+    assert access_keys.is_on(after, T0), "a device is still on the list"
+    access_keys.new_turn_on(1, T0, device_id=phone, path=store)
+    after = access_keys.remove_device(phone, now=T0, path=store)
+    assert not access_keys.is_on(after, T0)
+    assert after["open_until"] is None and after["last_off"] == access_keys.LOCKED and after["challenges"] == []
+    assert states(after) == {"k1": "accepted"}, "the passkey stays; the machine's own turn-on still works"
+    assert access_keys.remove_device(phone, now=T0, path=store) is None
+
+
+def test_the_status_lists_the_devices_approved_first(store):
+    access_keys.set_node(NODE, "@box", locked=True, path=store)
+    phone = allowed(store)
+    request = access_keys.new_device_request(now=T0, path=store)
+    access_keys.offer_device(request["id"], TABLET_ID, TABLET, "Pixel · Chrome", now=T0, path=store)
+    shown = view(store, T0)
+    assert shown["locked_node"] is True
+    assert [(device["device_id"], device["state"]) for device in shown["devices"]] == [
+        (phone, "approved"),
+        (TABLET_ID, "pending"),
+    ]
+    assert set(shown["devices"][0]) == {"device_id", "label", "code", "state", "added_at"}
+    assert shown["device_request"] == {"id": request["id"], "expires_at": request["expires_at"]}
+
+
+def test_a_device_record_that_is_not_one_is_not_read(store):
+    store.write_text(
+        json.dumps({"devices": {"a": {"device_id": "b", "public_key": PHONE, "state": "approved"}, "c": "x"}}),
+        encoding="utf-8",
+    )
+    assert access_keys.read_state(store)["devices"] == {}

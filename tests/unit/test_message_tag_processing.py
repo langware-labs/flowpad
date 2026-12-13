@@ -6,6 +6,7 @@ import pytest
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.builtin.user import User
 from flow_sdk.builtin import trigger_callbacks
 from flow_sdk.schema.data_spec.message_processing_spec import MessageClassificationSettings, MessageProcessing, TagAssignment
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
@@ -163,6 +164,27 @@ async def test_classifier_failure_does_not_block_manual_trigger(explicit_drain, 
 
 
 @async_context
+async def test_a_failed_settings_read_ends_the_message_failed_not_pending(explicit_drain, monkeypatch):
+    """The classifier settings are read before any claim; a database error there settles the message as
+    failed, so process_message goes on to its automations instead of leaving it pending."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    async def enabled():
+        return True
+
+    async def unreadable():
+        raise SQLAlchemyError("database is locked")
+
+    monkeypatch.setattr(processing, "classifier_on", enabled)
+    monkeypatch.setattr(processing, "ontology", unreadable)
+    message = await FlowMessage(text="incoming", message_processing=MessageProcessing(classification="pending")).save()
+    await processing.process_message(message.id)
+    stored = await FlowMessage.get_by_id(message.id)
+    assert stored.message_processing.classification == "failed"
+    assert "database is locked" in stored.message_processing.classification_error
+
+
+@async_context
 async def test_two_messages_same_automation_serialize_without_busy_loss(explicit_drain):
     tag = f"qa.{mint_uuid()}"
     seen, entered, release = [], asyncio.Event(), asyncio.Event()
@@ -198,12 +220,12 @@ async def test_restart_uses_exact_completed_run_and_never_replays_unknown(explic
         state.queue[0].status = "running"
         return m.tags
 
-    await processing._mutate(message.id, interrupted_commit)
+    await processing._update_message_processing(message.id, interrupted_commit)
     await processing.reconcile()
     assert (await FlowMessage.get_by_id(message.id)).message_processing.queue[0].status == "succeeded"
     other = await FlowMessage(text="never started").save()
     await processing.change_tags(other.id, add=[tag])
-    await processing._mutate(other.id, interrupted_commit)
+    await processing._update_message_processing(other.id, interrupted_commit)
     await processing.reconcile()
     await processing.process_message(other.id)
     assert (await FlowMessage.get_by_id(other.id)).message_processing.queue[0].status == "interrupted"
@@ -306,7 +328,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "running"
         return m.tags
 
-    row = await processing._mutate(message.id, claim)
+    row = await processing._update_message_processing(message.id, claim)
     entry = row.message_processing.queue[0]
     process = await AgenticProcess(context_data={"automation": {
         "subject_id": message.id, "trigger_id": entry.trigger_id, "run_id": entry.run_id,
@@ -323,7 +345,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "succeeded"
         return m.tags
 
-    await processing._mutate(message.id, completed)
+    await processing._update_message_processing(message.id, completed)
     assert await processing._request_automation(message.id) is None
 
 
@@ -512,6 +534,7 @@ async def test_catchup_then_live_create_classifies_once_and_duplicate_keeps_clai
     monkeypatch.setattr(processing, "settings", lambda: MessageClassificationSettings(root=tag.name))
     conversation_id = str(mint_uuid())
     payload = {"id": str(mint_uuid()), "text": "An incoming message", "sender_id": str(mint_uuid())}
+    await (await User.upsert_contact(user_id=payload["sender_id"], name="Sender")).set_trusted(True)
 
     async def materialize(*, live=False):
         return await materialize_flow_message(payload, conversation_id, someone_typeid=None,

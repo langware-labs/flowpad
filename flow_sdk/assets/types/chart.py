@@ -13,13 +13,14 @@ from flow_sdk.fs_store.record_types import RecordType
 CHART_MD = "CHART.md"
 
 # Format source files: ``board.json`` (excalidraw), ``chart.json`` (sequence), ``c4.json`` (c4),
-# ``architecture.json`` (architecture), ``flowchart.json`` (flowchart).
+# ``architecture.json`` (architecture), ``flowchart.json`` (flowchart), ``component_tree.json`` (component_tree).
 # A mermaid chart keeps its source in the ```mermaid``` block of CHART.md.
 BOARD_JSON = "board.json"
 CHART_JSON = "chart.json"
 C4_JSON = "c4.json"
 ARCHITECTURE_JSON = "architecture.json"
 FLOWCHART_JSON = "flowchart.json"
+COMPONENT_TREE_JSON = "component_tree.json"
 
 CHART_FORMATS: tuple[str, ...] = get_args(ChartFormat)
 DEFAULT_CHART_FORMAT = "excalidraw"
@@ -32,6 +33,7 @@ CHART_SOURCES: dict[str, tuple[str, str]] = {
     "c4": (C4_JSON, '{"level": "context", "elements": [], "boundaries": [], "relations": []}\n'),
     "architecture": (ARCHITECTURE_JSON, '{"groups": [], "links": [], "steps": []}\n'),
     "flowchart": (FLOWCHART_JSON, '{"nodes": [], "edges": [], "notes": []}\n'),
+    "component_tree": (COMPONENT_TREE_JSON, '{"levels": [], "components": []}\n'),
 }
 CHART_ICON_LISTS: dict[str, str] = {"sequence": "participants", "c4": "elements"}
 

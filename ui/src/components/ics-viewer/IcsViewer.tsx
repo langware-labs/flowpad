@@ -31,7 +31,7 @@ function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }
   );
 }
 
-function EventCard({ event }: { event: IcsEvent }) {
+export function EventCard({ event }: { event: IcsEvent }) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || undefined;
   const answers: Record<string, string> = {
@@ -101,11 +101,9 @@ function EventCard({ event }: { event: IcsEvent }) {
   );
 }
 
-/** Read-only view of an iCalendar file by path (like DocxViewer): each event it holds, as a card. */
-export function IcsViewer({ path }: { path: string }) {
-  const { subPath, typeId, revision } = useDownloadUrl(path);
-  const fsRef = useMemo(() => (typeId ? new FSRef(subPath, typeId) : null), [subPath, typeId]);
-  const { content, isLoading, loadError, isMissing } = useFSRefContent(fsRef, { autoSave: false, reloadKey: revision });
+/** The events of the iCalendar file `fsRef` names: null while loading; `loadError` / `parseError` / `isMissing` say why not. */
+export function useIcsEvents(fsRef: FSRef | null, reloadKey?: string | number) {
+  const { content, isLoading, loadError, isMissing } = useFSRefContent(fsRef, { autoSave: false, reloadKey });
   const [events, setEvents] = useState<IcsEvent[] | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const loaded = !!fsRef && !isLoading && !loadError && !isMissing;
@@ -121,6 +119,15 @@ export function IcsViewer({ path }: { path: string }) {
       cancelled = true;
     };
   }, [loaded, content]);
+
+  return { events, loadError, parseError, isMissing };
+}
+
+/** Read-only view of an iCalendar file by path (like DocxViewer): each event it holds, as a card. */
+export function IcsViewer({ path }: { path: string }) {
+  const { subPath, typeId, revision } = useDownloadUrl(path);
+  const fsRef = useMemo(() => (typeId ? new FSRef(subPath, typeId) : null), [subPath, typeId]);
+  const { events, loadError, parseError, isMissing } = useIcsEvents(fsRef, revision);
 
   const error = loadError?.message ?? parseError ?? (!fsRef || isMissing ? path : null);
   if (error) {

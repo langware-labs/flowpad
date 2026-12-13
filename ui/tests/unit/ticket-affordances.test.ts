@@ -6,7 +6,7 @@ import {
   ticketStatusSteps,
 } from '../../src/components/conversation/ticket-affordances';
 
-const base = { helpdesk: true, cloudUserId: 'u1', isOwner: false, isParticipant: false };
+const base = { helpdesk: true, cloudUserId: 'u1', isOwner: false, isParticipant: false, pickedByOther: false };
 
 describe('ticketAffordances', () => {
   it('staff not in a ticket may pick it up and settle it', () => {
@@ -16,6 +16,10 @@ describe('ticketAffordances', () => {
   it('staff in the ticket settle it; the person who asked has a conversation, nothing to settle', () => {
     expect(ticketAffordances({ ...base, isParticipant: true })).toEqual({ canPickup: false, canSettle: true });
     expect(ticketAffordances({ ...base, isOwner: true })).toEqual({ canPickup: false, canSettle: false });
+  });
+
+  it('a ticket another staffer picked up is theirs: no pick up, its status button takes it over', () => {
+    expect(ticketAffordances({ ...base, pickedByOther: true })).toEqual({ canPickup: false, canSettle: true });
   });
 
   it('a conversation that is not a ticket has neither button', () => {

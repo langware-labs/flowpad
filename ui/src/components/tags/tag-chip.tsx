@@ -14,15 +14,16 @@ export function tagChipStyle(color?: string | null): CSSProperties | undefined {
     : undefined;
 }
 
-/** A tag as a small chip: its last segment, in its colour. */
-export function TagChip({ name, color }: { name: string; color?: string | null }) {
+/** A tag as a small chip: its last segment, in its colour. `lg` is the chip as a title. */
+export function TagChip({ name, color, size = 'sm' }: { name: string; color?: string | null; size?: 'sm' | 'lg' }) {
+  const lg = size === 'lg';
   return (
     <span
       style={tagChipStyle(color)}
       title={name}
-      className="inline-flex items-center gap-1 rounded-full border border-border px-2 text-[11px] text-foreground"
+      className={`inline-flex items-center gap-1 rounded-full border border-border text-foreground ${lg ? 'px-2.5 py-0.5 text-[15px] font-semibold' : 'px-2 text-[11px]'}`}
     >
-      <TagIcon className="size-3" />
+      <TagIcon className={lg ? 'size-[15px]' : 'size-3'} />
       {name.split('.').at(-1)}
     </span>
   );

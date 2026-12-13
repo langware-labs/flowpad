@@ -238,6 +238,7 @@ def pytest_configure(config):
 # -----------------------------------------------------------------------------
 _REPO_ROOT = _Path(__file__).resolve().parent.parent
 _UNTRACKED_AT_START = pytest.StashKey[set]()
+_TARGET_ENV_AT_START = pytest.StashKey[dict]()
 _TEST_CWD = _TEST_RUN_ROOT / "cwd"
 
 
@@ -251,11 +252,26 @@ def _untracked_in_checkout() -> set[str]:
     return set(listed.stdout.splitlines()) if listed.returncode == 0 else set()
 
 
+def _target_env() -> dict[str, str | None]:
+    return {key: os.environ.get(key) for key in _ENV_LOCAL_EXCLUDED}
+
+
 def pytest_sessionstart(session):
     session.config.stash[_UNTRACKED_AT_START] = _untracked_in_checkout()
+    session.config.stash[_TARGET_ENV_AT_START] = _target_env()
 
 
 def pytest_collection_finish(session):
+    # Importing a test module must not re-target the run. A module that loads `.env.local` itself
+    # (a script's import-time `load_dotenv(override=True)`) moves FLOW_INSTANCE for every test after
+    # it, and which tests pass then depends on which modules were collected.
+    before = session.config.stash[_TARGET_ENV_AT_START]
+    moved = {key: (before[key], now) for key, now in _target_env().items() if now != before[key]}
+    if moved:
+        raise pytest.UsageError(
+            f"A test module's import changed what this run targets, as {{name: (before, after)}}: {moved}. "
+            "Import it with FLOWPAD_SKIP_DOTENV=true."
+        )
     _TEST_CWD.mkdir(parents=True, exist_ok=True)
     os.chdir(_TEST_CWD)
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(_REPO_ROOT), os.environ.get("PYTHONPATH")]))

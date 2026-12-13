@@ -1,7 +1,7 @@
 ---
 id: 841b4a16-6e72-5d21-99d4-639a9b2be75a
 name: mcp-ui
-description: Build MCP Apps / MCP UI interactive interfaces inside Flowpad Vibe. Use when the user asks to use MCP UI, MCP Apps, interactive UI in chat, open questions, multi-select questions, forms, approvals, or file-upload requests that should send submitted data back to the agent.
+description: Build MCP Apps / MCP UI interactive interfaces inside Flowpad Vibe. Use when the user asks for MCP UI or an MCP App by name, or for an interactive form or file-upload request rendered through the MCP Apps protocol. NOT for asking the person a list of questions — that is the askit skill, whose answers do not depend on the tab staying attached.
 ---
 
 # MCP UI

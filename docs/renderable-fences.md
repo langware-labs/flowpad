@@ -107,6 +107,16 @@ is the TS twin of `flow_sdk/schema/data_spec/lw_spec.py`; `tests/fixtures/lw_blo
 pins that the two agree on which blocks are valid. Strict like `interface`: a block that does not
 match shows the error with the source one tab away.
 
+**`card`** renders a typed card block (`renderers/card.ts`): a mapping with an `id`, a `kind` (a
+`data_schema` kind; a bare name the doc's project defines works) and that kind's fields. Each field
+draws by its shape — text, an `enum:` as a dropdown, a bool as a toggle, a list of words, a `.md`
+path as a plain link the editor opens like the doc's own links. The kind's form and the block's
+problems come from `POST /api/v1/cards/form`, the same check `flow cards check` runs, so there is
+no TS twin of the rules. An edit changes one value through `yaml`'s Document API
+(`renderers/card-edit.ts`), keeping comments and order. The host skips the re-render after the
+card's own write, so the card keeps the source it wrote (the next edit builds on it) and asks for
+its problems again itself. A doc may hold several cards; see `flow_sdk/cards/`.
+
 **Extra tabs and the tag.** A renderer may declare `chrome(code)`: extra views of the block, each a
 tab with an optional counter between the main tab and Code, and the block's tag, drawn as the app's
 tag chip at the end of the tab row. The NodeView passes the view on screen to `render` as

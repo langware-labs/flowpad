@@ -10,6 +10,7 @@ Endpoints:
   containing folder asset; ``null`` when nothing owns the path. Never indexes.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Optional
 
@@ -119,6 +120,7 @@ async def get_asset_types():
 @router.get("/api/v1/assets/markdown-files")
 async def list_markdown_files(
     root: str = Query(..., description="Absolute filesystem path of the vault root to walk."),
+    under: Optional[str] = Query(default=None, description="A folder relative to root: list only that subtree."),
 ):
     """Walk a vault root for the ``.md`` files in its doc folders, honoring ``.gitignore``.
 
@@ -135,7 +137,9 @@ async def list_markdown_files(
         return JSONResponse(
             content={"status": "SUCCESS", "data": {"files": []}},
         )
-    files = walk_markdown_files(root_path)
+    # A whole-tree walk takes seconds on a big root: off the loop, or every WS message
+    # (a terminal's keystrokes included) waits behind it.
+    files = await asyncio.to_thread(walk_markdown_files, root_path, under)
     return JSONResponse(content={"status": "SUCCESS", "data": {"files": files}})
 
 

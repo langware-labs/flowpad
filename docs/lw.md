@@ -172,6 +172,8 @@ no index of their own.
 A block is whatever a markdown reader sees as a code block whose language is `statements`
 or `test_debug`: backticks or tildes, a fence of any length, indented up to three spaces (inside a
 list item). A block shown inside another fence, as the example above is, is text and not a block.
+The scan is `scan_fences` in `flow_sdk/lw/blocks.py`; cards (`flow_sdk/cards/`) read their
+`card` fences with it too, and a `card` block is never an lw block.
 
 ## The command
 

@@ -30,3 +30,4 @@ source_hash: ed511f9da710ac10
 - Opening a PC from an invite link works from a browser that is already signed in.
 - Projects in an instance's own workspace are indexed.
 - A failing desktop update feed no longer stops the engine update check.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

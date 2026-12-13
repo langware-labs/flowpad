@@ -193,6 +193,8 @@ describe('the generic pre-share step', () => {
     vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([
       { name: 'onepassword', title: '1Password', description: '', icon: '', config_fields: [{ name: 'account', label: 'Account', required: false }] },
     ] as never);
+    // Nothing found on this machine: the picker falls back to the manual vault form.
+    vi.spyOn(credentialsService, 'discoverManager').mockResolvedValue(null as never);
     const addVault = vi.spyOn(credentialsService, 'addVault').mockResolvedValue(undefined as never);
     const publish = vi.spyOn(credentialsService, 'publish').mockResolvedValue({ published: ['BRIGHT_DATA_API'] } as never);
     show();
@@ -203,7 +205,7 @@ describe('the generic pre-share step', () => {
     await waitFor(() => expect(screen.getByTestId('share-values-route-note').textContent).toMatch(/no secret manager yet/));
     fireEvent.click(screen.getByTestId('share-preshare-continue'));
     fireEvent.click(await screen.findByTestId('secret-manager-option-onepassword'));
-    fireEvent.change(screen.getByTestId('secret-vault-name'), { target: { value: 'team' } });
+    fireEvent.change(await screen.findByTestId('secret-vault-name'), { target: { value: 'team' } });
     fireEvent.change(screen.getByTestId('secret-vault-field-account'), { target: { value: 'acme' } });
     fireEvent.click(screen.getByTestId('secret-vault-save'));
 

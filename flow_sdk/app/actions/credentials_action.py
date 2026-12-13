@@ -67,6 +67,28 @@ async def credentials_action() -> ApiResponse:
             except ValueError as e:
                 return ApiFailResponse(message=str(e))
             return ApiSuccessResponse(data=status.model_dump(mode="json"))
+        if sub_path.startswith("managers/") or sub_path.startswith("cloud/") or sub_path == "cloud-link":
+            from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415
+
+            params = request_info.request.query_params
+            payload = (await request_info.get_post_data() or {}) if method == "POST" else {}
+            parts = sub_path.split("/")
+            if sub_path == "cloud-link":
+                if method == "GET":
+                    return ApiSuccessResponse(data=await svc.cloud_link(params.get("project_id") or ""))
+                return ApiSuccessResponse(data=await svc.set_cloud_link(
+                    payload.get("project_id") or "", payload.get("link"), as_default=bool(payload.get("as_default"))))
+            if parts[0] == "cloud" and len(parts) == 3 and parts[2] == "projects" and method == "GET":
+                return ApiSuccessResponse(data=await svc.cloud_projects(parts[1]))
+            if parts[0] == "managers" and len(parts) == 3:
+                name, verb = parts[1], parts[2]
+                if verb == "discover" and method == "GET":
+                    return ApiSuccessResponse(data=await svc.discover_manager(name, params.get("project_id") or ""))
+                if verb == "sign-in" and method == "POST":
+                    return ApiSuccessResponse(data=await svc.sign_in_manager(name))
+                if verb == "install" and method == "POST":
+                    return ApiSuccessResponse(data=await svc.install_manager(name))
+            return ApiFailResponse(message=f"Unknown {method} credentials/{sub_path}")
         if method == "GET" and sub_path in ("managers", "vaults", "active"):
             from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415
 
@@ -173,6 +195,8 @@ async def credentials_action() -> ApiResponse:
                 if sub_path == "vault-pick":
                     return ApiSuccessResponse(data=await svc.set_vault_pick(pid, payload.get("name") or ""))
                 if sub_path == "vault-global":
+                    if payload.get("spec"):
+                        await svc.prepare_vault(payload["spec"])
                     return ApiSuccessResponse(data=svc.set_global_vault(payload.get("spec")))
                 # The one route that answers VALUES: `flow secrets run` asks the backend to read, because the
                 # backend holds the manager's access (``credential_service.vault_read``). Everything else: names.

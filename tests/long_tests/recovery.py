@@ -49,8 +49,10 @@ import uuid
 import httpx
 import pytest
 
-from tests.test_settings import test_service_config
+from flow_sdk.builtin.agentic_process import session_status as ss
 from tests.adjustable_timeout import adjusted
+from tests.test_settings import test_service_config
+from tests.utils.session_status import set_status
 
 pytestmark = pytest.mark.skipif(
     not test_service_config.deep_testing,
@@ -273,7 +275,7 @@ async def test_proc_recovery_after_destruct(recovery_server):
     from flow_sdk.builtin.agentic_process import AgenticProcess
     proc = await AgenticProcess.get_by_id(process_id)
     assert proc is not None
-    proc.status = "running"  # simulate ghost state
+    set_status(proc, ss.READY)  # simulate ghost state
     await proc.save()
     # Re-fetch to confirm persistence
     proc = await AgenticProcess.get_by_id(process_id)

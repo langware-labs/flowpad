@@ -83,6 +83,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     stamp_cli_run_id,
     terminate_asyncio_process_tree,
     wait_for_asyncio_process_or_kill_tree,
+    worker_spawned,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
@@ -212,6 +213,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         #: The self-paced /loop's one pending wakeup (``scheduledFor``, epoch seconds), or None.
         self._pending_wakeup: float | None = None
         self._result_seen = False
+        self._result_ok = False  # the turn's result came back without is_error
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
         self._auth_failure, self._failure_taken = None, False  # (code, message): a 401/403 or "Not logged in"
 
@@ -304,7 +306,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._cron_jobs = await self._restored_cron_jobs(context)
         self._schedule_calls = {}
         self._pending_wakeup = None
-        self._result_seen = False
+        self._result_seen = self._result_ok = False
         self._auth_failure, self._failure_taken = None, False
         self._stderr_tail.clear()
         # A turn must never start on a token we already know is dead — the CLI
@@ -324,6 +326,12 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             yield error_frame(str(e))
             raise
 
+        # A cancel that landed before spawn stops the process creation.
+        if self._cancel_requested:
+            yield abort_status_frame()
+            yield final_end_frame()
+            return
+
         logger.info("ClaudeCLIStreamWorker: launching %s", " ".join(argv))
         self._process_run_id = stamp_cli_run_id(env)
 
@@ -336,12 +344,21 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_JSON_LINE_LIMIT_BYTES,
+                start_new_session=True,  # its own OS session, apart from the backend's (worker_identity)
             )
         except Exception as e:
             logger.exception("ClaudeCLIStreamWorker: spawn failed")
             message = f"spawn failed: {e}"
             yield error_frame(message)
             raise WorkerSpawnError("claude", message) from e
+        await worker_spawned(self, self._proc)
+
+        # A cancel that landed while the spawn was pending found no process to signal.
+        if self._cancel_requested:
+            await self._terminate_process()
+            yield abort_status_frame()
+            yield final_end_frame()
+            return
 
         # Deliver the prompt over stdin and KEEP the pipe open — it's the
         # channel ``close_session()`` uses for the graceful interrupt.
@@ -535,6 +552,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             add_dirs=list(context.add_dirs),
             plugin_dirs=list(context.plugin_dirs),
             disallowed_tools=context.disallowed_tools,
+            allowed_tools=context.allowed_tools,
+            ignore_user_instructions=context.ignore_user_instructions,
             # Debug is ALWAYS on for the headless per-turn spawn, redirected to
             # a file we own. This is not a tuning knob: the CLI's own auth /
             # token-refresh failures are only ever explained by this stream,
@@ -672,9 +691,14 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         except Exception:
             logger.warning("stderr drain error", exc_info=True)
 
-    def _fail_auth(self, failure: tuple[str, str] | None) -> None:  # first wins; reported at the turn's end, never a kill
+    def _fail_auth(
+        self, failure: tuple[str, str] | None
+    ) -> None:  # first wins; reported at the turn's end, never a kill
         if failure and self._auth_failure is None:
             self._auth_failure = failure
+
+    def turn_succeeded(self) -> bool:
+        return self._result_ok
 
     def turn_failure(self):
         """Taken once: a refused credential, or exit ≠ 0 before any result (not a user stop, not killed from outside)."""
@@ -687,7 +711,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             and not ended
             and not _killed_from_outside(proc.returncode)
         )
-        if self._failure_taken or not (self._auth_failure or crashed):
+        # A 401 the CLI retried past (a token renewed mid-turn) is not a failure: the turn answered.
+        if self._failure_taken or self._result_ok or not (self._auth_failure or crashed):
             return None
         self._failure_taken = True
         code, message = self._auth_failure or (
@@ -713,6 +738,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             return
         if event.get("type") == "result":
             self._result_seen = True
+            self._result_ok = not event.get("is_error")
         self._fail_auth(classify_auth(event))
         subtype = event.get("subtype")
         if subtype == "session_state_changed":

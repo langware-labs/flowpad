@@ -23,6 +23,8 @@ export interface SessionCardProps {
   /** URL-first: the caller navigates (`openDock(DockPointer.forLiveSession)`). */
   onOpen: () => void;
   /** Host + pending only: approve this live session only, for the kinds of turn left ticked. */
+  /** The other side's name as this viewer may read it (a ticket's requester reads the desk's, never a staffer's). */
+  otherName?: string | null;
   onApprove?: (turnKinds: string[]) => Promise<void>;
   onDecline?: () => Promise<void>;
   /** Either side, while live: end the session. */
@@ -106,6 +108,7 @@ function useSessionExpired(session: RemoteWorkerSession | null): boolean {
  */
 export function SessionCard({
   sessionId,
+  otherName,
   session,
   role,
   promptCount,
@@ -142,7 +145,7 @@ export function SessionCard({
   const running = state === 'active' && (session?.status === RemoteWorkerSessionStatus.RUNNING || !!promptLine);
   const host = session?.host_name?.trim() || t`the host`;
   const guest = session?.guest_name?.trim() || t`the guest`;
-  const other = role === 'host' ? guest : host;
+  const other = otherName || (role === 'host' ? guest : host);
   const Icon = iconForType(RemoteWorkerSession.type);
   // The host answering a request; a failed prompt on a live session.
   const answering = role === 'host' && state === 'pending';

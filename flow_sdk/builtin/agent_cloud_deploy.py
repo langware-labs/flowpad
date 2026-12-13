@@ -24,10 +24,12 @@ from flow_sdk.schema.data_spec.credential_contract import is_valid_environment
 from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
     REQUIREMENT_FUNDING,
+    REQUIREMENT_TOOL,
     REQUIREMENT_VARIABLE,
 )
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.token_allocation_spec import TokenAllocationSpec
+from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agent import Agent
@@ -73,13 +75,19 @@ class DeployRequest(DataSpec):
     main_agent_id: Optional[str] = None
     #: How the main agent answers people (the hub's private mode): ``private`` gives each person their own
     #: machine on their first message; with it the channels it is reached on and its idle pause. Absent: shared.
-    agent_mode: Optional[Literal["shared", "private"]] = None
+    agent_mode: Optional[Literal[AgentMode.SHARED, AgentMode.PRIVATE]] = None
     channels: Optional[list[Literal["email", "slack", "chat_api"]]] = None
     idle_pause_seconds: Optional[int] = Field(default=None, ge=60)
     #: Who the machine signs in as: ``agent`` (the main agent's Identity, shared by its machines),
     #: ``deployment`` (an Identity of this placement alone), ``user`` (the owner) or ``none``. Absent: the hub's
     #: default (``agent`` with a main agent, else ``none``).
     identity: Optional[Literal["none", "agent", "deployment", "user"]] = None
+    #: The person's own machine (an enrolled ``user_machine`` node) to deploy on instead of a cloud box. Only
+    #: named here: the hub accepts it for a node the caller owns and an agent that is not open to others.
+    node_id: Optional[str] = None
+    #: The person confirmed moving ``deployment_id`` to the machine this deploy names: the hub sets the same
+    #: deployment up there and cleans the old machine only once it runs.
+    confirm_move: Optional[bool] = None
 
     @field_validator("provider", mode="before")
     @classmethod
@@ -107,12 +115,28 @@ class DeployRequest(DataSpec):
 
     @property
     def mode_fields(self) -> dict[str, Any]:
-        """The agent-mode fields as given, for the hub's ``deploy`` (which owns their meaning)."""
-        return self.model_dump(include={"agent_mode", "channels", "idle_pause_seconds", "identity"}, exclude_none=True)
+        """The agent-mode fields, the own machine and a confirmed move as given, for the hub's ``deploy`` (which
+        owns their meaning)."""
+        return self.model_dump(
+            include={"agent_mode", "channels", "idle_pause_seconds", "identity", "node_id", "confirm_move"},
+            exclude_none=True,
+        )
 
 
 class DeployRunning(RuntimeError):
     """A deploy of this project is already running; a second would race it for the same placement."""
+
+
+class AlreadyPlaced(RuntimeError):
+    """The main agent runs on another machine than the one this deploy names, and no move was confirmed."""
+
+    def __init__(self, agent: str, machine: str, deployment_id: str) -> None:
+        super().__init__(
+            f"{agent} already runs on {machine}. Nothing was deployed. To move it here, deploy again with "
+            "confirm_move (CLI: --move)."
+        )
+        self.machine = machine
+        self.deployment_id = deployment_id
 
 
 @dataclass
@@ -136,6 +160,9 @@ class DeployContext:
     source_ref: Optional[str] = None
     #: ``DeployRequest.mode_fields``, sent with the hub's deploy.
     mode_fields: dict[str, Any] = field(default_factory=dict)
+    #: The deployment a confirmed move takes to another machine, as it was: until the move succeeds, its old
+    #: machine still runs it.
+    move_from: Optional["Deployment"] = None
 
 
 @dataclass(frozen=True)
@@ -161,18 +188,72 @@ async def _share_dependencies(ctx: DeployContext) -> None:
 async def _unplaced(ctx: DeployContext) -> Optional[str]:
     """This project's placement on the same provider and environment with the same main agent: a deploy
     continues it, planned or already on a machine, so its stored values and the triggers that run on it
-    keep their deployment id. The hub brings a placed one's machine to the new commit in place."""
+    keep their deployment id. The hub brings a placed one's machine to the new commit in place.
+
+    A deploy to the person's own machine (``node_id``) continues only the placement already on that machine:
+    naming any other would put it there."""
     from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+    from flow_sdk.config import ComputeProviderType  # noqa: PLC0415
 
+    node_id = ctx.mode_fields.get("node_id")
     row = await Deployment.find_existing(
         str(ctx.project.typeid),
-        ctx.provider or DEFAULT_CLOUD_PROVIDER,
+        ComputeProviderType.USER_MACHINE.value if node_id else ctx.provider or DEFAULT_CLOUD_PROVIDER,
         environment=ctx.environment or DEFAULT_CLOUD_ENVIRONMENT,
+        node_id=node_id,
     )
     if row is None:
         return None
     return str(row.id) if row.main_agent_id == _main_typeid(ctx) else None
+
+
+async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
+    """The main agent's deployment on another machine than the one this deploy names, which deploying would have to
+    move. None when it already runs there (a redeploy) or nowhere else. A cloud deploy only moves it off a person's
+    own machine. The deploy dialogs ask the same question (``MoveDeployment.tsx``)."""
+    from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+    from flow_sdk.config import ComputeProviderType  # noqa: PLC0415
+
+    if ctx.agent is None or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
+        return None
+    node_id = ctx.mode_fields.get("node_id")
+    if ctx.deployment_id:
+        # A named deployment with no provider and no node is a redeploy of it, wherever it is.
+        if not node_id and not ctx.provider:
+            return None
+        rows = [await Deployment.get_by_id(ctx.deployment_id)]
+    else:
+        rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
+    placed = [
+        row
+        for row in rows
+        if row is not None
+        and row.main_agent_id == _main_typeid(ctx)
+        and row.target.provider != ComputeProviderType.LOCAL
+        and row.compute_node_id
+        and row.agent_mode != AgentMode.PRIVATE
+        and not row.template_deployment_id
+    ]
+    if node_id:
+        return None if any(row.compute_node_id == node_id for row in placed) else next(iter(placed), None)
+    provider = ctx.provider or DEFAULT_CLOUD_PROVIDER
+    if any(row.target.provider == provider for row in placed):
+        return None
+    return next((row for row in placed if row.target.provider == ComputeProviderType.USER_MACHINE.value), None)
+
+
+async def _machine_name(row: "Deployment") -> str:
+    """The name of the machine *row* runs on, as the hub knows it; the deployment's own name when it cannot say."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+    try:
+        node = await HubProxy.call("GET", "compute_node", row.compute_node_id, quiet=True)
+    except HubError:
+        node = None
+    return str((node or {}).get("name") or row.name)
 
 
 def _main_typeid(ctx: DeployContext) -> Optional[str]:
@@ -196,7 +277,7 @@ async def _plan(ctx: DeployContext) -> None:
     if ctx.deployment_id:
         ctx.deployment = await plan(ctx.deployment_id)
         return
-    found = await _unplaced(ctx)
+    found = str(ctx.move_from.id) if ctx.move_from else await _unplaced(ctx)
     try:
         ctx.deployment = await plan(found)
     except HubError as exc:
@@ -207,17 +288,35 @@ async def _plan(ctx: DeployContext) -> None:
         from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
 
         await Deployment.mirror_hub_row({"id": found}, "delete")
+        ctx.move_from = None
         ctx.deployment = await plan(None)
 
 
 async def _store_values(ctx: DeployContext) -> None:
-    # Into the placement's own store, the one the readiness gate reads next.
-    from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
+    # Into the placement's own store, the one the readiness gate reads next; the hub places all of it on the machine.
+    from flow_sdk.builtin.credential_service import (  # noqa: PLC0415
+        credential_named,
+        save_credential,
+        set_credential_by_name,
+        template_named,
+    )
+    from flow_sdk.schema.data_spec.credential_contract import SCOPE_USER  # noqa: PLC0415
 
-    for credential, values in (ctx.values or {}).items():
-        await set_credential_by_name(
-            credential, values, project_id=str(ctx.project.id), deployment_id=str(ctx.deployment.id)
-        )
+    deployment_id = str(ctx.deployment.id)
+    for name, values in (ctx.values or {}).items():
+        # A bare variable the agent reads by name (``{VAR: {VAR: value}}``) has no credential yet. Declared for this
+        # person, not in the project: a deploy must not dirty the checkout it deploys.
+        bare = list(values) == [name] and not (await credential_named(name, ctx.project) or await template_named(name))
+        if bare:
+            await save_credential(
+                manifest={"name": "", "vars": {name: {}}},
+                scope=SCOPE_USER,
+                values=values,
+                deployment_id=deployment_id,
+                auto_declare=True,
+            )
+            continue
+        await set_credential_by_name(name, values, project_id=str(ctx.project.id), deployment_id=deployment_id)
 
 
 async def _check_readiness(ctx: DeployContext) -> str:
@@ -230,7 +329,8 @@ async def _check_readiness(ctx: DeployContext) -> str:
         raise NotReady(ctx.ready, ctx.deployment)
     if ctx.agent is None:
         return ""
-    return "; ".join([*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready)])
+    tools = [i.fix for i in ctx.ready.advisories() if i.requirement.kind == REQUIREMENT_TOOL]
+    return "; ".join([*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready), *tools])
 
 
 def funding_warnings(agent: "Agent", ready: "ReadinessSpec") -> list[str]:
@@ -288,7 +388,10 @@ async def _start_machine(ctx: DeployContext) -> None:
         # A transport failure (the load balancer dropped the answer): the hub's push into the local row is the answer.
         if exc.status_code == 0 and exc.kind is HubFailureKind.OFFLINE:
             logger.warning("deploy of %s lost the hub's answer (%s); waiting for its push", ctx.project.id, exc)
-            await wait_until_placed(str(ctx.deployment.id))
+            # A move's row already has a machine: the one it is leaving is not the answer.
+            await wait_until_placed(
+                str(ctx.deployment.id), leaving=ctx.move_from.compute_node_id if ctx.move_from else None
+            )
             return
         if blockers := dependency_blockers(exc.data):
             # Said as what to do, not as a status code: the person deploying reads this.
@@ -354,22 +457,13 @@ async def run_deployment_steps(
     names the planned placement the deploy is for; none plans a new one.
 
     The answer: where the activity reports, and the placement it lands on. Single-flight per project: a deploy
-    already running raises :class:`DeployRunning`.
+    already running raises :class:`DeployRunning`. A main agent that runs on another machine raises
+    :class:`AlreadyPlaced`, before anything is done, unless ``mode_fields`` confirms the move.
     """
     from flow_sdk.activity import Activity  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import DEPLOY_TIMEOUT  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
-    subject = str(project.typeid)
-    try:
-        # Held for as long as the hub may take to place the machine; a holder past it is claimable again.
-        root = Activity.try_claim(DEPLOY_ACTIVITY, subject_entity=subject, timeout_seconds=int(DEPLOY_TIMEOUT.read))
-    except RuntimeError as exc:
-        raise DeployRunning(f"{project.name or project.id} is already being deployed") from exc
-    # The whole outline before any step starts: every step is on the screen, pending, at once.
-    root.label(f"Deploy {project.name or project.id}").plan(
-        [{"name": step.name, "label": step.label} for step in DEPLOYMENT_STEPS]
-    )
     ctx = DeployContext(
         project,
         main_agent,
@@ -383,6 +477,21 @@ async def run_deployment_steps(
         source_kind=source_kind,
         source_ref=source_ref,
         mode_fields=dict(mode_fields or {}),
+    )
+    if elsewhere := await _placed_elsewhere(ctx):
+        if not ctx.mode_fields.get("confirm_move"):
+            name = main_agent.name or str(main_agent.id)
+            raise AlreadyPlaced(name, await _machine_name(elsewhere), str(elsewhere.id))
+        ctx.move_from = elsewhere
+    subject = str(project.typeid)
+    try:
+        # Held for as long as the hub may take to place the machine; a holder past it is claimable again.
+        root = Activity.try_claim(DEPLOY_ACTIVITY, subject_entity=subject, timeout_seconds=int(DEPLOY_TIMEOUT.read))
+    except RuntimeError as exc:
+        raise DeployRunning(f"{project.name or project.id} is already being deployed") from exc
+    # The whole outline before any step starts: every step is on the screen, pending, at once.
+    root.label(f"Deploy {project.name or project.id}").plan(
+        [{"name": step.name, "label": step.label} for step in DEPLOYMENT_STEPS]
     )
 
     async def run(steps: list[DeployStep]) -> None:
@@ -402,7 +511,8 @@ async def run_deployment_steps(
             reason = str(exc) or type(exc).__name__
             root.fail(reason)
             logger.warning("cloud deploy of %s failed: %s", subject, exc)
-            await _record_deploy_failed(ctx.deployment, reason)
+            if ctx.move_from is None:  # a failed move leaves the deployment running where it was
+                await _record_deploy_failed(ctx.deployment, reason)
             await _tell_deploy_failed(project, reason)
             return
         root.done()
@@ -425,6 +535,7 @@ async def run_deployment_steps(
 __all__ = [
     "DEPLOY_ACTIVITY",
     "DEPLOYMENT_STEPS",
+    "AlreadyPlaced",
     "DeployRequest",
     "DeployRunning",
     "dependency_blockers",

@@ -8,7 +8,7 @@ from flow_sdk.responses.response import ApiResponse
 
 # Wire ``status`` values for a live process — the raw lifecycle FSM value is
 # emitted verbatim now (turn-in-flight is the separate ``busy`` boolean).
-LIVE_WIRE_STATUSES = {"running"}
+LIVE_WIRE_STATUSES = {"ready"}  # a started session rests ready for a prompt
 pytestmark = pytest.mark.usefixtures("usable_claude_source")
 
 # Raw ``worker_status`` is nullable on the wire (None = "nothing found yet").
@@ -69,7 +69,7 @@ async def test_process_status_running_after_atomic_create(bootstrapped_client):
     _, process_id = await _create_process(bootstrapped_client, compute_node_id)
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Expected live wire status (running) after atomic-start, got {entity.get('status')}"
+    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Expected live wire status (ready) after atomic-start, got {entity.get('status')}"
     # Worker is transcript-derived; pre-prompt it can be idle/initializing/waiting.
     assert entity.get("worker_status") in PRE_PROMPT_WORKER_STATUSES, (
         f"Expected pre-prompt worker_status, got {entity.get('worker_status')}"
@@ -94,7 +94,7 @@ async def test_process_status_after_start(bootstrapped_client):
     assert result.status == "SUCCESS", f"open failed: {result.message}"
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Expected live wire status (running) after open, got {entity.get('status')}"
+    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Expected live wire status (ready) after open, got {entity.get('status')}"
     assert entity.get("worker_status") in TRANSCRIPT_DERIVED_WORKER_STATUSES, (
         f"Expected transcript-derived worker_status, got {entity.get('worker_status')}"
     )
@@ -136,12 +136,12 @@ async def test_process_status_after_kill_pty(bootstrapped_client):
     await asyncio.sleep(0.5)
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") == "stopped", f"Expected stopped after exit, got {entity.get('status')}"
+    assert entity.get("status") == "closed", f"Expected closed after exit, got {entity.get('status')}"
 
 
 @pytest.mark.asyncio
 async def test_process_status_full_lifecycle(bootstrapped_client):
-    """Full lifecycle: createProcess (atomic) -> running -> open (idempotent) -> stopped.
+    """Full lifecycle: createProcess (atomic) -> ready -> open (idempotent) -> closed.
 
     ``createProcess`` now spawns the linked Shell + PTY before returning, so the
     process is RUNNING from step 1; ``/open`` is the idempotent reattach path.
@@ -152,12 +152,12 @@ async def test_process_status_full_lifecycle(bootstrapped_client):
     _, process_id = await _create_process(bootstrapped_client, compute_node_id)
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Step 1: Expected live wire status (running) after atomic-start, got {entity.get('status')}"
+    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Step 1: Expected live wire status (ready) after atomic-start, got {entity.get('status')}"
     assert entity.get("worker_status") in PRE_PROMPT_WORKER_STATUSES, (
         f"Step 1: Expected pre-prompt worker_status, got {entity.get('worker_status')}"
     )
 
-    # 2. Open shell → idempotent reattach; lifecycle stays running.
+    # 2. Open shell → idempotent reattach; lifecycle stays ready.
     resp = await bootstrapped_client.post(
         f"/api/v1/graph/agentic_process/{process_id}/open",
         json={"instruction": "hi"},
@@ -167,7 +167,7 @@ async def test_process_status_full_lifecycle(bootstrapped_client):
     assert result.status == "SUCCESS", f"open failed: {result.message}"
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Step 2: Expected live wire status (running), got {entity.get('status')}"
+    assert entity.get("status") in LIVE_WIRE_STATUSES, f"Step 2: Expected live wire status (ready), got {entity.get('status')}"
     assert entity.get("worker_status") in TRANSCRIPT_DERIVED_WORKER_STATUSES, (
         f"Step 2: Expected transcript-derived worker_status, got {entity.get('worker_status')}"
     )
@@ -187,7 +187,7 @@ async def test_process_status_full_lifecycle(bootstrapped_client):
     await asyncio.sleep(0.5)
 
     entity = await _get_process_entity(bootstrapped_client, process_id)
-    assert entity.get("status") == "stopped", f"Step 3: Expected stopped after exit, got {entity.get('status')}"
+    assert entity.get("status") == "closed", f"Step 3: Expected closed after exit, got {entity.get('status')}"
 
     # Verify session_id preserved and shell_id retained for shell reuse
     assert entity.get("session_id") == worker_sid, "session_id should be preserved after exit"

@@ -52,12 +52,13 @@ VENDOR_TOKENS = re.compile("|".join((
 #: ``path regex -> why`` for files whose every mention is a vendor's word.
 EXEMPT_FILES = {
     r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/gmail/": "Gmail over IMAP: the INBOX folder and its helpers",
+    r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/outlook/": "Microsoft Graph: the Inbox mail folder (`mailFolders/inbox`) and Outlook's inbox URL",
     r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agentmail/": "AgentMail's API: an inbox is its resource and `inbox` its config key",
     r"^tests/long_tests/test_(agentmail_roundtrip|blocks_email_workflow)\.py$": "live AgentMail legs create and delete the vendor's inboxes",
     r"^flow_sdk/server/icons/|^examples/icon-gallery/|^docs/icons(_map\.html|\.md)$": "the lucide icon set and its catalogs",
     r"^flow_sdk/system_projects/flowpad_assistant/migrations/0\.2\.26/": "a shipped historical migration",
     r"^tests/unit/test_no_bare_inbox_name\.py$": "this guard",
-    r"^flow_sdk/system_projects/flowpad_assistant/releases/[^/]+/RELEASE_NOTES\.md$": "generated release notes: plain English for users, written per release",
+    r"^flow_sdk/system_projects/flowpad_assistant/releases/[^/]+/(RELEASE_NOTES|BUG_FIXES)\.md$": "generated release notes and bug-fix lists: plain English for users, written per release",
     r"^flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/|^flow_sdk/system_projects/flowpad_assistant/agentic-assets/agent/linkedin-reader/|^flow_sdk/system_projects/flowpad_assistant/\.claude/agents/linkedin_analyzer\.md$": "LinkedIn's own word: its messaging page is the inbox, and `inbox` the driver's mailbox key",
 }
 

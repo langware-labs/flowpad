@@ -16,7 +16,7 @@
  * `watchQuery` and their releases, the WS handlers (`onDataOp`, `onFlowData`,
  * `onPtyOutputMessage`). The only stand-in is the HTTP boundary, `apiClient`.
  */
-import { AgenticProcess, dataManager, ProcessStatus, QueryRequest, Shell, ShellStatus, Tab, TypeId } from '@sdk';
+import { AgenticProcess, dataManager, SessionStatus, QueryRequest, Shell, ShellStatus, Tab, TypeId } from '@sdk';
 import apiClient from '@sdk/client';
 import { ConnectionManager } from '@sdk/websocket';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,7 +47,7 @@ const shellJson = (i: number, extra: object = {}) => ({
 const procJson = (i: number, extra: object = {}) => ({
   type: AgenticProcess.type,
   id: uuid(200_000 + i),
-  status: ProcessStatus.RUNNING,
+  status: SessionStatus.READY,
   visible: true,
   pty_mode: true,
   shell_id: uuid(100_000 + i),
@@ -177,7 +177,7 @@ describe('what is still in use is never evicted', () => {
     Tab.fromResponse([tabJson(1) as never]);
     const shell = new Shell(shellJson(1) as never);
     // Ended, but its tab is open: the session is on screen.
-    const proc = new AgenticProcess(procJson(1, { status: ProcessStatus.STOPPED }) as never);
+    const proc = new AgenticProcess(procJson(1, { status: SessionStatus.CLOSED }) as never);
 
     for (const typeId of [tabId(1), shell.typeId, proc.typeId]) {
       const unsubscribe = subscribe(typeId);
@@ -215,7 +215,7 @@ describe('what is still in use is never evicted', () => {
 
   it('a headless process (no tab) is not retired by ending', () => {
     const proc = new AgenticProcess(procJson(1, { pty_mode: false, visible: false }) as never);
-    op(proc.typeId, 'update', procJson(1, { pty_mode: false, visible: false, status: ProcessStatus.STOPPED }));
+    op(proc.typeId, 'update', procJson(1, { pty_mode: false, visible: false, status: SessionStatus.CLOSED }));
     subscribe(proc.typeId)();
     expect(cached(proc.typeId)).toBe(proc);
   });
@@ -313,11 +313,11 @@ describe('an entity that leaves the cache frees its flow-data stream', () => {
     expect(proc.artifacts).toHaveLength(1);
 
     // The worker ends: the tab is still open, the session is still on screen.
-    op(proc.typeId, 'update', procJson(1, { status: ProcessStatus.STOPPED }));
+    op(proc.typeId, 'update', procJson(1, { status: SessionStatus.CLOSED }));
     expect(cached(proc.typeId)).toBe(proc);
 
     // The tab closes while its panel is still mounted: the view's own references keep it.
-    op(proc.typeId, 'update', procJson(1, { status: ProcessStatus.STOPPED, visible: false }));
+    op(proc.typeId, 'update', procJson(1, { status: SessionStatus.CLOSED, visible: false }));
     expect(cached(proc.typeId)).toBe(proc);
     expect(rows(proc)).toBe(300);
 

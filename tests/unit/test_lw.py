@@ -112,7 +112,7 @@ def test_a_refused_put_writes_nothing(tmp_path):
         ("statements", "machine_access.x", {"depends_on": ["nobody.has.this"], "statements": [{"text": "x"}]}, "no block or doc has this tag"),
         ("statements", "machine_access.x", {"statements": [{"id": "S1", "text": "x"}]}, "a statement has no id"),
         ("statements", "machine_access.x", {"statements": [{"text": "x", "requirements": ["y"]}]}, "a statement has no requirements"),
-        ("statements", "machine_access.x", {"statements": [{"text": "x", "basis": "guessed"}]}, "'stated' or 'proven'"),
+        ("statements", "machine_access.x", {"statements": [{"text": "x", "basis": "guessed"}]}, "'stated', 'proven' or 'proposed'"),
         ("statements", "machine_access.x", {"statements": [{"text": "x", "about": ["../x.py"]}]}, "a path inside the project"),
         ("statements", "machine_access.x", {"statements": []}, "at least 1 item"),
         ("statements", "machine_access.x", {"statements": [{"text": "x"}], "extra": 1}, "extra: unknown field"),

@@ -47,10 +47,6 @@ async def _arrive(rule: Trigger, fm: FlowMessage) -> None:
     await _fire_tag_trigger(str(rule.id), event)
 
 
-def _queued(process: AgenticProcess) -> list[str]:
-    return [e["prompt"] for e in process.queue.read()["entries"]]
-
-
 @async_context
 async def test_the_first_reply_wakes_the_session_once_with_the_reply():
     process, conv, _, rule = await _setup()
@@ -59,7 +55,7 @@ async def test_the_first_reply_wakes_the_session_once_with_the_reply():
     await _arrive(rule, await _message(conv.id, "Team, most leads are small"))
     await _arrive(rule, await _message(conv.id, "oh and also"))
 
-    queued = _queued(process)
+    queued = process.queue.prompts
     assert len(queued) == 1
     assert "pick the hero plan" in queued[0] and '"Team, most leads are small"' in queued[0]
     assert "--reply-to" in queued[0]
@@ -74,10 +70,10 @@ async def test_a_live_session_line_is_not_the_reply():
     await line.save()
 
     await _arrive(rule, line)
-    assert _queued(process) == []
+    assert process.queue.prompts == []
 
     await _arrive(rule, await _message(conv.id, "exit 0"))
-    assert len(_queued(process)) == 1
+    assert len(process.queue.prompts) == 1
 
 
 @async_context
@@ -88,7 +84,7 @@ async def test_a_message_the_session_wrote_is_not_the_reply():
 
     await _arrive(rule, own)
 
-    assert _queued(process) == []
+    assert process.queue.prompts == []
 
 
 @async_context
@@ -98,7 +94,7 @@ async def test_a_reply_that_came_while_nothing_listened_fires_when_armed():
 
     await arm_trigger(await Trigger.get_by_id(rule.id), replace=True)
 
-    assert len(_queued(process)) == 1 and '"Enterprise"' in _queued(process)[0]
+    assert len(process.queue.prompts) == 1 and '"Enterprise"' in process.queue.prompts[0]
 
 
 @async_context
@@ -117,7 +113,8 @@ async def test_an_unanswered_wait_is_cancelled_with_a_message():
     assert said.card()["status"] == "expired" and said.card()["session"] == str(process.typeid)
     assert said.text == "Nobody replied to “Which plan should we lead with?” within 3 days, so the follow-up was not sent."
     await _arrive(spent, await _message(conv.id, "late answer"))
-    assert _queued(process) == []
+    [told] = process.queue.prompts  # the session hears its wait expired — and nothing of the late answer
+    assert "expired" in told and "late answer" not in told
 
 
 @async_context
@@ -128,7 +125,8 @@ async def test_a_wait_past_its_time_never_fires():
 
     await _arrive(rule, await _message(conv.id, "Team"))
 
-    assert _queued(process) == []
+    [told] = process.queue.prompts  # told that it expired, never woken with the answer
+    assert "expired" in told and "Team" not in told
 
 
 @async_context
@@ -146,7 +144,7 @@ async def test_the_sessions_own_send_is_not_the_reply():
                              pending_send=True, origin_process=process.id)
     await settle()
 
-    assert _queued(process) == []
+    assert process.queue.prompts == []
 
 
 @pytest.mark.parametrize("how, status", [("cancelled", "cancelled"), ("reply", "done")])

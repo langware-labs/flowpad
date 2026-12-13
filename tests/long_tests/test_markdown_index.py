@@ -180,10 +180,9 @@ async def test_markdown_index_cold_build(
         workdir=str(docs_root),
         cli_config=({"model": m} if (m := model_for(worker_id, ModelTier.MD)) else {}),
     )
-    # Never launched, so readiness is the transport's: a fresh PTY process waits for
-    # its worker, a fresh headless one (deepagents is headless-only) takes the first
-    # prompt at once — see ``is_ready_from_busy``.
-    assert is_ready_for_input(process) is (process.pty_mode is False)
+    # Never launched: a fresh session is saved ``ready`` on either transport, so it
+    # takes its first prompt at once — see ``session_status.accepts_prompt``.
+    assert is_ready_for_input(process) is True
 
     assert_prompt_ok(await process.prompt(_rebuild_instruction(docs_root, str(root_index.typeid))))
 

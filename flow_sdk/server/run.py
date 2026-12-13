@@ -206,7 +206,10 @@ def main():
     reload_enabled = settings.reload_enabled
     _register_stack_dump(settings.logs_dir / "server" / "stacks.log")
 
-    print(f"Starting Flowpad server at http://{host}:{port}")
+    from flow_sdk._version import __version__  # noqa: PLC0415
+
+    # The version is in the log of every start: a diagnosis dates data by the version that wrote it.
+    print(f"Starting Flowpad server version={__version__} at http://{host}:{port}")
     print(f"Bootstrap endpoint: http://{host}:{port}/api/v1/graph/bootstrap")
     if reload_enabled:
         print("Auto-reload: enabled (watching *.py files)")
@@ -248,8 +251,23 @@ def main():
     # Before uvicorn starts anything, so nothing spawns with the launch PATH. The lifespan's
     # capability sweep reads the login shell again later; that one is a refresh, not this.
     _adopt_terminal_path(terminal_path)
+    _stop_turns_on_exit()
     uvicorn.run(target, **uvicorn_kwargs)
     _release_singleton_lock()
+
+
+def _stop_turns_on_exit() -> None:
+    """On SIGTERM/SIGINT end the running chat turns first: uvicorn's graceful stop waits for every open
+    response, and a turn's prompt stream stays open until the turn ends (minutes)."""
+    original = uvicorn.Server.handle_exit
+
+    def handle_exit(self, sig, frame):
+        from flow_sdk.builtin.agentic_process.agentic_process import stop_prompt_workers
+
+        stop_prompt_workers()
+        original(self, sig, frame)
+
+    uvicorn.Server.handle_exit = handle_exit
 
 
 if __name__ == "__main__":

@@ -31,9 +31,10 @@ class OpenCodeAgentOptions(AgentOptions):
     """Builds OpenCode CLI argv for headless JSON streaming or visible PTY mode."""
 
     EXECUTABLE = "opencode"
-    # ``opencode run [message..]`` takes the prompt as a positional; there is no
-    # stdin prompt channel.
-    PROMPT_CHANNEL = "argv"
+    # ``opencode run`` reads the prompt from stdin. Never the ``[message..]`` positional: it
+    # wraps an argument that holds a space in quotes and escapes the quotes inside it, so the
+    # model (and the prompt hook) would get a prompt the user did not write.
+    PROMPT_CHANNEL = "stdin"
     # No system-prompt flag: the composed system prompt rides the generated config (``apply_instruction_assets``).
 
     def __init__(

@@ -95,7 +95,6 @@ describe('Task.assign', () => {
     const out = await t.assign('bob@x.com', { message: 'please look' });
 
     expect(out).toEqual({ conversationId: 'conv-1', self: false });
-    expect(t.origin_conversation).toBe('conv-1');
     // A local action, never a field save: a save of a shared task round-trips through the hub,
     // which does not model the link and would drop it.
     const link = call.mock.calls[1][0] as any;

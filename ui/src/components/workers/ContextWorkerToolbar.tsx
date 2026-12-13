@@ -21,7 +21,7 @@ export const WORKER_ICON_BUTTON_CLASS =
   'inline-flex h-7 w-7 items-center justify-center rounded border border-border text-foreground transition-colors hover:bg-muted disabled:opacity-50 aria-disabled:opacity-50';
 
 /** A message header's hover-revealed icon button (needs a `group` ancestor). */
-export const MESSAGE_ROW_ICON_BUTTON_CLASS =
+const MESSAGE_ROW_ICON_BUTTON_CLASS =
   'rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100';
 
 /** Row style for the `menu-list` variant — shared by the vendor rows, the

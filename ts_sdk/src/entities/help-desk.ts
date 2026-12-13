@@ -19,6 +19,8 @@ export interface HelpDeskCard {
   display_name: string;
   avatar_url: string | null;
   enabled: boolean;
+  /** The support agent's address: mail to it from a person who added the desk opens a ticket. Null: no email. */
+  email_address?: string | null;
 }
 
 /** The roles that make a person staff: Reader lists the queue, Runner picks up and answers. */
@@ -101,7 +103,12 @@ export async function helpDeskCard(deskId: string): Promise<HelpDeskCard> {
 export interface HelpDeskProject {
   id: string;
   name?: string | null;
-  helpdesk?: { enabled?: boolean; display_name?: string | null; auto_close_days?: number } | null;
+  helpdesk?: {
+    enabled?: boolean;
+    display_name?: string | null;
+    auto_close_days?: number;
+    email_address?: string | null;
+  } | null;
 }
 
 /** A project that is a help desk: on, or off but still named as one. */
@@ -216,6 +223,11 @@ export async function openTeamConversation(ticketId: string, text: string, menti
   return team.id;
 }
 
+/** A staffer opened the ticket: its team conversation says so (once per person; the hub opens one if needed). */
+export async function ticketViewed(ticketId: string): Promise<void> {
+  await dataManager.callAction(hubAction('viewed', 'conversation', ticketId, 'POST'));
+}
+
 /** Which side of a ticket a desk's agent works. Mirrors the backend's `HelpdeskAgentSide`. */
 export enum HelpDeskAgentSide {
   /** Answers the customer. */
@@ -225,10 +237,22 @@ export enum HelpDeskAgentSide {
 }
 
 /** One of a desk's optional agents, as the desk's page sets it up: the side it works. */
+/** How the agent's actions are permitted, chosen at setup. */
+export enum HelpDeskAgentPermissions {
+  /** Every action runs without asking (dangerously skip permissions). */
+  SKIP = 'bypassPermissions',
+  /** Claude's auto mode: some risky actions are blocked. */
+  AUTO = 'auto',
+}
+
 export interface HelpDeskAgent {
   desk_project_id: string;
   side: HelpDeskAgentSide;
   instructions?: string;
+  permissions?: HelpDeskAgentPermissions;
+  /** Its email channel: the support agent answers customers who write by email; the team agent's report goes to `team_email`. */
+  email?: boolean;
+  team_email?: string | null;
   agent_id?: string | null;
   agent_name?: string | null;
 }
@@ -241,8 +265,7 @@ export async function helpDeskAgents(deskId: string): Promise<HelpDeskAgent[]> {
   return (await dataManager.callAction<unknown, HelpDeskAgent[]>(action)) ?? [];
 }
 
-/** Make one of the desk's agents: the agent, its source on the desk, and its deployment -- the support agent's in
- *  the cloud, the team agent's on this computer. */
+/** Make one of the desk's agents: the agent, its source on the desk, and its deployment on this computer. */
 export async function createHelpDeskAgent(agent: HelpDeskAgent, deskName: string): Promise<HelpDeskAgent> {
   const action = new ActionInfo('helpdesk-agent', null, null, 'POST');
   action.bodyParameters = { ...agent, desk_name: deskName };

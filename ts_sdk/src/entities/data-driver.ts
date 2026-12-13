@@ -66,6 +66,14 @@ export interface ConfigSchema {
 /** What a driver's items ARE — the base its source class extends (files, records, messages). */
 export type DataSourceFamily = 'object' | 'record' | 'message';
 
+/** A driver's limits as the engine applies them (`DriverLimitsSpec`); null = none. */
+export interface DriverLimits {
+  read_seconds?: number | null;
+  send_seconds?: number | null;
+  concurrent_reads?: number | null;
+  concurrent_sends?: number | null;
+}
+
 /** One channel a multi-channel driver offers as a choice of its own (`DriverOfferSpec`): a tile that
  *  opens the driver's form already set (`preset`) and asking only for `fields`. */
 export interface DriverOffer {
@@ -77,6 +85,8 @@ export interface DriverOffer {
   preset?: Record<string, string>;
   fields?: string[];
   featured?: boolean;
+  /** Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there. */
+  sign_in_url?: string;
 }
 
 /** One declared setup stage: its id, what the UI calls it, and the wizard that completes it. */
@@ -130,6 +140,10 @@ export interface IDataDriver extends IEntity {
   group_icon_name?: string;
   /** The name a new source starts with ("Flow WhatsApp agent"); blank → the title. */
   default_name?: string;
+  /** How long one read or send may take and how many run at once, as the manifest declares them. */
+  limits?: DriverLimits;
+  /** What the engine runs them under: `limits` with the family's defaults filled (a message channel: 30s). */
+  applied_limits?: DriverLimits;
   /** The record kind a source row carries (`datasource.api.slack`). */
   kind?: string;
   /** Always `source`: the folder's own `source.py`. */
@@ -208,6 +222,8 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
   default_name: string = '';
   /** Channels of this driver that are tiles of their own in the add picker. */
   offers: DriverOffer[] = [];
+  limits: DriverLimits = {};
+  applied_limits: DriverLimits = {};
   kind: string = '';
   runtime: string = 'source';
   load_error: string = '';

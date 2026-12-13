@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 
 const KEEP = 30; // newest reports kept; older ones are pruned on write
 
@@ -39,17 +40,20 @@ async function bounded(fn, ms, onTimeout = { error: `no answer within ${ms} ms` 
  * @param {Electron.App} o.app
  * @param {(url: string) => string} o.redactUrl
  * @param {() => Promise<object>} [o.backendHealth]
+ * @param {object} [o.watch]   what main saw before the failure: { visibility, heartbeatGaps, unresponsiveAt }
+ * @param {() => Promise<object>} [o.topProcesses]  the machine's biggest processes (see listTopProcesses)
  */
-async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth }) {
+async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses }) {
   // Metrics first: the CPU numbers belong to the moment of the failure, not to after the waits below.
   const processes = safe(() => app.getAppMetrics().map((m) => ({
     pid: m.pid, type: m.type, name: m.name, cpuPercent: m.cpu && m.cpu.percentCPUUsage,
     workingSetKB: m.memory && m.memory.workingSetSize, peakWorkingSetKB: m.memory && m.memory.peakWorkingSetSize,
   })));
-  const [jsCallStack, backend] = await Promise.all([
+  const [jsCallStack, backend, machineProcesses] = await Promise.all([
     // Only a live renderer has a stack; a crashed one has none.
     kind === 'hang' ? bounded(() => wc.mainFrame.collectJavaScriptCallStack(), 3000) : null,
     backendHealth ? bounded(backendHealth, 3000) : null,
+    topProcesses ? bounded(topProcesses, 3000) : null,
   ]);
   return {
     kind,
@@ -69,6 +73,12 @@ async function collectFailureReport({ kind, detail, webContents: wc, app, redact
     jsCallStack,
     processes,
     backend,
+    // Was the page really on screen, did it answer, and what was the machine doing — the questions the
+    // 2026-12-01 reports could not answer (a covered window, a low-memory machine).
+    visibility: watch ? watch.visibility : null,
+    heartbeatGaps: watch ? watch.heartbeatGaps : null,
+    unresponsiveAt: watch ? watch.unresponsiveAt : null,
+    machineProcesses,
   };
 }
 
@@ -90,4 +100,56 @@ function writeFailureReport(dir, report) {
   }
 }
 
-module.exports = { bounded, collectFailureReport, writeFailureReport };
+const TOP_N = 10;
+const COUNTED = ['claude', 'node', 'python', 'electron', 'flowpad', 'chrome'];
+
+/** `tasklist /fo csv /nh` lines → [{ name, pid, memKB }]. Memory is "123,456 K" (locale separators vary). */
+function parseTasklist(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const cols = line.match(/"([^"]*)"/g);
+    if (!cols || cols.length < 5) continue;
+    const v = cols.map((c) => c.slice(1, -1));
+    const memKB = parseInt(v[4].replace(/[^0-9]/g, ''), 10);
+    if (Number.isFinite(memKB)) out.push({ name: v[0], pid: parseInt(v[1], 10), memKB });
+  }
+  return out;
+}
+
+/** `ps -axo pid=,rss=,comm=` lines → [{ name, pid, memKB }]. */
+function parsePs(text) {
+  const out = [];
+  for (const line of String(text).split('\n')) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
+    if (m) out.push({ name: path.basename(m[3]), pid: +m[1], memKB: +m[2] });
+  }
+  return out;
+}
+
+/** The biggest processes by memory, plus how many processes (and how much memory) each known family holds. */
+function summarizeProcesses(list, n = TOP_N) {
+  const top = list.slice().sort((a, b) => b.memKB - a.memKB).slice(0, n);
+  const families = {};
+  for (const p of list) {
+    const fam = COUNTED.find((f) => p.name.toLowerCase().includes(f));
+    if (!fam) continue;
+    families[fam] = families[fam] || { count: 0, memKB: 0 };
+    families[fam].count++; families[fam].memKB += p.memKB;
+  }
+  return { top, families, total: list.length };
+}
+
+/** The machine's processes (not only Electron's), summarized. Rejects on a failed command; callers bound it. */
+function listTopProcesses({ platform = process.platform, run = execFile } = {}) {
+  const [cmd, args, parse] = platform === 'win32'
+    ? ['tasklist', ['/fo', 'csv', '/nh'], parseTasklist]
+    : ['ps', ['-axo', 'pid=,rss=,comm='], parsePs];
+  return new Promise((resolve, reject) => {
+    run(cmd, args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 3000 }, (err, stdout) => {
+      if (err) return reject(err);
+      resolve(summarizeProcesses(parse(stdout)));
+    });
+  });
+}
+
+module.exports = { bounded, collectFailureReport, writeFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses };

@@ -136,6 +136,26 @@ async def test_prepare_reconciles_removed_hook_without_creating_an_empty_root(no
 
 
 @pytest.mark.asyncio
+async def test_a_persons_session_launches_with_the_question_hook(no_save, records_root):
+    """Claude keeps a pending question out of its transcript, so every session someone answers gets the
+    PreToolUse/Stop hook at launch; a background or execution session does not."""
+    from flow_sdk.flowpad_types.enums.process_enums import ProcessKind  # noqa: PLC0415
+
+    def make(**kw):
+        return AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE, load_flowpad_assistant=False, **kw)
+
+    chat = make(visible=True)
+    prepared = await chat.prepare_process_assets()
+    assert {"PreToolUse", "Stop"} <= set(chat.process_hook_events)
+    hooks = (Path(prepared.hook_runtime.plugin_dirs[0]) / "hooks" / "hooks.json").read_text()
+    assert "AskUserQuestion" in hooks and "ExitPlanMode" in hooks
+
+    for other in (make(visible=False), make(visible=True, process_type=ProcessKind.EXECUTION)):
+        await other.prepare_process_assets()
+        assert not other.process_hook_events
+
+
+@pytest.mark.asyncio
 async def test_fileless_codex_hook_does_not_mount_or_create_process_assets(no_save, records_root):
     process = AgenticProcess(
         id=mint_uuid(),
@@ -504,7 +524,7 @@ async def test_each_worker_launch_entry_prepares_once_with_runtime_parity(
         worker_pid = 123
         compute_node = None
 
-        async def start_pty(self, *, on_exit, spawn_args, extra_env):
+        async def start_pty(self, *, on_exit, spawn_args, extra_env, **_):
             assert on_exit
             assert extra_env is not None
             pty_argv.extend(spawn_args)

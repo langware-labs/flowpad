@@ -184,6 +184,6 @@ async def test_a_planned_placement_with_no_machine_is_continued_not_planned_agai
     planned = await plan_for(agent, "staging", provider="gcp_vm")
     assert planned.origin is None, "a planned placement has no machine yet"
 
-    ctx = SimpleNamespace(project=project, agent=agent, provider="gcp_vm", environment="staging")
+    ctx = SimpleNamespace(project=project, agent=agent, provider="gcp_vm", environment="staging", mode_fields={})
 
     assert await _unplaced(ctx) == str(planned.id)

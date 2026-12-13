@@ -1,4 +1,4 @@
-import { Agent, AgentChat, type AgentChatMessage, Deployment } from '@sdk';
+import { Agent, AgentChat, type AgentChatMessage, Deployment, AgentMode } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -70,7 +70,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
     queryKey: ['agent-chat', deployment.id],
     // A private deployment answers each person on their own machine: the agent's Chat API, routed by who calls.
     queryFn: () =>
-      deployment.agent_mode === 'private' ? AgentChat.forAgent(agent.id) : AgentChat.forDeployment(deployment),
+      deployment.agent_mode === AgentMode.Private ? AgentChat.forAgent(agent.id) : AgentChat.forDeployment(deployment),
   });
 
   // The conversation remembered when the panel opened is shown as it stands. Only

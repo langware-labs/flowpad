@@ -57,3 +57,20 @@ def test_per_device_ui_state_is_not_mirrored_in():
     look alike; only one of them travels.
     """
     assert Project.accepted_from_hub({"last_mode": "terminal"}) == {}
+
+
+def test_a_hub_row_with_only_a_hosted_repo_arrives_with_that_repo_as_its_origin():
+    """The hub no longer stores an origin a client writes, so a project published to its hub-hosted
+    repository arrives with ``hosted_repo`` and no ``git_origin``. Without an origin nobody can
+    install it; the hosted repo IS where its files live. A stored origin still wins."""
+    from flow_sdk.fs_store.origin.field import as_project_origin
+    from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
+
+    repo = "git_repo-11111111-aaaa-4bbb-9ccc-000000000001"
+    github = {"kind": "git", "provider": "github", "owner": "acme", "name": "course", "branch": "main", "rel_path": "."}
+
+    hosted_only = Project.accepted_from_hub({"name": "course", "hosted_repo": repo})
+    assert as_project_origin(hosted_only["origin"]) == HubRepoOrigin(repo=repo, rel_path=".")
+
+    both = Project.accepted_from_hub({"name": "course", "hosted_repo": repo, "git_origin": github})
+    assert as_project_origin(both["origin"]).kind == "git"

@@ -11,6 +11,7 @@ import { Marks, chartAct, type ChartChanges } from './chartControls';
 import {
   parseSequence,
   sequenceToMermaid,
+  type ChartFileRef,
   type SequenceMessage,
   type SequenceParticipant,
   type SequenceValue,
@@ -82,6 +83,7 @@ interface Info {
   self: boolean;
   color: string;
   note?: string;
+  files?: ChartFileRef[];
   participant?: boolean;
 }
 
@@ -189,7 +191,7 @@ export function layoutSequence(value: SequenceValue) {
         lo,
         hi,
         y,
-        info: { n, label: m.label, from: name(m.from), to: name(m.to), self, color: c, note: m.note },
+        info: { n, label: m.label, from: name(m.from), to: name(m.to), self, color: c, note: m.note, files: m.files },
       });
       y += h + 50;
       if (m.returns && !self) {
@@ -259,7 +261,7 @@ export function layoutSequence(value: SequenceValue) {
       anchor,
       nx,
       ny: y,
-      info: { n, label: m.label, from: name(m.from), to: name(m.to), self, color: c, note: m.note },
+      info: { n, label: m.label, from: name(m.from), to: name(m.to), self, color: c, note: m.note, files: m.files },
     });
     y += self ? SELF + 50 : ROW;
   });
@@ -286,6 +288,7 @@ export function layoutSequence(value: SequenceValue) {
         self: false,
         color: color[p.id],
         note: p.note,
+        files: p.files,
         participant: true,
       },
     };
@@ -436,6 +439,11 @@ export function SequenceChartView({ fsRef, chart, projectId, actions, changes }:
             {hot.info.note && (
               <span className="mt-1 block" style={{ color: 'var(--text-muted)' }}>
                 {hot.info.note}
+              </span>
+            )}
+            {hot.info.files && (
+              <span className="mt-1.5 block text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <Trans>{hot.info.files.length} refs · click to open</Trans>
               </span>
             )}
           </>

@@ -31,11 +31,15 @@ export function TicketStatusControl({
 }) {
   const chip = ticketChip(ticket);
   if (!chip) return null;
-  // Someone else's ticket is theirs to hand back: the viewer can take it or close it, not release it.
+  // Someone else's ticket is theirs to hand back: the viewer can take it over or close it, not release it.
   const othersTicket = ticket.state === 'picked' && !mine;
   const options: { value: TicketState; label: string; hint: string; disabled?: boolean }[] = [
     { value: 'waiting', label: t`Not picked up`, hint: t`Back to the desk queue`, disabled: othersTicket },
-    { value: 'picked', label: t`Picked up by you`, hint: t`You are answering it` },
+    {
+      value: 'picked',
+      label: t`Picked up by you`,
+      hint: othersTicket ? t`Take it over — they leave the ticket` : t`You are answering it`,
+    },
     { value: 'closed', label: t`Closed`, hint: t`Answered, off the queue` },
   ];
   return (

@@ -11,6 +11,7 @@ from flow_sdk.app.actions.notification_action import _mentions_of, handle_add_me
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.notifications import desktop
+from tests.pytest_plugin import async_context
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -53,6 +54,21 @@ async def test_the_tags_are_on_the_message_and_on_the_wire(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_tag_written_here_is_announced_at_once_so_a_tagged_agent_here_wakes(monkeypatch):
+    """It never arrives from the hub, so without the announcement an agent this machine serves waits for its poll."""
+    from flow_sdk.stream_inbox import stream_inbox_on_tag
+
+    announced = []
+    monkeypatch.setattr(stream_inbox_on_tag, "emit_conversation_message_tag", lambda m, c: announced.append((m, c)))
+    conv = await Conversation.model_validate({"id": str(uuid.uuid4()), "remote": False}).save(None)
+
+    await _plain(conv)
+    sent = await handle_add_message({"conversation_id": conv.id, "message": "@agent", "mentions": ["u-a"]}, SENDER)
+
+    assert announced == [(sent.data["id"], conv.id)]
+
+
+@pytest.mark.asyncio
 async def test_a_tagged_message_never_takes_the_text_only_fast_path(monkeypatch):
     """The fast path carries text alone: a tag would reach the hub without its tags."""
     from flow_sdk.app.actions import notification_action
@@ -70,16 +86,19 @@ async def test_a_tagged_message_never_takes_the_text_only_fast_path(monkeypatch)
     assert fast.await_count == plain_tried, "a tagged message goes the full way"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("mentioned, title", [(True, "Dana mentioned you"), (False, "Dana")])
+@async_context
 async def test_the_arrival_says_when_it_tags_you(monkeypatch, mentioned, title):
     raised = AsyncMock()
     monkeypatch.setattr(desktop, "notify_desktop", raised)
+    conv = await Conversation(title="Pricing").save(None)
+    fm = FlowMessage(conversation_id=conv.id, text="check this", sender_id="u-dana")
+    await fm.save()
 
-    await desktop.notify_message_arrival("c-1", "m-1", sender_name="Dana", text="check this", mentioned=mentioned)
+    await desktop.notify_message_arrival(conv.id, fm.id, sender_name="Dana", text="check this", mentioned=mentioned)
 
     assert raised.await_args.kwargs["title"] == title
-    assert raised.await_args.kwargs["click_target"]["pointer"] == "c-1/message/m-1"
+    assert raised.await_args.kwargs["click_target"]["pointer"] == f"{conv.id}/message/{fm.id}"
 
 
 @pytest.mark.asyncio

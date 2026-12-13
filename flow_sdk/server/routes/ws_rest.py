@@ -11,12 +11,31 @@ from starlette.requests import Request
 from starlette.websockets import WebSocket
 
 from flow_sdk.api.messages import APIMessage, WSMessageType
+from flow_sdk.builtin.agentic_process import transcript_cache
 from flow_sdk.request_context.auth_info import AuthResult
 from flow_sdk.request_context.execution_context import ExecutionContext, set_execution_context
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse
 
 logger = logging.getLogger(__name__)
+
+
+# The compute node a terminal's keystrokes go to, per (connection, terminal). A keystroke is
+# the one message sent dozens of times a second, and reading its node's row again for each
+# was most of its cost. Filled by the terminal's first key; dropped when a key fails (the
+# next one reads the row again) and when the connection ends.
+_keystroke_nodes: dict[str, dict[str, object]] = {}
+
+
+def _keystroke_shell(api_message: APIMessage) -> str | None:
+    if api_message.action != "terminal-command" or api_message.sub_path != "input":
+        return None
+    shell_id = (api_message.body or {}).get("shell_id")
+    return str(shell_id) if shell_id else None
+
+
+def forget_keystroke_nodes(connection_id: str) -> None:
+    _keystroke_nodes.pop(connection_id, None)
 
 
 async def setup_rest_context(connection_id: str, message_json: dict) -> ExecutionContext:
@@ -92,13 +111,20 @@ async def setup_rest_context(connection_id: str, message_json: dict) -> Executio
 
         # Load the target entity if specified
         target_entity = None
+        keystroke = _keystroke_shell(api_message)
+        kept = _keystroke_nodes.get(connection_id, {}).get(keystroke) if keystroke else None
         if req_info.target_entity_typeid and req_info.target_entity_typeid.id:
-            try:
-                entity_model = SchemaRegistry.get_entity_cls(req_info.target_entity_typeid.type)
-                if entity_model:
-                    target_entity = await entity_model.get_by_typeid(req_info.target_entity_typeid)
-            except Exception as e:
-                logger.debug(f"[WS_REST] Failed to load target entity: {e}")
+            if kept is not None and getattr(kept, "id", None) == req_info.target_entity_typeid.id:
+                target_entity = kept
+            else:
+                try:
+                    entity_model = SchemaRegistry.get_entity_cls(req_info.target_entity_typeid.type)
+                    if entity_model:
+                        target_entity = await entity_model.get_by_typeid(req_info.target_entity_typeid)
+                except Exception as e:
+                    logger.debug(f"[WS_REST] Failed to load target entity: {e}")
+                if keystroke and target_entity is not None:
+                    _keystroke_nodes.setdefault(connection_id, {})[keystroke] = target_entity
 
         # Set auth result - allow all local requests
         req_info.auth_result = AuthResult(
@@ -178,7 +204,10 @@ async def handle_rest_message(connection_id: str, websocket: WebSocket, message_
         response = ApiFailResponse[str](status_code=403, message="Request error", data=str(ex))
 
     finally:
+        if not isinstance(response, ApiResponse) or isinstance(response, ApiFailResponse):
+            _keystroke_nodes.get(connection_id, {}).pop(_keystroke_shell(api_message), None)
         if isinstance(response, ApiResponse):
+            await transcript_cache.warm_for(response.data)
             json_data = response.model_dump()
 
             # Check if data contains an already-wrapped response_msg (stream/pty path)
