@@ -12,6 +12,7 @@ from flow_sdk import toplog
 from flow_sdk.builtin.faas import scan_indexer
 from flow_sdk.builtin.faas.project_list import (
     _project_id_for_cwd,
+    cached_project_cwds,
     invalidate_project_list_cache,
 )
 from flow_sdk.builtin.faas.project_list import (
@@ -153,10 +154,14 @@ def _refuse(code, worker_type: str, message: str, facts=None) -> ApiFailResponse
 class ScanActionsMixin:
     async def _scan_scoped_roots(self):
         """Full-coverage (user + all projects) indexer roots for resource scans."""
-        from flow_sdk.fs_store.operations.all_projects import get_all_scope_filter
+        from flow_sdk.fs_store.operations.all_projects import join_projects, scope_filter_for
 
+        # The project cwds come from the list-projects disk snapshot (single-flight,
+        # cached): a dashboard fires one listing per resource type at once, and a
+        # fresh walk per request ran them all in parallel. The entity join stays fresh.
+        projects = await join_projects(await cached_project_cwds(), create_missing=False)
         # Background resource scan — gate protected folders rather than prompting.
-        return await self._resolve_scoped_roots(await get_all_scope_filter(create_missing=False), foreground=False)
+        return await self._resolve_scoped_roots(scope_filter_for(projects), foreground=False)
 
     async def _scan_resources(self) -> ApiResponse:
         """Scan specific resource type with optional time window filtering.

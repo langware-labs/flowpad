@@ -406,10 +406,15 @@ async def get_all_scope_filter(
     ``_resolve_scoped_roots``, so the work the scan does becomes visible at
     the route boundary instead of buried inside the indexer registration table.
     """
-    from flow_sdk.server.search_filters import ScopeFilter  # noqa: PLC0415
     projects = await get_all_projects(
         include_temp=include_temp, create_missing=create_missing
     )
+    return scope_filter_for(projects)
+
+
+def scope_filter_for(projects: list[ProjectInfo]) -> "ScopeFilter":
+    """The user + ``projects`` ``ScopeFilter`` — for a caller that already holds the project list."""
+    from flow_sdk.server.search_filters import ScopeFilter  # noqa: PLC0415
     return ScopeFilter(
         user=True,
         projects=tuple(p.project_id for p in projects if p.project_id),

@@ -393,6 +393,16 @@ def invalidate_project_list_cache() -> None:
     _inflight = None
 
 
+async def cached_project_cwds() -> dict[str, tuple[str, ...]]:
+    """``scan_project_cwds`` served from the shared, single-flight disk snapshot.
+
+    For a read-only caller (a resource listing) that must not re-walk every
+    historical worker cwd per request — a page firing N listings at once would
+    run N parallel walks that starve every other request.
+    """
+    return (await _disk_snapshot()).project_cwds
+
+
 async def _disk_snapshot() -> _DiskSnapshot:
     cached = _snapshot
     if cached is not None:

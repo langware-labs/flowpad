@@ -244,6 +244,24 @@ async def test_project_picker_concurrent_listings_share_one_scan(project_db, tmp
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 @pytest.mark.asyncio
+async def test_resource_scans_share_the_picker_disk_scan(project_db, tmp_path, monkeypatch):
+    """A dashboard fires one scan-resources per type at once: their roots come from one disk scan."""
+    from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
+    from flow_sdk.builtin.faas.scan_actions import ScanActionsMixin
+
+    class _Node(ScanActionsMixin, FsRecordsActionsMixin):
+        pass
+
+    disk = _PickerDisk(monkeypatch, tmp_path, "folder")
+
+    results = await asyncio.gather(*(_Node()._scan_scoped_roots() for _ in range(6)))
+
+    assert disk.scans == 1
+    assert all(disk.cwd("folder") in {str(Path(r.path).resolve()) for r in roots} for roots in results)
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
 async def test_project_picker_serves_stale_snapshot_while_it_refreshes(project_db, tmp_path, monkeypatch):
     """Past the TTL the old list answers at once; one background scan replaces it."""
     disk = _PickerDisk(monkeypatch, tmp_path, "first")
