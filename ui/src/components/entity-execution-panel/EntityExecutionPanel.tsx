@@ -36,11 +36,13 @@ import { BackgroundWorkChip } from './BackgroundWorkChip';
 import { QueueChip } from './QueueChip';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { splitLiveGroup, useTurnGroups, type TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
+import { parentCallOf } from '@src/components/floating-chat/subagents';
 import { nearestGroup, TurnGroupsList } from './TurnGroupsList';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { LinkScope } from '@src/components/links/LinkHandlersContext';
 import type { LinkSurface } from '@src/components/links/link-actions';
 import { ChatActivityLine } from './ChatActivityLine';
+import { SubagentList, SubagentStream, useSubagents } from './SubagentStreams';
 import { EarlierHistoryButton } from './EarlierHistoryButton';
 import { TurnEventChip } from '@src/components/floating-chat/TurnEventChip';
 import { useObservedTurn } from './hooks/useObservedTurn';
@@ -500,8 +502,10 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
+  const { subagents, selected, select } = useSubagents(items);
   const messages = useMemo(() => {
     return items.filter((d) => {
+      if (parentCallOf(d)) return false;
       const t: string = d.elementType;
       return t === FlowElementTypes.USER_MESSAGE || t === FlowElementTypes.CHAT || t === FlowElementTypes.TEXT;
     });
@@ -993,7 +997,17 @@ export function EntityExecutionPanel({
           {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
           {activeProcess && <EarlierHistoryButton process={activeProcess} />}
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
-          {dense ? (
+          {selected ? (
+            <SubagentStream
+              key={selected.id}
+              items={items}
+              agent={selected}
+              onBack={() => select(null)}
+              worker={activeProcess?.worker_type ?? undefined}
+              runningAs={launchingAgent}
+              process={activeProcess}
+            />
+          ) : dense ? (
             <>
               <TurnGroupsList
                 groups={inlineGroups}
@@ -1051,6 +1065,12 @@ export function EntityExecutionPanel({
           </span>
         </div>
       )}
+      <SubagentList
+        subagents={subagents}
+        selectedId={selected?.id ?? null}
+        onSelect={select}
+        turnActive={busy}
+      />
       <CompactExecutionInput
         onSend={handleComposerSend}
         disabled={sendDisabled}
