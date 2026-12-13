@@ -35,6 +35,7 @@ from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.llm_index import LLMIndexer
 from flow_sdk.transcript_analyzer import EntryKind
+from tests.long_tests._llm_default import defaults_for
 from tests.long_tests._transcript_helpers import (
     assert_prompt_ok,
     await_transcript,
@@ -45,7 +46,7 @@ from tests.test_settings import test_service_config
 
 SKILL_NAME = "docs-browse"
 
-# Model tier is per test — see the TIER POLICY in tests/long_tests/_model_tier.py.
+# Model tier is per test — see the TIER POLICY in tests/long_tests/_llm_default.py.
 #   deep_chain[sm] — NUDGED (the prompt names the index and says to walk it): a
 #                    mechanical walk, passes cheaply at sm.
 #   ambient[md]    — UN-NUDGED: the model must reach for docs-browse on its own.
@@ -157,7 +158,7 @@ async def browse_setup(
     process = await AgenticProcess(
         worker_type=WorkerType.CLAUDE_CODE,
         workdir=str(vault),
-        cli_config={"model": request.param.value},
+        cli_config=defaults_for("claude").cli_config(model=request.param.value),
         visible=False,
     ).save()
     try:

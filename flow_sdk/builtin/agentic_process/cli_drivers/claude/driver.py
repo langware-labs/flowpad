@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 from uuid import uuid4
 
 import psutil
@@ -203,17 +202,6 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
             except Exception:
                 logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
             return
-
-
-def headless_parent_model(cli_cfg: dict, env: Mapping[str, str]) -> str | None:
-    """The ``--model`` a headless claude turn passes, or None to pass none.
-
-    Defaults to sonnet (opus's parent-side latency blows the long-test budget). A shell that
-    names its own model (``eval "$(flow llm use …)"``) keeps it: a forced ``--model sonnet``
-    beats ANTHROPIC_MODEL and sends a bare id the endpoint's gateway rejects with a 400.
-    """
-    return cli_cfg.get("model") or (None if env.get("ANTHROPIC_MODEL") else "sonnet")
-
 
 
 
@@ -507,8 +495,6 @@ class ClaudeDriver:
         fork_source = cli_cfg.get("fork_session_id")
         if fork_source and self.transcript_path(process) is not None:
             fork_source = None
-        parent_model = headless_parent_model(cli_cfg, os.environ)
-        parent_effort = cli_cfg.get("effort")
         # Mirror PTY path's FLOWPAD_EXECUTION_SCOPE injection
         # (agentic_process.py:786-788) so headless workers can route
         # CLI calls (e.g. ``flow record``) back to this process.
@@ -526,12 +512,10 @@ class ClaudeDriver:
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
 
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=parent_model,
-            effort=parent_effort,
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             disallowed_tools=cli_cfg.get("disallowed_tools") or [],
             allowed_tools=cli_cfg.get("allowed_tools") or [],
             ignore_user_instructions=bool(cli_cfg.get("ignore_user_instructions")),
@@ -732,6 +716,12 @@ class ClaudeDriver:
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         """Map the tail of the Claude JSONL to a WorkerStatus."""
         return _tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path):
+        """Claude Code's own sentence for the turn that failed."""
+        from flow_sdk.transcript_analyzer.worker_status import tail_status_detail  # noqa: PLC0415
+
+        return tail_status_detail(transcript_path)
 
     def turn_error_reason(self, detail: str) -> str:
         """Why a turn failed, from Claude Code's own sentence (``session_status.TURN_ERROR_REASONS``)."""

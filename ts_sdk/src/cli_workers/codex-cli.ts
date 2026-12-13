@@ -4,6 +4,7 @@ export interface CodexAgentOptionsOptions {
   session_id?: string | null
   resume?: boolean
   model?: string | null
+  effort?: string | null
   permission_mode?: string
   skill_names?: string[]
   workdir?: string
@@ -17,6 +18,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
   session_id?: string | null
   resume: boolean
   model?: string | null
+  effort?: string | null
   permission_mode: string
   skillNames: string[]
   addDirs: string[]
@@ -28,6 +30,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
     this.session_id = opts.session_id ?? undefined
     this.resume = opts.resume ?? false
     this.model = opts.model ?? undefined
+    this.effort = opts.effort ?? undefined
     this.permission_mode = opts.permission_mode ?? 'bypassPermissions'
     this.skillNames = opts.skill_names ?? []
     this.addDirs = opts.add_dirs ?? []
@@ -42,6 +45,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
       session_id: this.session_id,
       resume: this.resume,
       model: this.model,
+      ...(this.effort ? { effort: this.effort } : {}),
       permission_mode: this.permission_mode,
       skill_names: this.skillNames,
       add_dirs: this.addDirs,
@@ -55,6 +59,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
       session_id: data['session_id'] ?? undefined,
       resume: Boolean(data['resume'] ?? false),
       model: data['model'] ?? undefined,
+      effort: data['effort'] ?? undefined,
       permission_mode: data['permission_mode'] ?? 'bypassPermissions',
       skill_names: data['skill_names'] ?? [],
       workdir: data['workdir'] ?? undefined,

@@ -32,7 +32,7 @@ import httpx
 import pytest
 
 from tests.long_tests import _llm_default
-from tests.long_tests.conftest import _openrouter_key
+from tests.long_tests._llm_default import _openrouter_key
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE = os.environ.get("FLOWPAD_BARE_DOCKER_IMAGE", "flowpad-backend:bare-test")

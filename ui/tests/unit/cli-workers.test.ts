@@ -6,6 +6,7 @@ import {
   OpenCodeAgentOptions,
   AgenticProcess,
   factory,
+  serializeAgenticContext,
   shellQuote,
 } from '@sdk';
 
@@ -98,6 +99,26 @@ describe('ClaudeAgentOptions', () => {
 });
 
 describe('factory()', () => {
+  it.each(['codex', 'claude_code', 'copilot'] as const)('keeps %s effort through launch and resume', (workerType) => {
+    const context = serializeAgenticContext({ workerType, model: 'md', effort: 'high' });
+    expect(context.effort).toBe('high');
+    const saved = factory({ ...context, resume: true }, workerType).toJson();
+    expect(saved).toMatchObject({ model: 'md', effort: 'high', resume: true });
+    expect(factory(saved, workerType).toJson()).toEqual(saved);
+  });
+
+  it('leaves unset Codex effort out of the stored options', () => {
+    expect(serializeAgenticContext({ workerType: 'codex' })).not.toHaveProperty('effort');
+    expect(factory({}, 'codex').toJson()).not.toHaveProperty('effort');
+  });
+
+  it('keeps an existing context effort unless the caller overrides it', () => {
+    const contextData = { effort: 'medium' };
+    expect(serializeAgenticContext({ contextData }).effort).toBe('medium');
+    expect(serializeAgenticContext({ contextData, effort: 'high' }).effort).toBe('high');
+    expect(contextData.effort).toBe('medium');
+  });
+
   it.each([
     ['claude', ClaudeAgentOptions],
     ['codex', CodexAgentOptions],

@@ -530,14 +530,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         else:
             opts_session_id = resume_sid or fresh_sid
             opts_fork_source = None
-        # NOTE: this is deliberately NOT ``driver.cli_options(process)``. The
-        # headless per-turn spawn is an intentionally different shape from the
-        # general/PTY options ``cmd_line`` reports: it forces the sonnet parent
-        # (opus's parent latency blows the long-test budget), ``--print``/
-        # stream-json transport, and relies on process instruction assets for
-        # embedded-agent/persona content. Codex's equivalent forces
-        # ``ephemeral=False`` so resume works. Do not "unify" these two
-        # construction points — you'd regress model latency and resume behavior.
+        # Headless turns use --print/stream-json and process instruction assets.
+        # The prepared context carries the same model and effort choices as the PTY.
         options = ClaudeAgentOptions(
             workdir=context.workdir,
             env_vars=dict(context.env_vars) if context.env_vars else None,

@@ -501,9 +501,8 @@ class ScanActionsMixin:
             AgenticProcess entity data
         """
         from flow_sdk.builtin.agentic_process import AgenticProcess
+        from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.copilot import CopilotAgentOptions
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
 
         t0 = time.monotonic()
@@ -720,11 +719,14 @@ class ScanActionsMixin:
                                f"{worker_type.value} has no usable LLM source: {reason}", facts=facts,
                 )
 
-            model = context_data.pop("model", None) or None
-            permission_mode = context_data.pop("permission_mode", "bypassPermissions")
-            agents_json = context_data.pop("agents_json", None)
             env_vars_raw = context_data.pop("env_vars", None)
-            env_vars = dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {}
+            common = {
+                "model": context_data.pop("model", None) or None,
+                "effort": context_data.pop("effort", None),
+                "permission_mode": context_data.pop("permission_mode", "bypassPermissions"),
+                "env_vars": dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {},
+            }
+            agents_json = context_data.pop("agents_json", None)
             output_format = context_data.pop("output_format", None)
             # A ``stream-json`` process is headless by contract (print-mode, no
             # PTY — see ts_sdk agentic-context.ts). ``pty_mode`` defaults True
@@ -736,36 +738,15 @@ class ScanActionsMixin:
             # headless caller can strand its worker.
             if output_format == "stream-json":
                 pty_mode = False
-            if worker_type == WorkerType.CODEX:
-                cli_opts = CodexAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    env_vars=env_vars,
-                )
-                # Codex reads agent specs at runtime from the process entity
-                # (``CodexDriver.cli_options`` mirrors them onto ``skill_names``),
-                # and doesn't expose ``output_format``/``chrome``/``debug``/
-                # ``worktree`` flags — drop them from the unrecognized-fields
-                # carry-over.
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
-            elif worker_type == WorkerType.COPILOT:
-                cli_opts = CopilotAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    effort=context_data.pop("effort", None),
-                    env_vars=env_vars,
-                )
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
+            if worker_type in (WorkerType.CODEX, WorkerType.COPILOT):
+                cli_opts = factory(common, worker_type)
+                # Keep Claude-only flags out of the saved context.
+                for key in ("chrome", "debug", "worktree"):
+                    context_data.pop(key, None)
             else:
                 cli_opts = ClaudeAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
+                    **common,
                     agents_json=agents_json,
-                    env_vars=env_vars,
                     output_format=output_format,
                     chrome=bool(context_data.pop("chrome", False)),
                     debug=bool(context_data.pop("debug", True)),

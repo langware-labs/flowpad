@@ -24,7 +24,7 @@ import re
 import httpx
 import pytest
 
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
+from tests.long_tests._llm_default import defaults_for
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -77,7 +77,8 @@ async def _create_print_mode_process(hub_client, compute_node_id: str, workdir: 
             "workdir": workdir,
             "output_format": "stream-json",
             "permission_mode": "bypassPermissions",
-            "model": ModelTier.SM.value,
+            "worker_type": "claude_code",
+            **defaults_for("claude").cli_config(),
         },
         "visible": False,
         # pty_mode is the durable transport selector (defaults to True since the
@@ -138,7 +139,8 @@ async def test_prompt_admits_visible_process_via_pty_transport(hub_and_node, run
         "context": {
             "workdir": str(run_workdir),
             "permission_mode": "bypassPermissions",
-            "model": ModelTier.SM.value,
+            "worker_type": "claude_code",
+            **defaults_for("claude").cli_config(),
         },
         "visible": True,
     }

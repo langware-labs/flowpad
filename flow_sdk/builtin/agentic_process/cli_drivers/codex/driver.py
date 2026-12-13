@@ -323,11 +323,10 @@ class CodexDriver:
             setup_error = None
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=cli_cfg.get("model"),
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             # Resume ONLY when codex actually has a rollout for this id. Codex
             # (unlike claude) mints its own rollout id — a preassigned/PTY
             # ``session_id`` that codex never wrote (e.g. a fresh chat tab, or a

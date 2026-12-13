@@ -29,7 +29,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
+from tests.long_tests._llm_default import defaults_for
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -131,7 +131,8 @@ async def test_a_headless_cron_job_keeps_firing_survives_resume_and_ends_when_de
                 "workdir": str(tmp_path),
                 "output_format": "stream-json",
                 "permission_mode": "bypassPermissions",
-                "model": ModelTier.SM.value,
+                "worker_type": "claude_code",
+                **defaults_for("claude").cli_config(),
             },
             "visible": False,
             "pty_mode": False,
