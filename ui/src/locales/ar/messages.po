@@ -9635,6 +9635,7 @@ msgid "Copy session details"
 msgstr "نسخ تفاصيل الجلسة"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Copy the command"
 msgstr "انسخ الأمر"
 
@@ -10006,12 +10007,12 @@ msgid "Could not deny"
 msgstr "تعذّر الرفض"
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
-msgid "Could not deploy"
-msgstr "تعذر النشر"
+#~ msgid "Could not deploy"
+#~ msgstr "تعذر النشر"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Could not deploy on your machine"
-msgstr "تعذّر النشر على جهازك"
+#~ msgid "Could not deploy on your machine"
+#~ msgstr "تعذّر النشر على جهازك"
 
 #: src/components/conversation/useConversationSession.ts
 msgid "Could not detach the message from the session"
@@ -12540,7 +12541,6 @@ msgstr "نشر"
 #~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "فشل النشر."
 
@@ -26326,6 +26326,10 @@ msgstr "أو افتحوا الرابط على الهاتف"
 #: src/components/conversation/SecureSendDialog.tsx
 msgid "or pick a saved credential"
 msgstr "أو اختيار بيانات اعتماد محفوظة"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Or run this on the machine:"
+msgstr ""
 
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "or script (relative to the flow folder)"

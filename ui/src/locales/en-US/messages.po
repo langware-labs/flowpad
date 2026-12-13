@@ -9635,6 +9635,7 @@ msgid "Copy session details"
 msgstr "Copy session details"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Copy the command"
 msgstr "Copy the command"
 
@@ -10006,12 +10007,12 @@ msgid "Could not deny"
 msgstr "Could not deny"
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
-msgid "Could not deploy"
-msgstr "Could not deploy"
+#~ msgid "Could not deploy"
+#~ msgstr "Could not deploy"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Could not deploy on your machine"
-msgstr "Could not deploy on your machine"
+#~ msgid "Could not deploy on your machine"
+#~ msgstr "Could not deploy on your machine"
 
 #: src/components/conversation/useConversationSession.ts
 msgid "Could not detach the message from the session"
@@ -12540,7 +12541,6 @@ msgstr "Deploy"
 #~ msgstr "Deploy an agent"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "Deploy failed."
 
@@ -26326,6 +26326,10 @@ msgstr "or open the link on your phone"
 #: src/components/conversation/SecureSendDialog.tsx
 msgid "or pick a saved credential"
 msgstr "or pick a saved credential"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Or run this on the machine:"
+msgstr "Or run this on the machine:"
 
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "or script (relative to the flow folder)"

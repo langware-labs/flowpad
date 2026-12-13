@@ -84,11 +84,13 @@ export function OwnMachineDeploy({
     row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const activity = useActivitySpec('deploy', project.typeId.toString());
   // What the machine lacks that Flowpad can install there, asked once a deploy on it failed; installing: since when.
-  const [missing, setMissing] = useState<string[]>([]);
+  const [missing, setMissing] = useState<string[] | null>(null);
   const [installing, setInstalling] = useState<{ before?: string | null } | null>(null);
   const placementId = machine?.deploymentId;
   const { data: placed } = useEntity<Deployment>(placementId ? new TypeId(Deployment.type, placementId) : null);
   const busy = sending || !!placing || !!installing;
+  // The command the machine's refusal names for installing what it lacks (`flow wizard run …`), to run there by hand.
+  const runThere = failure?.match(/`(flow [^`]+)`/)?.[1];
 
   useEffect(() => {
     if (!open) return;
@@ -143,7 +145,7 @@ export function OwnMachineDeploy({
     if (!installing || !machine || placed?.status?.observed_at === installing.before) return;
     if (state === MachineInstallState.Installed) {
       setInstalling(null);
-      setMissing([]);
+      setMissing(null);
       void deployOn(machine);
     } else if (state === MachineInstallState.Failed) {
       setInstalling(null);
@@ -172,7 +174,7 @@ export function OwnMachineDeploy({
     keep(target);
     setSending(true);
     setFailure(null);
-    setMissing([]);
+    setMissing(null);
     const before = activity?.activity_id;
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
@@ -197,9 +199,7 @@ export function OwnMachineDeploy({
       const notReady = notReadyOf(e);
       setRefused(notReady);
       if (notReady) return keep({ ...target, deploymentId: notReady.deployment.id });
-      const message = errorMessage(e, t`The hub refused the deployment.`);
-      setFailure(message);
-      notify.error({ title: t`Could not deploy on your machine`, message, error: e, forceToast: true });
+      setFailure(errorMessage(e, t`The hub refused the deployment.`));
     } finally {
       setSending(false);
     }
@@ -208,9 +208,24 @@ export function OwnMachineDeploy({
   const forget = () => {
     keep(null);
     setFailure(null);
-    setMissing([]);
+    setMissing(null);
     setRefused(null);
   };
+
+  // A refusal that names the command installing what is missing: run it on the machine by hand.
+  const runThereBox = runThere && (
+    <div className="flex flex-col gap-1 rounded-md border bg-muted/40 p-3">
+      <span className="text-xs text-muted-foreground">
+        <Trans>Or run this on the machine:</Trans>
+      </span>
+      <div className="flex items-center gap-2">
+        <code className="flex-1 break-all text-xs" data-testid="own-machine-run-there">
+          {runThere}
+        </code>
+        <CopyButton value={runThere} title={t`Copy the command`} />
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -271,8 +286,9 @@ export function OwnMachineDeploy({
             onChange={setTokenAllocation}
             disabled={busy}
           />
-          {/* What is missing says it in one line, with the way to install it: the hub's long refusal adds nothing. */}
-          {failure && !missing.length && (
+          {/* What is missing says it in one line, with the way to install it: the hub's long refusal adds nothing.
+              While the machine is asked what it lacks, the refusal waits for that answer instead of flashing. */}
+          {failure && !runThere && !missing?.length && (missing !== null || !machine || !placed) && (
             <p className="text-sm text-destructive" role="alert" data-testid="own-machine-failure">
               {failure}
             </p>
@@ -287,7 +303,7 @@ export function OwnMachineDeploy({
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
               <Trans>Deploying…</Trans>
             </Button>
-          ) : machine && missing.length > 0 ? (
+          ) : machine && missing?.length ? (
             <>
               <p className="text-sm text-muted-foreground" data-testid="own-machine-missing">
                 <Trans>Missing on that machine: {missing.join(', ')}</Trans>
@@ -295,6 +311,7 @@ export function OwnMachineDeploy({
               <Button onClick={() => void installThere()} data-testid="own-machine-install">
                 <Trans>Install it there</Trans>
               </Button>
+              {runThereBox}
               <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
                 <Trans>Use another machine</Trans>
               </Button>
@@ -308,6 +325,7 @@ export function OwnMachineDeploy({
               >
                 <Trans>Try again</Trans>
               </Button>
+              {runThereBox}
               <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
                 <Trans>Use another machine</Trans>
               </Button>

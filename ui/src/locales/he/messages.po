@@ -9635,6 +9635,7 @@ msgid "Copy session details"
 msgstr "העתקת פרטי הסשן"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Copy the command"
 msgstr "העתקת הפקודה"
 
@@ -10006,12 +10007,12 @@ msgid "Could not deny"
 msgstr "לא ניתן היה לדחות"
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
-msgid "Could not deploy"
-msgstr "לא ניתן לפרוס"
+#~ msgid "Could not deploy"
+#~ msgstr "לא ניתן לפרוס"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Could not deploy on your machine"
-msgstr "הפריסה על המכונה שלך נכשלה"
+#~ msgid "Could not deploy on your machine"
+#~ msgstr "הפריסה על המכונה שלך נכשלה"
 
 #: src/components/conversation/useConversationSession.ts
 msgid "Could not detach the message from the session"
@@ -12540,7 +12541,6 @@ msgstr "פרסו"
 #~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Deploy failed."
 msgstr "הפריסה נכשלה."
 
@@ -26326,6 +26326,10 @@ msgstr "או פתחו את הקישור בטלפון שלכם"
 #: src/components/conversation/SecureSendDialog.tsx
 msgid "or pick a saved credential"
 msgstr "או בחירת פרטי גישה שמורים"
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Or run this on the machine:"
+msgstr ""
 
 #: src/components/graph-workflows/panels/NodeInspector.tsx
 msgid "or script (relative to the flow folder)"

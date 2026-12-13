@@ -49,6 +49,26 @@ describe('Your own machine', () => {
     expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
   });
 
+  it('offers the install command a refusal names to copy, instead of the refusal', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    vi.spyOn(project, 'deploy').mockRejectedValue(
+      new Error(
+        'Claude is not installed on this machine. Install it there with `flow wizard run llm-setup-claude-code`, then deploy again.',
+      ),
+    );
+    const agent = new Agent({ id: '99999999-9999-4999-8999-999999999999', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-enter-code'));
+    fireEvent.click(screen.getByText('approve'));
+    expect(await screen.findByTestId('own-machine-run-there')).toHaveTextContent(
+      /^flow wizard run llm-setup-claude-code$/,
+    );
+    expect(screen.queryByTestId('own-machine-failure')).toBeNull();
+  });
+
   it('deploys on, or removes, one of your machines, with no code, on the token source chosen', async () => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
     vi.spyOn(project, 'requirements').mockResolvedValue([]);

@@ -588,7 +588,8 @@ async def run_deployment_steps(
             logger.warning("cloud deploy of %s failed: %s", subject, exc)
             if ctx.move_from is None:  # a failed move leaves the deployment running where it was
                 await _record_deploy_failed(ctx.deployment, reason)
-            await _tell_deploy_failed(project, reason)
+            if not ctx.mode_fields.get("node_id"):  # a deploy to your own machine shows its failure in its dialog
+                await _tell_deploy_failed(project, reason)
             return
         root.done()
 
