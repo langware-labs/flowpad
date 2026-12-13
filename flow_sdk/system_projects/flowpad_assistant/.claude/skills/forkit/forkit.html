@@ -61,9 +61,9 @@ main > [hidden] { display: none !important; }
     <div class="hd">
       <b id="title">forkit</b>
       <span>root: <code id="root"></code></span>
-      <label class="tpl" title="The first message every fork starts with. {identifier} is the issue's id.">first message
+      <label class="tpl" title="The first message every fork starts with. {identifier} is the issue's id, {title} its title.">first message
         <input id="tpl" spellcheck="false"></label>
-      <label class="tpl" title="Optional. ✓ Done sends this to the fork, moves the issue to Done at once, and closes the fork when it has finished. Empty: Done closes the fork right away.">done message (optional)
+      <label class="tpl" title="Optional; takes {identifier} and {title} too. ✓ Done sends this to the fork, moves the issue to Done at once, and closes the fork when it has finished. Empty: Done closes the fork right away.">done message (optional)
         <input id="donetpl" spellcheck="false" placeholder="empty: Done closes the fork right away"></label>
       <div class="pg"><i id="bar"></i></div>
       <small id="count"></small>
@@ -94,7 +94,7 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
-const TEMPLATE = 'Lets review issue #{identifier}';
+const TEMPLATE = 'Lets review issue #{identifier}, {title}';
 const TPL_KEY = `forkit.template.${CFG.run}`;
 const DONE_KEY = `forkit.done.${CFG.run}`;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -116,8 +116,10 @@ $('gut').onpointerdown = (down) => {
   };
 };
 const template = () => $('tpl').value.trim() || TEMPLATE;
-const doneMessage = (row) => $('donetpl').value.trim().replaceAll('{identifier}', row.input.id);
-const firstMessage = (row) => row.input.prompt || template().replaceAll('{identifier}', row.input.id);
+const FIELDS = { identifier: 'id', title: 'title' };   // placeholder → the issue's field
+const filled = (text, row) => text.replace(/\{(\w+)\}/g, (all, name) => row.input[FIELDS[name]] ?? all);
+const doneMessage = (row) => filled($('donetpl').value.trim(), row);
+const firstMessage = (row) => row.input.prompt || filled(template(), row);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // The page-state key (flow-js skill §4): a frame cannot inherit it, so its URL carries it.
 const pageKey = () => globalThis.__FLOWPAD_STATE_KEY__ || new URLSearchParams(location.search).get('state');
