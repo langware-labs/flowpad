@@ -334,9 +334,9 @@ def _wait_ready(port: int, timeout: float) -> bool:
     return False
 
 
-def _relaunch_full(name: str) -> None:
+def _relaunch_full(name: str, hub: str | None) -> None:
     subprocess.run(
-        ["scripts/instance_ctl.sh", "launch", name],
+        ["scripts/instance_ctl.sh", "launch", name, *(["--hub", hub] if hub else [])],
         cwd=str(REPO_ROOT),
         check=False,
     )
@@ -441,6 +441,10 @@ def reset(
     instances."""
     t0 = time.monotonic()
 
+    # Relaunch on the hub the instance already had (read before the wipe removes its env file): without
+    # ``--hub`` the launcher takes the caller's FLOWPAD_HUB_URL, which a checkout's .env.local may point
+    # at production (seen 2026-12-10).
+    hub = _read_env_file(name).get("FLOWPAD_HUB_URL")
     killed = _kill_instance_processes(name, backend_only=backend_only)
     # brief settle so ports/locks release before the fresh start
     time.sleep(0.5)
@@ -464,7 +468,7 @@ def reset(
             # would kill a stale pid and never actually restart the live backend.
             _record_backend_pid(name, new_pid)
         else:
-            _relaunch_full(name)
+            _relaunch_full(name, hub)
         _pin_view_mode_for_qa(name)
         env = _read_env_file(name)
         if env.get("LOCAL_SERVER_PORT"):
