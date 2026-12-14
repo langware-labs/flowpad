@@ -41,8 +41,6 @@ import { EntityCard, UrlTabCard } from '@src/components/entity-card/EntityCard';
 import { offersDocChat } from '@src/navigation/content-asset-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType, VIEWER_REGISTRY, viewerTitle } from '@src/types/ViewType';
-import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { displayEntryIcon } from '@src/pages/flow-page/display-history-button';
 import { FileText, FolderGit2, Sparkles } from 'lucide-react';
 import React, { useCallback, useMemo } from 'react';
 
@@ -84,19 +82,9 @@ function ProcessTabIcon({
   const typeId = useMemo(() => new TypeId(AgenticProcess.type, processId), [processId]);
   const process = useEntity<AgenticProcess>(typeId).data;
   const agent = useLaunchingAgent(process);
-  // A Vibe tab draws what its display shows, with the Vibe glyph in the corner.
-  const shown = vibe ? process?.displayStack.at(-1) : undefined;
-  if (shown) {
-    return (
-      <IconWithBadge
-        Base={displayEntryIcon(shown)}
-        Badge={Sparkles}
-        className="h-3.5 w-3.5 shrink-0"
-        baseClassName="text-muted-foreground"
-        badgeClassName="text-violet-500"
-        data-testid="tab-vibe-icon"
-      />
-    );
+  // A Vibe tab wears the Vibe glyph, whatever its display shows.
+  if (vibe) {
+    return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500" data-testid="tab-vibe-icon" />;
   }
   if (!agent) return <>{fallback}</>;
   return (
