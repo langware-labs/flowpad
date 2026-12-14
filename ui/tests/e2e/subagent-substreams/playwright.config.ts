@@ -13,8 +13,8 @@ import { adjusted } from '../../adjustableTimeout';
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
-  timeout: adjusted(600_000),
-  expect: { timeout: adjusted(180_000) },
+  timeout: adjusted(90_000),
+  expect: { timeout: adjusted(20_000) },
   fullyParallel: false,
   retries: 0,
   workers: 1,

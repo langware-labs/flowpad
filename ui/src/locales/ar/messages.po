@@ -35426,6 +35426,11 @@ msgstr "تم إنشاء الفريق الفرعي"
 msgid "Sub-team name…"
 msgstr "اسم الفريق الفرعي…"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr ""
+
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts
 #: src/components/project-resource-list/resource-meta.ts

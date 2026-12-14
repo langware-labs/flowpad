@@ -35426,6 +35426,11 @@ msgstr "Sub-team created"
 msgid "Sub-team name…"
 msgstr "Sub-team name…"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "Subagent"
+
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts
 #: src/components/project-resource-list/resource-meta.ts

@@ -52,6 +52,9 @@ properties:
   ready_for_input: "bool (derived wire field)"
   queue: "QueueState (derived wire field)"
   supports_plan_mode: "bool (derived wire field)"
+  subagents:
+    type: "list[SpawnedSubagentState] (derived wire field)"
+    description: The session's subagents, from its live frames; kept in memory, never persisted.
   session_id: "str | null"
   use_worker_history: bool
   shell_mode:
@@ -489,6 +492,7 @@ params:
   connection_id: "string | null"
   auto_rename: boolean
   ready_for_input: "readonly boolean"
+  subagents: "readonly SpawnedSubagentState[]"
   cli_config: "Record<string, any>"
   additional_dirs: "string[]"
   load_flowpad_assistant: "boolean | null"

@@ -80,11 +80,7 @@ from flow_sdk.builtin.agentic_process.process_assets import (
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
-from flow_sdk.builtin.agentic_process.subagent_substreams import (
-    forget_subagents,
-    listed_subagents,
-    observe_subagent_frame,
-)
+from flow_sdk.builtin.agentic_process.subagent_substreams import forget_subagents, listed_subagents
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
@@ -5578,7 +5574,6 @@ class AgenticProcess(Entity):
                                             continue
 
                                         for fd in entry_to_flowdata(entry, observation_kind="live"):
-                                            await observe_subagent_frame(self, fd)
                                             await handler.on_flow_data(fd)
                                     emitted = len(entries)
                                     if provider_turn_complete:

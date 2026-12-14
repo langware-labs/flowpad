@@ -102,7 +102,7 @@ export function SubagentList({
               </span>
             )}
           </button>
-          {agent.state === 'done' && (
+          {stateOf(agent, turnActive) !== 'running' && (
             <button
               type="button"
               data-testid="subagent-dismiss"
