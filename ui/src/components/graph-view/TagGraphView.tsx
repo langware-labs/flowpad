@@ -1,5 +1,6 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useCallback, useMemo } from 'react';
+import { PrimaryContentFallback } from '@sdk/react/primary-content';
+import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { GitFork, Network } from 'lucide-react';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -8,8 +9,11 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { NodeData } from './graph/graphEngine';
 import { tagGraphCodec } from './codecs';
 import { SubgraphView } from './SubgraphView';
-import { StreamInboxTags } from '@src/components/tags/StreamInboxTags';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
+
+const StreamInboxTags = lazy(() =>
+  import('@src/components/tags/StreamInboxTags').then((m) => ({ default: m.StreamInboxTags })),
+);
 
 export { tagGraphCodec } from './codecs';
 
@@ -112,7 +116,11 @@ export function TagGraphView() {
   );
 
   return (
-    activeDock?.options?.manage === 'stream_inbox' ? <StreamInboxTags /> :
+    activeDock?.options?.manage === 'stream_inbox' ? (
+      <Suspense fallback={<PrimaryContentFallback />}>
+        <StreamInboxTags />
+      </Suspense>
+    ) :
     <SubgraphView
       projection="tag"
       codec={tagGraphCodec}

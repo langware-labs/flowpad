@@ -1,15 +1,14 @@
 import { i18n } from '@lingui/core';
-import { AssetEditorRouter, hasEditor } from '@src/components/assets/editor/AssetEditorRouter';
-import { WikiResolveView } from '@src/components/assets/editor/WikiResolveView';
+import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import {
   AssetEditor,
   AssetMode,
   AssetRoutingMethod,
   DEFAULT_WIKI_SPACE,
+  editorForType,
   WIKI_FRAGMENT_PARAM,
 } from '@src/navigation/asset-doc-types';
-import { ProjectHome } from '@src/components/project-home/ProjectHome';
 import { ProjectGitChip } from '@src/components/project-home/ProjectGitChip';
 import { ProjectHomeMenu } from '@src/components/project-home/ProjectHomeMenu';
 import { ProjectNameTitle } from '@src/components/project-home/ProjectNameTitle';
@@ -35,7 +34,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@src/components/ui/breadcrumb';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { AssetFilter } from './assetFilter';
 import { DEFAULT_ASSET_FILTER } from './assetFilter';
 import {
@@ -54,8 +53,6 @@ import { AssetListView } from './AssetListView';
 import { DiagnosisRequestsAssetList } from './DiagnosisRequestsAssetList';
 import { LlmEndpointsAssetList } from './LlmEndpointsAssetList';
 import { isProjectHomeSurface, shouldShowIndexPrompt } from './asset-body-content';
-import { ContextFolderBrowser } from './ContextFolderBrowser';
-import { MarkdownIndexPanel } from './MarkdownIndexPanel';
 import { useAssetTypes, type AssetTypeVault } from '@src/hooks/use-asset-types';
 import { useSystemTools } from '@src/hooks/use-system-tools';
 import {
@@ -64,6 +61,26 @@ import {
   INDEX_PROMPT_TITLE,
 } from '@src/components/search-index/index-copy';
 import type { SearchRow } from '@src/hooks/search-row';
+
+const AssetEditorRouter = lazy(() =>
+  import('@src/components/assets/editor/AssetEditorRouter').then((m) => ({ default: m.AssetEditorRouter })),
+);
+const WikiResolveView = lazy(() =>
+  import('@src/components/assets/editor/WikiResolveView').then((m) => ({ default: m.WikiResolveView })),
+);
+const ProjectHome = lazy(() =>
+  import('@src/components/project-home/ProjectHome').then((m) => ({ default: m.ProjectHome })),
+);
+const ContextFolderBrowser = lazy(() =>
+  import('./ContextFolderBrowser').then((m) => ({ default: m.ContextFolderBrowser })),
+);
+const MarkdownIndexPanel = lazy(() =>
+  import('./MarkdownIndexPanel').then((m) => ({ default: m.MarkdownIndexPanel })),
+);
+
+function hasEditor(assetType: string): boolean {
+  return editorForType(assetType) !== undefined;
+}
 
 interface ParsedAssetPointer {
   mode: 'editor' | 'list' | 'folder' | 'wiki' | 'fs' | 'projectHome' | null;
@@ -571,20 +588,26 @@ export function AssetsBrowsePage() {
         {/* Main content: editor when in editor mode, list view otherwise */}
         <div className="min-w-0 flex-1">
           {isFsMode && fsVfsPath ? (
-            <ContextFolderBrowser
-              vfsPath={fsVfsPath}
-              onNavigate={navigateAsset}
-              projectId={scopeProjectId}
-              selectName={currentDock?.fsSelect}
-            />
+            <Suspense fallback={<PrimaryContentFallback />}>
+              <ContextFolderBrowser
+                vfsPath={fsVfsPath}
+                onNavigate={navigateAsset}
+                projectId={scopeProjectId}
+                selectName={currentDock?.fsSelect}
+              />
+            </Suspense>
           ) : isWikiMode && wikiName ? (
-            <WikiResolveView
-              name={wikiName}
-              space={wikiSpace ?? DEFAULT_WIKI_SPACE}
-              fragment={currentDock?.options?.[WIKI_FRAGMENT_PARAM]}
-            />
+            <Suspense fallback={<PrimaryContentFallback />}>
+              <WikiResolveView
+                name={wikiName}
+                space={wikiSpace ?? DEFAULT_WIKI_SPACE}
+                fragment={currentDock?.options?.[WIKI_FRAGMENT_PARAM]}
+              />
+            </Suspense>
           ) : isEditorMode && effectivePointer ? (
-            <AssetEditorRouter pointer={effectivePointer} />
+            <Suspense fallback={<PrimaryContentFallback />}>
+              <AssetEditorRouter pointer={effectivePointer} />
+            </Suspense>
           ) : isFolderMode ? (
             <div className="flex h-full">
               <div className="flex min-w-0 flex-1 flex-col">
@@ -605,7 +628,11 @@ export function AssetsBrowsePage() {
                   />
                 </div>
               </div>
-              {folderAbsPath && <MarkdownIndexPanel folderAbsPath={folderAbsPath} />}
+              {folderAbsPath && (
+                <Suspense fallback={null}>
+                  <MarkdownIndexPanel folderAbsPath={folderAbsPath} />
+                </Suspense>
+              )}
             </div>
           ) : selectedType === (RecordType.LLM_ENDPOINT as string) ? (
             // Not the index-backed list: these rows have no local record at all (see
@@ -643,12 +670,14 @@ export function AssetsBrowsePage() {
               </div>
             </div>
           ) : isProjectHomeMode ? (
-            <ProjectHome
-              spawnProjectId={scopeProjectId}
-              setupPage={effectivePointer === (AssetMode.PROJECT_SETUP as string)}
-              deploymentsPage={effectivePointer === (AssetMode.PROJECT_DEPLOYMENTS as string)}
-              peoplePage={effectivePointer === (AssetMode.PROJECT_PEOPLE as string)}
-            />
+            <Suspense fallback={<PrimaryContentFallback />}>
+              <ProjectHome
+                spawnProjectId={scopeProjectId}
+                setupPage={effectivePointer === (AssetMode.PROJECT_SETUP as string)}
+                deploymentsPage={effectivePointer === (AssetMode.PROJECT_DEPLOYMENTS as string)}
+                peoplePage={effectivePointer === (AssetMode.PROJECT_PEOPLE as string)}
+              />
+            </Suspense>
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               <Trans>Select a type to browse</Trans>

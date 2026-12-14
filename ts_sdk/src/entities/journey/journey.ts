@@ -91,9 +91,12 @@ export class Journey extends APIEntity<Journey> implements IJourney {
     const folder = this.doc;
     if (!folder) return new JourneyGraph();
     this.stepsPromise ??= (async () => {
-      const expanded = await dataManager.getByTypeId<Journey>(this.typeId, new ExpansionRequest({ expand: ['blobs'] }));
+      const [expanded, rawGraph] = await Promise.all([
+        dataManager.getByTypeId<Journey>(this.typeId, new ExpansionRequest({ expand: ['blobs'] })),
+        folder.child(GRAPH_FILE).read(),
+      ]);
       this.project_root = expanded?.project_root ?? null;
-      return JourneyGraph.parse(await folder.child(GRAPH_FILE).read());
+      return JourneyGraph.parse(rawGraph);
     })().catch((e: unknown) => {
       console.error('[Journey] document read failed', e);
       this.stepsPromise = null;
