@@ -103,12 +103,10 @@ function DevToDockRedirect() {
  * below `<RouterProvider>` while still letting `FloatingChatProvider` (in
  * `<App>`) own the open/close state across route changes.
  */
-function RootLayout() {
+function TabSwitchPaintLogger() {
   // `tab_switch` paint point for EVERY tab kind — home, the dock, the `/win`
-  // focus window: this is the one parent of every body, and a parent's effect
-  // runs after its children committed, so the rAF lands on the first frame that
-  // shows the new URL. Kinds with async content (terminal replay, chat
-  // history…) add their own `ready` line.
+  // focus window: mounted inside RootLayout without forcing RootLayout itself
+  // (and all of App's global overlays / pools) to re-render on every navigation.
   const { pathname, search } = useLocation();
   useEffect(() => {
     if (!toplog.isOn('tab_switch')) return;
@@ -118,7 +116,10 @@ function RootLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, search]);
+  return null;
+}
 
+function RootLayout() {
   return (
     <App>
       <Suspense fallback={null}>
@@ -132,6 +133,7 @@ function RootLayout() {
       <PooledTerminals />
       <SessionTransportSync />
       <AppPool />
+      <TabSwitchPaintLogger />
     </App>
   );
 }
