@@ -128,7 +128,7 @@ runs:
           # matches nothing in most shards, and that is not this shard's failure.
           uv run pytest "${SEL[@]}" -q --long -k "$K" || [ $? -eq 5 ]
         else
-          uv run pytest "${SEL[@]}" -v --long  # TEMP FLOWPAD-2410: name the test that hangs
+          uv run pytest "${SEL[@]}" -q --long
         fi
       shell: bash
 

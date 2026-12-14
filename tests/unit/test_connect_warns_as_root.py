@@ -1,5 +1,7 @@
 """`flow connect` run as root warns: Claude Code refuses to run agents as root, and a deploy's files would be root's."""
 
+import logging
+
 import typer
 from typer.testing import CliRunner
 
@@ -10,6 +12,8 @@ def _run_as(monkeypatch, euid: int) -> str:
     from flow_sdk.cloud_client.client import ApiConfig
     from flow_sdk.core.compute import access_keys
 
+    # connect's basicConfig(force=True) would leave the root logger writing to CliRunner's stream, closed after it
+    monkeypatch.setattr(logging, "basicConfig", lambda **_: None)
     monkeypatch.setattr(connect_cmd.os, "geteuid", lambda: euid, raising=False)
     monkeypatch.setattr(ApiConfig, "from_env", classmethod(lambda cls: type("C", (), {"api_base_url": "https://hub"})))
     monkeypatch.setattr(access_keys, "this_machine_locked", lambda: False)
