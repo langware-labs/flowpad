@@ -1,11 +1,9 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { dataContext, credentialsService, missingNeeds, type Credential } from '@sdk';
 import { NavigatorSection } from '@src/components/navigator-panel/NavigatorSection';
-import { AddConnectionDialog } from '@src/components/connections-manager/add-connection-dialog';
 import { buildCredentialRows, type CredentialRow } from '@src/components/credentials-view/credential-rows';
-import { CredentialDialog } from '@src/components/credentials/CredentialDialog';
 import { customDraft, templateDraft, type CredentialDraft } from '@src/components/credentials/credential-draft';
 import { useCredentials } from '@src/components/credentials/use-credentials';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -14,6 +12,15 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { Empty, IconButton, ResourceRow } from './parts';
+
+const AddConnectionDialog = lazy(() =>
+  import('@src/components/connections-manager/add-connection-dialog').then((m) => ({
+    default: m.AddConnectionDialog,
+  })),
+);
+const CredentialDialog = lazy(() =>
+  import('@src/components/credentials/CredentialDialog').then((m) => ({ default: m.CredentialDialog })),
+);
 
 /** A credential's glyph: its definition's `icon_name` (asset data), else a key. */
 export function credentialIcon(iconName?: string) {
@@ -103,34 +110,40 @@ export function AgentCredentialsSection() {
         ))}
       </NavigatorSection>
 
-      <AddConnectionDialog
-        open={adding}
-        onOpenChange={setAdding}
-        providers={[]}
-        specs={addable}
-        onPickProvider={() => undefined}
-        onPickCredential={(spec: Credential) => {
-          setAdding(false);
-          setDraft(templateDraft(spec, scope));
-        }}
-        onPickCustom={() => {
-          setAdding(false);
-          setDraft(customDraft(scope));
-        }}
-      />
+      {adding && (
+        <Suspense fallback={null}>
+          <AddConnectionDialog
+            open
+            onOpenChange={setAdding}
+            providers={[]}
+            specs={addable}
+            onPickProvider={() => undefined}
+            onPickCredential={(spec: Credential) => {
+              setAdding(false);
+              setDraft(templateDraft(spec, scope));
+            }}
+            onPickCustom={() => {
+              setAdding(false);
+              setDraft(customDraft(scope));
+            }}
+          />
+        </Suspense>
+      )}
       {draft && (
-        <CredentialDialog
-          draft={draft}
-          projectId={projectId}
-          status={status}
-          onRefresh={refresh}
-          onClose={() => setDraft(null)}
-          onSaved={async (saved) => {
-            setDraft(null);
-            await refresh();
-            notify.success({ title: t`${saved.title} saved` });
-          }}
-        />
+        <Suspense fallback={null}>
+          <CredentialDialog
+            draft={draft}
+            projectId={projectId}
+            status={status}
+            onRefresh={refresh}
+            onClose={() => setDraft(null)}
+            onSaved={async (saved) => {
+              setDraft(null);
+              await refresh();
+              notify.success({ title: t`${saved.title} saved` });
+            }}
+          />
+        </Suspense>
       )}
       <ConfirmDialog
         open={!!deleting}

@@ -8,6 +8,7 @@ import {
   type AgentVersionState,
 } from '@sdk';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -174,6 +175,9 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // A deploy publishes the agent without touching its row, so the header follows the deployments too:
   // without this it still said "Not published yet" after a cloud deploy, until the page was reopened.
   const { places, reload: reloadPlaces } = useAgentPlaces(agent);
+  // Hold background chrome queries until this agent's deployments resolve so the
+  // Deployments list and the sidebar's "Add schedule" button enable promptly.
+  usePrimaryContentPending(places === null);
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;

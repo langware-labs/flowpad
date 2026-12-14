@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Deployment, type Agent, AgentMode } from '@sdk';
+import { Deployment, type Agent, type TypeId, AgentMode } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 
 /** One place an agent answers on: a deployment whose main agent it is. */
@@ -14,7 +14,7 @@ export interface AgentPlace {
  * runs (the Deployments links, the Schedules section, a schedule's "Runs on"). A live query on
  * `main_agent_id`, so a deploy, pause or delete anywhere lands here without a reload.
  */
-export function useAgentPlaces(agent: Agent | null | undefined): {
+export function useAgentPlaces(agent: Agent | TypeId | null | undefined): {
   places: AgentPlace[] | null;
   reload: () => Promise<void>;
 } {

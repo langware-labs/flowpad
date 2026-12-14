@@ -63,6 +63,8 @@ function preloadAssetEditor(editor: string): void {
       break;
     case 'agent':
       void import('@src/components/assets/editor/agent-profile/AgentProfileEditor').catch(swallow);
+      void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
+      void import('@src/components/agent-resources/AgentResourcesNavigator').catch(swallow);
       break;
     case 'app':
       void import('@src/components/assets/editor/app-profile/AppEditor').catch(swallow);
@@ -177,6 +179,9 @@ export function preloadDockModules(requestUrl: URL): void {
     } else if (!hasDisplay) {
       void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
+      if (pathname.includes('/project-deployments') || /\/project\/[^/]+\/?$/.test(pathname)) {
+        void import('@src/components/project-home/ProjectHome').catch(swallow);
+      }
     }
     return;
   }

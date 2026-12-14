@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Plus, Trash2 } from 'lucide-react';
 import { Agent, config, DataSource, Markdown, Mcp, Project, Skill, TypeId, type AssetDescriptor } from '@sdk';
@@ -16,7 +16,6 @@ import {
 } from '@src/components/asset-manager';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
-import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import {
   isListedChannel,
   isMessageDriverSpec,
@@ -36,9 +35,15 @@ import { AgentCredentialsSection } from './AgentCredentialsSection';
 import { AgentSchedulesSection } from './AgentSchedulesSection';
 import { AgentWebhooksSection } from './AgentWebhooksSection';
 import { AgentDataSourcesSection } from './AgentDataSourcesSection';
-import { useQuickCreatePick } from '@src/components/quick-create';
 import { SetupStagesButton } from '@src/components/setup-wizard/SetupStagesButton';
 import { SourceSetupButton } from '@src/components/data-sources/SourceSetupButton';
+
+const DataSourceDialog = lazy(() =>
+  import('@src/components/data-sources/DataSourceDialog').then((m) => ({ default: m.DataSourceDialog })),
+);
+const AgentResourceCreateDialog = lazy(() =>
+  import('./AgentResourceCreateDialog').then((m) => ({ default: m.AgentResourceCreateDialog })),
+);
 
 /** Stable while loading — a fresh `[]` per render would re-run the row memo. */
 const NO_SOURCES: DataSource[] = [];
@@ -130,9 +135,9 @@ export function AgentResourcesBody() {
   // One rule for "a channel" everywhere: a driver that SENDS is a message channel (the stream
   // inbox's attached-channels bar and the Add channel dialog use the same predicate).
   const { specFor } = useSourceSpecs();
-  // Project home's own creation seam: `onPick(type)` opens the same name/scope
-  // form. `dialogs` MUST be rendered or the trigger silently does nothing.
-  const { panelProps, dialogs } = useQuickCreatePick();
+  // Project home's own creation seam: `setPickingType(type)` lazily mounts the
+  // same name/scope form only when a `+` is clicked.
+  const [pickingType, setPickingType] = useState<string | null>(null);
 
   const skillRows = useMemo(() => projectRows(skillDescriptors), [skillDescriptors]);
 
@@ -290,13 +295,15 @@ export function AgentResourcesBody() {
       {editingAgentId && <AgentCredentialsSection />}
 
       {addChannelOpen && (
-        <DataSourceDialog
-          open
-          onOpenChange={setAddChannelOpen}
-          owner={editingAgentId}
-          only={isMessageDriverSpec}
-          variant="channel"
-        />
+        <Suspense fallback={null}>
+          <DataSourceDialog
+            open
+            onOpenChange={setAddChannelOpen}
+            owner={editingAgentId}
+            only={isMessageDriverSpec}
+            variant="channel"
+          />
+        </Suspense>
       )}
 
       <ConfirmDialog
@@ -324,7 +331,7 @@ export function AgentResourcesBody() {
           <IconButton
             icon={Plus}
             label={t`New MCP server`}
-            onClick={() => panelProps.onPick(Mcp.type)}
+            onClick={() => setPickingType(Mcp.type)}
             testId="agent-resource-new-mcp"
           />
         }
@@ -365,7 +372,7 @@ export function AgentResourcesBody() {
           <IconButton
             icon={Plus}
             label={t`New skill`}
-            onClick={() => panelProps.onPick(Skill.type)}
+            onClick={() => setPickingType(Skill.type)}
             testId="agent-resource-new-skill"
           />
         }
@@ -398,7 +405,7 @@ export function AgentResourcesBody() {
           <IconButton
             icon={Plus}
             label={t`New doc`}
-            onClick={() => panelProps.onPick(Markdown.type)}
+            onClick={() => setPickingType(Markdown.type)}
             testId="agent-resource-new-doc"
           />
         }
@@ -422,7 +429,11 @@ export function AgentResourcesBody() {
 
       {/* At the pane root, outside every section: a section can be collapsed
           while its dialog is open, and that unmount would close it mid-edit. */}
-      {dialogs}
+      {pickingType && (
+        <Suspense fallback={null}>
+          <AgentResourceCreateDialog type={pickingType} onClose={() => setPickingType(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { Project, TypeId, type Agent } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { useMemo } from 'react';
 
-import { useDeployProgress } from '@src/components/project-deployments/ProjectDeploymentsPage';
+import { useDeployProgress } from '@src/components/project-deployments/use-deploy-progress';
 
 /**
  * A deploy launched from the agent page runs on after its dialog closed: refresh *reload*'s list, and say if it

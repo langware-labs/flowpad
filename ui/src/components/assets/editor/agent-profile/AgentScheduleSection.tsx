@@ -1,7 +1,6 @@
-import { Agent, Trigger, dataContext, placeOf, type AutomationSummary, type TypeId } from '@sdk';
+import { Agent, Trigger, dataContext, placeOf, type AutomationSummary } from '@sdk';
 import type { AgentScheduleFields } from '@sdk/entities/agent';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { CalendarClock, ExternalLink, History, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 
@@ -12,16 +11,18 @@ import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { CronForm, type ScheduleFormValue } from '@src/components/cron-view/CronForm';
-import { describeSchedule, type ScheduleDescribeLabels } from '@src/components/cron-view/describe-schedule';
+import { describeSchedule } from '@src/components/cron-view/describe-schedule';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useAutomations } from '@src/hooks/automations/useAutomations';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { useContext } from '@src/hooks/useContext';
 import { PlaceBadge } from './PlaceBadge';
 import { RunsOnPicker } from './RunsOnPicker';
 import { isMove, type RunsOn } from './runs-on';
 import { useAgentPlaces } from './use-agent-places';
+import { scheduleOf, useAgentSchedules, useScheduleLabels } from './agent-schedule-helpers';
+
+export { scheduleOf, useAgentSchedules, useScheduleLabels };
 
 interface AgentScheduleSectionProps {
   agent: Agent;
@@ -36,17 +37,6 @@ interface AgentScheduleSectionProps {
 }
 
 type ScheduleKind = NonNullable<AgentScheduleFields['every']>;
-
-/** An overview schedule row's timing and prompt — what the list and the form show. */
-export function scheduleOf(row: AutomationSummary) {
-  const schedule = row.when.schedule;
-  return {
-    expr: schedule?.expr,
-    sched_trigger_type: schedule?.sched_type ?? 'cron',
-    timezone: schedule?.timezone ?? null,
-    prompt: row.then.find((p) => p.kind === 'run_agent')?.prompt ?? '',
-  };
-}
 
 /** The agent's own schedule is written through the agent's schedule verbs (the document is the source
  *  of truth); any other row through the Trigger SDK. */
@@ -458,38 +448,5 @@ export function AgentScheduleSection({
         </div>
       </div>
     </section>
-  );
-}
-
-/** Every schedule that runs this agent, on any place — the overview's schedule rows whose `agent_type_id` is
- *  this agent (each carries its place and source; the hub's are among them). */
-export function useAgentSchedules(agentTypeId: TypeId) {
-  const { data: overview = [], isLoading } = useAutomations({ poll: false });
-  const client = useQueryClient();
-  const key = agentTypeId.toString();
-  const schedules = useMemo(
-    () => overview.filter((a) => a.kind === 'schedule' && a.agent_type_id === key),
-    [overview, key],
-  );
-  // Polled only while this agent has schedules: their rows show run state ("ran N×", next run) that a
-  // scheduled fire changes server-side. Same query, so this observer just adds the interval.
-  useAutomations({ enabled: schedules.length > 0 });
-  const refetch = useCallback(() => client.invalidateQueries({ queryKey: ['automations', 'overview'] }), [client]);
-  return { schedules, isLoading, refetch };
-}
-
-/** How a schedule's timing is said ("Daily at 09:00"). */
-export function useScheduleLabels(): ScheduleDescribeLabels {
-  const { t } = useLingui();
-  return useMemo<ScheduleDescribeLabels>(
-    () => ({
-      once: (when) => t`Once at ${when}`,
-      daily: (time) => t`Daily at ${time}`,
-      weekly: (day, time) => t`${day} at ${time}`,
-      monthly: (day, time) => t`Day ${day} of each month at ${time}`,
-      every: (interval) => t`Every ${interval}`,
-      cron: (expr) => t`Cron ${expr}`,
-    }),
-    [t],
   );
 }

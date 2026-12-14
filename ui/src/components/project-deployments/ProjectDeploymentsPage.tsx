@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronLeft, Laptop, Plus } from 'lucide-react';
 import { Agent, Deployment, QueryRequest, type Project } from '@sdk';
-import { isTerminal } from '@sdk/activity';
-import { useWatch } from '@sdk/react/hooks';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 
 import { Button } from '@src/components/ui/button';
@@ -18,12 +17,17 @@ import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { useActivitySpec } from '@src/store/activity-store';
 
 import { useSourceLabel } from './DeploymentContext';
 import { useDeskSources } from '@src/components/helpdesk/desk-sources';
-import { ProjectDeploymentPage } from './ProjectDeploymentPage';
 import { PROJECT_DEPLOY_MAIN_AGENT_OPTION, PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
+import { useDeployProgress } from './use-deploy-progress';
+
+export { useDeployProgress };
+
+const ProjectDeploymentPage = lazy(() =>
+  import('./ProjectDeploymentPage').then((m) => ({ default: m.ProjectDeploymentPage })),
+);
 
 /**
  * The project's deployments (`/dock/project/<id>/project-deployments`): every placement of the project — this
@@ -57,6 +61,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
     [project.typeId],
   );
   const { data: rows = [], isLoading, refetch } = useEntitiesQuery<Deployment>(deploymentsRequest);
+  usePrimaryContentPending(isLoading);
   // A project's placements only — this computer's own row and a hub micro app are someone else's.
   const deployments = useMemo(() => rows.filter((d) => d.projectTypeId?.id === project.id), [rows, project.id]);
   const local = deployments.find((d) => d.isLocal) ?? null;
@@ -97,7 +102,9 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
           <ChevronLeft className="me-1 h-4 w-4" />
           <Trans>Deployments</Trans>
         </Button>
-        <ProjectDeploymentPage project={project} deploymentId={selectedId} />
+        <Suspense fallback={null}>
+          <ProjectDeploymentPage project={project} deploymentId={selectedId} />
+        </Suspense>
       </div>
     );
   }
@@ -259,30 +266,4 @@ function LocalSwitch({
       />
     </div>
   );
-}
-
-/** The deploys seen running whose end is not told yet: one that ends failed is told once. Kept across mounts. */
-const runningDeploys = new Set<string>();
-
-/**
- * A cloud deploy runs on after its dialog closed, reporting on the project's `deploy` activity: re-read the list
- * as it moves, and say so when it fails — nothing else on screen would.
- */
-export function useDeployProgress(project: Project, reload: () => Promise<void>) {
-  const { t } = useLingui();
-  useWatch(project.typeId, true);
-  const deploy = useActivitySpec('deploy', project.typeId.toString());
-  const moved = deploy ? `${deploy.state}:${deploy.children.map((step) => step.state).join()}` : null;
-  useEffect(() => {
-    if (moved) void reload();
-  }, [moved, reload]);
-  useEffect(() => {
-    if (!deploy) return;
-    if (!isTerminal(deploy)) {
-      runningDeploys.add(deploy.activity_id);
-      return;
-    }
-    if (!runningDeploys.delete(deploy.activity_id) || deploy.state === 'completed') return;
-    notify.error({ title: t`Could not deploy`, message: deploy.message ?? t`Deploy failed.`, forceToast: true });
-  }, [deploy, t]);
 }

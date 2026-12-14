@@ -1,10 +1,16 @@
 import { lazy, Suspense } from 'react';
 import { AssetEditor } from '@src/navigation/asset-doc-types';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { AssetsNavigator } from './AssetsNavigator';
 
-// Lazy-loaded so non-agent asset routes don't pull in the agent-resources tree
-// (cron, runs-on, helpdesk, inbound, first-agent modules).
+// Symmetrically lazy-loaded so agent editor routes don't pull in the full
+// file-tree / quick-create / RAG navigator, and non-agent routes don't pull in
+// the agent-resources tree.
+const AssetsNavigator = lazy(() =>
+  import('./AssetsNavigator').then((m) => ({
+    default: m.AssetsNavigator,
+  })),
+);
+
 const AgentResourcesNavigator = lazy(() =>
   import('@src/components/agent-resources/AgentResourcesNavigator').then((m) => ({
     default: m.AgentResourcesNavigator,
@@ -18,12 +24,10 @@ const AgentResourcesNavigator = lazy(() =>
  */
 export function AssetsNavigatorSwitch() {
   const { currentDock } = useDockNavigation();
-  if (currentDock?.assetEditor === AssetEditor.AGENT) {
-    return (
-      <Suspense fallback={null}>
-        <AgentResourcesNavigator />
-      </Suspense>
-    );
-  }
-  return <AssetsNavigator />;
+  const isAgentEditor = currentDock?.assetEditor === AssetEditor.AGENT;
+  return (
+    <Suspense fallback={null}>
+      {isAgentEditor ? <AgentResourcesNavigator /> : <AssetsNavigator />}
+    </Suspense>
+  );
 }
