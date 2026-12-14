@@ -28,7 +28,7 @@ export function subagentName(call: FlowData): string {
 
 /** A subagent as the composer shows it: what its process lists, its own frames, and when its latest
  * run started on the BROWSER's clock (its elapsed is measured against the browser's now). */
-export interface ShownSubagent extends SubagentSubstream {
+export interface ShownSubagent extends Omit<SubagentSubstream, 'started_at'> {
   /** Its own frames, in arrival order. */
   events: FlowData[];
   startedAt: number | null;
@@ -63,17 +63,19 @@ export function createSubagentFrames(): SubagentFrames {
 
   return {
     next(items) {
-      const appended = items.length >= prevItems.length && prevItems.every((fd, i) => items[i] === fd);
-      if (!appended) byOwner = new Map();
-      noteHostLag(items[items.length - 1]);
-      for (let i = appended ? prevItems.length : 0; i < items.length; i++) {
-        const owner = ownerOf(items[i]);
-        if (!owner) continue;
-        const events = byOwner.get(owner) ?? [];
-        events.push(items[i]);
-        byOwner.set(owner, events);
+      if (items !== prevItems) {
+        const appended = items.length >= prevItems.length && prevItems.every((fd, i) => items[i] === fd);
+        if (!appended) byOwner = new Map();
+        noteHostLag(items[items.length - 1]);
+        for (let i = appended ? prevItems.length : 0; i < items.length; i++) {
+          const owner = ownerOf(items[i]);
+          if (!owner) continue;
+          const events = byOwner.get(owner) ?? [];
+          events.push(items[i]);
+          byOwner.set(owner, events);
+        }
+        prevItems = items;
       }
-      prevItems = items;
       return byOwner;
     },
     browserTime(hostIso) {

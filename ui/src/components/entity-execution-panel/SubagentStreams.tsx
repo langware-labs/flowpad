@@ -16,10 +16,10 @@ import { describeCurrentActivity } from './current-activity';
 import { TurnGroupsList } from './TurnGroupsList';
 
 /** A dismissal is of one run: a resumed subagent comes back to the list. */
-const runKey = (agent: SubagentSubstream) => `${agent.id}:${agent.runs}`;
+const runKey = (agent: ShownSubagent) => `${agent.id}:${agent.runs}`;
 
 /** Without a word from the CLI, a subagent runs for as long as the turn does. */
-const stateOf = (agent: SubagentSubstream, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
+const stateOf = (agent: ShownSubagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
 const NO_SUBAGENTS: SubagentSubstream[] = [];
 
@@ -33,10 +33,10 @@ export function useSubagents(items: FlowData[], process: AgenticProcess | null) 
   frames.current ??= createSubagentFrames();
   const all = useMemo(() => {
     const byOwner = frames.current!.next(items);
-    return listed.map((agent): ShownSubagent => ({
+    return listed.map(({ started_at, ...agent }): ShownSubagent => ({
       ...agent,
       events: byOwner.get(agent.id) ?? [],
-      startedAt: frames.current!.browserTime(agent.started_at),
+      startedAt: frames.current!.browserTime(started_at),
     }));
   }, [items, listed]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
