@@ -190,3 +190,53 @@ async def test_a_file_watch_loop_does_not_hold_the_request(tmp_path):
         file_watch.unwatch_file("conn-1", local, "entity", local)
         await asyncio.gather(loop_task, return_exceptions=True)
     assert folder not in file_watch._loops
+
+
+@pytest.mark.asyncio
+async def test_drain_detached_ignores_tasks_on_other_event_loops():
+    """A live detached task on another thread's event loop (e.g. a threaded test
+    server's file-watch loop) must not make draining the active loop fail with
+    ``ValueError: The future belongs to a different loop``."""
+    import threading
+
+    foreign_ready = threading.Event()
+    foreign_release = threading.Event()
+    foreign_task_box: list[asyncio.Task] = []
+
+    def _run_foreign_loop() -> None:
+        async def _main() -> None:
+            gate = asyncio.Event()
+
+            async def _stay_alive() -> None:
+                await gate.wait()
+
+            task = detached.create_detached_task(_stay_alive(), name="foreign-loop-probe")
+            foreign_task_box.append(task)
+            foreign_ready.set()
+            await asyncio.to_thread(foreign_release.wait)
+            gate.set()
+            await task
+
+        asyncio.run(_main())
+
+    thread = threading.Thread(target=_run_foreign_loop, daemon=True)
+    thread.start()
+    try:
+        assert foreign_ready.wait(timeout=3)
+        foreign_task = foreign_task_box[0]
+        assert foreign_task in detached._DETACHED
+
+        ran: list[str] = []
+
+        async def _local_work() -> None:
+            await asyncio.sleep(0)
+            ran.append("done")
+
+        detached.create_detached_task(_local_work(), name="local-loop-probe")
+        await detached.drain_detached()
+
+        assert ran == ["done"]
+        assert not foreign_task.done(), "foreign loop's task is untouched"
+    finally:
+        foreign_release.set()
+        thread.join(timeout=3)

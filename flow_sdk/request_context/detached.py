@@ -54,3 +54,26 @@ def create_detached_task(coro: Coroutine[Any, Any, Any], *, name: Optional[str] 
 def add_detached_done_callback(task: "asyncio.Future[Any]", callback: Callable[["asyncio.Future[Any]"], Any]) -> None:
     """``task.add_done_callback(callback)`` that does not hold the caller's request or session."""
     task.add_done_callback(callback, context=detached_context())
+
+
+async def drain_detached() -> None:
+    """Await every detached task bound to the current running event loop.
+
+    ``_DETACHED`` is process-wide, so tasks created on another thread's event
+    loop (e.g. an embedded server) or an already-closed loop may also sit in it.
+    ``asyncio.gather`` rejects futures from mixed loops with ``ValueError``, so
+    only tasks belonging to the active loop are awaited.
+    """
+    loop = asyncio.get_running_loop()
+    current = asyncio.current_task()
+    seen: "set[asyncio.Task[Any]]" = set()
+    for _ in range(50):
+        tasks = [
+            t for t in list(_DETACHED)
+            if t is not current and t not in seen and t.get_loop() is loop
+        ]
+        if not tasks:
+            return
+        seen.update(tasks)
+        await asyncio.gather(*tasks)
+    raise RuntimeError("detached tasks never went quiet: a task keeps scheduling more work")

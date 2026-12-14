@@ -4,8 +4,6 @@ ran). Verifies CALLBACK + RUN_SCRIPT dispatch + per-action failure isolation.
 """
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from flow_sdk.builtin import trigger_callbacks
@@ -163,7 +161,7 @@ class _Calls(list):
 async def _settle_detached() -> None:
     from flow_sdk.request_context import detached
 
-    await asyncio.gather(*list(detached._DETACHED))
+    await detached.drain_detached()
 
 
 async def _agent(tmp_path, name: str, **fields):

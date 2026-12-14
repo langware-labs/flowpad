@@ -236,9 +236,9 @@ async def test_08_a_check_whose_time_passed_while_the_machine_slept_runs_once():
     session = await _session()
 
     late = await session.call_back("check the deploy", at=_in(hours=-3))  # armed after its time
-    await asyncio.gather(*list(detached._DETACHED))  # the late run is started in the background
+    await detached.drain_detached()  # the late run is started in the background
     await arm_trigger(late)  # a re-index after it
-    await asyncio.gather(*list(detached._DETACHED))
+    await detached.drain_detached()
 
     assert len(session.queue.prompts) == 1
 
