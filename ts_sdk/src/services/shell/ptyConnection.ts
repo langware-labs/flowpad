@@ -3,7 +3,41 @@ import { isHubOnly } from '../../utils/hub-runtime';
 import { toplog } from '../toplog';
 import { dataContext } from '../../FlowSync/context';
 import type { OutputChunk } from '../../pty-sync/types.js';
-import type { OrphanEntry } from './ptyOrphanBuffer';
+import { ptyOrphanBuffer, type OrphanEntry } from './ptyOrphanBuffer';
+
+type ActionInfoRef = (typeof import('../../models/index.js'))['ActionInfo'];
+type DataManagerRef = (typeof import('../../APIEntity.js'))['dataManager'];
+type ConnectionManagerRef = (typeof import('../../websocket.js'))['ConnectionManager'];
+
+let _ActionInfo: ActionInfoRef | null = null;
+let _dataManager: DataManagerRef | null = null;
+let _ConnectionManager: ConnectionManagerRef | null = null;
+
+/** Pre-bind already-loaded SDK singletons from `main.ts` to avoid dynamic `import()` stalls on PTY attach/input/resize. */
+export function bindPtyConnectionRuntime(deps: {
+  ActionInfo: ActionInfoRef;
+  dataManager: DataManagerRef;
+  ConnectionManager: ConnectionManagerRef;
+}): void {
+  _ActionInfo = deps.ActionInfo;
+  _dataManager = deps.dataManager;
+  _ConnectionManager = deps.ConnectionManager;
+}
+
+async function _getActionInfo(): Promise<ActionInfoRef> {
+  if (!_ActionInfo) _ActionInfo = (await import('../../models/index.js')).ActionInfo;
+  return _ActionInfo;
+}
+
+async function _getDataManager(): Promise<DataManagerRef> {
+  if (!_dataManager) _dataManager = (await import('../../APIEntity.js')).dataManager;
+  return _dataManager;
+}
+
+async function _getConnectionManager(): Promise<ConnectionManagerRef> {
+  if (!_ConnectionManager) _ConnectionManager = (await import('../../websocket.js')).ConnectionManager;
+  return _ConnectionManager;
+}
 
 export type PtyOutputListener = (data: string, seq?: number) => void;
 export type PtyLineListener = (line: string) => void;
@@ -532,8 +566,8 @@ export class PtyConnection {
     }
     this._traceInputDropRun = false;
     if (!this.computeNodeId) return;
-    const { ActionInfo } = await import('../../models/index.js');
-    const { dataManager } = await import('../../APIEntity.js');
+    const ActionInfo = await _getActionInfo();
+    const dataManager = await _getDataManager();
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'input';
     action.bodyParameters = { shell_id: this.shellId, data };
@@ -579,8 +613,8 @@ export class PtyConnection {
   }
 
   private async _sendResize(cols: number, rows: number, repaint = false): Promise<boolean> {
-    const { ActionInfo } = await import('../../models/index.js');
-    const { dataManager } = await import('../../APIEntity.js');
+    const ActionInfo = await _getActionInfo();
+    const dataManager = await _getDataManager();
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'resize';
     action.bodyParameters = { shell_id: this.shellId, cols, rows, repaint };
@@ -745,8 +779,8 @@ export class PtyConnection {
 
   async testPty(): Promise<boolean> {
     if (!this.started || !this.computeNodeId || !this.shellId) return false;
-    const { ActionInfo } = await import('../../models/index.js');
-    const { dataManager } = await import('../../APIEntity.js');
+    const ActionInfo = await _getActionInfo();
+    const dataManager = await _getDataManager();
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'ping';
     action.bodyParameters = { shell_id: this.shellId };
@@ -849,9 +883,9 @@ export class PtyConnection {
     rows?: number,
   ): Promise<boolean> {
     if (!this.computeNodeId) return false;
-    const { ActionInfo } = await import('../../models/index.js');
-    const { dataManager } = await import('../../APIEntity.js');
-    const { ConnectionManager } = await import('../../websocket.js');
+    const ActionInfo = await _getActionInfo();
+    const dataManager = await _getDataManager();
+    const ConnectionManager = await _getConnectionManager();
     const connection_id = ConnectionManager.getInstance().id;
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'attach';
@@ -877,7 +911,6 @@ export class PtyConnection {
     this.started = true;
 
     // Flush any orphan chunks that arrived before attach() was called
-    const { ptyOrphanBuffer } = await import('./ptyOrphanBuffer.js');
     ptyOrphanBuffer.flush(this.shellId, this);
 
     return true;

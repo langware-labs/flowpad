@@ -59,6 +59,7 @@ const LOGIN_POPUP_POLL_MS = 300;
 export type LoginPopupOutcome = 'signed-in' | 'cancelled' | 'blocked';
 
 type DataManagerRef = (typeof import('../APIEntity'))['dataManager'];
+type ConnectionManagerRef = (typeof import('../websocket'))['ConnectionManager'];
 let _dataManagerCache: DataManagerRef | null = null;
 async function _dataManager(): Promise<DataManagerRef> {
   if (!_dataManagerCache) _dataManagerCache = (await import('../APIEntity')).dataManager;
@@ -79,6 +80,29 @@ async function _dataContext() {
 async function _contextKey(name: 'CloudUserTypeId' | 'CloudPrincipalTypeId') {
   if (!_contextEntitiesEnumCache) await _dataContext();
   return _contextEntitiesEnumCache[name];
+}
+
+let _connectionManagerCache: ConnectionManagerRef | null = null;
+async function _connectionManager(): Promise<ConnectionManagerRef> {
+  if (!_connectionManagerCache) _connectionManagerCache = (await import('../websocket')).ConnectionManager;
+  return _connectionManagerCache;
+}
+
+/**
+ * Pre-bind already-loaded SDK singletons from `main.ts` so bootstrap never pays
+ * Vite dev's dynamic `import()` stall on the critical route-hydration path,
+ * while standalone unit tests that import `cloud_login` directly keep the lazy fallback.
+ */
+export function bindCloudLoginRuntime(deps: {
+  dataManager: DataManagerRef;
+  dataContext: unknown;
+  ContextEntitiesEnum: unknown;
+  ConnectionManager: ConnectionManagerRef;
+}): void {
+  _dataManagerCache = deps.dataManager;
+  _dataContextCache = deps.dataContext;
+  _contextEntitiesEnumCache = deps.ContextEntitiesEnum;
+  _connectionManagerCache = deps.ConnectionManager;
 }
 
 export interface CloudLoginResult {
@@ -219,7 +243,7 @@ class CloudManager extends EventEmitter {
       // :8093), where deriving an app URL from the API origin would be wrong.
       this._cloudAppUrl = window.location.origin;
 
-      const { ConnectionManager } = await import('../websocket');
+      const ConnectionManager = await _connectionManager();
       const cm = ConnectionManager.getInstance();
       const localConnection = cm.connectionSlot;
       this._applyConnectionStatus(localConnection.status, localConnection.error, false);
@@ -283,7 +307,7 @@ class CloudManager extends EventEmitter {
   }
 
   private async _startSubscriptions(): Promise<void> {
-    const { ConnectionManager } = await import('../websocket');
+    const ConnectionManager = await _connectionManager();
     const cm = ConnectionManager.getInstance();
     if (isHubOnly()) {
       cm.on('connection_status_changed', (slot: ConnectionSlot<LocalConnectionStatus>) => {
