@@ -18,6 +18,9 @@ function preloadAssetEditor(editor: string): void {
     case 'skill':
       void import('@src/components/assets/editor/skill/SkillAssetEditor').catch(swallow);
       break;
+    case 'subagent':
+      void import('@src/components/assets/editor/subagent/SubAgentAssetEditor').catch(swallow);
+      break;
     case 'markdown':
     case 'claude_md':
     case 'plan':
@@ -73,9 +76,48 @@ function preloadAssetEditor(editor: string): void {
     case 'deck':
       void import('@src/components/assets/editor/deck/DeckViewer').catch(swallow);
       break;
+    case 'deck_template':
+      void import('@src/components/assets/editor/deck-template/DeckTemplateViewer').catch(swallow);
+      break;
     case 'document':
     case 'document_file':
       void import('@src/components/assets/editor/document-file/DocumentFileViewer').catch(swallow);
+      break;
+    case 'agent_trace':
+      void import('@src/components/assets/editor/agent-trace/AgentTraceAssetEditor').catch(swallow);
+      break;
+    case 'dynamic_workflow':
+      void import('@src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor').catch(swallow);
+      break;
+    case 'usage_report':
+      void import('@src/components/assets/editor/usage-report/UsageReportAssetEditor').catch(swallow);
+      break;
+    case 'asset_cleanup_report':
+      void import('@src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor').catch(swallow);
+      break;
+    case 'journey':
+      void import('@src/journey/JourneyViewer').catch(swallow);
+      break;
+    case 'wizard':
+      void import('@src/components/assets/editor/wizard/WizardViewer').catch(swallow);
+      break;
+    case 'asset_setup':
+      void import('@src/components/assets/editor/asset-setup/AssetSetupViewer').catch(swallow);
+      break;
+    case 'compute_op':
+      void import('@src/components/assets/editor/compute-op/ComputeOpViewer').catch(swallow);
+      break;
+    case 'llm_endpoint':
+      void import('@src/components/assets/editor/llm-endpoint/LlmEndpointAssetView').catch(swallow);
+      break;
+    case 'diagnosis_request':
+      void import('@src/components/assets/editor/diagnosis-request/DiagnosisRequestView').catch(swallow);
+      break;
+    case 'mcp':
+      void import('@src/components/assets/editor/mcp/McpViewer').catch(swallow);
+      break;
+    case 'credential':
+      void import('@src/components/credentials-view/CredentialView').catch(swallow);
       break;
     default:
       break;
@@ -125,8 +167,13 @@ export function preloadDockModules(requestUrl: URL): void {
     void import('@src/components/assets/AssetsPage').catch(swallow);
     const editorMatch = pathname.match(/\/editor\/([^/]+)/);
     if (editorMatch?.[1]) {
+      // Preload the editor router + active editor chunk on the critical path;
+      // deferring AssetsNavigatorSwitch keeps ~50 sidebar modules and their
+      // mount-time inventory queries from starving loadAgentApp and the editor.
+      void import('@src/components/assets/editor/AssetEditorRouter').catch(swallow);
       preloadAssetEditor(editorMatch[1]);
     } else if (!hasDisplay) {
+      void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
     }
     return;
