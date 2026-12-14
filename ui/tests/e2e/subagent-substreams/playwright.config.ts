@@ -3,11 +3,12 @@ import { adjusted } from '../../adjustableTimeout';
 
 /**
  * Subagent substreams (FLOWPAD-2352), on the real `claude` CLI and the machine's own Claude login:
- * not run by CI. Needs a disposable backend from `start_backend.py` and a dev frontend pointed at it.
+ * not run by CI. Drives a disposable instance_ctl instance, never the user's main dev backend.
+ * Assumes it is already launched (`scripts/instance_ctl.sh launch <name>`); read the ports from
+ * `.env.<name>.local`.
  *
- *   python tests/e2e/subagent-substreams/start_backend.py --flow-home <empty dir> --be-port 6111
- *   LOCAL_SERVER_PORT=6111 VITE_PORT=5011 npm run dev
- *   SS_BE_PORT=6111 SS_FE_PORT=5011 npx playwright test --config=tests/e2e/subagent-substreams/playwright.config.ts
+ * Run:
+ *   SS_FE_PORT=5002 SS_BE_PORT=6002 npx playwright test --config ui/tests/e2e/subagent-substreams/playwright.config.ts
  */
 export default defineConfig({
   testDir: '.',
@@ -19,7 +20,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: `http://localhost:${process.env.SS_FE_PORT || '5011'}`,
+    baseURL: `http://localhost:${process.env.SS_FE_PORT || '5002'}`,
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

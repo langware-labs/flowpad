@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import { graphCall, skipLlmSetup } from '../../manual_regression/_shared/conversation';
 import { withViewMode } from '../../manual_regression/_shared/view-mode';
 
-const BE = `http://localhost:${process.env.SS_BE_PORT || '6111'}`;
+const BE = `http://localhost:${process.env.SS_BE_PORT || '6002'}`;
 
 const PROMPT =
   'Start two subagents in parallel and wait for both. Do not do the work yourself. ' +
