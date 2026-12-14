@@ -83,32 +83,6 @@ def stamp_owner(call_id: str, frames: list[FlowData]) -> list[FlowData]:
     return frames
 
 
-def task_frame(
-    subtype: str,
-    task_id: str,
-    call_id: str,
-    *,
-    task_type: str = "local_agent",
-    description: str = "",
-    status: str = "",
-    value: str = "",
-) -> FlowData:
-    """A subagent run's ``task_started`` / ``task_notification`` (Claude: any ``task_*``) frame.
-
-    The run's fields are attributes: a status frame's text is cut at 400 characters.
-    """
-    frame = status_frame(subtype, value)
-    fields = {
-        "task-id": task_id,
-        "task-call-id": call_id,
-        "task-type": task_type,
-        "task-description": description,
-        "task-status": status,
-    }
-    frame.attributes.update({name: field for name, field in fields.items() if field})
-    return frame
-
-
 def error_frame(message: str) -> FlowData:
     """An ``<flow-error>`` frame."""
     return FlowData(

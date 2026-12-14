@@ -22,7 +22,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     safe_dump,
     stamp_owner,
     status_frame,
-    task_frame,
 )
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
@@ -143,19 +142,28 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
 
 
 def _system_frame(event: dict[str, Any]) -> FlowData:
-    """A ``system`` event's status frame; a ``task_*`` one also says which background task it is about."""
+    """A ``system`` event's status frame. A subagent's ``task_started`` and a ``task_notification``
+    also say how that run stands: a background subagent outlives its call's result, and a resumed
+    one runs again under the same ``task_id``."""
     subtype = str(event.get("subtype") or "system")
-    if not subtype.startswith("task_"):
-        return status_frame(subtype, safe_dump(event))
-    return task_frame(
-        subtype,
-        str(event.get("task_id") or ""),
-        str(event.get("tool_use_id") or ""),
-        task_type=str(event.get("task_type") or ""),
-        description=str(event.get("description") or ""),
-        status=str(event.get("status") or ""),
-        value=safe_dump(event),
-    )
+    frame = status_frame(subtype, safe_dump(event))
+    state = _run_state(subtype, event)
+    if state:
+        run = {
+            "agent-run": str(event.get("task_id") or ""),
+            "agent-run-call": str(event.get("tool_use_id") or ""),
+            "agent-run-state": state,
+            "agent-description": str(event.get("description") or ""),
+        }
+        frame.attributes.update({name: field for name, field in run.items() if field})
+    return frame
+
+
+def _run_state(subtype: str, event: dict[str, Any]) -> str:
+    """How a subagent run stands after this ``task_*`` event; empty when it says nothing about one."""
+    if subtype == "task_notification":
+        return "done" if event.get("status") == "completed" else "stopped"
+    return "running" if subtype == "task_started" and event.get("task_type") == "local_agent" else ""
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:

@@ -62,9 +62,9 @@ function isTurnStart(fd: FlowData): boolean {
  * This turn's subagents, and any still running from an earlier one, nested ones included, as one
  * flat list in start order.
  *
- * The CLI's `task_started` / `task_notification` events say when a run starts and ends: a
- * background subagent outlives both its call's result and the turn. Without them (other CLIs),
- * the call's result means done.
+ * A subagent ends with its call's result. A CLI whose subagent can outlive that result (a
+ * background one, or one resumed later) also sends run frames: `agent-run` ties a run's start to
+ * its end, and `agent-run-state` says how it stands.
  *
  * Like the turn grouper, it reads only the frames appended since the last call, and returns the
  * same list while none of them is about a subagent. Any other change starts over.
@@ -77,8 +77,8 @@ export function createSubagentTracker(): SubagentTracker {
   let prevItems: readonly FlowData[] = [];
   let list: Subagent[] = [];
   let agents = new Map<string, Subagent>();
-  /** Task id to subagent id: a resumed run is announced under the call that resumed it. */
-  let tasks = new Map<string, string>();
+  /** Run id to subagent id: a resumed run is announced under the call that resumed it. */
+  let runOwners = new Map<string, string>();
   let thisTurn = new Set<string>();
 
   const agent = (id: string): Subagent => {
@@ -97,26 +97,26 @@ export function createSubagentTracker(): SubagentTracker {
     const owner = ownerOf(fd);
     if (owner) agent(owner).events.push(fd);
 
-    const taskId = fd.attributes['task-id'];
-    if (taskId) {
-      const subtype = fd.attributes['subtype'];
-      if (subtype === 'task_started' && fd.attributes['task-type'] === 'local_agent') {
-        const description = fd.attributes['task-description'];
-        const callId = fd.attributes['task-call-id'];
+    const runId = fd.attributes['agent-run'];
+    if (runId) {
+      const state = fd.attributes['agent-run-state'];
+      if (state === 'running') {
+        const description = fd.attributes['agent-description'];
+        const callId = fd.attributes['agent-run-call'];
         // A resume whose first run this stream no longer holds is matched by its description.
         const id =
-          tasks.get(taskId) ??
+          runOwners.get(runId) ??
           (agents.has(callId) ? callId : [...agents.values()].find((a) => a.name === description)?.id) ??
           callId;
-        tasks.set(taskId, id);
+        runOwners.set(runId, id);
         const run = agent(id);
         if (description && run.name === DEFAULT_NAME) run.name = description;
         run.state = 'running';
         run.runs += 1;
         run.startedAt = startedAt(fd);
-      } else if (subtype === 'task_notification') {
-        const id = tasks.get(taskId);
-        if (id) agent(id).state = fd.attributes['task-status'] === 'completed' ? 'done' : 'stopped';
+      } else {
+        const id = runOwners.get(runId);
+        if (id) agent(id).state = state === 'done' ? 'done' : 'stopped';
       }
       return true;
     }
@@ -131,8 +131,8 @@ export function createSubagentTracker(): SubagentTracker {
     const spawned = callId ? agents.get(callId) : undefined;
     if (spawned && fd.elementType === FlowElementTypes.TOOL_RESULT) {
       spawned.result = fd;
-      // A background launch answers at once; only an untracked subagent is done by its result.
-      if (!spawned.runs) spawned.state = 'done';
+      // A background launch answers at once; only a subagent without run frames ends with its result.
+      if (!spawned.runs) spawned.state = fd.attributes['is_error'] === 'true' ? 'stopped' : 'done';
       return true;
     }
     if (!owner && isTurnStart(fd)) {
@@ -147,7 +147,7 @@ export function createSubagentTracker(): SubagentTracker {
       const appended = items.length >= prevItems.length && prevItems.every((fd, i) => items[i] === fd);
       if (!appended) {
         agents = new Map();
-        tasks = new Map();
+        runOwners = new Map();
         thisTurn = new Set();
       }
       let changed = !appended;
