@@ -32,7 +32,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
-from flow_sdk.builtin.agentic_process.subagent_substreams import observe_subagent_frame, start_subagent_turn
+from flow_sdk.builtin.agentic_process.subagent_substreams import observe_subagent_frame
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -176,7 +176,6 @@ class WorkerTurns:
         """
         if not self.worker.claim_for_message():
             return False
-        start_subagent_turn(str(self.process.id))
         await self.begin(sink)
         if await self.worker.write_user_message(text):
             return True

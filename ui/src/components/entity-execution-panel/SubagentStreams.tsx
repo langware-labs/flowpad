@@ -1,5 +1,5 @@
 /**
- * The composer's list of this turn's subagents, and one subagent's own stream (FLOWPAD-2352).
+ * The composer's list of the session's subagents, and one subagent's own stream (FLOWPAD-2352).
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AgenticProcess, SessionStatus, TypeId, sessionStatusLabel, type Agent, type FlowData, type SpawnedSubagentState } from '@sdk';
@@ -23,7 +23,7 @@ const stateOf = (agent: ShownSubagent, turnActive: boolean) => agent.state ?? (t
 
 const NO_SUBAGENTS: SpawnedSubagentState[] = [];
 
-/** This turn's subagents, as `process` lists them, and the one whose stream is open (`null` = the main chat). */
+/** The session's subagents, as `process` lists them, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[], process: AgenticProcess | null) {
   // The watched instance: only it gets the broadcasts that carry the list.
   const typeId = useMemo(() => (process ? new TypeId(AgenticProcess.type, process.id) : null), [process?.id]);

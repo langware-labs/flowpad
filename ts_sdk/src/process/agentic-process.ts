@@ -382,7 +382,7 @@ export interface IAgenticProcess extends IEntity {
    * holds a process; ``stopBackground()`` ends it.
    */
   readonly background_work?: boolean;
-  /** This turn's subagents, and any still running from an earlier one, nested ones included, in start order. */
+  /** The session's subagents, nested ones included, in start order. */
   readonly subagents?: SpawnedSubagentState[];
   /**
    * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing

@@ -12,7 +12,6 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process.subagent_substreams import (
     SubagentState,
     SubagentSubstreams,
-    start_subagent_turn,
 )
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -79,24 +78,6 @@ def test_a_prompt_after_its_end_starts_a_new_run() -> None:
     assert (agent.state, agent.runs, agent.started_at) == (SubagentState.RUNNING, 1, T2)
 
 
-def test_a_new_turn_keeps_only_the_subagents_still_running() -> None:
-    tracked = SubagentSubstreams()
-    feed(tracked, spawn("call-done"), *turn_end("call-done"))
-    feed(tracked, spawn("call-open"), frame("user-message", "go", owner="call-open"))
-    feed(tracked, *turn_end("call-open"), frame("user-message", "again", owner="call-open"))
-    tracked.new_turn()
-    assert listed(tracked) == [Listed("call-open", SubagentState.RUNNING, 1)]
-
-
-def test_the_main_agents_prompt_starts_a_new_turn_but_a_meta_line_does_not() -> None:
-    tracked = SubagentSubstreams()
-    feed(tracked, spawn("call-1"), *turn_end("call-1"))
-    feed(tracked, frame("user-message", "skill body", **{"is-meta": "true"}))
-    assert [agent.id for agent in tracked.snapshot()] == ["call-1"]
-    assert feed(tracked, frame("user-message", "next question"))
-    assert tracked.snapshot() == []
-
-
 def test_a_nested_subagent_is_listed_beside_its_parent_in_start_order() -> None:
     tracked = SubagentSubstreams()
     feed(tracked, spawn("call-parent", "Parent"), spawn("call-child", "Child", owner="call-parent"))
@@ -150,5 +131,3 @@ async def test_routed_frames_reach_the_process_api_data(process: AgenticProcess)
         "done",
         "on it",
     )
-    start_subagent_turn(str(process.id))
-    assert process.model_dump(mode="json")["subagents"] == []

@@ -2,7 +2,7 @@
 
 The frames say which agent produced them (``owned_by_agent``) and when a subagent's turn ends: its
 own RESULT and END (``cli_drivers/subagent_envelope.py``). What follows from them is kept here: which
-subagents this turn has, whether each runs, finished or stopped, how often it started again and what
+subagents the session has, whether each runs, finished or stopped, how often it started again and what
 it last said. The process publishes the list as ``subagents`` on its API data, so the UI only renders
 it and the CLI and agents read the same list.
 
@@ -109,37 +109,26 @@ class _TrackedSubagent:
 
 
 class SubagentSubstreams:
-    """One process's subagents: this turn's, and any still running from an earlier one, nested ones
-    included, as one flat list in start order."""
+    """One process's subagents, nested ones included, as one flat list in start order."""
 
     def __init__(self) -> None:
         self._agents: dict[str, _TrackedSubagent] = {}
-        self._this_turn: set[str] = set()
-
-    def new_turn(self) -> bool:
-        """The user sent a turn: the list starts over, keeping the subagents still running. True when
-        that dropped one."""
-        dropped = any(self._agents[call_id].state is not SubagentState.RUNNING for call_id in self._this_turn)
-        self._this_turn = set()
-        return dropped
 
     def feed(self, frame: FlowData) -> bool:
-        """Read one live frame. True when the list changed: a subagent came or left, ended, started
+        """Read one live frame. True when the list changed: a subagent came, ended, started
         again, was named or showed its first output. Its words change often; they are read when it
         is listed."""
         owner = str(frame.attributes.get(AGENT_OWNER_ATTRIBUTE) or "")
         call_id = str(frame.attributes.get("tool-use-id") or "")
         changed = False
         if owner:
-            changed = self._list_in_this_turn(owner)
+            changed = self._track_subagent(owner)
             changed = self._agents[owner].read_owned_frame(frame) or changed
         if call_id and _launches_a_subagent(frame):
-            changed = self._list_in_this_turn(call_id) or changed
+            changed = self._track_subagent(call_id) or changed
             changed = self._agents[call_id].read_launch(frame) or changed
         elif call_id in self._agents and frame.element_type == FlowElementType.TOOL_RESULT:
             self._agents[call_id].answer = _frame_text(frame)
-        elif not owner and _starts_a_turn(frame):
-            changed = self.new_turn()
         return changed
 
     def snapshot(self) -> list[SpawnedSubagentState]:
@@ -154,18 +143,12 @@ class SubagentSubstreams:
                 has_output=agent.has_output,
             )
             for agent in self._agents.values()
-            if self._is_listed(agent)
         ]
 
-    def _is_listed(self, agent: _TrackedSubagent) -> bool:
-        return agent.id in self._this_turn or agent.state is SubagentState.RUNNING
-
-    def _list_in_this_turn(self, call_id: str) -> bool:
-        """Count the subagent ``call_id`` started in this turn. True when that adds it to the list."""
-        agent = self._agents.get(call_id)
-        added = agent is None or not self._is_listed(agent)
+    def _track_subagent(self, call_id: str) -> bool:
+        """Track the subagent ``call_id`` started. True when that adds it to the list."""
+        added = call_id not in self._agents
         self._agents.setdefault(call_id, _TrackedSubagent(id=call_id))
-        self._this_turn.add(call_id)
         return added
 
 
@@ -195,13 +178,6 @@ def _frame_text(frame: FlowData) -> str:
 
 
 _PROCESS_SUBAGENTS: dict[str, SubagentSubstreams] = {}
-
-
-def start_subagent_turn(process_id: str) -> None:
-    """The user sent ``process_id`` a turn: its list starts over, keeping the subagents still running."""
-    tracked = _PROCESS_SUBAGENTS.get(process_id)
-    if tracked is not None:
-        tracked.new_turn()
 
 
 def listed_subagents(process_id: str) -> list[SpawnedSubagentState]:

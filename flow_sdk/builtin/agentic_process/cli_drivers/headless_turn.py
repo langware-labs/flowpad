@@ -44,7 +44,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     latch_turn_failure,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import error_frame
-from flow_sdk.builtin.agentic_process.subagent_substreams import start_subagent_turn
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns
 from flow_sdk.responses.response import ApiSuccessResponse
 
@@ -141,7 +140,6 @@ async def run_headless_turn(
         # broadcast it now so the closing notify_updated (which carries the
         # JSONL-derived COMPLETE) is a real edge for SDK mirrors.
         object.__setattr__(process, "_turn_in_flight", True)
-        start_subagent_turn(str(process.id))
         turns.open = True
         try:
             await process.notify_updated()
