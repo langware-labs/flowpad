@@ -45,13 +45,14 @@ import {
   acceptsPrompt,
 } from '@sdk';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   askSessionTransport,
   useProcessSurface,
 } from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { seedClaudeLaunchAnswers } from './_claude_launch_seed';
 
 const BOOT_MS = 60_000;
 const TURN_MS = 90_000;
@@ -156,6 +157,10 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
         );
       await vi.waitFor(() => transcriptHas(VIBE_TOKEN), { timeout: TURN_MS, interval: 2_000 });
       await waitTurnIdle();
+      // The terminal opens a PTY in the session's own folder (its project's, set by the first turn):
+      // answer Claude's trust prompt there as the person would.
+      const { workdir } = await apiClient.get<{ workdir: string }>(entityUrl);
+      onTestFinished(seedClaudeLaunchAnswers({ trustFolders: [workdir] }));
 
       const vibeView = openAt('vibe');
       await vi.waitFor(() => expect(chatText()).toContain(VIBE_TOKEN), { timeout: RECONCILE_MS, interval: 250 });

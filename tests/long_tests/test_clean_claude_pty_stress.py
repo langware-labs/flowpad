@@ -28,6 +28,7 @@ import re
 import select
 import sys
 import time
+from collections.abc import Iterator
 
 import pytest
 
@@ -45,11 +46,20 @@ from flow_sdk.config import FLOWPAD_TEMP_DIR
 from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._pty_helpers import read_pty_stream
 from tests.test_settings import test_service_config
+from tests.utils.claude_launch_seed import seeded_claude_launch_answers
 
 pytestmark = pytest.mark.skipif(
     not test_service_config.deep_testing,
     reason="Skipping long tests when DEEP_TESTING is disabled",
 )
+
+
+@pytest.fixture(autouse=True)
+def _trust_reference_workdir() -> Iterator[None]:
+    """The raw reference spawn starts ``claude`` in FLOWPAD_TEMP_DIR without Flowpad's launch prep, so answer its
+    trust prompt as the person would; the long-test conftest seeds first-run setup and bypass. Restored after."""
+    with seeded_claude_launch_answers(trust_folders=[FLOWPAD_TEMP_DIR]):
+        yield
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -206,14 +216,7 @@ def _capture_reference_screen_sync() -> dict:
     """Blocking reference capture — runs in a thread executor."""
     import signal
 
-    from flow_sdk.fs_store.operations.claude_settings import write_claude_flags
     from flow_sdk.instance_settings import get_instance_settings
-
-    # Answer Claude's launch prompts for FLOWPAD_TEMP_DIR (the reference spawn's and every
-    # iteration's workdir) as the person would on the launch card: Flowpad leaves folder
-    # trust, first-run setup and the bypass warning to them, so a fresh Claude home would
-    # stop there instead of reaching the composer.
-    write_claude_flags(trust_folders=[FLOWPAD_TEMP_DIR], onboarding=True, bypass=True)
 
     env = {
         k: v

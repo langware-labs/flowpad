@@ -65,6 +65,12 @@ def clear_skill_usage() -> int:
     return cleared
 
 
+def claude_project_key(folder: str) -> str:
+    """The key Claude gives ``folder`` in ``.claude.json``'s ``projects`` map (forward slashes on Windows)."""
+    resolved = Path(folder).expanduser().resolve()
+    return resolved.as_posix() if os.name == "nt" else str(resolved)
+
+
 def write_claude_flags(
     *,
     trust_folders: Sequence[str] = (),
@@ -76,11 +82,8 @@ def write_claude_flags(
     path = claude_json_path()
     with capsule_lock(path):
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        for trust_folder in trust_folders:  # Claude keys a Windows folder with forward slashes
-            folder = Path(trust_folder).expanduser().resolve()
-            data.setdefault("projects", {}).setdefault(
-                folder.as_posix() if os.name == "nt" else str(folder), {}
-            )["hasTrustDialogAccepted"] = True
+        for trust_folder in trust_folders:
+            data.setdefault("projects", {}).setdefault(claude_project_key(trust_folder), {})["hasTrustDialogAccepted"] = True
         if onboarding:
             data.update(hasCompletedOnboarding=True, theme=data.get("theme", "dark"))
         if bypass:

@@ -45,6 +45,8 @@ export default mergeConfig(
         path.resolve(__dirname, '../_lingui-mock.ts'),
         path.resolve(__dirname, '../api/apiSetup.ts'),
       ],
+      // Answers Claude's launch prompts for the run and puts the developer's Claude config back after it.
+      globalSetup: [path.resolve(__dirname, '_claude_launch_seed.global.ts')],
       pool: 'threads',
       poolOptions: {
         threads: {
