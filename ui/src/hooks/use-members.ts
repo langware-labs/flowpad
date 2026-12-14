@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DEPLOYMENT_MEMBER_ROLES,
   getMembers,
   inviteFailure,
   Project,
@@ -76,10 +77,11 @@ export interface UseMembersResult {
    *  ``ShareResult`` is returned: ``teams`` ride the SAME round-trip, each
    *  granted on the hub as one principal, and each person and team has its own
    *  outcome. It throws only when nothing landed; a partial failure is read
-   *  from the result. Any other entity uses the plain ``share`` and returns null. */
+   *  from the result. Any other entity uses the plain ``share`` and returns null; there ``deployments`` are each
+   *  added as one principal, answered by the agent on the deployment's machine. */
   addMembers: (
     users: { idOrEmail: string; roles?: string[] }[],
-    opts?: { teams?: TypeId[] },
+    opts?: { teams?: TypeId[]; deployments?: TypeId[] },
   ) => Promise<ShareResult | null>;
   /** Remove a member by user id. OWNER ONLY — the hub rejects non-owner (and
    *  owner-self) callers with 403, which throws here. Refreshes after. */
@@ -168,9 +170,10 @@ export function useMembers(typeId: TypeId | null): UseMembersResult {
   }, [storedRoster, refresh]);
 
   const addMembers = useCallback(
-    async (users: { idOrEmail: string; roles?: string[] }[], opts?: { teams?: TypeId[] }) => {
+    async (users: { idOrEmail: string; roles?: string[] }[], opts?: { teams?: TypeId[]; deployments?: TypeId[] }) => {
       const teams = opts?.teams ?? [];
-      if (!users.length && !teams.length) return null;
+      const deployments = opts?.deployments ?? [];
+      if (!users.length && !teams.length && !deployments.length) return null;
       if (!entity) throw new Error('useMembers: entity not loaded; cannot invite');
       if (entity instanceof Project) {
         const result = await entity.invite(users, teams.length ? { teams } : {});
@@ -180,15 +183,22 @@ export function useMembers(typeId: TypeId | null): UseMembersResult {
         return result;
       }
       if (teams.length) throw new Error('useMembers: only a project can be shared with a team');
-      // One hub MembershipRequest per invitee; the desktop publishes the entity first when needed.
-      // Every invitee is tried even when one fails, and the roster refreshes either way.
+      // One hub MembershipRequest per invitee and per deployment; the desktop publishes the entity first when
+      // needed. Every one is tried even when one fails, and the roster refreshes either way.
+      const admissions = [
+        ...users.map((user) => ({ who: user.idOrEmail, admit: () => entity.inviteMember(user.idOrEmail, user.roles) })),
+        ...deployments.map((deployment) => ({
+          who: deployment.toString(),
+          admit: () => entity.addGroupMember(deployment, DEPLOYMENT_MEMBER_ROLES),
+        })),
+      ];
       try {
-        const results = await Promise.allSettled(users.map((user) => entity.inviteMember(user.idOrEmail, user.roles)));
-        const failed = users.filter((_, i) => results[i].status === 'rejected');
+        const results = await Promise.allSettled(admissions.map(({ admit }) => admit()));
+        const failed = admissions.filter((_, i) => results[i].status === 'rejected');
         if (failed.length) {
           const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason;
           const detail = reason instanceof Error ? reason.message : String(reason);
-          throw new Error(`Could not invite ${failed.map((u) => u.idOrEmail).join(', ')}: ${detail}`);
+          throw new Error(`Could not invite ${failed.map(({ who }) => who).join(', ')}: ${detail}`);
         }
       } finally {
         await refresh();

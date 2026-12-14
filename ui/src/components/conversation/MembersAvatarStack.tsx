@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, Link as LinkIcon, Loader2, Plus, UserPlus, UsersRound, X } from 'lucide-react';
+import { Bot, Check, Link as LinkIcon, Loader2, Plus, UserPlus, UsersRound, X } from 'lucide-react';
 import {
   Conversation,
+  deploymentTypeIdOf,
+  isDeploymentParticipant,
   isHelpdeskKind,
   mintInviteLink,
   normalizeEmail,
@@ -38,7 +40,13 @@ import {
   useContacts,
 } from '@src/components/contact-picker/use-contacts';
 import { filterGroups, mergeGroupMembers, useContactsGroups } from '@src/components/contact-picker/use-contacts-groups';
-import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+import {
+  deploymentParticipant,
+  filterDeployments,
+  useDeploymentSuggestions,
+  type DeploymentSuggestion,
+} from '@src/components/contact-picker/use-deployment-suggestions';
+import { isGroupMember, isIdentityMember, memberPrincipalId } from '@src/components/organization/member-roles';
 import { useLocalUser } from './useLocalUser';
 import { nestTeamMembers, useTeamRosters } from './team-member-nesting';
 import { avatarColorForParticipant } from './avatar-color';
@@ -142,9 +150,10 @@ export function MembersAvatarStack({
   // Added recipients, each with the role it will be granted. Nothing reaches
   // the backend until Apply sends the whole list as one batch.
   const [pending, setPending] = useState<PendingInvite[]>([]);
-  // Whole teams picked on a Project — one chip each (a ``teamParticipant``),
-  // never expanded: Apply sends them and the hub grants each team as ONE principal.
-  const [pendingTeams, setPendingTeams] = useState<ConversationParticipant[]>([]);
+  // Whole teams picked on a Project, or deployments picked on a conversation — one chip each (a
+  // ``teamParticipant`` / ``deploymentParticipant``), never expanded: Apply sends them and the hub grants
+  // each as ONE principal (a deployment's to the Identity of the agent on its machine).
+  const [pendingPrincipals, setPendingPrincipals] = useState<ConversationParticipant[]>([]);
   // What the last Apply did per recipient, for the partial outcomes it reports
   // (a refused team, a team granted without its message, a failed person).
   const [shareOutcome, setShareOutcome] = useState<ShareResult | null>(null);
@@ -246,11 +255,23 @@ export function MembersAvatarStack({
   );
   const teamPicked = (team: TeamSuggestion) =>
     members.some((m) => isGroupMember(m) && memberPrincipalId(m) === team.id) ||
-    pendingTeams.some((p) => participantKey(p) === participantKey(teamParticipant(team)));
+    pendingPrincipals.some((p) => participantKey(p) === participantKey(teamParticipant(team)));
+  // Deployments — a conversation only, never a help-desk ticket: the agent on the deployment's machine answers it.
+  const offersDeployments = isConversation && !isHelpdesk;
+  const { deployments } = useDeploymentSuggestions(formOpen && offersDeployments);
+  const suggestedDeployments = useMemo(
+    () => (draftText ? filterDeployments(deployments, draftText).slice(0, MAX_TEAM_SUGGESTIONS) : []),
+    [deployments, draftText],
+  );
+  const deploymentPicked = (deployment: DeploymentSuggestion) =>
+    pendingPrincipals.some((p) => participantKey(p) === participantKey(deploymentParticipant(deployment)));
   const showSuggestions =
     suggestOpen &&
     !draftPick &&
-    (suggestedGroups.length > 0 || suggestedTeams.length > 0 || suggestedContacts.length > 0);
+    (suggestedGroups.length > 0 ||
+      suggestedTeams.length > 0 ||
+      suggestedDeployments.length > 0 ||
+      suggestedContacts.length > 0);
 
   const handleRemove = async (principalId: string) => {
     setRemovingId(principalId);
@@ -359,7 +380,14 @@ export function MembersAvatarStack({
 
   /** A picked team goes straight onto the list as one chip; picking it again adds nothing. */
   const addTeam = (team: TeamSuggestion) => {
-    if (!teamPicked(team)) setPendingTeams((prev) => [...prev, teamParticipant(team)]);
+    if (!teamPicked(team)) setPendingPrincipals((prev) => [...prev, teamParticipant(team)]);
+    clearDraft();
+    setInviteError(null);
+  };
+
+  /** A picked deployment goes onto the list as one chip, like a team. */
+  const addDeployment = (deployment: DeploymentSuggestion) => {
+    if (!deploymentPicked(deployment)) setPendingPrincipals((prev) => [...prev, deploymentParticipant(deployment)]);
     clearDraft();
     setInviteError(null);
   };
@@ -435,9 +463,10 @@ export function MembersAvatarStack({
       if (userId) return existingUserIds.has(userId) ? [] : [{ idOrEmail: userId, roles: role }];
       return [];
     });
-    // Picked teams travel as teams (``team-<id>``) in the same one share action.
-    const teamIds = pendingTeams.map(teamTypeIdOf).filter((id): id is TypeId => id !== null);
-    if (!invitable.length && !teamIds.length) {
+    // Picked teams travel as teams (``team-<id>``) in the same one share action; deployments as ``deployment-<id>``.
+    const teamIds = pendingPrincipals.map(teamTypeIdOf).filter((id): id is TypeId => id !== null);
+    const deploymentIds = pendingPrincipals.map(deploymentTypeIdOf).filter((id): id is TypeId => id !== null);
+    if (!invitable.length && !teamIds.length && !deploymentIds.length) {
       setInviteError(
         pending.length > 0 ? t`Already a member — change their role in the list above` : t`Add someone first`,
       );
@@ -447,9 +476,9 @@ export function MembersAvatarStack({
     setInviteError(null);
     setShareOutcome(null);
     try {
-      const result = teamIds.length ? await addMembers(invitable, { teams: teamIds }) : await addMembers(invitable);
+      const result = await addMembers(invitable, { teams: teamIds, deployments: deploymentIds });
       setPending([]);
-      setPendingTeams([]);
+      setPendingPrincipals([]);
       setShareOutcome(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invite failed';
@@ -463,8 +492,8 @@ export function MembersAvatarStack({
     }
   };
 
-  /** People and teams on the list — what Apply would send. */
-  const listed = pending.length + pendingTeams.length;
+  /** People, teams and deployments on the list — what Apply would send. */
+  const listed = pending.length + pendingPrincipals.length;
   const teamLabel = (team: { name?: string | null; team: string }) => team.name || team.team;
   const failedTeams = shareOutcome?.failed_teams ?? [];
   const alreadyGranted = shareOutcome?.skipped_teams ?? [];
@@ -498,6 +527,10 @@ export function MembersAvatarStack({
           {group ? (
             <AvatarFallback className="bg-muted text-muted-foreground" data-testid="member-team-icon">
               <TeamIcon className="h-3.5 w-3.5" aria-hidden />
+            </AvatarFallback>
+          ) : isIdentityMember(p) ? (
+            <AvatarFallback className="bg-muted text-muted-foreground" data-testid="member-agent-icon">
+              <Bot className="h-3.5 w-3.5" aria-hidden />
             </AvatarFallback>
           ) : (
             <AvatarFallback
@@ -618,6 +651,10 @@ export function MembersAvatarStack({
                     {isGroupMember(p) ? (
                       <AvatarFallback className="bg-muted text-muted-foreground">
                         <TeamIcon className="h-3.5 w-3.5" aria-hidden />
+                      </AvatarFallback>
+                    ) : isIdentityMember(p) ? (
+                      <AvatarFallback className="bg-muted text-muted-foreground">
+                        <Bot className="h-3.5 w-3.5" aria-hidden />
                       </AvatarFallback>
                     ) : (
                       <AvatarFallback
@@ -790,6 +827,26 @@ export function MembersAvatarStack({
                                 </span>
                               </button>
                             ))}
+                            {/* Deployments — one chip each; the agent on its machine answers. */}
+                            {suggestedDeployments.map((deployment) => (
+                              <button
+                                key={deployment.id}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => addDeployment(deployment)}
+                                disabled={deploymentPicked(deployment)}
+                                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-start text-xs hover:bg-muted disabled:opacity-50"
+                                data-testid={`contact-deployment-option-${deployment.id}`}
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <Bot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                  <span className="truncate">{deployment.name}</span>
+                                </span>
+                                <span className="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground">
+                                  <Trans>Agent</Trans>
+                                </span>
+                              </button>
+                            ))}
                             {suggestedContacts.map((u) => {
                               const participant = participantFromContact(u);
                               return (
@@ -903,10 +960,11 @@ export function MembersAvatarStack({
                         className="mt-2 flex max-h-44 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1"
                         data-testid="members-invite-list"
                       >
-                        {pendingTeams.map((p) => {
+                        {pendingPrincipals.map((p) => {
                           const key = participantKey(p);
                           const label = p.name || key;
-                          // The team entry's own role (set when it was picked), shown locked.
+                          const deployment = isDeploymentParticipant(p);
+                          // The entry's own role (set when it was picked), shown locked.
                           const teamRole = p.roles?.join(', ') || TEAM_INVITE_ROLE;
                           return (
                             <li
@@ -915,7 +973,11 @@ export function MembersAvatarStack({
                               data-testid={`members-invite-row-${key}`}
                             >
                               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted">
-                                <TeamIcon className="h-3 w-3 text-muted-foreground" />
+                                {deployment ? (
+                                  <Bot className="h-3 w-3 text-muted-foreground" />
+                                ) : (
+                                  <TeamIcon className="h-3 w-3 text-muted-foreground" />
+                                )}
                               </span>
                               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                                 <span className="truncate">{label}</span>
@@ -923,7 +985,7 @@ export function MembersAvatarStack({
                                   className="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground"
                                   data-testid={`members-invite-row-label-${key}`}
                                 >
-                                  <Trans>Team</Trans>
+                                  {deployment ? <Trans>Agent</Trans> : <Trans>Team</Trans>}
                                 </span>
                               </span>
                               <select
@@ -939,7 +1001,9 @@ export function MembersAvatarStack({
                                 type="button"
                                 aria-label={t`Remove ${label} from the list`}
                                 disabled={inviting}
-                                onClick={() => setPendingTeams((prev) => prev.filter((x) => participantKey(x) !== key))}
+                                onClick={() =>
+                                  setPendingPrincipals((prev) => prev.filter((x) => participantKey(x) !== key))
+                                }
                                 className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
                                 data-testid={`members-invite-remove-${key}`}
                               >
