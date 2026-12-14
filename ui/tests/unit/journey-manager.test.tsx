@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { dataManager, EventBus, Journey, JourneyGraph, JourneyJournal, type JourneyStep } from '@sdk';
+import { dataManager, EventBus, Journey, JourneyGraph, JourneyJournal, ViewType, type JourneyStep } from '@sdk';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { VIBE_EXIT_MODE_SWITCH } from '@src/journey/probes/vibe-exit-mode-switch';
 import { useJourneyManager } from '@src/journey/useJourneyManager';
 import type { UseJourneyResult } from '@src/journey/use-journey';
 
 const openDock = vi.fn();
+let mockCurrentDock: DockPointer | null = null;
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({
-    navigation: { openDock, highlight: vi.fn() },
-    currentDock: null,
+    navigation: { openDock, highlight: vi.fn(), here: mockCurrentDock ?? DockPointer.root() },
+    currentDock: mockCurrentDock,
   }),
 }));
 
@@ -51,6 +54,8 @@ describe('useJourneyManager — the user is the only mover', () => {
   beforeEach(() => {
     EventBus.clear();
     openDock.mockClear();
+    mockCurrentDock = null;
+    document.body.innerHTML = '';
     vi.spyOn(Journey.prototype, 'advance').mockResolvedValue(new JourneyJournal({ journey_id: JOURNEY_ID }));
   });
   afterEach(() => vi.restoreAllMocks());
@@ -123,5 +128,35 @@ describe('useJourneyManager — the user is the only mover', () => {
     expect(first.current.canGoBack).toBe(false);
     act(() => first.current.back());
     expect(openDock).not.toHaveBeenCalled();
+  });
+
+  it('vibe-exit step 1 holds until both the shell route and ViewModeVibe are mounted', async () => {
+    const step1 = VIBE_EXIT_MODE_SWITCH.steps[0];
+    const state: UseJourneyResult = {
+      journey: new Journey({ id: JOURNEY_ID, name: 'Vibe exit' }),
+      journal: new JourneyJournal({ journey_id: JOURNEY_ID, status: 'launched' }),
+      graph: VIBE_EXIT_MODE_SWITCH,
+      currentStep: step1,
+      stepNumber: 1,
+      cursorIndex: 0,
+      loading: false,
+      refresh: () => {},
+    };
+    const { result, rerender } = renderHook(() => useJourneyManager(state));
+
+    act(() => result.current.next());
+    // Route commits to shell before the lazy pane mounts `ViewModeVibe`.
+    mockCurrentDock = new DockPointer(ViewType.SHELL, `agentic_process-${JOURNEY_ID}`);
+    rerender();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current.waiting).toBe(true);
+    expect(openDock).not.toHaveBeenCalled();
+
+    // Once `ViewModeVibe` mounts, the held press lands on step 2.
+    const wand = document.createElement('button');
+    wand.dataset.tag = 'ViewModeVibe';
+    document.body.appendChild(wand);
+
+    await waitFor(() => expect(wentTo()).toBe(2));
   });
 });
