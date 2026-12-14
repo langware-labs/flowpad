@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_named, ways
@@ -468,21 +469,23 @@ async def worker_blocker(worker_type: str, project: Any, *, hub_funds: bool = Fa
 
 async def installable_missing(agent: "Agent", worker_type: str) -> list[str]:
     """What ``agent`` lacks on THIS machine that this install can put there, by tool name (each runs its
-    ``<name>-on-path`` op, ``project_setup.install_tools``): the CLI of the worker it runs on, then its declared
-    tools. Only checks."""
+    ``<name>-on-path`` op, ``project_setup.install_tools``): git, the CLI of the worker it runs on, then its
+    declared tools. Only checks."""
     from flow_sdk.builtin.agentic_process.cli_drivers import get_driver  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
         worker_is_installed,
     )
     from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
+    from flow_sdk.utils.git_usable import git_usable  # noqa: PLC0415
 
-    names = []
+    # Git is Flowpad's own need, whatever the agent declares: a project update and storing a value both run it.
+    names = [] if shutil.which("git") and git_usable() else ["git"]
     vendor = vendor_or_none(get_driver(worker_type or None).name)
     if vendor is not None and not worker_is_installed(vendor.key):
         cli = vendor.worker_type.replace("_", "-")
         if await tool_op(cli) is not None:
             names.append(cli)
-    return names + [name for name, op in await missing_tools(agent) if op is not None]
+    return names + [name for name, op in await missing_tools(agent) if op is not None and name not in names]
 
 
 def _needed_names(row, declared: list[str] = ()) -> list[str]:

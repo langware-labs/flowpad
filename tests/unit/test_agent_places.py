@@ -423,3 +423,18 @@ async def test_an_owner_asked_install_starts_once_and_tells_the_hub_how_it_ended
     await asyncio.sleep(0)
     assert started == [["claude-code"]]
     assert told == [("installed", {"problems": {}})]
+
+
+async def test_a_machine_without_git_is_missing_it_whatever_the_agent_declares(monkeypatch):
+    from flow_sdk.builtin import readiness
+
+    async def declared(_agent):
+        return []
+
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr("flow_sdk.builtin.readiness.missing_tools", declared)
+    monkeypatch.setattr(
+        "flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver.worker_is_installed", lambda _key: True
+    )
+
+    assert await readiness.installable_missing(object(), "") == ["git"]
