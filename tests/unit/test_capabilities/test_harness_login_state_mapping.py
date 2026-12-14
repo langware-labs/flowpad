@@ -223,6 +223,7 @@ async def test_probe_may_not_overturn_a_refusal_the_cli_itself_made(monkeypatch)
     )
 
     # A credential that is present and cannot authenticate.
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "sk-ant-invalid-000")
     await run_discovery([CLAUDE_KIND])
 
@@ -291,6 +292,7 @@ async def test_an_explicit_test_clears_a_recorded_refusal(monkeypatch) -> None:
     # Any stored credential puts the probe in its "logged_in" state; the test
     # runtime isolates HOME, so carry one in the env rather than depending on
     # whose machine this runs on.
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "sk-ant-invalid-000")
     await run_discovery([CLAUDE_KIND])
     if resolve_worker_probe_context("claude") is None:
@@ -391,3 +393,29 @@ async def test_a_hub_funded_harness_still_reports_its_own_device_login(monkeypat
         f"LLM-sources screen renders anything but 'authenticated' as 'claude is signed out' "
         f"and offers Sign in where it should offer Use"
     )
+
+
+def test_probe_claude_auth_strips_inherited_proxy_env(monkeypatch) -> None:
+    """An inherited proxy/hub ANTHROPIC_BASE_URL + token must not spoof local Claude device auth."""
+    from flow_sdk.builtin.agentic_process.cli_drivers import auth_probe
+
+    seen_env: dict[str, str] = {}
+
+    def fake_run_cli(argv, env, timeout):
+        seen_env.update(env)
+        return subprocess.CompletedProcess(argv, 0, stdout='{"loggedIn": false}', stderr="")
+
+    monkeypatch.setattr(auth_probe, "_run_cli", fake_run_cli)
+    result = auth_probe.probe_claude_auth(
+        "/usr/bin/claude",
+        {
+            "PATH": "/usr/bin",
+            "ANTHROPIC_BASE_URL": "https://hub.example/invoke",
+            "ANTHROPIC_AUTH_TOKEN": "fp-token",
+            "ANTHROPIC_API_KEY": "sk-key",
+        },
+    )
+    assert result.status == WorkerAuthStatus.LOGGED_OUT
+    for key in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+        assert key not in seen_env
+

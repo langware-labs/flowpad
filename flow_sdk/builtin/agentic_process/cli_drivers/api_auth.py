@@ -318,6 +318,13 @@ CLAUDE_API_AUTH_SPEC = ApiAuthSpec(
                     "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "CLAUDE_CODE_SKIP_VERTEX_AUTH",
                     "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"),
     default_provider=LMApiProvider.OPENROUTER,
+    model_env_vars=(
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ),
     prompt_model_env_vars=("ANTHROPIC_MODEL",),
     native_tiers=dict(CLAUDE_CLI_ALIASES),
     user_config_path=".claude/settings.json",
@@ -367,6 +374,9 @@ COPILOT_API_AUTH_SPEC = ApiAuthSpec(
     supported_providers=(LMApiProvider.OPENROUTER, LMApiProvider.FLOWPAD),
     default_provider=LMApiProvider.OPENROUTER,
     model_env_vars=("COPILOT_PROVIDER_MODEL_ID", "COPILOT_PROVIDER_WIRE_MODEL", "COPILOT_MODEL"),
+    # Copilot's native "auto" selection is only meaningful on GitHub's own device endpoint;
+    # on a funded BYOK/hub endpoint it maps to the endpoint's default model (empty target).
+    native_tiers={"auto": ""},
     user_config_path=".profile",
     user_config_fmt="profile",
     user_config_note="copilot has no config file of its own, so this goes in your shell profile.",
@@ -625,7 +635,11 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
         # funded by an environment variable the picker never counted.
         key = endpoint.resolve_api_key(allow_environment=False)
     if not key:
-        raise WorkerSpawnError(worker_type, f"{worker_type}: {source.name} is unusable (no credential available)")
+        raise WorkerSpawnError(
+            worker_type,
+            f"{worker_type}: {source.name} is unusable (no credential available)",
+            LaunchErrorCode.SIGNED_OUT,
+        )
     sizes = dict(endpoint.tiers or {})
     if is_hub:
         from flow_sdk.external_apis.llm.errors import LLMError

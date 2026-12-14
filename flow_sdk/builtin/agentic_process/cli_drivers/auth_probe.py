@@ -175,7 +175,14 @@ def probe_claude_auth(
     timeout: float = PROBE_TIMEOUT_SECONDS,
 ) -> WorkerAuthResult:
     """``claude auth status`` — decide on the JSON ``loggedIn`` field only."""
-    proc = _run_cli([executable, "auth", "status"], env, timeout)
+    # An inherited proxy/hub ANTHROPIC_BASE_URL + token makes `claude auth status`
+    # report loggedIn=true even with no local Claude account. Strip the proxy env
+    # when probing device auth so a container/parent worker cannot spoof a login.
+    probe_env = dict(env)
+    if probe_env.get("ANTHROPIC_BASE_URL"):
+        for key in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+            probe_env.pop(key, None)
+    proc = _run_cli([executable, "auth", "status"], probe_env, timeout)
     output = (proc.stdout or "").strip()
     try:
         parsed = json.loads(output)
@@ -185,7 +192,7 @@ def probe_claude_auth(
         # Old claude versions without the `auth` subcommand land here too
         # (nonzero rc, usage text on stderr) — but they still print --version; a crashed CLI does not.
         crash_like = proc.returncode and not output and "usage" not in (proc.stderr or "").lower()
-        if crash_like and (version := _run_cli([executable, "--version"], env, timeout)).returncode:
+        if crash_like and (version := _run_cli([executable, "--version"], probe_env, timeout)).returncode:
             err = (version.stderr or version.stdout or "").strip() or f"exit code {version.returncode}"
             return WorkerAuthResult(status=WorkerAuthStatus.UNKNOWN, message=err.splitlines()[0][:500],
                                     details={"returncode": proc.returncode, "cli_crashed": True})
