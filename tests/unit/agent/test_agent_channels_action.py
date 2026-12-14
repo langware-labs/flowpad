@@ -60,6 +60,14 @@ async def _agent(*, remote: bool) -> Agent:
     return agent
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.agent_channels.rules: 'FAILING? a 400 ''Unknown action: channels''
+#       means Agent lost its channels action - read this tag''s rules, never route it
+#       to the hub'
+# flowpad:endcapsule tag
 async def test_an_unpublished_agent_has_no_hub_channels_and_never_asks_the_hub(hub):
     agent = await _agent(remote=False)
 
