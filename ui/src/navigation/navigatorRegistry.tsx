@@ -1,24 +1,11 @@
-import { lazy, type ComponentType } from 'react';
+import type { ComponentType } from 'react';
 import { ViewType } from '@src/types/ViewType';
+import { DocsNavigator } from '@src/components/docs-viewer/DocsNavigator';
+import { AssetsNavigatorSwitch } from '@src/components/assets/AssetsNavigatorSwitch';
+import { AutomationsNavigator } from '@src/components/automations/AutomationsNavigator';
 import { ChatsNavigator } from '@src/components/chats-navigator/ChatsNavigator';
-
-const DocsNavigator = lazy(() =>
-  import('@src/components/docs-viewer/DocsNavigator').then((m) => ({ default: m.DocsNavigator })),
-);
-const AssetsNavigatorSwitch = lazy(() =>
-  import('@src/components/assets/AssetsNavigatorSwitch').then((m) => ({ default: m.AssetsNavigatorSwitch })),
-);
-const AutomationsNavigator = lazy(() =>
-  import('@src/components/automations/AutomationsNavigator').then((m) => ({ default: m.AutomationsNavigator })),
-);
-const ExplorerNavigator = lazy(() =>
-  import('@src/components/explorer-view/ExplorerNavigator').then((m) => ({ default: m.ExplorerNavigator })),
-);
-const GraphWorkflowsNavigator = lazy(() =>
-  import('@src/components/graph-workflows/GraphWorkflowsNavigator').then((m) => ({
-    default: m.GraphWorkflowsNavigator,
-  })),
-);
+import { ExplorerNavigator } from '@src/components/explorer-view/ExplorerNavigator';
+import { GraphWorkflowsNavigator } from '@src/components/graph-workflows/GraphWorkflowsNavigator';
 
 /**
  * Navigator registry — maps a ViewType to the component that fills the shared

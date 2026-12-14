@@ -1,18 +1,15 @@
 import { AgenticProcess, TabLifecycleState, tabInProject, tabKey, toplog, TypeId } from '@sdk';
 import { useContext } from '@sdk/react/hooks';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { ProjectHome } from '@src/components/project-home/ProjectHome';
 import { DockPointer } from '@src/navigation';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTabLifecycle, useTerminalTabs } from '@src/tabs/use-tab-manager';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { TerminalSlot } from './TerminalSlot';
 import { TerminalPanelErrorState } from './TerminalPanel';
-
-const ProjectHome = lazy(() =>
-  import('@src/components/project-home/ProjectHome').then((m) => ({ default: m.ProjectHome })),
-);
 
 interface TabbedTerminalProps {
   className?: string;
@@ -132,9 +129,7 @@ const TabbedTerminal: React.FC<TabbedTerminalProps> = ({
           {/* Landing only when the URL names no tab: a hidden-project worker has no in-scope tabs but must stay visible. */}
           {tabs.length === 0 && !activeTab && (
             <div className="absolute inset-0 z-10 overflow-auto bg-background">
-              <Suspense fallback={null}>
-                <ProjectHome spawnProjectId={spawnProjectId} createOnly />
-              </Suspense>
+              <ProjectHome spawnProjectId={spawnProjectId} createOnly />
             </div>
           )}
           {activeTabMissing && (

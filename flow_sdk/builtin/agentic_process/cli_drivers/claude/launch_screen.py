@@ -5,14 +5,9 @@ from __future__ import annotations
 import asyncio
 import re
 
-_PROMPT = re.compile(
-    r"(Yes, I trust this folder|Is this a (?:project|directory) you created or one you trust)"
-    r"|(running in Bypass Permissions mode)"
-    r"|(Choose the text style that looks best|Select login method|Press Enter to continue)"
-    r"|(Make auto mode your default permission mode|No, keep bypass permissions)"
-    r'|(❯ (?:Try "|─{3,}))'
-)
-_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "auto_mode_nudge", "ready")
+_PROMPT = re.compile(r"(Yes, I trust this folder|Is this a (?:project|directory) you created or one you trust)|(running in Bypass Permissions mode)"
+                     r'|(Choose the text style that looks best|Select login method|Press Enter to continue)|(❯ (?:Try "|─{3,}))')
+_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "ready")
 # Headless only: a stderr line or an error result's text. Never TUI screen text — that is the transcript.
 _AUTH = re.compile(r'(?:API error \(attempt \d+/\d+\): |API Error: )(40[13])\b(?:.*?"message":"([^"]*)"|([^·\n{]*))|(Not logged in)')
 
@@ -39,21 +34,6 @@ def trust_prompt_folder(text: str) -> str | None:
     # The workspace prompt says "Accessing workspace:", the --add-dir one (Claude 2.1.326+) "Adding a new directory:".
     found = re.findall(r"(?:Accessing workspace|Adding a new directory):\s*\n\s*(\S[^\n]*)", text)
     return found[-1].strip() if found else None
-
-
-async def auto_dismiss(shell, verdict: str) -> bool:
-    """Dismiss non-blocking Claude CLI informational prompts that stall interactive PTY input."""
-    if verdict != "auto_mode_nudge":
-        return False
-    # Option 1 ("Yes, set auto mode...") is highlighted by default; Down + Enter selects
-    # option 2 ("No, keep bypass permissions") and records hasSeenAutoDefaultNudge.
-    try:
-        await shell.write_raw(b"\x1b[B")
-        await asyncio.sleep(0.15)
-        await shell.write_raw(b"\r")
-    except Exception:
-        return False
-    return True
 
 
 async def apply_launch_fix(fix: str, folder: str | None) -> None:

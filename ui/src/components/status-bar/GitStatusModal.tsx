@@ -1,12 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
-import React, { lazy, Suspense } from 'react';
+import { GitPanel } from '@src/components/terminal/interactive-terminal/side-windows';
+import React from 'react';
 import { Trans } from '@lingui/react/macro';
-
-const GitPanel = lazy(() =>
-  import('@src/components/terminal/interactive-terminal/side-windows/GitPanel').then((m) => ({
-    default: m.GitPanel,
-  })),
-);
 
 interface GitStatusModalProps {
   open: boolean;
@@ -47,16 +42,7 @@ export const GitStatusModal: React.FC<GitStatusModalProps> = ({
           <DialogTitle className="text-sm font-medium"><Trans>Git changes</Trans></DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {open && (
-            <Suspense fallback={null}>
-              <GitPanel
-                computeNodeId={computeNodeId}
-                workdir={workdir}
-                onPushed={onPushed}
-                onReviewLaunched={onClose}
-              />
-            </Suspense>
-          )}
+          <GitPanel computeNodeId={computeNodeId} workdir={workdir} onPushed={onPushed} onReviewLaunched={onClose} />
         </div>
       </DialogContent>
     </Dialog>

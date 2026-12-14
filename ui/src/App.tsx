@@ -19,7 +19,7 @@ import { FilePreviewRoot } from '@src/components/file-preview/FilePreviewRoot';
 import { DeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { InputPromptModal } from '@src/components/ui/input-prompt-modal';
 import { ImageAnnotatorRoot } from '@src/components/image-annotator/image-annotator-store';
-import { memo, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { OAuthCodeFlowModal } from '@src/components/oauth/OAuthCodeFlowModal';
 import { GitHubDeviceFlowModal } from '@src/components/oauth/GitHubDeviceFlowModal';
 import { HarnessLoginModalRoot } from '@src/components/harness-login/HarnessLoginModal';
@@ -101,20 +101,14 @@ const GlobalEvents = () => {
   useEffect(() => {
     dataContext.resendBrowserContext();
   }, [pathname, search]);
-  // On each route: a sign-up that landed on a page without GTM can reach one in-app.
-  useEffect(() => settleHeldSignUp(), [pathname, search]);
-  // On the route, not at page start: the login callback lands on `/`, which redirects to the hub home.
-  useEffect(() => loadGoogleTagManager(pathname, search), [pathname, search]);
   return null;
 };
 
-// Component that handles auth logic.
-// Memoized and free of `useLocation()` so route navigations (which update
-// `PrimaryContentProvider`'s `navigationKey` in `App`) do not re-render all
-// global modal/overlay roots and top-level context providers on every click.
-const AppContent = memo(function AppContent({ children }: { children: React.ReactNode }) {
+// Component that handles auth logic
+const AppContent = ({ children }: { children: React.ReactNode }) => {
   useAsyncSdkInit();
   const { user, someone } = useAuth();
+  const { pathname, search } = useLocation();
   const analyticsTrackingRef = useRef(false);
 
   // Wire all WS-driven notifications (hub errors, bootstrap notice, skill/task badges).
@@ -152,6 +146,12 @@ const AppContent = memo(function AppContent({ children }: { children: React.Reac
       event: eventName,
     });
   }, [someone, user]);
+
+  // On each route: a sign-up that landed on a page without GTM can reach one in-app.
+  useEffect(() => settleHeldSignUp(), [pathname, search]);
+
+  // On the route, not at page start: the login callback lands on `/`, which redirects to the hub home.
+  useEffect(() => loadGoogleTagManager(pathname, search), [pathname, search]);
 
   // The desktop's own dialogs; the hub runtime has none of their APIs.
   const desk = !isHubOnly();
@@ -221,7 +221,7 @@ const AppContent = memo(function AppContent({ children }: { children: React.Reac
       </TooltipProvider>
     </QueryClientProvider>
   );
-});
+};
 
 const App = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();

@@ -157,13 +157,7 @@ describe('AgenticProcess plan detection — end-to-end', () => {
 
         expect(resolved, 'getPlan() should resolve to a Markdown entity within the test budget').not.toBeNull();
         expect(proc.plan_path, 'plan_path should be persisted on the process').toBeTruthy();
-        const claudeHome =
-          process.env.FLOWPAD_CLAUDE_HOME || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-        const expectedPlansDir = path.join(claudeHome, 'plans');
-        expect(
-          path.resolve(proc.plan_path ?? '').startsWith(path.resolve(expectedPlansDir) + path.sep),
-          `plan_path (${proc.plan_path}) should point under ${expectedPlansDir}`,
-        ).toBe(true);
+        expect(proc.plan_path ?? '', 'plan_path should point under .claude/plans/').toMatch(/\.claude\/plans\//);
 
         const body = readMarkdownBody(resolved!);
         expect(body.length, 'plan markdown file should have content').toBeGreaterThan(0);

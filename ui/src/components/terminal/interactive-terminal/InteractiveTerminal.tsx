@@ -45,7 +45,7 @@ import { releaseLaunchWatch } from '@src/components/agents/launch-watch';
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { useTheme } from 'next-themes';
-import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationGutter } from './AnnotationGutter';
 import { SurfaceSwitchWaitNotice } from './SurfaceSwitchWaitNotice';
 import { useSessionPane } from './use-session-pane';
@@ -58,13 +58,25 @@ import { ChatComposerBar } from './ChatComposerBar';
 import { type CompactExecutionInputHandle } from '@src/components/entity-execution-panel/CompactExecutionInput';
 import { ChatPlanModeProvider } from './chat-plan-mode-context';
 import { FrozenWhenHidden } from './FrozenWhenHidden';
+import { SimpleChatPane } from './SimpleChatPane';
 
 import { useIsAdvanced } from '@src/components/view-mode';
 import { PtySyncProvider, usePtySyncSession } from './PtySyncContext';
 import { TerminalRuntimeErrorBanner } from './TerminalRuntimeErrorBanner';
-import { SIDE_TABS, SideTabId, parseSideTabId } from './side-windows/SideWindowTypes';
-import { usePromptsForProcess } from './side-windows/usePromptsForProcess';
-import type { PromptEntry } from './side-windows/PromptIndexPanel';
+import {
+  AnalysisPanel,
+  GitPanel,
+  InputFilesPanel,
+  PromptIndexPanel,
+  QueuePanel,
+  SIDE_TABS,
+  SideTabId,
+  SimpleDirTree,
+  SkillsAgentsPanel,
+  parseSideTabId,
+  usePromptsForProcess,
+  type PromptEntry,
+} from './side-windows';
 import { SideTabTooltipContent } from './LastPromptTooltip';
 import { TabbedSideDrawer, type TabDescriptor } from '@src/components/ui/side-drawer';
 import { ShellTerminal } from './ShellTerminal';
@@ -77,30 +89,13 @@ import { TraceGutter } from './TraceGutter';
 import { getAnchors, useAnnotationGutter } from './use-annotation-gutter';
 import { useTimeGutter } from './use-time-gutter';
 import { useTraceGutter } from './use-trace-gutter';
+import { EntityContextPanel } from '@src/components/entity-context';
 import {
   clipboardDataHasImage,
   imageFilesFromClipboardItems,
   textFromClipboardItems,
 } from '@src/utils/clipboard-image';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
-
-const SimpleChatPane = lazy(() => import('./SimpleChatPane').then((m) => ({ default: m.SimpleChatPane })));
-const AnalysisPanel = lazy(() => import('./side-windows/AnalysisPanel').then((m) => ({ default: m.AnalysisPanel })));
-const GitPanel = lazy(() => import('./side-windows/GitPanel').then((m) => ({ default: m.GitPanel })));
-const InputFilesPanel = lazy(() =>
-  import('./side-windows/InputFilesPanel').then((m) => ({ default: m.InputFilesPanel })),
-);
-const PromptIndexPanel = lazy(() =>
-  import('./side-windows/PromptIndexPanel').then((m) => ({ default: m.PromptIndexPanel })),
-);
-const QueuePanel = lazy(() => import('./side-windows/QueuePanel').then((m) => ({ default: m.QueuePanel })));
-const SimpleDirTree = lazy(() => import('./side-windows/SimpleDirTree').then((m) => ({ default: m.SimpleDirTree })));
-const SkillsAgentsPanel = lazy(() =>
-  import('./side-windows/SkillsAgentsPanel').then((m) => ({ default: m.SkillsAgentsPanel })),
-);
-const EntityContextPanel = lazy(() =>
-  import('@src/components/entity-context').then((m) => ({ default: m.EntityContextPanel })),
-);
 
 export interface TraceFilters {
   events: boolean;
@@ -1897,9 +1892,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     data-shown={showSimpleChat ? 'true' : 'false'}
                   >
                     <FrozenWhenHidden active={active && showSimpleChat}>
-                      <Suspense fallback={null}>
-                        <SimpleChatPane process={process} />
-                      </Suspense>
+                      <SimpleChatPane process={process} />
                     </FrozenWhenHidden>
                   </div>
                 )}
@@ -1907,23 +1900,21 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
               {/* Side window (non-Shell tabs) */}
               {!bare && sideWindowTabs.length > 0 && activeSideTab && (
-                <Suspense fallback={null}>
-                  <TabbedSideDrawer<SideTabId>
-                    open
-                    width="w-80"
-                    tabs={sideTabs}
-                    activeTab={activeSideTab}
-                    onActiveTabChange={selectSideTab}
-                    onCloseTab={closeSideTab}
-                    onOpenChange={sideWindows.closeAll}
-                    closeLabel={t`Close all side tabs`}
-                    closeText={t`Close all`}
-                    truncateLabels
-                    scrollableTabs
-                  >
-                    {sidePanels}
-                  </TabbedSideDrawer>
-                </Suspense>
+                <TabbedSideDrawer<SideTabId>
+                  open
+                  width="w-80"
+                  tabs={sideTabs}
+                  activeTab={activeSideTab}
+                  onActiveTabChange={selectSideTab}
+                  onCloseTab={closeSideTab}
+                  onOpenChange={sideWindows.closeAll}
+                  closeLabel={t`Close all side tabs`}
+                  closeText={t`Close all`}
+                  truncateLabels
+                  scrollableTabs
+                >
+                  {sidePanels}
+                </TabbedSideDrawer>
               )}
             </div>
 

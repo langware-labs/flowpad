@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { AgenticProcess, setLaunchSurface, Shell, toplog } from '@sdk';
+import { setLaunchSurface, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -21,8 +21,10 @@ import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
 import './styles/highlightjs.css';
 
 function defineGlobals() {
-  (window as any).AgenticProcess = AgenticProcess;
-  (window as any).Shell = Shell;
+  void import('@sdk').then((sdk) => {
+    (window as any).AgenticProcess = sdk.AgenticProcess;
+    (window as any).Shell = sdk.Shell;
+  });
 }
 
 // NOTE: the renderer deliberately does NOT bind the X1/X2 mouse buttons.
@@ -99,13 +101,6 @@ async function init() {
         <LocaleProviders>
           <RouterProvider
             router={router}
-            // Commit completed route navigations in DefaultLane rather than low-priority
-            // TransitionLane: live WebSocket entity ops, indexer progress, and background
-            // queries continuously fire SyncLane/DefaultLane updates that otherwise
-            // preempt and starve 5ms-sliced route transitions, leaving the URL and the
-            // rendered chrome (e.g. rail active state) out of sync. Lazy views own their
-            // own <Suspense> boundaries.
-            unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
               reportError(error, 'router');

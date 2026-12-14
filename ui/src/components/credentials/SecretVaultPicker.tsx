@@ -9,7 +9,7 @@ import {
   type SecretVault,
 } from '@sdk';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
-import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreateTiles';
+import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { StepCrumbs } from '@src/components/ui/stepped-dialog';

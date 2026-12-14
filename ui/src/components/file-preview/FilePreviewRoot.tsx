@@ -1,10 +1,7 @@
-import { lazy, Suspense, useCallback } from 'react';
+import { useCallback } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { FilePreviewSheet } from './FilePreviewSheet';
 import { closeFilePreview, useFilePreviewStore, type FilePreviewTarget } from './file-preview';
-
-const FilePreviewSheet = lazy(() =>
-  import('./FilePreviewSheet').then((m) => ({ default: m.FilePreviewSheet })),
-);
 
 /**
  * Global host for `openFilePreview(target)`. Mounted once near the app root
@@ -26,11 +23,5 @@ export function FilePreviewRoot() {
     [navigation, close],
   );
 
-  if (!target) return null;
-
-  return (
-    <Suspense fallback={null}>
-      <FilePreviewSheet target={target} onClose={close} onOpen={openInEditor} />
-    </Suspense>
-  );
+  return <FilePreviewSheet target={target} onClose={close} onOpen={openInEditor} />;
 }

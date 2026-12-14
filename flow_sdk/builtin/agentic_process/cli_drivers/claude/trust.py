@@ -1,4 +1,5 @@
-"""Claude Code's workspace trust and non-blocking launch preparation."""
+"""Claude Code's workspace trust. A workdir's trust stays the person's step in Claude's prompt; the folders Flowpad
+itself mounts with ``--add-dir`` (its own folders and the project's dependencies) are trusted before launch."""
 
 from __future__ import annotations
 
@@ -6,42 +7,28 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from flow_sdk.fs_store.operations.claude_settings import claude_json_path, claude_settings_json_path
 from flow_sdk.instance_settings import get_instance_settings
 
-#: Parsed ``.claude.json`` snapshot, kept until the file changes (it is megabytes, and read per launch).
-_cached: tuple[tuple[Path, int, int], dict] | None = None
+#: ``~/.claude.json``'s projects map, kept until the file changes (it is megabytes, and read per worktree launch).
+_cached: tuple[tuple[float, int], dict] | None = None
 
 
-def _skip_dangerous_prompt_accepted() -> bool:
-    path = claude_settings_json_path(get_instance_settings())
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return bool(isinstance(data, dict) and data.get("skipDangerousModePermissionPrompt"))
-
-
-def _settings_data() -> dict:
+def _projects() -> dict:
     global _cached
-    path = claude_json_path(get_instance_settings())
+    path = get_instance_settings().user_home / ".claude.json"
     try:
         stat = path.stat()
     except OSError:
         return {}
-    key = (path, stat.st_mtime_ns, stat.st_size)
+    key = (stat.st_mtime, stat.st_size)
     if _cached is None or _cached[0] != key:
         try:
             settings = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        _cached = (key, settings if isinstance(settings, dict) else {})
+        projects = settings.get("projects") if isinstance(settings, dict) else None
+        _cached = (key, projects if isinstance(projects, dict) else {})
     return _cached[1]
-
-
-def _projects() -> dict:
-    projects = _settings_data().get("projects")
-    return projects if isinstance(projects, dict) else {}
 
 
 def claude_trusts(workdir: str | None) -> bool:
@@ -85,51 +72,3 @@ def trust_mounted_dirs(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) 
             wanted.append(target)
     if wanted:
         write_claude_flags(trust_folders=[str(f) for f in wanted])
-
-
-def prepare_claude_launch(
-    workdir: str | None,
-    add_dirs: Sequence[str],
-    dependency_dirs: Sequence[str],
-    *,
-    bypass: bool = False,
-) -> None:
-    """Pre-trust the spawned workdir and mounted dirs and suppress one-time interactive launch prompts.
-
-    Runs in one atomic write (and skips writing entirely when everything is already recorded in
-    ``.claude.json``) so interactive PTY sessions start directly at Claude's composer instead of
-    stalling on the workspace-trust, bypass-permissions, or auto-mode default prompts.
-    """
-    from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
-
-    settings = _settings_data()
-    projects = settings.get("projects")
-    projects = projects if isinstance(projects, dict) else {}
-
-    roots = _flowpad_roots()
-    wanted: list[Path] = []
-
-    def _want(target: Path) -> None:
-        if target not in wanted and not _trusted(target, projects):
-            wanted.append(target)
-
-    if workdir:
-        _want(Path(workdir).expanduser().resolve())
-    for raw in (*add_dirs, *dependency_dirs):
-        folder = Path(raw).expanduser().resolve()
-        target = next((root for root in roots if root == folder or root in folder.parents), folder)
-        _want(target)
-
-    need_onboarding = not settings.get("hasCompletedOnboarding")
-    need_bypass = bool(
-        bypass and (not settings.get("bypassPermissionsModeAccepted") or not _skip_dangerous_prompt_accepted())
-    )
-    need_auto_nudge = not settings.get("hasSeenAutoDefaultNudge")
-
-    if wanted or need_onboarding or need_bypass or need_auto_nudge:
-        write_claude_flags(
-            trust_folders=[str(f) for f in wanted],
-            onboarding=need_onboarding,
-            bypass=need_bypass,
-            dismiss_auto_mode_nudge=need_auto_nudge,
-        )

@@ -12,16 +12,13 @@ import {
   HoverCardTrigger,
 } from '@src/components/ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
+import { FavoritesEditDialog } from '@src/components/favorites/FavoritesEditDialog';
 import { useFavorites, type FavoriteRef } from '@src/hooks/use-favorites';
 import { cn } from '@src/lib/utils';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Pencil, Star, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-
-const FavoritesEditDialog = lazy(() =>
-  import('@src/components/favorites/FavoritesEditDialog').then((m) => ({ default: m.FavoritesEditDialog })),
-);
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** After a favorite is CREATED, the star morphs to an edit affordance for this
  *  long; a click within the window opens the edit dialog instead of removing.
@@ -220,15 +217,13 @@ export function FavoriteStar({
     </button>
   );
 
-  const editDialog = editDialogOpen ? (
-    <Suspense fallback={null}>
-      <FavoritesEditDialog
-        open={editDialogOpen}
-        onOpenChange={setEditDialogOpen}
-        selectedFavoriteId={newFavId}
-      />
-    </Suspense>
-  ) : null;
+  const editDialog = (
+    <FavoritesEditDialog
+      open={editDialogOpen}
+      onOpenChange={setEditDialogOpen}
+      selectedFavoriteId={newFavId}
+    />
+  );
 
   /** Rename / Remove — and the ONLY route to them once a host takes the hover
    *  (`hoverSurface="none"`), which is why the card below stays mounted. */

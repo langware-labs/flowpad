@@ -1,16 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import { WikiResolveView } from '@src/components/assets/editor/WikiResolveView';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { assistantWikiRef } from './assistant-wiki';
+import { HubWikiMarkdown } from './HubWikiMarkdown';
 import { useWikiModalStore } from './wiki-modal';
-
-const WikiResolveView = lazy(() =>
-  import('@src/components/assets/editor/WikiResolveView').then((m) => ({ default: m.WikiResolveView })),
-);
-const HubWikiMarkdown = lazy(() =>
-  import('./HubWikiMarkdown').then((m) => ({ default: m.HubWikiMarkdown })),
-);
 
 /**
  * Global host for `openWikiModal(wikiword)`. Mounted once near the app root
@@ -59,15 +54,11 @@ export function WikiModalRoot() {
           </DialogDescription>
         </DialogHeader>
         <div className="h-[70vh] overflow-auto">
-          {!open || !wikiword ? null : (
-            <Suspense fallback={null}>
-              {isHubOnly() ? (
-                <HubWikiMarkdown name={wikiword} />
-              ) : space ? (
-                <WikiResolveView name={wikiword} space={space} fragment={target?.fragment} variant="plain" />
-              ) : null}
-            </Suspense>
-          )}
+          {!open || !wikiword ? null : isHubOnly() ? (
+            <HubWikiMarkdown name={wikiword} />
+          ) : space ? (
+            <WikiResolveView name={wikiword} space={space} fragment={target?.fragment} variant="plain" />
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

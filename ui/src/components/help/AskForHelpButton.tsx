@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Plus } from 'lucide-react';
 import { Conversation, type HelpOrigin, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
@@ -24,13 +24,10 @@ import {
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { AskForHelpDialog } from './AskForHelpDialog';
 import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
-
-const AskForHelpDialog = lazy(() =>
-  import('./AskForHelpDialog').then((m) => ({ default: m.AskForHelpDialog })),
-);
 
 /**
  * "Count me in" — the app's SINGLE get-help affordance, in the top bar, marked by
@@ -255,20 +252,18 @@ export function AskForHelpButton({
       )}
 
       {dialogOpen && (
-        <Suspense fallback={null}>
-          <AskForHelpDialog
-            open={dialogOpen}
-            onOpenChange={setDialogOpen}
-            projectId={projectId}
-            sessionTypeId={sessionTypeId}
-            origin={origin}
-            openTasks={rows}
-            onOpenExisting={(row) => {
-              setDialogOpen(false);
-              openRow(row);
-            }}
-          />
-        </Suspense>
+        <AskForHelpDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          projectId={projectId}
+          sessionTypeId={sessionTypeId}
+          origin={origin}
+          openTasks={rows}
+          onOpenExisting={(row) => {
+            setDialogOpen(false);
+            openRow(row);
+          }}
+        />
       )}
     </>
   );

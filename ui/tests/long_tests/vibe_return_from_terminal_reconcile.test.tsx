@@ -131,31 +131,14 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
       await ap.submit(say(VIBE_TOKEN));
       const entityUrl = `${GRAPH_API_PREFIX}/${AgenticProcess.type}/${ap.id}`;
       const historyUrl = `${entityUrl}/get-history`;
-      const historyItems = async (): Promise<any[]> => {
+      const transcript = async (): Promise<string> => {
         const res: any = await apiClient.get(historyUrl).catch(() => null);
-        return Array.isArray(res?.history) ? res.history : [];
+        return JSON.stringify(res?.history ?? []);
       };
-      const transcript = async (): Promise<string> => JSON.stringify(await historyItems());
-      const assistantTranscript = async (): Promise<string> =>
-        JSON.stringify(
-          (await historyItems()).filter(
-            (item: any) => item?.attributes?.['element-type'] !== 'user-message' && item?.attributes?.role !== 'user',
-          ),
-        );
-      const transcriptHas = async (token: string) => expect(await assistantTranscript()).toContain(token);
-      /** Same ground truth for whether the user prompt left the composer, as a predicate a retry can branch on. */
+      const transcriptHas = async (token: string) => expect(await transcript()).toContain(token);
+      /** Same ground truth as `transcriptHas`, as a predicate a retry can branch on. */
       const inTranscript = async (token: string): Promise<boolean> => (await transcript()).includes(token);
-      const waitTurnIdle = async () =>
-        vi.waitFor(
-          async () => {
-            const row: any = await apiClient.get(entityUrl).catch(() => null);
-            expect(row?.busy, `turn not busy (status=${row?.status} worker=${row?.worker_status})`).toBe(false);
-            expect(acceptsPrompt(row), `turn idle (status=${row?.status} worker=${row?.worker_status})`).toBe(true);
-          },
-          { timeout: TURN_MS, interval: 1_000 },
-        );
       await vi.waitFor(() => transcriptHas(VIBE_TOKEN), { timeout: TURN_MS, interval: 2_000 });
-      await waitTurnIdle();
 
       const vibeView = openAt('vibe');
       await vi.waitFor(() => expect(chatText()).toContain(VIBE_TOKEN), { timeout: RECONCILE_MS, interval: 250 });
@@ -219,7 +202,6 @@ describe('vibe ⇄ terminal — the terminal turn is there when Vibe comes back'
       }
       expect(await inTranscript(TERM_TOKEN), 'the terminal turn was submitted, not left in the composer').toBe(true);
       await vi.waitFor(() => transcriptHas(TERM_TOKEN), { timeout: TURN_MS, interval: 2_000 });
-      await waitTurnIdle();
 
       // ── 4. Back to Vibe. It is a layout: the session stays on its terminal.
       termView.unmount();

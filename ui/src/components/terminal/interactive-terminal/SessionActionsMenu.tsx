@@ -50,7 +50,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useSideWindows } from '@src/navigation';
 import { useIsAdvanced } from '@src/components/view-mode';
-import { sideTabsAt } from './side-windows/SideWindowTypes';
+import { sideTabsAt } from './side-windows';
 import { CommandStatusViewer } from './command-status-viewer';
 import { EntityShareDialog } from './EntityShareDialog';
 import { SessionInfoPopover, sessionDetailsText } from './SessionInfoPopover';

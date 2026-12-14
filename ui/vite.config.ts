@@ -109,29 +109,6 @@ export default defineConfig(({ mode }) => {
       // `import { messages } from './locales/<locale>/messages.po'` works in
       // dev and build without a separate `lingui compile` step in dev.
       lingui(),
-      // Workaround for Chromium's 2 MiB Mojo DataPipe allocation on HTTP 304
-      // responses under `--disable-dev-shm-usage`: when Vite answers hundreds of
-      // cached dev module revalidations with `304 Not Modified` (no Content-Length),
-      // Chromium allocates a 2 MiB `/tmp` shared-memory buffer per 304 response —
-      // exhausting a 1 GiB `/tmp` tmpfs on rapid reloads with
-      // `net::ERR_INSUFFICIENT_RESOURCES`. Stripping `If-None-Match` on Vite's
-      // in-memory dev module responses makes Vite reply `200 OK` with
-      // `Content-Length`, sizing each pipe to the real module size (~KB).
-      {
-        name: 'avoid-304-shm-spike',
-        configureServer(server) {
-          server.middlewares.use((req, _res, next) => {
-            if (
-              req.headers['if-none-match'] &&
-              req.url &&
-              (req.url.startsWith('/src/') || req.url.startsWith('/@fs/') || req.url.startsWith('/@'))
-            ) {
-              delete req.headers['if-none-match'];
-            }
-            next();
-          });
-        },
-      },
       // Workaround for radix-ui/primitives#3799 / #3675: bundled @radix-ui/react-slot
       // calls composeRefs(forwardedRef, childrenRef) inline every render, producing a
       // new ref function each render. Under render storms (e.g. terminal PTY chunk
