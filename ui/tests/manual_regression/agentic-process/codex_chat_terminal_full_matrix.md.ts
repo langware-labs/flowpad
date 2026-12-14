@@ -203,7 +203,7 @@ test.describe('Codex durable transcript projection', () => {
     const sessionInfo = readFileSync(join(interactive, 'SessionInfoPopover.tsx'), 'utf8');
     const cliPresentation = readFileSync(join(interactive, 'process-cli-presentation.ts'), 'utf8');
 
-    expect(sdk).toMatch(/async switchMode\(\s*mode: WorkerMode\b/);
+    expect(sdk).toContain('switchMode(mode: WorkerMode): Promise<void>');
     expect(sdk).toContain('_pendingTransport');
     expect(sdk).toContain('loadHistory({ force: true })');
     expect(backend).toContain('@action.post(action_name="switch-mode")');
@@ -211,10 +211,13 @@ test.describe('Codex durable transcript projection', () => {
     expect(backend).toContain('ensure_embedded_assets');
     expect(terminalPanel).toContain('useProcessSurface');
     expect(modeSwitchHook).toContain('.switchMode(');
-    expect(modeSwitchHook).toContain('loadHistory({ force: true })');
+    // The switch decision is the SDK's transport machine; its controller forces the history reload.
+    const transportController = readFileSync(join(repo, 'ts_sdk/src/process/transport/transport-controller.ts'), 'utf8');
+    expect(transportController).toContain('loadHistory({ force: true })');
     expect(terminalPanel).toContain('data-pty-mode');
-    expect(modeSwitch).toContain('session-surface-${surface}');
-    expect(modeSwitch).toContain('ViewMode.Vibe');
+    expect(modeSwitch).toContain('session-surface-${segment}');
+    // Vibe in and out is the one shared switch, drawn beside the Terminal | Chat segments.
+    expect(modeSwitch).toContain('<VibeSwitch');
     expect(cliPresentation).toContain("if (normalized === 'codex') return 'codex'");
     expect(cliPresentation).toContain("const parts = ['codex']");
     expect(cliPresentation).toContain("fullTrustFlag: '--dangerously-bypass-approvals-and-sandbox'");

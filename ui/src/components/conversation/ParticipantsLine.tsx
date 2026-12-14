@@ -8,6 +8,16 @@ import { useParticipants, useTrust } from '@src/hooks/use-participants';
 import { ContactDialog } from './ContactDialog';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
 import { TrustChip, TrustedCheck } from './trust-marks';
+import { TaskParticipantsLine } from './TaskParticipantsLine';
+
+type ParticipantsProps = { conversation: Conversation; typeId: TypeId | null };
+
+export function ParticipantsLine(props: ParticipantsProps) {
+  const fallback = <PeopleLine {...props} />;
+  return props.conversation.isChannel ? (
+    <TaskParticipantsLine key={props.conversation.id} conversation={props.conversation} fallback={fallback} />
+  ) : fallback;
+}
 
 /**
  * Who a conversation is with, one line, the same on every channel: the room it is held in (logo +
@@ -16,7 +26,7 @@ import { TrustChip, TrustedCheck } from './trust-marks';
  * attaches them to a project. Trust and stakeholders are kept on the person's own machine, so a
  * runtime with no local store or nobody at it (the hub, an agent's box) draws the people without them.
  */
-export function ParticipantsLine({ conversation, typeId }: { conversation: Conversation; typeId: TypeId | null }) {
+function PeopleLine({ conversation, typeId }: ParticipantsProps) {
   const showTrust = dataContext.caps.localFiles && dataContext.caps.attended;
   const room = conversation.room;
   // A room is drawn as its chip, never as a person (a conversation stamped before rooms listed it as one).

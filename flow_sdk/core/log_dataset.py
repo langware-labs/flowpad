@@ -72,6 +72,13 @@ def rows(folder: Path) -> list[Path]:
     return sorted(_row_dirs(folder), key=lambda p: (0, int(p.name), "") if p.name.isdigit() else (1, 0, p.name))
 
 
+def _trim(ds: Any, folder: Path, max_rows: int) -> None:
+    """Drop the oldest rows past ``max_rows``."""
+    held = rows(folder)
+    if len(held) > max_rows:
+        ds.delete_rows([d.name for d in held[: len(held) - max_rows]])
+
+
 class _InstanceDataset:
     """A dataset Flowpad itself owns on this instance: created and indexed on its first row, one writer."""
 
@@ -161,9 +168,10 @@ class TempLog(_InstanceDataset):
                 ds, indexed = await self._writable()
                 [row_id] = await ds.append([row])
                 if max_rows is not None:
-                    held = rows(self.folder())
-                    if len(held) > max_rows:
-                        ds.delete_rows([d.name for d in held[: len(held) - max_rows]])
+                    # Off the loop: a delete reads every row (what still links to the ones going).
+                    from flow_sdk.builtin.dataset import _in_rows_lane  # noqa: PLC0415
+
+                    await _in_rows_lane(_trim, ds, self.folder(), max_rows)
                 if indexed is not None:
                     # Only the counts change, and they follow from the cheap per-row index: a full
                     # re-index re-parses every row, which would make each append O(rows).

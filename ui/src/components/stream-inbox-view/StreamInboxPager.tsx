@@ -6,7 +6,7 @@ import { Conversation, QueryRequest } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { loadOlderConversations } from './stream-inbox-api';
+import { loadOlderConversations, type StreamInboxGroupPage } from './stream-inbox-api';
 import {
   type ConversationScope,
   newerBoundaryRequest,
@@ -35,6 +35,7 @@ export function StreamInboxPager({
   view,
   rows,
   among,
+  page,
 }: {
   scope: ConversationScope;
   view: StreamInboxViewMode;
@@ -42,11 +43,13 @@ export function StreamInboxPager({
   among?: readonly string[];
   /** The page shown, newest first. */
   rows: Conversation[];
+  /** Private grouping uses its own group cursors, independent of the displayed parent timestamps. */
+  page?: StreamInboxGroupPage;
 }) {
   const { navigation, currentDock } = useDockNavigation();
   const before = currentDock?.pageBefore ?? null;
-  const newest = isoOf(rows[0]?.recency);
-  const oldest = isoOf(rows[rows.length - 1]?.recency);
+  const newest = page ? null : isoOf(rows[0]?.recency);
+  const oldest = page ? page.older : isoOf(rows[rows.length - 1]?.recency);
 
   const newerRequest = useMemo(
     () => (before && newest ? newerBoundaryRequest(scope, view, newest, among) : null),
@@ -56,16 +59,16 @@ export function StreamInboxPager({
     enabled: newerRequest !== null,
   });
   // Not a full page above, or nothing past it: the newer page is now.
-  const newerBefore = newerPageBefore(above, moreAbove);
+  const newerBefore = page ? page.newer : newerPageBefore(above, moreAbove);
 
   // An older page the store cannot fill asks the sources, once per page: one page each, older than
   // what is shown (or than the page's bound when nothing is). What arrives joins this live page.
   // Archived, Starred and a search's hits page the rows held here; the sources are never asked for more of them.
   const storeOnly = view === 'archived' || !!among;
-  const short = !!before && rows.length < STREAM_INBOX_PAGE_SIZE && !storeOnly;
-  const askBefore = oldest ?? before;
+  const short = page ? !page.has_older : rows.length < STREAM_INBOX_PAGE_SIZE;
+  const askBefore = page ? page.source_before : oldest ?? before;
   // Asking the sources for more is the desktop's (its channels); the hub page pages its own rows.
-  const askKey = short && askBefore && !isHubOnly() ? `${scopeKey(scope)}|${view}|${askBefore}` : null;
+  const askKey = before && short && !storeOnly && askBefore && !isHubOnly() ? `${scopeKey(scope)}|${view}|${askBefore}` : null;
   const [asked, setAsked] = useState<{ key: string; status: 'loading' | 'more' | 'exhausted' } | null>(null);
   useEffect(() => {
     if (!askKey || !askBefore) return;
@@ -84,7 +87,7 @@ export function StreamInboxPager({
 
   // Older stays offered while there is a row to step back from, until the sources say nothing is left.
   // A store-only view's short page is its last one.
-  const lastPage = storeOnly && rows.length < STREAM_INBOX_PAGE_SIZE;
+  const lastPage = storeOnly && short;
   const hasOlder = !!oldest && !lastPage && status !== 'exhausted' && status !== 'loading';
   if (!currentDock || (!before && !oldest)) return null;
 

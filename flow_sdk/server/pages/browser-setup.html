@@ -8,7 +8,7 @@
   <style>
     body { background: hsl(var(--background)); color: hsl(var(--foreground)); font: 15px system-ui; max-width: 28rem; margin: 4rem auto; padding: 0 1rem; }
     .muted { color: hsl(var(--muted-foreground)); }
-    input, button, a.btn { font: inherit; padding: .4rem .6rem; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: inherit; text-decoration: none; }
+    input, select, button, a.btn { font: inherit; padding: .4rem .6rem; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: inherit; text-decoration: none; }
     .steps { list-style: none; padding: 0; margin: 1.5rem 0; display: flex; flex-direction: column; gap: .75rem; }
     .steps li { display: flex; gap: .75rem; align-items: flex-start; padding: .75rem; border: 1px solid hsl(var(--border)); border-radius: 8px; }
     .steps li.wait { opacity: .55; }
@@ -48,12 +48,23 @@
     $('id').textContent = browser;
     let check = null;
     let name = q.get('name') || '';
+    // The worker the check runs with; '' until the first read says which one ran last.
+    let worker = '';
 
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const step = (state, n, title, body = '', extra = '') =>
       `<li class="${state}"><span class="mark">${{ done: '✓', fail: '✕' }[state] || n}</span><div><b>${title}</b>` +
       `${body ? `<p class="muted">${body}</p>` : ''}${extra}</div></li>`;
     const spinning = (text) => `<span class="spin"></span>${text}`;
+    // Who the check is run with: a choice when several workers here can use this browser.
+    const again = (label) => {
+      const all = check?.workers || [];
+      const pick = all.length > 1
+        ? `<select id="worker" data-testid="browser-setup-worker">${all.map((w) =>
+            `<option value="${esc(w.id)}"${w.id === worker ? ' selected' : ''}>${esc(w.title)}</option>`).join('')}</select> `
+        : all.length ? `<span class="muted">${esc(all[0].title)}</span> ` : '';
+      return `<div class="act">${pick}<button id="again">${label}</button></div>`;
+    };
 
     function render() {
       const items = [];
@@ -67,14 +78,14 @@
       else if (c === 'missing' || c === 'no_answer') {
         const add = c === 'missing' && check.install_url
           ? `<div class="act"><a class="btn" id="add" href="${esc(check.install_url)}">Add extension</a></div>`
-          : `<div class="act"><button id="again">Check again</button></div>`;
+          : again('Check again');
         items.push(step('now', 2, 'Connect the browser',
-          c === 'missing' ? 'The Claude extension does not answer in this browser. Add it here, then Flowpad checks again.' : esc(check.error), add));
-      } else items.push(step('done', 2, 'Connect the browser', check.managed ? 'Connected through its debugging port' : 'Connected through the Claude extension'));
+          c === 'missing' ? 'The extension does not answer in this browser. Add it here, then Flowpad checks again.' : `${esc(check.via)}: ${esc(check.error)}`, add));
+      } else items.push(step('done', 2, 'Connect the browser', check.managed ? 'Its window is running' : `Connected through the ${esc(check.via)} extension`));
       if (c !== 'ok' || v === 'pending') items.push(step('wait', 3, 'Verify', 'Flowpad opens a test page and checks it lands in this browser.'));
-      else if (v === 'running') items.push(step('now', 3, 'Verify', spinning('Verifying… opening a test page through ' + (check.managed ? 'its debugging port' : 'the extension'))));
+      else if (v === 'running') items.push(step('now', 3, 'Verify', spinning(`Verifying… ${esc(check.via)} opens a test page in this browser`)));
       else if (v === 'ok') items.push(step('done', 3, 'Verify', `Verified: ${esc(check.via)} reaches this browser.`));
-      else items.push(step('fail', 3, 'Verify', esc(check.error), '<div class="act"><button id="again">Verify again</button></div>'));
+      else items.push(step('fail', 3, 'Verify', `${esc(check.via)}: ${esc(check.error)}`, again('Verify again')));
       $('steps').innerHTML = items.join('');
       $('done').innerHTML = v === 'ok'
         ? `<div class="ok" data-testid="browser-setup-ready"><span class="mark">✓</span><div><b>You're good to go</b>` +
@@ -90,11 +101,13 @@
         $('form').onsubmit = save;
       }
       if ($('again')) $('again').onclick = start;
+      if ($('worker')) $('worker').onchange = () => { worker = $('worker').value; read(); };
     }
 
     async function read() {
-      const r = await fetch(`${CHECK}?browser=${encodeURIComponent(browser)}`, { headers });
+      const r = await fetch(`${CHECK}?browser=${encodeURIComponent(browser)}&worker=${encodeURIComponent(worker)}`, { headers });
       check = (await r.json()).data;
+      worker = check?.worker || worker;
       // A browser that needs no name (Flowpad's own window, or one named before) starts at step 2.
       if (!name && check && check.needs !== 'name') name = check.name;
       render();
@@ -102,7 +115,7 @@
     }
 
     async function start() {
-      await fetch(CHECK, { method: 'POST', headers, body: JSON.stringify({ browser }) });
+      await fetch(CHECK, { method: 'POST', headers, body: JSON.stringify({ browser, worker }) });
       await read();
     }
 

@@ -1827,6 +1827,23 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.SHELL, `${AgenticProcess.type}${TypeId.DELIMITER}${processId}`);
   }
 
+  /** A session IN VIBE — its Vibe host dock. The one spelling of that address:
+   *  `navigation.enterVibe` navigates to it; a loader redirect or a link target reads it. */
+  static forVibeSession(processId: string): DockPointer {
+    return DockPointer.forSession(processId).withViewMode(VIBE_MODE);
+  }
+
+  /** The tabless Vibe home, whose prompt opens the next Vibe tab. */
+  static vibeHome(): DockPointer {
+    return DockPointer.root().withViewMode(VIBE_MODE);
+  }
+
+  /** This dock as a tab INSIDE the Vibe of `host` (`agentic_process-<id>`) — the one
+   *  spelling of a nested tab's address. */
+  nestedInVibe(host: string | null): DockPointer {
+    return this.withHost(host).withViewMode(VIBE_MODE);
+  }
+
   /**
    * Create dock pointer for shell/terminal viewer
    * @param sessionId - Optional shell session ID (e.g., 'run', 'flowShell', or custom UUID)

@@ -170,7 +170,7 @@ class _PickerDisk:
 
         monkeypatch.setattr(ap, "scan_project_cwds", lambda: real_scan(include_temp=True))
         monkeypatch.setattr(ap, "join_projects", read_only_join)
-        monkeypatch.setattr(project_list, "is_valid_project_cwd", lambda _cwd: True)
+        monkeypatch.setattr(project_list, "is_indexable_project_folder", lambda _cwd: True)
         monkeypatch.setattr(project_list, "_codex_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_copilot_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_index_claude_dirs_by_cwd", lambda _root: {})
@@ -240,6 +240,24 @@ async def test_project_picker_concurrent_listings_share_one_scan(project_db, tmp
 
     assert disk.scans == 1
     assert all(_cwds(result) == [disk.cwd("folder")] for result in results)
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_resource_scans_share_the_picker_disk_scan(project_db, tmp_path, monkeypatch):
+    """A dashboard fires one scan-resources per type at once: their roots come from one disk scan."""
+    from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
+    from flow_sdk.builtin.faas.scan_actions import ScanActionsMixin
+
+    class _Node(ScanActionsMixin, FsRecordsActionsMixin):
+        pass
+
+    disk = _PickerDisk(monkeypatch, tmp_path, "folder")
+
+    results = await asyncio.gather(*(_Node()._scan_scoped_roots() for _ in range(6)))
+
+    assert disk.scans == 1
+    assert all(disk.cwd("folder") in {str(Path(r.path).resolve()) for r in roots} for roots in results)
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval

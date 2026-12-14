@@ -31,3 +31,22 @@ def lenient_entity_load() -> Iterator[None]:
         yield
     finally:
         _LENIENT_LOAD.reset(token)
+
+
+_STORED_ROW: ContextVar[bool] = ContextVar("_stored_row_load", default=False)
+
+
+def stored_row_load_active() -> bool:
+    return _STORED_ROW.get()
+
+
+@contextmanager
+def stored_row_load() -> Iterator[None]:
+    """Build an entity from its OWN database row, and nothing else (not a wire payload, not an
+    asset file). What the row holds was validated when it was written, so a validator may skip
+    work that only a new value needs (``Project`` resolving its folder on the filesystem)."""
+    token = _STORED_ROW.set(True)
+    try:
+        yield
+    finally:
+        _STORED_ROW.reset(token)

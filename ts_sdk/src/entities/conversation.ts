@@ -95,31 +95,33 @@ export interface ConversationParticipant {
   [key: string]: unknown;
 }
 
-/** The roles an agent gets in a conversation: it reads what is written and may act on it. */
-export const AGENT_MEMBER_ROLES = ['reader', 'runner'];
+/** The roles a deployment gets in a conversation: the agent on it reads what is written and may act on it. */
+export const DEPLOYMENT_MEMBER_ROLES = ['reader', 'runner'];
 
 /**
- * An agent as a participant: ONE entry keyed `agent-<id>`. It has no email and no user id -- the hub adds it
- * as a `principal`; the agent decides which of its deployments answers the conversation.
+ * A deployment as a participant: ONE entry keyed `deployment-<id>`. It has no email and no user id -- the hub
+ * adds it as a `principal` and grants the roles to the Identity the agent on its machine signs in as.
  */
-export function agentParticipant(agentId: string, name: string): ConversationParticipant {
+export function deploymentParticipant(deploymentId: string, name: string): ConversationParticipant {
   return {
-    kind: 'agent',
-    typeid: `agent-${agentId}`,
+    kind: 'deployment',
+    typeid: `deployment-${deploymentId}`,
     name,
     user_id: null,
     email: null,
-    roles: [...AGENT_MEMBER_ROLES],
+    roles: [...DEPLOYMENT_MEMBER_ROLES],
   };
 }
 
-export function isAgentParticipant(p: ConversationParticipant): boolean {
-  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('agent-');
+export function isDeploymentParticipant(p: ConversationParticipant): boolean {
+  return p.kind === 'deployment' && typeof p.typeid === 'string' && p.typeid.startsWith('deployment-');
 }
 
-/** The agent an agent participant stands for, or null for a person. */
-export function agentTypeIdOf(p: ConversationParticipant): TypeId | null {
-  return isAgentParticipant(p) ? new TypeId('agent', (p.typeid as string).slice('agent-'.length)) : null;
+/** The deployment a deployment participant stands for, or null for a person. */
+export function deploymentTypeIdOf(p: ConversationParticipant): TypeId | null {
+  return isDeploymentParticipant(p)
+    ? new TypeId('deployment', (p.typeid as string).slice('deployment-'.length))
+    : null;
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationKind`` exactly.
@@ -249,6 +251,8 @@ export interface IConversation extends IEntity {
   /** Whose stream inbox lists this conversation — a user or agent typeid string;
    *  null on rows written before the field existed (the local user's). */
   owner?: string | null;
+  /** Local grouping only. Independent of the conversation's participants and project. */
+  parent_conversation_id?: string | null;
   /** The hub's owner of the conversation (a cloud user id), copied as is. Null on a conversation
    *  that never left this machine (``remote`` false: its owner is this machine's user). */
   initiated_by?: string | null;
@@ -309,6 +313,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   /** When old plan sessions were last linked into the context (`index-plan-sessions`); null = never. */
   plan_sessions_indexed_at?: string | Date | null;
   owner?: string | null;
+  parent_conversation_id?: string | null;
   initiated_by?: string | null;
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
@@ -347,6 +352,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.archived_at = entity.archived_at ?? null;
     this.plan_sessions_indexed_at = entity.plan_sessions_indexed_at ?? null;
     this.owner = entity.owner ?? null;
+    this.parent_conversation_id = entity.parent_conversation_id ?? null;
     this.initiated_by = entity.initiated_by ?? null;
     this.picked_up_by = entity.picked_up_by ?? [];
     this.staffed = entity.staffed ?? false;
@@ -649,6 +655,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
 export type CreateProjectConversationParams = {
   project_id: string;
   members: ConversationParticipant[];
+  parent_conversation_id?: string;
   /** Optional display name. Backend falls back to a members summary when absent. */
   title?: string;
   /** Serialized TypeIds (e.g. ``"markdown-<uuid>"``) shared into this

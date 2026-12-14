@@ -151,4 +151,15 @@ describe('tab selectors', () => {
     expect(result.counts).toEqual(new Map([['project-a', 2], ['project-b', 1]]));
     expect(result.globalTabCount).toBe(1);
   });
+
+  it('a tab that came out of its workspace is the content\'s own tab', () => {
+    const hosted = '{"viewType":"editor","pointer":"notes.md","tabHash":"editor|notes.md|@agentic_process-p1"}';
+    const nested = new Tab({ id: nextTabId(), pointer: hosted, parent_tab_id: 'host' } as Partial<Tab>);
+    const out = new Tab({ id: nextTabId(), pointer: hosted, parent_tab_id: null } as Partial<Tab>);
+    expect(tabKey(nested)).toBe('editor|notes.md|@agentic_process-p1');
+    expect(tabKey(out)).toBe('editor|notes.md');
+    // Asked for either way, it is the same row.
+    expect(tabForDockKey([out], 'editor|notes.md')).toBe(out);
+    expect(tabForDockKey([out], 'editor|notes.md|@agentic_process-p1')).toBe(out);
+  });
 });

@@ -474,7 +474,7 @@ _TASK_HELP = (
     "Open a task with this title for the person the message goes to. The message carries it, so they get it "
     "in their tasks, and this conversation becomes the task's conversation. The message text is its description."
 )
-_TASK_OWNER_HELP = "Who gets the --task when several people are in the conversation: the email or name of one of them."
+_TASK_OWNER_HELP = "Who gets the --task when several people are in the conversation: the name, email or user id of one of them."
 _TASK_TITLE_TRIES = 20  # the app's own limit ("Create task" in the New conversation dialog)
 
 
@@ -490,18 +490,19 @@ def _task_title(task: Optional[str], task_owner: Optional[str]) -> Optional[str]
 
 
 def _task_owner(people: list[dict], task_owner: Optional[str]) -> dict:
-    """The one person the task goes to: the only one with an email, else the one ``--task-owner`` names."""
+    """The one person the task goes to: the only person there, else the one ``--task-owner`` names.
+    A person is known by their hub user id or their email — a conversation's members often carry no email."""
     from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
 
-    owners = [p for p in people if p.get("email")]
+    owners = [p for p in people if p.get("user_id") or p.get("email")]
     if task_owner:
         owners = match(owners, task_owner)
     if len(owners) == 1:
         return owners[0]
     if not owners:
-        who = f"{task_owner!r} is not" if task_owner else "nobody with an email is"
+        who = f"{task_owner!r} is not" if task_owner else "nobody else is"
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--task needs a person to own it: {who} in this conversation")
-    names = ", ".join(f"{p.get('name') or ''} <{p['email']}>".strip() for p in owners)
+    names = ", ".join(f"{p.get('name') or ''} <{p.get('email') or p['user_id']}>".strip() for p in owners)
     _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"--task needs one owner; pass --task-owner with one of: {names}")
 
 
@@ -509,10 +510,10 @@ def _open_task(port: int, title: str, description: str, owner: dict) -> str:
     """Create the task and hand it to ``owner``; its id. The app's "Create task" calls, in its order:
     the task under the working directory's project (a taken title becomes "title (2)"), then ``assign-task``."""
     from flow_sdk.cli.commands._common import project_for_path  # noqa: PLC0415
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
     cwd = os.getcwd()
-    project_id = project_for_path(port, cwd, create=False) if is_valid_project_cwd(cwd, include_temp=True) else None
+    project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
     url = _graph_url(port, f"project/{project_id}/task" if project_id else "task")
     for n in range(1, _TASK_TITLE_TRIES + 1):
         body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description}
@@ -527,7 +528,7 @@ def _open_task(port: int, title: str, description: str, owner: dict) -> str:
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "the task was not created")
     _post_json(
         _graph_url(port, f"task/{task_id}/assign-task"),
-        {"email": owner["email"], **({"name": owner["name"]} if owner.get("name") else {})},
+        {k: owner[k] for k in ("user_id", "email", "name") if owner.get(k)},
     )
     return task_id
 
@@ -849,6 +850,7 @@ def _resolve_contact(contacts: list, who: str) -> dict:
     """``who`` (an email, a hub user id or a name) as one participant
     ``{name, email, user_id}`` — through the address book, so a name works.
     An email nobody knows yet is still a valid recipient (the hub invites them)."""
+    from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
     from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
     from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
 
@@ -858,6 +860,8 @@ def _resolve_contact(contacts: list, who: str) -> dict:
         return {"name": c.get("name"), "email": c.get("email"), "user_id": c.get("user_id")}
     if "@" in who and not found:
         return {"name": None, "email": normalize_email(who), "user_id": None}
+    if not found and is_valid_entity_id(who.strip()):
+        return {"name": None, "email": None, "user_id": who.strip()}  # a hub user id is a person, known or not
     if not found:
         _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"No contact matches {who!r}. Ask for their email.")
     names = ", ".join(f"{c.get('name')} <{c.get('email') or c.get('user_id')}>" for c in found)
@@ -887,6 +891,7 @@ def new_conversation(
     who: Annotated[str, typer.Argument(help="Email, hub user id, or contact name; separate several with , or ;.")],
     message: Annotated[str, typer.Argument(help="First message text.")],
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
+    parent: Annotated[Optional[str], typer.Option("--parent", help="Group under this conversation in your Stream Inbox.")] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
     wait: Annotated[
@@ -944,7 +949,10 @@ def new_conversation(
     owner = _task_owner(people, task_owner) if task_title else None
 
     default_title = ", ".join(p.get("name") or _handle(p) for p in people)
-    created = _post_json(_graph_url(port, "conversation"), {"title": title or default_title, "members": people})
+    payload = {"title": title or default_title, "members": people}
+    if parent is not None:
+        payload["parent_conversation_id"] = _conversation_id(parent)
+    created = _post_json(_graph_url(port, "conversation"), payload)
     cid = str(created.get("id") or "")
     if not cid:
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "conversation was not created")

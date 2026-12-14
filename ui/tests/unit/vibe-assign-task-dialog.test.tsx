@@ -26,7 +26,7 @@ vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
       // What I asked (rows) and what others asked of me (incoming), as the hook answers.
       const outgoing = real.vibeTaskRows(real.openHelpTasks(tasks, 'me@x.com'), conversations);
       const incoming = real.vibeTaskRows(real.incomingHelpTasks(tasks, 'me@x.com'), conversations);
-      return { ...outgoing, incoming: incoming.rows, unread: outgoing.unread + incoming.unread };
+      return { ...outgoing, incoming: incoming.rows, local: [], staffTickets: [], unread: outgoing.unread + incoming.unread };
     },
   };
 });

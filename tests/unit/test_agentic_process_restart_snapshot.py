@@ -123,6 +123,16 @@ def test_codex_snapshot_tracks_codex_worker_fields():
     assert base._restart_snapshot() != changed._restart_snapshot()
 
 
+def test_codex_effort_only_changes_restart_hash_when_explicit():
+    process = AgenticProcess(worker_type="codex")
+    original = process._restart_snapshot()
+    process.cli_config = {"effort": "high"}
+    assert process._restart_snapshot() != original
+    process.cli_config = {"effort": None}
+    assert "effort" not in process._restart_snapshot_payload()["worker"]
+    assert process._restart_snapshot() == original
+
+
 @pytest.mark.parametrize("worker_type", ["claude_code", "codex"])
 def test_toggling_flowpad_assistant_changes_restart_snapshot(worker_type):
     """Flipping ``load_flowpad_assistant`` must change the restart snapshot so

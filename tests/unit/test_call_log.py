@@ -89,6 +89,25 @@ async def test_oldest_rows_go_past_max_rows(tmp_path):
     assert [r["input"]["value"] for r in rows(spec)] == [2, 3]
 
 
+async def test_the_oldest_rows_are_dropped_off_the_loop(tmp_path, monkeypatch):
+    """A delete reads every row; on the loop it stalled the server 12s once a log passed its cap."""
+    import threading
+
+    from flow_sdk.builtin.dataset import Dataset
+
+    spec, folder = block(tmp_path, "trimmed", log={"max_rows": 1})
+    delete, deleted_on = Dataset.delete_rows, []
+
+    def delete_rows(self, *args, **kwargs):
+        deleted_on.append(threading.current_thread())
+        return delete(self, *args, **kwargs)
+
+    monkeypatch.setattr(Dataset, "delete_rows", delete_rows)
+    for n in (1, 2):
+        await call(spec, folder, n)
+    assert deleted_on and threading.current_thread() not in deleted_on
+
+
 async def test_an_output_too_big_is_dropped_and_the_trace_kept(tmp_path):
     spec, folder = block(tmp_path, "big", body='return ReturnedValue.satisfied(value="x" * 500)',
                          log={"max_row_bytes": 100}, output="string")

@@ -40,7 +40,7 @@ from flow_sdk.db.drivers.db_driver import (
 )
 from flow_sdk.db.drivers.path_model import NodeConnection, NodesPath
 from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp, order_terms
-from flow_sdk.db.load_context import lenient_entity_load
+from flow_sdk.db.load_context import lenient_entity_load, stored_row_load
 from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
 
@@ -3378,7 +3378,7 @@ class SQLiteDBDriver(DBDriver):
         }
 
         # A stored row may carry a field its type has since dropped.
-        with lenient_entity_load():
+        with lenient_entity_load(), stored_row_load():
             return entity_class(**combined)
 
     def _relationship_to_schema(self, rel: DBBaseRelationship) -> RelationshipSchema:

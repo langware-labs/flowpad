@@ -12,6 +12,17 @@ export const BrowserRowState = {
 } as const;
 export type BrowserRowState = (typeof BrowserRowState)[keyof typeof BrowserRowState];
 
+/** Setup's last round trip to a browser with one worker (`BrowserWorkerCheckSpec`). */
+export interface IBrowserWorkerCheck {
+  /** The worker type. */
+  worker: string;
+  /** The vendor's own name for it. */
+  title: string;
+  ok: boolean;
+  at: string;
+  error: string;
+}
+
 /** One browser of this machine: an app and one profile of it (`BrowserSpec`). */
 export interface IBrowser {
   /** `<app>:<profile>` — what names it everywhere. */
@@ -36,6 +47,8 @@ export interface IBrowser {
   install_url: string;
   /** What a session said, when `state` is `failing`. */
   error: string;
+  /** Setup's last round trip with each worker: one worker can reach a browser another cannot. */
+  checks?: IBrowserWorkerCheck[];
   /** The one thing a person can do on its row. */
   action: 'setup' | 'install' | 'open' | 'show';
   /** It is set up: it can be selected and a session can be given it. */

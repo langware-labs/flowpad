@@ -29,19 +29,13 @@ import pytest
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.flowpad_types.enums import WorkerType
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import process_kwargs
 
 ITERATIONS = 10
 # conftest sandboxes HOME; the CLIs need their REAL home (auth + transcript dir).
 _REAL_HOME = os.environ.get("FLOWPAD_PRE_SANDBOX_HOME") or os.path.expanduser("~")
 
-# worker_type → CLI binary. Persist the portable small tier for every worker;
-# native Copilot resolves it to vendor auto and omits --model.
-WORKERS = {
-    "claude_code": {"bin": "claude", "model": small_model_for("claude_code")},
-    "codex": {"bin": "codex", "model": small_model_for("codex")},
-    "copilot": {"bin": "copilot", "model": small_model_for("copilot")},
-}
+WORKERS = {"claude_code": "claude", "codex": "codex", "copilot": "copilot"}
 
 
 def _transcript_bytes(proc: AgenticProcess, sid: str | None) -> bytes:
@@ -72,9 +66,9 @@ def _transcript_bytes(proc: AgenticProcess, sid: str | None) -> bytes:
 # do not increase timeout without approval
 @pytest.mark.timeout(30)
 async def test_agentic_hammer(worker_type, transport, bootstrapped_client, tmp_path):
-    spec = WORKERS[worker_type]
-    if shutil.which(spec["bin"]) is None:
-        pytest.skip(f"{spec['bin']} CLI not installed")
+    binary = WORKERS[worker_type]
+    if shutil.which(binary) is None:
+        pytest.skip(f"{binary} CLI not installed")
     if transport == "headless":
         # API is identical for headless (input→queue, submit→drain) and VALIDATED
         # over HTTP (scratchpad/validate_headless.py: input+submit as separate
@@ -86,15 +80,11 @@ async def test_agentic_hammer(worker_type, transport, bootstrapped_client, tmp_p
     cn = await ComputeNode.get_one({"uname": "local"})
     assert cn, "No @local compute node found"
 
-    cli_config: dict = {"permission_mode": "bypassPermissions"}
-    if spec["model"]:
-        cli_config["model"] = spec["model"]
-
     pty = transport == "pty"
     proc = AgenticProcess(
         compute_node_id=f"compute_node-{cn.id}",
         worker_type=WorkerType(worker_type),
-        cli_config=cli_config,
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
         workdir=str(tmp_path),
         visible=pty,
         pty_mode=pty,

@@ -1,6 +1,41 @@
 import { ActionInfo, Agent, dataManager } from '@sdk';
 import { ConnectionManager } from '@sdk/websocket';
-import type { ConversationScope } from './channel-owner';
+import type { ConversationScope, StreamInboxViewMode } from './channel-owner';
+
+export interface StreamInboxGroup {
+  id: string;
+  /** False when the parent is only context for a matching child. */
+  matches: boolean;
+  count: number;
+  /** Matching child ids, only for expanded groups. */
+  children: string[];
+  recency: string;
+}
+
+export interface StreamInboxGroupPage {
+  groups: StreamInboxGroup[];
+  older: string | null;
+  newer: string | null;
+  has_older: boolean;
+  source_before: string | null;
+}
+
+export interface StreamInboxGroupRequest {
+  view: StreamInboxViewMode;
+  among?: readonly string[];
+  source_ids?: readonly string[];
+  channels?: readonly string[];
+  since?: string;
+  before?: string;
+  expanded: string[];
+}
+
+export function fetchStreamInboxGroups(params: StreamInboxGroupRequest, signal: AbortSignal): Promise<StreamInboxGroupPage> {
+  const action = new ActionInfo('stream-inbox-groups', null, null, 'POST');
+  action.bodyParameters = { ...params };
+  action.abortSignal = signal;
+  return dataManager.callAction<StreamInboxGroupRequest, StreamInboxGroupPage>(action);
+}
 
 export interface FetchResult {
   created: number;

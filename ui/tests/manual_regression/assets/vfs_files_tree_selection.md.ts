@@ -59,7 +59,7 @@ test('a VFS editor URL selects the real file in the Files tree', async ({ page, 
     // (Share); Chat with the doc is the viewer's own toggle (or its strip).
     const topBar = page.getByTestId('top-nav-bar');
     await expect(topBar.getByTestId('entity-actions-share')).toBeVisible();
-    await expect(page.getByTestId('viewer-chat-toggle').or(page.getByTestId('viewer-chat-strip')).first()).toBeVisible();
+    await expect(page.getByTestId('vibe-switch').or(page.getByTestId('viewer-chat-strip')).first()).toBeVisible();
     await expect(page.getByTestId('assets-page-header')).toHaveCount(0);
 
     const editorHeader = page.getByTestId('asset-editor-header');
@@ -67,7 +67,7 @@ test('a VFS editor URL selects the real file in the Files tree', async ({ page, 
     await expect(editorHeader.locator('[data-entity-location]')).toHaveCount(0);
     await expect(editorHeader.getByTestId('markdown-editor-copy-content')).toBeVisible();
     // Discuss is the viewer's one Chat toggle (983df222b), not a top-bar action.
-    await expect(page.getByTestId('viewer-chat-toggle')).toHaveCount(1);
+    await expect(page.getByTestId('vibe-switch')).toHaveCount(1);
     await editorHeader.getByTestId('editor-mode-chip-editor').click();
     const embeddedToolbar = editorHeader.getByTestId('milkdown-toolbar');
     await expect(embeddedToolbar).toBeVisible();

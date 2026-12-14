@@ -15,6 +15,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
+from flow_sdk.flowpad_types.runtime_environment import get_os_info
+
 WORKSPACE_FLAVOR = "workspace"
 #: ``node_config`` key of a node created by Remote control setup.
 LOCKED_KEY = "locked"
@@ -100,7 +102,8 @@ def _node_config(machine_id: str, workspace_port: int, locked: bool = False) -> 
         "machine_id": machine_id,
         "flavor": WORKSPACE_FLAVOR,
         "hostname": platform.node(),
-        "os": platform.system(),
+        # The same name enrollment reports (``device_enroll``), so a reconnect sees no change to re-stamp.
+        "os": get_os_info().os_name,
         # The hub talks to the box's OWN app on this port (`flow` instances differ).
         "workspace_port": workspace_port,
     }

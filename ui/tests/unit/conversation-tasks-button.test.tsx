@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '@sdk';
 import { ConversationTasksButton } from '@src/components/conversation/ConversationTasksButton';
 
-vi.mock('@src/hooks/use-my-email', () => ({ useMyEmail: () => 'eran@x.com' }));
+vi.mock('@src/hooks/use-my-email', () => ({
+  useMyEmail: () => 'eran@x.com',
+  useTaskViewer: () => ({ user_id: null, email: 'eran@x.com' }),
+}));
 
 /** The conversation header's Tasks button: every task counted, a click lists them in a dialog. */
 describe('ConversationTasksButton', () => {

@@ -354,7 +354,7 @@ async def test_list_projects_filters_by_workspace(db, home, monkeypatch):
         return await real_join(scanned, include_temp=True, create_missing=create_missing)
 
     monkeypatch.setattr(ap, "join_projects", join)
-    monkeypatch.setattr(project_list, "is_valid_project_cwd", lambda _cwd: True)
+    monkeypatch.setattr(project_list, "is_indexable_project_folder", lambda _cwd: True)
     monkeypatch.setattr(project_list, "_codex_activity_by_cwd", lambda: {})
     monkeypatch.setattr(project_list, "_copilot_activity_by_cwd", lambda: {})
     monkeypatch.setattr(project_list, "_index_claude_dirs_by_cwd", lambda _root: {})

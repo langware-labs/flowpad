@@ -77,7 +77,7 @@ describe("a help task's context", () => {
   };
 
   const renderSection = () =>
-    render(<HelpTaskContextSection conversationId="conv-1" message={null} fallback={<span>plain description</span>} />);
+    render(<HelpTaskContextSection conversationId="conv-1" fallback={<span>plain description</span>} />);
 
   it('says the issue, the root cause and the fix, folds the rest under Details, and has no buttons', async () => {
     h.diagnosis.mockResolvedValue(state);

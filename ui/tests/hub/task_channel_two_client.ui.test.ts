@@ -14,7 +14,7 @@
  *   5 bob replies in his thread → alice reads it in her thread and on the task (its comments)
  *   6 Done → In progress → Done: every change its own message, on both sides
  *   7 alice renames the task → both threads follow
- *   8 alice hands it to carol (address book / email) → bob's thread ends with the hand-over, carol has it
+ *   8 alice hands it to carol → both bob and carol see the hand-over and subsequent discussion
  *   9 the thread shows no task-id address and no "not picked up yet" line
  *
  * Requires the local hub (8093) + three launcher-owned instances WITH frontends, launched one at a time:
@@ -84,7 +84,7 @@ afterAll(async () => {
   await browser?.close().catch(() => undefined);
 });
 
-beforeEach((ctx: any) => {
+beforeEach((ctx) => {
   if (skipReason) {
     console.error(`[task-channel] SKIP: ${skipReason}`);
     ctx.skip();
@@ -269,7 +269,7 @@ describe('tasks in conversations — one thread both people read and act on', ()
     await shot(bobPage, '7-thread');
   }, adjusted(90_000));
 
-  it('8: alice hands it to carol — bob\'s thread ends with the hand-over, carol has the thread', async (ctx: any) => {
+  it('8: alice hands it to carol — bob stays in the discussion', async (ctx) => {
     if (!carolPage || !carolEmail) {
       console.error('[task-channel] step 8 needs CAROL_INST (a third logged-in instance)');
       return ctx.skip();
@@ -282,6 +282,12 @@ describe('tasks in conversations — one thread both people read and act on', ()
     await shot(bobPage, '8-thread');
     await openThread(carolPage, RENAMED);
     await seeText(carolPage.page, `Reassigned to ${carolEmail}`);
+    await seeText(carolPage.page, REPLY);
+    const message = `Taking over ${token}`;
+    const composer = carolPage.page.getByRole('textbox').last();
+    await composer.fill(message);
+    await composer.press('Enter');
+    await seeText(bobPage.page, message);
     await shot(carolPage, '8-thread');
   }, adjusted(90_000));
 

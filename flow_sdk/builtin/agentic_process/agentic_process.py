@@ -1174,8 +1174,14 @@ class AgenticProcess(Entity):
         )
 
     def _asked_event(self) -> StatusEvent:
-        asked = (self.pending_user_input() or {}).get("tool_name")
-        return StatusEvent.PLAN_PRESENTED if asked == "ExitPlanMode" else StatusEvent.QUESTION_ASKED
+        tool = (self.pending_user_input() or {}).get("tool_name")
+        if tool:  # the hook reported it
+            plan = tool == "ExitPlanMode"
+        else:  # the driver read it from the transcript
+            kind = getattr(self.driver, "pending_user_kind", None)
+            path = transcript_cache.transcript_path(self) if kind else None
+            plan = bool(path) and transcript_cache.settled_read(path, "asked", lambda: kind(path)) == "plan"
+        return StatusEvent.PLAN_PRESENTED if plan else StatusEvent.QUESTION_ASKED
 
     def _turn_error_reason(self, worker_status: "WorkerStatus | None") -> str:
         """Why the last turn failed, as the driver names it (``error.turn.<reason>``); "" when it cannot say."""
@@ -7952,10 +7958,9 @@ class AgenticProcess(Entity):
         if worker_status != WorkerStatus.ERROR:
             return None
         try:
-            from flow_sdk.transcript_analyzer.worker_status import tail_status_detail
-
-            path = transcript_cache.transcript_path(self)
-            return transcript_cache.settled_read(path, "detail", lambda: tail_status_detail(path)) if path else None
+            read = getattr(self.driver, "status_detail", None)  # the vendor's own reader
+            path = transcript_cache.transcript_path(self) if read else None
+            return transcript_cache.settled_read(path, "detail", lambda: read(path)) if path else None
         except Exception:
             logger.debug("worker_status_detail lookup failed", exc_info=True)
             return None

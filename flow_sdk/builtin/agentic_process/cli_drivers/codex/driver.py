@@ -49,7 +49,11 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
     load_transcript_history as _codex_load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import codex_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import (
+    codex_tail,
+    codex_tail_status,
+    codex_turn_error_reason,
+)
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.stream_worker import (
     CodexCLIStreamWorker,
 )
@@ -323,11 +327,10 @@ class CodexDriver:
             setup_error = None
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=cli_cfg.get("model"),
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             # Resume ONLY when codex actually has a rollout for this id. Codex
             # (unlike claude) mints its own rollout id — a preassigned/PTY
             # ``session_id`` that codex never wrote (e.g. a fresh chat tab, or a
@@ -491,6 +494,17 @@ class CodexDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return codex_tail_status(transcript_path)
+
+    def pending_user_kind(self, transcript_path: Path) -> str | None:
+        """What the worker waits on the person for: ``"question"`` or ``"plan"``."""
+        return codex_tail(transcript_path).asked
+
+    def status_detail(self, transcript_path: Path):
+        """Codex's own sentence for the turn that failed."""
+        return codex_tail(transcript_path).error
+
+    def turn_error_reason(self, detail: str) -> str:
+        return codex_turn_error_reason(detail)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return bool(process.session_id) and find_codex_resumable_session(process.session_id) is not None

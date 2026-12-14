@@ -36,6 +36,8 @@ from flow_sdk.utils.git_usable import git_usable
 
 logger = logging.getLogger(__name__)
 
+SNAPSHOT_AUTHOR = GitAuthor(name="Flowpad", email="noreply@flowpad.ai")
+
 #: One lock per mirror root. Weak-valued (``stream_inbox/_locks``): it lives only while a
 #: sync holds or awaits it, so the registry does not keep one lock per root ever synced.
 _locks = new_registry()
@@ -150,6 +152,12 @@ def _git_env(token: str) -> dict[str, str]:
     env.update(
         {
             "GIT_TERMINAL_PROMPT": "0",
+            # Override inherited Git identities, which take precedence over user.email.
+            # This affects new snapshots only. Pushing existing history preserves its authors.
+            "GIT_AUTHOR_NAME": SNAPSHOT_AUTHOR.name,
+            "GIT_AUTHOR_EMAIL": SNAPSHOT_AUTHOR.email,
+            "GIT_COMMITTER_NAME": SNAPSHOT_AUTHOR.name,
+            "GIT_COMMITTER_EMAIL": SNAPSHOT_AUTHOR.email,
             "LC_ALL": "C",
             "GIT_CONFIG_COUNT": "2",
             # The hub token rides as a header, set per process: never in argv or .git/config.
@@ -242,9 +250,11 @@ class HubRepoMirror:
         await self.git("checkout", "-q", "HEAD", "--", rel_path, check=False)
         await self.git("clean", "-qfd", "--", rel_path, check=False)
 
-    async def commit_and_push(self, message: str, author: GitAuthor, trailers: list[str]) -> str:
-        body = "\n".join([message, "", *trailers])
-        await self.git("-c", f"user.name={author.name}", "-c", f"user.email={author.email}", "commit", "-q", "-m", body)
+    async def commit_and_push(self, message: str, author: GitAuthor, trailer: str) -> str:
+        body = f"{message}\n\n{trailer}"
+        if author.typeid:
+            body += f"\nFlowPad-User: {author.typeid}"
+        await self.git("commit", "-q", "-m", body)
         code, _ = await self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}", check=False)
         if code != 0:
             raise AssetPublishError(
@@ -264,11 +274,14 @@ def _replace(source: Path, target: Path, *, is_file: bool, ignored: set[Path] | 
         return
     if target.exists():
         shutil.rmtree(target)
+    from flow_sdk.assets.transfer import ASSET_PACK_PATTERNS  # noqa: PLC0415
     from flow_sdk.utils.git_ignore import ignored_under, is_under  # noqa: PLC0415
 
     if ignored is None:
         ignored = ignored_under(source) - {Path(source).resolve()}
-    base = shutil.ignore_patterns(".git", KEEP_FILE)
+    # The cruft the project publish already drops (``__pycache__``, ``*.pyc``, …): a run on this
+    # desk leaves it in the folder, and it must not make the folder differ from the hub's copy.
+    base = shutil.ignore_patterns(".git", KEEP_FILE, *ASSET_PACK_PATTERNS)
 
     def _ignore(directory: str, names: list[str]) -> set[str]:
         skipped = set(base(directory, names))
@@ -416,7 +429,7 @@ async def sync_asset_with_hub(
         head = await mirror.commit_and_push(
             f"Publish FlowPad asset {asset_typeid}",
             author,
-            [f"FlowPad-Asset: {asset_typeid}", f"FlowPad-User: {author.typeid or author.email}"],
+            f"FlowPad-Asset: {asset_typeid}",
         )
         return HubRepoSync(head_commit=head, tree=local, pushed=True, pulled_back=False)
 
@@ -613,7 +626,7 @@ async def sync_project_with_hub(
         return await mirror.commit_and_push(
             f"Publish FlowPad project {project_typeid}",
             author,
-            [f"FlowPad-Project: {project_typeid}", f"FlowPad-User: {author.typeid or author.email}"],
+            f"FlowPad-Project: {project_typeid}",
         )
 
 

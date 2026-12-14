@@ -277,7 +277,8 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     const received = await pollUntil(async () => {
       const fm: any = await bob.sdk.FlowMessage.getById(fmId).catch(() => null);
       return fm && fm.body_status === 'ready' ? fm : null;
-    }, 25_000, 'the message READY on bob');
+    // 50s (user approved up to 60s, 2026-12-10): the message waits for the diagnosis agent (~41s measured).
+    }, 50_000, 'the message READY on bob');
     expect(received.kind, 'bob reads it as a help request too (re-derived from its carrier)').toBe('help_request');
     await postApi(bob.apiUrl, `/graph/flow_message/${received.id}/download_body`, {});
 
@@ -293,6 +294,10 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     expect(refs.filter((r) => r.startsWith('task-')), `task chips in ${refs.join(',')}`).toEqual([`task-${taskId}`]);
     const files = attachments.filter((a: any) => a.asset_type === 'file').map((a: any) => a.name);
     expect(files).toEqual(expect.arrayContaining(['diagnosis.value.json', 'screen.value.json']));
+
+    const result = await postApi(alice.apiUrl, `/graph/conversation/${conversationId}/help-request-diagnosis`, {});
+    expect(result.data.worker_process_id, 'the diagnosis agent recorded its assessment').toBeTruthy();
+    expect(result.data.diagnosis.local_fix, 'shared triage does not offer a local repair').toBe(false);
 
     const msgs: any[] = ((await alice.sdk.FlowMessage.query(
       new alice.sdk.QueryRequest({ type: 'flow_message', query: { conversation_id: conversationId }, name: 'ask-help all' }),

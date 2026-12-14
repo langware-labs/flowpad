@@ -8,6 +8,7 @@ import {
   TypeId,
   ViewModeEvent,
   viewModeMemory,
+  WorkerMode,
 } from '@sdk';
 import { usePreferenceValue } from '@src/hooks/use-preference';
 import { defineGlobal } from '@sdk/utils';
@@ -73,6 +74,13 @@ export type SessionSurface = 'vibe' | 'chat' | 'terminal';
 export function surfaceForViewMode(mode: ViewMode): SessionSurface {
   if (mode === ViewMode.Vibe) return 'vibe';
   return mode === ViewMode.Advanced || mode === ViewMode.Dev ? 'terminal' : 'chat';
+}
+
+/** Which of Terminal | Chat a session runs as: the transport it was asked for (a pick
+ *  still waiting counts), else the one it is on. Where leaving Vibe lands. */
+export function runsAsViewMode(asked: WorkerMode | null | undefined, isHeadless: boolean): ViewMode {
+  const onPty = asked ? asked === WorkerMode.Interactive : !isHeadless;
+  return onPty ? ViewMode.Advanced : ViewMode.Standard;
 }
 
 /** Transport for a mode: only the terminal surface runs an interactive PTY. */

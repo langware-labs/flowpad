@@ -220,7 +220,8 @@ test('ticked Stream Inbox rows → Classify: the run hands its proposal in as a 
   const message = page.locator('[data-testid="stream-inbox-conversation-row"]').filter({ has: page.getByTestId('stream-inbox-row-app-header') }).first();
   await expect(message.getByTestId('app-status-chip')).toHaveText('Needs review');
   await message.click();
-  const block = page.frameLocator('[data-testid="nano-app-frame"]');
+  // The newest proposal: every Classify hands one more message into the same automation conversation.
+  const block = page.locator('[data-testid="nano-app-frame"]').last().contentFrame();
   await block.getByTestId(`classify-tree-row-${demo}`).getByTestId('classify-tag-reject').click();
   await expect(block.getByTestId(`classify-row-${arrived[fresh].conversation_id}`).getByTestId('classify-row-new'), 'its row falls back to the tag above').toContainText('sales');
 

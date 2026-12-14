@@ -166,15 +166,6 @@ def open_page(port: int, url: str) -> str:
         return ""
 
 
-def close_page(port: int, target: str) -> None:
-    """Close the tab ``target`` of the window on ``port``; a tab already gone is fine."""
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{target}", timeout=1):  # noqa: S310
-            pass
-    except OSError:
-        pass
-
-
 def status(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:
     """What is running now. Never starts anything."""
     state = _read_state(instance, driver)

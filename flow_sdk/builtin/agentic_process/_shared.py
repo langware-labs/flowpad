@@ -37,6 +37,7 @@ class AgenticContext(BaseModel):
     permission_mode: str | None = None
     workdir: str | None = None
     model: str | None = None
+    effort: str | None = None
     max_thinking_tokens: int | None = None
 
 
@@ -47,6 +48,7 @@ class ContextData(BaseModel):
     workdir: str | None = None
     env_vars: dict[str, str] = {}
     model: str | None = None
+    effort: str | None = None
     max_thinking_tokens: int = 1024
     permission_mode: str = "bypassPermissions"
     project_id: str | None = None  # Project to associate the process with

@@ -4,6 +4,7 @@ import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent, ReactN
 import {
   Archive,
   BookUser,
+  ChevronRight,
   Inbox as InboxIcon,
   Mail,
   MailOpen,
@@ -17,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
 import { useFavorites } from '@src/hooks/use-favorites';
@@ -25,6 +27,7 @@ import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog'
 import { errorMessage } from '@src/lib/error-message';
 import { ViewType } from '@src/types/ViewType';
 import { RefreshStatus, type RefreshBatch, refreshSummary } from './RefreshStatus';
+import './child-conversations.css';
 import { useChannelReads } from './useChannelReads';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
@@ -52,6 +55,7 @@ import {
   type DataSource,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
+import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
 import { EntityBatchHydrator, useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
@@ -112,6 +116,7 @@ import {
 } from './channel-owner';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { StreamInboxPager } from './StreamInboxPager';
+import { type StreamInboxGroupRow, useStreamInboxGroups } from './useStreamInboxGroups';
 import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
@@ -271,7 +276,7 @@ export function matchesColumnFilter(
   return true;
 }
 
-interface ConversationListRowProps {
+interface ConversationListRowProps extends StreamInboxGroupRow {
   /** A help-desk ticket's team notes (its private team conversation), drawn as a chip on its row; null = none. */
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
@@ -282,6 +287,7 @@ interface ConversationListRowProps {
    *  unchanged row skip the list's re-renders (`memo`). */
   revision: string;
   isFocused: boolean;
+  onToggleChildren?: (id: string) => void;
   /** Conversation-level archive. Stamps ``Conversation.archived_at = now()``
    *  server-side; row auto-revives when a FlowMessage newer than the stamp
    *  arrives. */
@@ -368,6 +374,11 @@ function entityRevision(entity: object): string {
 export const ConversationListRow = memo(function ConversationListRow({
   conv,
   isFocused,
+  childCount = 0,
+  expanded = false,
+  onToggleChildren,
+  childPosition,
+  contextOnly,
   onArchive,
   onUnarchive,
   onToggleRead,
@@ -494,7 +505,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   // must still render. See RCA debug_log.md #14 (receiver artifact-materialization
   // is a separate follow-up). Preview text may still show a loading affordance.
   const inLoadingState = !isInvitationRow && !!lastPtr && !latestMessage;
-  let isHidden = inLoadingState;
+  // Keep the way into the children accessible even while the parent's preview loads.
+  let isHidden = inLoadingState && !childCount;
   // The channel filter narrows on the latest message's source; a row whose
   // message is not loaded yet cannot claim a channel, so it waits hidden.
   if (!isHidden && channelMatch) isHidden = !latestMessage || !channelMatch(latestMessage, conv);
@@ -614,7 +626,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     // including invitations — the checkbox is shown for them too. Clearing the
     // selection (X / clear-all) restores open-on-click below.
     if (selectMode) {
-      if (convId) onToggleSelect?.(convId);
+      if (convId && !contextOnly) onToggleSelect?.(convId);
       return;
     }
     if (isInvitationRow) return; // primary action is Accept
@@ -643,9 +655,19 @@ export const ConversationListRow = memo(function ConversationListRow({
     }
   };
 
+  const toggleLabel = childCount > 0 && (expanded
+    ? plural(childCount, { one: 'Hide # child conversation', other: 'Hide # child conversations' })
+    : plural(childCount, { one: 'Show # child conversation', other: 'Show # child conversations' }));
+  const subjectText = (
+    <span dir="auto" className={cn(childCount > 0 && 'truncate', isUnread ? 'font-semibold text-foreground' : 'text-foreground/80')}>
+      {subject}
+    </span>
+  );
+
   return (
     <div
       ref={rowRef}
+      data-stream-inbox-child={childPosition}
       data-testid="stream-inbox-conversation-row"
       data-conversation-id={conv.id ?? ''}
       data-focused={isFocused ? 'true' : 'false'}
@@ -665,6 +687,7 @@ export const ConversationListRow = memo(function ConversationListRow({
           50% opacity) vanished on the dark rows; brightens on hover, fills when ticked. */}
       <span onClick={(e) => e.stopPropagation()} className="flex shrink-0 items-center">
         <Checkbox
+          disabled={contextOnly}
           checked={!!selected}
           onCheckedChange={() => convId && onToggleSelect?.(convId)}
           aria-label={t`Select conversation`}
@@ -756,9 +779,25 @@ export const ConversationListRow = memo(function ConversationListRow({
         )}
         {/* dir="auto" isolates each part: an RTL subject + RTL snippet would otherwise
             merge into one RTL run that pushes the subject past the truncated edge. */}
-        <span dir="auto" className={isUnread ? 'font-semibold text-foreground' : 'text-foreground/80'}>
-          {subject}
-        </span>
+        {toggleLabel ? (
+          <span className="inline-flex max-w-full items-center align-middle">
+            {subjectText}
+            <button
+              type="button"
+              aria-expanded={expanded}
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              className="stream-inbox-child-count inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-1.5 text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleChildren?.(convId);
+              }}
+            >
+              <ChevronRight aria-hidden className={cn('size-3', expanded ? 'rotate-90' : 'rtl:rotate-180')} />
+              {childCount}
+            </button>
+          </span>
+        ) : subjectText}
         {/* An app message says its status and its app's header slot (text) in place of the snippet. */}
         {(appHeader ?? snippet) && (
           <>
@@ -865,6 +904,7 @@ export function StreamInboxView({
   const viewMode: StreamInboxViewMode = currentDock?.streamInboxView ?? 'all';
   // Read state, archive, search and channel pulls are this machine's; the hub page offers none of them.
   const desktopStreamInbox = !isHubOnly();
+  const grouped = desktopStreamInbox && !embedded && !agentId && !sourceId;
   // Set of conv ids whose row currently chose to render. Driven by row-level
   // `onVisibilityChange` callbacks so the header badge and empty-state both
   // reflect exactly what the user sees (rows hide themselves when their latest
@@ -1007,8 +1047,8 @@ export function StreamInboxView({
     (next) => {
       if (!currentDock) return;
       const dock = currentDock.withStreamInboxColumns(next);
-      // On the desktop the texts search: a new text is a new list, from its first page.
-      const searched = desktopStreamInbox && !sameColumns({ ...next, date: columnFilter.date }, columnFilter);
+      // Group pages apply the date before pagination, so that filter starts a fresh page too.
+      const searched = grouped || (desktopStreamInbox && !sameColumns({ ...next, date: columnFilter.date }, columnFilter));
       navigation.openDock(searched ? dock.withPageBefore(null) : dock);
     },
     sameColumns,
@@ -1109,31 +1149,42 @@ export function StreamInboxView({
   useEffect(() => {
     if (!searchActive) return;
     let stale = false;
-    let request = 0;
-    const refresh = () => {
-      const sequence = ++request;
-      void searchStreamInbox(search, agentId, tagFilters)
-        .then((ids) => {
-          if (stale || request !== sequence) return;
-          // The same hits keep the same list, so a refresh that changed nothing re-asks for no page.
-          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
-        })
-        .catch((e) => {
+    let searching = false;
+    let changed = false;
+    const refresh = async () => {
+      if (searching) {
+        changed = true;
+        return;
+      }
+      searching = true;
+      do {
+        changed = false;
+        try {
+          const ids = await searchStreamInbox(search, agentId, tagFilters);
+          if (!stale) setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+        } catch (e) {
           if (!stale) console.error('[StreamInboxView] search failed', e);
-        });
+        }
+      } while (changed && !stale);
+      searching = false;
     };
-    refresh();
-    const unwatch = tagFilters.length ? watchMessageTags(refresh) : undefined;
+    const onChange = () => void refresh();
+    onChange();
+    // A new child can enter a search even when none of its group is on this page.
+    const unwatch = grouped
+      ? subscribeToEntityOps([Conversation.type, FlowMessage.type], onChange)
+      : tagFilters.length ? watchMessageTags(onChange) : undefined;
     return () => {
       stale = true;
       unwatch?.();
     };
-  }, [agentId, search, searchActive, tagFilters]);
-  // What a row still checks itself: the date everywhere, From and Subject where they are not searched.
-  const rowFilter = useMemo<StreamInboxColumns>(
-    () => (desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter),
-    [desktopStreamInbox, columnFilter],
-  );
+  }, [agentId, search, searchActive, tagFilters, grouped]);
+  // Only flat lists still filter rows locally. Grouped pages already applied the date and channel.
+  const rowFilter = useMemo(() => {
+    if (grouped) return undefined;
+    const filter = desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter;
+    return isColumnFilterActive(filter) ? filter : undefined;
+  }, [grouped, desktopStreamInbox, columnFilter]);
 
   // Scoped by the backend: the query names the owner, so an agent's stream inbox and the
   // user's never load each other's rows. Owned-by strings, not TypeId instances, key the memo:
@@ -1179,19 +1230,44 @@ export function StreamInboxView({
   // The ids the list pages through instead of the view's rows: a search's hits — every view, archived
   // included — or the starred ones.
   const among = searchActive ? hitIds : viewMode === 'starred' ? starredIds : undefined;
+  const since = windowStart(columnFilter.date);
+  const groups = useStreamInboxGroups(
+    ownerKey,
+    grouped && scope && 'owner' in scope
+      ? {
+          view: viewMode,
+          among: channelFilter.size && !scope.sourceIds && !scope.channels ? [] : among,
+          source_ids: scope.sourceIds,
+          channels: scope.channels,
+          since: since === null ? undefined : new Date(since).toISOString(),
+          before: pageBefore ?? undefined,
+        }
+      : null,
+  );
+  const groupRows = groups.rows;
   const request = useMemo(() => {
     if (!scope) return null;
+    if (grouped && 'owner' in scope) {
+      // Context parents can be outside the filter. Only ownership and deletion still apply.
+      const ids = [...groupRows.keys()].sort();
+      return ids.length ? conversationsPageRequest({ owner: scope.owner }, 'all', null, ids, ids.length) : null;
+    }
     // Nothing starred: nothing to ask for. A search with no hit still asks, and lists none.
     if (!searchActive && viewMode === 'starred' && !starredIds.length) return null;
     return conversationsPageRequest(scope, viewMode, pageBefore, among);
-  }, [scope, searchActive, viewMode, pageBefore, among, starredIds]);
+  }, [scope, grouped, groupRows, searchActive, viewMode, pageBefore, among, starredIds]);
   const idleRequest = useMemo(() => new QueryRequest({ type: Conversation.type, name: 'stream-inbox:idle' }), []);
   const {
     data: conversations = [],
-    refetch,
+    refetch: refetchRows,
     isLoading,
     isSuccess,
   } = useEntitiesQuery<Conversation>(request ?? idleRequest, { enabled: request !== null });
+  const refetchGroups = groups.refetch;
+  const refetch = useCallback(
+    () => Promise.all([refetchRows(), grouped && refetchGroups()]),
+    [refetchRows, grouped, refetchGroups],
+  );
 
   // Only the FIRST load gets the full-screen "Loading…" state. Every
   // ``refetch()`` (manual hub-pull, mark-read, archive, …) flips ``isLoading``
@@ -1200,24 +1276,34 @@ export function StreamInboxView({
   // refetch, which is the on-open flicker. Once we've loaded successfully once,
   // a background refetch keeps the existing rows on screen.
   const hasLoadedOnce = useRef(false);
-  if (isSuccess) hasLoadedOnce.current = true;
-  const initialLoading = (isLoading || request === null) && !hasLoadedOnce.current;
+  if (isSuccess || groups.page?.groups.length === 0) hasLoadedOnce.current = true;
+  const initialLoading = !groups.error && (isLoading || request === null) && !hasLoadedOnce.current;
 
   const { sorted, teamOf } = useMemo(() => {
-    // A ticket's team conversation is read on the ticket's page: it rides on the ticket's row as a chip
-    // (`teamOf`) instead of taking a row -- unless its ticket is not listed, when it stays reachable here.
-    const listed = new Set(conversations.map((c) => c.id));
+    let ordered = conversations;
+    if (grouped) {
+      // Keep cached parents in place while the expanded set of watched ids loads.
+      const byId = new Map(conversations.map((c) => [c.id, c]));
+      ordered = [];
+      for (const id of groupRows.keys()) {
+        const row = byId.get(id) ?? (isLoading ? Conversation.getByIdFromCache(id) : null);
+        if (row) ordered.push(row);
+      }
+    }
+    // A ticket's team conversation appears as a chip when its ticket is listed.
+    const listed = new Set(ordered.map((c) => c.id));
     const teamOf = new Map<string, Conversation>();
-    const list = conversations.filter((c) => {
+    const list = ordered.filter((c) => {
       const ticketId = ticketOfTeamConversation(c);
       if (ticketId) teamOf.set(ticketId, c);
       return !ticketId || !listed.has(ticketId);
     });
+    if (grouped) return { sorted: list, teamOf };
     // Sorted here too: a live push appends a newly matching row without re-sorting or trimming
     // the page, so the page is cut back to its size after the sort.
     list.sort(compareConversationsByRecency);
     return { sorted: list.slice(0, STREAM_INBOX_PAGE_SIZE), teamOf };
-  }, [conversations]);
+  }, [conversations, grouped, groupRows, isLoading]);
 
   // ── Batch-hydrate the per-row first+latest FlowMessages (X2) ────────────────
   // Each ``ConversationListRow`` resolves its first + latest FlowMessage by id
@@ -1259,7 +1345,7 @@ export function StreamInboxView({
     [],
   );
 
-  const visibleCount = visibleIds.size;
+  const visibleCount = groups.page?.groups.length ?? visibleIds.size;
 
   // Unread: backend-owned (StreamInboxManager.unread) — the rail badge's number, so the two always
   // agree. It counts the user's own stream inbox, so an agent's or a source's view does not use it.
@@ -1367,6 +1453,7 @@ export function StreamInboxView({
   const rowArchive = useStableCallback(handleArchive);
   const rowUnarchive = useStableCallback(handleUnarchive);
   const rowToggleRead = useStableCallback(handleToggleRead);
+  const rowToggleChildren = useStableCallback(groups.toggle);
   const rowToggleFavorite = useStableCallback((conv: Conversation) => {
     const ref = conversationFavoriteRef(conv);
     if (ref) void toggleFavorite(ref);
@@ -1432,31 +1519,27 @@ export function StreamInboxView({
   // ── Multi-select derived state ─────────────────────────────────────────────
   // Only visible rows can be acted on — a selected id left behind by a view
   // switch or a row that hid itself is ignored.
+  const selectable = useMemo(
+    () => sorted.filter((c) => c.id && visibleIds.has(c.id) && !groupRows.get(c.id)?.contextOnly),
+    [sorted, visibleIds, groupRows],
+  );
   const selectedConvs = useMemo(
-    () => sorted.filter((c) => c.id && selectedIds.has(c.id) && visibleIds.has(c.id)),
-    [sorted, selectedIds, visibleIds],
+    () => selectable.filter((c) => selectedIds.has(c.id)),
+    [selectable, selectedIds],
   );
   const selectedCount = selectedConvs.length;
   const selectedBuckets = useMemo(() => bucketsFor(selectedConvs), [bucketsFor, selectedConvs]);
   const selectedNeedsHub =
     selectedBuckets.ownerCount + selectedBuckets.nonOwnerCount + selectedBuckets.invitationCount > 0;
-  const allVisibleSelected = visibleCount > 0 && [...visibleIds].every((id) => selectedIds.has(id));
+  const allVisibleSelected = selectable.length > 0 && selectedCount === selectable.length;
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
   const toggleSelect = useCallback((convId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(convId)) next.delete(convId);
-      else next.add(convId);
-      return next;
-    });
+    setSelectedIds((prev) => withId(prev, convId, !prev.has(convId)));
   }, []);
   const toggleSelectAll = useCallback(() => {
-    setSelectedIds((prev) => {
-      const allSel = visibleIds.size > 0 && [...visibleIds].every((id) => prev.has(id));
-      return allSel ? new Set() : new Set(visibleIds);
-    });
-  }, [visibleIds]);
+    setSelectedIds(allVisibleSelected ? new Set() : new Set(selectable.map((c) => c.id)));
+  }, [allVisibleSelected, selectable]);
 
   // FlowMessage id of a conversation's latest message — the read/unread flag
   // lives on the message, so bulk read toggles patch the last pointer's FM.
@@ -2003,7 +2086,7 @@ export function StreamInboxView({
             data-testid="stream-inbox-select-all-row"
           >
             <span className="flex w-3.5 shrink-0 items-center">
-              {visibleCount > 0 && (
+              {selectable.length > 0 && (
                 <Checkbox
                   checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
                   onCheckedChange={toggleSelectAll}
@@ -2091,7 +2174,12 @@ export function StreamInboxView({
           </div>
         )}
 
-        {!listLoading && visibleCount === 0 && membershipPendingCount === 0 && (
+        {groups.error && (
+          <p role="alert" className="p-3 text-destructive">
+            {errorMessage(groups.error, t`Could not load conversations`)}
+          </p>
+        )}
+        {!groups.error && !listLoading && visibleCount === 0 && membershipPendingCount === 0 && (
           <div className="flex h-48 flex-col items-center justify-center gap-3 text-muted-foreground">
             <span className="text-sm">
               {searchActive || columnFilterActive
@@ -2159,10 +2247,13 @@ export function StreamInboxView({
           rowsReady.current &&
           sorted.map((conv) => {
             const notes = teamNotes(conv.id ? teamOf.get(conv.id) : undefined);
+            const group = groupRows.get(conv.id);
             return (
               <ConversationListRow
                 key={conv.id ?? ''}
                 conv={conv}
+                {...group}
+                onToggleChildren={rowToggleChildren}
                 isFocused={false}
                 revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
                 teamNotes={notes}
@@ -2171,14 +2262,14 @@ export function StreamInboxView({
                 onToggleRead={rowToggleRead}
                 isFavorited={!!conv.id && starredSet.has(conv.id)}
                 onToggleFavorite={rowToggleFavorite}
-                selected={!!conv.id && selectedIds.has(conv.id)}
+                selected={!group?.contextOnly && !!conv.id && selectedIds.has(conv.id)}
                 onToggleSelect={toggleSelect}
                 selectMode={selectedCount > 0}
                 onRequestDelete={handleRowDelete}
                 cloudUserId={cloudUserId}
                 onVisibilityChange={handleRowVisibility}
-                channelMatch={channelMatch}
-                columnFilter={isColumnFilterActive(rowFilter) ? rowFilter : undefined}
+                channelMatch={grouped ? undefined : channelMatch}
+                columnFilter={rowFilter}
                 attributionFor={attributionFor}
                 refSetter={setRowRef}
                 agentId={agentId}
@@ -2187,7 +2278,9 @@ export function StreamInboxView({
               />
             );
           })}
-        {!initialLoading && scope && <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} />}
+        {!initialLoading && scope && (!grouped || groups.page) && (
+          <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} page={groups.page} />
+        )}
       </div>
 
       {!agentId && <NewConversationDialog open={showNewConversation} onClose={() => setShowNewConversation(false)} />}

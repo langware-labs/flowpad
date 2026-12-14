@@ -51,13 +51,13 @@ def records_root(tmp_path):
         default_service_config.development = prev_dev
 
 
-async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value) -> tuple[str, Task]:
+async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE) -> tuple[str, Task]:
     conv_id = str(uuid.uuid4())
     await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
     task = Task(
         placement="instance",
         title=f"help {conv_id[:6]}",
-        kind=TaskKind.VIBE,
+        kind=kind,
         assignee=assignee,
     )
     task.link_conversation(conv_id)
@@ -193,6 +193,18 @@ async def test_status_by_hand_by_conversation_and_by_id(records_root):
     body = await _post_status({"status": "done", "task_id": task.id})
     assert body["data"]["status"] == "done"
     assert (await Task.get_one({"id": task.id})).completed_at is not None
+
+
+@pytest.mark.asyncio
+async def test_status_by_hand_finds_a_task_opened_with_a_message(records_root):
+    """`flow conversation send --task` opens a standard task, not a help request's vibe one: it is still
+    the conversation's task (2026-12-13: "no task for conversation" on Ami's browser-setup task)."""
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
+
+    body = await _post_status({"status": "waiting", "conversation_id": conv_id})
+    assert body["status"] == "SUCCESS", body
+    assert await _status(task) == "waiting_reply"
 
 
 @pytest.mark.asyncio

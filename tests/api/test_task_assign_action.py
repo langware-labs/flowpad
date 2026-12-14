@@ -46,7 +46,7 @@ async def test_assign_shares_the_task_and_grants_the_assignee_editor(bootstrappe
     data = await _assign(
         bootstrapped_client, task["id"], email="Bob@X.com", name="Bob", message="please take a look"
     )
-    assert data == {"self": False, "assignee": "bob@x.com"}
+    assert data == {"self": False, "assignee_id": None, "assignee": "bob@x.com"}
 
     row = await Task.get_one({"id": task["id"]})
     assert row.assignee == "bob@x.com"
@@ -72,9 +72,8 @@ async def test_assign_shares_the_task_and_grants_the_assignee_editor(bootstrappe
     assert body["invitation_targets"] == [{"typeid": f"task-{task['id']}", "roles": ["editor"]}]
     assert body["message"] == "please take a look"
 
-    # A FIRST assign needs no field PUT: `share()` POSTs the whole field body,
-    # stamps included. Only a re-assign of an already-remote task does.
-    assert [p for p in hub_faked["puts"] if p[0] == f"/graph/task/{task['id']}"] == []
+    # Grant access before the new responsibility is announced, including on first share.
+    assert hub_faked["calls"] == [("POST", "members"), ("PUT", None)]
 
 
 async def test_assign_is_idempotent(bootstrapped_client, hub_faked):
@@ -107,18 +106,59 @@ async def test_reassigning_moves_the_task_to_someone_else(bootstrapped_client, h
     invited = [b["recipient_email"] for p, b in hub_faked["posts"] if p.endswith("/members")]
     assert invited == ["bob@x.com", "carol@x.com"]
 
-    # The task was already remote the second time, so THIS is the assign that
-    # has to push the new assignee to the hub row (a server-side save never
-    # hub-reflects, and `share()` already happened).
+    # A server-side save never hub-reflects. The hub row must carry the handover.
     pushed = [p for p in hub_faked["puts"] if p[0] == f"/graph/task/{task['id']}"]
-    assert pushed and pushed[-1][1] == {"assignee": "carol@x.com", "reporter": "owner@x.com"}
+    assert pushed and pushed[-1][1] == {
+        "assignee_id": None, "assignee": "carol@x.com", "reporter_id": None, "reporter": "owner@x.com",
+    }
+    assert not hub_faked["deletes"]
+
+
+async def test_assign_existing_participant_promotes_without_reinviting(bootstrapped_client, hub_faked):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Discuss and assign"})
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    person = mint_uuid()
+    hub_faked["members"].append({"user_email": "carol@x.com", "user_id": person,
+                                 "status": "approved", "roles": ["reader", "runner"]})
+    await _assign(bootstrapped_client, task["id"], email="carol@x.com")
+    assert hub_faked["calls"][-3:] == [("GET", "members"), ("PUT", "members"), ("PUT", None)]
+    assert hub_faked["puts"][-2][1] == {"user_id": person, "roles": ["editor"]}
+    hub_faked["members"].append({"user_email": "bob@x.com", "user_id": mint_uuid(),
+                                 "status": "approved", "roles": ["admin"]})
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    assert hub_faked["calls"][-2:] == [("GET", "members"), ("PUT", None)], "never demote an admin"
+
+
+async def test_refused_grant_never_announces_a_handover(bootstrapped_client, hub_faked, monkeypatch):
+    from flow_sdk.builtin.comment import Comment
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Keep assignment"})
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    recorded = HubProxy.call
+
+    async def refuse(method, *args, **kwargs):
+        if method == "POST":
+            raise HubError(403, "No invite access")
+        return await recorded(method, *args, **kwargs)
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(refuse))
+    resp = await bootstrapped_client.post(f"{GRAPH}/task/{task['id']}/assign-task", json={"email": "carol@x.com"})
+    assert "No invite access" in resp.text
+    assert (await Task.get_one({"id": task["id"]})).assignee == "bob@x.com"
+    changes = await Comment.get_all({"parent_type_id": f"task-{task['id']}"})
+    assert [c.data["to"] for c in changes] == ["bob@x.com"]
+    assert len(hub_faked["puts"]) == 1
 
 
 async def test_assigning_to_yourself_stays_local(bootstrapped_client, hub_faked):
     task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Mine"})
 
     data = await _assign(bootstrapped_client, task["id"], email="owner@x.com")
-    assert data == {"self": True, "assignee": "owner@x.com"}
+    assert data == {"self": True, "assignee_id": None, "assignee": "owner@x.com"}
 
     row = await Task.get_one({"id": task["id"]})
     assert row.assignee == "owner@x.com"
@@ -126,15 +166,78 @@ async def test_assigning_to_yourself_stays_local(bootstrapped_client, hub_faked)
     assert hub_faked["posts"] == [] and hub_faked["puts"] == []
 
 
-async def test_assign_requires_an_email(bootstrapped_client, hub_faked):
-    task = await _create(
-        bootstrapped_client,
-        "task",
-        {"type": "task", "title": "Fix Login Email Requirement"},
-    )
-    resp = await bootstrapped_client.post(f"{GRAPH}/task/{task['id']}/assign-task", json={})
+async def test_assign_requires_a_person(bootstrapped_client, hub_faked):
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Fix Login Person Requirement"})
+    resp = await bootstrapped_client.post(f"{GRAPH}/task/{task['id']}/assign-task", json={"name": "Nobody"})
     assert resp.status_code == 400
-    assert "email" in resp.text
+    assert "user_id" in resp.text and "email" in resp.text
+
+
+ME, BOB, CAROL = (str(uuid.uuid4()) for _ in range(3))
+
+
+@pytest.fixture
+def signed_in_as_me(monkeypatch):
+    """The signed-in person has a hub user id, as every cloud login does."""
+    monkeypatch.setattr("flow_sdk.tasks.identity.local_user_id", lambda: ME)
+
+
+async def test_assign_by_user_id_alone(bootstrapped_client, hub_faked, signed_in_as_me):
+    """The hub names a person by user id and never discloses their email: the id is enough, and it is
+    what the task records, what the invitation is addressed to and what the history calls them by name."""
+    from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
+
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Known by id"})
+    data = await _assign(bootstrapped_client, task["id"], user_id=BOB, name="Bob")
+    assert data == {"self": False, "assignee_id": BOB, "assignee": None}
+
+    row = await Task.get_one({"id": task["id"]})
+    assert (row.assignee_id, row.assignee) == (BOB, None)
+    assert (row.reporter_id, row.reporter) == (ME, "owner@x.com")
+    assert row.is_assignee(BOB) and not row.is_assignee(ME, "owner@x.com")
+    [(_path, invite)] = [p for p in hub_faked["posts"] if p[0].endswith("/members")]
+    assert invite["recipient_user_id"] == BOB and "recipient_email" not in invite
+    changes = await Comment.get_all({"parent_type_id": f"task-{task['id']}"})
+    assert [c.data["text"] for c in changes] == ["Assigned to Bob"]
+
+    # An existing participant, found by id, is promoted — never invited a second time.
+    hub_faked["members"].append({"user_id": CAROL, "status": "approved", "roles": ["reader", "runner"]})
+    await _assign(bootstrapped_client, task["id"], user_id=CAROL)
+    assert hub_faked["calls"][-3:] == [("GET", "members"), ("PUT", "members"), ("PUT", None)]
+    assert hub_faked["puts"][-1][1] == {
+        "assignee_id": CAROL, "assignee": None, "reporter_id": ME, "reporter": "owner@x.com",
+    }
+
+
+async def test_my_own_id_is_me_and_a_row_with_only_my_email_is_still_mine(
+    bootstrapped_client, hub_faked, signed_in_as_me
+):
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Mine by id"})
+    data = await _assign(bootstrapped_client, task["id"], user_id=ME)
+    assert data["self"] is True and hub_faked["posts"] == [], "nothing was shared"
+
+    # A row written before the ids carries emails only: the email still says whose it is.
+    old = await _create(bootstrapped_client, "task", {"type": "task", "title": "Old row", "assignee": "owner@x.com"})
+    row = await Task.get_one({"id": old["id"]})
+    assert row.is_assignee(ME, "owner@x.com") and not row.is_assignee(BOB, "bob@x.com")
+
+
+async def test_the_assignee_hands_the_task_back_by_id(bootstrapped_client, hub_faked, signed_in_as_me):
+    """A task that came from the hub, asked by BOB and assigned to me: giving it back is a field write —
+    the person who asked already holds the task, so nobody is invited."""
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Asked of me"})
+    row = await Task.get_one({"id": task["id"]})
+    row.remote, row.reporter_id, row.assignee_id = True, BOB, ME
+    await row.save()
+
+    await _assign(bootstrapped_client, task["id"], user_id=BOB)
+    assert [p for p in hub_faked["posts"] if p[0].endswith("/members")] == []
+    row = await Task.get_one({"id": task["id"]})
+    assert (row.assignee_id, row.reporter_id) == (BOB, BOB), "the reporter stays who asked"
+    from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
+
+    history = {(c.data or {}).get("text") for c in await Comment.get_all({"parent_type_id": str(row.typeid)})}
+    assert f"Assigned to {BOB}" in history, "handing over my own task, known by id, is not a re-assignment"
 
 
 async def test_a_sub_task_can_be_assigned(bootstrapped_client, hub_faked):
@@ -146,7 +249,7 @@ async def test_a_sub_task_can_be_assigned(bootstrapped_client, hub_faked):
     )
 
     data = await _assign(bootstrapped_client, child["id"], email="bob@x.com")
-    assert data == {"self": False, "assignee": "bob@x.com"}
+    assert data == {"self": False, "assignee_id": None, "assignee": "bob@x.com"}
 
 
 async def test_a_vibe_help_task_stays_one_and_keeps_its_conversation(bootstrapped_client, hub_faked):

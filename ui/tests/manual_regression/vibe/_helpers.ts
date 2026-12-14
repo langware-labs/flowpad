@@ -108,7 +108,8 @@ export async function openVibe(page: Page, processId: string): Promise<void> {
   // an address now, so a cold landing on a process that already has a pin is
   // redirected to that pin (`restoreDisplayRedirect`) — which is the point. What
   // must hold either way is that the workspace mounted.
-  await expect(page.locator('[data-testid="entity-execution-new"]:visible')).toBeVisible();
+  // The session pane is the chat (its New control) or, for a session run as a terminal, the terminal.
+  await expect(page.locator('[data-testid="entity-execution-new"]:visible, .xterm-screen:visible').first()).toBeVisible();
   await expect(page.getByTestId('workspace-display-tab')).toBeVisible();
 }
 

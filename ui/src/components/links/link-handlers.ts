@@ -97,6 +97,8 @@ function copyLink(link: string): void {
 
 export async function runLinkAction(action: LinkAction, link: string, deps: LinkHandlerDeps): Promise<void> {
   const { navigation, source, host } = deps;
+  // From inside a session's chat or terminal the tab is that session's to place (`openLink`).
+  const openAsTab = () => (host ? navigation.openLink(link, source, host.id) : navigation.openLink(link, source));
   switch (action.id) {
     case 'run-here':
     case 'run-flowpad':
@@ -109,16 +111,16 @@ export async function runLinkAction(action: LinkAction, link: string, deps: Link
       // also reports the failure the way every other link does.
       const media = await mediaFor(link, source).catch(() => null);
       if (media) deps.preview(media);
-      else await navigation.openLink(link, source);
+      else await openAsTab();
       return;
     }
     case 'show-in-display':
       if (host) await navigation.showLinkInDisplay(link, host);
       return;
     case 'open':
-      return navigation.openLink(link, source);
+      return openAsTab();
     case 'vibe':
-      if (host) await navigation.openLinkInVibe(link, source, host);
+      if (host) await navigation.enterVibe({ link, source, host });
       return;
     case 'browser':
       return navigation.openLinkInBrowser(link, source);

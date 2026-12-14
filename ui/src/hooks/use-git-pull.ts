@@ -4,7 +4,6 @@ import { notifyGitFailure, notifyGitOutcome } from '@src/lib/git-outcome';
 import { prepareProjectAutoLaunch } from '@src/agents/agent-auto-launch';
 import { flushAgentAutoLaunchWarning } from '@src/agents/agent-auto-launch-warning';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ViewMode } from '@src/contexts/view-mode-context';
 
 export interface UseGitPullResult {
   /** Bring the upstream's commits in (pull --rebase --autostash). */
@@ -37,7 +36,7 @@ export function useGitPull(
       } else if (result.ok && result.projectId) {
         const processId = await prepareProjectAutoLaunch(result.projectId, true);
         flushAgentAutoLaunchWarning();
-        if (processId) await navigation.openShellProcess(processId, { viewMode: ViewMode.Vibe });
+        if (processId) await navigation.enterVibe({ processId });
       }
     } catch (e) {
       notifyGitFailure('pull', e, workdir);

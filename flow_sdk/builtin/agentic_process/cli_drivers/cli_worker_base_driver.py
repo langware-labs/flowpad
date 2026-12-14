@@ -871,8 +871,7 @@ class AgenticContext(BaseModel):
     session_id: str | None = None
 
     # Reasoning-effort override for the parent CLI ("low"/"medium"/"high"/...).
-    # Only honoured by workers that map to a CLI flag for it (currently
-    # Claude's ``--effort``); ignored elsewhere.
+    # Claude and Copilot use --effort. Codex uses a process-local config override.
     effort: str | None = None
 
     # Extra directories to mount via the worker's add-dir mechanism (currently
@@ -908,6 +907,14 @@ class AgenticContext(BaseModel):
     # One-launch acknowledgement for CLIs that gate dynamically supplied hooks
     # behind an explicit trust flag (currently Codex). Never persisted.
     bypass_hook_trust: bool = False
+
+    @classmethod
+    def from_cli_config(cls, cli_config: Mapping[str, Any], **turn: Any) -> "AgenticContext":
+        """Copy shared launch options, leaving omitted fields at their context defaults."""
+        for key in ("model", "effort", "permission_mode"):
+            if key in cli_config:
+                turn.setdefault(key, cli_config[key])
+        return cls(**turn)
 
     @model_validator(mode="after")
     def set_defaults(self) -> "AgenticContext":

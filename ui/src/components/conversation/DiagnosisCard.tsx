@@ -38,19 +38,10 @@ const TONE: Record<State, 'warning' | 'success' | 'muted'> = {
  * issue and the root cause in a line each, the rest folded under Details, and what the person can do next --
  * Fix (only when the diagnosis can apply its fix here), Ask for help, Done.
  */
-export function DiagnosisCard({
-  conversationId,
-  isMine,
-  bodyDownloaded,
-}: {
-  conversationId: string;
-  isMine: boolean;
-  /** The message's body is on disk: a received request's diagnosis rides in it, so its landing reads again. */
-  bodyDownloaded?: boolean;
-}) {
+export function DiagnosisCard({ conversationId, isMine }: { conversationId: string; isMine: boolean }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const [state, reload] = useHelpRequestDiagnosis(conversationId, bodyDownloaded);
+  const [state, reload] = useHelpRequestDiagnosis(conversationId);
   const [busy, setBusy] = useState('');
   const [held, setHeld] = useState<HelpContextItem[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);

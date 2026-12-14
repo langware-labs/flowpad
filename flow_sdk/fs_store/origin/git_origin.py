@@ -207,6 +207,11 @@ def _sanitize_leaf(leaf: str, default: str) -> str:
     return "".join(c if c.isalnum() or c in ("-", "_", ".") else "-" for c in (leaf or "")).strip("-. ") or default
 
 
+def clone_leaf(leaf: str) -> str:
+    """The folder name :func:`fresh_clone_slot` would use for ``leaf`` before any ``-N``."""
+    return _sanitize_leaf(leaf, "project")
+
+
 def _slot(leaf: str, default: str, *, accept, base: Path | None = None) -> Path:
     """``<workspace>/<leaf>`` or the first ``<leaf>-N`` that is free — an
     existing candidate is taken only when ``accept`` says so. ``base`` picks the

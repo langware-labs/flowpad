@@ -11,7 +11,8 @@ import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MessageCircle, Plus, Trash2 } from 'lucide-react';
+import { Loader2, MessageCircle, Play, Plus, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 
 import { notify } from '@src/notifications';
@@ -35,7 +36,8 @@ import { Button } from '@src/components/ui/button';
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
 import { AgentDeployWatch } from './AgentDeployWatch';
-import { AgentPlacesColumn } from './AgentPlacesColumn';
+import { AgentIdeTab } from './AgentIdeTab';
+import { AgentPlacesColumn, AgentSummaryPlaces } from './AgentPlacesColumn';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { AgentRequestLine } from './AgentRequestLine';
 import { AgentListField, AgentPhoneField, AgentSelectField } from './AgentProfileFields';
@@ -100,6 +102,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   agentRef.current = agent;
   const { navigation, currentDock } = useDockNavigation();
   const nested = useNestedHost();
+  const routerNavigate = useNavigate();
   const onDelete = useCallback(() => {
     showDeleteAssetModal({
       name: agentRef.current.title || agentRef.current.name || t`this agent`,
@@ -146,11 +149,18 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // Who may deploy is the hub's policy (owner or admin): anyone else sees none of it. On the desktop the agent is the
   // author's own (its read carries no permissions).
   const canDeploy = canDo(agent, 'public_deployments') ?? !hub;
-  const askedTab = currentDock?.options?.[EDITOR_TAB_OPTION] || 'summary';
+  const { places, settled: placesSettled, reload: reloadPlaces } = useAgentPlaces(agent);
+  // An agent with no cloud deployment yet opens on its workbench (IDE) — running it on this computer keeps it there;
+  // once it is deployed, on its Summary.
+  const runsNowhere = !hub && places !== null && !places.some((p) => !p.is_local && !isPublicPlace(p.deployment));
+  const askedTab = currentDock?.options?.[EDITOR_TAB_OPTION] || (runsNowhere ? 'ide' : 'summary');
   const tab = !canDeploy && askedTab === 'deployments' ? 'summary' : askedTab;
+  // The workbench is the whole page: no identity header, no toolbar, no tabs — only the way to the agent's details.
+  const bench = !hub && tab === 'ide';
   const openTab = (next: string) => {
     if (next === 'settings') setMoreOpened(true);
-    if (currentDock) navigation.openDock(currentDock.withOption(EDITOR_TAB_OPTION, next === 'summary' ? null : next));
+    if (currentDock)
+      navigation.openDock(currentDock.withOption(EDITOR_TAB_OPTION, next === 'summary' && !runsNowhere ? null : next));
   };
   const [promptFull, setPromptFull] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -171,11 +181,10 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
 
   // A deploy publishes the agent without touching its row, so the header follows the deployments too:
   // without this it still said "Not published yet" after a cloud deploy, until the page was reopened.
-  const { places, reload: reloadPlaces } = useAgentPlaces(agent);
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;
-  const cloudPlaces = plainPlaces.filter((p) => !p.is_local).length;
+  const cloudPlaces = plainPlaces.filter((p) => !p.is_local);
   const localPlace = places?.find((p) => p.is_local) ?? null;
   const placesKey = places
     ? places
@@ -289,7 +298,10 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   const pending = version?.pending_changes ?? 0;
   const commitShort = version?.published_commit ? version.published_commit.slice(0, 7) : '';
 
-  if (content.isLoading) return <Loader2 className="m-4 h-5 w-5 animate-spin" />;
+  // The opening tab follows the places (IDE until a cloud deployment exists): until they are read, show neither,
+  // or the Summary's chrome flashes before the IDE.
+  const tabUnknown = !hub && !currentDock?.options?.[EDITOR_TAB_OPTION] && !placesSettled;
+  if (content.isLoading || tabUnknown) return <Loader2 className="m-4 h-5 w-5 animate-spin" />;
   // An unreadable definition (a hub that serves no agent document) fails only the definition column:
   // the deployments beside it come from the agent row, not from this file.
   const definitionError = content.loadError;
@@ -302,7 +314,9 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     <div className="flex h-full min-h-0 flex-col">
       <DocumentSaveNotice {...content} />
       {/* ── header: identity + what is not published ─────────────────── */}
-      <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-border px-6 py-5">
+      <div
+        className={cn('flex shrink-0 flex-wrap items-center gap-4 border-b border-border px-6 py-5', bench && 'hidden')}
+      >
         <Popover>
           <PopoverTrigger asChild>
             <button
@@ -381,6 +395,20 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                 {pending === 1 ? t`1 change not published` : t`${pending} changes not published`}
               </span>
             )}
+            {/* On the hub there is no project to chat in: Run goes to the agent's launch page, which opens the
+                person's own box when the agent is public and otherwise says what to ask its owner for. */}
+            {hub && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void routerNavigate(`/launch?agent=${encodeURIComponent(agent.id)}`)}
+                data-testid="agent-run"
+                className="h-6 shrink-0 gap-1 px-2 text-xs"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <Trans>Run</Trans>
+              </Button>
+            )}
             {!hub && (
               <Button
                 variant="outline"
@@ -429,7 +457,10 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
 
       {/* ── body: the definition on the left, where it runs on the right ── */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <section className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5" aria-label={t`Agent`}>
+        <section
+          className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-6', bench ? 'py-3' : 'gap-5 py-5')}
+          aria-label={t`Agent`}
+        >
           {/* On the hub this is the PUBLISHED definition: read it here, edit it on the author's computer. */}
           <fieldset disabled={hub || !!definitionError} className="contents" data-testid="agent-definition-fields">
             {definitionError && (
@@ -444,7 +475,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </fieldset>
 
           {/* The agent's toolbar, above its tabs. */}
-          <div className="flex items-center gap-2" data-testid="agent-toolbar">
+          <div className={cn('flex items-center gap-2', bench && 'hidden')} data-testid="agent-toolbar">
             {canDeploy && !wizardOpen && (
               <Button
                 size="sm"
@@ -475,7 +506,12 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
             className={cn('flex min-h-0 flex-1 flex-col', wizardOpen && 'hidden')}
             onValueChange={openTab}
           >
-            <TabsList className="self-start">
+            <TabsList className={cn('self-start', bench && 'hidden')}>
+              {!hub && (
+                <TabsTrigger value="ide" data-testid="agent-tab-ide">
+                  <Trans>IDE</Trans>
+                </TabsTrigger>
+              )}
               <TabsTrigger value="summary" data-testid="agent-tab-summary">
                 <Trans>Summary</Trans>
               </TabsTrigger>
@@ -507,6 +543,25 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                 )}
               </TabsTrigger>
             </TabsList>
+            {!hub && (
+              <TabsContent value="ide" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+                {tab === 'ide' && (
+                  <AgentIdeTab
+                    agent={agent}
+                    local={localPlace?.deployment ?? null}
+                    instructions={promptEditor()}
+                    built={prompt.trim().length > 0}
+                    needs={secrets.rows ?? []}
+                    onOpenEnv={() => openTab('env')}
+                    title={title || agent.displayName}
+                    onDetails={() => openTab('summary')}
+                    canDeploy={canDeploy}
+                    onDeploy={() => setWizardOpen(true)}
+                    onChanged={reloadPlaces}
+                  />
+                )}
+              </TabsContent>
+            )}
             <TabsContent
               value="instructions"
               className="mt-3 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
@@ -827,16 +882,17 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                   )}
                 </p>
               )}
+              {canDeploy && places !== null && cloudPlaces.length > 0 && (
+                <AgentSummaryPlaces agent={agent} places={cloudPlaces} />
+              )}
               {canDeploy && (
                 <div className="flex items-center gap-3 text-sm">
                   <span data-testid="agent-summary-deployments">
                     {places === null ? (
                       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                    ) : cloudPlaces === 1 ? (
-                      t`1 cloud deployment`
-                    ) : (
-                      t`${cloudPlaces} cloud deployments`
-                    )}
+                    ) : cloudPlaces.length === 0 ? (
+                      t`0 cloud deployments`
+                    ) : null}
                   </span>
                   <Button
                     size="sm"
@@ -871,7 +927,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </Tabs>
         </section>
       </div>
-      {!hub && <AgentRequestLine agent={agent} displayName={title || (agent.name ?? '')} />}
+      {!hub && !bench && <AgentRequestLine agent={agent} displayName={title || (agent.name ?? '')} />}
     </div>
   );
 }

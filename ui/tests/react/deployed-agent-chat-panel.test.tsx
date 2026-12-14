@@ -11,7 +11,7 @@ import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-prof
 
 const mocks = vi.hoisted(() => ({
   openDock: vi.fn(),
-  openShellProcess: vi.fn(),
+  enterVibe: vi.fn(),
   prepareAgentSession: vi.fn(),
 }));
 
@@ -23,7 +23,7 @@ vi.mock('@src/components/agents/AgentAvatar', () => ({
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({
-    navigation: { openDock: mocks.openDock, openShellProcess: mocks.openShellProcess },
+    navigation: { openDock: mocks.openDock, enterVibe: mocks.enterVibe },
   }),
 }));
 
@@ -116,7 +116,7 @@ describe('DeployedAgentChatPanel', () => {
     await userEvent.click(screen.getByTestId('deployed-agent-open-session'));
     expect(useDeployment).toHaveBeenCalledWith(deployment.id, true);
     await waitFor(() =>
-      expect(mocks.openShellProcess).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000003', { viewMode: 'vibe' }),
+      expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: '00000000-0000-4000-8000-000000000003' }),
     );
   });
 
@@ -137,11 +137,11 @@ describe('DeployedAgentChatPanel', () => {
 
     expect(useDeployment).toHaveBeenCalledWith(deployment.id, true);
     await waitFor(() =>
-      expect(mocks.openShellProcess).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000003', { viewMode: 'vibe' }),
+      expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: '00000000-0000-4000-8000-000000000003' }),
     );
     expect(mocks.prepareAgentSession).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000003');
     expect(mocks.prepareAgentSession.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.openShellProcess.mock.invocationCallOrder[0],
+      mocks.enterVibe.mock.invocationCallOrder[0],
     );
   });
 });

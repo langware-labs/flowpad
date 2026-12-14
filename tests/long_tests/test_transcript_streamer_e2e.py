@@ -26,7 +26,6 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
 from flow_sdk.builtin.claude_memory_entities import ClaudePlan
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
@@ -34,6 +33,7 @@ from flow_sdk.responses import ApiResponse, ApiSuccessResponse
 from flow_sdk.server.fsop_watcher import fsop_watcher
 from flow_sdk.transcript_analyzer.worker_status import ApiErrorTimeoutError
 from flow_sdk.transcript_streamer import transcript_streamer_registry
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import fail_worker_timeout
 from tests.test_settings import test_service_config
 
@@ -112,7 +112,7 @@ async def test_plan_create_e2e_via_transcript_streamer(
 
     ap = await AgenticProcess(
         worker_type=WorkerType.CLAUDE_CODE,
-        cli_config={"permission_mode": "plan", "model": ModelTier.SM.value},
+        **await process_kwargs("claude", cli_config={"permission_mode": "plan"}),
         workdir=str(tmp_path),
         visible=False,
     ).save()
