@@ -108,7 +108,7 @@ async function seedSession(): Promise<string> {
         workdir: root,
         worker_type: 'claude_code',
         session_id: sessionId,
-        status: 'stopped',
+        status: 'closed',
         visible: true,
         pty_mode: true,
         process_type: 'chat',
@@ -188,7 +188,8 @@ const atXtermPoint = async (page: Page, form: Form, act: (point: Point) => Promi
       }, { intervals: [1_000] })
       .toBe(true);
   };
-  const pattern = new RegExp(`!\\s+sh mark\\.sh ${form}`);
+  // Not on Claude Code's prompt line: after a `!` command it suggests the next one there (`❯ ! sh …`).
+  const pattern = new RegExp(`(?<!❯[\\s\\u00a0]*)!\\s+sh mark\\.sh ${form}`);
   await still();
   // An earlier form can have left the screen. Never scroll for it: in its fullscreen renderer
   // Claude Code owns the wheel (there is no xterm scrollback) and its scrolled view paints a
@@ -221,7 +222,8 @@ const SURFACES: Surface[] = [
       await page.goto(`/dock/shell/agentic_process-${processId}?viewMode=advanced`);
       // The session is on screen: its first command on the first visit, a later one once the reply
       // has scrolled it up (the commands themselves are found through scrollback).
-      await expect(page.locator('.xterm-rows:visible').first()).toContainText(/! +sh mark\.sh (line|quoted|inline)/);
+      // Or only Claude Code's latest reply (⏺), once the replies have scrolled every command up.
+      await expect(page.locator('.xterm-rows:visible').first()).toContainText(/! +sh mark\.sh (line|quoted|inline)|⏺/);
     },
     click: (page, form) =>
       atXtermPoint(page, form, async (point) => {
@@ -237,6 +239,8 @@ const SURFACES: Surface[] = [
   }),
   domSurface('Vibe', async (page, processId) => {
     await openVibe(page, processId);
+    // Vibe is a layout: a session run as a terminal shows its terminal. This surface is the chat.
+    await page.getByRole('radio', { name: 'Chat' }).click();
     await expect(assistantTurn(page)).toContainText('mark.sh line');
   }),
 ];

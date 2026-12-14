@@ -11,6 +11,7 @@ import dataclasses
 import logging
 from typing import Any, Optional
 
+from flow_sdk import toplog
 from flow_sdk.core.setup.tree import SetupNode
 from flow_sdk.schema.data_spec.asset_setup_spec import LoadResult, LoadState, SetupState
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -217,12 +218,15 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
         return await _load_app(project, asset, approved=approved, display=display)
     # Traverse before taking this provider's lock: opposite ends of a dependency
     # cycle may be loaded concurrently, and must never wait on each other's lock.
+    toplog.log("project_load", "%s: start (approved=%s asset=%s)", pid, approved, target or "-")
     try:
         providers = await required_projects(project) if hasattr(project, "dependencies") else []
         children = [await load_project(p, ancestors=(*ancestors, pid)) for p in providers]
     except Exception as exc:
         return _keep(pid, target, LoadResult(state=LoadState.FAILED, project_id=pid, detail=str(exc)))
+    toplog.log("project_load", "%s: %d providers loaded, waiting for the lock", pid, len(children))
     async with keyed_loop_lock(_LOCKS, pid):
+        toplog.log("project_load", "%s: lock taken", pid)
         current = load_state(pid, asset=target)
         if current is not None and current.state is LoadState.RUNNING:
             return current
@@ -232,6 +236,7 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
             if failed:
                 raise ValueError(f"Dependency {failed.project_id}: {failed.detail}")
             tree = tree or await ProjectTree(project, display=display).load()
+            toplog.log("project_load", "%s: tree built, checking prerequisites", pid)
             # Showing one app: only ITS gaps hold it — another root's undeclared variable is that root's problem.
             gaps = [gap for gap in getattr(tree, "gaps", None) or []
                     if not target or any(root.typeid == target for root in gap.roots)]
@@ -241,6 +246,7 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
                           check_only=True, approved=True)
             prerequisites = await execute_setup(tree.root, resolve_node=tree.resolve_node,
                                                 resolve_op=tree.resolve_op, **common)
+            toplog.log("project_load", "%s: prerequisites checked (%s)", pid, prerequisites.state)
             problem = _configuration_failure(prerequisites.root, target)
             if problem:
                 raise ValueError(problem)
@@ -257,6 +263,7 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
                                     tree=prerequisites.bare())
             else:
                 operational = LoadTree(tree)
+                toplog.log("project_load", "%s: running the load checks", pid)
                 running = await execute_setup(tree.root, resolve_node=operational.resolve_node,
                                                resolve_op=operational.resolve_op, **common) if not needs_setup else None
                 # Showing one app: it is up, whatever the apps beside it are. Otherwise everything up, not
@@ -275,6 +282,7 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
                         needs_setup = True
                     # Showing one app: set up and start THAT app — the rest of the project (a credential
                     # nobody has given yet, an app beside it) is its own item and never holds this one.
+                    toplog.log("project_load", "%s: starting the %s run", pid, "setup" if needs_setup else "load")
                     run = await start_setup(project, root=target, tree=tree if needs_setup else operational,
                                             load_after=needs_setup, providers=providers,
                                             dependency_approval=approved, ancestors=(*ancestors, pid),
@@ -286,6 +294,7 @@ async def load_project(project: Any, *, approved: bool = False, asset: Any = Non
         except Exception as exc:
             logger.warning("load of project %s failed: %s", pid, exc, exc_info=True)
             result = LoadResult(state=LoadState.FAILED, project_id=pid, detail=str(exc))
+        toplog.log("project_load", "%s: done (%s)", pid, result.state)
         return _keep(pid, target, result.model_copy(update={"display": display or None, "asset": target or None}))
 
 

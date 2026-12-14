@@ -20,7 +20,7 @@ from flow_sdk.fs_store.indexer import IndexerOptions, build_default_indexer
 from flow_sdk.fs_store.indexer.functions.claude_projects import claude_project_identity_key
 from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex, clear_harness_state
 from flow_sdk.instance_settings import reset_instance_settings
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 from tests.long_tests._transcript_helpers import assert_prompt_ok
 from tests.test_settings import test_service_config
 
@@ -70,16 +70,17 @@ async def test_deleted_project_chats_do_not_reappear_in_project_scan(initialize_
     harness_index = None
     try:
         for vendor in VENDORS:
-            model = small_model_for(vendor.worker_type)
-            # Native Copilot's portable sm means auto; explicitly select a small model here.
+            config = defaults_for(vendor.worker_type).cli_config()
+            # Native Copilot needs a concrete model for this session-history test.
             if vendor.worker_type == WorkerType.COPILOT:
-                model = "gpt-5.4-mini"
+                config["model"] = "gpt-5.4-mini"
             process = await AgenticProcess(
                 worker_type=WorkerType(vendor.worker_type), project_id=project.id, workdir=cwd,
                 visible=False, pty_mode=False, load_flowpad_assistant=False,
-                cli_config={"model": model},
+                cli_config=config,
             ).save()
-            assert process.cli_options.model == model and process.cli_options.resolved_model
+            assert process.cli_options.model == config.get("model")
+            assert bool(process.cli_options.resolved_model) == bool(config.get("model"))
             processes.append(process)
         timings.append(("create project/processes", perf_counter()))
         starts = [asyncio.create_task(_start_hi(process)) for process in processes]

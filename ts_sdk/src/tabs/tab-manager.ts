@@ -2,7 +2,7 @@ import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
-import { Tab, type INewTabOpts, type ITab, type TabEnsureResult } from '../entities/tab';
+import { Tab, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
 import { ConnectionManager, type BroadcastMessage, type DataOpType } from '../websocket';
 import { TabLifecycleRegistry } from './tab-lifecycle-registry';
 import { ViewModeEvent, viewModeMemory } from './view-mode-memory';
@@ -210,6 +210,16 @@ export class TabManager {
 
 
 
+
+  /** A session's open tab — its terminal, chat and Vibe presentations are one row — or null. */
+  sessionTab(processId: string): Tab | null {
+    return this.snapshot.find((t) => t.visible && tabOwnsTarget(t, processId, EntityTypes.AgenticProcess)) ?? null;
+  }
+
+  /** The Vibe mode of a session's open tab (`Tab.vibe_mode`), or null when it has none. */
+  sessionVibeMode(processId: string): VibeMode | null {
+    return this.sessionTab(processId)?.vibe_mode ?? null;
+  }
 
   findByDockKey(key: string | null | undefined): Tab | null {
     return tabForDockKey(this.snapshot, key);

@@ -124,4 +124,46 @@ describe('DataManager: UPDATE reconciles match-filtered live-query membership', 
     expect(wq.results.map((e: any) => e.id)).toEqual([ID, OTHER]);
     unsub();
   });
+  it('answers a shared context edge on the row, and asks the server for any other edge', async () => {
+    const CONV = 'conversation-7b0a54d1-1d0e-4c7e-9a52-0d9a6f3b2c11';
+    const linked = (extra: object = {}) => tabJson(true, { shared_context_entities: [CONV], ...extra });
+    const watch = async (direction: 'out' | 'in') => {
+      const request = new QueryRequest({
+        type: Tab.type,
+        scope: [],
+        name: `test:edgeTabs:${direction}`,
+        query: new QueryFilter({ match: QueryFilter.edge('context', 'shared', direction, CONV) }),
+        callback: () => {},
+      });
+      const unsub = await dataManager.watchQuery(request);
+      return { request, wq: watchedFor(request), unsub };
+    };
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue([linked()] as any);
+
+    // On the row: a rename stays local, and losing the link drops the row — no request either way.
+    const out = await watch('out');
+    expect(out.request.query!.asksServer).toBe(false);
+    expect(out.request.query!.forServer(() => false)!.toJSON().filter.match).toEqual({
+      op: '$EDGE',
+      operands: ['context', 'shared', 'out', CONV],
+    });
+    const asked = get.mock.calls.length;
+    fireUpdate(linked({ title: 'renamed' }));
+    expect(out.wq.results).toHaveLength(1);
+    fireUpdate(tabJson(true, { shared_context_entities: [] }));
+    expect(out.wq.results).toHaveLength(0);
+    expect(get.mock.calls.length).toBe(asked);
+    out.unsub();
+
+    // Not on the row (an edge coming in): only the server knows, so the list is asked again.
+    get.mockResolvedValue([linked()] as any);
+    const into = await watch('in');
+    expect(into.request.query!.asksServer).toBe(true);
+    const before = get.mock.calls.length;
+    get.mockResolvedValue([] as any);
+    fireUpdate(linked({ title: 'renamed again' }));
+    await vi.waitFor(() => expect(into.wq.results).toHaveLength(0));
+    expect(get.mock.calls.length).toBe(before + 1);
+    into.unsub();
+  });
 });

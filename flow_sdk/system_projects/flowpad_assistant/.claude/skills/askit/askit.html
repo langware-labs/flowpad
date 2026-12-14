@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions</title>
+<link rel="stylesheet" href="/sdk/flowpad.css">
+<style>
+/* Fallback tokens for a page opened outside Flowpad; /sdk/flowpad.css overrides them inside it. */
+:root{--background:0 0% 100%;--foreground:0 0% 3.9%;--muted:0 0% 96.1%;--muted-foreground:0 0% 43%;--border:0 0% 89.8%;--primary:243 75% 55%;--primary-foreground:0 0% 98%;--ok:142 60% 32%;--bad:0 72% 51%}
+@media (prefers-color-scheme: dark){:root{--background:0 0% 3.9%;--foreground:0 0% 98%;--muted:0 0% 14.9%;--muted-foreground:0 0% 63.9%;--border:0 0% 14.9%;--primary:243 75% 60%;--ok:142 60% 55%}}
+.dark{--ok:142 60% 55%}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:hsl(var(--background));color:hsl(var(--foreground));font:15px/1.5 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.aq{display:flex;flex-direction:column;height:100%;min-height:0}
+.aq-top{padding:14px 24px 10px;border-bottom:1px solid hsl(var(--border))}
+/* the right 96px stay free: Flowpad's preview draws its reload and open-in-browser buttons there */
+.aq-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding-right:96px}
+.aq-h h1{font-size:20px;font-weight:600;margin:0}
+.aq-h .from{color:hsl(var(--muted-foreground));font-size:14px}
+.aq-h .acts{margin-left:auto;display:flex;gap:8px}
+.aq-ctl{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.aq-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--muted-foreground));font:inherit;font-size:14px;cursor:pointer}
+.aq-chip.on{background:hsl(var(--muted));color:hsl(var(--foreground))}
+.aq-prog{min-width:150px;justify-content:flex-start;border-color:hsl(var(--ok)/.5);background:linear-gradient(90deg,hsl(var(--ok)/.38) var(--pct),hsl(var(--muted)/.5) var(--pct));color:hsl(var(--foreground))}
+.aq-prog.on{background:linear-gradient(90deg,hsl(var(--ok)/.5) var(--pct),hsl(var(--muted)) var(--pct));border-color:hsl(var(--ok))}
+.aq-prog .pct{margin-left:auto;padding-left:10px;font-weight:600;font-variant-numeric:tabular-nums}
+.aq-chip b{font-weight:600;color:hsl(var(--foreground))}
+.aq-keys{margin-left:auto;white-space:nowrap;color:hsl(var(--muted-foreground));font-size:13px}
+.aq-keys kbd{border:1px solid hsl(var(--border));border-radius:4px;padding:0 4px;font:inherit}
+.aq-last{display:flex;align-items:center;gap:8px;height:38px;margin:8px 24px 0;padding:0 12px;border-radius:8px;border:1px dashed hsl(var(--border));color:hsl(var(--muted-foreground));font-size:14px}
+.aq-last.none{font-style:italic;opacity:.7}
+.aq-last .ok{color:hsl(var(--ok))} .aq-last .n{font-variant-numeric:tabular-nums}
+.aq-last .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aq-last .t b{font-weight:500;color:hsl(var(--foreground))}
+.aq-last button{border:0;background:transparent;color:hsl(var(--primary));font:inherit;cursor:pointer;padding:0}
+.aq-list{flex:1;min-height:0;overflow:auto;padding:6px 24px 16px}
+.aq-empty{padding:40px 0;text-align:center;color:hsl(var(--muted-foreground))}
+.aq-q{display:grid;grid-template-columns:32px 1fr;gap:2px 8px;padding:10px;border-radius:8px;border-left:2px solid transparent}
+.aq-q+.aq-q{border-top:1px solid hsl(var(--border)/.6)}
+.aq-q.cur{background:hsl(var(--muted)/.35)}
+.aq-q.chg{border-left-color:hsl(var(--primary))}
+.aq-n{color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums;padding-top:1px}
+.aq-t{font-weight:500}
+.aq-t .tag{margin-left:8px;font-size:12px;font-weight:600;color:hsl(var(--primary));border:1px solid hsl(var(--primary)/.5);border-radius:999px;padding:0 6px}
+.aq-why{grid-column:2;color:hsl(var(--muted-foreground));font-size:14px}
+.aq-o{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.aq-opt{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:6px;border:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));cursor:pointer;background:transparent;font:inherit;font-size:14px;text-align:left}
+.aq-opt.rec1{border-style:dashed;border-color:hsl(var(--ok)/.6);color:hsl(var(--foreground))}
+.aq-opt.sel{border-style:solid;border-color:hsl(var(--primary));background:hsl(var(--primary)/.14);color:hsl(var(--foreground))}
+.aq-opt .rec{font-size:12px;color:hsl(var(--ok))}
+.aq-note{grid-column:2;margin-top:6px}
+.aq-note button{border:0;background:transparent;padding:0;color:hsl(var(--muted-foreground));font:inherit;font-size:14px;cursor:pointer}
+.aq-note textarea{width:100%;min-height:32px;resize:vertical;border:1px solid hsl(var(--border));border-radius:6px;padding:6px 8px;background:hsl(var(--background));color:hsl(var(--foreground));font:inherit}
+.aq-foot{padding:10px 24px;border-top:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));font-size:14px}
+.aq-btn{white-space:nowrap;height:36px;padding:0 16px;border-radius:6px;border:1px solid hsl(var(--border));background:transparent;color:hsl(var(--foreground));font:inherit;font-size:15px;cursor:pointer}
+.aq-btn.pri{background:hsl(var(--primary));border-color:hsl(var(--primary));color:hsl(var(--primary-foreground));font-weight:600}
+.aq-btn:disabled{opacity:.45;cursor:default}
+.aq-ban{margin:10px 24px 0;padding:10px 12px;border-radius:8px;border:1px solid hsl(var(--ok)/.5);background:hsl(var(--ok)/.1);display:flex;align-items:center;gap:10px}
+.aq-ban.bad{border-color:hsl(var(--bad));background:hsl(var(--bad)/.1)}
+.aq-pre{margin:10px 24px 0;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--muted)/.3);padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;user-select:all}
+.aq-ban .sp{margin-left:auto;display:flex;gap:8px}
+</style>
+</head>
+<body>
+<div class="aq" id="aq" data-testid="askit-root"></div>
+<script>window.ASKIT = /*ASKIT_DATA*/null;</script>
+<script>/*SESSION_LINK*/</script>
+<script type="module">
+// askit — the page. Its data (title, questions, the session to answer) is written into it by scripts/askit.py.
+// Answers are kept in localStorage as they are given, so a reload or a rebuilt frame loses nothing.
+const A = window.ASKIT, root = document.getElementById('aq');
+const Q = A.questions, KEY = 'askit:' + A.id, OTHER = 'other';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const state = Object.assign({ answers: {}, sent: null }, load());   // answers[id] = {choice: <index>|'other'|null, note}
+const view = { tab: 'pending', cur: Q[0]?.id, keep: null, last: null, noteOpen: new Set(), notice: null, busy: false };   // notice: {kind: 'failed'|'nocopy'|'copied', text?}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* no storage: the page still works */ } };
+
+const recAt = (q) => (q.recommended ? q.options.indexOf(q.recommended) : -1);
+const answer = (q) => state.answers[q.id] || { choice: null, note: '' };
+const isDone = (q) => { const a = answer(q); return a.choice === OTHER ? !!a.note.trim() : a.choice !== null; };
+const doneList = () => Q.filter(isDone);
+const who = A.session_name ? `“${A.session_name}”` : 'the session';
+
+// What the session receives, and what Copy puts on the clipboard: the same readable lines.
+function answersText() {
+  const done = doneList(), lines = [`Answers — ${A.title} (${done.length} of ${Q.length})`];
+  Q.forEach((q, i) => {
+    if (!isDone(q)) return;
+    const a = answer(q), note = a.note.trim();
+    if (a.choice === OTHER) { lines.push(`${i + 1}. ${q.question} → Other: ${note}`); return; }
+    const text = q.options[a.choice];
+    lines.push(`${i + 1}. ${q.question} → ${text}${q.recommended ? (text === q.recommended ? ' (recommended)' : ` (recommended was: ${q.recommended})`) : ''}`);
+    if (note) lines.push(`   note: ${note}`);
+  });
+  const left = Q.map((q, i) => (isDone(q) ? null : i + 1)).filter(Boolean);
+  if (left.length) lines.push(`Not answered yet: ${left.join(', ')}`);
+  return lines.join('\n') + '\n';
+}
+
+function shown() {
+  if (view.tab === 'all') return Q;
+  // `keep`: the one row that stays in the list although its state changed (an Other whose note is being typed,
+  // a row un-answered on Done), until the person moves on.
+  return Q.filter((q) => (view.tab === 'done' ? isDone(q) : !isDone(q)) || q.id === view.keep);
+}
+
+function row(q) {
+  const i = Q.indexOf(q), a = answer(q), rec = recAt(q);
+  const changed = a.choice !== null && a.choice !== OTHER && rec >= 0 && a.choice !== rec;
+  const opts = [...q.options, 'Other'].map((text, k) => {
+    const other = k === q.options.length, sel = other ? a.choice === OTHER : a.choice === k;
+    return `<button type="button" class="aq-opt${sel ? ' sel' : ''}${k === rec && a.choice === null ? ' rec1' : ''}" data-q="${esc(q.id)}" data-pick="${other ? OTHER : k}" data-testid="askit-opt">${esc(text)}${k === rec ? '<span class="rec">★ recommended</span>' : ''}</button>`;
+  }).join('');
+  const open = a.choice === OTHER || a.note || view.noteOpen.has(q.id);
+  const note = open
+    ? `<textarea data-note="${esc(q.id)}" data-testid="askit-note" placeholder="${a.choice === OTHER ? 'Your answer' : 'Note (optional)'}">${esc(a.note)}</textarea>`
+    : `<button type="button" data-open-note="${esc(q.id)}">＋ note</button>`;
+  return `<div class="aq-q${changed || a.choice === OTHER ? ' chg' : ''}${q.id === view.cur ? ' cur' : ''}" data-row="${esc(q.id)}" data-testid="askit-question">
+    <div class="aq-n">${i + 1}</div>
+    <div class="aq-t">${esc(q.question)}${changed ? '<span class="tag">changed</span>' : ''}${a.choice === OTHER ? '<span class="tag">other · see note</span>' : ''}</div>
+    ${q.why ? `<div class="aq-why">${esc(q.why)}</div>` : ''}
+    <div class="aq-o">${opts}</div><div class="aq-note">${note}</div></div>`;
+}
+
+// On Pending, the question answered last stays in sight in one fixed line above the list, apart from it — so
+// the question to answer next is always in the same place. The line is there from the start, empty.
+function lastRow() {
+  if (view.tab !== 'pending') return '';
+  const q = Q.find((x) => x.id === view.last && isDone(x));
+  if (!q) return `<div class="aq-last none" data-testid="askit-last">Your last answer shows here</div>`;
+  const a = answer(q), text = a.choice === OTHER ? `Other: ${a.note.trim()}` : q.options[a.choice];
+  return `<div class="aq-last" data-testid="askit-last"><span class="ok">✓</span><span class="n">${Q.indexOf(q) + 1}</span><span class="t">${esc(q.question)} <b>→ ${esc(text)}</b></span>
+    <button type="button" data-act="edit-last">Change</button></div>`;
+}
+
+function render(focusNote) {
+  const done = doneList().length, pending = Q.length - done, text = answersText();
+  const fresh = done > 0 && text !== state.sent?.text;      // something to send that was not sent yet
+  const pct = Math.round((done / Q.length) * 100);
+  const chip = (key, label, n, cls = '', attrs = '', tail = '') => `<button class="aq-chip${cls}${view.tab === key ? ' on' : ''}" data-tab="${key}" data-testid="askit-tab-${key}"${attrs}>${label} <b>${n}</b>${tail}</button>`;
+  // Done is also the progress bar: it fills green as questions are answered.
+  const doneChip = chip('done', 'Done', done, ' aq-prog', ` style="--pct:${pct}%" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"`, `<span class="pct">${pct}%</span>`);
+  const kind = view.notice?.kind, copied = `Copied ${done} answer${done === 1 ? '' : 's'}`;
+  const pre = `<pre class="aq-pre" data-testid="askit-answers-text">${esc(text)}</pre>`;
+  let banner = '';
+  if (kind === 'failed') {
+    banner = `<div class="aq-ban bad" data-testid="askit-not-sent"><span><b>Not sent.</b> ${esc(view.notice.text)} Your answers are saved on this page.</span><span class="sp">
+      <button class="aq-btn" data-act="submit">Try again</button><button class="aq-btn pri" data-act="copy">⧉ Copy answers</button></span></div>`;
+  } else if (kind === 'nocopy') {
+    banner = `<div class="aq-ban bad" data-testid="askit-not-copied"><span><b>Not copied</b> (${esc(view.notice.text)}). Select the text below and copy it by hand.</span></div>${pre}`;
+  } else if (kind === 'copied') {
+    banner = `<div class="aq-ban" data-testid="askit-copied"><span><b>${copied}.</b> Paste them into ${esc(who)} if Submit does not get through.</span></div>${pre}`;
+  } else if (state.sent && !fresh) {
+    const left = Q.length - state.sent.count;
+    banner = `<div class="aq-ban" data-testid="askit-sent"><span><b>Sent ${state.sent.count} of ${Q.length} to ${esc(who)}.</b> ${left ? `${left} ${left === 1 ? 'is' : 'are'} still pending — answer more and submit again whenever you like.` : 'Every question is answered.'}</span></div>`;
+  }
+  const list = shown();
+  root.innerHTML = `<div class="aq-top"><div class="aq-h"><h1>${Q.length} questions · ${esc(A.title)}</h1>
+      <span class="from">from ${A.session_name ? 'the session ' + esc(who) : 'a session'}</span><span class="acts">
+      <button class="aq-btn" data-act="copy" data-testid="askit-copy">${kind === 'copied' ? `✓ ${copied}` : '⧉ Copy answers'}</button>
+      <button class="aq-btn pri" data-act="submit" data-testid="askit-submit"${fresh && !view.busy ? '' : ' disabled'}>${view.busy ? 'Sending…' : fresh ? `Submit ${done} of ${Q.length} ▶` : 'Submit ▶'}</button></span></div>
+    <div class="aq-ctl">${chip('pending', 'Pending', pending)}${doneChip}${chip('all', 'All', Q.length)}
+      <button class="aq-chip" data-act="accept" data-testid="askit-accept-all">✓ Accept all recommended</button>
+      <span class="aq-keys"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>1</kbd>–<kbd>9</kbd> choose · <kbd>N</kbd> note · <kbd>⌘↵</kbd> submit</span></div></div>
+    ${banner}${lastRow()}
+    <div class="aq-list" data-testid="askit-list">${list.length ? list.map(row).join('') : `<div class="aq-empty">${view.tab === 'pending' ? 'Nothing pending — every question is answered.' : 'Nothing answered yet.'}</div>`}</div>
+    <div class="aq-foot" data-testid="askit-status">${state.sent && !fresh ? `Sent ${new Date(state.sent.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ` : 'Saved as you go · '}${done} of ${Q.length} answered${kind === 'failed' ? ' · not sent' : ''}</div>`;
+  if (focusNote) { const ta = root.querySelector(`textarea[data-note="${CSS.escape(focusNote)}"]`); ta?.focus(); ta?.setSelectionRange(ta.value.length, ta.value.length); }
+}
+
+function leavePending(q) {
+  const left = Q.filter((x) => !isDone(x));
+  view.last = q.id; view.keep = null; view.cur = (left.find((x) => Q.indexOf(x) > Q.indexOf(q)) || left[0])?.id;
+}
+
+function pick(id, choice) {
+  const q = Q.find((x) => x.id === id); if (!q) return;
+  const a = answer(q);
+  state.answers[id] = { ...a, choice: a.choice === choice ? null : choice };   // a second click takes the answer back
+  view.notice = null; save();
+  const other = state.answers[id].choice === OTHER;
+  // An answered question leaves Pending at once and the next one takes the cursor. Only "Other" stays in
+  // place, because its note is still to be typed; a note on a picked option is added from Done.
+  view.keep = other || view.tab !== 'pending' ? id : null;
+  view.cur = id;
+  if (!view.keep && isDone(q)) leavePending(q);
+  render(other ? id : null);
+}
+
+function move(step) {
+  const list = shown(); if (!list.length) return;
+  const at = Math.max(0, list.findIndex((q) => q.id === view.cur));
+  view.cur = list[Math.min(list.length - 1, Math.max(0, at + step))].id; view.keep = null; render();
+  root.querySelector('.aq-q.cur')?.scrollIntoView({ block: 'nearest' });
+}
+
+let sdk = null;
+async function submit() {
+  if (view.busy || !doneList().length) return;
+  view.busy = true; view.notice = null; render();
+  const text = answersText(), done = doneList().length;
+  const name = window.FlowpadSessionLink.stampedName(`askit-${A.slug}`);
+  try {
+    await window.FlowpadSessionLink.sendFile(sdk, A.session, { name, text,
+      note: (path) => `Answers to "${A.title}": ${done} of ${Q.length} answered. File ${name} is available here: ${path} — read it and follow the askit skill, "Reading the answers".` });
+    state.sent = { at: Date.now(), count: done, text }; save();
+    view.tab = 'pending'; view.keep = null;
+  } catch (err) {
+    view.notice = { kind: 'failed', text: `${A.session_name ? `The session ${who}` : 'The session'} could not be reached (${err?.message || err}).` };
+  }
+  view.busy = false; render();
+}
+
+async function copy() {
+  try { await window.FlowpadSessionLink.copyText(answersText()); view.notice = { kind: 'copied' }; }
+  catch (err) { view.notice = { kind: 'nocopy', text: `${err?.message || err}` }; }
+  render();
+}
+
+root.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-pick],[data-tab],[data-act],[data-open-note]'); if (!t) return;
+  if (t.dataset.pick !== undefined) return pick(t.dataset.q, t.dataset.pick === OTHER ? OTHER : Number(t.dataset.pick));
+  if (t.dataset.tab) { view.notice = null; view.tab = t.dataset.tab; view.keep = null; view.cur = shown()[0]?.id; return render(); }
+  if (t.dataset.openNote) { view.noteOpen.add(t.dataset.openNote); view.cur = view.keep = t.dataset.openNote; return render(t.dataset.openNote); }
+  if (t.dataset.act === 'submit') return submit();
+  if (t.dataset.act === 'copy') return copy();
+  if (t.dataset.act === 'edit-last') { view.tab = 'done'; view.cur = view.last; view.keep = null; return render(); }
+  if (t.dataset.act === 'accept') {
+    for (const q of Q) if (!isDone(q) && recAt(q) >= 0) state.answers[q.id] = { ...answer(q), choice: recAt(q) };
+    view.keep = null; view.notice = null; save(); render();
+  }
+});
+// Typing a note re-renders nothing (the caret stays); the counters catch up when the field is left.
+root.addEventListener('input', (e) => {
+  const id = e.target.dataset?.note; if (!id) return;
+  const q = Q.find((x) => x.id === id);
+  state.answers[id] = { ...answer(q), note: e.target.value }; view.notice = null; save();
+});
+root.addEventListener('focusout', (e) => {
+  const id = e.target.dataset?.note; if (!id) return;
+  setTimeout(() => {
+    if (root.contains(document.activeElement) && document.activeElement.dataset?.note) return;
+    const q = Q.find((x) => x.id === id);
+    if (view.tab === 'pending' && view.keep === id && isDone(q)) leavePending(q);
+    render();
+  }, 0);
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); return submit(); }
+  if (e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); return move(1); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); return move(-1); }
+  const q = Q.find((x) => x.id === view.cur); if (!q) return;
+  if (/^[1-9]$/.test(e.key)) { const k = Number(e.key) - 1; if (k <= q.options.length) pick(q.id, k === q.options.length ? OTHER : k); return; }
+  if (e.key.toLowerCase() === 'n') { e.preventDefault(); view.noteOpen.add(q.id); view.keep = q.id; render(q.id); }
+});
+
+document.title = `Questions · ${A.title}`;
+render();
+// The SDK is needed only to send; the list, the draft and Copy work without it.
+try { sdk = await import('/sdk/flowpad-sdk.js'); sdk.applyHostTheme?.(); await sdk.initSdk(); } catch { sdk = null; }
+</script>
+</body>
+</html>

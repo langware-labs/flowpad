@@ -73,6 +73,8 @@ test.beforeAll(async () => {
     }
     return Object.values(messages).every((value) => value.id);
   }, { timeout: 30_000 }).toBe(true);
+  // A stranger's message is held until the person lets it run (d4e5d6a0e): the rule never sees a held one.
+  for (const value of Object.values(messages)) await graph('post', `flow_message/${value.id}/run-once`, {});
   for (const key of ['first', 'second', 'read'] as const) await graph('post', `flow_message/${messages[key].id}/tags/${encodeURIComponent(tag)}`);
   await graph('post', `flow_message/${messages.read.id}/stream-inbox-update`, { is_read: true });
   expect(await read('first')).toBe(false);

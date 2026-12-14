@@ -706,8 +706,7 @@ class Entity(DBEntity):
     # context lists every entity has. The driver's save mirrors each one that names
     # an entity as a ``context`` relationship row (``sqlite/context_mirror.py``), so
     # the entity it points at can list it. A process declares its ``target``; a field
-    # holding a list of references declares each of them. A field holding a bare id
-    # names the type it points at: ``{"origin_message": "origin:flow_message"}``.
+    # holding a list of references declares each of them.
     context_fields: ClassVar[dict[str, str]] = {}
 
     # Optional per-instance FS storage configuration
@@ -3011,8 +3010,8 @@ class Entity(DBEntity):
         return merged
 
 
-    async def _merge_stored_context_links(self) -> None:
-        """Never let a save NARROW the context link projection.
+    async def _merge_stored_context_links(self) -> bool:
+        """Never let a save NARROW the context link projection. Says whether a stored row was found.
 
         The buckets are DB-owned link state written by ``cross_link_entities``
         and ``add_context_dir`` — they are not authored by whoever happens to be
@@ -3036,13 +3035,14 @@ class Entity(DBEntity):
         try:
             stored = await type(self).get_by_id(self.id)
         except Exception:  # noqa: BLE001 -- a save must not fail on a read-back
-            return
+            return False
         if stored is None:
-            return
+            return False
         for field in _CONTEXT_BUCKET_FIELDS:
             merged = _union_context_bucket(getattr(self, field, None), getattr(stored, field, None))
             if merged is not None:
                 object.__setattr__(self, field, merged)
+        return True
 
     async def save(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType = None, notify: bool = True
@@ -3081,18 +3081,21 @@ class Entity(DBEntity):
         # prune drop a link on purpose, and unioning would make removal
         # impossible.
         proven_new = False
+        # A row with no creator stamp (one received from the hub) reads as a create on every save;
+        # only a row that is really not stored yet starts from its type's template.
+        stored = False
         if was_create:
             verified_absent = _VERIFIED_ABSENT.get()
             if verified_absent is not None and str(self.id) in verified_absent:
                 verified_absent.discard(str(self.id))
                 proven_new = True
             else:
-                await self._merge_stored_context_links()
+                stored = await self._merge_stored_context_links()
         create_target = await self._prepare_for_storage()
         suppress_store = _SUPPRESS_STORE.get()
 
         type_info = SchemaRegistry.get(self.get_type())
-        if create_target is not None:
+        if create_target is not None and not stored:
             self._apply_template(type_info)
 
         async def persist_prepared_entity() -> None:

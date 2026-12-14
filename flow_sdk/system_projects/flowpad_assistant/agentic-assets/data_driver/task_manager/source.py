@@ -10,7 +10,7 @@ What it lists, per task the principal is in (``involves``):
 
 * a **delegated** task (``owner`` set — the task ledger's) is exactly its working log: one message
   per ledger comment, rendered as ``[task <id> · <event> · by <author>] <title>``;
-* a person's task that lives in a conversation (``lives_in_conversation``) is not listed — it has one
+* a help request that lives in a conversation (``lives_in_conversation``) is not listed — it has one
   thread, that conversation, on both sides;
 * any other task is a thread that opens with the task itself (``<task>:created``, carrying the task as
   its ref, so the thread can show and act on it), then every comment on it — including its history: one
@@ -46,7 +46,7 @@ from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import ChangePage
 from flow_sdk.sources.values.query import DataQuery, MessageQuery
-from flow_sdk.tasks.identity import LOCAL_USER, ref_kind
+from flow_sdk.tasks.identity import LOCAL_USER, local_user_id, ref_kind
 from flow_sdk.tasks.ledger import render_event
 from flow_sdk.utils.serialization import iso_to_utc
 
@@ -102,21 +102,27 @@ def principal_email(principal: str) -> str:
 
 
 def lives_in_conversation(task: Any) -> bool:
-    """A person's task that lives in a conversation has no thread here: that conversation is its one
-    thread on both sides. A delegated task (``owner``) keeps its working log whatever it came from."""
-    linked = getattr(task, "linked_conversation", None)
-    return not getattr(task, "owner", None) and linked is not None and bool(linked())
+    """A help request (``kind`` vibe) that lives in a conversation has no thread here: that conversation
+    is its one thread on both sides. Any other task made from a message keeps its own thread, and a
+    delegated task (``owner``) keeps its working log whatever it came from."""
+    if getattr(task, "owner", None) or getattr(task, "kind", None) != "vibe":
+        return False
+    return bool(getattr(task, "conversation_id", None))
 
 
-def involves(task: Any, principal: str, email: str = "") -> bool:
+def involves(task: Any, principal: str, email: str = "", user_id: str = "") -> bool:
     """Is ``principal`` in this task? Who asked or does it (``creator`` / ``owner``), or — for a person,
-    known by ``email`` — who it is assigned to or was reported by."""
+    known by their hub ``user_id`` and ``email`` — who it is assigned to, was reported by or was shared with."""
     if not principal:
         return False
     if principal in (getattr(task, "creator", None), getattr(task, "owner", None)):
         return True
     email = _fold(email) or principal_email(principal)
-    return bool(email) and email in {_fold(getattr(task, "assignee", None)), _fold(getattr(task, "reporter", None))}
+    if not (email or user_id) or ref_kind(principal)[0] != "user":
+        return False
+    if task.is_assignee(user_id or None, email) or task.is_reporter(user_id or None, email):
+        return True
+    return bool(email and task.remote and not task.owner and task.kind == "standard" and _fold(task.received_by) == email)
 
 
 class TaskManagerSource(MessageSource, CollectionSource):
@@ -180,6 +186,11 @@ class TaskManagerSource(MessageSource, CollectionSource):
         """The principal's email when it is a person, else ``""``."""
         return _fold(self.config.get("email")) or principal_email(self.principal)
 
+    @property
+    def user_id(self) -> str:
+        """The principal's hub user id when it is this machine's person, else ``""``."""
+        return local_user_id() if ref_kind(self.principal)[0] == "user" else ""
+
     def thread(self, task_id: str) -> CloudOrigin:
         return CloudOrigin(kind=TASKS, namespace=f"{self.principal}/{TASKS}", key=task_id)
 
@@ -223,11 +234,17 @@ class TaskManagerSource(MessageSource, CollectionSource):
         load their bodies, so an idle pull over a long task list stays a row read."""
         since = getattr(query, "since", None)
         tasks = await self._involved_tasks()
-        comments = await _comments_of(tasks, since=since)
+        # A new participant's first pull must include the original post and prior
+        # discussion, even when those were written before their current cursor.
+        arrived = set()
+        email = self.email
+        if since and email:
+            arrived = {t.id for t in tasks if t.received_by == email and t.received_at and t.received_at >= since}
+        comments = await _comments_of(tasks, since=since, full_history=arrived)
         active = [t for t in tasks if since is None or str(t.typeid) in comments or _touched_since(t, since)]
         await asyncio.gather(*(_expand(task) for task in active))
         entries = [e for task in active for e in self._messages(task, comments.get(str(task.typeid), []))]
-        return sorted((key, raw) for key, raw in entries if _in_window(raw, query))
+        return sorted((key, raw) for key, raw in entries if raw["task_id"] in arrived or _in_window(raw, query))
 
     async def _lookup(self, key: str) -> Any:
         task = await self._task(key.split(":", 1)[0])
@@ -255,11 +272,14 @@ class TaskManagerSource(MessageSource, CollectionSource):
         from flow_sdk.builtin.task import Task  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-        principal, email = self.principal, self.email
+        principal, email, user_id = self.principal, self.email, self.user_id
         terms = [ExpressionNode(op=QueryOp.EQ, operands=[field, principal]) for field in ("creator", "owner")]
-        terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, email]) for field in ("assignee", "reporter") if email]
+        terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, email])
+                  for field in ("assignee", "reporter", "received_by") if email]
+        terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, user_id])
+                  for field in ("assignee_id", "reporter_id") if user_id]
         rows = [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=terms))) or []
-                if involves(t, principal, email) and not lives_in_conversation(t)]
+                if involves(t, principal, email, user_id) and not lives_in_conversation(t)]
         known = {t.id for t in rows}
         former = [i for i in await self._formerly_assigned() if i not in known]
         if former:
@@ -268,8 +288,8 @@ class TaskManagerSource(MessageSource, CollectionSource):
         return rows
 
     async def _formerly_assigned(self) -> list[str]:
-        """Tasks handed away from this person (an assignment comment ``from`` them): their thread keeps
-        the hand-over and what came before it — after the reassignment they hear nothing more."""
+        """Keep past handovers readable even if the person no longer has a direct grant.
+        This history alone does not permit posting."""
         if not self.email:
             return []
         from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
@@ -293,7 +313,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
     async def _in(self, task: Any) -> bool:
         if lives_in_conversation(task):
             return False
-        return involves(task, self.principal, self.email) or task.id in await self._formerly_assigned()
+        return involves(task, self.principal, self.email, self.user_id) or task.id in await self._formerly_assigned()
 
     def _messages(self, task: Any, comments: list) -> list[tuple[str, dict]]:
         """Every message of one task's thread, ``(key, raw)``."""
@@ -301,7 +321,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
         out = [self._comment(task, c, title) for c in comments]
         if task.owner:  # delegated: exactly its ledger log
             return out
-        reporter = _fold(task.reporter) or self.email or self.principal
+        reporter = self._person(task, "reporter") or self.email or self.principal
         body = str(task.description or "").strip() or title
         # The root carries the task itself, so the thread can show — and act on — its status and owner.
         out.append(self._entry(task, CREATED, body, author=reporter, sent_at=iso_to_utc(task.created_date),
@@ -330,8 +350,15 @@ class TaskManagerSource(MessageSource, CollectionSource):
         me = self.email or self.principal
         if not getattr(comment, "remote", False):
             return me
-        people = [p for p in (_fold(task.assignee), _fold(task.reporter)) if p and p != me]
+        people = [p for p in (self._person(task, "assignee"), self._person(task, "reporter")) if p and p != me]
         return people[0] if people else me
+
+    def _person(self, task: Any, role: str) -> str:
+        """The task's assignee or reporter as an author: me when it is me, else their email, else their id."""
+        user_id, email = getattr(task, f"{role}_id", None), _fold(getattr(task, role, None))
+        if (user_id or email) and task.same_person(user_id, email, self.user_id or None, self.email):
+            return self.email or self.principal
+        return email or str(user_id or "")
 
     def _entry(self, task: Any, suffix: str, text: str, *, author: str, event: str = "", quiet: bool = False,
                sent_at: Optional[datetime] = None, in_reply_to: Optional[CloudOrigin] = None,
@@ -348,7 +375,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
             task_id=task.id,
             task_event=event,
             quiet=quiet,
-            origin_session=str(getattr(task, "origin_session", "") or ""),
+            origin_session=task.reporter_session,
         )
         return key, {"task_id": task.id, "data": data}
 
@@ -391,7 +418,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
         from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
 
         task = await self._task(task_id)
-        if task is None or not involves(task, self.principal, self.email):
+        if task is None or not involves(task, self.principal, self.email, self.user_id):
             raise NotFound("no such task on this channel", origin=self.thread(task_id))
         if task.owner:
             # A delegated task's log is the ledger's: a reply is its ``replied`` event.
@@ -425,9 +452,10 @@ def _resumes_at(cursor: Optional[str]) -> Optional[datetime]:
     return iso_to_utc(cursor[len(RESUME):])
 
 
-async def _comments_of(tasks: list, *, since: Optional[datetime] = None) -> dict[str, list]:
-    """The comments of these tasks (written at or after ``since``), oldest first, by the task's typeid —
-    one query. A comment whose words are not in ``data.text`` (the task editor's) loads its body."""
+async def _comments_of(
+    tasks: list, *, since: Optional[datetime] = None, full_history: Optional[set[str]] = None
+) -> dict[str, list]:
+    """Read recent comments and all history for newly received tasks in one query, oldest first."""
     if not tasks:
         return {}
     from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
@@ -435,7 +463,12 @@ async def _comments_of(tasks: list, *, since: Optional[datetime] = None) -> dict
 
     match = ExpressionNode(op=QueryOp.IN, operands=["parent_type_id", [str(task.typeid) for task in tasks]])
     if since is not None:
-        match = ExpressionNode(op=QueryOp.AND, operands=[match, ExpressionNode(op=QueryOp.GE, operands=["created_date", since])])
+        window = ExpressionNode(op=QueryOp.GE, operands=["created_date", since])
+        if full_history:
+            parents = [str(task.typeid) for task in tasks if task.id in full_history]
+            newly_shared = ExpressionNode(op=QueryOp.IN, operands=["parent_type_id", parents])
+            window = ExpressionNode(op=QueryOp.OR, operands=[window, newly_shared])
+        match = ExpressionNode(op=QueryOp.AND, operands=[match, window])
     rows = await Comment.get_all(QueryFilter(match=match)) or []
     await asyncio.gather(*(_expand(c) for c in rows if not (c.data or {}).get("text")))
     out: dict[str, list] = {}

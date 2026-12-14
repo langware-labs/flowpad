@@ -55,7 +55,7 @@ async def test_asking_a_person_writes_the_task_the_conversation_and_the_message(
 
     assert response.data["conversation_id"] == conv_id
     task = await Task.get_one({"id": response.data["task_id"]})
-    assert task.origin_conversation == conv_id and task.assignee == "dana@x.test" and task.kind == "vibe"
+    assert task.conversation_id == conv_id and task.assignee == "dana@x.test" and task.kind == "vibe"
     conv = await Conversation.get_one({"id": conv_id})
     assert conv.awaits_hub, "captured for the hub, not there yet"
     assert [m.text for m in await _messages(conv_id)] == ["help me ship\n\nDiagnosis: on its way"]

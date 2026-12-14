@@ -11,7 +11,7 @@
  * Needs a disposable instance whose machine has an APIEndpoint serving `image.edit` (see the config).
  * Screens are saved under IE_SHOTS (default test-results/image-editor) for comparison with the mock.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -20,7 +20,7 @@ const GRAPH = `${BE}/api/v1/graph`;
 const SHOTS = resolve(process.env.IE_SHOTS || 'test-results/image-editor');
 const SOURCE = process.env.IE_IMAGE || '';
 
-let project = { id: '', root: '' };
+const project = { id: '', root: '' };
 let image = '';
 
 async function post(url: string, body?: unknown): Promise<any> {
@@ -64,7 +64,7 @@ test('paint, generate, keep, compare, save, remove background', async ({ page })
   await page.getByTestId('media-viewer-edit').click();
   await expect(page.getByTestId('image-editor')).toBeVisible();
   await expect(page.getByTestId('image-editor-version-1')).toBeVisible();
-  await expect(page.getByTestId('image-editor-price')).toContainText('$0.03');
+  await expect(page.getByTestId('image-editor-download')).toBeVisible();
   await shot(page, '02-editor');
 
   // 3. Paint the sky and describe the change.
@@ -77,7 +77,6 @@ test('paint, generate, keep, compare, save, remove background', async ({ page })
     await page.mouse.up();
   }
   await page.getByTestId('image-editor-prompt').fill('make it a warm sunset');
-  await expect(page.getByTestId('image-editor-price')).toContainText('3 options');
   await expect(page.getByText(/Selection · \d+% of image/)).toBeVisible();
   await shot(page, '03-selected');
 
@@ -104,6 +103,13 @@ test('paint, generate, keep, compare, save, remove background', async ({ page })
     })
     .toBe(1);
 
+  // 6b. Download the kept version; the menu opens the generation folder.
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('image-editor-download').click()]);
+  expect(dl.suggestedFilename()).toBe('lighthouse-v2.png');
+  await page.getByTestId('image-editor-menu').click();
+  await expect(page.getByTestId('image-editor-open-folder')).toBeVisible();
+  await page.keyboard.press('Escape');
+
   // 7. Remove background → transparent option → Discard.
   await page.getByText('Remove background', { exact: true }).click();
   await expect(page.getByTestId('image-editor-discard')).toBeVisible({ timeout: 180_000 });
@@ -112,4 +118,14 @@ test('paint, generate, keep, compare, save, remove background', async ({ page })
   await page.getByTestId('image-editor-discard').click();
   await expect(page.getByTestId('image-editor-discard')).toBeHidden();
   await expect(page.getByTestId('image-editor-version-2')).toBeVisible();
+
+  // 8. Delete v2: the card goes and its file is removed from the history folder.
+  await page.getByTestId('image-editor-delete-2').click();
+  await expect(page.getByTestId('image-editor-version-2')).toBeHidden();
+  const history = join(project.root, 'images', '.flowpad-edits', 'lighthouse.jpg');
+  expect(readdirSync(history).filter((f) => f.startsWith('v2.'))).toEqual([]);
+  // Every file the editor wrote is readable by everyone.
+  for (const f of readdirSync(join(project.root, 'images')).filter((n) => n.startsWith('lighthouse-v2'))) {
+    expect(statSync(join(project.root, 'images', f)).mode & 0o044).toBe(0o044);
+  }
 });

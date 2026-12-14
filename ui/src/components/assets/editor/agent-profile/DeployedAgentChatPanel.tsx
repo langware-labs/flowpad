@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { badgeVariants } from '@src/components/ui/badge';
 import { errorMessage } from '@src/lib/error-message';
 import { Button } from '@src/components/ui/button';
@@ -138,7 +137,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
   const openSession = async () => {
     const receipt = await agent.useDeployment(deployment.id, true);
     await prepareAgentSession(receipt.process_id);
-    void navigation.openShellProcess(receipt.process_id, { viewMode: ViewMode.Vibe });
+    void navigation.enterVibe({ processId: receipt.process_id });
   };
 
   return (

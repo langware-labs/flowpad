@@ -8,10 +8,10 @@ import {
   MessageSquare,
   Monitor,
   PanelTop,
-  Sparkles,
   SquareTerminal,
   TerminalSquare,
 } from 'lucide-react';
+import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import {
   forwardRef,
   useCallback,
@@ -271,7 +271,7 @@ const ITEMS: Record<MenuItemId, { label: () => string; icon: typeof Copy }> = {
   copy: { label: () => t`Copy`, icon: Copy },
   'show-in-display': { label: () => t`Show in Display`, icon: Monitor },
   open: { label: () => t`Open in Flowpad`, icon: PanelTop },
-  vibe: { label: () => t`Vibe`, icon: Sparkles },
+  vibe: { label: () => t`Open in Vibe`, icon: MODE_ICONS.vibe },
   browser: { label: () => t`Open in browser`, icon: ExternalLink },
   'run-here': { label: () => t`Run in chat`, icon: MessageSquare },
   'run-flowpad': { label: () => t`Run in Flowpad terminal`, icon: SquareTerminal },

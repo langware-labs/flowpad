@@ -92,7 +92,7 @@ def _convert_main(folder: Path) -> None:
 def _project_mounts() -> list[Path]:
     """Every project's on-disk mount, read straight from sqlite (0.2.112 shape)."""
     from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd
+    from flow_sdk.fs_store.path_utils import is_indexable_project_folder
     from flow_sdk.instance_settings import get_instance_settings
 
     db_path = get_instance_settings().db_path
@@ -112,7 +112,7 @@ def _project_mounts() -> list[Path]:
             except (json.JSONDecodeError, TypeError):
                 continue
             mount = data.get("fs_storage_mount_path") or data.get("cwd")
-            if mount and is_valid_project_cwd(mount) and Path(mount).is_dir():
+            if mount and is_indexable_project_folder(mount) and Path(mount).is_dir():
                 out.append(Path(mount))
     except sqlite3.Error:
         return out

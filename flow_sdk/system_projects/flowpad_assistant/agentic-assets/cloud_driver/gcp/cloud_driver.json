@@ -1,0 +1,15 @@
+{
+  "name": "gcp",
+  "title": "Google Cloud",
+  "icon": "brands.gcp",
+  "description": "The Google Cloud command line (gcloud) signed in on this computer. Its sign-in is what `gcloud` commands run as; a Google Cloud Secret Manager vault keeps a sign-in of its own.",
+  "login": {
+    "darwin": "gcloud auth login",
+    "linux": "gcloud auth login",
+    "win32": "gcloud auth login"
+  },
+  "logout": "gcloud auth revoke --quiet",
+  "status": "gcloud auth print-access-token",
+  "account": "gcloud config get account",
+  "browser_env": "BROWSER"
+}

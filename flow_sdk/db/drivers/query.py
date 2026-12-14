@@ -28,6 +28,8 @@ class QueryOp(Enum):
     IS_NULL = "$IS_NULL"
     IS_NOT_NULL = "$IS_NOT_NULL"
     PROP = "$PROP"
+    #: The row has an edge to (or from) one named entity: ``[edge type, kind, "out"|"in", "<type>-<uuid>"]``.
+    EDGE = "$EDGE"
 
 
 class ExpressionNode(BaseModel):
@@ -49,6 +51,53 @@ class ExpressionNode(BaseModel):
                 op_list = [{k: v} for k, v in data.items()]
                 data = {"operands": op_list, "op": QueryOp.AND}
         super().__init__(**data)
+
+
+#: The edge types an ``$EDGE`` test may name. A kind is a plain word ("" = any kind) — each type's kinds
+#: are declared where its edges are written, so a new one needs nothing here.
+EDGE_TYPES = frozenset({"context", "role"})
+_KIND_RE = re.compile(r"^[a-z_]*$")
+
+
+class EdgeTest(BaseModel):
+    """One ``$EDGE`` leaf, checked: the listed row has a ``type`` edge of ``kind`` going ``out`` to
+    (or coming ``in`` from) the entity ``other_type``-``other_id``. The other end is always named —
+    a test for "any edge" would say whether hidden entities exist."""
+
+    model_config = ConfigDict(frozen=True)
+    type: str
+    kind: str
+    out: bool
+    other_type: str
+    other_id: str
+
+    @staticmethod
+    def of(expr: "ExpressionNode") -> "EdgeTest":
+        operands = expr.operands
+        if len(operands) != 4 or not all(isinstance(operand, str) for operand in operands):
+            raise ValueError("$EDGE takes four strings: edge type, kind, direction, entity")
+        from flow_sdk.api.api_types.identifier import is_valid_uuid  # noqa: PLC0415
+
+        edge_type, kind, direction, other = operands
+        other_type, _, other_id = other.partition("-")
+        named = _FIELD_NAME_RE.match(other_type) and "." not in other_type and is_valid_uuid(other_id)
+        if edge_type not in EDGE_TYPES or not _KIND_RE.match(kind) or direction not in ("out", "in") or not named:
+            raise ValueError("$EDGE names an unknown edge type, kind, direction or entity")
+        return EdgeTest(type=edge_type, kind=kind, out=direction == "out", other_type=other_type, other_id=other_id.lower())
+
+    @staticmethod
+    def match(other: Any, *, kind: str = "shared", out: bool = True, type: str = "context") -> "ExpressionNode":  # noqa: A002
+        """The ``$EDGE`` leaf for "has a ``type`` edge of ``kind`` to (``out``) / from ``other``"."""
+        return ExpressionNode(op=QueryOp.EDGE, operands=[type, kind, "out" if out else "in", str(other)])
+
+
+def edge_tests(expr: "ExpressionNode | None") -> List[EdgeTest]:
+    """Every ``$EDGE`` leaf under ``expr``, checked (raises ``ValueError`` on a malformed one)."""
+    if expr is None:
+        return []
+    if expr.op == QueryOp.EDGE:
+        return [EdgeTest.of(expr)]
+    return [test for operand in expr.operands if isinstance(operand, ExpressionNode) for test in edge_tests(operand)]
 
 
 OrderType = Dict[str, Literal["asc", "desc"]]
@@ -213,6 +262,7 @@ class QueryFilter(BaseModel):
             if "match" not in data and not (data and set(data) <= _FILTER_WORDS):
                 data = {"match": data}
             e = QueryFilter(**data)
+            edge_tests(e.match)  # a malformed $EDGE is refused here, before any query is built
             if entity_type:
                 e.type = entity_type.lower()
             return e

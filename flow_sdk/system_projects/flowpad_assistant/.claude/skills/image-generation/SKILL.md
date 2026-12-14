@@ -45,6 +45,27 @@ Report the `reason` in plain words, don't retry in a loop:
 | `no_endpoint` | no image endpoint is set up for them yet |
 | `budget_used` | their image budget is used up |
 | `rate_limited` | too many pictures right now, try again in a minute |
-| `refused` | Google would not make this (its safety rules); suggest rewording |
+| `refused` | Google would not make this; read `error` and follow "When Google refuses" below |
 | `invalid_request` / `bad_response` | the model declined that description; suggest rewording |
 | `unavailable` / `timed_out` | the service could not be reached; try again later |
+
+## When Google refuses
+
+`error` says why, e.g. `Google refused this edit (image prohibited content)`. Work out the likely cause from
+the person's words, tell them in one or two plain sentences, then offer one fix. Never retry the same prompt.
+
+- **Someone else's character, brand or real person** (the prompt names a franchise character, a mascot, a
+  logo, a celebrity): say Google does not draw other people's characters, brands or real people. Offer an
+  **original** character that fills the same role, with its own name, look, colours and outfit, e.g.
+  "a cheerful cartoon mouse mascot in a yellow raincoat" for a famous cartoon mouse. Write the new prompt
+  from the role the person wants (cheerful mascot, superhero, pop group on stage), not from the original's
+  description.
+  - Do not look the character up and rebuild it from its description, and do not keep its signature traits
+    (costume, colours, logo, catchphrase) to get past the refusal. A lookalike is still that character.
+  - For a real person: offer a fictional person of the same kind ("a K-pop band of five on stage"),
+    never a lookalike.
+  - Show the new prompt and ask before you generate it.
+- **Violence, nudity, minors or other safety rules**: say Google's safety rules block it. Suggest a toned-down
+  version only when one clearly serves the same purpose; otherwise stop.
+- **No clear cause**: say Google declined it and suggest the person reword the request.
+

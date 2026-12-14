@@ -399,6 +399,8 @@ def hub_faked(_blob_storage, monkeypatch):
     deletes: list[tuple[str, dict | None]] = []
     puts: list[tuple[str, dict]] = []
     created_children: list[tuple[str, str]] = []
+    members: list[dict] = []
+    calls: list[tuple[str, str | None]] = []
 
     async def fake_share(self, *, recursive=False):
         self.remote = True
@@ -428,6 +430,9 @@ def hub_faked(_blob_storage, monkeypatch):
 
     async def fake_hub_call(method, entity_type, entity_id=None, action=None, sub_path=None, *, payload=None, **k):
         method = method.upper()
+        calls.append((method, action))
+        if method == "GET" and action == "members":
+            return members
         if method == "POST":
             return await fake_hub_post(entity_type, payload, entity_id, action)
         if method == "PUT":
@@ -455,4 +460,5 @@ def hub_faked(_blob_storage, monkeypatch):
     monkeypatch.setattr(taa, "_local_mode_share_blocked", lambda: False)
     monkeypatch.setattr(Task, "share", fake_share)
     monkeypatch.setattr(Task, "create_child", fake_create_child)
-    return {"posts": posts, "puts": puts, "deletes": deletes, "children": created_children}
+    return {"posts": posts, "puts": puts, "deletes": deletes, "children": created_children,
+            "members": members, "calls": calls}

@@ -51,16 +51,16 @@ def records_root(tmp_path):
         default_service_config.development = prev_dev
 
 
-async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value) -> tuple[str, Task]:
+async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE) -> tuple[str, Task]:
     conv_id = str(uuid.uuid4())
     await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
     task = Task(
         placement="instance",
         title=f"help {conv_id[:6]}",
-        kind=TaskKind.VIBE,
+        kind=kind,
         assignee=assignee,
-        origin_conversation=conv_id,
     )
+    task.link_conversation(conv_id)
     task.status = status
     return conv_id, await task.save()
 
@@ -196,6 +196,18 @@ async def test_status_by_hand_by_conversation_and_by_id(records_root):
 
 
 @pytest.mark.asyncio
+async def test_status_by_hand_finds_a_task_opened_with_a_message(records_root):
+    """`flow conversation send --task` opens a standard task, not a help request's vibe one: it is still
+    the conversation's task (2026-12-13: "no task for conversation" on Ami's browser-setup task)."""
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
+
+    body = await _post_status({"status": "waiting", "conversation_id": conv_id})
+    assert body["status"] == "SUCCESS", body
+    assert await _status(task) == "waiting_reply"
+
+
+@pytest.mark.asyncio
 async def test_status_by_hand_refuses_a_delegated_task_and_an_unknown_status(records_root):
     conv_id, task = await _help_task(assignee="someone@example.com")
     assert "no status" in (await _post_status({"status": "later", "task_id": task.id}))["message"]
@@ -281,38 +293,21 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
     await closed.save()
     asked: list = []
 
-    async def hub_get(method, entity_type, entity_id=None, *a, **k):
-        asked.append(entity_id)
-        later = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
-        return {"id": entity_id, "title": task.title, "assignee": me, "kind": "vibe",
-                "status": "waiting_reply", "updated_date": later}
+    async def hub_walk(entity_type, *, match=None, **k):
+        from flow_sdk.cloud_client.hub_proxy import HubWalk
 
-    monkeypatch.setattr(HubProxy, "call", hub_get)
+        asked.extend(match["operands"][1])
+        later = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+        out = HubWalk()
+        out.rows = [{"id": i, "title": task.title, "assignee": me, "kind": "vibe",
+                     "status": "waiting_reply", "updated_date": later} for i in match["operands"][1]]
+        return out
+
+    monkeypatch.setattr(HubProxy, "walk", hub_walk)
     await catch_up_open_remote_tasks(None)
 
     assert (await Task.get_one({"id": task.id})).status == "waiting_reply"
     assert closed.id not in asked, "a closed task is not asked for"
-
-
-@pytest.mark.asyncio
-async def test_a_received_task_linked_only_by_its_parent_conversation_still_moves(records_root):
-    """Tasks received before 2026-12-04 carry the conversation only as their parent (no
-    ``origin_conversation``): the helper's "Fixed — check it" must still hand the task back."""
-    me, sender = await _me()
-    conv_id = str(uuid.uuid4())
-    await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
-    task = await Task(
-        placement="instance",
-        title="asked in November",
-        kind=TaskKind.VIBE,
-        assignee=me,
-        parent_type_id=f"conversation-{conv_id}",
-    ).save()
-    assert not task.origin_conversation and task.parent_type_id == f"conversation-{conv_id}"
-
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
-
-    assert await _status(task) == "waiting_reply"
 
 
 @pytest.mark.asyncio

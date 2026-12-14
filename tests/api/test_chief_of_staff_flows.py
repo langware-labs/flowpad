@@ -176,7 +176,7 @@ async def test_every_worker_with_and_without_chief_of_staff(vendor, cos, project
         await r.hears("Started task")
         await r.hears("Done: 3 themes")
         task = (await r.delegated())[-1]
-        assert task.status == "done" and task.owner == "subagent:general-worker" and task.origin_conversation
+        assert task.status == "done" and task.owner == "subagent:general-worker" and task.conversation_id
         log = [(c.data["task_event"], c.data["author"]) for c in await ledger.comments(task)]
         assert [e for e, _ in log] == ["created", "started", "note", "done"], log
         assert log[0][1] == f"agent:{r.agent.id}" and log[1][1] == "subagent:general-worker"
@@ -239,7 +239,7 @@ async def test_the_staff_is_capped_per_chief_and_the_next_task_waits_its_turn(pr
             await asyncio.sleep(0.02)
         second = [t for t in await r.delegated() if t.id != first.id][0]
         await runtime.settle()
-        assert (await Task.get_by_id(second.id)).status == "submitted" and not (await Task.get_by_id(second.id)).process_id
+        assert (await Task.get_by_id(second.id)).status == "submitted" and await ledger.run_of(second) is None
         gate.set()
         await r.hears("Done: finished")
         deadline = time.monotonic() + STEP_BUDGET_S

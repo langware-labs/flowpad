@@ -21,6 +21,8 @@ export interface ShowPlacement {
   host: boolean;
   /** The calling process's project (null: a global process). */
   project_id: string | null;
+  /** That tab is on Vibe `auto`: it becomes a Vibe tab now, and the target is presented inside it. */
+  enter?: boolean;
 }
 
 /**

@@ -330,3 +330,35 @@ likelihood: a **stale local roster**, a **departed member** whose row was
 pruned, a **cross-instance bundle import** carrying a foreign id, or — worst
 case — a **spoof attempt the hub should have blocked**. It is reserved for that
 genuine-unknown case; every routine gap is caught by an earlier tier first.
+
+## 7. A task's people — the hub user id is the person
+
+A task names two people: who does it and who asked. Each is stored as a pair.
+
+| Field | What it is |
+| --- | --- |
+| `assignee_id`, `reporter_id` | The person's **hub user id**. This is the identity. |
+| `assignee`, `reporter` | Their email, when known. An address and a label, never the identity. |
+
+The hub names a conversation's members by user id and never discloses another person's email, so a
+task is routinely assigned to someone we know by id alone. An email alone is for a person the hub
+does not know yet, and for rows written before the ids existed.
+
+**One rule decides "is this the same person", everywhere:** the ids decide when both sides have one;
+otherwise the emails do. Old rows keep working with no migration. Never compare the fields by hand:
+
+- Python: `Task.is_assignee(user_id, email)`, `Task.is_reporter(...)`, `Task.same_person(...)`
+  (`flow_sdk/builtin/task.py`).
+- TypeScript: `isTaskAssignee(task, viewer)`, `isTaskReporter(task, viewer)`, `samePerson(a, b)`
+  (`ts_sdk/src/entities/task.ts`); the viewer is `useTaskViewer()` (my hub user id and my email).
+- Names on screen come from `useTaskPeople()` (`ui/src/components/task-bar/task-people.ts`): me, else
+  the contact that is the same person, else the email's name, else a short id.
+
+**Assigning** is the task's own action and needs no conversation: `POST task/<id>/assign-task` with
+`user_id`, `email`, or both. It stamps the pair for the assignee and for the reporter, shares the task
+and invites the person by `recipient_user_id` when it has an id. `flow conversation send --task`
+is one caller: it gives the task to the conversation's other member, by their user id. A conversation
+can be started inside a task at any time; it addresses the same person the same way.
+
+Group fan-out (`create-group-task`) still addresses its members by email: a contacts group lists
+addresses.

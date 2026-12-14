@@ -37,7 +37,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot import CopilotAgentOptions
 from flow_sdk.transcript_analyzer import AgentTranscriptFile
 from flow_sdk.transcript_analyzer.entries import FlowCommandEntry
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 from tests.test_settings import test_service_config
 
 pytestmark = pytest.mark.skipif(
@@ -154,7 +154,7 @@ def _issued_the_command(parsed: AgentTranscriptFile) -> bool:
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_real_worker_flow_artifact_derives_a_chip(worker, options_cls, extra, tmp_path: Path):
     """The cross-worker guarantee: one CLI string, one artifact chip, every harness."""
-    options = options_cls(workdir=str(tmp_path / "work"), model=small_model_for(worker), **extra)
+    options = options_cls(workdir=str(tmp_path / "work"), **defaults_for(worker).cli_config(), **extra)
     parsed = _parse(worker, _run_turn(worker, options, tmp_path))
 
     if not _issued_the_command(parsed):

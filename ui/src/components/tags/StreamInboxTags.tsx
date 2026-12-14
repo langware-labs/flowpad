@@ -30,6 +30,7 @@ import { TagOffIcon } from './TagOffIcon';
 import { KindValue } from '@src/components/value-viewer/KindValue';
 import { ClassifyDialog, useClassifyRun } from './ClassifyTable';
 import { messageLabel, TagChip } from './tag-chip';
+import { tagReturnContext } from './message-tag-navigation';
 
 const SWATCHES = ['#3b82f6', '#8b5cf6', '#f97316', '#ef4444', '#22c55e', '#14b8a6', '#eab308', '#a1a1aa'];
 /** The ring around the chosen colour. */
@@ -209,7 +210,7 @@ export function StreamInboxTags() {
           size="sm"
           onClick={() =>
             navigation.openDock(
-              DockPointer.forTagGraph(selected, selected ? { carry: { ...options, origin_tag: selected } } : undefined),
+              DockPointer.forTagGraph(selected, selected ? { carry: { ...tagReturnContext(options), origin_tag: selected } } : undefined),
             )
           }
         >
@@ -457,9 +458,9 @@ export function StreamInboxTags() {
                     return (
                       <li key={m.id} className="flex items-center gap-2 px-1">
                         <Checkbox
-                          checked={ticked.includes(m.id!)}
+                          checked={ticked.includes(m.id)}
                           onCheckedChange={() =>
-                            setTicked((all) => (all.includes(m.id!) ? all.filter((id) => id !== m.id) : [...all, m.id!]))
+                            setTicked((all) => (all.includes(m.id) ? all.filter((id) => id !== m.id) : [...all, m.id]))
                           }
                           aria-label={t`Select conversation`}
                           data-testid={`stream-inbox-tag-try-tick-${m.id}`}

@@ -115,17 +115,6 @@ export function changedNothing(
   return maskedMeanDiff(base, option, painted) < NO_CHANGE_THRESHOLD;
 }
 
-/** `$0.10` — two decimals, at least one cent shown. */
-export function usd(amount: number): string {
-  return `$${(Math.max(0, amount) || 0).toFixed(2)}`;
-}
-
-/** The prompt bar's price: `≈ $0.03`, or `3 options · ≈ $0.10` when several are drawn. */
-export function priceText(amount: number | null, options: number): string {
-  if (amount === null) return '';
-  return options > 1 ? `${options} options · ≈ ${usd(amount)}` : `≈ ${usd(amount)}`;
-}
-
 /** The label a kept version gets: "no background", or the instruction trimmed to 24 characters. */
 export function versionLabel(operation: string, instruction: string): string {
   if (operation === 'remove_background') return 'no background';

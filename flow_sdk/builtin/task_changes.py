@@ -13,6 +13,8 @@ re-index (a ``suppress_store`` save) and the task's creation.
 ``data`` shape::
 
     {"change": "status" | "assignee" | "title", "from": <old>, "to": <new>, "author": <email>, "text": <sentence>}
+
+A person is written as their email, else their name, else their hub user id (``assignee_id``).
 """
 from __future__ import annotations
 
@@ -27,6 +29,15 @@ _PRIOR: "ContextVar[Optional[dict]]" = ContextVar("_task_changes_prior", default
 
 #: The fields whose changes are history.
 TRACKED = ("status", "assignee", "title")
+#: The assignee's hub user id rides with the tracked values: a hand-over is a change of person, and the
+#: id is the person (``Task.same_person``). ``ASSIGNEE_NAME`` is what to call them when no email is known.
+ASSIGNEE_ID = "assignee_id"
+ASSIGNEE_NAME = "assignee_name"
+
+
+def snapshot(task: Any) -> dict:
+    """The values a later ``record`` compares against."""
+    return {field: getattr(task, field, None) for field in (*TRACKED, ASSIGNEE_ID)}
 
 
 async def before(task: Any) -> Optional[dict]:
@@ -43,7 +54,7 @@ async def before(task: Any) -> Optional[dict]:
     stored = await type(task).get_one({"id": task.id})
     if stored is None:
         return None  # a create: the task itself is its first message
-    return {field: getattr(stored, field, None) for field in TRACKED}
+    return snapshot(stored)
 
 
 @contextmanager
@@ -60,12 +71,21 @@ def measured_from(prior: Optional[dict]) -> Iterator[None]:
 async def record(task: Any, prior: dict) -> list:
     """One comment per tracked field this save changed. Never fails the save that triggered it.
     A task that lives in a conversation writes none: the messages there are its history."""
-    if task.linked_conversation():
+    if task.conversation_id:
         return []
+    from flow_sdk.tasks.identity import local_author, local_email, local_user_id  # noqa: PLC0415
+
     written = []
     for field in TRACKED:
         old, new = prior.get(field), getattr(task, field, None)
-        same = (old or "") == (new or "") if field == "title" else _fold(old) == _fold(new)
+        if field == "assignee":
+            old_id, new_id = prior.get(ASSIGNEE_ID), getattr(task, ASSIGNEE_ID, None)
+            same = type(task).same_person(old_id, old, new_id, new) or not (old or old_id or new or new_id)
+            if (old or old_id) and type(task).same_person(old_id, old, local_user_id(), local_email()):
+                old = local_author()  # I was the one doing it: handing my own task over is "Assigned"
+            old, new = old or old_id, new or prior.get(ASSIGNEE_NAME) or new_id
+        else:
+            same = (old or "") == (new or "") if field == "title" else _fold(old) == _fold(new)
         if same:
             continue
         try:

@@ -6,7 +6,7 @@ id: e0ebbe9b-4ef4-49ba-a62b-604018373036
 
 A plain prompt is a **prompt request**: a one-prompt session the recipient answers
 once. A **live session** (the composer's live-session button) is unchanged and has
-no prompt limit. Automated twin: `ui/tests/hub_playwright/prompt_request.spec.ts`.
+no prompt limit. Automated: `prompt_request.md.ts` beside it.
 
 ## Prereqs
 

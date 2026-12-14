@@ -14,7 +14,6 @@ function task(over: Record<string, unknown> = {}) {
     status: 'working',
     creator: 'agent:11111111-1111-4111-8111-111111111111',
     owner: 'subagent:general-worker',
-    process_id: 'agentic_process-abcdef12-0000',
     placement: 'instance',
     ...over,
   } as never;
@@ -26,13 +25,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('DelegationBlock', () => {
-  it('shows who asked, who owns it, its run and its result', () => {
+  it('shows who asked, who owns it, its cost and its result', () => {
     render(<DelegationBlock task={task({ status: 'done', result: '3 themes, summary.md written', cost_usd: 0.04 })} />);
     const block = screen.getByTestId('task-delegation');
     expect(block).toHaveTextContent('Agent 11111111');
     expect(block).toHaveTextContent('general-worker');
     expect(block).toHaveTextContent('Done');
-    expect(block).toHaveTextContent('abcdef12');
     expect(block).toHaveTextContent('$0.04');
     expect(screen.getByTestId('task-result')).toHaveTextContent('3 themes, summary.md written');
   });

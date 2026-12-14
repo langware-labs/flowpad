@@ -34,6 +34,7 @@ import {
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
+import { stateKey } from '@sdk/page-state';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -1826,6 +1827,23 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.SHELL, `${AgenticProcess.type}${TypeId.DELIMITER}${processId}`);
   }
 
+  /** A session IN VIBE — its Vibe host dock. The one spelling of that address:
+   *  `navigation.enterVibe` navigates to it; a loader redirect or a link target reads it. */
+  static forVibeSession(processId: string): DockPointer {
+    return DockPointer.forSession(processId).withViewMode(VIBE_MODE);
+  }
+
+  /** The tabless Vibe home, whose prompt opens the next Vibe tab. */
+  static vibeHome(): DockPointer {
+    return DockPointer.root().withViewMode(VIBE_MODE);
+  }
+
+  /** This dock as a tab INSIDE the Vibe of `host` (`agentic_process-<id>`) — the one
+   *  spelling of a nested tab's address. */
+  nestedInVibe(host: string | null): DockPointer {
+    return this.withHost(host).withViewMode(VIBE_MODE);
+  }
+
   /**
    * Create dock pointer for shell/terminal viewer
    * @param sessionId - Optional shell session ID (e.g., 'run', 'flowShell', or custom UUID)
@@ -2686,8 +2704,14 @@ export class DockPointer implements IDockPointer {
     // backend reconciles by this hash (`_pointer_to_hash`), so it is the row's identity.
     const host = this.workspaceHost ? { tabHash: this.tabHash } : null;
     const presented = this.presentedIn ? { presentedIn: this.presentedIn } : null;
-    if (!json || (!host && !presented)) return json;
-    return JSON.stringify({ ...JSON.parse(json), ...host, ...presented });
+    // A page an agent showed runs with the key its session minted, and that key is how the page finds
+    // the session: the tab keeps it, or reopening the tab hands the page the app's own key instead.
+    const pageKey = this.options?.[STATE_KEY_PARAM];
+    const keyed = pageKey && pageKey !== stateKey() ? pageKey : null;
+    if (!json || (!host && !presented && !keyed)) return json;
+    const stored = JSON.parse(json) as { options?: Record<string, string> };
+    const options = keyed ? { options: { ...stored.options, [STATE_KEY_PARAM]: keyed } } : null;
+    return JSON.stringify({ ...stored, ...options, ...host, ...presented });
   }
 
   private baseJSON(): string | null {

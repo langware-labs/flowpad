@@ -12,6 +12,7 @@ import pytest
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.task import Task
+from flow_sdk.fs_store.type_id import TypeId
 from tests.utils.mock_behaviors import flow_runner
 from tests.utils.mock_worker import mock_driver_for
 
@@ -44,9 +45,9 @@ async def cast(project, bootstrapped_client, monkeypatch, tmp_path):
     await chief.save()
 
     async def run_for(task_id: str):
-        return await AgenticProcess(
-            name="run", project_id=project.id, visible=False, pty_mode=False, context_data={"task_id": task_id}
-        ).save()
+        run = AgenticProcess(name="run", project_id=project.id, visible=False, pty_mode=False)
+        run.add_shared_context_entities(TypeId(type="task", id=task_id))
+        return await run.save()
 
     return {"agent": agent, "chief": chief, "run_for": run_for, "flow": flow_runner(bootstrapped_client, monkeypatch)}
 

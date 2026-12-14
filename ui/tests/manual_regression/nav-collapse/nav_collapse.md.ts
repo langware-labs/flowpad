@@ -74,7 +74,9 @@ const herePath = async () => toPathname(await here());
 test.describe('navigation collapse — root is a location', () => {
   test('`/dock/home` canonicalizes to `/`, and both render the same home', async () => {
 
-    await page.goto('/');
+    // A bare `/` is a launch, which opens the last place or the Stream Inbox (last-tab-restore.ts);
+    // Home is `/` with its mode stated.
+    await page.goto('/?viewMode=standard');
     await expect(page.locator('[data-tag]').first()).toBeVisible();
     expect(await herePath()).toBe('/');
 

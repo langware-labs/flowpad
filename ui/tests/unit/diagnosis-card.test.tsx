@@ -6,7 +6,18 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const sdk = vi.hoisted(() => ({ diagnosis: vi.fn(), held: vi.fn(), report: vi.fn(), fix: vi.fn(), archive: vi.fn() }));
+const sdk = vi.hoisted(() => ({
+  diagnosis: vi.fn(),
+  held: vi.fn(),
+  report: vi.fn(),
+  fix: vi.fn(),
+  archive: vi.fn(),
+  landed: [] as unknown[],
+}));
+vi.mock('@sdk/react/hooks', async (orig) => ({
+  ...(await orig<typeof import('@sdk/react/hooks')>()),
+  useEntitiesQuery: () => ({ data: sdk.landed }),
+}));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn() }, currentDock: null }) }));
 vi.mock('@sdk', async (orig) => ({
   ...(await orig<typeof import('@sdk')>()),
@@ -22,6 +33,7 @@ import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  sdk.landed = [];
 });
 
 const answer = (over: Record<string, unknown> = {}, diagnosis: Record<string, unknown> = {}) => ({
@@ -93,5 +105,16 @@ describe('DiagnosisCard', () => {
 
     expect(await screen.findByTestId('diagnosis-status')).toHaveTextContent(chip);
     expect(screen.queryByTestId('diagnosis-fix')).toBeNull();
+  });
+
+  it("a received request reads its diagnosis again when the message's body lands", async () => {
+    sdk.diagnosis.mockResolvedValueOnce({ ...answer({ state: 'help_requested' }), diagnosis: null });
+    const { rerender } = render(<DiagnosisCard conversationId="c1" isMine={false} />);
+    expect(await screen.findByText('The diagnosis could not run.')).toBeInTheDocument();
+
+    sdk.diagnosis.mockResolvedValueOnce(answer({ state: 'help_requested' }));
+    sdk.landed = [{ id: 'm1', body_downloaded: true }];
+    rerender(<DiagnosisCard conversationId="c1" isMine={false} />);
+    expect(await screen.findByText('The folder of demo was deleted')).toBeInTheDocument();
   });
 });

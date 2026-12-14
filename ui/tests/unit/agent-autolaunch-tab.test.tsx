@@ -133,6 +133,7 @@ describe('AgentAutoLaunchTab', () => {
     render(tab(PUBLISHED));
 
     expect(await screen.findByTestId('agent-autolaunch-allow')).toHaveAttribute('data-state', 'checked');
+    expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent(/Git history.*email addresses/);
     expect(screen.getByTestId('agent-autolaunch-link')).toHaveTextContent(`${HUB}/open-pc/${AGENT_ID}`);
     // Settings read as one line, the mock's summary; the form opens on Edit settings.
     expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent('Invite code only');

@@ -281,6 +281,9 @@ def tab_id_for(pointer: str) -> str:
     return mint_uuid(key=f"tab:{hash_str}", namespace=uuid.NAMESPACE_URL)
 
 
+VIBE_AUTO, VIBE_ON, VIBE_OFF = "auto", "on", "off"
+
+
 class Tab(ProjectedFields, Entity):
     type: str = APIField(default=EntityType.TAB.value)
 
@@ -306,6 +309,11 @@ class Tab(ProjectedFields, Entity):
     # when a tab is closed on its own. Reopening the host brings back exactly the
     # children that went with it — never one the user closed individually.
     closed_with_parent: bool = APIField(default=False)
+    # A session tab's Vibe mode (``docs/modes/vibe_mode.md``): ``on`` — it is a Vibe tab;
+    # ``off`` — the user left Vibe, what it opens is a tab beside it; ``auto`` — a plain tab
+    # that becomes Vibe by itself on its first child (``show_placement``), once. Written only
+    # by ``ensure_tab_created``, where a row enters or leaves its host presentation.
+    vibe_mode: str = APIField(default=VIBE_AUTO)
 
     # Display primitives the strip draws straight off the Tab, so the chip never
     # has to fetch its backing Shell/AgenticProcess (docs/tab-management.md). Both
@@ -1025,6 +1033,10 @@ async def ensure_tab_created(
         existing = await Tab.get_one({"id": tid})
     # One document, one tab (``_fold_path_tabs``). A tab already on the strip folded when it opened.
     if existing is None or not existing.visible:
+        # A tab that came out of a workspace IS this content's tab while it is out.
+        carried = _carried_out_tab(pointer, await _visible_in_order())
+        if carried is not None:
+            return carried, False
         slot = await _fold_path_tabs(pointer, target)
         after_tab_id = after_tab_id or slot
     if existing is not None:
@@ -1037,6 +1049,10 @@ async def ensure_tab_created(
         # A HOST re-pointed to a non-host presentation (a Vibe tab switched to its
         # terminal): its nested tabs move out to the top level (below).
         left_host = existing.pointer != pointer and _pointer_is_host(existing.pointer) and not _pointer_is_host(pointer)
+        # …and back: a tab re-pointed to its HOST presentation takes back the tabs that came out of it.
+        entered_host = (
+            existing.pointer != pointer and not _pointer_is_host(existing.pointer) and _pointer_is_host(pointer)
+        )
         if existing.pointer != pointer and _pointer_to_hash(existing.pointer) == _pointer_to_hash(pointer):
             existing.pointer = pointer
             dirty = True
@@ -1046,6 +1062,16 @@ async def ensure_tab_created(
             vt = parts[0] if parts else ""
             sub = parts[1] if len(parts) > 1 else ""
             existing.pointer = _json.dumps({"viewType": vt, "pointer": sub})
+            dirty = True
+        # The one writer of ``vibe_mode``: a host IS on; leaving it is the user's ``off``.
+        if _pointer_is_host(existing.pointer):
+            vibe_mode = VIBE_ON
+        elif left_host:
+            vibe_mode = VIBE_OFF
+        else:
+            vibe_mode = existing.vibe_mode
+        if existing.vibe_mode != vibe_mode:
+            existing.vibe_mode = vibe_mode
             dirty = True
         reopened = not existing.visible
         # A closed row reopened for DIFFERENT content (Project home landing on the
@@ -1138,6 +1164,8 @@ async def ensure_tab_created(
             await _place_reopened(existing, after_tab_id, revive=reopened)
         if left_host and existing.pointer == pointer:
             await _carry_children_out(existing)
+        if (entered_host or reopened) and _pointer_is_host(existing.pointer):
+            await _adopt_children_back(existing)
         await existing.reconcile_target_name()
         if reopened:
             await _enforce_desktop_cap(existing)
@@ -1171,6 +1199,7 @@ async def ensure_tab_created(
         worktree=bool(worktree),
         visible=True,
         parent_tab_id=parent_tab_id if parent_tab_id and parent_tab_id != tid else None,
+        vibe_mode=VIBE_ON if _pointer_is_host(pointer) else VIBE_AUTO,
     )
     new_order = compute_insert_new(existing_ids, tid, after_tab_id)
     # Shift the existing rows whose index moved (reuses the reorder persister); the
@@ -1179,6 +1208,8 @@ async def ensure_tab_created(
     tab.tab_order = new_order.index(tid)
     await _persist_global_order(new_order, {t.id: t for t in visible})
     await tab.save()
+    if _pointer_is_host(pointer):
+        await _adopt_children_back(tab)
     await tab.reconcile_target_name()
     await _enforce_desktop_cap(tab)
     return tab, True
@@ -1197,16 +1228,63 @@ def _is_retired_active_display(pointer: str | None) -> bool:
     )
 
 
+#: A tab nested in a workspace is keyed ``<content hash>|@<host>``. The row keeps that
+#: key when it comes out (``_carry_children_out``): top-level, it is the content's own
+#: tab (``_carried_out_tab``), and its host takes it back (``_adopt_children_back``).
+_HOST_KEY_SEP = "|@"
+
+
+def _content_hash(pointer: str | None) -> str:
+    """Which content a tab shows, whichever workspace it is (or was) nested in."""
+    return _pointer_to_hash(pointer or "").split(_HOST_KEY_SEP, 1)[0]
+
+
 async def _carry_children_out(tab: Tab) -> None:
     """``tab`` stopped being a host (its Vibe tab became a terminal): its visible
-    nested tabs become top-level tabs, right after it, in their order."""
-    children = await Tab.get_all({"parent_tab_id": tab.id, "visible": True})
+    nested tabs become top-level tabs, right after it, in their order. One document
+    is one tab: a child whose content already has a top-level tab closes into it."""
+    visible = await _visible_in_order()
+    children = [t for t in visible if t.parent_tab_id == tab.id]
     if not children:
         return
+    open_already = {_content_hash(t.pointer) for t in visible if not t.parent_tab_id}
+    carried = []
     for child in children:
+        if _content_hash(child.pointer) in open_already:
+            await child._soft_hide()
+            continue
         child.parent_tab_id = None
         await child.save()
-    await _move_block(await _visible_in_order(), [c.id for c in _in_tab_order(children)], tab.id)
+        carried.append(child.id)
+    if carried:
+        await _move_block([t for t in visible if t.visible], carried, tab.id)
+
+
+def _carried_out_tab(pointer: str, visible: list[Tab]) -> "Tab | None":
+    """The top-level tab that came out of a workspace showing ``pointer``'s content —
+    the tab an un-nested open of that content lands on, instead of a second row."""
+    tab_hash = _pointer_to_hash(pointer)
+    if _HOST_KEY_SEP in tab_hash:
+        return None
+    prefix = tab_hash + _HOST_KEY_SEP
+    for tab in visible:
+        if not tab.parent_tab_id and _pointer_to_hash(tab.pointer or "").startswith(prefix):
+            return tab
+    return None
+
+
+async def _adopt_children_back(tab: Tab) -> None:
+    """``tab`` became a host again: the tabs that came out of it — still open, still
+    keyed to it — are its nested tabs again. One the user closed meanwhile stays closed."""
+    host = _pointer_target(tab.pointer, fold=False)[1]
+    if not host:
+        return
+    suffix = _HOST_KEY_SEP + host
+    for child in await _visible_in_order():
+        if child.parent_tab_id or child.id == tab.id or not _pointer_to_hash(child.pointer or "").endswith(suffix):
+            continue
+        child.parent_tab_id = tab.id
+        await child.save()
 
 
 def _in_tab_order(tabs: list[Tab]) -> list[Tab]:
@@ -1242,7 +1320,7 @@ async def _fold_path_tabs(pointer: str, target: "Entity | None") -> str | None:
     if not asset_ref or not marker or "/typeid/" not in sub:
         return None
     # A tab nested in a workspace (``…|@<host>``) is that workspace's own: fold within one host only.
-    host = _pointer_to_hash(pointer).partition("|@")[2]
+    host = _pointer_to_hash(pointer).partition(_HOST_KEY_SEP)[2]
 
     def same_document(tab: Tab) -> bool:
         if asset_ref not in (tab.pointer or ""):
@@ -1252,7 +1330,7 @@ async def _fold_path_tabs(pointer: str, target: "Entity | None") -> str | None:
             tab_view == view_type
             and tab_sub.startswith(f"{head}editor/")
             and _pointer_machine_path(tab_view, tab_sub) == asset_ref
-            and _pointer_to_hash(tab.pointer).partition("|@")[2] == host
+            and _pointer_to_hash(tab.pointer).partition(_HOST_KEY_SEP)[2] == host
         )
 
     visible = await _visible_in_order()
@@ -1335,8 +1413,10 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     ``host`` is true when the process is open as a HOST tab (Vibe): its own Display
     pane pins the target, and a screen nests as that tab's child. Otherwise the
     target becomes a tab beside ``tab_id`` (or at the end, with no open tab — a
-    background agent). The decision used to be the frontend's, read from the one
-    app-wide view mode, which two sessions shown two ways cannot share.
+    background agent). ``enter`` is true when that tab is still on ``vibe_mode`` auto:
+    the client makes it a Vibe tab and presents the target inside it. The decision
+    used to be the frontend's, read from the one app-wide view mode, which two
+    sessions shown two ways cannot share.
 
     ``project_id`` comes from the calling tab, falling back to the process's
     project when no tab is open. A shown file keeps this presentation project
@@ -1355,7 +1435,9 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     )
     if tab is None:
         return {"tab_id": None, "host": False, "project_id": project_id}
-    return {"tab_id": tab.id, "host": _pointer_is_host(tab.pointer), "project_id": project_id}
+    host = _pointer_is_host(tab.pointer)
+    placement = {"tab_id": tab.id, "host": host, "project_id": project_id}
+    return placement if host or tab.vibe_mode != VIBE_AUTO else {**placement, "enter": True}
 
 
 async def hide_tabs_for_target(target_type: str, target_id: str) -> None:
@@ -1605,7 +1687,7 @@ def _pointer_scope_project(pointer: str | None) -> "tuple[bool, str | None]":
         return (False, None)
     # A workspace child appends its host (``assets|all|@agentic_process-<id>``):
     # that suffix is placement, not scope — strip it before reading the scope.
-    tab_hash = _pointer_to_hash(pointer or "").split("|@", 1)[0]
+    tab_hash = _content_hash(pointer)
     if "|" not in tab_hash:
         return (False, None)
     scope = tab_hash.rsplit("|", 1)[1]
@@ -1889,6 +1971,7 @@ def _serialize_row(tab: Tab) -> dict:
         "project_id": tab.project_id,
         "name": tab.name,
         "icon_key": tab.icon_key,
+        "vibe_mode": tab.vibe_mode,
         "worktree": tab.worktree,
         "tab_order": tab.tab_order,
         "last_active_at": tab.last_active_at,

@@ -1,4 +1,4 @@
-import { type ITab, Tab } from '../entities/tab';
+import { contentKey, type ITab, Tab } from '../entities/tab';
 import { EntityTypes } from '../schema/types';
 
 export type TabScope = 'project' | 'all';
@@ -118,7 +118,15 @@ export function terminalTabsForScope(
 
 export function tabForDockKey(tabs: readonly Tab[], key: string | null | undefined): Tab | null {
   if (!key) return null;
-  return tabs.find((tab) => tabKey(tab) === key) ?? null;
+  // …or by the hash its row was minted with: a tab that came out of a workspace is
+  // asked for that way when its host opens it again (`Tab.getKey`).
+  let minted: Tab | null = null;
+  for (const tab of tabs) {
+    const hash = tab.dockPointer?.tabHash;
+    if (contentKey(tab, hash) === key) return tab;
+    if (!minted && hash === key) minted = tab;
+  }
+  return minted;
 }
 
 /** Is `tab` the target's own tab? A scope-keyed browser (Assets, Explorer) keeps

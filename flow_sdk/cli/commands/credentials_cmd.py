@@ -89,10 +89,10 @@ def _project_id(port: Optional[int], project_id: Optional[str]) -> Optional[str]
     """``--project``, else the project whose folder is the working directory, else none (user scope)."""
     if project_id or port is None:
         return project_id
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
     cwd = os.getcwd()
-    return project_for_path(port, cwd, create=False) if is_valid_project_cwd(cwd, include_temp=True) else None
+    return project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
 
 
 def status_row(status: dict, name: str) -> Optional[dict]:

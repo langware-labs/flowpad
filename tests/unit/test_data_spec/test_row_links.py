@@ -438,3 +438,16 @@ async def test_a_kind_links_to_itself_in_a_namespaced_project(crm):
     _, _, leads = crm
     (dana,) = await leads.append([{"key": "dana", "input": {"name": "Dana", "past": [], "notes": []}}])
     assert leads.check({"input": {"name": "Eli", "about": leads.ref_of(dana), "past": [], "notes": []}}) == []
+
+
+def test_a_dataset_of_a_declared_dataset_kind_links_only_where_its_slots_do(tmp_path):
+    """A dataset kind remembers its row form bare (no ``rows``); read as "may link to anything", every
+    trim of a 500-row log re-read all its rows -- seconds per append."""
+    from flow_sdk.datasets.links import linkers_of
+    from flow_sdk.schema.data_spec._kinds import register_builtin_kinds
+
+    register_builtin_kinds()
+    log = tmp_path / "agentic-assets" / "dataset" / "log"
+    log.mkdir(parents=True)
+    (log / "dataset.json").write_text(json.dumps({"metadata": {"spec": "navigator.dataset", "data_layout": "io_folder"}, "data": {}}))
+    assert linkers_of("navigator.request", tmp_path) == []

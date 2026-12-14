@@ -3,10 +3,10 @@
 One POST, the step in ``op``:
 
 - ``versions`` — the image's history: ``v1`` is the file as it was first edited, each kept edit adds one.
-- ``quote`` — the expected price of an edit before it is drawn (size × options).
 - ``edit`` — draws the options through the user's ``image.edit`` endpoint; nothing is kept yet.
 - ``keep`` — one drawn option becomes the next version.
 - ``save`` — the current version is written as a new file next to the image, or over it.
+- ``delete`` — a kept version (never ``v1``) is removed, file and all; its children hang off its parent.
 
 The history lives beside the image in ``.flowpad-edits/<file name>/`` (``versions.json``, the options,
 the masks), so it travels with the folder and is never in a database.
@@ -29,9 +29,15 @@ from flow_sdk.endpoint_call import call
 from flow_sdk.endpoint_call.errors import EndpointCallError
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.media_spec import IMAGE_EDIT, ImageEditRequest, estimate_usd
+from flow_sdk.schema.data_spec.media_spec import IMAGE_EDIT, ImageEditRequest
 
 EDITS = ".flowpad-edits"
+
+
+def publish(source: Path, target: Path) -> None:
+    """Copy ``source`` to ``target``, readable by everyone like any other file in the folder (an upload lands 0600)."""
+    shutil.copyfile(source, target)
+    target.chmod(0o644)
 
 
 def history_dir(image: Path) -> Path:
@@ -53,7 +59,7 @@ def write_versions(image: Path, versions: list[dict[str, Any]]) -> None:
     if first["file"] == str(image):  # keep the original apart before anything writes over the image
         kept = folder / f"v1{image.suffix}"
         if not kept.exists():
-            shutil.copy2(image, kept)
+            publish(image, kept)
         first["file"] = str(kept)
     (folder / "versions.json").write_text(json.dumps(versions, indent=2))
 
@@ -74,7 +80,7 @@ def keep(image: Path, option: str, label: str) -> list[dict[str, Any]]:
         raise HTTPException(status_code=400, detail="only an option this editor drew can be kept")
     number = versions[-1]["v"] + 1
     target = folder / f"v{number}{source.suffix}"
-    shutil.copy2(source, target)
+    publish(source, target)
     versions.append({"v": number, "file": str(target), "label": label or f"edit {number}",
                      "parent": versions[-1]["v"]})
     write_versions(image, versions)  # moves the original aside in the list as well
@@ -92,8 +98,25 @@ def save(image: Path, version: int, mode: str) -> str:
         target = image.with_suffix(source.suffix)
     else:
         target = image.with_name(f"{image.stem}-v{version}{source.suffix}")
-    shutil.copy2(source, target)
+    publish(source, target)
     return str(target)
+
+
+def delete(image: Path, version: int) -> list[dict[str, Any]]:
+    versions = read_versions(image)
+    gone = next((v for v in versions if v["v"] == version), None)
+    if gone is None or version == 1:
+        raise HTTPException(status_code=400, detail=f"v{version} cannot be deleted")
+    folder = history_dir(image)
+    file = Path(gone["file"])
+    if file.parent == folder:  # only a file this editor wrote
+        file.unlink(missing_ok=True)
+    versions = [v for v in versions if v["v"] != version]
+    for v in versions:
+        if v["parent"] == version:
+            v["parent"] = gone["parent"]
+    write_versions(image, versions)
+    return versions
 
 
 async def edit(image: Path, body: dict[str, Any]) -> dict[str, Any]:
@@ -118,15 +141,13 @@ async def edit(image: Path, body: dict[str, Any]) -> dict[str, Any]:
     except ValueError as error:
         return {"ok": False, "reason": "invalid_request", "error": str(error)[:300]}
     return {"ok": True, "files": result.files, "base": str(base), "mask": mask, "model": result.model,
-            "region_mode": result.region_mode, "cost_usd": estimate_usd(request["image_size"], request["n"])}
+            "region_mode": result.region_mode}
 
 
 @action.all(action_name="image-edit", methods=["post"], types="all")
 async def image_edit(request) -> ApiResponse:
     body = (await get_current_request_info().get_post_data()) or {}
     op = body.get("op") or "versions"
-    if op == "quote":
-        return ApiSuccessResponse(data={"usd": estimate_usd(body.get("image_size") or "1K", int(body.get("n") or 1))})
     image = image_of(body)
     if op == "versions":
         return ApiSuccessResponse(data={"versions": read_versions(image)})
@@ -138,4 +159,7 @@ async def image_edit(request) -> ApiResponse:
     if op == "save":
         return ApiSuccessResponse(data={"file": await asyncio.to_thread(
             save, image, int(body.get("version") or 0), body.get("mode") or "new")})
+    if op == "delete":
+        return ApiSuccessResponse(data={"versions": await asyncio.to_thread(
+            delete, image, int(body.get("version") or 0))})
     raise HTTPException(status_code=400, detail=f"unknown op: {op}")
