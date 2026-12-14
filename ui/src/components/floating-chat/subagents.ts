@@ -4,7 +4,7 @@
  * A subagent's frames carry `owned_by_agent`, the `tool-use-id` of the call that started it;
  * main-agent frames do not. Its turn ends like the main one: with a RESULT and an END, owned by it.
  */
-import { FlowData, FlowDataAttribute, FlowElementTypes } from '@sdk';
+import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes } from '@sdk';
 
 import { transcriptEntry } from './transcriptEntry';
 
@@ -25,7 +25,8 @@ export function subagentName(call: FlowData): string {
   return call.attributes['agent-description'] || DEFAULT_NAME;
 }
 
-export interface Subagent {
+/** One subagent of a live session and its own substream of frames, as the composer's list shows it. */
+export interface SubagentSubstream {
   /** The `tool-use-id` of the call that first started it; its frames carry this, resumed runs included. */
   id: string;
   name: string;
@@ -37,6 +38,7 @@ export interface Subagent {
   failed: boolean;
   /** How many times it has started again after its turn ended: a resumed subagent is a new run. */
   runs: number;
+  /** When its latest run started, on the BROWSER's clock (its elapsed is measured against the browser's now). */
   startedAt: number | null;
   /** What its call answered with: the only output of a subagent whose CLI does not stream it. */
   result: FlowData | null;
@@ -45,7 +47,7 @@ export interface Subagent {
 const REPLY_TYPES = new Set<string>([FlowElementTypes.CHAT, FlowElementTypes.TEXT]);
 
 /** Its last reply, else what its call answered (without the envelope OpenCode wraps a task's answer in). */
-export function lastWords(agent: Subagent): string {
+export function lastWords(agent: SubagentSubstream): string {
   for (let i = agent.events.length - 1; i >= 0; i--) {
     const fd = agent.events[i];
     if (REPLY_TYPES.has(fd.elementType)) return String(fd.content ?? '').trim();
@@ -56,7 +58,7 @@ export function lastWords(agent: Subagent): string {
 
 /** Whether its own stream has anything to show beyond its turn's RESULT and END: a CLI that streams
  * none of a subagent's output (Codex, OpenCode) leaves it only those. */
-export function hasOutput(agent: Subagent): boolean {
+export function hasOutput(agent: SubagentSubstream): boolean {
   return agent.events.some((fd) => fd.elementType !== FlowElementTypes.RESULT && fd.elementType !== FlowElementTypes.END);
 }
 
@@ -75,16 +77,19 @@ function isTurnStart(fd: FlowData): boolean {
  * same list while none of them is about a subagent. Any other change starts over.
  */
 export interface SubagentTracker {
-  next(items: readonly FlowData[]): Subagent[];
+  next(items: readonly FlowData[]): SubagentSubstream[];
 }
 
 export function createSubagentTracker(): SubagentTracker {
   let prevItems: readonly FlowData[] = [];
-  let list: Subagent[] = [];
-  let agents = new Map<string, Subagent>();
+  let list: SubagentSubstream[] = [];
+  let agents = new Map<string, SubagentSubstream>();
   let thisTurn = new Set<string>();
+  /** The browser's now minus the host's `t`, from the freshest live frame: a frame's `t` is the host's
+   * clock, which may differ from the browser's. `null` until a live frame arrives (history only). */
+  let hostLag: number | null = null;
 
-  const agent = (id: string): Subagent => {
+  const agent = (id: string): SubagentSubstream => {
     let found = agents.get(id);
     if (!found) {
       found = { id, name: DEFAULT_NAME, events: [], state: null, failed: false, runs: 0, startedAt: null, result: null };
@@ -93,7 +98,19 @@ export function createSubagentTracker(): SubagentTracker {
     thisTurn.add(id);
     return found;
   };
-  const startedAt = (fd: FlowData) => Date.parse(fd.timestamp ?? '') || null;
+  /** A frame's host `t`, or NaN when it has none. */
+  const hostTime = (fd: FlowData) => Date.parse(fd.timestamp ?? '');
+  /** A live frame says how far the host's clock is from the browser's. Not a history row, which
+   * arrived long after its `t`, nor an optimistic echo, whose `t` is only an ordering key. */
+  const noteHostLag = (fd: FlowData | undefined) => {
+    const live = fd && fd.source !== FlowDataSource.History && !fd.isOptimisticEcho ? hostTime(fd) : NaN;
+    if (!Number.isNaN(live)) hostLag = Math.min(hostLag ?? Infinity, Date.now() - live);
+  };
+  /** When the frame was made, on the browser's clock; the host's own when no live frame says how far apart they are. */
+  const startedAt = (fd: FlowData) => {
+    const host = hostTime(fd);
+    return Number.isNaN(host) ? null : host + (hostLag ?? 0);
+  };
 
   /** Reads one frame; true when it is about a subagent or starts a turn. */
   const consume = (fd: FlowData): boolean => {
@@ -137,6 +154,7 @@ export function createSubagentTracker(): SubagentTracker {
         thisTurn = new Set();
       }
       let changed = !appended;
+      noteHostLag(items[items.length - 1]);
       for (let i = appended ? prevItems.length : 0; i < items.length; i++) changed = consume(items[i]) || changed;
       prevItems = items;
       if (changed) list = [...agents.values()].filter((a) => thisTurn.has(a.id) || a.state === 'running');

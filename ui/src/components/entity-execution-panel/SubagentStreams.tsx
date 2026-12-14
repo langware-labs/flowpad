@@ -6,7 +6,7 @@ import { SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, typ
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
-import { createSubagentTracker, hasOutput, lastWords, type Subagent, type SubagentTracker } from '@src/components/floating-chat/subagents';
+import { createSubagentTracker, hasOutput, lastWords, type SubagentSubstream, type SubagentTracker } from '@src/components/floating-chat/subagents';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
 import { useClock } from '@src/hooks/useActivity';
 import { cn } from '@src/lib/utils';
@@ -15,10 +15,10 @@ import { describeCurrentActivity } from './current-activity';
 import { TurnGroupsList } from './TurnGroupsList';
 
 /** A dismissal is of one run: a resumed subagent comes back to the list. */
-const runKey = (agent: Subagent) => `${agent.id}:${agent.runs}`;
+const runKey = (agent: SubagentSubstream) => `${agent.id}:${agent.runs}`;
 
 /** Without a word from the CLI, a subagent runs for as long as the turn does. */
-const stateOf = (agent: Subagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
+const stateOf = (agent: SubagentSubstream, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
 /** This turn's subagents, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[]) {
@@ -30,7 +30,7 @@ export function useSubagents(items: FlowData[]) {
   const subagents = useMemo(() => all.filter((agent) => !dismissed.has(runKey(agent))), [all, dismissed]);
   const selected = subagents.find((agent) => agent.id === selectedId) ?? null;
   /** Take a finished subagent off the list; its open stream closes with it. */
-  const dismiss = (agent: Subagent) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
+  const dismiss = (agent: SubagentSubstream) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
   return { subagents, selected, select: setSelectedId, dismiss };
 }
 
@@ -41,10 +41,10 @@ export function SubagentList({
   onDismiss,
   turnActive,
 }: {
-  subagents: Subagent[];
+  subagents: SubagentSubstream[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onDismiss: (agent: Subagent) => void;
+  onDismiss: (agent: SubagentSubstream) => void;
   turnActive: boolean;
 }) {
   const { t } = useLingui();
@@ -108,7 +108,7 @@ export function SubagentList({
 
 interface SubagentStreamProps {
   items: FlowData[];
-  agent: Subagent;
+  agent: SubagentSubstream;
   onBack: () => void;
   runningAs?: Agent | null;
   process?: AgenticProcess | null;
