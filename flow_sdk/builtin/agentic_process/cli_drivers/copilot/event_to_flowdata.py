@@ -43,9 +43,10 @@ class CopilotEventConverter:
         if event.get("type") == "subagent.started" and agent_id and isinstance(data, dict):
             # A subagent's events name only its agent; this one also names the call that started it.
             self._subagent_calls[agent_id] = str(data.get("toolCallId") or "")
-        return stamp_owning_agent(self._subagent_calls.get(agent_id, ""), self._convert(event))
+        return stamp_owning_agent(self._subagent_calls.get(agent_id, ""), self._convert_without_owner(event))
 
-    def _convert(self, event: dict[str, Any]) -> list[FlowData]:
+    def _convert_without_owner(self, event: dict[str, Any]) -> list[FlowData]:
+        """The frames for *event*, before ``convert_event`` names the subagent that produced them."""
         event_type = event.get("type")
         flowpad_terminal = flowpad_terminal_event_frames(event)
         if flowpad_terminal is not None:

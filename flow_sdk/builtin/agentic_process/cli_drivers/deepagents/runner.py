@@ -42,7 +42,10 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from langgraph.types import TaskPayload, TaskResultPayload
 
 RUNNER_VERSION = "1"
 MODULE = "flow_sdk.builtin.agentic_process.cli_drivers.deepagents.runner"
@@ -215,15 +218,14 @@ class TurnTranslator:
         self.finish_reason: str | None = None
         self.totals = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "reasoning_tokens": 0}
 
-    def feed_task(self, task: Any) -> None:
+    def feed_task(self, task: TaskPayload | TaskResultPayload) -> None:
         """A LangGraph ``tasks`` event: remembers which ``task`` call each tools task runs, which
-        is the only thing that ties a subgraph's namespace to the call that started it."""
-        if not isinstance(task, dict) or task.get("name") != "tools":
-            return
-        calls = task.get("input")
+        is the only thing that ties a subgraph's namespace to the call that started it. Only a
+        task's start names its calls (``input``); its result does not."""
+        calls = task["input"] if "input" in task and task["name"] == "tools" else None
         for call in calls if isinstance(calls, list) else []:
             if isinstance(call, dict) and call.get("name") == "task":
-                self._subagent_calls[f"tools:{task.get('id')}"] = str(call.get("id") or "")
+                self._subagent_calls[f"tools:{task['id']}"] = str(call.get("id") or "")
 
     def feed(self, namespace: tuple, update: Any) -> None:
         # Who said it: ``agent`` names a subagent, ``owned_by_agent`` the ``task`` call running it.
