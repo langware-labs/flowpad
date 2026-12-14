@@ -533,3 +533,20 @@ async def test_an_agents_missing_tool_is_a_setup_step_the_setup_installs(project
 
     assert (tmp_path / "installed").exists()
     assert (await project_setup.readiness_of(project)).ready is True
+
+
+async def test_shipped_templates_are_found_before_system_index_runs(project, monkeypatch):
+    """A cold or freshly reset DB has no ``scope='system'`` credential rows yet because system-content
+    indexing runs in a detached startup task. ``project setup`` must still discover the shipped template
+    from disk and report the missing variable rather than falling back to a gap."""
+    _sources(monkeypatch, "telegram")
+
+    assert await Credential.get_all() == [], "precondition: no system templates indexed in SQLite"
+
+    (req,) = await project_setup.collect_requirements(project)
+
+    described = project_cmd._describe(req)
+    assert req.name == "telegram"
+    assert req.kind == REQUIREMENT_PACK
+    assert described["state"] == "missing TELEGRAM_BOT_TOKEN"
+    assert described["ai_setup"] is True
