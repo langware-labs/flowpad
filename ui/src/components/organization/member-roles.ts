@@ -16,12 +16,6 @@ export function isGroupMember(member: EntityMember): boolean {
   return type === 'team' || type === 'organization';
 }
 
-/** The Identity of the agent on a deployment's machine, added to a conversation with that deployment: a member in
- *  its own right, like a group row with ``user_id === null``, named by the agent it acts for. */
-export function isIdentityMember(member: EntityMember): boolean {
-  return (member as { type?: string }).type === 'identity';
-}
-
 /** The id the hub's members endpoints expect for this row (people and groups
  *  share the ``user_id`` slot on the wire; for a group it carries the principal). */
 export function memberPrincipalId(member: EntityMember): string | undefined {
