@@ -1,6 +1,6 @@
 import { Button } from '@src/components/ui/button';
 import { ExternalLink, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { cn } from '@src/lib/utils';
@@ -10,8 +10,17 @@ import { useFloatingChat, type TriggerRect } from './floating-chat-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import type { DockPointer } from '@src/navigation/DockPointer';
-import { AssistantChat, loadPtyChatExperiment } from './AssistantChat';
 import { Trans, useLingui } from '@lingui/react/macro';
+
+const AssistantChat = lazy(() => import('./AssistantChat').then((m) => ({ default: m.AssistantChat })));
+
+function readPtyChatExperiment(): boolean {
+  try {
+    return localStorage.getItem('flowpad.experiment.ptyChat') === '1';
+  } catch {
+    return false;
+  }
+}
 
 interface Bounds {
   x: number;
@@ -102,7 +111,9 @@ function FloatingChatWindowInner() {
   const { open, closeChat, triggerRect, restoredFromStorage, pendingAsk, consumeAsk, popOut, publishDock } =
     useFloatingChat();
   const { currentDock, windowMode } = useDockNavigation();
-  const [ptyExperiment] = useState<boolean>(() => loadPtyChatExperiment());
+  const [ptyExperiment] = useState<boolean>(() => readPtyChatExperiment());
+  const hasEverOpenedRef = useRef(open);
+  if (open) hasEverOpenedRef.current = true;
   // The page whose chat is showing — a popout opens on that same chat.
   const boundUrlRef = useRef<string | null>(null);
   const onBoundChange = useCallback((dock: DockPointer | null) => {
@@ -333,13 +344,17 @@ function FloatingChatWindowInner() {
         </Button>
       </div>
 
-      <AssistantChat
-        followedDock={currentDock}
-        visible={!isClosed && open}
-        pendingAsk={pendingAsk}
-        onAskConsumed={consumeAsk}
-        onBoundChange={onBoundChange}
-      />
+      {hasEverOpenedRef.current && (
+        <Suspense fallback={null}>
+          <AssistantChat
+            followedDock={currentDock}
+            visible={!isClosed && open}
+            pendingAsk={pendingAsk}
+            onAskConsumed={consumeAsk}
+            onBoundChange={onBoundChange}
+          />
+        </Suspense>
+      )}
     </div>,
     document.body,
   );
