@@ -886,10 +886,11 @@ def _change_summary(loaded: Any, current: Any) -> str:
     return f"{_short_item(loaded)} → {_short_item(current)}"
 
 
-#: A shell command typed again within this many seconds is the same click (a double click on a run link).
-_SHELL_COMMAND_REPEAT_S = 5.0
+#: A shell command clicked again within this many seconds — or while the first is still being typed —
+#: is the same click (a double click on a run link).
+_SHELL_COMMAND_REPEAT_S = 1.0
 _SHELL_COMMAND_LOCKS = new_registry()
-#: Each session's last typed command and when; entries older than the window are dropped on write.
+#: Each session's last typed command and its dedup deadline (monotonic); expired entries are dropped on write.
 _last_shell_command: dict[str, tuple[str, float]] = {}
 
 
@@ -4325,18 +4326,23 @@ class AgenticProcess(Entity):
             return ApiFailResponse(message=f"{self.driver.name} has no shell mode", status_code=409)
         if not await self._is_live_pty():
             return ApiFailResponse(message="the session has no live terminal to type into", status_code=409)
-        # One command at a time per session, and the same one again moments later is the same click:
-        # typing takes seconds (each step waits for the terminal to go quiet), and two runs typed at
-        # once interleave into one broken line -- ``!`` ``!`` paste paste Enter.
+        # One command at a time per session, and the same one clicked again moments later (or while
+        # still being typed) is a double click: typing takes seconds (each step waits for the
+        # terminal to go quiet), and two runs typed at once interleave into one broken line --
+        # ``!`` ``!`` paste paste Enter. Capture arrival time *before* waiting on the lock so slow
+        # typing still deduplicates an overlapping double click without blocking a real re-run
+        # seconds after the first command has already finished.
+        received_at = time.monotonic()
         async with keyed_loop_lock(_SHELL_COMMAND_LOCKS, self.id):
-            now = time.monotonic()
             last = _last_shell_command.get(self.id)
-            if last is not None and last[0] == command and now - last[1] < _SHELL_COMMAND_REPEAT_S:
+            if last is not None and last[0] == command and received_at < last[1]:
                 return ApiSuccessResponse(data={"status": "duplicate"})
-            for stale in [k for k, (_, at) in _last_shell_command.items() if now - at >= _SHELL_COMMAND_REPEAT_S]:
+            for stale in [k for k, (_, until) in _last_shell_command.items() if received_at >= until]:
                 del _last_shell_command[stale]
-            _last_shell_command[self.id] = (command, now)
-            return await self._type_shell_command(escape, command)
+            result = await self._type_shell_command(escape, command)
+            if not isinstance(result, ApiFailResponse):
+                _last_shell_command[self.id] = (command, max(received_at + _SHELL_COMMAND_REPEAT_S, time.monotonic()))
+            return result
 
     async def _type_shell_command(self, escape: str, command: str) -> ApiSuccessResponse | ApiFailResponse:
         """The three typed steps of ``run_shell_command``, under its lock."""
