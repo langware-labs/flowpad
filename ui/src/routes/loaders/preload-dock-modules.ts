@@ -69,6 +69,8 @@ function preloadAssetEditor(editor: string): void {
       break;
     case 'chart':
       void import('@src/components/assets/editor/chart/ChartAssetEditor').catch(swallow);
+      void import('@src/components/assets/editor/chart/ExcalidrawChartView').catch(swallow);
+      void import('@excalidraw/excalidraw').catch(swallow);
       break;
     case 'deck':
       void import('@src/components/assets/editor/deck/DeckViewer').catch(swallow);
