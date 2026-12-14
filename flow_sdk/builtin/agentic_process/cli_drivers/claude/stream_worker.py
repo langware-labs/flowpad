@@ -89,6 +89,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     status_frame,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.builtin.agentic_process.cli_drivers.transcript_durability_gate import (
     TranscriptDurabilityGate,
     stream_event,
@@ -908,6 +909,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             self._cancel_requested
             and fd.attributes.get("element-type") == FlowElementType.RESULT
             and fd.attributes.get("outcome") == "error"
+            and AGENT_OWNER_ATTRIBUTE not in fd.attributes
         ):
             fd.attributes["outcome"] = "aborted"
             fd.attributes[TURN_TERMINATED_ATTR] = "true"

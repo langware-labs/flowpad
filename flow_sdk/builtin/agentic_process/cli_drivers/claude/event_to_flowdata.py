@@ -22,7 +22,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     safe_dump,
     status_frame,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent, subagent_turn_end
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -59,6 +59,9 @@ _line_index = 0
 # pane can't match it to its observe-turn twin and renders the answer twice.
 _message_started_at: dict[str, str] = {}
 _MESSAGE_STARTED_AT_CAP = 512
+#: A subagent's ``task_id`` to the call that first started it. Its end, and a resumed run, arrive
+#: under the task id, a resume with another call id.
+_subagent_calls: dict[str, str] = {}
 
 
 def convert_event(event: dict[str, Any]) -> list[FlowData]:
@@ -103,7 +106,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
         return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
-        return [_system_frame(event)]
+        return _system_frames(event)
     if etype == "rate_limit_event":
         return [status_frame("rate-limit", safe_dump(event))]
     if etype == "result":
@@ -141,29 +144,17 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
     }
 
 
-def _system_frame(event: dict[str, Any]) -> FlowData:
-    """A ``system`` event's status frame. A subagent's ``task_started`` and a ``task_notification``
-    also say how that run stands: a background subagent outlives its call's result, and a resumed
-    one runs again under the same ``task_id``."""
+def _system_frames(event: dict[str, Any]) -> list[FlowData]:
+    """A ``system`` event's status frame. A subagent's ``task_notification`` also ends that subagent's
+    turn: a background subagent outlives its call's result, so only this says it is done."""
     subtype = str(event.get("subtype") or "system")
-    frame = status_frame(subtype, safe_dump(event))
-    subagent_state = _subagent_run_state(subtype, event)
-    if subagent_state:
-        run = {
-            "agent-run": str(event.get("task_id") or ""),
-            "agent-run-call": str(event.get("tool_use_id") or ""),
-            "agent-run-state": subagent_state,
-            "agent-description": str(event.get("description") or ""),
-        }
-        frame.attributes.update({name: field for name, field in run.items() if field})
-    return frame
-
-
-def _subagent_run_state(subtype: str, event: dict[str, Any]) -> str:
-    """How a subagent run stands after this ``task_*`` event; empty when it says nothing about one."""
-    if subtype == "task_notification":
-        return "done" if event.get("status") == "completed" else "stopped"
-    return "running" if subtype == "task_started" and event.get("task_type") == "local_agent" else ""
+    frames = [status_frame(subtype, safe_dump(event))]
+    task_id = str(event.get("task_id") or "")
+    if subtype == "task_started" and task_id and event.get("task_type") == "local_agent":
+        _subagent_calls.setdefault(task_id, str(event.get("tool_use_id") or ""))
+    elif subtype == "task_notification" and task_id in _subagent_calls:
+        frames += subagent_turn_end(_subagent_calls[task_id], failed=event.get("status") != "completed")
+    return frames
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:

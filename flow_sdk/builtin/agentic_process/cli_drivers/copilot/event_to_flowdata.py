@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent, SubagentTurnEnds
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -20,7 +21,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     safe_dump,
     status_frame,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ class CopilotEventConverter:
         self._reasoning_ids_with_deltas: set[str] = set()
         #: Subagent ``agentId`` to the ``toolCallId`` that started it.
         self._subagent_calls: dict[str, str] = {}
+        self._subagent_ends = SubagentTurnEnds()
 
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
         agent_id = str(event.get("agentId") or "")
@@ -73,6 +74,7 @@ class CopilotEventConverter:
                 if entry.thinking and entry.entry_id in self._reasoning_ids_with_deltas:
                     continue
             out.append(_wrap_live(entry))
+        out += self._subagent_ends.frames_for(entries)
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
         return out

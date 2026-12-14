@@ -15,6 +15,7 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import SubagentTurnEnds
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -33,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 _parser = CodexParser()
+_subagent_ends = SubagentTurnEnds()
 _line_index = 0
 
 
@@ -77,7 +79,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
         # stays continuous but no process_entry is emitted.
         return [status_frame(str(etype) or "unknown", safe_dump(event))]
 
-    return [_wrap_live(e) for e in entries]
+    return [_wrap_live(e) for e in entries] + _subagent_ends.frames_for(entries)
 
 
 def convert_line(line: str) -> list[FlowData]:

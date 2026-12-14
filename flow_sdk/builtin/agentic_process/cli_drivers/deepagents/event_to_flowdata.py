@@ -18,7 +18,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     status_frame,
     wrap_live,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import SubagentTurnEnds, stamp_owning_agent
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -35,6 +35,7 @@ class DeepAgentsEventConverter:
     def __init__(self) -> None:
         self._parser = DeepAgentsParser()
         self._line_index = 0
+        self._subagent_ends = SubagentTurnEnds()
 
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
         event_type = event.get("type")
@@ -64,7 +65,7 @@ class DeepAgentsEventConverter:
         finally:
             self._line_index += 1
 
-        out = [wrap_live(entry, _element_type_for_kind) for entry in entries]
+        out = [wrap_live(entry, _element_type_for_kind) for entry in entries] + self._subagent_ends.frames_for(entries)
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
         return stamp_owning_agent(str(event.get("owned_by_agent") or ""), out)

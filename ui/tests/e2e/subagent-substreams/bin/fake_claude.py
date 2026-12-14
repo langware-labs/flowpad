@@ -51,7 +51,15 @@ def result(parent: str | None, call_id: str, content: str) -> None:
 
 def spawn(parent: str | None, call_id: str, description: str) -> None:
     call(parent, call_id, "Agent", {"description": description, "prompt": f"{description}.", "subagent_type": "general-purpose"})
+    task = {"task_id": f"task_{call_id}", "tool_use_id": call_id, "description": description}
+    emit({"type": "system", "subtype": "task_started", "task_type": "local_agent", **task})
     frame("user", call_id, {"type": "text", "text": f"PROMPT FOR {description}"})
+
+
+def finish(parent: str | None, call_id: str, answer: str) -> None:
+    """Like the real CLI: the subagent's task_notification, then its answer to the caller."""
+    emit({"type": "system", "subtype": "task_notification", "task_id": f"task_{call_id}", "tool_use_id": call_id, "status": "completed"})
+    result(parent, call_id, answer)
 
 
 def run(prompt: str) -> None:
@@ -73,13 +81,13 @@ def run(prompt: str) -> None:
         time.sleep(0.2)
     result(NESTED, "toolu_grep", "6 matches")
     say(NESTED, "Six places build the token")
-    result(DEBUG, NESTED, "Six places build the token")
+    finish(DEBUG, NESTED, "Six places build the token")
     result(DEBUG, "toolu_pytest", "1 failed")
     say(DEBUG, "Stale token fixture")
-    result(None, DEBUG, "Stale token fixture")
+    finish(None, DEBUG, "Stale token fixture")
     result(DOCS, "toolu_read", "docs")
     say(DOCS, "Docs are current")
-    result(None, DOCS, "Docs are current")
+    finish(None, DOCS, "Docs are current")
     say(None, "MAIN: the fixture is stale and the docs are current")
 
 

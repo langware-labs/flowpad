@@ -2016,6 +2016,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    */
   private observeHeadlessTurnFrame(flowData: FlowData): void {
     if (this.pty_mode) return;
+    // A subagent's frames, its RESULT and END included, are not the main turn's.
+    if (flowData.attributes?.[FlowDataAttribute.OWNED_BY_AGENT]) return;
 
     // A separately hydrated watcher may miss/coalesce the busy-start entity
     // edge. Its first live worker frame still establishes a new turn locally.
@@ -2181,7 +2183,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const items = this.flowDataStream.ownItems;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
-      if (item.elementType === FlowElementTypes.END) break;
+      if (item.elementType === FlowElementTypes.END && !item.attributes[FlowDataAttribute.OWNED_BY_AGENT]) break;
       if (item.isOptimisticEcho && item.content === trimmed) return;
     }
 
