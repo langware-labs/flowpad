@@ -149,7 +149,11 @@ class MockTurn:
     @property
     def owned_task_id(self) -> str:
         """The task this process was started to own, or ``""``."""
-        return str((getattr(self.process, "context_data", None) or {}).get("task_id") or "")
+        if self.process is None or not hasattr(self.process, "first_context_of_type"):
+            return ""
+        from flow_sdk.tasks.ledger import task_id_of  # noqa: PLC0415
+
+        return task_id_of(self.process)
 
     async def flow(self, *args: str) -> dict:
         """Run ``flow <args>`` as this process — the real CLI, route and backend."""
