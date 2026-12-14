@@ -272,3 +272,24 @@ async def test_a_vibe_help_task_stays_one_and_keeps_its_conversation(bootstrappe
     row = await Task.get_one({"id": task["id"]})
     assert (row.kind, row.conversation_id, row.assignee) == (TaskKind.VIBE.value, conv, "bob@x.com")
     assert await Task.get_all({"kind": TaskKind.VIBE.value, "id": task["id"]}), "the button's query finds it by kind"
+
+
+async def test_first_share_assign_never_notifies_cloud_with_old_assignee(bootstrapped_client, hub_faked, monkeypatch):
+    """First-share assign persists remote=True before the invite, but must not broadcast it over WS
+    until the handover save lands — otherwise the UI shows a cloud chip still attributed to the old owner."""
+    task = await _create(
+        bootstrapped_client,
+        "task",
+        {"type": "task", "title": "Atomic handoff", "assignee": "owner@x.com"},
+    )
+    notified: list[tuple[bool | None, str | None]] = []
+    orig_save = Task.save
+
+    async def spy_save(self, owner=None, notify: bool = True):
+        if notify and self.id == task["id"]:
+            notified.append((self.remote, self.assignee))
+        return await orig_save(self, owner, notify=notify)
+
+    monkeypatch.setattr(Task, "save", spy_save)
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    assert notified == [(True, "bob@x.com")]
