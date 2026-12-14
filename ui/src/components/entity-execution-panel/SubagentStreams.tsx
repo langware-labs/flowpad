@@ -2,12 +2,13 @@
  * The composer's list of this turn's subagents, and one subagent's own stream (FLOWPAD-2352).
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, type FlowData } from '@sdk';
+import { AgenticProcess, SessionStatus, TypeId, sessionStatusLabel, type Agent, type FlowData, type SubagentSubstream } from '@sdk';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
-import { createSubagentTracker, hasOutput, lastWords, type SubagentSubstream, type SubagentTracker } from '@src/components/floating-chat/subagents';
+import { createSubagentFrames, type ShownSubagent, type SubagentFrames } from '@src/components/floating-chat/subagents';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
+import { useEntity } from '@src/hooks/entity-hooks';
 import { useClock } from '@src/hooks/useActivity';
 import { cn } from '@src/lib/utils';
 import { ActivityLineView } from './ChatActivityLine';
@@ -20,17 +21,30 @@ const runKey = (agent: SubagentSubstream) => `${agent.id}:${agent.runs}`;
 /** Without a word from the CLI, a subagent runs for as long as the turn does. */
 const stateOf = (agent: SubagentSubstream, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
-/** This turn's subagents, and the one whose stream is open (`null` = the main chat). */
-export function useSubagents(items: FlowData[]) {
-  const tracker = useRef<SubagentTracker | null>(null);
-  tracker.current ??= createSubagentTracker();
-  const all = useMemo(() => tracker.current!.next(items), [items]);
+const NO_SUBAGENTS: SubagentSubstream[] = [];
+
+/** This turn's subagents, as `process` lists them, and the one whose stream is open (`null` = the main chat). */
+export function useSubagents(items: FlowData[], process: AgenticProcess | null) {
+  // The watched instance: only it gets the broadcasts that carry the list.
+  const typeId = useMemo(() => (process ? new TypeId(AgenticProcess.type, process.id) : null), [process?.id]);
+  const { data: live } = useEntity<AgenticProcess>(typeId, { watch: true });
+  const listed = (live ?? process)?.subagents ?? NO_SUBAGENTS;
+  const frames = useRef<SubagentFrames | null>(null);
+  frames.current ??= createSubagentFrames();
+  const all = useMemo(() => {
+    const byOwner = frames.current!.next(items);
+    return listed.map((agent): ShownSubagent => ({
+      ...agent,
+      events: byOwner.get(agent.id) ?? [],
+      startedAt: frames.current!.browserTime(agent.started_at),
+    }));
+  }, [items, listed]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const subagents = useMemo(() => all.filter((agent) => !dismissed.has(runKey(agent))), [all, dismissed]);
   const selected = subagents.find((agent) => agent.id === selectedId) ?? null;
   /** Take a finished subagent off the list; its open stream closes with it. */
-  const dismiss = (agent: SubagentSubstream) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
+  const dismiss = (agent: ShownSubagent) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
   return { subagents, selected, select: setSelectedId, dismiss };
 }
 
@@ -41,10 +55,10 @@ export function SubagentList({
   onDismiss,
   turnActive,
 }: {
-  subagents: SubagentSubstream[];
+  subagents: ShownSubagent[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onDismiss: (agent: SubagentSubstream) => void;
+  onDismiss: (agent: ShownSubagent) => void;
   turnActive: boolean;
 }) {
   const { t } = useLingui();
@@ -60,7 +74,7 @@ export function SubagentList({
           data-testid="subagent-entry"
           className={cn(
             'flex w-full flex-shrink-0 items-center rounded-lg',
-            hasOutput(agent) && 'hover:bg-muted/60',
+            agent.has_output && 'hover:bg-muted/60',
             agent.id === selectedId && 'bg-muted',
           )}
         >
@@ -68,11 +82,11 @@ export function SubagentList({
           <button
             type="button"
             aria-pressed={agent.id === selectedId}
-            disabled={!hasOutput(agent)}
+            disabled={!agent.has_output}
             onClick={() => onSelect(agent.id)}
             className="flex min-w-0 flex-1 flex-col px-2 py-1 text-start text-xs disabled:cursor-default"
           >
-            <span className="w-full truncate font-medium">{agent.name}</span>
+            <span className="w-full truncate font-medium">{agent.name || t`Subagent`}</span>
             {stateOf(agent, turnActive) === 'running' ? (
               <ActivityLineView
                 activity={describeCurrentActivity(agent.events, null)}
@@ -84,7 +98,7 @@ export function SubagentList({
               <span className="flex w-full min-w-0 items-center gap-1 text-muted-foreground">
                 {agent.state === 'done' && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
                 <span className="flex-shrink-0">{agent.state === 'done' ? <Trans>Done</Trans> : <Trans>Stopped</Trans>}</span>
-                <span className="min-w-0 truncate">{lastWords(agent)}</span>
+                <span className="min-w-0 truncate">{agent.last_words}</span>
               </span>
             )}
           </button>
@@ -108,7 +122,7 @@ export function SubagentList({
 
 interface SubagentStreamProps {
   items: FlowData[];
-  agent: SubagentSubstream;
+  agent: ShownSubagent;
   onBack: () => void;
   runningAs?: Agent | null;
   process?: AgenticProcess | null;
@@ -121,6 +135,7 @@ export function SubagentStream(props: SubagentStreamProps) {
 }
 
 function OneSubagentStream({ items, agent, onBack, runningAs, process }: SubagentStreamProps) {
+  const { t } = useLingui();
   const groups = useTurnGroups(items, agent.id);
   return (
     <div className="px-4 py-2">
@@ -134,9 +149,9 @@ function OneSubagentStream({ items, agent, onBack, runningAs, process }: Subagen
           <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
           <Trans>Main</Trans>
         </button>
-        <span className="min-w-0 truncate font-medium">{agent.name}</span>
+        <span className="min-w-0 truncate font-medium">{agent.name || t`Subagent`}</span>
       </div>
-      {!hasOutput(agent) && (
+      {!agent.has_output && (
         <p className="text-xs text-muted-foreground">
           <Trans>Live output is not available for this subagent.</Trans>
         </p>

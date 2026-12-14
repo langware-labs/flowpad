@@ -502,7 +502,7 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
-  const { subagents, selected, select, dismiss } = useSubagents(items);
+  const { subagents, selected, select, dismiss } = useSubagents(items, activeProcess);
   const messages = useMemo(() => {
     return items.filter((d) => {
       if (ownerOf(d)) return false;

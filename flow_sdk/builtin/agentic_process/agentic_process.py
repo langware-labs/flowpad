@@ -80,6 +80,11 @@ from flow_sdk.builtin.agentic_process.process_assets import (
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
+from flow_sdk.builtin.agentic_process.subagent_substreams import (
+    listed_subagents,
+    observe_subagent_frame,
+    start_subagent_turn,
+)
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
@@ -4876,6 +4881,7 @@ class AgenticProcess(Entity):
             try:
                 # The lock spans the turn, not the process: a worker parked on
                 # background work between turns holds none (see ``worker_turns``).
+                start_subagent_turn(str(self.id))
                 await turns.begin(announce=False)
                 # The turn is admitted: the status says so before the worker writes anything.
                 if self.apply_status(StatusEvent.TURN_STARTED):
@@ -5544,6 +5550,7 @@ class AgenticProcess(Entity):
                                             if not user_turn_landed.is_set():
                                                 # The worker took the prompt: the turn is in flight now,
                                                 # not when its next line lands (a running tool writes none).
+                                                start_subagent_turn(str(self.id))
                                                 await self.transition(StatusEvent.TURN_STARTED)
                                             user_turn_landed.set()
                                             # Framework-injected (isMeta) user lines — skill
@@ -5566,6 +5573,7 @@ class AgenticProcess(Entity):
                                             continue
 
                                         for fd in entry_to_flowdata(entry, observation_kind="live"):
+                                            await observe_subagent_frame(self, fd)
                                             await handler.on_flow_data(fd)
                                     emitted = len(entries)
                                     if provider_turn_complete:
@@ -7821,6 +7829,7 @@ class AgenticProcess(Entity):
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
         data["background_work"] = prompt_worker_parked(self.id)
+        data["subagents"] = [agent.model_dump(mode="json") for agent in listed_subagents(str(self.id))]
         data["ready_for_input"] = (
             ss.accepts_prompt(self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id))
             and not self.launch_blocked()
