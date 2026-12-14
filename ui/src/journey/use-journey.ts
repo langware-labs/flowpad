@@ -1,4 +1,5 @@
 import {
+  ContextEventType,
   dataContext,
   getMemoryJourney,
   isHubOnly,
@@ -119,6 +120,14 @@ export function useActiveJournal(): {
 
 const EMPTY_GRAPH = new JourneyGraph();
 
+const subscribeComputeNode = (cb: () => void) => {
+  dataContext.on(ContextEventType.CONTEXT_CHANGED, cb);
+  return () => {
+    dataContext.off(ContextEventType.CONTEXT_CHANGED, cb);
+  };
+};
+const getComputeNodeKey = () => dataContext.computeNodeTypeId?.toString() ?? null;
+
 /**
  * The journey's steps. Pure lifecycle: `journey.loadSteps()` owns the read and
  * the parse, this owns "which result is still wanted".
@@ -126,10 +135,11 @@ const EMPTY_GRAPH = new JourneyGraph();
 export function useJourneySteps(journey: Journey | null): { graph: JourneyGraph; loading: boolean } {
   const [graph, setGraph] = useState<JourneyGraph>(EMPTY_GRAPH);
   const [loading, setLoading] = useState(false);
-  // `loadSteps` resolves the compute node from dataContext, so a node that
-  // arrives AFTER mount has to re-trigger the read — otherwise the journey is
-  // stuck on the empty graph it returned before the node was known.
-  const nodeKey = dataContext.computeNodeTypeId?.toString() ?? null;
+  // `loadSteps` resolves the compute node from dataContext, so subscribe to
+  // context changes — a node that arrives AFTER mount must re-trigger the read,
+  // otherwise the journey stays stuck on the empty graph returned before the
+  // node was known.
+  const nodeKey = useSyncExternalStore(subscribeComputeNode, getComputeNodeKey, getComputeNodeKey);
 
   useEffect(() => {
     if (!journey) {

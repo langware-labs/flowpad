@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { dataManager, EventBus, Journey, JourneyGraph, JourneyJournal, ViewType, type JourneyStep } from '@sdk';
+import { ContextEventType, dataContext, dataManager, EventBus, Journey, JourneyGraph, JourneyJournal, TypeId, ViewType, type JourneyStep } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { VIBE_EXIT_MODE_SWITCH } from '@src/journey/probes/vibe-exit-mode-switch';
 import { useJourneyManager } from '@src/journey/useJourneyManager';
-import type { UseJourneyResult } from '@src/journey/use-journey';
+import { useJourneySteps, type UseJourneyResult } from '@src/journey/use-journey';
 
 const openDock = vi.fn();
 let mockCurrentDock: DockPointer | null = null;
@@ -158,5 +158,32 @@ describe('useJourneyManager — the user is the only mover', () => {
     document.body.appendChild(wand);
 
     await waitFor(() => expect(wentTo()).toBe(2));
+  });
+});
+
+describe('useJourneySteps — compute node reactivity', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('re-triggers loadSteps when computeNodeTypeId arrives after mount', async () => {
+    let currentNode: TypeId | null = null;
+    vi.spyOn(dataContext, 'getContextEntityTypeId').mockImplementation(() => currentNode);
+
+    const journey = new Journey({ id: JOURNEY_ID, name: 'Late node', asset_ref: '/tmp/late-node' });
+    const loadedGraph = new JourneyGraph({ steps: [makeStep('s1')] });
+    const loadSteps = vi
+      .spyOn(journey, 'loadSteps')
+      .mockImplementation(async () => (currentNode ? loadedGraph : new JourneyGraph()));
+
+    const { result } = renderHook(() => useJourneySteps(journey));
+    await waitFor(() => expect(loadSteps).toHaveBeenCalledTimes(1));
+    expect(result.current.graph.steps).toHaveLength(0);
+
+    act(() => {
+      currentNode = new TypeId('compute_node', '@local');
+      dataContext.emit(ContextEventType.CONTEXT_CHANGED, { computeNodeTypeId: currentNode });
+    });
+
+    await waitFor(() => expect(result.current.graph.steps.map((s) => s.node_id)).toEqual(['s1']));
+    expect(loadSteps).toHaveBeenCalledTimes(2);
   });
 });
