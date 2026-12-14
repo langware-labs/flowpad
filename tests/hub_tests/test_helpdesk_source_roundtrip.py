@@ -172,7 +172,10 @@ async def test_a_guest_ticket_reaches_the_desk_owner_as_a_message_source_and_the
         # The sent copy ingests onto the hub's id — one row per message, no twin.
         await _poll(source)
         rows = await FlowMessage.get_all({"conversation_id": ticket})
-        assert sorted(r.id for r in rows) == sorted([first["id"], reply["id"]])
+        # Every message the hub holds for the ticket -- the hub's own pickup line included -- once each.
+        on_hub = [m["id"] for m in await _hub_messages(base, hub_session["api_key"], ticket)]
+        assert {first["id"], reply["id"]} <= set(on_hub)
+        assert sorted(r.id for r in rows) == sorted(on_hub)
         loaded = await DataSource.get_one({"id": source.id})
         from flow_sdk.stream_inbox.projection import self_addresses
         sent_item = await SourceItem.find_existing(source.id, item.origin.model_copy(update={"key": reply["id"]}))
@@ -251,7 +254,7 @@ async def test_an_agent_owned_desk_answers_a_stranger(hub_session, bob_token, de
 
     nonce = f"okra{uuid.uuid4().hex[:8]}"
     ticket = await _open_ticket(base, bob_token, desk, f"Reply with exactly this word and nothing else: {nonce}")
-    await _pick_up(base, token, ticket)
+    # No pickup by the owner here: a person's pickup means a person handles the ticket, and the agent keeps quiet.
     guest_id = str((await _hub_messages(base, token, ticket))[0].get("sender_id") or "")
     try:
         # One poll drives the chain: pool → ingest → project → announce → turn → reply.

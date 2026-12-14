@@ -36,7 +36,7 @@ INDEXED_TYPES = {
     "project", "project_manifest", "prompt", "skill", "spec", "spreadsheet",
     "task", "todo_file", "trigger", "usage_report", "chart", "wizard", "workflow_run", "icon_pack",
     "qa_phase", "qa_test_file", "qa_test_case", "qa_cycle", "qa_iteration", "qa_test_execution", "rca",
-    "secret_manager", "browser_driver", "monitor",
+    "secret_manager", "browser_driver", "cloud_driver", "monitor",
 }
 
 FRONTMATTER_PORTABLE = ("subagent", "claude_md", "markdown")
@@ -118,7 +118,7 @@ def test_exact_capsule_native_derived_partition_and_parser_contract() -> None:
     # key. See `test_shipped_asset_declares_an_install_independent_key`.
     # Native JSON: the three reports + the entity documents `agent`, `asset_setup`, `compute_op`,
     # `data_source`, `data_schema`, the six QA types and `rca`, which carry their ids.
-    assert (len(capsule_types), len(native_types), len(derived_types)) == (24, 15, 20)
+    assert (len(capsule_types), len(native_types), len(derived_types)) == (24, 15, 21)
 
     for name in sorted(INDEXED_TYPES):
         info = _info(name)
@@ -302,6 +302,11 @@ def _deterministic_case(root: Path, type_name: str) -> tuple[FSRef, str, uuid.UU
         folder.mkdir()
         (folder / "browser_driver.json").write_text(json.dumps({"name": "agent"}), encoding="utf-8")
         return FSRef(folder), "browser_driver:agent", namespace
+    if type_name == "cloud_driver":
+        folder = root / "memcloud"
+        folder.mkdir()
+        (folder / "cloud_driver.json").write_text(json.dumps({"name": "memcloud"}), encoding="utf-8")
+        return FSRef(folder), "cloud_driver:memcloud", namespace
     if type_name == "dynamic_workflow":
         path.write_text("export const meta = {name: 'W'};", encoding="utf-8")
         return FSRef(path), f"dynamic_workflow:{path.resolve()}", namespace
@@ -330,7 +335,7 @@ DETERMINISTIC_TYPES = (
     "deepagents_session", "opencode_session",
     "data_driver", "dynamic_workflow", "markdown_index", "mcp_server",
     "plugin", "project", "spreadsheet", "document_file", "todo_file",
-    "workflow_run", "secret_manager", "browser_driver",
+    "workflow_run", "secret_manager", "browser_driver", "cloud_driver",
 )
 
 
@@ -394,11 +399,13 @@ SHIPPED_RELOCATABLE_TYPES = (
     "data_driver",
     "secret_manager",
     "browser_driver",
+    "cloud_driver",
     pytest.param("micro_app", marks=pytest.mark.xfail(strict=True, reason="needs an owner-scoped key; nine assets are named 'editor'")),
 )
 
 _SHIPPED_MANIFEST = {
     "browser_driver": ("browser_driver", "browser_driver.json", {"name": "agent", "title": "Agent browser"}),
+    "cloud_driver": ("cloud_driver", "cloud_driver.json", {"name": "memcloud", "title": "Mem cloud"}),
     "secret_manager": ("secret_manager", "secret_manager.json", {"name": "memvault", "title": "Mem vault"}),
     "data_driver": ("data_driver", "data_driver.json", {"schema": 1, "name": "rss", "title": "RSS / Atom"}),
     "micro_app": ("webapp", "webapp.json", {"schema": 1, "name": "editor", "title": "Editor"}),

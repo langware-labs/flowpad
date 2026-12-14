@@ -16,7 +16,7 @@ from flow_sdk.fs_store.indexer.functions._claude_projects import iter_claude_pro
 from flow_sdk.fs_store.indexer.functions.codex_projects import (
     _read_codex_projects_from_config,
 )
-from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import canonical_posix_path, scan_admits_project_folder
 from flow_sdk.instance_settings import get_instance_settings
 
 if TYPE_CHECKING:
@@ -118,7 +118,7 @@ async def get_known_projects(*, include_temp: bool = False) -> list[ProjectInfo]
     for proj in await get_cached_projects():
         mount = getattr(proj, "fs_storage_mount_path", None)
         cwd = canonical_posix_path(mount) if mount else ""
-        if not is_valid_project_cwd(cwd, include_temp=include_temp):
+        if not scan_admits_project_folder(cwd, include_temp=include_temp):
             continue
         infos.append(_entity_to_project_info(proj, cwd))
     return infos
@@ -192,7 +192,7 @@ def _iter_root_project_paths(workspace: Path, include_temp: bool) -> Iterator[Pa
                 continue
         except OSError:
             continue
-        if not is_valid_project_cwd(child, include_temp=include_temp):
+        if not scan_admits_project_folder(child, include_temp=include_temp):
             continue
         yield child
 
@@ -223,10 +223,7 @@ def iter_copilot_project_paths(include_temp: bool = False) -> Iterator[Path]:
     seen: set[str] = set()
     for workspace in root.glob("*/workspace.yaml"):
         cwd = _read_copilot_workspace_cwd(workspace)
-        if not cwd or not is_valid_project_cwd(
-            cwd,
-            include_temp=include_temp,
-        ):
+        if not cwd or not scan_admits_project_folder(cwd, include_temp=include_temp):
             continue
         canonical = canonical_posix_path(cwd)
         if not canonical or canonical in seen:
@@ -253,10 +250,7 @@ def scan_project_cwds(*, include_temp: bool = False) -> dict[str, tuple[str, ...
     def _scan(paths: Iterator[Path], worker: str | None) -> None:
         for path in paths:
             canonical = canonical_posix_path(path)
-            if not is_valid_project_cwd(
-                canonical,
-                include_temp=include_temp,
-            ):
+            if not scan_admits_project_folder(canonical, include_temp=include_temp):
                 continue
             workers = found.setdefault(canonical, [])
             # Workspace folders (worker=None) register as projects without a
@@ -313,7 +307,7 @@ async def join_projects(
     for proj in existing:
         if proj.fs_storage_mount_path:
             canonical = canonical_posix_path(proj.fs_storage_mount_path)
-            if is_valid_project_cwd(canonical, include_temp=include_temp):
+            if scan_admits_project_folder(canonical, include_temp=include_temp):
                 # FIRST match wins — the contract `Project.find_by_cwd` and
                 # `Project.index_by_mount` both document and implement. This used
                 # to overwrite, so when two rows shared a mount path (a duplicate
@@ -376,7 +370,7 @@ async def join_projects(
         # already drop temp cwds). Apply the same guard here so a Project
         # entity that was once materialized for a temp cwd (e.g. via an
         # include_temp=True indexer run) doesn't resurface in the picker.
-        if not is_valid_project_cwd(cwd, include_temp=include_temp):
+        if not scan_admits_project_folder(cwd, include_temp=include_temp):
             continue
         # A stale mount-root entity is tagged system=True by _entity_to_project_info
         # (via is_hidden_project) rather than dropped, so it lands in the hidden list.
@@ -406,10 +400,15 @@ async def get_all_scope_filter(
     ``_resolve_scoped_roots``, so the work the scan does becomes visible at
     the route boundary instead of buried inside the indexer registration table.
     """
-    from flow_sdk.server.search_filters import ScopeFilter  # noqa: PLC0415
     projects = await get_all_projects(
         include_temp=include_temp, create_missing=create_missing
     )
+    return scope_filter_for(projects)
+
+
+def scope_filter_for(projects: list[ProjectInfo]) -> "ScopeFilter":
+    """The user + ``projects`` ``ScopeFilter`` — for a caller that already holds the project list."""
+    from flow_sdk.server.search_filters import ScopeFilter  # noqa: PLC0415
     return ScopeFilter(
         user=True,
         projects=tuple(p.project_id for p in projects if p.project_id),
@@ -430,7 +429,7 @@ async def _materialize(
     stamped with it still resolve; ``info.project_id`` is updated to the new id.
     """
     from flow_sdk.builtin.project import Project
-    if not is_valid_project_cwd(info.cwd, include_temp=include_temp):
+    if not scan_admits_project_folder(info.cwd, include_temp=include_temp):
         return
     proj = Project.model_validate({
         "fs_storage_mount_path": info.cwd,

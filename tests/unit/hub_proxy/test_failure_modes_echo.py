@@ -142,10 +142,15 @@ async def test_a_list_too_long_for_the_request_finishes_and_prunes_after_the_ans
 
     echo_hub = no_invitations
     held = await _held_remote_conversation()
-    echo_hub.paged[CONVERSATIONS] = _hub_conversations(30)
+    rows = _hub_conversations(flow_message_action.RECONCILE_BATCH + 1)
+    echo_hub.paged[CONVERSATIONS] = rows
     monkeypatch.setattr(flow_message_action, "FOREGROUND_RECONCILE_S", 0.0)
 
     data = await _conversation_list()
+    # Even when the walk spends the budget, the newest batch is ready and the oldest row waits.
+    visible = {c["id"] for c in data["conversations"]}
+    assert rows[0]["id"] not in visible
+    assert {row["id"] for row in rows[1:]} <= visible
     assert data["pruned_ids"] == [], "pruned before every hub row was in"
     assert await Conversation.get_by_id(held.id) is not None
     await flow_message_action._deferred_reconcile

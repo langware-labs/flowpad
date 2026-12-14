@@ -92,8 +92,8 @@ endpoint the UI uses.
 **A task for the person ("message X and open a task for them"):** add `--task "<task title>"` to
 `flow conversation send` or `flow conversation new`. The task goes to the person the message goes
 to, the message carries it, and the conversation becomes the task's conversation; the message text
-is the task's description. With several people in the conversation, name the owner:
-`--task-owner <email or name>`. The answer carries `task_id`. Never `flow task create` for a
+is the task's description. The person needs no email: a conversation's member is known by their hub
+user id. With several people in the conversation, name the owner: `--task-owner <name, email or user id>`. The answer carries `task_id`. Never `flow task create` for a
 person: that one hands work to an agent.
 
 ## Step 0 — resolve the backend port

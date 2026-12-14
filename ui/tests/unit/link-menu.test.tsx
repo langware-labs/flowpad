@@ -41,7 +41,7 @@ vi.mock('@src/navigation', () => ({
     navigation: {
       openLink: mocks.openLink,
       openLinkInBrowser: vi.fn(),
-      openLinkInVibe: vi.fn(),
+      enterVibe: vi.fn(),
       openLinkInBrowserProfile: mocks.openLinkInBrowserProfile,
     },
   }),

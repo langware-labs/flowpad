@@ -23,7 +23,7 @@ import type { VibeWorkspaceSession } from '@src/pages/flow-page/use-vibe-workspa
  * `VibeWorkspace`, the real `VibeChatPane` behind the real `New` pill, and the
  * real `createVibeProcessForProject` — so the create-then-navigate ORDER that
  * opens the window is the product's own. The backend round trip is a deferred
- * the test holds open (that IS the in-flight window) and `openShellProcess`
+ * the test holds open (that IS the in-flight window) and `enterVibe`
  * rebinds the harness session, which is what the router does with the URL.
  */
 
@@ -35,7 +35,7 @@ const { OLD_ID, NEW_ID, PROJECT_ID } = vi.hoisted(() => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-  openShellProcess: vi.fn(),
+  enterVibe: vi.fn(),
   openDock: vi.fn(),
   openShell: vi.fn(),
   startNewSession: vi.fn(),
@@ -58,7 +58,7 @@ vi.mock('@src/navigation/useDockNavigation', () => {
     useDockNavigation: () => ({
       currentDock: dock,
       navigation: {
-        openShellProcess: mocks.openShellProcess,
+        enterVibe: mocks.enterVibe,
         openDock: mocks.openDock,
         openShell: mocks.openShell,
       },
@@ -128,7 +128,7 @@ vi.mock('@src/components/ui/resizable', () => ({
 
 import { VibeWorkspace } from '@src/pages/flow-page/vibe-workspace';
 
-/** The router leg: `openShellProcess` moves the URL, the workspace re-binds. */
+/** The router leg: `enterVibe` moves the URL, the workspace re-binds. */
 function Harness() {
   const [processId, setProcessId] = useState(OLD_ID);
   useEffect(() => {
@@ -187,7 +187,7 @@ beforeEach(() => {
   mocks.hosted.set(NEW_ID, newProcess);
   created = deferred<AgenticProcess>();
   mocks.createProcess.mockImplementation(() => created.promise);
-  mocks.openShellProcess.mockImplementation((id: string) => mocks.rebind?.(id));
+  mocks.enterVibe.mockImplementation(({ processId }: { processId: string }) => mocks.rebind?.(processId));
   vi.spyOn(ComputeNode, 'getById').mockResolvedValue({ createProcess: mocks.createProcess } as never);
   // The persona embed is I/O around the create, not part of the race.
   vi.spyOn(apiClient, 'get').mockResolvedValue([] as never);
@@ -197,7 +197,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  mocks.openShellProcess.mockReset();
+  mocks.enterVibe.mockReset();
   mocks.openDock.mockReset();
   mocks.startNewSession.mockReset();
   mocks.createProcess.mockReset();
@@ -222,7 +222,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
 
     // The window: creation is in flight, the URL still names the OLD process.
     expect(mocks.startNewSession).toHaveBeenCalled();
-    expect(mocks.openShellProcess).not.toHaveBeenCalled();
+    expect(mocks.enterVibe).not.toHaveBeenCalled();
     expect(chips()[0].disabled).toBe(true);
     expect(composerDisabled()).toBe('true');
 
@@ -233,7 +233,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
 
     await landNewProcess();
     await waitFor(() =>
-      expect(mocks.openShellProcess).toHaveBeenCalledWith(NEW_ID, expect.anything()),
+      expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: NEW_ID }),
     );
     await waitFor(() => expect(chips()[0].disabled).toBe(false));
     expect(composerDisabled()).toBe('false');

@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.flowpad_types.enums import WorkerType
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import INSTRUCTION_FILES
-from tests.long_tests.conftest import fund_worker_without_a_login
 from tests.long_tests.test_claude_cli import _serve_process_hook_route
 from tests.test_settings import test_service_config
 
@@ -62,11 +62,6 @@ async def test_process_hook_acceptance_uses_real_vendor(
     reset_instance_settings()
     settings = get_instance_settings()
     await run_discovery([capability_kind])
-    if worker_type == "opencode":  # funded after the instance moved: the binding lives in it
-        await fund_worker_without_a_login("opencode", even_with_device_login=True)
-
-    cli_config = {"permission_mode": "bypassPermissions"}
-    # Codex on its device login has no native size (``_model_tier.model_for``): its vendor chooses.
     # Beside the records, not above them: Copilot (1.0.120) runs no hook of a plugin that sits inside the workdir.
     workdir = tmp_path / "workdir"
     workdir.mkdir()
@@ -76,7 +71,7 @@ async def test_process_hook_acceptance_uses_real_vendor(
         visible=False,
         pty_mode=False,
         load_flowpad_assistant=False,
-        cli_config=cli_config,
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
     ).save()
 
     reports = []

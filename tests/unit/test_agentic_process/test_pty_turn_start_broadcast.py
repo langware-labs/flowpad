@@ -131,3 +131,37 @@ async def test_a_headless_session_is_left_to_its_prompt_path(initialize_test_db,
             await flush
         except (asyncio.CancelledError, Exception):
             pass
+
+
+@pytest.mark.asyncio
+async def test_a_refused_switch_gives_the_client_the_busy_edge_it_missed(initialize_test_db, monkeypatch) -> None:
+    """A headless turn broadcasts its end from inside its task, before the task's
+    tail is done: a client reading idle asks for a switch, gets 409'd, and only
+    retries on a busy→idle edge. The refusal must broadcast busy, and the task's
+    end then gives the idle edge back."""
+    from flow_sdk.builtin.agentic_process.agentic_process import _DETACHED_TASKS, register_prompt_task
+
+    ap, _path = await _idle_pty_process()
+    ap.pty_mode = False
+    await ap.save(notify=False)
+
+    statuses: list[str] = []
+
+    async def _record(self: AgenticProcess) -> None:
+        statuses.append(self.status)
+
+    monkeypatch.setattr(AgenticProcess, "notify_updated", _record)
+    tail = asyncio.Event()
+    task = asyncio.create_task(tail.wait())
+    register_prompt_task(ap.id, task, on_done=ap.settle_ended_turn)
+    assert is_turn_busy(ap) and not ss.is_working(ap.status), "precondition: busy, but the client was told idle"
+
+    refusal = await ap._reject_if_turn_in_flight()
+    assert refusal is not None and refusal.status_code == 409
+    assert statuses and ss.is_working(statuses[-1]), f"the refusal must broadcast the busy edge: {statuses}"
+
+    tail.set()
+    await task
+    await asyncio.sleep(0)  # the done-callback schedules the settle
+    await asyncio.gather(*_DETACHED_TASKS)
+    assert not ss.is_working(statuses[-1]), f"the task's end must broadcast idle again: {statuses}"

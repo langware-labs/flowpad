@@ -1288,7 +1288,15 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         a name no visible project holds — a clone's folder name becomes its project's name."""
         from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
-        return await Project.free_name(leaf, taken=lambda name: cls._next_free_leaf(name, base=base) != name)
+        return await Project.free_name(leaf, taken=lambda name: cls._leaf_taken(name, base=base))
+
+    @classmethod
+    def _leaf_taken(cls, leaf: str, base: str | None = None) -> bool:
+        """Is the folder a clone of ``leaf`` would take already claimed? Compared to the
+        leaf the slot actually uses (spaces → dashes), never the raw name."""
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
+        return cls._next_free_leaf(leaf, base=base) != clone_leaf(leaf)
 
     @staticmethod
     def _next_free_leaf(leaf: str, base: str | None = None) -> str:
@@ -1600,7 +1608,9 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         if error:
             return error
         suggested = self._next_free_leaf(name, base=workspace_root)
-        return ApiSuccessResponse(data={"available": suggested == name, "suggested": suggested})
+        return ApiSuccessResponse(
+            data={"available": not self._leaf_taken(name, base=workspace_root), "suggested": suggested}
+        )
 
     @action.post(action_name="set-default-project")
     async def _set_default_project_action(self) -> ApiResponse:

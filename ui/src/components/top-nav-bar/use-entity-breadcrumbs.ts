@@ -36,7 +36,6 @@ import { useContext } from '@src/hooks/useContext';
 import { userCrumbLabel } from './user-crumb-label';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { parseDataSourcesPointer } from '@src/components/data-sources/data-sources-pointer';
 import { bareKind, DATA_SCHEMA_TYPE } from '@src/components/schema-tree/schema-tree-model';
 import { parseSchemaTreePointer, SOURCE_SEGMENT } from '@src/components/schema-tree/schema-tree-pointer';
@@ -507,7 +506,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
           ? entityLabel(hostProcess as AnyEntity, hostProcessTypeId)
           : labelForType(AgenticProcess.type),
         Icon: iconForType(AgenticProcess.type),
-        pointer: DockPointer.forShell(hostProcessId ?? undefined).withViewMode(ViewMode.Vibe),
+        pointer: DockPointer.forVibeSession(hostProcessTypeId.id),
         kind: 'ancestor',
       });
     }

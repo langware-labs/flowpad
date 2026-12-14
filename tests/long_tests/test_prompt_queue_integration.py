@@ -16,17 +16,16 @@ import uuid
 
 import pytest
 
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input
+from flow_sdk.builtin.faas.compute_node import ComputeNode
+from tests.long_tests._llm_default import process_kwargs
 from tests.test_settings import test_service_config
 
 pytestmark = pytest.mark.skipif(
     not test_service_config.deep_testing,
     reason="Skipping long tests when DEEP_TESTING is disabled",
 )
-
-from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
-from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input
-from flow_sdk.builtin.faas.compute_node import ComputeNode
 
 
 @pytest.mark.asyncio
@@ -45,7 +44,8 @@ async def test_prompt_queue_drains_into_worker(bootstrapped_client, tmp_path, pt
 
     process = AgenticProcess(
         compute_node_id=f"compute_node-{cn.id}",
-        cli_config={"permission_mode": "bypassPermissions", "model": ModelTier.SM.value},
+        worker_type="claude_code",
+        **await process_kwargs("claude", cli_config={"permission_mode": "bypassPermissions"}),
         workdir=str(tmp_path),
         pty_mode=pty_mode,
         visible=pty_mode,

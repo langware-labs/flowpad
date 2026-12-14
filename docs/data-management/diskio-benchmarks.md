@@ -43,7 +43,7 @@ measurements of thirteen candidate pieces (most of which stay Python) are in
 | Git status with line counts | 260 ms, 5 spawns | **227 ms, 1 spawn** | 181 ms | 1.15x | — |
 | Git status, dirty tree with untracked files | 8 spawns | **2 spawns** | 2 | — | — |
 | Protected-path check (`is_protected_path`) | 145 µs | **44 µs** | 44 µs | **3.3x** | — |
-| Project-cwd check (`is_valid_project_cwd`) | 249 µs | **71 µs** | 71 µs | **3.5x** | — |
+| Project-cwd check (`is_indexable_project_folder`) | 249 µs | **71 µs** | 71 µs | **3.5x** | — |
 
 End to end, one real project (271 records) into a fresh database:
 

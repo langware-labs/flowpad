@@ -56,6 +56,7 @@ SHAPE_PACKAGES = (
     "flow_sdk.secrets",
     "flow_sdk.server",
     "flow_sdk.sources",
+    "flow_sdk.stream_inbox",
 )
 
 

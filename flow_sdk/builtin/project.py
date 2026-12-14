@@ -40,6 +40,7 @@ from flow_sdk.core.project_status import changes_status as _changes_status
 from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
+from flow_sdk.db.load_context import stored_row_load_active
 from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
 from flow_sdk.fs_store.operations.all_projects import invalidate_projects_cache
 from flow_sdk.fs_store.origin.field import as_project_origin
@@ -49,7 +50,7 @@ from flow_sdk.fs_store.path_utils import (
     canonical_posix_path,
     is_path_under,
     is_protected_path,
-    is_valid_project_cwd,
+    is_valid_project_folder,
     legacy_project_scope_id,
 )
 from flow_sdk.fs_store.type_id import TypeId
@@ -1580,6 +1581,10 @@ class Project(SetupSkippable, Entity):
         # project on every recipient. Only canonicalize an explicit path below.
         if self.remote and not self.fs_storage_mount_path:
             return self
+        # A row read back from the database holds the path this validator already resolved when
+        # it was written. Resolving it again is filesystem work on every load of every project.
+        if self.fs_storage_mount_path and stored_row_load_active():
+            return self
         if self.name and not self.fs_storage_mount_path:
             if os.path.isabs(self.name) or ntpath.isabs(self.name):
                 # Name is an absolute path - use it directly as mount path
@@ -1708,40 +1713,23 @@ class Project(SetupSkippable, Entity):
 
     @classmethod
     async def find_by_cwd(cls, cwd: str) -> "Project | None":
-        """Find an existing Project whose ``fs_storage_mount_path`` matches the
-        given canonical posix cwd. Returns the first match, or ``None``.
+        """The Project whose ``fs_storage_mount_path`` is the given cwd, or ``None``.
 
         This is the natural key for project dedup. Callers that mint a fresh
         Project should always check find_by_cwd first; idempotent upsert is
         ``find_by_cwd or save-new``.
 
-        The natural key is QUERIED, not scanned. Loading every Project to
-        compare paths in Python cost 692ms on a 1,664-project instance — the
-        table read hydrates every row into a model and re-runs
-        ``canonical_posix_path`` (a ``Path.resolve()``, i.e. filesystem
-        syscalls) per row. The same lookup as a filter is 4ms. This sits on the
-        session-open path (``recover_by_path`` → ``get_by_worker_id``), so the
-        difference is felt as navigation latency.
-
-        The stored value is compared as-is because it is written canonical;
-        the handful of legacy rows that are not fall through to the original
-        scan, so resolution is unchanged — only a hit got cheap. A genuine
-        miss still pays the scan, exactly as before.
+        The natural key is QUERIED, never scanned: a mount is stored canonical
+        (the validator on write; ``_tidy_project_rows`` at startup for a row
+        older than that), so a miss on the query is a miss. A turn in a new
+        folder is always a miss, and scanning every project there froze the
+        event loop once an eval had left 2,600 of them (2026-12-13).
         """
         if not cwd:
             return None
-        if not is_valid_project_cwd(cwd, include_temp=True):
+        if not is_valid_project_folder(cwd):
             return None
-        canonical = canonical_posix_path(cwd)
-        if (owner := next(iter(await cls._mount_owners(canonical)), None)) is not None:
-            return owner
-
-        existing = await cls.get_all()
-        for proj in existing:
-            mp = proj.fs_storage_mount_path
-            if mp and is_valid_project_cwd(mp, include_temp=True) and canonical_posix_path(mp) == canonical:
-                return proj
-        return None
+        return next(iter(await cls._mount_owners(canonical_posix_path(cwd))), None)
 
     @classmethod
     async def _mount_owners(cls, canonical: str) -> list["Project"]:
@@ -1757,7 +1745,7 @@ class Project(SetupSkippable, Entity):
         return [
             p
             for p in matches
-            if p.fs_storage_mount_path and is_valid_project_cwd(p.fs_storage_mount_path, include_temp=True)
+            if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)
         ]
 
     @classmethod
@@ -1774,7 +1762,7 @@ class Project(SetupSkippable, Entity):
         owners = [
             p
             for p in matches
-            if p.fs_storage_mount_path and is_valid_project_cwd(p.fs_storage_mount_path, include_temp=True)
+            if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)
         ]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
 
@@ -1789,8 +1777,8 @@ class Project(SetupSkippable, Entity):
     async def index_by_mount(cls) -> dict[str, "Project"]:
         """One read → ``{canonical_mount: Project}``, for resolving MANY paths.
 
-        ``find_by_cwd`` is O(all projects) *per call*; a caller resolving a whole
-        tree of paths with it does one full table read per path. This is the
+        ``find_by_cwd`` is one query *per call*; a caller resolving a whole tree
+        of paths with it does one query per path. This is the
         object-carrying twin of ``indexer.roots.load_project_mounts()``, which
         returns ``(mount, id)`` pairs only — callers that must then read each
         project's fields (``context_dir_infos``, ``name``) need the entities.
@@ -1802,7 +1790,7 @@ class Project(SetupSkippable, Entity):
         out: dict[str, Project] = {}
         for proj in await cls.get_all():
             mount = proj.fs_storage_mount_path
-            if not mount or not is_valid_project_cwd(mount, include_temp=True):
+            if not mount or not is_valid_project_folder(mount):
                 continue
             key = mount_key(mount)
             if key and key not in out:
@@ -1829,7 +1817,7 @@ class Project(SetupSkippable, Entity):
         if not path:
             return None
 
-        if not is_valid_project_cwd(path, include_temp=True):
+        if not is_valid_project_folder(path):
             return None
         canonical = canonical_posix_path(path)
 
@@ -1878,10 +1866,7 @@ class Project(SetupSkippable, Entity):
             if name and (os.path.isabs(name) or ntpath.isabs(name)):
                 mount_path = name
 
-        if mount_path and not is_valid_project_cwd(
-            mount_path,
-            include_temp=True,
-        ):
+        if mount_path and not is_valid_project_folder(mount_path):
             return None
 
         # A record with no path is LOCATIONLESS — never fall through to a
@@ -2088,7 +2073,6 @@ class Project(SetupSkippable, Entity):
         """Put the project folder into this project's hub-hosted repository and make that
         the hub row's origin. The LOCAL row keeps its own git origin: only recipients read
         the hub's. Git ignore rules apply even when the folder is not a checkout."""
-        from flow_sdk.assets.git_publish import GitAuthor  # noqa: PLC0415
         from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root, sync_project_with_hub  # noqa: PLC0415
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
         from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
@@ -2105,7 +2089,6 @@ class Project(SetupSkippable, Entity):
             raise RuntimeError("Cloud login required to share through the hub repository")
         request_info = get_current_request_info()
         actor = request_info.someone_typeid if request_info else None
-        author = await actor_author(actor) if actor else GitAuthor(name="FlowPad User", email="flowpad@local.invalid")
         await sync_project_with_hub(
             mirror=HubRepoMirror(
                 root=mirror_root(origin.repo_id),
@@ -2116,7 +2099,7 @@ class Project(SetupSkippable, Entity):
                 token=token,
             ),
             checkout=mount,
-            author=author,
+            author=actor_author(actor),
             project_typeid=str(self.typeid),
         )
         # No origin write: the hub serves a hosted project's own repo as its origin.
@@ -3208,7 +3191,7 @@ class Project(SetupSkippable, Entity):
         return links
 
     def _refuse_unloadable_mount(self) -> None:
-        """Refuse a folder the startup sweep never loads (``is_valid_project_cwd``, the same test
+        """Refuse a folder the startup sweep never loads (``is_valid_project_folder``, the same test
         ``ensure_project_namespace`` applies), instead of a project that silently loses its kinds on restart."""
         mount = self.fs_storage_mount_path
         if self.remote or self.system or self.hidden or not mount:
@@ -3217,7 +3200,7 @@ class Project(SetupSkippable, Entity):
 
         flow_home = get_instance_settings().flow_home
         under_state = flow_home and Path(canonical_posix_path(mount)).is_relative_to(canonical_posix_path(flow_home))
-        if under_state and not is_valid_project_cwd(mount, include_temp=True):
+        if under_state and not is_valid_project_folder(mount):
             raise UnloadableProjectPathError(
                 f"{mount} is inside Flowpad's own state, which is never loaded as a project; "
                 "put the project in the workspace or another folder of yours"
@@ -4499,16 +4482,17 @@ class Project(SetupSkippable, Entity):
         await close_each("tab", [t for t in tabs if str(getattr(t, "project_id", None) or "") == pid])
         await broadcast_tabs_changed()
 
-    def _child_record_metas(self) -> list[dict]:
-        """The ``metadata.json`` of every on-disk record whose ``project_id`` is this
-        project, including shadow-only ones with no row (the delete reads rows from the
+    @staticmethod
+    def _record_metas_of(project_ids: set[str]) -> list[dict]:
+        """The ``metadata.json`` of every on-disk record whose ``project_id`` is one of these
+        projects, including shadow-only ones with no row (the delete reads rows from the
         DB and uses this only for those, and for a folder unindex). Malformed records and
-        the project's own are skipped. Blocking — it reads every record on the instance."""
+        the projects' own are skipped. Blocking — it reads every record on the instance,
+        once however many projects are asked about."""
         import json  # noqa: PLC0415
 
         from flow_sdk.fs_store import get_default_records_root  # noqa: PLC0415
 
-        pid = str(self.id)
         records_root = get_default_records_root()
         metas: list[dict] = []
         if not records_root.exists():
@@ -4524,21 +4508,22 @@ class Project(SetupSkippable, Entity):
                     data = json.loads(meta_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
-                if data.get("project_id") != pid:
+                if data.get("project_id") not in project_ids:
                     continue
-                if not data.get("type") or not data.get("id") or data.get("id") == pid:
+                if not data.get("type") or not data.get("id") or data.get("id") in project_ids:
                     continue
                 metas.append(data)
         return metas
 
-    async def _sweep_shadow_orphans(self, done: set[str]) -> int:
-        """Destroy this project's records that exist only on disk — the ones the
-        delete's DB query could not see. Reads every record, so it runs in a thread
+    @classmethod
+    async def _sweep_shadow_orphans(cls, project_ids: set[str], done: set[str]) -> int:
+        """Destroy the records of these deleted projects that exist only on disk — the ones
+        the delete's DB query could not see. Reads every record, so it runs in a thread
         after the delete has answered. Returns how many were removed."""
         from flow_sdk.fs_store import FSRecord  # noqa: PLC0415
 
         removed = 0
-        for meta in await asyncio.to_thread(self._child_record_metas):
+        for meta in await asyncio.to_thread(cls._record_metas_of, project_ids):
             if meta["id"] in done:
                 continue
             try:
@@ -4559,7 +4544,7 @@ class Project(SetupSkippable, Entity):
 
         root = canonical_posix_path(root)
         dropped = 0
-        for meta in await asyncio.to_thread(self._child_record_metas):
+        for meta in await asyncio.to_thread(self._record_metas_of, {str(self.id)}):
             asset = meta.get("asset_ref")
             if not isinstance(asset, str) or not is_path_under(canonical_posix_path(asset), root):
                 continue
@@ -4579,6 +4564,7 @@ class Project(SetupSkippable, Entity):
         folder: str = "rmtree",
         delete_chats: bool = True,
         harness_index: "HarnessIndex | None" = None,
+        sweep_orphans: bool = True,
     ) -> dict:
         """Permanently delete this project and everything that belongs to it.
 
@@ -4596,6 +4582,8 @@ class Project(SetupSkippable, Entity):
         for this cwd. When False, the chat files survive removal of their index
         rows and can be discovered again. ``harness_index`` lets bulk cleanup
         reuse its single scan of the native stores.
+        ``sweep_orphans=False`` is for a caller deleting many projects, which runs
+        ``_sweep_shadow_orphans`` once for all of them: the sweep reads every record.
 
         Irreversible. Removes, for the project and for every indexed record
         whose ``project_id`` is this project:
@@ -4750,7 +4738,10 @@ class Project(SetupSkippable, Entity):
         #    query above; sweep them off the request path.
         from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
-        create_detached_task(self._sweep_shadow_orphans({m["id"] for m in targets}), name=f"project-orphans-{pid}")
+        if sweep_orphans:
+            create_detached_task(
+                self._sweep_shadow_orphans({pid}, {m["id"] for m in targets}), name=f"project-orphans-{pid}"
+            )
 
         return {
             "project_id": pid,

@@ -6,9 +6,21 @@ Conversations tab (scoped).
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
+
+
+@pytest.mark.asyncio
+async def test_concurrent_rosters_learn_one_new_contact():
+    from flow_sdk.builtin.user import User
+
+    email = "shared-participant@example.com"
+    contacts = await asyncio.gather(*(User.upsert_contact(email=email) for _ in range(5)))
+    assert len({c.id for c in contacts}) == 1
+    assert len(await User.get_all({"email": email})) == 1
 
 
 @pytest.mark.asyncio
@@ -204,6 +216,21 @@ async def test_rows_already_sharing_a_hub_id_fold_on_the_next_sighting():
     rows = await User.get_all({"user_id": "hub-erez"})
     assert [u.id for u in rows] == [kept.id]
     assert kept.email == "erez@example.com"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_sender_still_in_two_rows_is_found_not_an_error():
+    """An inbound message's trust check reads the sender before any sighting folds the rows: two rows
+    holding the hub id must resolve to one contact, or the message is never persisted."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+
+    await User(user_id="hub-noa", name="Noa").save()
+    await User(user_id="hub-noa", email="noa@example.com", name="Noa").save()
+
+    found = await User.find_for_sender(MessageSender.user("hub-noa"))
+    assert found is not None and found.user_id == "hub-noa"
 
 
 @pytest.mark.asyncio

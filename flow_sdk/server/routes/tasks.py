@@ -54,16 +54,16 @@ async def create_task(request: Request):
     body = await _body(request)
     caller = await caller_of(body.get("caller"))
     thread = str(body.get("thread") or "")
-    origin_conversation = caller.conversation_id if thread in ("", "current") else thread
-    origin_session = str(getattr(caller.process, "target_typeid_str", "") or "") if caller.process is not None else ""
+    conversation_id = caller.conversation_id if thread in ("", "current") else thread
+    reporter_session = str(getattr(caller.process, "target_typeid_str", "") or "") if caller.process is not None else ""
     try:
         task = await ledger.create(
             title=str(body.get("title") or ""),
             brief=str(body.get("brief") or ""),
             creator=caller.principal,
             owner=str(body.get("owner") or ""),
-            origin_conversation=origin_conversation,
-            origin_session=origin_session if thread in ("", "current") else "",
+            conversation_id=conversation_id,
+            reporter_session=reporter_session if thread in ("", "current") else "",
             project_id=caller.project_id,
             budget_usd=body.get("budget_usd"),
             budget_turns=body.get("budget_turns"),
@@ -82,7 +82,7 @@ async def list_tasks(request: Request, caller: str = "", mine: bool = False, thr
     who = await caller_of(caller)
     conversation = who.conversation_id if thread == "current" else thread
     rows = await ledger.open_tasks(
-        principal=who.principal if (mine or not all) else "", origin_conversation=conversation
+        principal=who.principal if (mine or not all) else "", conversation_id=conversation
     )
     return ApiSuccessResponse(data={"principal": who.principal, "tasks": [ledger.summary(t) for t in rows]})
 
@@ -139,7 +139,7 @@ async def set_task_status(request: Request):
     except HelpTaskStatusError as exc:
         return ApiFailResponse(message=str(exc))
     return ApiSuccessResponse(
-        data={"id": task.id, "title": task.title, "status": str(task.status), "origin_conversation": task.origin_conversation}
+        data={"id": task.id, "title": task.title, "status": str(task.status), "conversation_id": task.conversation_id}
     )
 
 

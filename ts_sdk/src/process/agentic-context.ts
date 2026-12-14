@@ -47,6 +47,9 @@ export interface AgenticContext {
   /** LLM model to use for agentic computation */
   model?: string;
 
+  /** Optional reasoning effort for workers that support it. */
+  effort?: string;
+
   /** Maximum thinking tokens for extended reasoning */
   maxThinkingTokens?: number;
 
@@ -164,6 +167,7 @@ export function serializeAgenticContext(ctx: AgenticContext): Record<string, unk
     workdir: ctx.workdir,
     env_vars: ctx.envVars || {},
     model: ctx.model,
+    ...(ctx.effort !== undefined ? { effort: ctx.effort } : {}),
     max_thinking_tokens: ctx.maxThinkingTokens ?? 1024,
     permission_mode: ctx.permissionMode ?? 'bypassPermissions',
     project_id: ctx.projectId,

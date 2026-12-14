@@ -183,10 +183,7 @@ export function useJourneyManager(state: UseJourneyResult): JourneyManagerView {
   const openTerminal = useCallback(async () => {
     if (!journeyRoot) return null;
     // openNewShell already navigates to the new shell when we don't opt out.
-    const result = await navigation.openNewShell({
-      viewMode: ViewMode.Vibe,
-      cwd: journeyRoot,
-    });
+    const result = await navigation.openNewShellInVibe({ cwd: journeyRoot });
     return result?.shellId ?? null;
   }, [navigation, journeyRoot]);
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConversationMessage } from '@sdk/entities/conversation';
-import { taskTitleFromText, type Task } from '@sdk/entities/task';
+import { Task, taskTitleFromText } from '@sdk/entities/task';
 import { MemoryRouter } from 'react-router';
 import { MessageBubble } from '@src/components/conversation/MessageBubble';
 
@@ -63,5 +63,26 @@ describe('Task it', () => {
     expect(title.length).toBeLessThanOrEqual(80);
     expect(title.endsWith('…')).toBe(true);
     expect(title).not.toMatch(/ …$/);
+  });
+
+  it('links the task to its message and conversation, and the conversation asks for its tasks by that link', () => {
+    const conv = 'c0000001-0000-4000-8000-000000000001';
+    const msg = 'a0000001-0000-4000-8000-000000000001';
+    const task = new Task({
+      id: crypto.randomUUID(),
+      type: 'task',
+      title: 't',
+      shared_context_entities: [`conversation-${conv}`, `flow_message-${msg}`],
+    } as never);
+    expect([task.conversationId, task.messageId]).toEqual([conv, msg]);
+    expect((task.toJSON() as { shared_context_entities: string[] }).shared_context_entities).toEqual([
+      `conversation-${conv}`,
+      `flow_message-${msg}`,
+    ]);
+    expect(new Task({ id: crypto.randomUUID(), type: 'task', title: 'old' }).conversationId).toBeNull();
+    expect(Task.ofConversation(conv).query!.toJSON().filter.match).toEqual({
+      op: '$EDGE',
+      operands: ['context', 'shared', 'out', `conversation-${conv}`],
+    });
   });
 });

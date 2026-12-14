@@ -175,6 +175,11 @@ async def ask_for_help() -> ApiResponse:
     if running:
         pass
     elif background:
+        # The person is told at once: the task goes to them and the conversation is shared now; only the
+        # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
+        for conv, _task, _opening in answers:
+            if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
+                await conv.open_on_hub_only()
         _in_background(_diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), answers[0][0].id)
     else:
         for conv, _task, _opening in answers:
@@ -406,9 +411,8 @@ async def _dependencies_said(project_id: Optional[str]) -> str:
 
 
 async def _diagnose(ask: AskForHelpRequest):
-    """The request's diagnosis. ``repair`` runs the repairing agent (``flow diagnose``'s runner, which also
-    posts its Home-feed card); ``report`` runs the describing one. Neither raises: a failed run answers the
-    baseline the checks found."""
+    """Report requests use the project's checks. Diagnose & fix uses the CLI agent
+    to assess shared requests and attempt repairs only for private requests."""
     from flow_sdk.diagnose import DiagnosePurpose, build_flow_context, run_diagnose  # noqa: PLC0415
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec  # noqa: PLC0415
 
@@ -422,11 +426,13 @@ async def _diagnose(ask: AskForHelpRequest):
             if event and event.get("type") == "done":
                 done.append(event)
 
+        triage = bool(ask.recipients)
         await _run_diagnose(
             ask.text,
             DEFAULT_TRANSCRIPT_TIMEOUT_S,
             emit=emit,
-            prompt_extra=_REPAIR_ASK + await _dependencies_said(ask.project_id),
+            triage=triage,
+            prompt_extra="" if triage else _REPAIR_ASK + await _dependencies_said(ask.project_id),
             project_id=ask.project_id,
             connection_id=ask.connection_id,
             feed=False,
@@ -958,7 +964,7 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
 
 
 async def _task_of(conv_id: str) -> Optional[Task]:
-    rows = await Task.get_all(QueryFilter(match={"origin_conversation": conv_id}, limit=1))
+    rows = await Task.of_conversation(conv_id)
     return rows[0] if rows else None
 
 
@@ -983,9 +989,10 @@ async def _write_task(ask: AskForHelpRequest, conv_id: str, someone) -> Task:
             title=base if n == 1 else f"{base} ({n})",
             description=ask.text,
             kind=TaskKind.VIBE,
-            assignee=recipient.email or recipient.user_id,
-            origin_conversation=conv_id,
+            assignee_id=recipient.user_id or None,
+            assignee=recipient.email or None,
         )
+        task.link_conversation(conv_id)
         if project is not None:
             task.project_id = project.id
         try:
@@ -1141,8 +1148,9 @@ async def _open_person_ask(conv: Conversation, opening: FlowMessage) -> None:
     email, user_id = member.get("email"), member.get("user_id")
     task = await _task_of(conv.id)
     if task is not None:
-        if not task.reporter:
-            task.reporter = await _my_email()
+        from flow_sdk.tasks.identity import local_email, local_user_id  # noqa: PLC0415
+
+        task.reporter_id, task.reporter = task.reporter_as(local_user_id(), local_email())
         await assign_on_hub(task, email=email, user_id=user_id, message=opening.text, someone_typeid=None)
     if not await resolve_hub_credential():
         raise HubError(0, "signed out", kind=HubFailureKind.SIGNED_OUT)
@@ -1271,8 +1279,8 @@ async def help_requests() -> ApiResponse:
     match = {"origin_project_id": project_id} if project_id else {}
     convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
     task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
-    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.origin_conversation]
-    task_ids = sorted({str(t.origin_conversation) for t in tasks})
+    tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
+    task_ids = sorted({str(t.conversation_id) for t in tasks})
     task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
         match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
     openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
@@ -1283,7 +1291,7 @@ async def help_requests() -> ApiResponse:
             continue  # a ticket someone else opened (the desk side), not my request
         rows.append(_request_row(conv, opening, None))
     for task in tasks:
-        conv = task_convs.get(str(task.origin_conversation))
+        conv = task_convs.get(str(task.conversation_id))
         opening = openings.get(str(conv.id)) if conv else None
         if conv is None or opening is None:
             continue

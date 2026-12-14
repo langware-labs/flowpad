@@ -26,9 +26,13 @@ from typing import Any, Callable
 
 from flow_sdk.transcript_analyzer.worker_status import ACTIVE_SECONDS, WorkerStatus
 
-#: How much of the file's tail to read. One window, not an expanding scan — a
-#: vendor status line is small and always near the end.
+#: How much of the file's tail to read first. A vendor status line is small and
+#: near the end, so this window answers almost always.
 TAIL_BYTES = 64 * 1024
+
+#: One oversized line (a megabyte of command output) can fill that window and
+#: leave nothing to classify. Only then the tail is read once more, this wide.
+TAIL_MAX_BYTES = 2 * 1024 * 1024
 
 #: ``ACTIVE_SECONDS`` (re-exported from ``worker_status``) — an mtime within
 #: that many seconds means the session is still being written. Past it, a
@@ -49,6 +53,7 @@ def tail_status(
     classify: Classifier,
     *,
     tail_bytes: int = TAIL_BYTES,
+    max_bytes: int = TAIL_MAX_BYTES,
     active_seconds: int = ACTIVE_SECONDS,
     capability_kind: str = "",
 ) -> WorkerStatus:
@@ -60,6 +65,9 @@ def tail_status(
 
     ``capability_kind`` names the harness CLI that wrote the file, so a terminal
     "requires a newer version" error can mark that CLI as too old.
+
+    A classifier that keeps state across lines may carry ``exhausted()``: its
+    answer when a window ran out before it reached a verdict. It is terminal.
     """
     file_path = Path(path)
     try:
@@ -68,41 +76,46 @@ def tail_status(
         return WorkerStatus.INITIALIZING
 
     is_active = (time.time() - stat.st_mtime) <= active_seconds
-    try:
-        size = stat.st_size
-        with file_path.open("rb") as handle:
-            if size > tail_bytes:
-                handle.seek(size - tail_bytes)
-            chunk = handle.read().decode("utf-8", errors="replace")
-    except OSError:
-        return WorkerStatus.INITIALIZING
-
+    exhausted = getattr(classify, "exhausted", None)
     saw_parseable = False
-    for line in reversed(chunk.splitlines()):
-        raw_line = line.strip()
-        if not raw_line:
-            continue
+    # The usual tail; a wider one only if that held no signal (and there is more file to read).
+    for window in dict.fromkeys(min(stat.st_size, limit) for limit in (tail_bytes, max(tail_bytes, max_bytes))):
         try:
-            raw = json.loads(raw_line)
-        except json.JSONDecodeError:
-            # Seeking into the tail can split the first line — skip it rather
-            # than treating a truncated object as "nothing parseable".
-            continue
-        if not isinstance(raw, dict):
-            continue
-        saw_parseable = True
-        status, terminal = classify(raw)
-        if status is None:
-            continue
-        if terminal:
-            if status is WorkerStatus.ERROR and capability_kind:
-                # A vendor refusing this CLI as too old marks it for update.
-                from flow_sdk.core.capabilities.latest_version import note_session_error  # noqa: PLC0415
+            with file_path.open("rb") as handle:
+                handle.seek(stat.st_size - window)
+                chunk = handle.read().decode("utf-8", errors="replace")
+        except OSError:
+            return WorkerStatus.INITIALIZING
 
-                note_session_error(capability_kind, raw_line)
-            return status
-        # Newest status wins, but only counts as live while the file is fresh.
-        return status if is_active else WorkerStatus.INACTIVE
+        for line in reversed(chunk.splitlines()):
+            raw_line = line.strip()
+            if not raw_line:
+                continue
+            try:
+                raw = json.loads(raw_line)
+            except json.JSONDecodeError:
+                # Seeking into the tail can split the first line — skip it rather
+                # than treating a truncated object as "nothing parseable".
+                continue
+            if not isinstance(raw, dict):
+                continue
+            saw_parseable = True
+            status, terminal = classify(raw)
+            if status is None:
+                continue
+            if terminal:
+                if status is WorkerStatus.ERROR and capability_kind:
+                    # A vendor refusing this CLI as too old marks it for update.
+                    from flow_sdk.core.capabilities.latest_version import note_session_error  # noqa: PLC0415
+
+                    note_session_error(capability_kind, raw_line)
+                return status
+            # Newest status wins, but only counts as live while the file is fresh.
+            return status if is_active else WorkerStatus.INACTIVE
+
+        held = exhausted() if exhausted is not None else None
+        if held is not None:
+            return held
 
     if not saw_parseable:
         return WorkerStatus.INITIALIZING

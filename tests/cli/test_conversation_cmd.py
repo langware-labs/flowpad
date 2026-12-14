@@ -428,11 +428,14 @@ def test_new_refuses_when_signed_out(conv_cli, contacts, monkeypatch):
 def test_new_creates_with_the_contact_and_reports_the_id_when_invite_fails(conv_cli, contacts, signed_in):
     """No hub in the test server, so the invite fails: the conversation must exist,
     carry the contact as member, and the error must name its id for a retry."""
-    result = conv_cli.invoke(["conversation", "new", f"gadi {contacts}", "hello"])
+    result = conv_cli.invoke(
+        ["conversation", "new", f"gadi {contacts}", "hello", "--parent", f"conversation-{conv_cli.conv_id}"]
+    )
     assert result.exit_code == 7 and "SHARE_FAILED" in result.output, result.output
     cid = result.output.split("conversation ", 1)[1].split(" was created", 1)[0]
     conv = requests.get(f"{conv_cli.base}/api/v1/graph/conversation/{cid}", timeout=10).json()["data"]
     assert [m.get("email") for m in conv["members"]] == [f"gadi-{contacts}@example.com"]
+    assert conv["parent_conversation_id"] == conv_cli.conv_id
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -526,3 +529,16 @@ def test_live_session_status_asks_nothing_and_end_closes_it(conv_cli, signed_in)
     assert after["status"] == "ended" and len(rows()) == 1
     again = conv_cli.invoke(["conversation", "live-session", cid, "--end"])
     assert again.exit_code == 4 and "no open live session" in again.output
+
+
+def test_a_task_goes_to_a_member_known_by_hub_user_id_alone():
+    """The hub names a conversation's members by user id and never discloses their email (0.2.294: `--task`
+    failed in every such conversation with "nobody with an email is in this conversation")."""
+    from flow_sdk.cli.commands.conversation_cmd import _task_owner
+
+    ami = {"user_id": "49420c72-09d3-4a7d-beca-3707ff569890", "name": "Ami Levy"}
+    tzahi = {"user_id": "7d17df11-da57-4649-9e66-a67677d95319", "name": "Tzahi Mazuz", "email": "tzahi@x.test"}
+    assert _task_owner([ami], None) == ami
+    assert _task_owner([ami, tzahi], "Ami") == ami
+    assert _task_owner([ami, tzahi], ami["user_id"]) == ami
+    assert _task_owner([ami, tzahi], "tzahi@x.test") == tzahi

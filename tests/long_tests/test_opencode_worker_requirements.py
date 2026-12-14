@@ -7,7 +7,7 @@ with its result, usage and cost, cancel, a failing turn, and an approval nobody 
 
 Every test is one real turn built to finish well under ten seconds on a fast model.
 
-Funded like every opencode row (``conftest._fund_opencode_rows``): an OpenRouter key, or -- to
+Funded like every opencode row: an OpenRouter key, or -- to
 prove the requirements over a chosen root -- a public hub endpoint:
 
     DEEP_TESTING=true FLOWPAD_HUB_URL=http://localhost:<port> \
@@ -32,15 +32,15 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.entry import EntryKind
 from flow_sdk.transcript_analyzer.pricing import total_cost_usd
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import assert_prompt_ok, safe_exit
-from tests.long_tests.conftest import llm_test_endpoint
 from tests.test_settings import test_service_config
 
 pytestmark = [
     pytest.mark.skipif(not test_service_config.deep_testing, reason="needs DEEP_TESTING: a real CLI, real tokens"),
     pytest.mark.skipif(not worker_is_installed("opencode"), reason="opencode is not installed"),
     pytest.mark.asyncio,
-    pytest.mark.parametrize("worker", ["opencode"]),  # the id ``_fund_opencode_rows`` funds by
+    pytest.mark.parametrize("worker", ["opencode"]),
     pytest.mark.timeout(30),  # do not increase timeout without approval
 ]
 
@@ -51,7 +51,8 @@ _DONE = ("complete", "error", "interrupted")
 
 async def _process(tmp_path: Path, **kwargs) -> AgenticProcess:
     return await AgenticProcess(
-        worker_type=WorkerType.OPENCODE, workdir=str(tmp_path), pty_mode=False, visible=False, **kwargs
+        worker_type=WorkerType.OPENCODE, workdir=str(tmp_path), pty_mode=False, visible=False,
+        **await process_kwargs(WorkerType.OPENCODE, **kwargs),
     ).save()
 
 
@@ -84,8 +85,7 @@ async def test_turn_completes_with_usage_and_cost(worker: str, tmp_path: Path):
         done, view = await _settled(process)
         assert view["worker_status"] == "complete", view["worker_status_detail"]
         assert done.session_id and done.session_id.startswith("ses_"), done.session_id
-        if endpoint := llm_test_endpoint("opencode")[0]:
-            assert done.resolved_llm_endpoint_typeid == endpoint
+        assert process.llm_endpoint_typeid and done.resolved_llm_endpoint_typeid == process.llm_endpoint_typeid
 
         entries = _entries(done)
         kinds = [entry.kind for entry in entries]

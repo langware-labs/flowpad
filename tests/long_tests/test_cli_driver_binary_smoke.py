@@ -38,7 +38,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.cli import DeepAgen
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode import OpenCodeAgentOptions
 from flow_sdk.transcript_analyzer import AgentTranscriptFile
 from flow_sdk.transcript_analyzer.entries import UnknownEntry
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 from tests.long_tests.conftest import worker_is_installed
 from tests.test_settings import test_service_config
 
@@ -202,7 +202,7 @@ def test_version_smoke(worker, options_cls, success_types):
 def test_headless_turn_parses(worker, options_cls, success_types, tmp_path: Path):
     _run_turn_and_parse(
         worker,
-        options_cls(workdir=str(tmp_path / "work"), model=small_model_for(worker)),
+        options_cls(workdir=str(tmp_path / "work"), **defaults_for(worker).cli_config()),
         tmp_path,
         success_types=success_types,
     )

@@ -43,11 +43,32 @@ async def test_a_vibe_tab_is_a_host() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_terminal_tab_is_not_a_host_and_shows_beside_it() -> None:
+async def test_a_terminal_tab_the_user_took_out_of_vibe_shows_beside_it() -> None:
     pid = str(uuid.uuid4())
+    await _open("vibe", pid)
     tab = await _open("shell", pid)
 
     assert await show_placement(pid) == {"tab_id": tab.id, "host": False, "project_id": None}
+
+
+@pytest.mark.asyncio
+async def test_vibe_mode_auto_enters_once_and_only_the_user_moves_it_after() -> None:
+    """``Tab.vibe_mode``: a plain session tab starts ``auto`` and its show says ``enter``;
+    entering is ``on``, leaving is ``off``, and nothing brings ``auto`` back."""
+    pid = str(uuid.uuid4())
+    tab = await _open("shell", pid)
+    assert tab.vibe_mode == "auto"
+    assert await show_placement(pid) == {"tab_id": tab.id, "host": False, "project_id": None, "enter": True}
+
+    assert (await _open("vibe", pid)).vibe_mode == "on"
+    assert "enter" not in await show_placement(pid)
+
+    assert (await _open("shell", pid)).vibe_mode == "off"
+    assert "enter" not in await show_placement(pid)
+    assert (await _open("shell", pid)).vibe_mode == "off"  # a plain reopen is not an exit, and not auto
+
+    assert (await _open("vibe", pid)).vibe_mode == "on"
+    assert (await _open("vibe", str(uuid.uuid4()))).vibe_mode == "on"  # opened straight in Vibe
 
 
 @pytest.mark.asyncio
@@ -95,7 +116,8 @@ async def test_a_show_carries_the_process_project(tmp_path) -> None:
 
     assert response.status_code == 200, response.text
     shown = await AgenticProcess.get_by_id(process.id)
-    assert shown.context_data["show_placement"] == {"tab_id": tab.id, "host": False, "project_id": project.id}
+    placement = {"tab_id": tab.id, "host": False, "project_id": project.id, "enter": True}
+    assert shown.context_data["show_placement"] == placement
 
 
 @pytest.mark.asyncio

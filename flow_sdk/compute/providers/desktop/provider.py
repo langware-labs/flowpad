@@ -1291,7 +1291,15 @@ class LocalComputeProvider(ComputeProvider):
                 sends VFS-relative paths (no leading slash) — we rewrite those to
                 absolute OS paths here so the native dialogs can consume them.
             mode: ``"folder"`` (default) or ``"file"`` — which picker to show.
+
+        The dialog stays open until the person answers it, so it runs in a worker thread:
+        on the event loop it froze every other request of this backend for as long as it was up.
         """
+        return await asyncio.to_thread(self._pick_path_blocking, initial_dir, mode)
+
+    @staticmethod
+    def _pick_path_blocking(initial_dir: str | None, mode: str) -> str | None:
+        """``pick_folder``'s native dialog — blocks until it is answered; never call it on the event loop."""
         import subprocess
 
         from flow_sdk.config import get_os_root_path

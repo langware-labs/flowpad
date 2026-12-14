@@ -32,7 +32,7 @@ export function MediaViewer({
     );
   }
   if (editing && kind === AssetEditor.IMAGE) {
-    return <SmartImageEditor path={path} />;
+    return <SmartImageEditor path={path} onExit={() => setEditing(false)} />;
   }
   const name = (subPath || path).split('/').pop();
   return (

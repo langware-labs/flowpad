@@ -14,10 +14,10 @@ import pytest
 
 from flow_sdk.assets.types.claude_project_path import _real_path_from_jsonl
 from flow_sdk.fs_store.indexer.functions._claude_projects import iter_claude_project_paths
-from flow_sdk.fs_store.path_utils import is_protected_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import is_protected_path, is_indexable_project_folder, is_valid_project_folder
 
 # ---------------------------------------------------------------------------
-# is_valid_project_cwd — FLOWPAD-1879: empty projects list on Windows
+# is_indexable_project_folder — FLOWPAD-1879: empty projects list on Windows
 #
 # Pre-fix, the gate was `if not cwd or not cwd.startswith("/")`. Windows
 # absolute paths are drive-rooted ("C:/..." / "C:\\...") and never start with
@@ -38,7 +38,7 @@ from flow_sdk.fs_store.path_utils import is_protected_path, is_valid_project_cwd
 )
 def test_accepts_drive_rooted_and_posix_cwd(cwd: str) -> None:
     """A Windows drive-rooted or POSIX absolute project cwd is valid."""
-    assert is_valid_project_cwd(cwd) is True
+    assert is_indexable_project_folder(cwd) is True
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ def test_accepts_drive_rooted_and_posix_cwd(cwd: str) -> None:
 )
 def test_rejects_bare_roots_and_relative_cwd(cwd: str) -> None:
     """Empty, bare filesystem roots, and relative paths are rejected."""
-    assert is_valid_project_cwd(cwd) is False
+    assert is_indexable_project_folder(cwd) is False
 
 
 def test_canonical_project_cwd_policy_preserves_safe_descendants(
@@ -79,13 +79,13 @@ def test_canonical_project_cwd_policy_preserves_safe_descendants(
     monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: patched)
     monkeypatch.setattr(config, "agent_workspace_root", lambda: workspace)
 
-    assert not is_valid_project_cwd(home, include_temp=True)
-    assert not is_valid_project_cwd(home.parent, include_temp=True)
-    assert is_valid_project_cwd(home / "dev" / "repo", include_temp=True)
-    assert not is_valid_project_cwd(workspace, include_temp=True)
-    assert is_valid_project_cwd(workspace / "repo", include_temp=True)
-    assert not is_valid_project_cwd(records / "project", include_temp=True)
-    assert not is_valid_project_cwd(records_data / "project", include_temp=True)
+    assert not is_valid_project_folder(home)
+    assert not is_valid_project_folder(home.parent)
+    assert is_valid_project_folder(home / "dev" / "repo")
+    assert not is_valid_project_folder(workspace)
+    assert is_valid_project_folder(workspace / "repo")
+    assert not is_valid_project_folder(records / "project")
+    assert not is_valid_project_folder(records_data / "project")
     assert is_protected_path(home)
     assert is_protected_path(home.parent)
     assert not is_protected_path(home / "dev" / "repo")
@@ -93,18 +93,18 @@ def test_canonical_project_cwd_policy_preserves_safe_descendants(
     assert not is_protected_path(workspace / "repo")
     assert is_protected_path(records / "project")
     assert is_protected_path(records_data / "project")
-    assert is_valid_project_cwd(r"C:\Users\alice\repo")
-    assert is_valid_project_cwd(r"\\server\share\repo")
+    assert is_indexable_project_folder(r"C:\Users\alice\repo")
+    assert is_indexable_project_folder(r"\\server\share\repo")
     assert not is_protected_path(r"C:\Users\alice\repo")
     assert not is_protected_path(r"\\server\share\repo")
     assert is_protected_path("C:\\")
     assert is_protected_path(r"\\server\share")
     assert is_protected_path("C:relative")
     assert is_protected_path(r"\drive-less-root")
-    assert not is_valid_project_cwd("C:\\")
-    assert not is_valid_project_cwd(r"\\server\share")
-    assert not is_valid_project_cwd("C:relative")
-    assert not is_valid_project_cwd(r"\drive-less-root")
+    assert not is_indexable_project_folder("C:\\")
+    assert not is_indexable_project_folder(r"\\server\share")
+    assert not is_indexable_project_folder("C:relative")
+    assert not is_indexable_project_folder(r"\drive-less-root")
 
 
 def test_protected_path_policy_keeps_windows_semantics_on_posix(

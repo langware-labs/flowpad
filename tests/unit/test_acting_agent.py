@@ -63,6 +63,14 @@ async def test_otherwise_the_source_asks_as_the_login(hub, change):
     assert await resolving.acting_agent_for(ROW, SPEAKS) is None
 
 
+async def test_until_the_desk_names_the_agent_the_login_is_not_its_account(hub):
+    hub["support_agent"] = None  # set up before the desk names it: it reads as the person for now
+    assert await resolving.speaks_as_agent_later(ROW, SPEAKS)
+    hub["support_agent"] = AGENT
+    resolving._RESOLVED.clear()
+    assert not await resolving.speaks_as_agent_later(ROW, SPEAKS), "once named, who it reads as is its account"
+
+
 async def test_the_transport_asks_as_the_agent_and_knows_itself_by_the_identity(monkeypatch):
     asked = []
 

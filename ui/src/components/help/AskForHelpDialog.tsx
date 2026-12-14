@@ -12,7 +12,7 @@ import {
   helpRecipients,
   type HelpRecipients,
   helpRequestPreview,
-  normalizeEmail,
+  isTaskAssignee,
   TypeId,
 } from '@sdk';
 import { connectionManager } from '@sdk/websocket';
@@ -163,11 +163,8 @@ export function AskForHelpDialog({
   // checked gets a ticket of its own, with the same words and context.
   const chosen = [...askedDesks.slice(0, 1), ...people];
   const moreDesks = askedDesks.slice(1);
-  const pickedEmail = normalizeEmail(picked[0]?.email);
-  const alreadyAsked = pickedEmail
-    ? openTasks.find(
-        (row) => (row.task.project_id || null) === projectId && normalizeEmail(row.task.assignee) === pickedEmail,
-      )
+  const alreadyAsked = picked[0]
+    ? openTasks.find((row) => (row.task.project_id || null) === projectId && isTaskAssignee(row.task, picked[0]))
     : undefined;
 
   const request = (): AskForHelpRequest => ({

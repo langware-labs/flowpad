@@ -1249,8 +1249,7 @@ export function ConversationView({
   const { project: currentProject } = useProject();
   const attachmentProjectId = resolveAttachmentProjectId(task, conversation, currentProject?.id);
   // "Task it": the tasks made from this conversation's messages (one query), and the one-click create.
-  // Task it is a desktop feature: the hub page links no tasks to a conversation.
-  const messageTasks = useMessageTasks(isHubOnly() ? null : conversationId);
+  const messageTasks = useMessageTasks(conversationId);
   // A task thread's message names its task (the channel puts it in the message's shared context), so the
   // thread shows — and acts on — the same chips as the message the task was made from. One pass: which
   // task each message names, and so which task each thread is about.
@@ -1271,9 +1270,11 @@ export function ConversationView({
   const taskOfMessage = (id: string): Task | null =>
     messageTasks.get(id) ?? refTaskById.get(refs.byMessage.get(id) ?? '') ?? null;
   const myEmail = useMyEmail();
+  const myUserId = useAuth().cloudUser?.id ?? null;
   const handleTaskIt = useCallback(
-    (message: TaskableMessage) => void taskIt(message, { me: myEmail, projectId: attachmentProjectId }),
-    [myEmail, attachmentProjectId],
+    (message: TaskableMessage) =>
+      void taskIt(message, { me: myEmail, meId: myUserId, projectId: attachmentProjectId }),
+    [myEmail, myUserId, attachmentProjectId],
   );
   // Staged bundle attachments (one query for the whole panel). Drives the
   // dashed staged chips + review modal in each bubble.
@@ -1285,8 +1286,8 @@ export function ConversationView({
   const { cloudUser } = useAuth();
   const cloudUserId = cloudUser?.id ?? null;
   const taskPeople = useMemo(
-    () => ({ members: participants ?? [], me: myEmail, cloudUserId }),
-    [participants, myEmail, cloudUserId],
+    () => ({ members: participants ?? [], me: myEmail, cloudUserId, sourceBacked: !!channel }),
+    [participants, myEmail, cloudUserId, channel],
   );
   // Every id this account sends under: the cloud user, and the backend's local user (which `localUser`
   // is not while signed in) — a message a channel projected as ours names the latter.

@@ -1,9 +1,9 @@
 /** Share an agent by email — modelled on `ShareEndpointDialog`; the logic is in `share-agent.ts`. */
-import type { Agent, ConversationParticipant } from '@sdk';
+import { TypeId, type Agent, type ConversationParticipant } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Loader2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@src/components/ui/dialog';
+import { useMembers } from '@src/hooks/use-members';
 import { notify } from '@src/notifications';
 import { pickInvitableEmails } from '@src/pages/hub-home/share-sandbox';
 
@@ -40,6 +41,20 @@ export function ShareAgentDialog({ open, onOpenChange, agent }: ShareAgentDialog
     setProblems([]);
   }, [open, agent.id]);
 
+  // Who it is shared with: the agent's hub roster (owner only — the hub refuses it to anyone else).
+  const { members, removeMember, refresh } = useMembers(useMemo(() => new TypeId('agent', agent.id), [agent.id]));
+  const sharedWith = members.filter((m) => m.user_id && m.user_id !== currentUser?.id && !m.roles?.includes('owner'));
+  const handleRemove = useCallback(
+    async (userId: string) => {
+      try {
+        await removeMember(userId);
+      } catch (err) {
+        notify.error({ title: t`Could not remove`, message: err instanceof Error ? err.message : String(err) });
+      }
+    },
+    [removeMember, t],
+  );
+
   const agentName = agent.getDisplayName() || agent.name || 'agent';
 
   const handleSubmit = useCallback(async () => {
@@ -54,12 +69,13 @@ export function ShareAgentDialog({ open, onOpenChange, agent }: ShareAgentDialog
     const { granted, failed } = await shareAgentByEmail(agent, emails);
     setProblems(failed.map((f) => `${f.email} — ${f.reason}`));
     if (granted.length > 0) {
+      void refresh();
       notify.success({ title: t`Shared with ${granted.join(', ')}`, message: t`They'll get an email with the agent.` });
     }
     // Stay open on any failure so the sender can correct or retry just those addresses.
     if (failed.length === 0) onOpenChange(false);
     setBusy(false);
-  }, [agent, selected, currentUser?.email, onOpenChange, t]);
+  }, [agent, selected, currentUser?.email, onOpenChange, refresh, t]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -87,8 +103,30 @@ export function ShareAgentDialog({ open, onOpenChange, agent }: ShareAgentDialog
         </div>
 
         <div className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-          <Trans>People you share with can view this agent and its files. They can't edit, deploy or share it on.</Trans>
+          <Trans>
+            People you share with can view this agent and its files, and run it in their own box when it is public. They
+            can't edit, deploy or share it on.
+          </Trans>
         </div>
+
+        {sharedWith.length > 0 && (
+          <ul className="flex flex-col gap-1 text-sm" data-testid="share-agent-members">
+            {sharedWith.map((m) => (
+              <li key={m.user_id} className="flex items-center justify-between gap-2">
+                <span className="truncate">{m.name || m.email}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void handleRemove(m.user_id!)}
+                  aria-label={t`Remove ${m.email ?? m.name ?? ''}`}
+                  data-testid={`share-agent-remove-${m.user_id}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {problems.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-xs text-destructive" role="alert">

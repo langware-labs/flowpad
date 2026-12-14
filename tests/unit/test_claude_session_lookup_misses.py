@@ -53,3 +53,54 @@ def test_missing_sessions_list_each_folder_once_and_a_new_one_is_still_found(mon
     # ...and through the cwd hint, Claude's encoding (every non-alphanumeric char is "-").
     hinted = _session(projects / "-Users-me-my-repo-v2", sid2 := str(uuid.uuid4()))
     assert claude_sessions.find_claude_session_path(sid2, "/Users/me/my_repo.v2") == hinted
+
+
+async def test_a_live_session_that_has_not_written_is_searched_for_once_on_the_event_loop(monkeypatch, tmp_path):
+    """Every serialization asks where a session's transcript is. One that has not written yet
+    (or wrote where its workdir does not say) is searched for once; after that the event loop
+    only looks where the workdir predicts, and the scan thread does the searching."""
+    import asyncio
+
+    from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
+    from flow_sdk.flowpad_types.enums import WorkerType
+
+    projects = get_instance_settings().claude_projects_dir
+    for i in range(FOLDERS):
+        _session(projects / f"-live-{i}", str(uuid.uuid4()))
+    searches: list[str] = []
+    real = os.scandir
+
+    def spy(path="."):
+        if str(path) == str(projects):
+            searches.append(str(path))
+        return real(path)
+
+    monkeypatch.setattr(claude_sessions.os, "scandir", spy)
+
+    def live(workdir) -> AgenticProcess:
+        return AgenticProcess(
+            id=str(uuid.uuid4()), worker_type=WorkerType.CLAUDE_CODE.value, workdir=str(workdir),
+            status="running", session_id=str(uuid.uuid4()),
+        )
+
+    process = live("/repo")
+    for _ in range(20):
+        assert transcript_cache.transcript_path(process) is None
+    assert len(searches) == 1
+
+    # Written where the workdir does not say: the scan thread finds it, and it is remembered.
+    elsewhere = _session(projects / "-live-7", process.session_id)
+    assert transcript_cache.transcript_path(process) is None
+    assert await asyncio.to_thread(transcript_cache.transcript_path, process) == elsewhere
+    assert len(searches) == 2
+    assert transcript_cache.transcript_path(process) == elsewhere
+    assert len(searches) == 2
+
+    # Written where the workdir says, through a linked folder (macOS /tmp, /var): no search at all.
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    linked = live(tmp_path / "link" / "work")
+    assert transcript_cache.transcript_path(linked) is None
+    filed = _session(projects / claude_sessions.re.sub(r"[^a-zA-Z0-9]", "-", f"{tmp_path.resolve()}/real/work"), linked.session_id)
+    assert transcript_cache.transcript_path(linked) == filed
+    assert len(searches) == 3, "one search for the linked session's first read, none to find the file"

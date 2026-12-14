@@ -48,3 +48,11 @@ async def test_a_message_with_only_a_conversation_reference_still_waits(pulls):
     )
 
     assert pulls == []
+
+
+async def test_a_received_nano_app_is_pulled_on_arrival(pulls):
+    """A nano-app is drawn in place of the text: it opens without a Download click."""
+    fm_id = str(uuid4())
+    app = [{"attachment_type": "file", "data": "data/app.html"}]
+    await hub_bridge._maybe_eager_pull_bundle(fm_id, "body.flowmsg", app, "ready")
+    assert pulls == [fm_id]

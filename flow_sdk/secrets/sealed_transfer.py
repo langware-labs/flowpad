@@ -233,7 +233,10 @@ async def publish_device_key(*, rotate: bool = False) -> Optional[DeviceKeyAdver
     if published.get("device_id") and published["device_id"] != ring.device_id:
         await withdraw_device_key()  # the keys started over: the old device's advert names a key nobody holds
     advert = current_advert(ring, previous)
-    await HubProxy.call("PUT", Types.USER, _user_id(), "device_key", payload={"advert": advert.model_dump(mode="json")})
+    # quiet: publishing owns its failure. A hub that refuses (an older hub, for a cloud box's login) leaves receiving
+    # off on this install; that is logged, never shown as "sign in", which the person could not act on.
+    await HubProxy.call("PUT", Types.USER, _user_id(), "device_key", payload={"advert": advert.model_dump(mode="json")},
+                        quiet=True)
     _write_json("published.json", {"key_id": advert.key_id, "user_id": advert.user_id, "device_id": advert.device_id,
                                    "at": _now().isoformat()})  # fmt: skip
     return advert
@@ -257,7 +260,7 @@ async def withdraw_device_key() -> None:
     from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
 
     HubProxy, Types = _hub()
-    mine = await HubProxy.try_call("GET", Types.USER, _user_id(), "device_key") or []
+    mine = await HubProxy.try_call("GET", Types.USER, _user_id(), "device_key", quiet=True) or []
     install = instance_uid()
     # The keyring's own device id and the one last published are ours too: they carry an older instance uid when
     # config.json was reset while the keys survived, and matching the uid alone would leave that advert on the hub.
@@ -265,7 +268,7 @@ async def withdraw_device_key() -> None:
     for advert in mine:
         did = str((advert or {}).get("device_id") or "")
         if did in known or did == install or did.startswith(f"{install}."):
-            await HubProxy.try_call("DELETE", Types.USER, _user_id(), "device_key", params={"device_id": did})
+            await HubProxy.try_call("DELETE", Types.USER, _user_id(), "device_key", params={"device_id": did}, quiet=True)
     _write_json("published.json", {})
 
 

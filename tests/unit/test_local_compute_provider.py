@@ -379,3 +379,21 @@ def test_interactive_pty_env_leaves_path_alone_outside_the_tool_venv(monkeypatch
     env = _build_interactive_pty_env("test-session")
 
     assert env["PATH"] == os.pathsep.join(["/usr/local/bin", "/usr/bin"])
+
+
+@pytest.mark.asyncio
+async def test_the_native_path_picker_runs_off_the_event_loop(local_provider, monkeypatch):
+    """The dialog is open until the person answers it; on the loop it froze every other request."""
+    import subprocess
+    import threading
+
+    loop_thread = threading.current_thread()
+    ran_on = []
+
+    def dialog(*args, **kwargs):
+        ran_on.append(threading.current_thread())
+        return subprocess.CompletedProcess(args, 1, "", "")
+
+    monkeypatch.setattr(subprocess, "run", dialog)
+    await local_provider.pick_folder("local", None)
+    assert ran_on and ran_on[0] is not loop_thread

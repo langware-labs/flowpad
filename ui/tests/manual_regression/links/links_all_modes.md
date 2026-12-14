@@ -7,7 +7,7 @@ One link layer serves every surface that shows text:
 
 - **detection** — `lib/link-matches.ts` (plain text), `lib/remark-link-refs.ts` (markdown), `lib/link-kind.ts` (what a link is)
 - **actions** — `components/links/link-actions.ts`: the click's primary action and the right-click menu, as data
-- **handlers** — `components/links/link-handlers.ts` → `NavigationActions` (`openLink`, `showLinkInDisplay`, `openLinkInVibe`, `openLinkInBrowser`, `openLinkInBrowserProfile`)
+- **handlers** — `components/links/link-handlers.ts` → `NavigationActions` (`openLink`, `showLinkInDisplay`, `enterVibe({ link })`, `openLinkInBrowser`, `openLinkInBrowserProfile`)
 
 ## Surfaces
 

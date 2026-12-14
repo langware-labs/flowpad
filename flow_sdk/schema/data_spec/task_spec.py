@@ -82,6 +82,7 @@ class TaskSpec(FrontMatter):
     task_type: Optional[str] = None
     kind: Optional[str] = None
     parent_id: Optional[str] = ""
+    assignee_id: Optional[str] = None
     assignee: Optional[str] = None
     priority: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
@@ -120,10 +121,8 @@ class TaskSpec(FrontMatter):
     # ── a delegated task (the task ledger) ──
     creator: Optional[str] = None
     owner: Optional[str] = None
-    origin_conversation: Optional[str] = None
-    #: "Task it": the conversation message the task was made from (with ``origin_conversation``).
-    origin_message: Optional[str] = None
-    origin_session: Optional[str] = None
+    #: The task's links — its conversation, the message it was made from — as ``<type>-<uuid>``.
+    shared_context_entities: List[str] = Field(default_factory=list)
     budget_usd: Optional[float] = None
     budget_turns: Optional[int] = None
     cost_usd: Optional[float] = None

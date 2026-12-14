@@ -90,13 +90,12 @@ def _normalize(d: dict, simple: str, full: str) -> dict:
 async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str) -> list[dict]:
     """Project the terminal FSRefs of one type into deduped, normalized dicts."""
     info = SchemaRegistry.get(str(entity_type))
-    from_disk = info.from_disk_fn if info else None
+    from_disk = (info.listing_fn or info.from_disk_fn) if info else None
     if from_disk is None:
         return []
     et = str(entity_type)
     out: list[dict] = []
     seen: set[str] = set()
-    resolved: list[tuple[Any, str, str]] = []
 
     # The SAME pipeline the walk runs (``index_function``): rows first — who
     # already owns each path, or a source whose capsule was wiped mints a fresh
@@ -105,14 +104,21 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
 
     preload = await preload_owners(get_db_driver(), [et])
-    for n in nodes:
-        if n.record_type is None or str(n.record_type) != et:
-            continue
-        try:
-            rid, canon = resolve_ref_identity(info, n, preload)
-            resolved.append((n, rid, canon))
-        except Exception:
-            continue
+
+    def _resolve_all() -> list[tuple[Any, str, str]]:
+        # An identity reads the file's head (a session's first lines): off the loop, like the reads below.
+        found = []
+        for n in nodes:
+            if n.record_type is None or str(n.record_type) != et:
+                continue
+            try:
+                rid, canon = resolve_ref_identity(info, n, preload)
+                found.append((n, rid, canon))
+            except Exception:
+                continue
+        return found
+
+    resolved = await asyncio.to_thread(_resolve_all)
 
     def _live_identity(candidate):
         _node, rid, path = candidate
@@ -134,13 +140,21 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
                 item.primary_path,
                 ",".join(item.duplicate_paths),
             )
-    for n, resolved_id, path in resolved:
-        if (resolved_id, path) in duplicates:
-            continue
-        try:
-            recs = from_disk(n, resolved_id)
-        except Exception:
-            continue
+
+    def _read_all() -> list[tuple[str, Any]]:
+        read = []
+        for n, resolved_id, path in resolved:
+            if (resolved_id, path) in duplicates:
+                continue
+            try:
+                read.append((resolved_id, from_disk(n, resolved_id)))
+            except Exception:
+                continue
+        return read
+
+    # Reading a record parses its file (a whole transcript, for a session): off the loop, which
+    # otherwise stalls every other request for as long as the scan takes.
+    for resolved_id, recs in await asyncio.to_thread(_read_all):
         for rec in recs or []:
             d = rec.meta_dict()
             decision = decision_by_id.get(resolved_id)

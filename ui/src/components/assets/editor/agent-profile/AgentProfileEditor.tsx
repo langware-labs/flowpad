@@ -11,7 +11,8 @@ import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MessageCircle, Plus, Trash2 } from 'lucide-react';
+import { Loader2, MessageCircle, Play, Plus, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 
 import { notify } from '@src/notifications';
@@ -100,6 +101,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   agentRef.current = agent;
   const { navigation, currentDock } = useDockNavigation();
   const nested = useNestedHost();
+  const routerNavigate = useNavigate();
   const onDelete = useCallback(() => {
     showDeleteAssetModal({
       name: agentRef.current.title || agentRef.current.name || t`this agent`,
@@ -380,6 +382,20 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               >
                 {pending === 1 ? t`1 change not published` : t`${pending} changes not published`}
               </span>
+            )}
+            {/* On the hub there is no project to chat in: Run goes to the agent's launch page, which opens the
+                person's own box when the agent is public and otherwise says what to ask its owner for. */}
+            {hub && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void routerNavigate(`/launch?agent=${encodeURIComponent(agent.id)}`)}
+                data-testid="agent-run"
+                className="h-6 shrink-0 gap-1 px-2 text-xs"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <Trans>Run</Trans>
+              </Button>
             )}
             {!hub && (
               <Button

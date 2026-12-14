@@ -151,7 +151,7 @@ _SUPPLEMENTAL_CONSTRUCTOR_KWARGS: dict[str, dict] = {
         "ignore_user_instructions": True,
         "ignore_user_mcp_servers": True,
     },
-    "codex": {"bypass_hook_trust": True, "fork_session_id": "src"},
+    "codex": {"bypass_hook_trust": True, "fork_session_id": "src", "effort": "high"},
     "copilot": {
         "custom_instruction_dirs": ["/instructions"],
         "plugin_dirs": ["/runtime-plugin"],

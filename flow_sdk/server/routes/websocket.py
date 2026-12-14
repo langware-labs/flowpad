@@ -663,6 +663,8 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
     slow_since_log = 0
     # One lane per terminal: its terminal-commands run in order, off this loop.
     terminal_lanes: dict[str, asyncio.Task] = {}
+    # REST calls in flight on this socket: each answers on its own, held here until it finishes.
+    rest_calls: set[asyncio.Task] = set()
     try:
         while True:
             # Receive message (text or binary)
@@ -713,6 +715,14 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
                 terminal_lanes[lane] = asyncio.create_task(
                     _after(terminal_lanes.get(lane), handle_json_message(connection_id, websocket, message_data))
                 )
+                continue
+
+            if message_data.get("message_type") == "rest_api_msg":
+                # A slow call awaited here held every later request on this socket: a terminal open
+                # answered in 137 ms, 4.1 s after it was sent (2026-12-13). Each call answers on its own.
+                call = asyncio.create_task(handle_json_message(connection_id, websocket, message_data))
+                rest_calls.add(call)
+                call.add_done_callback(rest_calls.discard)
                 continue
 
             # Handle message

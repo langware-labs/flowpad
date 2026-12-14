@@ -864,9 +864,10 @@ class Dataset(ProjectedFields, Entity):
 
         return rows_version(self._rows_root()) if self.asset_ref else ""
 
-    def emit_rows_changed(self, op: str, keys: list[str]) -> None:
+    def emit_rows_changed(self, op: str, keys: list[str], version: Optional[str] = None) -> None:
         """Say on THIS process's bus that rows changed (``op``: ``put`` / ``delete`` / ``rename`` /
-        ``sync``). What the server does; a writer outside it calls ``announce``."""
+        ``sync``). What the server does; a writer outside it calls ``announce``. ``version``: the
+        rows' version when the caller has it -- the lane does, and walking the rows on the loop stalls it."""
         from flow_sdk.tags.bus import emit_tag  # noqa: PLC0415
         from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
 
@@ -875,7 +876,7 @@ class Dataset(ProjectedFields, Entity):
             # about (`"scope": ["kind:<kind>"]`): the dataset's id is this machine's, the kind is not.
             kind = self.row_kind
             emit_tag(self.ROWS_CHANGED, target_of("dataset", self.id),
-                     {**self._rows_event(op, keys), "version": self.rows_version()},
+                     {**self._rows_event(op, keys), "version": self.rows_version() if version is None else version},
                      {"scope": [target_of("kind", kind)]} if kind else None)
 
     def announce(self, op: str, keys: list[str]) -> bool:
@@ -900,7 +901,9 @@ class Dataset(ProjectedFields, Entity):
         if not ws_forward.forwarding_started():
             self.announce(op, keys)
         elif (loop := _LANE_LOOP.get()) is not None:   # the bus is the loop's: said there, not from the lane
-            loop.call_soon_threadsafe(self.emit_rows_changed, op, keys, context=contextvars.copy_context())
+            # The version walks every row: taken here in the lane, never on the loop.
+            loop.call_soon_threadsafe(self.emit_rows_changed, op, keys, self.rows_version(),
+                                      context=contextvars.copy_context())
         else:
             self.emit_rows_changed(op, keys)
 

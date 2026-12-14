@@ -195,7 +195,7 @@ tab rows, status bar. A control missing from a mock reads as "remove it".
   `scripts/slim_mock.py index.html` drops unused CSS and inlines each repeated file once (~3× smaller).
 - **fast** (with `fast_reason`): copy `templates/fast-mock/` to `<mock project>/agentic-assets/webapp/mock-<slug>/`,
   fill `webapp.json`, set `MOCKIFY.key` / `MOCKIFY.project` / `MOCKIFY.tree` (the output of `tree.py compile <row.json>`), paste
-  `assets/mock-tree.js` and then `assets/journey-bar.js`, and write one full `<section data-step="<id>">` per screen, in the tree's order.
+  `assets/mock-tree.js`, the flow-js skill's `assets/session-link.js` and then `assets/journey-bar.js`, and write one full `<section data-step="<id>">` per screen, in the tree's order.
 
 On every screen, both modes:
 - **Every action with `to` gets `data-next="<screen id>"`** on its control (and nothing else carries one) — a click moves the journey; the bar

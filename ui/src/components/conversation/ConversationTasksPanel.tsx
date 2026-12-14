@@ -1,17 +1,16 @@
 import { useMemo } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { normalizeEmail, type Task } from '@sdk';
+import { isTaskAssignee, type Task, taskAssignee, TaskKind, taskReporter, type TaskViewer } from '@sdk';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { byNewestTask, isOpenTask, taskOwner } from '@src/components/task-bar/task-utils';
-import { useMyEmail } from '@src/hooks/use-my-email';
 import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { nameFromEmail } from './participant-display';
 import { TaskItIcon, TaskStatusChip } from './task-it';
 
 /** Every task, once: open ones assigned to me first, then the other open ones, then the closed ones. */
-function orderConversationTasks(tasks: Task[], me: string | null): Task[] {
-  const rank = (task: Task) => (!isOpenTask(task) ? 2 : !!me && normalizeEmail(task.assignee) === me ? 0 : 1);
+function orderConversationTasks(tasks: Task[], me: TaskViewer): Task[] {
+  const rank = (task: Task) => (!isOpenTask(task) ? 2 : isTaskAssignee(task, me) ? 0 : 1);
   return [...tasks].sort((a, b) => rank(a) - rank(b) || byNewestTask(a, b));
 }
 
@@ -32,7 +31,7 @@ export function ConversationTasksPanel({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const me = useMyEmail();
+  const { me, name } = useTaskPeople();
   const shown = useMemo(() => orderConversationTasks(tasks, me), [tasks, me]);
 
   if (shown.length === 0) {
@@ -45,12 +44,9 @@ export function ConversationTasksPanel({
   return (
     <ul className="flex flex-col gap-1 p-2" data-testid="conversation-tasks-panel">
       {shown.map((task) => {
-        const reporter = nameFromEmail(task.reporter);
-        const owner = taskOwner(task);
-        const people = [
-          reporter && t`Reported by: ${reporter}`,
-          owner && t`Owner: ${owner.includes('@') ? nameFromEmail(owner) : owner}`,
-        ]
+        const reporter = name(taskReporter(task));
+        const owner = task.kind === TaskKind.GROUP ? taskOwner(task) : name(taskAssignee(task));
+        const people = [reporter && t`Reported by: ${reporter}`, owner && t`Owner: ${owner}`]
           .filter(Boolean)
           .join(' · ');
         return (
@@ -77,10 +73,10 @@ export function ConversationTasksPanel({
                 {people && <span className="block truncate text-xs text-muted-foreground">{people}</span>}
               </span>
             </button>
-            {task.origin_message && onShowMessage && (
+            {task.messageId && onShowMessage && (
               <button
                 type="button"
-                onClick={() => onShowMessage(task.origin_message!)}
+                onClick={() => onShowMessage(task.messageId!)}
                 className="shrink-0 text-muted-foreground hover:text-foreground"
                 title={t`Show the message it was made from`}
                 data-testid="conversation-task-message"

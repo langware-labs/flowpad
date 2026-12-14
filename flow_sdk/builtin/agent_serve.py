@@ -69,6 +69,8 @@ ERROR = "error"
 #: On a STARTED record: the OS process running the turn. Another process (the app, reading the
 #: row) tells a turn in flight from one abandoned by a dead loop by whether that pid is alive.
 OWNER_PID = "pid"
+#: On a DONE record: the turn a team member's message started -- its text is never sent, so it answered no one.
+TEAM = "team"
 #: Records kept per session. A redelivery is always of a RECENT message; older records are noise.
 TURNS_KEPT = 200
 
@@ -204,8 +206,8 @@ def held_of(records_by_key: dict) -> list[tuple[str, dict]]:
 
 
 def answered_before(ap, key: str) -> bool:
-    """Whether this session already finished a turn other than *key*'s."""
-    return any(k != key and r.get("status") == DONE for k, r in turns_of(ap).items())
+    """Whether this session already finished a turn other than *key*'s that answered someone (no team turn)."""
+    return any(k != key and r.get("status") == DONE and not r.get(TEAM) for k, r in turns_of(ap).items())
 
 
 def turn_key(message) -> str:
@@ -1433,6 +1435,8 @@ async def answer_one(
         process=process,
     )
     await after_turn(engine, session, outcome, attended, process)
+    if from_team and outcome.ok:
+        await _mark_team_turn(process or await engine.find_process(session), turn_key(message))
     if relay_only and outcome.ok:
         await skip_message(message)
         await message.react_received()
@@ -1482,6 +1486,13 @@ async def after_turn(engine: TurnEngine, session: str, outcome, attended: Option
     if outcome.ok and engine.deployment is not None:
         for ap in [process] if process is not None else await engine.processes_of(session):
             await _outage_over(ap)
+
+
+async def _mark_team_turn(ap, key: str) -> None:
+    """A team member's turn answered no one: a channel that answers once still owes the person its answer."""
+    record = turns_of(ap).get(key) if ap is not None else None
+    if record:
+        await stamp_turn(ap, key, {**record, TEAM: True})
 
 
 async def _hold_failed(
