@@ -38,10 +38,10 @@ def test_restore_puts_back_only_the_seeded_keys(claude_home: Path, tmp_path: Pat
     write(claude_home / "settings.json", {"model": "opus"})
 
     seed = ClaudeLaunchSeed()
-    seed.seed(trust_folders=[str(known), str(fresh)], onboarding=True, bypass=True)
+    seed.seed(trust_folders=[str(known), str(fresh)], onboarding=True, bypass=True, dismiss_auto_mode_suggestions=True)
     seeded = read(claude_home / ".claude.json")
     assert seeded["projects"][known_key]["hasTrustDialogAccepted"] is seeded["projects"][fresh_key]["hasTrustDialogAccepted"] is True
-    assert seeded["hasCompletedOnboarding"] is seeded["bypassPermissionsModeAccepted"] is True
+    assert seeded["hasCompletedOnboarding"] is seeded["bypassPermissionsModeAccepted"] is seeded["hasSeenAutoDefaultNudge"] is True
     assert read(claude_home / "settings.json")["skipDangerousModePermissionPrompt"] is True
 
     # Claude and the developer's other sessions keep writing these files while the tests run.
@@ -77,7 +77,7 @@ def test_the_command_line_seeds_and_restores_through_a_state_file(claude_home: P
     state = tmp_path / "state.json"
 
     claude_launch_seed.main(["seed", "--state", str(state), "--trust", str(tmp_path), "--onboarding"])
-    claude_launch_seed.main(["seed", "--state", str(state), "--bypass"])
+    claude_launch_seed.main(["seed", "--state", str(state), "--bypass", "--dismiss-auto-mode-suggestions"])
     assert read(claude_home / ".claude.json")["hasCompletedOnboarding"] is True
 
     claude_launch_seed.main(["restore", "--state", str(state)])

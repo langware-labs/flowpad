@@ -282,9 +282,9 @@ def _seed_claude_launch_answers(request, monkeypatch) -> Iterator[None]:
     """Answer Claude's launch prompts for the tests that spawn it, as the person would on the launch card,
     and put the developer's Claude config back afterwards (these modules run Claude with the real home).
 
-    Flowpad leaves folder trust, first-run setup and the bypass-permissions warning to the person, so a fresh
-    Claude home (``FLOWPAD_CLAUDE_HOME``) stops at the first one instead of reaching the composer. Trust goes
-    to ``tmp_path`` (for Claude spawned directly there) and to each launch's own workdir: a trusted parent
+    Flowpad leaves folder trust, first-run setup, the bypass-permissions warning and the auto-mode suggestion to the
+    person, so a fresh Claude home (``FLOWPAD_CLAUDE_HOME``) stops at the first one instead of reaching the composer.
+    Trust goes to ``tmp_path`` (for Claude spawned directly there) and to each launch's own workdir: a trusted parent
     covers a plain subfolder but not a git repository inside it, and some tests launch outside ``tmp_path``.
     """
     if request.path.stem not in _REAL_HOME_TEST_MODULES:
@@ -304,7 +304,12 @@ def _seed_claude_launch_answers(request, monkeypatch) -> Iterator[None]:
         prepare_launch(options, workdir, dependency_dirs)
 
     try:
-        seed.seed(trust_folders=[str(request.getfixturevalue("tmp_path"))], onboarding=True, bypass=True)
+        seed.seed(
+            trust_folders=[str(request.getfixturevalue("tmp_path"))],
+            onboarding=True,
+            bypass=True,
+            dismiss_auto_mode_suggestions=True,
+        )
         monkeypatch.setattr(ClaudeAgentOptions, "prepare_launch", prepare_launch_in_trusted_workdir)
         yield
     finally:

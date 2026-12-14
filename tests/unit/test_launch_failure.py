@@ -17,7 +17,13 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen as
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import trust
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import final_end_frame, status_frame
-from flow_sdk.builtin.agentic_process.launch_health import CODE_TABLE, LaunchError, LaunchErrorCode, code_for_refusal
+from flow_sdk.builtin.agentic_process.launch_health import (
+    BLOCKING_CODES,
+    CODE_TABLE,
+    LaunchError,
+    LaunchErrorCode,
+    code_for_refusal,
+)
 from flow_sdk.cli.auth import lm_api_keys
 from flow_sdk.core.status import InstallState, LoginState
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
@@ -42,11 +48,14 @@ src = lambda code: LLMSource(endpoint_typeid=f"llm_endpoint-{code}", reason="r",
 
 
 def test_contract_tables():
-    assert len(CODE_TABLE) == 14 and CODE_TABLE["budget_not_ready"] == (
+    assert len(CODE_TABLE) == 15 and CODE_TABLE["budget_not_ready"] == (
         "transient_error",
         "wait",
     )  # the contract's table
     assert CODE_TABLE["budget_used"] == ("config_error", "upgrade")  # a spent budget needs a person, never a relaunch
+    # Claude's "Make auto mode your default permission mode?" waits on the person like its other launch prompts.
+    assert CODE_TABLE["auto_mode_suggestions"] == ("config_error", "dismiss_auto_mode_suggestions")
+    assert "auto_mode_suggestions" in BLOCKING_CODES
     for code, (health, fix) in CODE_TABLE.items():
         wire = LaunchError.of(LaunchErrorCode(code)).wire(
             "blocked", evidence="x" * 3000, facts={"folder": "/p", "provider": ""}
@@ -82,7 +91,7 @@ def test_a_budget_without_the_model_size_is_not_an_install():
     assert LaunchError.classify(base.WorkerSpawnError("claude", "not installed")).code == "not_installed"
 
 
-AUTO_NUDGE = (
+AUTO_MODE_SUGGESTIONS = (
     " Make auto mode your default permission mode?\n"
     " ❯ Yes, set auto mode as my default permission mode\n"
     "   No, keep bypass permissions\n"
@@ -95,25 +104,12 @@ def test_screens():
         (ADD_DIR, "folder_not_trusted"),
         (" Choose the text style that looks best", "first_run_setup"),
         ("Claude Code running in Bypass Permissions mode", "bypass_warning"),
-        (AUTO_NUDGE, "auto_mode_nudge"),
-        (AUTO_NUDGE + '│ ❯ Try "fix lint" │', "ready"),
+        (AUTO_MODE_SUGGESTIONS, "auto_mode_suggestions"),
+        (AUTO_MODE_SUGGESTIONS + '│ ❯ Try "fix lint" │', "ready"),
         (TRUST + '│ ❯ Try "fix lint" │', "ready"),
         ("Welcome to Claude Code", None),
     ):
         assert screen.classify(text) == verdict
-
-
-async def test_auto_dismiss_sends_down_then_enter_for_auto_mode_nudge():
-    writes: list[bytes] = []
-
-    class FakeShell:
-        async def write_raw(self, data: bytes) -> None:
-            writes.append(data)
-
-    assert await screen.auto_dismiss(FakeShell(), "folder_not_trusted") is False
-    assert writes == []
-    assert await screen.auto_dismiss(FakeShell(), "auto_mode_nudge") is True
-    assert writes == [b"\x1b[B", b"\r"]
 
 
 def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(monkeypatch, tmp_path):
@@ -137,7 +133,7 @@ def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(m
 
     opts = ClaudeAgentOptions(
         workdir=str(workdir),
-        add_dirs=[str(extra)],
+        add_dirs=[str(assistant), str(extra)],
         permission_mode="bypassPermissions",
     )
     opts.prepare_launch(str(workdir))
@@ -146,10 +142,11 @@ def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(m
     custom_json = claude_home / ".claude.json"
     assert custom_json.exists()
     written = json.loads(custom_json.read_text(encoding="utf-8"))
-    # First-run setup and the bypass warning stay the person's answers, given on the launch card.
+    # First-run setup, the bypass warning and the auto-mode suggestion stay the person's answers, on the launch card.
     assert "hasCompletedOnboarding" not in written
     assert "bypassPermissionsModeAccepted" not in written
-    assert written["hasSeenAutoDefaultNudge"] is True
+    assert "hasSeenAutoDefaultNudge" not in written
+    assert trust.claude_trusts(str(assistant)) is True  # Flowpad's own folder, trusted in the custom home
     assert not (claude_home / "settings.json").exists()
     # The workdir's trust is the person's step; an added folder that is not Flowpad's still gets Claude's prompt.
     assert trust.claude_trusts(str(workdir)) is False
@@ -165,9 +162,20 @@ async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_hom
 
     await screen.apply_launch_fix("accept_bypass", None)
 
-    assert json.loads((claude_home / ".claude.json").read_text(encoding="utf-8"))["bypassPermissionsModeAccepted"]
+    written = json.loads((claude_home / ".claude.json").read_text(encoding="utf-8"))
+    assert written["bypassPermissionsModeAccepted"] and "hasSeenAutoDefaultNudge" not in written  # its own question only
     assert json.loads((claude_home / "settings.json").read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"]
     assert not (home / ".claude.json").exists()
+
+
+async def test_dismiss_auto_mode_suggestions_fix_answers_no_for_the_person(monkeypatch, tmp_path):
+    """The launch card's answer to "Make auto mode your default permission mode?": No, keep the current mode."""
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: NS(user_home=tmp_path, claude_home=tmp_path / ".claude"))
+
+    await screen.apply_launch_fix("dismiss_auto_mode_suggestions", None)
+
+    assert json.loads((tmp_path / ".claude.json").read_text(encoding="utf-8")) == {"hasSeenAutoDefaultNudge": True}
+    assert not (tmp_path / ".claude" / "settings.json").exists()
 
 
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):

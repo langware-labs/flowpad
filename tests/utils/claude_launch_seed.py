@@ -1,7 +1,7 @@
 """Answer Claude Code's launch prompts for tests, then put the developer's Claude config back.
 
-Flowpad leaves folder trust, first-run setup and the bypass-permissions warning to the person (the launch
-card), so a test that spawns Claude answers them itself, through Flowpad's own ``write_claude_flags``. Some
+Flowpad leaves folder trust, first-run setup, the bypass-permissions warning and the auto-mode suggestion to the
+person (the launch card), so a test that spawns Claude answers them itself, through Flowpad's own ``write_claude_flags``. Some
 tests run Claude with the developer's real ``~/.claude.json`` and ``~/.claude/settings.json``, so every seed
 is undone afterwards: only the keys the seed touched, never the whole file, because Claude and the
 developer's other sessions write those files while the tests run. A folder's ``projects`` entry the seed
@@ -10,6 +10,7 @@ created is removed; a flag the seed set gets its earlier value back, or is remov
 UI long tests (TypeScript) use the same implementation through the command line::
 
     python -m tests.utils.claude_launch_seed seed --state <file> [--trust <folder>]... [--onboarding] [--bypass]
+        [--dismiss-auto-mode-suggestions]
     python -m tests.utils.claude_launch_seed restore --state <file>
 """
 
@@ -33,9 +34,10 @@ from flow_sdk.instances.atomic import write_json_atomic
 
 JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 
-#: What ``write_claude_flags`` sets in ``.claude.json`` for ``onboarding=True`` / ``bypass=True``.
+#: What ``write_claude_flags`` sets in ``.claude.json`` for ``onboarding`` / ``bypass`` / ``dismiss_auto_mode_suggestions``.
 ONBOARDING_FLAGS = ("hasCompletedOnboarding", "theme")
-BYPASS_FLAGS = ("bypassPermissionsModeAccepted", "hasSeenAutoDefaultNudge")
+BYPASS_FLAGS = ("bypassPermissionsModeAccepted",)
+AUTO_MODE_SUGGESTIONS_FLAGS = ("hasSeenAutoDefaultNudge",)
 #: What it sets in ``settings.json`` for ``bypass=True``.
 BYPASS_SETTINGS_FLAGS = ("skipDangerousModePermissionPrompt",)
 TRUST_FLAG = "hasTrustDialogAccepted"
@@ -105,7 +107,9 @@ def put_back_value(data: dict[str, JsonValue], key: str, prior: PriorValue) -> N
         data.pop(key, None)
 
 
-def take_snapshot(trust_folders: Sequence[str], *, onboarding: bool, bypass: bool) -> SeedSnapshot:
+def take_snapshot(
+    trust_folders: Sequence[str], *, onboarding: bool, bypass: bool, dismiss_auto_mode_suggestions: bool
+) -> SeedSnapshot:
     claude_json = claude_json_path()
     with capsule_lock(claude_json):
         claude_json_existed = claude_json.exists()
@@ -113,7 +117,11 @@ def take_snapshot(trust_folders: Sequence[str], *, onboarding: bool, bypass: boo
     projects = json_object(data.get("projects"))
     keys = list(dict.fromkeys(claude_project_key(folder) for folder in trust_folders))
     entries = {key: projects.get(key) for key in keys}
-    flag_names = (ONBOARDING_FLAGS if onboarding else ()) + (BYPASS_FLAGS if bypass else ())
+    flag_names = (
+        (ONBOARDING_FLAGS if onboarding else ())
+        + (BYPASS_FLAGS if bypass else ())
+        + (AUTO_MODE_SUGGESTIONS_FLAGS if dismiss_auto_mode_suggestions else ())
+    )
 
     settings_json = claude_settings_json_path()
     with capsule_lock(settings_json):
@@ -174,9 +182,17 @@ class ClaudeLaunchSeed:
     def __init__(self, snapshots: Sequence[SeedSnapshot] = ()) -> None:
         self.snapshots: list[SeedSnapshot] = list(snapshots)
 
-    def seed(self, *, trust_folders: Sequence[str] = (), onboarding: bool = False, bypass: bool = False) -> None:
-        self.snapshots.append(take_snapshot(trust_folders, onboarding=onboarding, bypass=bypass))
-        write_claude_flags(trust_folders=list(trust_folders), onboarding=onboarding, bypass=bypass)
+    def seed(
+        self,
+        *,
+        trust_folders: Sequence[str] = (),
+        onboarding: bool = False,
+        bypass: bool = False,
+        dismiss_auto_mode_suggestions: bool = False,
+    ) -> None:
+        answers = dict(onboarding=onboarding, bypass=bypass, dismiss_auto_mode_suggestions=dismiss_auto_mode_suggestions)
+        self.snapshots.append(take_snapshot(trust_folders, **answers))
+        write_claude_flags(trust_folders=list(trust_folders), **answers)
 
     def restore(self) -> None:
         """Undo every seed, newest first, so a key seeded twice ends at its value from before the first."""
@@ -186,11 +202,20 @@ class ClaudeLaunchSeed:
 
 @contextmanager
 def seeded_claude_launch_answers(
-    *, trust_folders: Sequence[str] = (), onboarding: bool = False, bypass: bool = False
+    *,
+    trust_folders: Sequence[str] = (),
+    onboarding: bool = False,
+    bypass: bool = False,
+    dismiss_auto_mode_suggestions: bool = False,
 ) -> Iterator[ClaudeLaunchSeed]:
     seed = ClaudeLaunchSeed()
     try:
-        seed.seed(trust_folders=trust_folders, onboarding=onboarding, bypass=bypass)
+        seed.seed(
+            trust_folders=trust_folders,
+            onboarding=onboarding,
+            bypass=bypass,
+            dismiss_auto_mode_suggestions=dismiss_auto_mode_suggestions,
+        )
         yield seed
     finally:
         seed.restore()
@@ -209,13 +234,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     seed_command.add_argument("--trust", action="append", default=[], metavar="FOLDER")
     seed_command.add_argument("--onboarding", action="store_true")
     seed_command.add_argument("--bypass", action="store_true")
+    seed_command.add_argument("--dismiss-auto-mode-suggestions", action="store_true")
     restore_command = commands.add_parser("restore", help="undo every seed recorded in --state")
     restore_command.add_argument("--state", type=Path, required=True)
     args = parser.parse_args(argv)
 
     seed = read_state(args.state)
     if args.command == "seed":
-        seed.seed(trust_folders=args.trust, onboarding=args.onboarding, bypass=args.bypass)
+        seed.seed(
+            trust_folders=args.trust,
+            onboarding=args.onboarding,
+            bypass=args.bypass,
+            dismiss_auto_mode_suggestions=args.dismiss_auto_mode_suggestions,
+        )
         args.state.write_text(json.dumps([asdict(snapshot) for snapshot in seed.snapshots]), encoding="utf-8")
     else:
         seed.restore()

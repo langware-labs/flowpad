@@ -12,7 +12,7 @@ import logging
 from collections.abc import Sequence
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.trust import claude_trusts, prepare_claude_launch
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.trust import claude_trusts, trust_mounted_dirs
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
     quote_shell_arg,
     serialize_json_cli_value,
@@ -190,9 +190,9 @@ class ClaudeAgentOptions(AgentOptions):
     def prepare_launch(self, workdir: str | None, dependency_dirs: Sequence[str] = ()) -> None:
         """Claude exits on --worktree in a folder whose workspace trust it has not been given: launch it plainly
         there so its own trust prompt shows (accepting it is the person's step); then Open in Worktree works.
-        The folders Flowpad mounts with --add-dir are trusted here, so they never stop the launch; first-run setup
-        and the bypass-permissions warning stay the person's answers, on the launch card."""
-        prepare_claude_launch(self.add_dirs, dependency_dirs)
+        The folders Flowpad mounts with --add-dir are trusted here, so they never stop the launch; first-run setup,
+        the bypass-permissions warning and the auto-mode suggestion stay the person's answers, on the launch card."""
+        trust_mounted_dirs(self.add_dirs, dependency_dirs)
         if self.worktree and not claude_trusts(workdir):
             logger.info("claude: %s is not trusted yet, launching without --worktree", workdir)
             self.worktree = False

@@ -1,5 +1,5 @@
-"""Claude Code's workspace trust and launch preparation. A workdir's trust, like Claude's first-run setup and its
-bypass-permissions warning, stays the person's step in Claude's prompt; the folders Flowpad itself mounts with
+"""Claude Code's workspace trust. A workdir's trust, like Claude's first-run setup, its bypass-permissions warning
+and its auto-mode suggestion, stays the person's step in Claude's prompt; the folders Flowpad itself mounts with
 ``--add-dir`` (its own folders and the project's dependencies) are trusted before launch."""
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ from pathlib import Path
 from flow_sdk.fs_store.operations.claude_settings import claude_json_path
 from flow_sdk.instance_settings import get_instance_settings
 
-#: Parsed ``.claude.json`` snapshot, kept until the file changes (it is megabytes, and read per launch).
+#: ``.claude.json``'s projects map, kept until the file changes (it is megabytes, and read per worktree launch).
 _cached: tuple[tuple[Path, int, int], dict] | None = None
 
 
-def _settings_data() -> dict:
+def _projects() -> dict:
     global _cached
     path = claude_json_path(get_instance_settings())
     try:
@@ -28,13 +28,9 @@ def _settings_data() -> dict:
             settings = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        _cached = (key, settings if isinstance(settings, dict) else {})
+        projects = settings.get("projects") if isinstance(settings, dict) else None
+        _cached = (key, projects if isinstance(projects, dict) else {})
     return _cached[1]
-
-
-def _projects() -> dict:
-    projects = _settings_data().get("projects")
-    return projects if isinstance(projects, dict) else {}
 
 
 def claude_trusts(workdir: str | None) -> bool:
@@ -78,21 +74,3 @@ def trust_mounted_dirs(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) 
             wanted.append(target)
     if wanted:
         write_claude_flags(trust_folders=[str(f) for f in wanted])
-
-
-def prepare_claude_launch(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) -> None:
-    """Trust the folders Flowpad mounts (``trust_mounted_dirs``) and mark Claude's auto-mode default nudge seen.
-
-    The workdir is not trusted here, and first-run setup and the bypass-permissions warning are not answered: those
-    are the person's steps (the launch card's fixes). The nudge flag is written only when ``.claude.json`` does not
-    record it yet.
-    """
-    from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
-
-    trust_mounted_dirs(add_dirs, dependency_dirs)
-    settings = _settings_data()
-
-    need_auto_nudge = not settings.get("hasSeenAutoDefaultNudge")
-
-    if need_auto_nudge:
-        write_claude_flags(dismiss_auto_mode_nudge=need_auto_nudge)

@@ -1743,7 +1743,6 @@ class AgenticProcess(Entity):
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
         from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
 
-        dismissed: set[str] = set()
         async with shell._output_feed() as feed:
             text, shown = strip_pty_controls(feed.initial[-16384:]) if feed else "", None
             while feed is not None:
@@ -1752,10 +1751,6 @@ class AgenticProcess(Entity):
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
-                    if verdict and verdict not in dismissed:
-                        auto_dismiss = getattr(screen, "auto_dismiss", None)
-                        if auto_dismiss is not None and await auto_dismiss(shell, verdict):
-                            dismissed.add(verdict)
                     shown = verdict
                 chunk = await feed.next()
                 if feed.closed:

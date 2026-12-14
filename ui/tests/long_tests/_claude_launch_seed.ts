@@ -1,8 +1,8 @@
 /**
  * Answer Claude Code's launch prompts for the long tests as the person would on the launch card, then put the
- * developer's Claude config back. Flowpad leaves folder trust, first-run setup and the bypass warning to the
- * person, so a fresh Claude home stops at the first one; and a long run may use the developer's real
- * `.claude.json`, so every seed is undone afterwards.
+ * developer's Claude config back. Flowpad leaves folder trust, first-run setup, the bypass warning and the auto-mode
+ * suggestion to the person, so a fresh Claude home stops at the first one; and a long run may use the developer's
+ * real `.claude.json`, so every seed is undone afterwards.
  *
  * One implementation for the Python and UI tests: `tests/utils/claude_launch_seed.py`. It writes through
  * Flowpad's own `write_claude_flags` (same file lock, atomic write) and restores only the keys a seed touched.
@@ -19,6 +19,7 @@ export interface ClaudeLaunchAnswers {
   trustFolders?: string[];
   onboarding?: boolean;
   bypass?: boolean;
+  dismissAutoModeSuggestions?: boolean;
 }
 
 function runSeedCommand(args: string[]): void {
@@ -40,6 +41,7 @@ export function seedClaudeLaunchAnswers(answers: ClaudeLaunchAnswers): () => voi
     ...(answers.trustFolders ?? []).flatMap((folder) => ['--trust', folder]),
     ...(answers.onboarding ? ['--onboarding'] : []),
     ...(answers.bypass ? ['--bypass'] : []),
+    ...(answers.dismissAutoModeSuggestions ? ['--dismiss-auto-mode-suggestions'] : []),
   ]);
   return () => {
     runSeedCommand(['restore', '--state', state]);

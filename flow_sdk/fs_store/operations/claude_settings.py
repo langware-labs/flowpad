@@ -76,7 +76,7 @@ def write_claude_flags(
     trust_folders: Sequence[str] = (),
     onboarding: bool = False,
     bypass: bool = False,
-    dismiss_auto_mode_nudge: bool = False,
+    dismiss_auto_mode_suggestions: bool = False,
 ) -> None:
     """Write Claude Code launch-prompt answers to ``.claude.json`` (atomic; a corrupt file raises, untouched)."""
     path = claude_json_path()
@@ -88,8 +88,7 @@ def write_claude_flags(
             data.update(hasCompletedOnboarding=True, theme=data.get("theme", "dark"))
         if bypass:
             data["bypassPermissionsModeAccepted"] = True
-            data["hasSeenAutoDefaultNudge"] = True
-        if dismiss_auto_mode_nudge:
+        if dismiss_auto_mode_suggestions:  # Claude's "Make auto mode your default permission mode?", answered No
             data["hasSeenAutoDefaultNudge"] = True
         write_json_atomic(path, data)
     if bypass:

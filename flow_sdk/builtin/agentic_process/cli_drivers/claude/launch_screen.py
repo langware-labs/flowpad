@@ -12,7 +12,7 @@ _PROMPT = re.compile(
     r"|(Make auto mode your default permission mode|No, keep bypass permissions)"
     r'|(❯ (?:Try "|─{3,}))'
 )
-_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "auto_mode_nudge", "ready")
+_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "auto_mode_suggestions", "ready")
 # Headless only: a stderr line or an error result's text. Never TUI screen text — that is the transcript.
 _AUTH = re.compile(r'(?:API error \(attempt \d+/\d+\): |API Error: )(40[13])\b(?:.*?"message":"([^"]*)"|([^·\n{]*))|(Not logged in)')
 
@@ -41,24 +41,10 @@ def trust_prompt_folder(text: str) -> str | None:
     return found[-1].strip() if found else None
 
 
-async def auto_dismiss(shell, verdict: str) -> bool:
-    """Dismiss non-blocking Claude CLI informational prompts that stall interactive PTY input."""
-    if verdict != "auto_mode_nudge":
-        return False
-    # Option 1 ("Yes, set auto mode...") is highlighted by default; Down + Enter selects
-    # option 2 ("No, keep bypass permissions") and records hasSeenAutoDefaultNudge.
-    try:
-        await shell.write_raw(b"\x1b[B")
-        await asyncio.sleep(0.15)
-        await shell.write_raw(b"\r")
-    except Exception:
-        return False
-    return True
-
-
 async def apply_launch_fix(fix: str, folder: str | None) -> None:
     from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
 
     await asyncio.to_thread(write_claude_flags, trust_folders=[folder] if fix == "trust_folder" and folder else [],
-                            onboarding=fix == "finish_setup", bypass=fix == "accept_bypass")
+                            onboarding=fix == "finish_setup", bypass=fix == "accept_bypass",
+                            dismiss_auto_mode_suggestions=fix == "dismiss_auto_mode_suggestions")
 
