@@ -12,7 +12,6 @@ import {
 } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { managerLabel, SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { useCloudAccess, useRefreshSecretManager, useSecretManager, useVaultAccess } from '@src/components/credentials/use-secret-manager';
 import { Row, smallBtn } from '@src/components/footer/BrowserChip';
 import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
@@ -23,7 +22,15 @@ import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
 import { CloudProjectPopover, cloudLinkLabel, useCloudLink } from '@src/components/project-home/ProjectCloudProjectCard';
 import { Cloud, KeyRound, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+
+const SecretVaultPicker = lazy(() =>
+  import('@src/components/credentials/SecretVaultPicker').then((m) => ({ default: m.SecretVaultPicker })),
+);
+
+function managerLabel(m: SecretManagerInfo) {
+  return m.title || m.name;
+}
 
 /** Change which place a vault points at (another 1Password vault): the manager's own choices, the current one
  *  marked. Shown for a manager that declares a `choice_field`. */
@@ -488,15 +495,19 @@ export function SecretManagerChip() {
           <DialogTitle className="sr-only">
             <Trans>Secret manager</Trans>
           </DialogTitle>
-          <SecretVaultPicker
-            projectId={projectId}
-            onSave={adding === 'global' ? async (vault) => void (await credentialsService.setGlobalVault(vault)) : undefined}
-            onCancel={() => setAdding(null)}
-            onDone={() => {
-              setAdding(null);
-              void refresh();
-            }}
-          />
+          {adding !== null && (
+            <Suspense fallback={null}>
+              <SecretVaultPicker
+                projectId={projectId}
+                onSave={adding === 'global' ? async (vault) => void (await credentialsService.setGlobalVault(vault)) : undefined}
+                onCancel={() => setAdding(null)}
+                onDone={() => {
+                  setAdding(null);
+                  void refresh();
+                }}
+              />
+            </Suspense>
+          )}
         </DialogContent>
       </Dialog>
     </>

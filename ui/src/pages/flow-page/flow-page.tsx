@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { CollapsedSidebar } from '@src/components/collapsed-sidebar';
 import { RailEntriesProvider } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { TopNavBar } from '@src/components/top-nav-bar/TopNavBar';
@@ -8,16 +10,21 @@ import { SidebarProvider } from '@src/components/ui/sidebar';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockLayout } from '@src/navigation/dock-layout';
 import { ContentPanel, TabStripOwnedAbove } from './content-panel/content-panel';
-import { VibeWorkspace } from './vibe-workspace';
-import { VibeNewChat } from './vibe-new-chat';
-import { VibeNoProcessWorkspace } from './vibe-no-process-workspace';
 import { useDockLayout } from './use-dock-layout';
-import { AssetVibeWorkspace } from './asset-vibe-workspace';
 import { UnifiedTabStrip } from './content-panel/unified-tab-strip';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import { PageId } from '@sdk';
 import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
+
+const VibeWorkspace = lazy(() => import('./vibe-workspace').then((m) => ({ default: m.VibeWorkspace })));
+const VibeNewChat = lazy(() => import('./vibe-new-chat').then((m) => ({ default: m.VibeNewChat })));
+const VibeNoProcessWorkspace = lazy(() =>
+  import('./vibe-no-process-workspace').then((m) => ({ default: m.VibeNoProcessWorkspace })),
+);
+const AssetVibeWorkspace = lazy(() =>
+  import('./asset-vibe-workspace').then((m) => ({ default: m.AssetVibeWorkspace })),
+);
 
 export default function FlowPage() {
   // The layout is ONE pure rule (docs/navigation/dock-loading.md, step 5) — this
@@ -94,13 +101,21 @@ export default function FlowPage() {
               >
                 {fullScreen && <TabFullScreenExit />}
                 {layout === DockLayout.ASSET_WORKSPACE ? (
-                  <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
+                  <Suspense fallback={<PrimaryContentFallback />}>
+                    <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
+                  </Suspense>
                 ) : layout === DockLayout.VIBE_WORKSPACE && vibeSession ? (
-                  <VibeWorkspace session={vibeSession} />
+                  <Suspense fallback={<PrimaryContentFallback />}>
+                    <VibeWorkspace session={vibeSession} />
+                  </Suspense>
                 ) : layout === DockLayout.VIBE_NO_PROCESS ? (
-                  <VibeNoProcessWorkspace />
+                  <Suspense fallback={<PrimaryContentFallback />}>
+                    <VibeNoProcessWorkspace />
+                  </Suspense>
                 ) : layout === DockLayout.VIBE_NEW_CHAT ? (
-                  <VibeNewChat />
+                  <Suspense fallback={<PrimaryContentFallback />}>
+                    <VibeNewChat />
+                  </Suspense>
                 ) : (
                   <ContentPanel />
                 )}
