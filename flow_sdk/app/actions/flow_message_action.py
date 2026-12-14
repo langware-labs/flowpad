@@ -2070,6 +2070,16 @@ async def _process_single_hub_message(raw: dict) -> str | None:
     fm_id = (raw.get("id") or "").strip()
     if not fm_id:
         return None
+    if FlowMessageKind.hub_only(str(raw.get("kind") or "")):
+        # Hub-only kinds (sealed_value, sealed_ack, sealed_pending, sealed_request) are read
+        # directly from the hub and must never be materialized as local FlowMessage rows.
+        stray = await FlowMessage.get_one({"id": fm_id})
+        if stray is not None:
+            try:
+                await stray.erase_local((raw.get("conversation_id") or "").strip() or None)
+            except Exception:  # noqa: BLE001 — the next sync tries again
+                logger.debug("hub-only stray row %s not removed yet", fm_id, exc_info=True)
+        return None
     existing = await FlowMessage.get_one({"id": fm_id})
     # Body first, metadata second — and the two are INDEPENDENT. The body
     # check must not be keyed on row existence: a row materialized while the
@@ -3498,7 +3508,13 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
                 return False
             # An EMPTY LIST is a real answer ("this conversation has zero messages
             # you may see") and still goes through the authoritative reconcile below.
-            child_list = [m for m in rows_of(children) if m.get("id")]
+            # Exclude hub-only kinds (e.g. sealed_* envelopes/acks) so catch-up sync
+            # never materializes them locally or records them in conversation.jsonl.
+            child_list = [
+                m
+                for m in rows_of(children)
+                if m.get("id") and not FlowMessageKind.hub_only(str(m.get("kind") or ""))
+            ]
             child_list = fetch_order(child_list)
             synced = 0
             for raw_fm in child_list:
