@@ -18,7 +18,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     final_end_frame,
     safe_dump,
-    stamp_parent_call,
+    stamp_owner,
     status_frame,
     task_frame,
 )
@@ -42,7 +42,7 @@ class CopilotEventConverter:
         lifecycle = self._subagent_lifecycle(event, agent_id)
         if lifecycle:
             return lifecycle
-        return stamp_parent_call(self._subagent_calls.get(agent_id, ""), self._convert(event))
+        return stamp_owner(self._subagent_calls.get(agent_id, ""), self._convert(event))
 
     def _subagent_lifecycle(self, event: dict[str, Any], agent_id: str) -> list[FlowData]:
         event_type = str(event.get("type") or "")

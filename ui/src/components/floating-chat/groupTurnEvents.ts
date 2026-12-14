@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react';
 
 import { transcriptEntry } from './transcriptEntry';
 
-import { isSpawnCall, parentCallOf } from './subagents';
+import { isSpawnCall, ownerOf } from './subagents';
 
 /**
  * Groups a flat FlowData stream into a sequence of "turn groups" suitable for
@@ -193,7 +193,7 @@ export function createTurnGrouper(agentId?: string): TurnGrouper {
   };
 
   const consume = (item: FlowData) => {
-    if (parentCallOf(item) !== agentId) return;
+    if (ownerOf(item) !== agentId) return;
     const t: string = item.elementType;
     if (MESSAGE_TYPES.has(t)) {
       // Thinking precedes the tool/status summary, which precedes the

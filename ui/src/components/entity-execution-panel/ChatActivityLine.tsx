@@ -2,7 +2,7 @@ import { AgenticProcess, SessionStatus, sessionStatusLabel, WORKER_STATUS_LABEL,
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DotPulse } from '@src/components/dot-pulse';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
-import { parentCallOf } from '@src/components/floating-chat/subagents';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { describeCurrentActivity, type CurrentActivity } from './current-activity';
@@ -75,7 +75,7 @@ function useLiveActivity(process: AgenticProcess) {
   const items = useAgenticProcessStream(process);
   // The main line speaks for the main agent; each subagent has its own in the composer's list.
   const current = useMemo(
-    () => describeCurrentActivity(items.filter((item) => !parentCallOf(item)), turn.startedAt, turn.status),
+    () => describeCurrentActivity(items.filter((item) => !ownerOf(item)), turn.startedAt, turn.status),
     [items, turn.startedAt, turn.status],
   );
   return { ...turn, activity: useStickyActivity(current, turn.startedAt) };

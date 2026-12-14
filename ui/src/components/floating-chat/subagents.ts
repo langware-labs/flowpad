@@ -1,20 +1,20 @@
 /**
  * Which agent a live frame belongs to (FLOWPAD-2352).
  *
- * A subagent's frames carry `parent-tool-use-id`, the `tool-use-id` of the call that started
- * it; main-agent frames do not.
+ * A subagent's frames carry `owned_by_agent`, the `tool-use-id` of the call that started it;
+ * main-agent frames do not.
  */
 import { FlowData, FlowElementTypes } from '@sdk';
 
 import { transcriptEntry } from './transcriptEntry';
 
-export const PARENT_CALL_ATTRIBUTE = 'parent-tool-use-id';
+const OWNER_ATTRIBUTE = 'owned_by_agent';
 
 const DEFAULT_NAME = 'Subagent';
 
-/** The call that started the agent this frame came from; `undefined` for the main agent. */
-export function parentCallOf(fd: FlowData): string | undefined {
-  return fd.attributes[PARENT_CALL_ATTRIBUTE] || undefined;
+/** The call that started the subagent this frame came from; `undefined` for the main agent. */
+export function ownerOf(fd: FlowData): string | undefined {
+  return fd.attributes[OWNER_ATTRIBUTE] || undefined;
 }
 
 export function isSpawnCall(fd: FlowData): boolean {
@@ -94,8 +94,8 @@ export function createSubagentTracker(): SubagentTracker {
 
   /** Reads one frame; true when it is about a subagent or starts a turn. */
   const consume = (fd: FlowData): boolean => {
-    const parent = parentCallOf(fd);
-    if (parent) agent(parent).events.push(fd);
+    const owner = ownerOf(fd);
+    if (owner) agent(owner).events.push(fd);
 
     const taskId = fd.attributes['task-id'];
     if (taskId) {
@@ -135,11 +135,11 @@ export function createSubagentTracker(): SubagentTracker {
       if (!spawned.runs) spawned.state = 'done';
       return true;
     }
-    if (!parent && isTurnStart(fd)) {
+    if (!owner && isTurnStart(fd)) {
       thisTurn = new Set();
       return true;
     }
-    return !!parent;
+    return !!owner;
   };
 
   return {

@@ -1,6 +1,6 @@
 """Live frames from the Claude worker say which agent produced them. FLOWPAD-2352.
 
-``parent-tool-use-id`` is the ``tool-use-id`` of the call that started the subagent;
+``owned_by_agent`` is the ``tool-use-id`` of the call that started the subagent;
 main-agent frames do not have it. The mocked stream has two subagents running at
 once and one nested inside the first.
 """
@@ -90,7 +90,7 @@ async def frames_of(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Flo
 async def test_each_agent_gets_only_its_own_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     by_agent: dict[str | None, list[str]] = {}
     for frame in await frames_of(tmp_path, monkeypatch):
-        by_agent.setdefault(frame.attributes.get("parent-tool-use-id"), []).append(label(frame))
+        by_agent.setdefault(frame.attributes.get("owned_by_agent"), []).append(label(frame))
 
     assert by_agent == {
         MAIN: [
@@ -114,14 +114,14 @@ async def test_each_agent_gets_only_its_own_frames(tmp_path: Path, monkeypatch: 
 
 
 @pytest.mark.asyncio
-async def test_main_frames_do_not_carry_the_attribute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_main_frames_have_no_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     frames = await frames_of(tmp_path, monkeypatch)
     main = [fd for fd in frames if label(fd).startswith("main:")]
-    assert main and all("parent-tool-use-id" not in fd.attributes for fd in main)
+    assert main and all("owned_by_agent" not in fd.attributes for fd in main)
 
 
 @pytest.mark.asyncio
 async def test_attribute_survives_the_xml_form(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     frames = await frames_of(tmp_path, monkeypatch)
     nested = next(fd for fd in frames if label(fd) == "nested: working")
-    assert f'parent-tool-use-id="{NESTED}"' in nested.to_xml
+    assert f'owned_by_agent="{NESTED}"' in nested.to_xml

@@ -36,7 +36,7 @@ import { BackgroundWorkChip } from './BackgroundWorkChip';
 import { QueueChip } from './QueueChip';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { splitLiveGroup, useTurnGroups, type TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
-import { parentCallOf } from '@src/components/floating-chat/subagents';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { nearestGroup, TurnGroupsList } from './TurnGroupsList';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { LinkScope } from '@src/components/links/LinkHandlersContext';
@@ -505,7 +505,7 @@ export function EntityExecutionPanel({
   const { subagents, selected, select, dismiss } = useSubagents(items);
   const messages = useMemo(() => {
     return items.filter((d) => {
-      if (parentCallOf(d)) return false;
+      if (ownerOf(d)) return false;
       const t: string = d.elementType;
       return t === FlowElementTypes.USER_MESSAGE || t === FlowElementTypes.CHAT || t === FlowElementTypes.TEXT;
     });

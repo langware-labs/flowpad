@@ -20,7 +20,7 @@ from typing import Any
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     final_end_frame,
     safe_dump,
-    stamp_parent_call,
+    stamp_owner,
     status_frame,
     task_frame,
 )
@@ -92,7 +92,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: assistant parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), out)
+        return stamp_owner(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "user":
         try:
@@ -101,7 +101,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: user parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return stamp_parent_call(str(event.get("parent_tool_use_id") or ""), out)
+        return stamp_owner(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
         return [_system_frame(event)]

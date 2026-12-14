@@ -21,7 +21,7 @@ OUR protocol (the engine is a provider mirror, the wire is ours):
 
 Every line also carries ``type``, ``session_id`` and an ISO-8601 UTC ``timestamp``. ``agent`` is
 ``None`` for the main agent and a label for a subagent's subgraph, whose four block events also
-carry ``parent_tool_call_id``: the ``task`` call running it. The terminal event is spelled
+carry ``owned_by_agent``: the ``task`` call running it. The terminal event is spelled
 ``result`` because the shared ``TranscriptDurabilityGate`` locks on that literal.
 
 Sessions are LangGraph threads checkpointed to ONE SQLite file per session id, so two processes
@@ -226,11 +226,11 @@ class TurnTranslator:
                 self._subagent_calls[f"tools:{task.get('id')}"] = str(call.get("id") or "")
 
     def feed(self, namespace: tuple, update: Any) -> None:
-        # Who said it: ``agent`` names a subagent, ``parent_tool_call_id`` the ``task`` call running it.
+        # Who said it: ``agent`` names a subagent, ``owned_by_agent`` the ``task`` call running it.
         owner: dict[str, str | None] = {"agent": SUBAGENT_LABEL if namespace else None}
         parent_call = self._subagent_calls.get(str(namespace[-1])) if namespace else None
         if parent_call:
-            owner["parent_tool_call_id"] = parent_call
+            owner["owned_by_agent"] = parent_call
         if not isinstance(update, dict):
             return
         for node_update in update.values():
