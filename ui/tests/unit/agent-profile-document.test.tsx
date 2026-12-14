@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import * as hubRuntime from '@sdk/utils/hub-runtime';
 import { Agent, FSRef, TypeId, type AssetDocument } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -173,5 +174,21 @@ describe('Who sees deployments', () => {
     fixture({}, { expand: { roles: ['admin'], allowed_actions: ['agent.read', 'agent.public_deployments'] } });
     expect(await screen.findByTestId('agent-new-deployment')).toBeInTheDocument();
     expect(screen.getByTestId('agent-tab-deployments')).toBeInTheDocument();
+  });
+});
+
+describe('A reader on the hub', () => {
+  it('has a Run action that goes to the agent launch page', async () => {
+    vi.spyOn(hubRuntime, 'isHubOnly').mockReturnValue(true);
+    const agent = new Agent({ id: '11111111-1111-4111-8111-111111111111', name: 'profile', title: 'Original', enabled: true, expand: { roles: ['reader'], allowed_actions: ['agent.read'] } });
+    const mainRef = new FSRef('/selected-copy/agent.json', new TypeId('compute_node', '@local'));
+    vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
+    const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
+    render(<MemoryRouter initialEntries={['/dock/hub']}><TooltipProvider><Routes>
+      <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
+      <Route path="/launch" element={<Where />} />
+    </Routes></TooltipProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('agent-run'));
+    expect(await screen.findByTestId('where')).toHaveTextContent(`/launch?agent=${agent.id}`);
   });
 });

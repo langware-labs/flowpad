@@ -63,3 +63,17 @@ def test_self_assignment_is_not_scoped(as_bob):
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_an_unassigned_task_is_untouched(as_bob):
     assert scope_body_to_assignee_fields(Task(id=TID), STALE) == STALE
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+def test_a_person_is_their_hub_user_id(monkeypatch):
+    """The id is who someone is; an email is only an address. A task that names its people by id alone
+    is scoped the same way, and an email on the row does not outvote the id."""
+    monkeypatch.setattr("flow_sdk.cli.app_config.get_user", lambda *a, **k: {"id": "u-bob", "email": "bob@x.test"})
+    mine = Task(id=TID, title="real title", assignee_id="u-bob", reporter_id="u-alice")
+    assert scope_body_to_assignee_fields(mine, STALE) == {"status": "done"}
+    theirs = Task(id=TID, title="real title", assignee_id="u-carol", assignee="bob@x.test", reporter_id="u-bob")
+    assert scope_body_to_assignee_fields(theirs, STALE) == STALE
+    # A row written before the ids carries emails only: the emails still decide.
+    assert Task.same_person(None, "Bob@X.test", "u-bob", "bob@x.test")
+    assert not Task.same_person(None, None, "u-bob", None)

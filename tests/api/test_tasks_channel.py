@@ -20,7 +20,6 @@ from flow_sdk.builtin.comment import Comment
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.task import Task
-from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.stream_inbox import outbound
 from flow_sdk.stream_inbox.projection import project_source_item, reconcile_source
 from flow_sdk.tasks import runtime
@@ -36,7 +35,12 @@ BOB = "bob@x.com"
 @pytest.fixture
 async def channel(bootstrapped_client, hub_faked, monkeypatch):
     import flow_sdk.cli.app_config as app_config  # noqa: PLC0415
+    from flow_sdk.cli.auth.credentials import load_credentials  # noqa: PLC0415
 
+    # The DB is session-scoped. Each channel must ingest only its own tests'
+    # tasks, without re-projecting every earlier assignment in the suite.
+    monkeypatch.setitem(globals(), "ME", f"owner-{mint_uuid()}@x.com")
+    monkeypatch.setattr(type(load_credentials()), "user", {"email": ME})
     monkeypatch.setattr(app_config, "get_user", lambda: {"email": ME})
     runtime.start(watchdog=False)
     source = await ensure_user_tasks_channel()
@@ -195,26 +199,13 @@ async def test_done_reopened_done_is_three_messages(channel, bootstrapped_client
     assert bodies.count("Status: Done") == 2 and bodies.count("Status: In progress") == 1, bodies
 
 
-async def test_reassigning_takes_the_task_back_from_the_previous_assignee(channel, bootstrapped_client, hub_faked, monkeypatch):
-
-    revoked: list[tuple[str, dict]] = []
-
-    faked_call = HubProxy.call  # hub_faked's call: keeps recording the POSTs
-
-    async def fake_hub_call(method, entity_type, entity_id=None, action=None, *a, payload=None, **k):
-        if method.upper() != "DELETE":
-            return await faked_call(method, entity_type, entity_id, action, *a, payload=payload, **k)
-        revoked.append((f"/graph/{getattr(entity_type, 'value', entity_type)}/{entity_id}/{action}", payload))
-        return {}
-
-    monkeypatch.setattr(HubProxy, "call", staticmethod(fake_hub_call))
+async def test_reassigning_keeps_the_previous_assignee_in_the_thread(channel, bootstrapped_client, hub_faked):
     task = await _assigned_to_bob(bootstrapped_client)
-    assert revoked == [], "handing over my own task takes it from no one"
 
     carol = "carol@x.com"
     assert (await bootstrapped_client.post(f"{GRAPH}/task/{task.id}/assign-task", json={"email": carol})).status_code == 200
 
-    assert revoked == [(f"/graph/task/{task.id}/members", {"user_email": BOB})]
+    assert not hub_faked["deletes"]
     assert any(path.endswith("/members") and body.get("recipient_email") == carol for path, body in hub_faked["posts"])
     assert f"Reassigned to {carol}" in _bodies(await _thread(channel, task.id))
 

@@ -44,6 +44,7 @@ from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.stream_inbox.projection import reconcile_source
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import assert_prompt_ok, safe_exit
 from tests.test_settings import test_service_config
 
@@ -100,6 +101,7 @@ async def assistant(live_backend, tmp_path):
     """
     process = await AgenticProcess(
         worker_type=WorkerType.CLAUDE_CODE,
+        **await process_kwargs(WorkerType.CLAUDE_CODE),
         workdir=str(tmp_path),
         load_flowpad_assistant=True,
         visible=False,

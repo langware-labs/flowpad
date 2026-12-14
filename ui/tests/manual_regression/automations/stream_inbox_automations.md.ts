@@ -185,6 +185,10 @@ test('1. a message arrives; its menu opens the two-box screen prefilled', async 
   await row.click();
   const bubble = page.locator('[data-testid^="message-bubble-"]').filter({ hasText: nonce });
   await expect(bubble).toBeVisible();
+  // A stranger's messages are held, and start no rule, until the person trusts them (d4e5d6a0e):
+  // trust this sender, so test 3's message reaches the rule.
+  const messageId = (await bubble.getAttribute('data-testid'))!.replace('message-bubble-', '');
+  await graph('post', `/graph/flow_message/${messageId}/run-always`, {});
   await bubble.getByTestId('message-actions-menu').click();
   await page.getByTestId('message-automate').click();
   await expect(page).toHaveURL(/\/dock\/automations\?creating=message&source=/);
@@ -245,7 +249,9 @@ test('3. a second message is caught: the chip on the message and the row, the li
   await expect(chip).toBeVisible();
   await expect(chip).toContainText('Billing helper');
   // The mock worker answers at once; the line settles on replied, or handling on the way there.
-  await expect(page.getByTestId('message-lifecycle').first()).toHaveAttribute('data-state', /handling|replied/);
+  // The caught message's own line, drawn after its bubble (test 1's message, never caught, has one too).
+  const lifecycle = bubble.locator('xpath=following::*[@data-testid="message-lifecycle"][1]');
+  await expect(lifecycle).toHaveAttribute('data-state', /handling|replied/);
   await shot(page, 'stream-inbox-caught');
 
   await chip.click();
@@ -257,6 +263,8 @@ test('3. a second message is caught: the chip on the message and the row, the li
 
   // The current compact list opens the rule; execution details live in Runs.
   await open(page, '/dock/automations');
+  // The list opens on the project's automations; this rule is the user's.
+  await page.getByRole('banner').getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByTestId(`automation-row-${ruleId}`)).toBeVisible();
   await shot(page, 'stream-inbox-list');
   await open(page, `/dock/automations/runs?trigger=${ruleId}`);

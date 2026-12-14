@@ -151,10 +151,18 @@ async def compose_layers(
     agents_block = "" if chief else ProcessAssets._render_agents_instruction_block(agents, process.process_persona_path)
     auto_open = auto_open_prompt_block(data) if VIBE_PERSONA_NAME in agents else ""
 
+    instructions = str(data.get("instructions") or "")
+    if instructions and data.get("launched_by_agent") and (process.cli_config or {}).get("ignore_user_instructions"):
+        instructions = (
+            "# Your role and reply rules\n"
+            "You are answering on behalf of the agent's owner. Follow these instructions for every incoming "
+            "message, including greetings. They take precedence over general assistant style and reply defaults.\n\n"
+            + instructions
+        )
     candidates = (
         (LayerKey.COMMON, shipped_layer("common")),
         (LayerKey.COMMON_UI, shipped_layer("common_ui") if is_app_launch(data) else ""),
-        (LayerKey.INSTRUCTIONS, str(data.get("instructions") or "")),
+        (LayerKey.INSTRUCTIONS, instructions),
         (LayerKey.IO, str(data.get("io_instructions") or "")),
         (LayerKey.ALWAYS_USE_SKILLS, process._resolve_always_use_skills_block()),
         (LayerKey.COS_TASKS, cos_tasks),

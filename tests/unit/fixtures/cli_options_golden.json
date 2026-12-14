@@ -2427,10 +2427,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - -- $'-rf danger'",
-        "shell_instr": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - -- $'fix the bug'",
-        "shell_multi": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - -- $'line one\\nline two'",
-        "shell_none": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - -- $'-rf danger'",
+        "shell_instr": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - -- $'fix the bug'",
+        "shell_multi": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - -- $'line one\\nline two'",
+        "shell_none": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2439,8 +2439,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2453,8 +2451,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2467,8 +2463,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2481,8 +2475,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2502,10 +2494,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2514,8 +2506,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2528,8 +2518,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2542,8 +2530,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2556,8 +2542,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -2584,10 +2568,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'-rf danger'",
-        "shell_instr": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'fix the bug'",
-        "shell_multi": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'line one\\nline two'",
-        "shell_none": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 -",
+        "shell_dash": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'-rf danger'",
+        "shell_instr": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'fix the bug'",
+        "shell_multi": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - -- $'line one\\nline two'",
+        "shell_none": "cd /repo && FOO=bar codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2596,8 +2580,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2622,8 +2604,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2648,8 +2628,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2674,8 +2652,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2712,10 +2688,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 -",
+        "shell_dash": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '/repo'; $env:FOO = 'bar'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo -m gpt-5.2 --add-dir /extra --add-dir '/extra b' resume s1 -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2724,8 +2700,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2750,8 +2724,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2776,8 +2748,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2802,8 +2772,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2839,10 +2807,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'-rf danger'",
-        "shell_instr": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'fix the bug'",
-        "shell_multi": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'line one\\nline two'",
-        "shell_none": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1",
+        "shell_dash": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'-rf danger'",
+        "shell_instr": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'fix the bug'",
+        "shell_multi": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 -- $'line one\\nline two'",
+        "shell_none": "cd /repo && codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2851,8 +2819,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2874,8 +2840,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2897,8 +2861,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2920,8 +2882,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2950,10 +2910,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -c model_reasoning_effort=low -C /repo -m gpt-5.2 --add-dir /extra resume s1",
+        "shell_dash": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1 ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '/repo'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false -c 'projects={\"/repo\"={trust_level=\"trusted\"}}' -C /repo -m gpt-5.2 --add-dir /extra resume s1",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -2962,8 +2922,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -2985,8 +2943,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -3008,8 +2964,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -3031,8 +2985,6 @@
             "check_for_update_on_startup=false",
             "-c",
             "projects={\"/repo\"={trust_level=\"trusted\"}}",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-m",
@@ -3061,17 +3013,15 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd . && codex -c check_for_update_on_startup=false -c model_reasoning_effort=low -- $'-rf danger'",
-        "shell_instr": "cd . && codex -c check_for_update_on_startup=false -c model_reasoning_effort=low -- $'fix the bug'",
-        "shell_multi": "cd . && codex -c check_for_update_on_startup=false -c model_reasoning_effort=low -- $'line one\\nline two'",
-        "shell_none": "cd . && codex -c check_for_update_on_startup=false -c model_reasoning_effort=low",
+        "shell_dash": "cd . && codex -c check_for_update_on_startup=false -- $'-rf danger'",
+        "shell_instr": "cd . && codex -c check_for_update_on_startup=false -- $'fix the bug'",
+        "shell_multi": "cd . && codex -c check_for_update_on_startup=false -- $'line one\\nline two'",
+        "shell_none": "cd . && codex -c check_for_update_on_startup=false",
         "spawn_dash": {
           "argv": [
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "-rf danger"
           ],
@@ -3082,8 +3032,6 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "fix the bug"
           ],
@@ -3094,8 +3042,6 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "line one\nline two"
           ],
@@ -3105,9 +3051,7 @@
           "argv": [
             "codex",
             "-c",
-            "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low"
+            "check_for_update_on_startup=false"
           ],
           "env": {}
         }
@@ -3126,17 +3070,15 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd '.'; codex -c check_for_update_on_startup=false -c model_reasoning_effort=low ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '.'; codex -c check_for_update_on_startup=false -c model_reasoning_effort=low ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '.'; codex -c check_for_update_on_startup=false -c model_reasoning_effort=low ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '.'; codex -c check_for_update_on_startup=false -c model_reasoning_effort=low",
+        "shell_dash": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '.'; codex -c check_for_update_on_startup=false",
         "spawn_dash": {
           "argv": [
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "-rf danger"
           ],
@@ -3147,8 +3089,6 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "fix the bug"
           ],
@@ -3159,8 +3099,6 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low",
             "--",
             "line one\nline two"
           ],
@@ -3170,9 +3108,7 @@
           "argv": [
             "codex",
             "-c",
-            "check_for_update_on_startup=false",
-            "-c",
-            "model_reasoning_effort=low"
+            "check_for_update_on_startup=false"
           ],
           "env": {}
         }
@@ -3201,10 +3137,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - -- $'-rf danger'",
-        "shell_instr": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - -- $'fix the bug'",
-        "shell_multi": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - -- $'line one\\nline two'",
-        "shell_none": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - -- $'-rf danger'",
+        "shell_instr": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - -- $'fix the bug'",
+        "shell_multi": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - -- $'line one\\nline two'",
+        "shell_none": "cd . && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3212,8 +3148,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3225,8 +3159,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3238,8 +3170,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3251,8 +3181,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3272,10 +3200,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '.'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3283,8 +3211,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3296,8 +3222,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3309,8 +3233,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3322,8 +3244,6 @@
             "--skip-git-repo-check",
             "--dangerously-bypass-approvals-and-sandbox",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3345,10 +3265,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd . && codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - -- $'-rf danger'",
-        "shell_instr": "cd . && codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - -- $'fix the bug'",
-        "shell_multi": "cd . && codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - -- $'line one\\nline two'",
-        "shell_none": "cd . && codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd . && codex exec --skip-git-repo-check --ephemeral --json - -- $'-rf danger'",
+        "shell_instr": "cd . && codex exec --skip-git-repo-check --ephemeral --json - -- $'fix the bug'",
+        "shell_multi": "cd . && codex exec --skip-git-repo-check --ephemeral --json - -- $'line one\\nline two'",
+        "shell_none": "cd . && codex exec --skip-git-repo-check --ephemeral --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3356,8 +3276,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3369,8 +3287,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3382,8 +3298,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3395,8 +3309,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3416,10 +3328,10 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low -",
+        "shell_dash": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json - ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '.'; codex exec --skip-git-repo-check --ephemeral --json -",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3427,8 +3339,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3440,8 +3350,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3453,8 +3361,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3466,8 +3372,6 @@
             "--skip-git-repo-check",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-"
           ],
           "env": {}
@@ -3492,10 +3396,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' -- $'-rf danger'",
-        "shell_instr": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' -- $'fix the bug'",
-        "shell_multi": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' -- $'line one\\nline two'",
-        "shell_none": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer'",
+        "shell_dash": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' -- $'-rf danger'",
+        "shell_instr": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' -- $'fix the bug'",
+        "shell_multi": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' -- $'line one\\nline two'",
+        "shell_none": "cd /repo && codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer'",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3504,8 +3408,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3520,8 +3422,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3536,8 +3436,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3552,8 +3450,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3578,10 +3474,10 @@
           "workdir": "/repo",
           "worker_type": "codex"
         },
-        "shell_dash": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -c model_reasoning_effort=low -C /repo - # skill=reviewer # skill='bug fixer'",
+        "shell_dash": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '/repo'; codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --ephemeral --json -C /repo - # skill=reviewer # skill='bug fixer'",
         "spawn_dash": {
           "argv": [
             "codex",
@@ -3590,8 +3486,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3606,8 +3500,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3622,8 +3514,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"
@@ -3638,8 +3528,6 @@
             "--dangerously-bypass-approvals-and-sandbox",
             "--ephemeral",
             "--json",
-            "-c",
-            "model_reasoning_effort=low",
             "-C",
             "/repo",
             "-"

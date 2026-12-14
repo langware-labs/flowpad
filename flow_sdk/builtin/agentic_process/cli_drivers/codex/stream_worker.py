@@ -276,6 +276,7 @@ class CodexCLIStreamWorker(AgenticWorker):
             workdir=context.workdir,
             env_vars=dict(context.env_vars) if context.env_vars else None,
             model=context.model,
+            effort=context.effort,
             permission_mode=context.permission_mode,
             session_id=context.resume_session_id,
             resume=bool(context.resume_session_id),

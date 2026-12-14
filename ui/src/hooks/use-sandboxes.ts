@@ -565,6 +565,8 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
   // Probe these boxes and merge the answers; an unchanged status keeps the same
   // object, so a poll that learns nothing re-renders nothing.
   const probeInto = useCallback(async (nodes: ComputeNode[], force = false) => {
+    // Asking without it is a 403 per machine.
+    if (!dataContext.caps.machineOps) return;
     const entries = await Promise.all(nodes.map(async (d) => [d.id, await readSandboxStatus(d, force)] as const));
     setDetails((prev) => {
       const changed = entries.filter(([id, next]) => {

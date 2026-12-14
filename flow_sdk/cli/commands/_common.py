@@ -337,13 +337,13 @@ def data_source_create_path(port: int, project_id: "str | None" = None, provider
     Any other source goes into a project, the way the app's add form starts on "Project": the working
     directory's, else the one this instance was last used in (``project/last-active``); only an
     instance with no project at all lands it in the user scope."""
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
     if not project_id:
         if provider and _driver_sends(port, provider):
             return "data_source"
         cwd = os.getcwd()
-        project_id = project_for_path(port, cwd, create=False) if is_valid_project_cwd(cwd, include_temp=True) else None
+        project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
     if not project_id:
         last = get_graph_json(graph_url(port, "project/last-active"), on_error=server_error) or {}
         project_id = last.get("project_id") if isinstance(last, dict) else None
@@ -374,9 +374,9 @@ def project_for_path(port: int, cwd: str, *, create: bool) -> "str | None":
     run lands in the same project rather than a twin (``Project.find_by_cwd``'s
     own upsert rule: find, else save-new).
     """
-    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
+    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_folder
 
-    if not is_valid_project_cwd(cwd, include_temp=True):
+    if not is_valid_project_folder(cwd):
         fail(EXIT_INVALID_ARG, "INVALID_CWD", f"{cwd} cannot be a project folder; pass --project or cd into one")
     canonical = canonical_posix_path(cwd)
     rows = get_graph_json(

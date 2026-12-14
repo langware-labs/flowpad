@@ -109,7 +109,7 @@ function Notice({ tone, children }: { tone: 'warn' | 'ok' | 'info'; children: Re
   );
 }
 
-export function SmartImageEditor({ path }: { path: string }) {
+export function SmartImageEditor({ path, onExit }: { path: string; onExit?: () => void }) {
   const { navigation } = useDockNavigation();
   const navigate = useNavigate();
   const { url: originalUrl, subPath, typeId } = useDownloadUrl(path);
@@ -464,6 +464,12 @@ export function SmartImageEditor({ path }: { path: string }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {onExit && (
+          <button type="button" className={BTN} data-testid="image-editor-exit" title={t`Exit edit mode`} onClick={onExit}>
+            <X className="h-3.5 w-3.5" />
+            <Trans>Exit edit mode</Trans>
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-1.5 text-[11.5px] text-muted-foreground">

@@ -22,7 +22,7 @@ from flow_sdk.builtin.desk_agents import make_desk_agent
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentSide
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import process_kwargs
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -53,13 +53,15 @@ async def test_the_agent_answers_by_the_instructions_its_owner_wrote(word, monke
     )
     agent = await Agent.get_by_id(made.agent_id)
     agent.worker_type = WorkerType.CLAUDE_CODE.value
-    agent.model = small_model_for(WorkerType.CLAUDE_CODE)
+    fields = await process_kwargs(WorkerType.CLAUDE_CODE)
+    config = fields.pop("cli_config")
+    agent.model, agent.effort = config["model"], config["effort"]
     agent.disallowed_tools = ["*"]
     await agent.save()
     process = await create_agentic_process_from_agent(agent)
     assert process.cli_config["disallowed_tools"] == ["*"], "never launch this agent able to act"
 
-    answer = await agent.launch("Hello, are you there?", wait=True, visible=False, pty_mode=False)
+    answer = await agent.launch("Hello, are you there?", wait=True, visible=False, pty_mode=False, **fields)
 
     assert answer.exit_code is ExitCode.OK, answer.detail
     # The word exists nowhere but in these instructions. (The machine's own rules may add a line around it.)

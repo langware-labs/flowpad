@@ -80,16 +80,18 @@ const hosted =
     const dock = address ? tryParseDock(address) : null;
     if (dock) {
       const leave = notInVibe && h.navigation.here.viewMode === ViewMode.Vibe;
-      h.navigation.openDock(leave ? dock.withViewMode(ViewMode.Standard) : dock);
+      // Its own tab: the Vibe tab it is opened from is not touched.
+      if (leave) h.navigation.openDock(dock.withViewMode(ViewMode.Standard), undefined, { topLevel: true });
+      else h.navigation.openDock(dock);
     }
     requestUiAction(id);
   };
 
-/** Switch the view mode the way the footer toggle does (URL-first). ``ViewMode`` is read when the
+/** Switch to the terminal mode (URL-first; Vibe goes through `enterVibeHere`). ``ViewMode`` is read when the
  *  action runs -- this module loads inside an import cycle with the view-mode context. */
-const switchMode = (h: UiActionHost, mode: 'vibe' | 'advanced') =>
+const switchToTerminal = (h: UiActionHost) =>
   h.navigation.openDock(
-    h.navigation.here.withViewMode(mode === 'vibe' ? ViewMode.Vibe : ViewMode.Advanced),
+    h.navigation.here.withViewMode(ViewMode.Advanced),
     undefined,
     { viewModeSwitch: true },
   );
@@ -153,8 +155,8 @@ export const UI_ACTIONS: Record<string, Handler> = {
     ON_PROJECT_HOME.map((id) => [id, hosted(id, '/dock/assets/project-home', { notInVibe: true })]),
   ),
   'setup-wizard': () => openSetupWizard(),
-  'view-mode-vibe': (h) => switchMode(h, 'vibe'),
-  'view-mode-advanced': (h) => switchMode(h, 'advanced'),
+  'view-mode-vibe': (h) => h.navigation.enterVibeHere(),
+  'view-mode-advanced': switchToTerminal,
   logout: () => dataContext.cloudLogout(),
   // The ask-for-help button lives in the top bar, on every screen.
   'ask-for-help-dialog': () => requestUiAction('ask-for-help-dialog'),

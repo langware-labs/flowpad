@@ -149,6 +149,9 @@ export interface ITab extends IEntity {
   /** Advisory grouping edge to the opener tab (see backend Tab.parent_tab_id).
    *  Never affects ordering/close/recency; children stay ordinary global tabs. */
   parent_tab_id?: string | null;
+  /** A session tab's Vibe mode (backend `Tab.vibe_mode`): `on` in Vibe, `off` left by the
+   *  user, `auto` a plain tab that becomes Vibe on its first child. Read-only here. */
+  vibe_mode?: VibeMode;
   /** Visibility = membership. Non-null; a close broadcasts ``visible=false``. */
   visible?: boolean;
   /**
@@ -201,6 +204,8 @@ export interface INewTabOpts extends IEnsureTabOpts {
   pingCaller?: boolean;
 }
 
+export type VibeMode = 'auto' | 'on' | 'off';
+
 /** Backward-compatible name for older call sites/tests during the Tab migration. */
 export interface TabRow extends ITab {
   id: string;
@@ -245,8 +250,19 @@ export function isContentSubPointer(pointer: string | null | undefined): boolean
  * a scope-keyed row (`assets|<scopeFilterKey>`, optionally `|@<host>`) belongs to the
  * project its scope pins; every other scope is Global.
  */
+/** A tab hash without the workspace it is nested in (`<hash>|@<host>`). */
+function unhosted(tabHash: string): string {
+  return tabHash.split('|@', 1)[0];
+}
+
+/** `Tab.getKey` over an already-read tab hash (reading `dockPointer` parses it). */
+export function contentKey(tab: { id: string; parent_tab_id?: string | null }, tabHash: string | null | undefined): string {
+  const hash = tabHash ?? tab.id;
+  return tab.parent_tab_id ? hash : unhosted(hash);
+}
+
 function tabHashScopeProject(tabHash: string | null | undefined): [boolean, string | null] {
-  const hash = (tabHash ?? '').split('|@', 1)[0];
+  const hash = unhosted(tabHash ?? '');
   if (!hash.includes('|')) return [false, null];
   const scope = parseScopeFilterKey(hash.slice(hash.lastIndexOf('|') + 1));
   if (!scope) return [false, null];
@@ -351,6 +367,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_type: string | null = null;
   target_id: string | null = null;
   parent_tab_id: string | null = null;
+  vibe_mode: VibeMode = 'auto';
   visible: boolean = true;
   icon_key: string | null = null;
   worktree: boolean = false;
@@ -406,9 +423,12 @@ export class Tab extends APIEntity<Tab> implements ITab {
     }
   }
 
-  /** Get the key used for chip identity (tabHash or fallback to id). */
+  /** Get the key used for chip identity (tabHash or fallback to id). A tab that came
+   *  out of a workspace keeps the row it was minted with (`<hash>|@<host>`); top-level,
+   *  it is the content's own tab, so its key is the content's — the backend's
+   *  `_carried_out_tab` answers the same way. */
   getKey(): string {
-    return this.dockPointer?.tabHash ?? this.id;
+    return contentKey(this, this.dockPointer?.tabHash);
   }
 
   // ── Backend-owned ordered list (the single render source) ───────────────────

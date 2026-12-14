@@ -216,10 +216,10 @@ that), `supports_plan_mode() → False`, `has_resumable_session() → False`, no
 - **Effort if missing:** S
 
 ### `--effort <level>`
-- **Need:** Cap parent reasoning budget to keep headless-orchestration turns snappy. The level list is the vendor's and grows (Claude: `low`…`max`, plus newer levels); the driver passes the value through, so take the allowed values from the vendor's current reference.
-- **Claude:** `--effort <level>` (claude/cli.py:130, 234); `AgenticContext.effort` (cli_worker_base_driver.py:114)
-- **Codex:** not via flag — uses `-c model_reasoning_effort=low` config override (codex/cli.py:124)
-- **Required:** Claude-only
+- **Need:** Forward the caller's optional `cli_config.effort` across both transports. When omitted, preserve the vendor default unless the selected provider requires a compatibility fallback.
+- **Claude and Copilot:** `--effort <level>`
+- **Codex:** `-c model_reasoning_effort=<level>`
+- **Required:** Only on workers supporting reasoning effort.
 - **Vendor must expose:** A per-invocation reasoning-effort knob (flag or config override).
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
 - **Maps to:** _____________________

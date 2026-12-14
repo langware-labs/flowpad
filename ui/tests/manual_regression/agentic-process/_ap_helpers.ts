@@ -142,10 +142,9 @@ export async function waitForRunningSession(page: Page, apiBase: string, process
       },
       { base: apiBase, id: processId },
     );
-    // Status model: `status` carries the raw FSM (running/stopping/…) and
-    // turn-in-flight is a SEPARATE `busy` boolean field (not projected into
-    // status). A started process with a live session is `running`.
-    expect(data.status).toBe('running');
+    // Status model (session_status.py): a started process with a live session rests in the
+    // `ready` family (`ready`, `ready.done`, …) or is `working` on a turn.
+    expect(String(data.status)).toMatch(/^(ready|working)(\.|$)/);
     expect(data.session_id).toBeTruthy();
   }).toPass({ timeout: adjusted(45_000) });
   // The ProcessToolbar re-renders several times while the worker initializes

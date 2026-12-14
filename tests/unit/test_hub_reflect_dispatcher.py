@@ -30,7 +30,7 @@ def _make_action(methods=("get",)):
 
 def _make_entity(*, remote: bool, members=None):
     return Conversation(
-        id=f"conv-test-{uuid.uuid4().hex[:8]}",
+        id=str(uuid.uuid4()),
         title="t",
         remote=remote,
         members=members or [],
@@ -266,3 +266,25 @@ def test_normalize_never_leaves_a_person_nameless():
         ],
     )
     assert [r["name"] for r in rows] == ["User c6a858", "John Doe", "Gadi Tunes"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_members_mirror_keeps_what_was_saved_while_the_hub_answered(tmp_path):
+    """The roster is read before the hub call is awaited. A setup-from-git that saved
+    the checkout meanwhile must keep its mount path: the mirror writes the roster only."""
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.server.routes._hub_reflect import mirror_hub_response_into_local
+
+    project = await Project(name=f"mirror-{uuid.uuid4().hex[:8]}", remote=True).save()
+    stale = await Project.get_by_id(project.id)
+    fresh = await Project.get_by_id(project.id)
+    fresh.fs_storage_mount_path = str(tmp_path)
+    await fresh.save()
+
+    roster = [{"user_id": "u-bob", "name": "Bob", "role": "member"}]
+    await mirror_hub_response_into_local(stale, "members", roster)
+
+    row = await Project.get_by_id(project.id)
+    assert row.fs_storage_mount_path, "the mirror wrote back the snapshot it read before the hub answered"
+    assert row.members == roster

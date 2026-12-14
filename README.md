@@ -6,7 +6,7 @@ id: 4a1f6926-a591-55ab-94d7-5abbfdd3d6db
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-A local-first AI development environment powered by Claude Code. Run AI-assisted workflows directly on your machine with full control over your data.
+Flowpad is a shared workspace for people and AI agents. It runs AI-assisted workflows directly on your machine, with full control over your data.
 
 ## Install
 

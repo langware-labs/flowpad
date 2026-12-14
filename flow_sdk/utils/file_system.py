@@ -12,7 +12,7 @@ _SYSTEM_TEMP_DIR = Path(tempfile.gettempdir()).resolve()
 # process (e.g. a test run) created. Matched against the RESOLVED path, so /tmp
 # and /var/folders are compared in their /private/* canonical form on macOS.
 # The ROOT itself is a temp location, not just its descendants: a project cwd of
-# "/tmp" or "/private/tmp" once passed `is_valid_project_cwd` (only "/tmp/..."
+# "/tmp" or "/private/tmp" once passed `is_indexable_project_folder` (only "/tmp/..."
 # matched), so the indexer registered the whole system temp dir as a project and
 # recursively walked every other process's scratch files from it.
 _TEMP_ROOTS = ("/tmp", "/private/tmp", "/var/folders", "/private/var/folders")

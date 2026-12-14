@@ -1141,6 +1141,11 @@ msgstr "{0} مشكلات"
 msgid "{0} queued"
 msgstr ""
 
+#. placeholder {0}: check.title
+#: src/components/footer/BrowserChip.tsx
+msgid "{0} reaches this browser"
+msgstr ""
+
 #. js-lingui-explicit-id
 #. placeholder {0}: grandTotal.toLocaleString()
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -1445,6 +1450,14 @@ msgstr "{changedCount} معدّل"
 #: src/components/stakeholders/rows.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
 msgid "{channel} room"
+msgstr ""
+
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "{childCount, plural, one {Hide # child conversation} other {Hide # child conversations}}"
+msgstr ""
+
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "{childCount, plural, one {Show # child conversation} other {Show # child conversations}}"
 msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
@@ -3424,6 +3437,7 @@ msgid "Actions"
 msgstr "الإجراءات"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Activate"
 msgstr "تفعيل"
 
@@ -3491,6 +3505,7 @@ msgstr "النشاط"
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
@@ -3816,6 +3831,11 @@ msgstr "إضافة ملاحظة"
 msgid "Add package"
 msgstr "إضافة حزمة"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Add participant"
+msgstr ""
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Add people"
 msgstr "إضافة أشخاص"
@@ -4017,6 +4037,7 @@ msgstr "تمت الإضافة إلى هذا المشروع."
 msgid "Added vibe agent"
 msgstr "تمت إضافة وكيل vibe"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Adding…"
 msgstr "جاري الإضافة…"
@@ -4542,6 +4563,10 @@ msgstr "السماح بجميع اتصالات مقابس Unix"
 msgid "Allow All Unix Sockets"
 msgstr "السماح بجميع مقابس Unix"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "Allow anyone with the link to run it"
+msgstr ""
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow binding to local ports"
 msgstr "السماح بالربط بالمنافذ المحلية"
@@ -4591,6 +4616,10 @@ msgstr "المرسلون المسموح لهم — القائمة الفارغة
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Already a member — change their role in the list above"
 msgstr "عضو بالفعل — يمكن تغيير دوره من القائمة أعلاه"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Already a participant"
+msgstr ""
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Already attached to this project."
@@ -5061,8 +5090,8 @@ msgid "Anyone else"
 msgstr "أي شخص آخر"
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
-msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
-msgstr "يستطيع تشغيله من خلال هذا الرابط كل من تمت مشاركة مشروعه معه. جعل الوكيل عاماً يتيح للجميع رؤيته، لكن التشغيل ما يزال يتطلب مشاركة المشروع معهم."
+#~ msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
+#~ msgstr "يستطيع تشغيله من خلال هذا الرابط كل من تمت مشاركة مشروعه معه. جعل الوكيل عاماً يتيح للجميع رؤيته، لكن التشغيل ما يزال يتطلب مشاركة المشروع معهم."
 
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 msgid "Anyone with access can open this {entityType} directly via the link below."
@@ -5113,6 +5142,7 @@ msgstr "مفتاح API"
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "API key"
 msgstr "مفتاح API"
 
@@ -5707,6 +5737,7 @@ msgstr "الأصول غير متاحة. إعادة المحاولة"
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/task-it.tsx
 msgid "Assign"
 msgstr "إسناد"
 
@@ -5721,6 +5752,14 @@ msgstr "إسناد إلى"
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 msgid "Assign to {selectedMemberCount} members"
 msgstr "إسناد إلى {selectedMemberCount} أعضاء"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Assigned to"
+msgstr ""
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Assigned to you"
+msgstr ""
 
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Assignee"
@@ -7161,6 +7200,7 @@ msgstr "اعتُرضت بواسطة"
 #~ msgstr ""
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "chain"
 msgstr "سلسلة"
 
@@ -7381,8 +7421,8 @@ msgid "Chat"
 msgstr "المحادثة"
 
 #: src/components/assets/editor/ViewerChatToggle.tsx
-msgid "Chat about this file"
-msgstr "الدردشة حول هذا الملف"
+#~ msgid "Chat about this file"
+#~ msgstr "الدردشة حول هذا الملف"
 
 #. placeholder {0}: workerLabel(worker)
 #: src/components/workers/ContextWorkerToolbar.tsx
@@ -7545,6 +7585,10 @@ msgstr "سيتم التحقق عند الانتهاء…"
 msgid "Checking out the projects and opening the session."
 msgstr "جارٍ تبديل المشاريع إلى الفرع المطلوب وفتح الجلسة."
 
+#: src/components/conversation/task-it.tsx
+msgid "Checking permissions…"
+msgstr ""
+
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Checking project membership…"
@@ -7662,6 +7706,7 @@ msgid "Choose an artifact to open"
 msgstr "اختيار artifact لفتحه"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Choose an endpoint…"
 msgstr "اختاروا نقطة نهاية…"
 
@@ -8294,8 +8339,8 @@ msgid "Close bookmark"
 msgstr "إغلاق الإشارة المرجعية"
 
 #: src/components/assets/editor/ViewerChatToggle.tsx
-msgid "Close chat"
-msgstr "إغلاق الدردشة"
+#~ msgid "Close chat"
+#~ msgstr "إغلاق الدردشة"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Close details"
@@ -9654,6 +9699,7 @@ msgid "Cost (USD), total"
 msgstr "التكلفة (USD)، الإجمالي"
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Could not activate the organization"
 msgstr "تعذّر تفعيل المؤسسة"
 
@@ -9696,7 +9742,6 @@ msgid "Could not ask for help"
 msgstr "تعذّر طلب المساعدة"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
-#: src/components/conversation/task-it.tsx
 msgid "Could not assign"
 msgstr "تعذر الإسناد"
 
@@ -9801,6 +9846,10 @@ msgstr "تعذّر جمع السياق"
 #: src/hooks/use-git-share-gate.ts
 msgid "Could not commit and push"
 msgstr "تعذّر تنفيذ commit و push"
+
+#: src/components/conversation/task-it.tsx
+msgid "Could not confirm task permissions."
+msgstr ""
 
 #: src/components/connections-manager.tsx
 msgid "Could not connect to {displayName}."
@@ -10122,6 +10171,10 @@ msgstr "تعذّر تحميل الأتمتة"
 msgid "Could not load collaboration room {0}. Try again in a moment."
 msgstr "تعذر تحميل غرفة التعاون {0}. يُرجى المحاولة مرة أخرى بعد قليل."
 
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "Could not load conversations"
+msgstr ""
+
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 msgid "Could not load LLM endpoints"
@@ -10317,6 +10370,10 @@ msgstr "تعذّر نشر {title}"
 msgid "Could not publish to vault {vault}."
 msgstr "تعذّر النشر في الخزنة {vault}."
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Could not reach {title}."
+msgstr ""
+
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not reach the backend. Try again in a moment."
 msgstr "تعذّر الوصول إلى الخادم. يُرجى المحاولة مرة أخرى بعد قليل."
@@ -10391,6 +10448,10 @@ msgstr "تعذّر استرجاع مشروع هذه الجلسة."
 msgid "Could not recover this session’s project."
 msgstr "تعذّر استرجاع مشروع هذه الجلسة."
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Could not refresh participants."
+msgstr ""
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Could not reject the message"
 msgstr "تعذّر رفض الرسالة"
@@ -10399,6 +10460,7 @@ msgstr "تعذّر رفض الرسالة"
 msgid "Could not release the message"
 msgstr "تعذّر تحرير الرسالة"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -10898,6 +10960,7 @@ msgid "Could not turn off public deployments"
 msgstr "تعذّر إيقاف النشر العام"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 msgid "Could not turn on public deployments"
 msgstr "تعذّر تفعيل النشر العام"
 
@@ -11872,6 +11935,10 @@ msgstr "المساعد الافتراضي"
 msgid "Default bash command timeout in milliseconds"
 msgstr "مهلة انتظار أوامر bash الافتراضية بالميلي ثانية"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Default browser"
+msgstr ""
+
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Default budget per member"
 msgstr "الميزانية الافتراضية لكل عضو"
@@ -12591,6 +12658,10 @@ msgstr "الوصف:"
 #: src/pages/flow-page/vibe-starter-prompts.ts
 msgid "Design a pricing page"
 msgstr "تصميم صفحة التسعير"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Desk tickets"
+msgstr ""
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -13575,8 +13646,12 @@ msgid "Each variable needs a unique name."
 msgstr "يجب أن يكون لكل متغير اسم فريد."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "Each visitor gets a copy of this agent's project in their own sandbox."
-msgstr "يحصل كل زائر على نسخة من مشروع هذا الوكيل في بيئته المعزولة الخاصة."
+#~ msgid "Each visitor gets a copy of this agent's project in their own sandbox."
+#~ msgstr "يحصل كل زائر على نسخة من مشروع هذا الوكيل في بيئته المعزولة الخاصة."
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
+msgstr ""
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Earlier message"
@@ -14002,6 +14077,7 @@ msgstr "انتهى · مرات التشغيل: {runs}"
 msgid "ended the live session"
 msgstr ""
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/notifications/error-detail.ts
 msgid "Endpoint"
 msgstr "نقطة النهاية"
@@ -14076,6 +14152,14 @@ msgstr "وصف المشغّل"
 #: src/components/hooks-manager/TriggerForm.tsx
 msgid "Enter trigger name"
 msgstr "اسم المشغّل"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode"
+msgstr "الدخول إلى وضع Vibe"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode (opens by itself on the first item)"
+msgstr "الدخول إلى وضع Vibe (يُفتح تلقائياً مرة واحدة عند أول عنصر)"
 
 #: src/components/account/db-stats.tsx
 msgid "Entities"
@@ -14588,6 +14672,11 @@ msgstr "خروج {0}"
 msgid "exit {0} · {1}"
 msgstr "خروج {0} · {1}"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Exit edit mode"
+msgstr ""
+
 #: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/ui/full-screen.tsx
@@ -14598,6 +14687,10 @@ msgstr "الخروج من ملء الشاشة"
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Exit local"
 msgstr "الخروج من العرض المحلي"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Exit Vibe mode"
+msgstr "الخروج من وضع Vibe"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/browseable-tree/BrowseableTree.tsx
@@ -16167,8 +16260,10 @@ msgid "from {0}"
 msgstr "من {0}"
 
 #. placeholder {0}: origin.label
-#. placeholder {0}: row.task.reporter ?? ''
+#. placeholder {0}: people.label(taskReporter(row.task))
+#. placeholder {0}: row.task.sender_name
 #: src/components/ask/AskOrigin.tsx
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "From {0}"
 msgstr "من {0}"
@@ -19685,6 +19780,10 @@ msgstr "واجهات LLM"
 msgid "LLM budget"
 msgstr "ميزانية LLM"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "LLM endpoint"
+msgstr "نقطة نهاية LLM"
+
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
 msgid "LLM Endpoint"
@@ -20237,6 +20336,7 @@ msgid "Logical line"
 msgstr "سطر منطقي"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
@@ -20289,6 +20389,7 @@ msgid "Login: {0}"
 msgstr "تسجيل الدخول: {0}"
 
 #: src/components/connections-manager/flowpad-connection-row.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Logout"
 msgstr "تسجيل الخروج"
@@ -22225,6 +22326,10 @@ msgstr "لا توجد أصول متاحة."
 msgid "No assets match those filters."
 msgstr "لا توجد موارد تطابق هذه المرشحات."
 
+#: src/components/help/AskForHelpButton.tsx
+msgid "No assignee"
+msgstr ""
+
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No assistance requests yet"
 msgstr "لا توجد طلبات مساعدة حتى الآن"
@@ -23094,6 +23199,10 @@ msgstr "سياق المشروع غير متاح"
 msgid "No project has open tabs yet."
 msgstr "لا يوجد مشروع لديه علامات تبويب مفتوحة بعد."
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "no project linked"
+msgstr ""
+
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "No project matches \"{normalizedCode}\"."
 msgstr "لا يوجد مشروع يطابق \"{normalizedCode}\"."
@@ -23922,6 +24031,10 @@ msgstr "غير مثبّتة"
 msgid "Not installed"
 msgstr "غير مثبّت"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "not installed here"
+msgstr ""
+
 #. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
 msgid "not installed here · {0}"
@@ -23955,6 +24068,7 @@ msgstr "غير مسجّل الدخول · شغّلوا /login"
 msgid "Not moved"
 msgstr "لم يتم النقل"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/install/AddAssetDialog.tsx
@@ -24924,6 +25038,10 @@ msgstr "لا يمكن إلا لبقية الأعضاء فتحه — فهم يح�
 msgid "Only the steps below"
 msgstr "الخطوات أدناه فقط"
 
+#: src/components/conversation/task-it.tsx
+msgid "Only the task owner or an admin can add people or assign someone new."
+msgstr ""
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Only these people can make it act. Anyone else's mail is kept but not answered."
 msgstr "هؤلاء الأشخاص فقط يمكنهم تشغيله. بريد أي شخص آخر يُحفظ ولا يُردّ عليه."
@@ -25469,6 +25587,10 @@ msgstr "فتح في المحطة الطرفية"
 msgid "Open in the conversation"
 msgstr ""
 
+#: src/components/links/LinkMenu.tsx
+msgid "Open in Vibe"
+msgstr "فتح في Vibe"
+
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open in Worktree"
 msgstr "فتح في بيئة العمل"
@@ -25996,6 +26118,10 @@ msgstr "تم فتح محطة طرفية مختلفة."
 msgid "Opened Asset compare."
 msgstr "تم فتح مقارنة الأصول."
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Opened by"
+msgstr ""
+
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/open-project-component/use-open-project.ts
 msgid "Opened existing project"
@@ -26055,6 +26181,10 @@ msgstr "مضيفو OpenRouter المطلوب تجنبهم (واحد في كل س
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Opens a support conversation with {0}"
 msgstr "يفتح محادثة دعم مع {0}"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "opens in"
+msgstr ""
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/webapp-display/AppOpenInToggle.tsx
@@ -26192,6 +26322,7 @@ msgstr "الدور في المؤسسة"
 msgid "Organization"
 msgstr "المنظمة"
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Organization activated"
 msgstr "تم تفعيل المؤسسة"
@@ -26411,14 +26542,17 @@ msgstr "الإعداد الافتراضي للمالك"
 msgid "Owner:"
 msgstr "المسؤول:"
 
-#. placeholder {0}: owner.includes('@') ? nameFromEmail(owner) : owner
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Owner: {0}"
-msgstr ""
+#~ msgid "Owner: {0}"
+#~ msgstr ""
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Owner: {assigned}"
 msgstr "المالك: {assigned}"
+
+#: src/components/conversation/ConversationTasksPanel.tsx
+msgid "Owner: {owner}"
+msgstr ""
 
 #: src/components/credentials/CredentialDialog.tsx
 #~ msgid "Pack keys into credentials"
@@ -26536,6 +26670,7 @@ msgstr "جزء من بنيته، مثل مشروع المستند"
 msgid "Participant"
 msgstr "مشارك"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Participants"
 msgstr "المشاركون"
@@ -26800,6 +26935,15 @@ msgstr "الأشخاص والفرق"
 msgid "People ask it like a contact. You and your team answer."
 msgstr "يتواصل الناس معه مثل جهة اتصال. وأنتم وفريقكم تجيبون."
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
+msgstr ""
+
+#. placeholder {0}: source.name
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+msgstr ""
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "People without their own limit get this."
 msgstr "الأشخاص الذين ليس لهم حد خاص يحصلون على هذا الحد."
@@ -26809,8 +26953,12 @@ msgid "People you add here can see this organization. An admin can run its teams
 msgstr "يمكن للأشخاص المضافين هنا رؤية هذه المؤسسة. يمكن للمشرف إدارة فرقها وتقسيم ميزانيتها، بينما لا يغيّر إجمالي المؤسسة أو مفتاح المزوّد أو اسمها سوى المالك."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
-msgstr "يمكن للأشخاص الذين تشاركهم معهم عرض هذا الوكيل وملفاته. لا يمكنهم تحريره أو نشره أو إعادة مشاركته."
+msgid "People you share with can view this agent and its files, and run it in their own box when it is public. They can't edit, deploy or share it on."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#~ msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+#~ msgstr "يمكن للأشخاص الذين تشاركهم معهم عرض هذا الوكيل وملفاته. لا يمكنهم تحريره أو نشره أو إعادة مشاركته."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "per day · resets {at} UTC"
@@ -27041,6 +27189,7 @@ msgstr "تم استلامها بواسطة {by}"
 
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/TicketStatusControl.tsx
+#: src/components/help/AskForHelpButton.tsx
 msgid "Picked up by you"
 msgstr "تم استلامها بواسطتكم"
 
@@ -29115,8 +29264,9 @@ msgstr "إزالة"
 
 #. placeholder {0}: asset.label
 #. placeholder {0}: c.label
-#. placeholder {0}: nameOf(code)
+#. placeholder {0}: m.email ?? m.name ?? ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -30196,6 +30346,11 @@ msgstr "جارٍ إعادة المحاولة"
 msgid "Retrying…"
 msgstr "جارٍ إعادة المحاولة…"
 
+#. placeholder {0}: taskPeople.name(reporter)
+#: src/components/conversation/task-it.tsx
+msgid "Return to {0}"
+msgstr ""
+
 #: src/pages/NotFound.tsx
 msgid "Return to Flowpad.ai"
 msgstr "العودة إلى Flowpad.ai"
@@ -30484,6 +30639,7 @@ msgid "Rules"
 msgstr "القواعد"
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
@@ -31534,6 +31690,7 @@ msgstr "بحث"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Search a contact or type an email"
 msgstr "ابحثوا عن جهة اتصال أو اكتبوا بريداً إلكترونياً"
 
@@ -32935,6 +33092,10 @@ msgstr "مشاركة هذا الوكيل مع أشخاص محددين"
 msgid "Share this plan with someone"
 msgstr "مشاركة هذه الخطة مع شخص آخر"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Share this task and its discussion without changing the assignee."
+msgstr ""
+
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Share to a conversation"
 msgstr "مشاركة في محادثة"
@@ -33068,6 +33229,10 @@ msgstr "المشاركة والخصوصية"
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Sharing failed."
 msgstr "فشلت المشاركة."
+
+#: src/components/conversation/task-it.tsx
+msgid "Sharing is unavailable in Local mode."
+msgstr ""
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sharing options"
@@ -33459,6 +33624,10 @@ msgstr "سلسلة جانبية"
 msgid "Sigma graph view"
 msgstr "عرض Sigma للرسم البياني"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Sign {title} out on this computer, in every terminal"
+msgstr ""
+
 #: src/components/account/user-info.tsx
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
@@ -33565,6 +33734,10 @@ msgstr "يُرجى تسجيل الدخول لمعرفة من لديه صلاحي
 msgid "Sign in to see who's a member"
 msgstr "تسجيل الدخول لرؤية الأعضاء"
 
+#: src/components/conversation/task-it.tsx
+msgid "Sign in to share this task."
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Sign in to the hub to deploy to a cloud machine."
 msgstr "يلزم تسجيل الدخول إلى المركز للنشر على جهاز سحابي."
@@ -33638,6 +33811,7 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "لم يكتمل تسجيل الدخول. يمكنكم المحاولة مجدداً في أي وقت."
 
 #: src/components/credentials-view/CredentialView.tsx
+#: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "مسجّل الدخول"
 
@@ -33704,6 +33878,7 @@ msgstr "تم تسجيل الدخول إلى Flowpad."
 msgid "Signed in to the remote"
 msgstr "تم تسجيل الدخول إلى الخادم البعيد"
 
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "signed out"
@@ -34224,6 +34399,10 @@ msgstr "مآخذ Unix المحددة المسموح بها في بيئة الع�
 msgid "Spending now bills your own {providerLabel}."
 msgstr "يُحتسب الإنفاق الآن على {providerLabel} الخاص بكم."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Spending now draws on {name}."
+msgstr "يُسحب الإنفاق الآن من {name}."
+
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Spent"
@@ -34623,6 +34802,7 @@ msgstr "الحالة"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/data-sources/DataSourceDetail.tsx
 #: src/components/data-sources/DataSourcesView.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -35782,6 +35962,10 @@ msgstr "المهارة \"{skillName}\" غير مثبَّتة."
 msgid "the {typeNoun}"
 msgstr "الـ {typeNoun}"
 
+#: src/pages/flow-page/asset-work-context.ts
+msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+msgstr "الأصل النشط هو {label} ({reference}). ناقش هذا الأصل في سياق طلب المستخدم. إذا طلب المستخدم تغييرًا، فعدّل الأصل الأصلي أو أعد هيكلته."
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr ""
@@ -36162,6 +36346,7 @@ msgstr "ينفّذ الـ Hub هذا الاستدعاء بنفسه عبر سلس
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
@@ -36685,6 +36870,10 @@ msgstr "ثم: تشغيل كود القاعدة"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "لا توجد مشاريع على هذا الجهاز بعد. يُرجى فتح مشروع ثم استخدام الرابط مرة أخرى."
 
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "There is no endpoint you can draw on yet."
+msgstr "لا توجد حتى الآن نقطة نهاية يمكنكم السحب منها."
+
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "There is nothing left to send — add a message first."
@@ -37140,6 +37329,10 @@ msgstr "هذا هو أول تشغيل لها، لذا يستغرق عدة دقا
 msgid "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
 msgstr "هذا أول مفتاح وصول في حسابك. للتحقق من هويتك، أرسلنا رمزًا من 6 أرقام إلى {email}."
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "This is the link to share. People the project is shared with launch it on their desktop; anyone else gets a machine of their own when the agent has a public deployment."
+msgstr ""
+
 #. placeholder {0}: conversation?.title ?? ''
 #: src/components/conversation/AutomationMessageActions.tsx
 msgid "This is what my automation \"{0}\" reported ({target}, attached as context). Read it, then wait for my questions."
@@ -37314,6 +37507,10 @@ msgstr "تدفع هذه المؤسسة بمفتاح المزوّد الخاص ب
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization spends against its own provider key. Everything you allocate to teams and people below draws on it."
 msgstr "تُنفق هذه المؤسسة من مفتاح المزوّد الخاص بها. وكل ما يُخصَّص للفرق والأشخاص أدناه يُحتسب منه."
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "This organization spends from an endpoint you already have access to. Everything you allocate to teams and people below draws on it."
+msgstr "تنفق هذه المنظمة من نقطة نهاية لديكم حق الوصول إليها بالفعل. كل ما تخصصونه للفرق والأشخاص أدناه يُسحب منها."
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "This organization's budgets could not be read."
@@ -38522,6 +38719,10 @@ msgstr "uid"
 msgid "Unarchive — back to Stream Inbox"
 msgstr "إلغاء الأرشفة — العودة إلى صندوق التدفق الوارد"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Unassigned"
+msgstr ""
+
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/conversation/AttachmentChip.tsx
 msgid "Unavailable"
@@ -38608,6 +38809,10 @@ msgstr "الوحدة"
 #: src/components/assets/DependencyChips.tsx
 msgid "unknown"
 msgstr "غير معروفة"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Unknown"
+msgstr ""
 
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "Unknown · {unknown}"
@@ -38760,6 +38965,7 @@ msgstr "غير مؤكد"
 msgid "Untitled event"
 msgstr ""
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
 msgid "Untitled request"
@@ -39110,6 +39316,10 @@ msgstr "استخدام الوكيل"
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Use an API key"
 msgstr "استخدام مفتاح API"
+
+#: src/components/organization/budgets/PayingProviderSetup.tsx
+msgid "Use an existing LLM endpoint"
+msgstr "استخدام نقطة نهاية LLM موجودة"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Use another machine"
@@ -39508,7 +39718,6 @@ msgstr "عبر {path}"
 msgid "via {via}"
 msgstr "عبر {via}"
 
-#: src/components/links/LinkMenu.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/types/ViewType.ts
 msgid "Vibe"
@@ -39690,10 +39899,9 @@ msgstr "مرئي"
 msgid "Visitor"
 msgstr "زائر"
 
-#. placeholder {0}: nameFromEmail(other)
 #: src/components/help/help-request.tsx
-msgid "Waiting for {0}"
-msgstr ""
+#~ msgid "Waiting for {0}"
+#~ msgstr ""
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Waiting for {hostName} to approve the live session…"
@@ -39702,6 +39910,10 @@ msgstr "في انتظار موافقة {hostName} على الجلسة المبا
 #: src/components/conversation/SessionCard.tsx
 msgid "waiting for {other}"
 msgstr "بانتظار {other}"
+
+#: src/components/help/help-request.tsx
+msgid "Waiting for {other}"
+msgstr ""
 
 #: src/components/conversation/MessageFormCard.tsx
 msgid "Waiting for {otherName} to answer"
@@ -39740,6 +39952,10 @@ msgstr "في انتظار الإدخال"
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"
 msgstr "في انتظار موافقة Keychain…"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Waiting for pickup"
+msgstr ""
 
 #: src/components/conversation/MessageBubble.tsx
 msgid "Waiting for sign-in"
@@ -41209,6 +41425,10 @@ msgstr "تم ربط حساب Slack الخاص بكم. سينشر الوكيل ب
 #: src/components/assets/editor/task/AnalyzeStatusButton.tsx
 msgid "Your status report is ready"
 msgstr "تقرير الحالة الخاص بكم جاهز"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Your tasks"
+msgstr ""
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "Your teams"

@@ -212,7 +212,7 @@ const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-fore
 
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */
-function BrowserRow({
+export function BrowserRow({
   browser,
   selected,
   inSession,
@@ -243,6 +243,7 @@ function BrowserRow({
   const Glyph = lucideByName(browser.icon);
   const testId = `browser-row-${browser.id}`;
   const used = formatDay(browser.last_used);
+  const checks = browser.checks ?? [];
   const action = browser.action;
   return (
     <Row
@@ -281,8 +282,19 @@ function BrowserRow({
       }
       tone={!browser.hidden && browser.state === 'failing' ? 'error' : 'plain'}
       below={
-        (used || inSession) && (
-          <span className="flex gap-1.5 whitespace-nowrap">
+        (used || inSession || checks.length > 0) && (
+          <span className="flex flex-wrap gap-x-1.5 whitespace-nowrap">
+            {checks.map((check) => (
+              <span
+                key={check.worker}
+                title={check.ok ? t`${check.title} reaches this browser` : check.error}
+                data-testid={`${testId}-check-${check.worker}`}
+                data-ok={check.ok}
+                className={check.ok ? 'text-green-600 dark:text-green-400' : undefined}
+              >
+                {check.title} {check.ok ? '✓' : '✕'}
+              </span>
+            ))}
             {inSession && (
               <span data-testid={`${testId}-in-session`}>
                 <Trans>this session</Trans>

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.long_tests._llm_default import claude_args, process_kwargs
 from tests.test_settings import test_service_config
 from tests.utils import find_claude, run_claude
 
@@ -36,9 +37,7 @@ def test_claude_cli():
 
     workdir = Path(os.getcwd())
 
-    # Raw CLI subprocess — the ModelTier enum can't pass through, and `haiku`
-    # IS claude's small model, so a raw `--model haiku` selects the cheap tier.
-    claude_process = run_claude(workdir, prompt="reply with single word - hi", extra_args=["--model", "haiku"])
+    claude_process = run_claude(workdir, prompt="reply with single word - hi", extra_args=claude_args())
 
     try:
         stdout, stderr = claude_process.communicate(timeout=30)
@@ -126,11 +125,7 @@ async def test_process_hook_acceptance_uses_real_claude_plugin(
         visible=False,
         pty_mode=False,
         load_flowpad_assistant=False,
-        cli_config={
-            "model": "sm",
-            "effort": "low",
-            "permission_mode": "bypassPermissions",
-        },
+        **await process_kwargs("claude", cli_config={"permission_mode": "bypassPermissions"}),
     ).save()
 
     reports = []
