@@ -684,16 +684,17 @@ async def _attempt(
         seams.say(f"{spec.display_label}: agent, again")
         # The same process, told only what it could not see: what the check said. The task
         # is already in its session.
-        told = exe.model_copy(update={"prompt": _check_still_fails(answer.check)})
+        told = exe.model_copy(update={"prompt": _check_still_fails(answer.check, answer.detail)})
         again = spec.model_copy(update={"exe_data": told})
         answer = await _call_and_check(again, before, executor=answer.executor, seams=seams)
     return answer
 
 
-def _check_still_fails(check: Optional[CliResult]) -> str:
-    """The retry prompt: the check's command, its exit code, and the tail of what it printed."""
+def _check_still_fails(check: Optional[CliResult], detail: str = "") -> str:
+    """The retry prompt: the check's command, its exit code, and the tail of what it printed. With no
+    check, what failed was the result itself (a value that is not the declared output): ``detail`` says why."""
     if check is None:
-        return "The completion check still fails. Find out why and fix it, then run the check yourself."
+        return f"Your result was not taken: {detail}\n\nWrite it again, fixed, as \"Your result\" below says."
     output = ((check.stderr or "").strip() or (check.stdout or "").strip())[-800:]
     return (
         f"The completion check still fails. It ran:\n\n    {check.command}\n\n"
@@ -1351,7 +1352,20 @@ async def _box_llm() -> Any:
     return chosen.endpoint if chosen is not None else None
 
 
-async def _agent(
+async def _agent(spec: ComputeOpSpec, *, workdir: Path, **kwargs: Any) -> PromptResult:
+    """An agent call. One that only answers a value (a declared output, no check) changes nothing
+    where it runs: it runs in a folder of its own, gone once its result is read — never the
+    caller's folder, which would collect a ``steps/<op>-<call>/result.json`` per call."""
+    if spec.output_shape is None or spec.convergent:
+        return await _agent_in(spec, workdir=workdir, **kwargs)
+    scratch = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix=f"flowpad-{spec.name or 'op'}-"))
+    try:
+        return await _agent_in(spec, workdir=scratch, **kwargs)
+    finally:
+        await asyncio.to_thread(shutil.rmtree, scratch, True)
+
+
+async def _agent_in(
     spec: ComputeOpSpec,
     *,
     workdir: Path,

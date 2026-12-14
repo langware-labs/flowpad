@@ -97,35 +97,28 @@ async def write_recap(process: "AgenticProcess", *, status: str = "", launch_fai
     *status* and *launch_failure* are the caller's when it knows them before the row is saved
     (the trigger runs on the status decision itself)."""
     status = status or process.status
+    from flow_sdk.core.compute.process_step import launch_step_process  # noqa: PLC0415
+
     digest = await _digest(process)
     failure = _failure(process, status, launch_failure)
     if not digest and not failure:
         raise NoRecap("This session has no transcript to recap yet.")
-    timeout = await asyncio.to_thread(timeout_facts, process.transcript_path) if status == TIMEOUT_STATUS else ""
-    reply = await run_recap_agent(
-        RECAP_AGENT, recap_prompt(digest, status=status, failure=failure, timeout=timeout), name="Session recap"
-    )
-    try:
-        return recap_from_reply(reply)
-    except ValueError as error:
-        raise NoRecap(f"The recap agent's answer is not a recap: {error}") from error
-
-
-async def run_recap_agent(agent: str, prompt: str, *, name: str) -> str:
-    """Run a recap *agent* on *prompt* in ONE reply, on the harness's own sign-in, and forget it: its
-    row, records and transcript are deleted once it answered. Raises :class:`NoRecap` when it could not."""
-    from flow_sdk.core.compute.process_step import launch_step_process  # noqa: PLC0415
-
     await _require_harness_login()
     # One folder of this instance for every run: outside every project, and the agent opens no file in it.
     workdir = runs_root()
     workdir.mkdir(parents=True, exist_ok=True)
+    timeout = await asyncio.to_thread(timeout_facts, process.transcript_path) if status == TIMEOUT_STATUS else ""
     executors: set[str] = set()
     try:
         said = await launch_step_process(
-            agent=agent,
-            prompt=prompt,
-            name=name,
+            agent=RECAP_AGENT,
+            prompt=recap_prompt(
+                digest,
+                status=status,
+                failure=failure,
+                timeout=timeout,
+            ),
+            name="Session recap",
             workdir=workdir,
             on_status=lambda progress: executors.add(progress.executor) if progress.executor else None,
             # Never the prompt: it carries the session's own words.
@@ -135,7 +128,10 @@ async def run_recap_agent(agent: str, prompt: str, *, name: str) -> str:
             executors.add(said.executor)
         if not said.ok:
             raise NoRecap(said.detail or "The recap could not be written.")
-        return said.text
+        try:
+            return recap_from_reply(said.text)
+        except ValueError as error:
+            raise NoRecap(f"The recap agent's answer is not a recap: {error}") from error
     finally:
         for executor in executors:
             await forget_agent(executor)

@@ -1,62 +1,33 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronDown, Pencil, Sparkles } from 'lucide-react';
-import { PageId, type Task, taskAssignee, taskReporter } from '@sdk';
-import apiClient from '@sdk/client';
-import { sendReply } from '@sdk/entities/notifications';
+import { ChevronDown, Sparkles } from 'lucide-react';
+import { type ComputeCall, PageId, type Task, taskAssignee, taskReporter } from '@sdk';
 import { setTaskStatus } from '@src/components/conversation/task-it';
-import { RecapSummary } from '@src/components/session-recap/SessionRecap';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { Button } from '@src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
-import { Textarea } from '@src/components/ui/textarea';
+import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
+import { recapOf, startTaskRecap } from './task-recap-call';
 
 /**
  * My tasks — the help button's two lists at full size (`/dock/<page>/my-tasks[/open]`): what waits on me,
  * and what waits on someone else. One row per task: who opened it, its owner and its status (each a list
- * to change it), its age, and ✦ Recap. A recap is one line plus up to three ACTIONS; an action is one click
- * that applies up to three updates — a message in the task's conversation, a new owner, a new status —
- * reviewed on its hover card and changed with ✎ before Update.
+ * to change it), its age, and ✦ Recap. A recap is the `task-recap` block's `task.recap` value, shown and
+ * acted on by that kind's viewer (`<KindValue kind="task.recap">`) — the same value anywhere it appears.
  */
-
-/** A `task.recap.action` value (flow_sdk/schema/data_spec/task_recap_spec.py). */
-export interface TaskAction {
-  label: string;
-  message?: string | null;
-  assignee?: string | null;
-  status?: string | null;
-}
-interface TaskRecap {
-  summary: string;
-  actions: TaskAction[];
-}
-type RecapState = { loading: true } | { error: string } | TaskRecap;
 
 /** The statuses a person picks here. */
 export const PICKABLE_STATUSES = ['to_do', 'in_progress', 'waiting_reply', 'done', 'canceled'] as const;
 
-/** Apply an action's parts in order: say it, hand it over, move it. Returns what Undo puts back. */
-export async function applyTaskAction(row: VibeTaskRow, action: TaskAction): Promise<{ assignee: string | null; status: string }> {
-  const before = { assignee: taskAssignee(row.task)?.email ?? null, status: String(row.task.status) };
-  if (action.message && row.conversationId) await sendReply({ conversationId: row.conversationId }, action.message);
-  if (action.assignee) await row.task.assign(action.assignee, { notify: !row.conversationId });
-  if (action.status) await setTaskStatus(row.task, action.status);
-  return before;
-}
-
-/** A copy of `record` without `key`. */
-const omit = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
-  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+type RecapState = { starting: true } | { error: string } | { call: ComputeCall };
 
 function ageOf(task: Task): string {
   const created = task.created_date ? new Date(task.created_date).getTime() : NaN;
@@ -85,41 +56,24 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [recaps, setRecaps] = useState<Record<string, RecapState>>({});
-  const [done, setDone] = useState<Record<string, { text: string; undo: () => Promise<void> }>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
 
-  const recap = async (ids: string[]) => {
-    setRecaps((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { loading: true } as const])) }));
-    try {
-      const data = await apiClient.post<Record<string, RecapState>>('/api/v1/tasks/recap', { task_ids: ids });
-      setRecaps((r) => ({ ...r, ...data }));
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      setRecaps((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { error }])) }));
+  const recap = (ids: string[]) => {
+    setRecaps((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { starting: true } as const])) }));
+    for (const id of ids) {
+      startTaskRecap(id, (call) => setRecaps((r) => ({ ...r, [id]: { call } }))).catch(
+        (err: unknown) => setRecaps((r) => ({ ...r, [id]: { error: err instanceof Error ? err.message : String(err) } })),
+      );
     }
   };
 
-  const run = async (row: VibeTaskRow, action: TaskAction) => {
-    const id = row.task.id;
+  /** A change from the row's own lists: owner or status, applied as it is picked. */
+  const change = async (row: VibeTaskRow, update: { assignee?: string | null; status?: string }) => {
     try {
-      const before = await applyTaskAction(row, action);
-      const parts = [
-        action.message && t`said in the conversation`,
-        action.assignee && t`assigned to ${people.name({ email: action.assignee }) || action.assignee}`,
-        action.status && `${statusLabel(before.status)} → ${statusLabel(action.status)}`,
-      ].filter(Boolean);
-      const undo = async () => {
-        await applyTaskAction(row, {
-          label: 'Undo',
-          assignee: action.assignee && before.assignee ? before.assignee : null,
-          status: action.status ? before.status : null,
-        });
-        setDone((d) => omit(d, id));
-      };
-      setDone((d) => ({ ...d, [id]: { text: `${action.label}: ${parts.join(' · ')}`, undo } }));
-      setRecaps((r) => omit(r, id));
+      if (update.assignee) await row.task.assign(update.assignee, { notify: !row.conversationId });
+      if (update.status) await setTaskStatus(row.task, update.status);
     } catch (err) {
-      setFailed((f) => ({ ...f, [id]: err instanceof Error ? err.message : String(err) }));
+      setFailed((f) => ({ ...f, [row.task.id]: err instanceof Error ? err.message : String(err) }));
     }
   };
 
@@ -173,7 +127,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
             variant="outline"
             size="sm"
             disabled={selected.size === 0}
-            onClick={() => void recap([...selected])}
+            onClick={() => recap([...selected])}
             data-testid="my-tasks-recap-selected"
           >
             <Sparkles className="me-1 h-3.5 w-3.5" />
@@ -234,17 +188,17 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                         <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
                           <DropdownMenuLabel className="text-xs text-muted-foreground"><Trans>On this task</Trans></DropdownMenuLabel>
                           {owner.onTask.map((p) => (
-                            <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void run(row, { label: t`Owner`, assignee: p.email || p.user_id })}>
+                            <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void change(row, { assignee: p.email || p.user_id })}>
                               {people.name(p) || p.email}
                             </DropdownMenuItem>
                           ))}
                           {owner.book.length > 0 && <DropdownMenuLabel className="text-xs text-muted-foreground"><Trans>Address book</Trans></DropdownMenuLabel>}
                           {owner.book.map((p) => (
-                            <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void run(row, { label: t`Owner`, assignee: p.email || p.user_id })}>
+                            <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void change(row, { assignee: p.email || p.user_id })}>
                               {p.name || p.email}
                             </DropdownMenuItem>
                           ))}
-                          <NewOwnerItem onPick={(email) => void run(row, { label: t`Owner`, assignee: email })} />
+                          <NewOwnerItem onPick={(email) => void change(row, { assignee: email })} />
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>
@@ -258,7 +212,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start">
                           {PICKABLE_STATUSES.map((s) => (
-                            <DropdownMenuItem key={s} onSelect={() => void run(row, { label: t`Status`, status: s })}>
+                            <DropdownMenuItem key={s} onSelect={() => void change(row, { status: s })}>
                               {statusLabel(s)}
                             </DropdownMenuItem>
                           ))}
@@ -268,41 +222,26 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                     <td className="py-2 text-muted-foreground">{ageOf(task)}</td>
                     <td className="py-2 text-end">
                       {!hubOnly && (
-                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => void recap([task.id])} data-testid={`my-tasks-recap-${task.id}`}>
+                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => recap([task.id])} data-testid={`my-tasks-recap-${task.id}`}>
                           <Sparkles className="me-1 h-3 w-3" />
                           <Trans>Recap</Trans>
                         </Button>
                       )}
                     </td>
                   </tr>,
-                  (state || done[task.id] || failed[task.id]) && (
+                  (state || failed[task.id]) && (
                     <tr key={`${task.id}-recap`}>
                       <td />
                       <td colSpan={6} className="pb-3 pt-1">
-                        {done[task.id] ? (
-                          <div className="text-xs text-muted-foreground" data-testid={`my-tasks-done-${task.id}`}>
-                            ✓ {done[task.id].text}{' '}
-                            <button type="button" className="underline" onClick={() => void done[task.id].undo()}>
-                              <Trans>Undo</Trans>
-                            </button>{' '}
-                            <span className="opacity-70"><Trans>(a sent message stays sent)</Trans></span>
-                          </div>
-                        ) : failed[task.id] ? (
-                          <div className="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-xs">{failed[task.id]}</div>
-                        ) : state && 'loading' in state ? (
-                          <div className="text-xs text-muted-foreground"><Trans>Writing the recap…</Trans></div>
+                        {failed[task.id] ? (
+                          <Failure text={failed[task.id]} />
                         ) : state && 'error' in state ? (
-                          <div className="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-xs">{state.error}</div>
-                        ) : state ? (
-                          <div className="rounded-md border bg-muted/40 px-3 py-2" data-testid={`my-tasks-recapped-${task.id}`}>
-                            <RecapSummary summary={state.summary} />
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {state.actions.map((action) => (
-                                <ActionButton key={action.label} action={action} row={row} owners={owner} name={people.name} onRun={(a) => void run(row, a)} />
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
+                          <Failure text={state.error} />
+                        ) : state && 'call' in state ? (
+                          <Recap taskId={task.id} call={state.call} />
+                        ) : (
+                          <Writing />
+                        )}
                       </td>
                     </tr>
                   ),
@@ -333,142 +272,27 @@ function NewOwnerItem({ onPick }: { onPick: (email: string) => void }) {
   );
 }
 
-type Person = { email?: string | null; user_id?: string | null; name?: string | null };
-
-/** One action: its label and what it touches; the card on hover; ✎ the same card, editable. */
-function ActionButton({
-  action,
-  row,
-  owners,
-  name,
-  onRun,
-}: {
-  action: TaskAction;
-  row: VibeTaskRow;
-  owners: { onTask: Person[]; book: Person[] };
-  name: (who: Person | null | undefined) => string;
-  onRun: (action: TaskAction) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<TaskAction>(action);
-  const icons = [action.message && '💬', action.assignee && '👤', action.status && '◐'].filter(Boolean).join('');
+function Writing() {
   return (
-    <span className="inline-flex items-stretch rounded-md border text-xs" data-testid="my-tasks-action">
-      <HoverCard openDelay={150}>
-        <HoverCardTrigger asChild>
-          <button type="button" className="px-2 py-0.5 hover:bg-accent" onClick={() => onRun(action)}>
-            {action.label} <span className="ms-1 text-muted-foreground">{icons}</span>
-          </button>
-        </HoverCardTrigger>
-        <HoverCardContent align="start" className="w-96">
-          <ActionCard action={action} hasConversation={!!row.conversationId} name={name} />
-        </HoverCardContent>
-      </HoverCard>
-      <Popover open={editing} onOpenChange={(open) => (setEditing(open), open && setDraft(action))}>
-        <PopoverTrigger asChild>
-          <button type="button" className="border-s px-1.5 text-muted-foreground hover:bg-accent" aria-label="Edit this action" data-testid="my-tasks-action-edit">
-            <Pencil className="h-3 w-3" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-96">
-          <ActionCard
-            action={draft}
-            hasConversation={!!row.conversationId}
-            name={name}
-            owners={[...owners.onTask, ...owners.book]}
-            onChange={setDraft}
-          />
-          <div className="mt-2 flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditing(false)}>
-              <Trans>Cancel</Trans>
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditing(false);
-                onRun(draft);
-              }}
-              data-testid="my-tasks-action-update"
-            >
-              <Trans>Update</Trans>
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-    </span>
+    <div className="text-xs text-muted-foreground">
+      <Trans>Writing the recap…</Trans>
+    </div>
   );
 }
 
-/** What an action does: 💬 Message, 👤 Assign to, ◐ Status — read-only, or editable with `onChange`. */
-function ActionCard({
-  action,
-  hasConversation,
-  name,
-  owners,
-  onChange,
-}: {
-  action: TaskAction;
-  hasConversation: boolean;
-  name: (who: Person | null | undefined) => string;
-  owners?: Person[];
-  onChange?: (action: TaskAction) => void;
-}) {
-  const { t } = useLingui();
-  const none = <span className="text-muted-foreground">{t`No change`}</span>;
-  const line = (label: string, value: React.ReactNode) => (
-    <div className="flex gap-3 py-1">
-      <div className="w-24 shrink-0 text-xs text-muted-foreground">{label}</div>
-      <div className="min-w-0 flex-1 text-xs">{value}</div>
-    </div>
-  );
-  const select = (value: string, options: [string, string][], set: (v: string) => void) => (
-    <select className="rounded-md border bg-background px-2 py-0.5 text-xs" value={value} onChange={(e) => set(e.target.value)}>
-      <option value="">{t`No change`}</option>
-      {options.map(([v, label]) => (
-        <option key={v} value={v}>
-          {label}
-        </option>
-      ))}
-    </select>
-  );
+function Failure({ text }: { text: string }) {
+  return <div className="rounded-md border border-destructive/60 bg-destructive/10 px-3 py-2 text-xs">{text}</div>;
+}
+
+/** One task's recap call: writing while the agent works, then its `task.recap` through the kind's viewer. */
+function Recap({ taskId, call }: { taskId: string; call: ComputeCall }) {
+  const got = recapOf(call);
+  if (!got) return <Writing />;
+  if ('error' in got) return <Failure text={got.error} />;
+  if ((got.value as { task?: string }).task !== taskId) return <Failure text={`The recap is of another task, not ${taskId}.`} />;
   return (
-    <div data-testid="my-tasks-action-card">
-      <div className="mb-1 text-sm font-medium">{action.label}</div>
-      {line(
-        t`💬 Message`,
-        onChange ? (
-          hasConversation ? (
-            <Textarea rows={3} className="text-xs" value={action.message ?? ''} onChange={(e) => onChange({ ...action, message: e.target.value || null })} />
-          ) : (
-            <span className="text-muted-foreground">{t`This task has no conversation`}</span>
-          )
-        ) : action.message ? (
-          `“${action.message}”`
-        ) : (
-          none
-        ),
-      )}
-      {line(
-        t`👤 Assign to`,
-        onChange
-          ? select(
-              action.assignee ?? '',
-              (owners ?? []).map((p) => [p.email || p.user_id || '', name(p) || p.email || '']),
-              (v) => onChange({ ...action, assignee: v || null }),
-            )
-          : action.assignee
-            ? name({ email: action.assignee }) || action.assignee
-            : none,
-      )}
-      {line(
-        t`◐ Status`,
-        onChange
-          ? select(action.status ?? '', PICKABLE_STATUSES.map((s) => [s, statusLabel(s)]), (v) => onChange({ ...action, status: v || null }))
-          : action.status
-            ? statusLabel(action.status)
-            : none,
-      )}
-      {!onChange && <div className="mt-1 text-[11px] text-muted-foreground">{t`One click does all of it · ✎ to change`}</div>}
+    <div className="rounded-md border bg-muted/40 px-3 py-2" data-testid={`my-tasks-recapped-${taskId}`}>
+      <KindValue kind="task.recap" value={got.value} testId={`my-tasks-recap-value-${taskId}`} />
     </div>
   );
 }

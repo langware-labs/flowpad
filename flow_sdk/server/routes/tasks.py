@@ -11,7 +11,6 @@ agent's worker as the agent. The ledger then refuses whatever that principal may
 * ``POST /api/v1/tasks/<id>/<event>``          start · note · ask · reply · done · fail · cancel
 * ``POST /api/v1/tasks/<id>/keep``             promote a delegated task into its project (a ``task.md``, in git)
 * ``POST /api/v1/task-status``                 a person task's status by hand (``flow task status``)
-* ``POST /api/v1/tasks/recap``                 each task's ``task.recap`` (``{task_ids}``)
 * ``POST /api/v1/conversations/<id>/reply``    say something to the person, on their channel
 """
 
@@ -142,41 +141,6 @@ async def set_task_status(request: Request):
     return ApiSuccessResponse(
         data={"id": task.id, "title": task.title, "status": str(task.status), "conversation_id": task.conversation_id}
     )
-
-
-#: Recaps written at once: each is one small-model reply.
-RECAP_CONCURRENCY = 3
-
-
-@router.post("/tasks/recap")
-async def recap_tasks(request: Request):
-    """Each task's recap: ``{task_ids}`` → ``{<id>: task.recap value | {"error": why}}``."""
-    import asyncio  # noqa: PLC0415
-
-    from flow_sdk.builtin.agentic_process.recap_run import NoRecap  # noqa: PLC0415
-    from flow_sdk.builtin.task import Task  # noqa: PLC0415
-    from flow_sdk.tasks.identity import local_email  # noqa: PLC0415
-    from flow_sdk.tasks.recap import write_task_recap  # noqa: PLC0415
-
-    body = await _body(request)
-    ids = [str(i) for i in body.get("task_ids") or [] if str(i or "").strip()]
-    if not ids:
-        return ApiFailResponse(message="task_ids required")
-    me = local_email()
-    gate = asyncio.Semaphore(RECAP_CONCURRENCY)
-
-    async def one(task_id: str) -> dict:
-        async with gate:
-            task = await Task.get_by_id(task_id)
-            if task is None:
-                return {"error": "no such task"}
-            try:
-                return (await write_task_recap(task, me=me)).model_dump(mode="json")
-            except NoRecap as exc:
-                return {"error": str(exc)}
-
-    results = await asyncio.gather(*(one(i) for i in ids))
-    return ApiSuccessResponse(data=dict(zip(ids, results)))
 
 
 @router.post("/tasks/{task_id}/{verb}")
