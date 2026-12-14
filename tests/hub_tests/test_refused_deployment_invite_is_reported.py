@@ -17,7 +17,7 @@ from tests.hub_tests._local_login import login_as
 
 
 @pytest.mark.asyncio
-async def test_a_refused_agent_invite_on_a_new_conversation_fails(hub_base_url, hub_login_payload):
+async def test_a_refused_deployment_invite_on_a_new_conversation_fails(hub_base_url, hub_login_payload):
     from flow_sdk.server.app import app
 
     login_as(hub_login_payload)
