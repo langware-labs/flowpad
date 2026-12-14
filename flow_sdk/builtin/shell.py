@@ -91,7 +91,11 @@ class _OutputFeed:
         self.closed = False
 
     async def next(self, timeout: float | None = None) -> bytes:
-        """The next chunk not already in ``initial``; ``b""`` after *timeout* or once the PTY closed."""
+        """The next chunk(s) not already in ``initial``; ``b""`` after *timeout* or once the PTY closed.
+
+        Coalesces any additional unseen chunks already queued so bursty PTY output is
+        decoded and scanned once instead of once per read frame.
+        """
         if self.closed:
             return b""
         try:
@@ -101,7 +105,19 @@ class _OutputFeed:
         if chunk is None:
             self.closed = True
             return b""
-        return chunk
+        parts = [chunk]
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if item is None:
+                self.closed = True
+                break
+            seq, more = item
+            if seq > self._snapshot_max_seq and more:
+                parts.append(more)
+        return parts[0] if len(parts) == 1 else b"".join(parts)
 
 
 class ShellStatus(StrEnum):
@@ -622,6 +638,10 @@ class Shell(Entity):
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
         live_session_id: str | None = None,
+        *,
+        resolve_secrets: bool = True,
+        save: bool = True,
+        attach_child: bool = True,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -678,9 +698,10 @@ class Shell(Entity):
             # passed value always wins.
             # The shell's own ``env`` is part of its spawn; an explicit ``extra_env`` wins over it.
             extra_env = {**(self.env or {}), **(extra_env or {})} or None
-            extra_env = await _with_attached_project_secrets(
-                self.project_id, extra_env, process_id=self.agentic_process_id
-            )
+            if resolve_secrets:
+                extra_env = await _with_attached_project_secrets(
+                    self.project_id, extra_env, process_id=self.agentic_process_id
+                )
             await cn.create_pty(
                 self.id,
                 rows=rows,
@@ -691,6 +712,9 @@ class Shell(Entity):
                 on_exit=on_exit,
                 spawn_args=spawn_args,
                 extra_env=extra_env,
+                shell_entity=self,
+                attach_child=attach_child,
+                save_record=save,
             )
 
             self.status = "running"
@@ -698,7 +722,8 @@ class Shell(Entity):
             self.last_active_at = now_epoch_ms()
             self.worker_pid = None
             self.worker_name = None
-            await self.save()
+            if save:
+                await self.save()
             return True
 
     async def stop(self) -> None:
@@ -1428,7 +1453,7 @@ class Shell(Entity):
             started_at=datetime.now(timezone.utc).isoformat(),
         )
 
-    async def set_worker_pid_direct(self, cmd: "AgentOptions") -> "WorkerExecutionInfo":
+    async def set_worker_pid_direct(self, cmd: "AgentOptions", *, save: bool = True) -> "WorkerExecutionInfo":
         """Record worker_pid when Claude IS the PTY process (direct spawn, no polling).
 
         Used by AgenticProcess when shell_mode=False. The PTY PID is Claude's PID directly,
@@ -1445,7 +1470,8 @@ class Shell(Entity):
             self.last_launch_cmd = cmd.to_json()
         except Exception:
             pass
-        await self.save()
+        if save:
+            await self.save()
         return WorkerExecutionInfo(
             pid=pty_pid,
             name=executable,
@@ -1555,6 +1581,9 @@ class Shell(Entity):
         """Return a tab_order value that places a new shell after all existing
         ones. Never returns 0 — 0 means "unassigned" on the base-Entity field
         (lets AgenticProcess lazily claim its own order in ``_make_shell``)."""
+        max_fn = getattr(cls._db, "max_tab_order", None)
+        if callable(max_fn):
+            return max(0, await max_fn(cls.get_type())) + 1
         all_shells = await cls.get_all()
         if not all_shells:
             return 1

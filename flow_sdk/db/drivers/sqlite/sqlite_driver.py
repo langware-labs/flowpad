@@ -16,7 +16,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal,
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
+from sqlalchemy import Integer, and_, asc, case, cast, delete, desc, exists, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -1525,6 +1525,12 @@ class SQLiteDBDriver(DBDriver):
                     entity.created_by = existing.created_by
                 if not entity.created_date:
                     entity.created_date = existing.created_date
+                if hasattr(entity, "project_id"):
+                    try:
+                        stored_pid = (json.loads(existing.data) if existing.data else {}).get("project_id")
+                        entity.__dict__["_project_id_changed"] = stored_pid != getattr(entity, "project_id", None)
+                    except Exception:
+                        entity.__dict__["_project_id_changed"] = True
                 return await self._update_entity(entity, session, stored=existing.data)
 
             # Create new entity - _create_entity checks unique constraints
@@ -1620,6 +1626,16 @@ class SQLiteDBDriver(DBDriver):
                 .execution_options(synchronize_session=False)
             )
             return set(todo)
+
+    async def max_tab_order(self, entity_type: str) -> int:
+        """Return the maximum integer ``tab_order`` for *entity_type* (0 when none exist)."""
+        async with self._session_ctx(write=False) as session:
+            val = await session.scalar(
+                select(func.max(cast(func.json_extract(EntitySchema.data, "$.tab_order"), Integer))).where(
+                    EntitySchema.type == entity_type
+                )
+            )
+            return int(val) if val is not None else 0
 
     async def stamp_last_active_at(self, entity_id: str, timestamp_ms: int) -> tuple[DBBaseRecord | None, bool]:
         """Atomically stamp recency without rewriting a stale entity snapshot.

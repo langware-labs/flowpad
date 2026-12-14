@@ -665,8 +665,11 @@ async def _process_project(process: "AgenticProcess"):
     """The process's project: its ``project_id``, else the project above it; None when there is none."""
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
-    project = None
     project_id = getattr(process, "project_id", None)
+    cached = process.__dict__.get("_resolved_project")
+    if cached is not None and (not project_id or getattr(cached, "id", None) == project_id):
+        return cached
+    project = None
     if project_id:
         project = await Project.get_by_id(project_id)
     if project is None:
@@ -682,13 +685,21 @@ async def credentials_prompt_block(process: "AgenticProcess") -> str | None:
     process's project — names, variables, available — and where the values are (this machine's environment).
     None when the project declares no credential. Never a value."""
     from flow_sdk.builtin.credential_listing import listing, prompt_block  # noqa: PLC0415
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
 
     project = await _process_project(process)
     if project is None:
         return None
     try:
-        status = await credentials_status(project, str(getattr(process, "deployment_id", "") or ""), sign_ins=False)
+        pairs = await credentials_in_scope(project)
+        # listing(..., scope="project") keeps only project-scope rows; skip
+        # vault/git/deployment probes when the project declares no credentials.
+        if not any(scope.scope == "project" for _, scope in pairs):
+            return None
+        status = await credentials_status(
+            project, str(getattr(process, "deployment_id", "") or ""), sign_ins=False, pairs=pairs
+        )
     except Exception:
         logger.exception("AgenticProcess %s: could not list the project's credentials", process.id)
         return None
@@ -703,7 +714,9 @@ def shell_secret_env(command_env: dict[str, str], resolved_env: dict[str, str]) 
     return injected
 
 
-async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess") -> dict[str, str]:
+async def apply_worker_secret_env(
+    env: dict[str, str], process: "AgenticProcess", *, persist: bool = True
+) -> dict[str, str]:
     """Resolve declared credentials (user scope + the process's project) into
     this transient worker env.
 
@@ -751,10 +764,11 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
         if api_auth.endpoint_typeid:
             process.resolved_llm_endpoint_typeid = api_auth.endpoint_typeid
             process.resolved_model_slug = api_auth.model_slug
-            try:
-                await process.save()
-            except Exception:
-                logger.exception("AgenticProcess %s: failed to persist resolved_model_slug", process.id)
+            if persist:
+                try:
+                    await process.save()
+                except Exception:
+                    logger.exception("AgenticProcess %s: failed to persist resolved_model_slug", process.id)
     return env
 
 

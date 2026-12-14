@@ -408,12 +408,24 @@ def get_set_env_cmd(name: str, value: str | None) -> str:
         )
 
 
-async def _terminate_pty(process: Any) -> None:
+async def _terminate_pty(process: Any, read_thread: threading.Thread | None = None) -> None:
     """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s)."""
 
     def _terminate() -> None:
         if process.isalive():
             process.terminate(force=True)
+        # Wait briefly for the reader thread to exit read1() after EIO before
+        # closing fileobj, then close off-loop so PtyProcess.__del__ cannot
+        # later call close() -> time.sleep(delayafterclose) during GC on the
+        # asyncio event loop.
+        if read_thread is not None and read_thread.is_alive():
+            read_thread.join(timeout=0.5)
+        close = getattr(process, "close", None)
+        if callable(close) and not getattr(process, "closed", False):
+            try:
+                close()
+            except Exception:
+                pass
 
     await asyncio.to_thread(_terminate)
 
@@ -1035,21 +1047,22 @@ class LocalComputeProvider(ComputeProvider):
                     try:
                         while pty_session_running["value"]:
                             try:
-                                # Read available data (non-blocking)
-                                if pty_process.isalive():
-                                    data = pty_process.read(1024)
-                                    if data:
-                                        try:
-                                            # winpty returns str, ptyprocess returns bytes
-                                            # Convert to bytes for consistent callback interface
-                                            if isinstance(data, str):
-                                                data_bytes = data.encode("utf-8")
-                                            else:
-                                                data_bytes = data
-                                            on_output(data_bytes)
-                                        except Exception as e:
-                                            logger.warning(f"Error in PTY output callback: {str(e)}")
-                                else:
+                                # Block directly on read(16384) instead of calling isalive()
+                                # (waitpid syscall) before every 1 KB chunk. When the child
+                                # exits, ptyprocess raises EOFError (EIO) and winpty returns "".
+                                data = pty_process.read(16384)
+                                if data:
+                                    try:
+                                        # winpty returns str, ptyprocess returns bytes
+                                        # Convert to bytes for consistent callback interface
+                                        if isinstance(data, str):
+                                            data_bytes = data.encode("utf-8")
+                                        else:
+                                            data_bytes = data
+                                        on_output(data_bytes)
+                                    except Exception as e:
+                                        logger.warning(f"Error in PTY output callback: {str(e)}")
+                                elif not pty_process.isalive():
                                     # Process died
                                     try:
                                         exit_code = _pty_return_code(pty_process)
@@ -1079,6 +1092,13 @@ class LocalComputeProvider(ComputeProvider):
                         try:
                             if not pty_process.isalive():
                                 exit_code = _pty_return_code(pty_process)
+                                if pty_session_running["value"]:
+                                    # Natural exit: close master fd on this thread so
+                                    # PtyProcess.__del__ cannot later sleep during GC on
+                                    # the asyncio event loop.
+                                    close = getattr(pty_process, "close", None)
+                                    if callable(close) and not getattr(pty_process, "closed", False):
+                                        close()
                         except Exception:
                             pass
                         toplog.log(
@@ -1441,7 +1461,7 @@ class LocalComputeProvider(ComputeProvider):
             process = pty_info.get("process")  # type: ignore[assignment]
             if process:
                 try:
-                    await _terminate_pty(process)
+                    await _terminate_pty(process, pty_info.get("read_thread"))
                 except Exception as e:
                     message = str(e)
                     if "there was no child process" not in message and "waitpid" not in message:

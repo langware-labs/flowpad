@@ -290,6 +290,9 @@ class PtyActionsMixin:
         on_exit: Callable[[int | None], None] | None = None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        shell_entity=None,
+        attach_child: bool = True,
+        save_record: bool = True,
     ) -> bool:
         """Start a PTY session for machine use with proper output routing.
 
@@ -337,18 +340,31 @@ class PtyActionsMixin:
             evict_keys = [k for k in node_sessions if not pty_registry.states[k].pinned][:_PTY_EVICT_COUNT]
             logging.warning(f"[PTY] Cap ({_PTY_CAP}) reached — evicting {len(evict_keys)} oldest sessions")
             toplog.log("pty", "cap_evict cap=%s evicting=%s", _PTY_CAP, [k[2] for k in evict_keys])
-            for evict_key in evict_keys:
-                evict_shell_id = evict_key[2]
-                try:
-                    from flow_sdk.builtin.shell import Shell as ShellEntity
+            from flow_sdk.builtin.shell import Shell as ShellEntity
 
-                    entity = await ShellEntity.get_by_id(evict_shell_id)
-                    if entity:
-                        entity.status = "closed"
-                        await entity.save()
-                except Exception:
-                    pass
-                await pty_registry.close_session(evict_key)
+            # Mark evicted shells closed in one write transaction and terminate
+            # their PTYs concurrently: _terminate_pty sleeps ~0.4s per process
+            # (HUP->INT->KILL), so running 10 evictions serially stalled the
+            # triggering launch by >4s, and 10 competing DB writes contended on
+            # the single SQLite writer lock.
+            from contextlib import nullcontext  # noqa: PLC0415
+
+            _evict_db = getattr(ShellEntity, "_db", None)
+            _evict_tx = (
+                _evict_db.write_transaction
+                if _evict_db is not None and hasattr(_evict_db, "write_transaction")
+                else nullcontext
+            )
+            entities = await asyncio.gather(*(ShellEntity.get_by_id(k[2]) for k in evict_keys), return_exceptions=True)
+            async with _evict_tx():
+                for entity in entities:
+                    if entity is not None and not isinstance(entity, BaseException):
+                        try:
+                            entity.status = "closed"
+                            await entity.save()
+                        except Exception:
+                            pass
+            await asyncio.gather(*(pty_registry.close_session(k) for k in evict_keys))
 
         # Create output callback that sends data over WebSocket
         main_loop = asyncio.get_event_loop()
@@ -372,54 +388,61 @@ class PtyActionsMixin:
                     return
                 _on_output(data)
 
+        def _deliver_to_outbox(ss, data: bytes, seq: int, chunk_timestamp: float, chunk_awake: float) -> None:
+            if toplog.is_on("pty"):
+                # Reader thread -> event loop hop. A large lag means the loop is
+                # stalled or flooded — every client's output is late by this much.
+                lag_ms = (time.monotonic() - chunk_awake) * 1000
+                if lag_ms > 200 and time.time() - slow_output_logged_at[0] >= 1.0:
+                    slow_output_logged_at[0] = time.time()
+                    toplog.log("pty", "output_delayed shell=%s seq=%s loop_lag_ms=%.0f", shell_id, seq, lag_ms)
+            attached = ss.attached_connections
+            if attached:
+                for current_connection_id in tuple(attached):
+                    _PtyOutbox.put(
+                        current_connection_id,
+                        self._send_pty_output_to_client,
+                        (request_message_id, current_connection_id, self.node_provider_id, shell_id, data, seq, chunk_timestamp),
+                        len(data),
+                    )
+                logging.debug(
+                    f"[PTY] on_pty_output (machine): sent to {len(attached)} client(s)"
+                )
+
         def _on_output(data: bytes):
             logging.debug(f"[PTY] on_pty_output (machine): {len(data)} bytes for session {shell_id}")
-            current_pty_key = (self.id, self.node_provider_id, shell_id)
 
+            ss = session_state_holder[0] if session_state_holder else None
             # Advance the per-session output counter (activity signal; no data stored)
-            seq = session_state_holder[0].next_seq() if session_state_holder else 0
+            seq = ss.next_seq() if ss is not None else 0
             chunk_timestamp = time.time()
             chunk_awake = time.monotonic()  # lag in awake time: a sleep between read and send is not loop lag
 
+            if ss is None:
+                return
+
             # Write to PTY stream file for persistence
-            if session_state_holder:
-                ss = session_state_holder[0]
-                if ss.pty_stream_file:
-                    ss.pty_stream_file.write(data, seq)
-                # Feed Pty.output() iterators
-                for _q in ss.output_queues:
-                    asyncio.run_coroutine_threadsafe(_q.put(data), main_loop)
-                # Composer readiness subscribes before taking a disk snapshot.
-                # Carry seq so it can discard chunks already present in that
-                # snapshot without duplicating a split marker (A + A + B).
-                for _q in ss.sequenced_output_queues:
-                    asyncio.run_coroutine_threadsafe(_q.put((seq, data)), main_loop)
+            if ss.pty_stream_file:
+                ss.pty_stream_file.write(data, seq)
 
-            async def get_and_send():
-                if toplog.is_on("pty"):
-                    # Reader thread → event loop hop. A large lag means the loop is
-                    # stalled or flooded — every client's output is late by this much.
-                    lag_ms = (time.monotonic() - chunk_awake) * 1000
-                    if lag_ms > 200 and time.time() - slow_output_logged_at[0] >= 1.0:
-                        slow_output_logged_at[0] = time.time()
-                        toplog.log("pty", "output_delayed shell=%s seq=%s loop_lag_ms=%.0f", shell_id, seq, lag_ms)
-                current_session = await pty_registry.get_session(current_pty_key)
-                if current_session and current_session.attached_connections:
-                    for current_connection_id in current_session.attached_connections:
-                        _PtyOutbox.put(
-                            current_connection_id,
-                            self._send_pty_output_to_client,
-                            (request_message_id, current_connection_id, self.node_provider_id, shell_id, data, seq, chunk_timestamp),
-                            len(data),
-                        )
-                    logging.debug(
-                        f"[PTY] on_pty_output (machine): sent to {len(current_session.attached_connections)} client(s)"
-                    )
-                elif not current_session:
-                    logging.debug(f"[PTY] on_pty_output (machine): session {current_pty_key} not found in manager")
+            if main_loop.is_closed():
+                return
 
-            if not main_loop.is_closed():
-                asyncio.run_coroutine_threadsafe(get_and_send(), main_loop)
+            # Feed Pty.output() and readiness iterators via call_soon_threadsafe
+            # (queues are unbounded — no coroutine/Task allocation per chunk).
+            if ss.output_queues:
+                for _q in tuple(ss.output_queues):
+                    main_loop.call_soon_threadsafe(_q.put_nowait, data)
+            if ss.sequenced_output_queues:
+                item = (seq, data)
+                for _q in tuple(ss.sequenced_output_queues):
+                    main_loop.call_soon_threadsafe(_q.put_nowait, item)
+
+            # Skip waking the asyncio event loop completely when no WS client is
+            # attached to this PTY — under dozens of background PTYs, scheduling
+            # a coroutine per chunk flooded the loop with no-op wakeups.
+            if ss.attached_connections:
+                main_loop.call_soon_threadsafe(_deliver_to_outbox, ss, data, seq, chunk_timestamp, chunk_awake)
 
         # Create PTY via provider with proper output callback
         try:
@@ -458,18 +481,19 @@ class PtyActionsMixin:
             from flow_sdk.compute.providers.desktop.pty_stream_file import PtyStreamFile
             from flow_sdk.fs_store.fs_record import FSRecord
 
-            existing_record = get_shell_record(shell_id)
-            if not existing_record:
-                record = FSRecord(
-                    type="shell",
-                    id=shell_id,
-                    pty_pid=shell_id,
-                    workdir=working_dir,
-                    name=name,
-                    status=ShellStatus.RUNNING.value,
-                )
-                record.save()
-            else:
+            def _sync_shell_record() -> FSRecord:
+                existing_record = get_shell_record(shell_id)
+                if not existing_record:
+                    rec = FSRecord(
+                        type="shell",
+                        id=shell_id,
+                        pty_pid=shell_id,
+                        workdir=working_dir,
+                        name=name,
+                        status=ShellStatus.RUNNING.value,
+                    )
+                    rec.save()
+                    return rec
                 # Recovery case: backfill pty_pid (may be missing when the
                 # record was first materialized via Entity.save() before PTY
                 # start) and update process_id from the provider session.
@@ -481,13 +505,22 @@ class PtyActionsMixin:
                     patch["process_id"] = str(pid)
                 if patch:
                     existing_record.save_metadata(patch)
-                record = existing_record
+                return existing_record
+
+            if shell_entity is not None and not save_record:
+                # Caller owns the Shell entity and is about to persist it (e.g.
+                # inside its own write_transaction), which syncs the shell FSRecord.
+                record = None
+                stream_path = shell_pty_stream_path(shell_id, shell_id)
+            else:
+                record = await asyncio.to_thread(_sync_shell_record)
+                stream_path = shell_pty_stream_path(record.id, record.__dict__.get("pty_pid"))
 
             # Create PtyStreamFile at the record's pty stream path. Initial
             # winsize goes in the framed header — replay interprets output at
             # the recorded sizes (resize frames are appended on every change).
             pty_stream_file = PtyStreamFile(
-                path=shell_pty_stream_path(record.id, record.__dict__.get("pty_pid")),
+                path=stream_path,
                 cols=cols,
                 rows=rows,
             )
@@ -499,12 +532,14 @@ class PtyActionsMixin:
             # Off the loop: it parses every frame of the file, ~0.1 s for a long session's
             # 17 MB, and every other request waited behind each terminal open. Not a tail
             # read: files written before seqs were resumed are not monotonic.
-            persisted_max = await asyncio.to_thread(pty_stream_file.max_seq)
-            if persisted_max > session_state.seq:
-                session_state.seq = persisted_max
-            # A previous process may have died fullscreen (alternate screen,
-            # mouse capture on); replay must not hand that canvas to this one.
-            pty_stream_file.mark_new_generation()
+            persisted_max = 0
+            if pty_stream_file.size:
+                persisted_max = await asyncio.to_thread(pty_stream_file.max_seq)
+                if persisted_max > session_state.seq:
+                    session_state.seq = persisted_max
+                # A previous process may have died fullscreen (alternate screen,
+                # mouse capture on); replay must not hand that canvas to this one.
+                pty_stream_file.mark_new_generation()
             session_state.generation_start_seq = session_state.seq
             toplog.log(
                 "pty", "session_start shell=%s pid=%s persisted_max_seq=%s start_seq=%s size=%sx%s",
@@ -514,40 +549,57 @@ class PtyActionsMixin:
 
             # Write-through: create/update the Shell DB entity from the record
             # via the generic base sync, then apply the shell-specific side
-            # effects (tab ordering for new tabs, compute-node binding). The
-            # compute node is this action's context (self.typeid), so the
-            # binding lives here — not in a per-type from_record override.
+            # effects (tab ordering for new tabs, compute-node binding). When
+            # Shell.start_pty() already owns the entity (shell_entity is passed),
+            # skip the redundant DB lookup/from_record/save round-trip and only
+            # ensure the compute-node child link.
             try:
-                import re as _re
-
-                from flow_sdk.api.api_types.identifier import UUID_PATTERN
-                from flow_sdk.builtin.shell import Shell
                 from flow_sdk.core.entity.entity_model import Entity
 
-                if _re.match(rf"^{UUID_PATTERN}$", str(record.id), _re.I):
-                    was_new = await Shell.get_one({"id": record.id}) is None
-                    shell = await Shell.from_record(record)
-                    if shell:
-                        changed = False
-                        if was_new:
-                            shell.tab_order = await Shell.next_tab_order()
-                            changed = True
-                        cn_parts = str(self.typeid).split("-", 1)
-                        cn_id = cn_parts[1] if len(cn_parts) == 2 else str(self.typeid)
-                        if cn_id and not shell.compute_node_id:
-                            shell.compute_node_id = cn_id
-                            changed = True
-                        if shell.status != ShellStatus.RUNNING.value:
-                            shell.status = ShellStatus.RUNNING.value
-                            changed = True
-                        if changed:
-                            await shell.save()
+                if shell_entity is not None:
+                    if attach_child:
                         try:
-                            cn = await Entity.get_by_typeid(self.typeid)
-                            if cn:
-                                await cn.attach_child(shell.typeid)
+                            if hasattr(self, "attach_child"):
+                                await self.attach_child(shell_entity)
+                            else:
+                                cn = await Entity.get_by_typeid(self.typeid)
+                                if cn:
+                                    await cn.attach_child(shell_entity)
                         except Exception as _e_attach:
                             logging.debug(f"[PTY] attach shell to compute node failed: {_e_attach}")
+                else:
+                    import re as _re
+
+                    from flow_sdk.api.api_types.identifier import UUID_PATTERN
+                    from flow_sdk.builtin.shell import Shell
+
+                    if _re.match(rf"^{UUID_PATTERN}$", str(record.id), _re.I):
+                        was_new = await Shell.get_one({"id": record.id}) is None
+                        shell = await Shell.from_record(record)
+                        if shell:
+                            changed = False
+                            if was_new:
+                                shell.tab_order = await Shell.next_tab_order()
+                                changed = True
+                            cn_parts = str(self.typeid).split("-", 1)
+                            cn_id = cn_parts[1] if len(cn_parts) == 2 else str(self.typeid)
+                            if cn_id and not shell.compute_node_id:
+                                shell.compute_node_id = cn_id
+                                changed = True
+                            if shell.status != ShellStatus.RUNNING.value:
+                                shell.status = ShellStatus.RUNNING.value
+                                changed = True
+                            if changed:
+                                await shell.save()
+                            try:
+                                if hasattr(self, "attach_child"):
+                                    await self.attach_child(shell.typeid)
+                                else:
+                                    cn = await Entity.get_by_typeid(self.typeid)
+                                    if cn:
+                                        await cn.attach_child(shell.typeid)
+                            except Exception as _e_attach:
+                                logging.debug(f"[PTY] attach shell to compute node failed: {_e_attach}")
             except Exception as e_shell:
                 logging.warning(f"[PTY] Error creating Shell entity: {e_shell}", exc_info=True)
         except Exception as e:
@@ -587,6 +639,9 @@ class PtyActionsMixin:
         on_exit=None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        shell_entity=None,
+        attach_child: bool = True,
+        save_record: bool = True,
     ) -> "PtySession":
         """Create a new PTY session and return its handle.
 
@@ -602,6 +657,9 @@ class PtyActionsMixin:
             on_exit=on_exit,
             spawn_args=spawn_args,
             extra_env=extra_env,
+            shell_entity=shell_entity,
+            attach_child=attach_child,
+            save_record=save_record,
         )
         if not success:
             raise RuntimeError(f"Failed to create PTY session for shell {shell_id}")

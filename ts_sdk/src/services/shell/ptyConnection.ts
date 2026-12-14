@@ -886,7 +886,20 @@ export class PtyConnection {
     const ActionInfo = await _getActionInfo();
     const dataManager = await _getDataManager();
     const ConnectionManager = await _getConnectionManager();
-    const connection_id = ConnectionManager.getInstance().id;
+    const cm = ConnectionManager.getInstance();
+    // initSdk() intentionally leaves the WebSocket disconnected until a live
+    // consumer needs it (lazy WS connect). Ensure it is open before sending
+    // the attach action so direct Shell.attachPty() callers work without a
+    // prior watchQuery(). Skip when dataContext.isConnected is already stubbed
+    // true by mocked unit tests.
+    if (!cm.connected && !dataContext.isConnected) {
+      if (typeof cm.waitForConnected === 'function') {
+        await cm.waitForConnected(timeout);
+      } else if (typeof cm.connect === 'function') {
+        await cm.connect();
+      }
+    }
+    const connection_id = cm.id;
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'attach';
     action.bodyParameters = {

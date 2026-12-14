@@ -826,6 +826,24 @@ async def resolve_llm_endpoint(process) -> Candidate:
     a second lookup is a second chance to disagree with the answer.
     """
     worker_type = _worker_type_of(process)
+    # Reuse the identical preflight verdict from createProcess when no process/project pin
+    # or spent-budget recheck invalidates it (avoids a second full _inventory() + sodot scan
+    # inside the same HTTP request).
+    preflight = process.__dict__.pop("_preflight_llm_source", None)
+    if preflight is not None and not BUDGETS_USED:
+        preflight_worker, preflight_pid, preflight_candidate = preflight
+        if (
+            preflight_candidate is not None
+            and preflight_worker == worker_type
+            and not getattr(process, "llm_endpoint_typeid", None)
+        ):
+            scope_pid = str(getattr(process, "project_id", "") or "")
+            if scope_pid and scope_pid == preflight_pid:
+                return preflight_candidate
+            if not preflight_pid and "_resolved_project" in process.__dict__:
+                resolved_proj = process.__dict__.get("_resolved_project")
+                if resolved_proj is None or not getattr(resolved_proj, "llm_endpoint_typeid", None):
+                    return preflight_candidate
     await check_unchecked_login(worker_type)
     if BUDGETS_USED:  # a spawn is an action: ask the hub whether a spent budget has money again
         from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import (  # noqa: PLC0415
