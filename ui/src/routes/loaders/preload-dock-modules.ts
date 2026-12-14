@@ -123,12 +123,18 @@ export function preloadDockModules(requestUrl: URL): void {
       return;
     }
     void import('@src/components/assets/AssetsPage').catch(swallow);
+    void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
     const editorMatch = pathname.match(/\/editor\/([^/]+)/);
     if (editorMatch?.[1]) {
       preloadAssetEditor(editorMatch[1]);
     } else if (!hasDisplay) {
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
     }
+    return;
+  }
+
+  if (topView === 'tag') {
+    void import('@src/components/graph-view/TagGraphView').catch(swallow);
     return;
   }
 

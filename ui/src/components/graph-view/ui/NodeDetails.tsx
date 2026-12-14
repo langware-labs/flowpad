@@ -4,15 +4,24 @@
  * Body only — the node's icon, name and focus control live in `NodePanel`'s
  * header, shared with every other tab, so they are not repeated here.
  */
+import { lazy, Suspense } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Agent, Deployment, isTypeId, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
-import { AgentPlacesColumn } from '@src/components/assets/editor/agent-profile/AgentPlacesColumn';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { EntityIcon } from './EntityIcon';
 import type { NodeData } from '../graph/graphModel';
 import { paletteForTheme, type EdgeKind } from '../graph/themeColors';
+
+// Lazy: only rendered when an Agent node is selected in the graph panel; pulling
+// it in eagerly drags the entire agent-profile / deployment / quick-create graph
+// into every Tag Graph load.
+const AgentPlacesColumn = lazy(() =>
+  import('@src/components/assets/editor/agent-profile/AgentPlacesColumn').then((m) => ({
+    default: m.AgentPlacesColumn,
+  })),
+);
 
 const EDGE_KIND_COLOR = paletteForTheme('dark').edgeKindColor;
 
@@ -38,7 +47,9 @@ function AgentDeploymentLinks({ id }: { id: string }) {
   if (!agent) return null;
   return (
     <div className="section" data-testid="worldview-agent-deployments">
-      <AgentPlacesColumn agent={agent} />
+      <Suspense fallback={null}>
+        <AgentPlacesColumn agent={agent} />
+      </Suspense>
     </div>
   );
 }
