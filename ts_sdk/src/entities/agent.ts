@@ -800,7 +800,7 @@ export class Agent extends APIEntity<Agent> {
     const info = new ActionInfo('channels', this.getType(), this.id, 'GET');
     info.hubReflect = true;
     // Only the hub knows this; an agent that was never published is answered by the desktop,
-    // which has no `channels` action and returns the agent row. Each list defaults to empty.
+    // whose `channels` action has every list empty. Each list defaults to empty.
     const data = (await dataManager.callAction<unknown, Partial<AgentChannels>>(info)) ?? {};
     const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
     return {
