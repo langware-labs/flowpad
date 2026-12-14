@@ -371,6 +371,7 @@ async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the
 
     monkeypatch.setattr("flow_sdk.builtin.credential_service.set_credential_by_name", store)
     monkeypatch.setattr("flow_sdk.builtin.credential_service.credential_named", declared)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", declared)
     agent = await _agent(tmp_path, "typed")
     project = await agent._owning_project()
     ctx = DeployContext(

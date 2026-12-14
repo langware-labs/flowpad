@@ -18,6 +18,7 @@ vault never raises an unlock prompt.
 
 from __future__ import annotations
 
+import json
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Iterable, Optional
@@ -34,6 +35,9 @@ PREF_GLOBAL_VAULT = "preferences.secrets.vault"
 PREF_VAULT_PICK = "preferences.secrets.vault_pick"
 #: The pick that names this instance's vault rather than one of the project's.
 PICK_GLOBAL = "global"
+#: Which vault a deployment reads each variable from: ``{VAR: {vault, key}}`` — names only, never a value. A plain
+#: value of the deployment's own store, which the hub places on its machine; nothing is written into the project.
+VAULT_REFS_VAR = "FLOWPAD_VAULT_REFS"
 
 
 class SecretScope(StrEnum):
@@ -231,9 +235,10 @@ async def _load(vault: ActiveVaultSpec, keys: list[str]) -> dict[str, SecretStr]
 
 
 async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVaultSpec, str]]:
-    """``{NAME: (vault, key)}`` for each of ``names`` a credential in ``target``'s scope points at one of the
-    project's vaults; a name with no ref, or a ref to a vault the project does not declare, is left out."""
-    from flow_sdk.builtin.credential_resolver import declared_vars  # noqa: PLC0415
+    """``{NAME: (vault, key)}`` for each of ``names`` pointed at one of the project's vaults — by this machine's
+    deployment (:data:`VAULT_REFS_VAR`), else by a credential's ``secret_ref``; a name with neither, or one pointing
+    at a vault the project does not declare, is left out."""
+    from flow_sdk.builtin.credential_resolver import declared_vars, resolve_project_secrets  # noqa: PLC0415
 
     if getattr(target, "fs_storage_mount_path", None) is None:
         return {}
@@ -244,6 +249,11 @@ async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVa
         ref = getattr(var, "secret_ref", None)
         if name in names and ref is not None and ref.vault in vaults:
             out[name] = (vaults[ref.vault], ref.key)
+    placed = (await resolve_project_secrets(target, only=[VAULT_REFS_VAR])).get(VAULT_REFS_VAR)
+    if placed is not None:
+        for name, ref in json.loads(placed.get_secret_value()).items():
+            if name in names and ref["vault"] in vaults:
+                out[name] = (vaults[ref["vault"]], ref["key"])
     return out
 
 
@@ -254,6 +264,7 @@ __all__ = [
     "ActiveVaultSpec",
     "NoActiveVault",
     "SecretScope",
+    "VAULT_REFS_VAR",
     "VaultSealed",
     "active_among",
     "active_vault_of",

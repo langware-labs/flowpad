@@ -1,7 +1,7 @@
 """A project's cloud deploy over HTTP (``POST project/<id>/deploy``): the request, its steps, and the activity they run under.
 
 A deployment places the whole PROJECT on a machine, with one optional main agent answering every call there.
-The deploy is plain steps (``DEPLOYMENT_STEPS``) — write the vault references into the project, publish it, share its hub dependencies, plan its
+The deploy is six plain steps (``DEPLOYMENT_STEPS``) — publish the project, share its hub dependencies, plan its
 placement on the hub, store the values typed for it, check readiness, have the hub place it on a machine — that know nothing of progress.
 :func:`run_deployment_steps` runs them under the project's ``deploy`` activity, each one a child of it: everything up
 to readiness before it answers, so a refusal (a missing value, a publish problem) is the answer; the machine after,
@@ -363,17 +363,24 @@ async def _store_values(ctx: DeployContext) -> None:
             )
             continue
         await set_credential_by_name(name, values, project_id=str(ctx.project.id), deployment_id=deployment_id)
+    await _store_vault_refs(ctx)
 
 
-async def _store_references(ctx: DeployContext) -> None:
-    # A reference is written as the variable's ``secret_ref`` in the project, never resolved here: the machine signs
-    # in to the vault and reads the value itself, so the value never passes through this computer or the request.
-    # Before the publish, so the files the machine gets carry it.
-    from flow_sdk.builtin.credential_service import set_credential_refs  # noqa: PLC0415
+async def _store_vault_refs(ctx: DeployContext) -> None:
+    # Which vault a variable is read from is this placement's setting, not the project's: the machine signs in to the
+    # vault and reads the value itself, so no value passes through here and the checkout being deployed stays clean.
+    # A typed value takes its variable's reference off, or the machine would go on reading the vault instead.
+    from flow_sdk.secrets.hub import save_vault_refs  # noqa: PLC0415
 
-    for name, refs in (ctx.references or {}).items():
-        typed = (ctx.values or {}).get(name, {})
-        await set_credential_refs(name, {v: r for v, r in refs.items() if v not in typed}, project=ctx.project)
+    typed = {var for values in (ctx.values or {}).values() for var in values}
+    picked = {
+        var: {"vault": ref.vault, "key": ref.key}
+        for refs in (ctx.references or {}).values()
+        for var, ref in refs.items()
+        if var not in typed
+    }
+    if picked or typed:
+        await save_vault_refs(str(ctx.deployment.id), picked, drop=typed)
 
 
 async def _make_monitor_key(ctx: DeployContext) -> None:
@@ -472,7 +479,6 @@ async def _start_machine(ctx: DeployContext) -> None:
 DEPLOYMENT_STEPS = [
     # A deploy names a project the hub has to already know, at the version being deployed: published every time
     # (a git-backed project pushes its HEAD — a no-op when the hub has it — or refuses uncommitted/unpushed work).
-    DeployStep("references", "Point the values at their vaults", _store_references, inline=True),
     DeployStep("publish", "Publish the project", lambda ctx: _publish(ctx), inline=True),
     DeployStep("dependencies", "Share its dependencies", _share_dependencies, inline=True),
     DeployStep("plan", "Plan the deployment", _plan, inline=True),

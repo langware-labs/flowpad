@@ -303,17 +303,43 @@ async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, 
     assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
 
 
-async def test_a_deploy_reference_lands_in_the_project_so_it_travels_to_the_machine(home, project, pid):
-    """The deploy dialog points a user-scope credential's variable at a project vault: the ref is written into the
-    project's own credential (published with its files), not left in this person's home."""
+async def test_a_deploys_vault_choice_travels_on_the_deployment_and_leaves_the_project_alone(
+    home, project, pid, monkeypatch
+):
+    """The dialog's pick is a plain value of the deployment (placed on its machine, where it is read), a typed value
+    takes it off, and nothing is written into the project."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agent_cloud_deploy import _store_vault_refs
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
     from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 
+    rows: dict[str, str] = {}
+
+    async def call(method, _type, _id, _action, *name, payload=None):
+        if method == "GET":
+            return [{"name": k, "visible_value": v} for k, v in rows.items()]
+        rows[name[0] if name else payload["name"]] = payload["value"]
+
+    monkeypatch.setattr(HubProxy, "call", call)
+    await _vault(pid, "a-first")
     await _vault(pid, "z-chosen")
-    await svc.save_credential(manifest={"name": "acme", "vars": {"ACME_KEY": {}}, "setup": "ask"}, scope="user")
-    await svc.set_credential_refs(
-        "acme", {"ACME_KEY": SecretRefSpec(vault="z-chosen", key="ACME_KEY")}, project=project
-    )
-    saved = json.loads(
-        (Path(project.fs_storage_mount_path) / "agentic-assets/credential/acme/credential.json").read_text()
-    )
-    assert saved["vars"]["ACME_KEY"]["secret_ref"] == {"vault": "z-chosen", "key": "ACME_KEY"}
+    await _cred(pid, {})
+    saved = Path(project.fs_storage_mount_path) / "agentic-assets/credential/acme/credential.json"
+    declared = saved.read_text()
+    deployment = SimpleNamespace(id="d")
+    ref = SecretRefSpec(vault="z-chosen", key="ACME_KEY")
+
+    await _store_vault_refs(SimpleNamespace(deployment=deployment, values={}, references={"acme": {"ACME_KEY": ref}}))
+    assert saved.read_text() == declared
+
+    # On the machine the hub has placed it; the read follows it over the project's first vault.
+    await svc.declare_vars("deployment-secrets", ["FLOWPAD_VAULT_REFS"], setup="placed")
+    spec = await svc.credential_named("deployment-secrets", None)
+    await svc.set_credential_values(str(spec.typeid), dict(rows), None)
+    VAULTS["v-z-chosen"] = {"ACME_KEY": "k-secret"}
+    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+
+    typed = SimpleNamespace(deployment=deployment, values={"acme": {"ACME_KEY": "mine"}}, references={})
+    await _store_vault_refs(typed)
+    assert json.loads(rows["FLOWPAD_VAULT_REFS"]) == {}

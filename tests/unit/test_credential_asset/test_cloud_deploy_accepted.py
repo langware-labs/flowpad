@@ -81,7 +81,6 @@ async def test_a_deploy_answers_once_ready_and_before_its_machine_starts(agent, 
         "deployment_id": planned["id"],
     }
     assert [(c.name, c.state) for c in answered.children] == [
-        ("references", ActivityState.COMPLETED),
         ("publish", ActivityState.COMPLETED),
         ("dependencies", ActivityState.COMPLETED),
         ("plan", ActivityState.COMPLETED),
@@ -109,7 +108,6 @@ async def test_a_step_refused_before_the_answer_is_the_answer_and_ends_the_deplo
 
     final = ended[-1]
     assert [(c.name, c.state, c.message) for c in final.children] == [
-        ("references", ActivityState.COMPLETED, None),
         ("publish", ActivityState.COMPLETED, None),
         ("dependencies", ActivityState.COMPLETED, None),
         ("plan", ActivityState.FAILED, "the hub refused"),

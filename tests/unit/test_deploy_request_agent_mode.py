@@ -140,6 +140,7 @@ async def test_a_typed_bare_variable_is_declared_for_the_person_and_stored_on_th
     monkeypatch.setattr(credential_service, "credential_named", nothing)
     monkeypatch.setattr(credential_service, "template_named", nothing)
     monkeypatch.setattr(credential_service, "save_credential", save)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", nothing)
     ctx = SimpleNamespace(
         values={"GCP_KEY": {"GCP_KEY": "v"}},
         references={},
@@ -169,6 +170,7 @@ async def test_a_typed_value_of_an_undeclared_credential_is_declared_under_its_o
     monkeypatch.setattr(credential_service, "credential_named", nothing)
     monkeypatch.setattr(credential_service, "template_named", nothing)
     monkeypatch.setattr(credential_service, "save_credential", save)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", nothing)
     ctx = SimpleNamespace(
         values={"e2b": {"E2B_API_KEY": "v"}},
         references={},
@@ -187,33 +189,6 @@ def test_a_value_can_be_named_by_its_vault_key_instead_of_typed():
     assert (ref.vault, ref.key) == ("personal", "NOTION_API_KEY")
     with pytest.raises(ValidationError):
         DeployRequest(references={"notion": {"X": {"vault": "personal"}}})
-
-
-async def test_a_reference_is_written_to_the_credential_and_no_value_is_read(monkeypatch):
-    from flow_sdk.builtin import credential_service as cs
-    from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
-
-    class Var:
-        secret_ref = None
-
-    class Spec:
-        vars = {"V": Var()}
-
-    written = {}
-
-    async def named(*a, **k):
-        return Spec()
-
-    async def write(spec, refs):
-        written.update(refs)
-
-    monkeypatch.setattr(cs, "credential_named", named)
-    monkeypatch.setattr(cs, "_write_refs", write)
-    ref = SecretRefSpec(vault="personal", key="HELD")
-    await cs.set_credential_refs("c", {"V": ref}, project=None)
-    assert written == {"V": ref}
-    with pytest.raises(cs.CredentialError, match="not a variable"):
-        await cs.set_credential_refs("c", {"X": ref}, project=None)
 
 
 async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):

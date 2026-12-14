@@ -1084,26 +1084,6 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     }
 
 
-async def set_credential_refs(name: str, refs: Mapping[str, Any], *, project: "Project") -> None:
-    """Record ``{VAR: SecretRefSpec}`` as ``name``'s ``secret_ref`` (declaring it from its template when new): the
-    value stays in the vault and a machine fetches it from there. Nothing is read or stored here."""
-    if not refs:
-        return
-    spec = await credential_named(name, project, declare=True)
-    if spec is None:
-        raise CredentialError(f"no credential named {name!r}")
-    unknown = sorted(set(refs) - set(spec.vars or {}))
-    if unknown:
-        raise CredentialError(f"{', '.join(unknown)} is not a variable of this credential")
-    # A ref names a vault and a key, never a value: it is the project's setup, so it travels with the project to the
-    # machine that reads it. The user's declaration stays where it is; the project gets its own copy.
-    if project is not None and spec.scope != SCOPE_PROJECT:
-        spec = await declare_credential(_manifest_of(spec), project_id=str(project.id), require_setup=False)
-    await _write_refs(
-        spec, {var: spec.vars[var].secret_ref for var in spec.vars if spec.vars[var].secret_ref} | dict(refs)
-    )
-
-
 async def vault_check(project_id: str, vault: str) -> dict[str, Any]:
     """Can this computer reach ``vault`` now (manager installed, signed in)? ``{vault, ready, reason}``."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
