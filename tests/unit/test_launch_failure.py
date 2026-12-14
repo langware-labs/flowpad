@@ -152,12 +152,14 @@ def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(m
     settings_json = claude_home / "settings.json"
     assert settings_json.exists()
     assert json.loads(settings_json.read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"] is True
-    assert trust.claude_trusts(str(workdir)) is True
-    assert trust.claude_trusts(str(extra)) is True
+    # The workdir's trust is the person's step; an added folder that is not Flowpad's still gets Claude's prompt.
+    assert trust.claude_trusts(str(workdir)) is False
+    assert trust.claude_trusts(str(extra)) is False
 
 
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     import flow_sdk.config as config
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 
     home, data, assistant, dep, other = (tmp_path / n for n in ("home", "data", "assistant", "dep", "other"))
     settings = NS(user_home=home, instance_dir=data, records_root=data / "records")
@@ -172,7 +174,7 @@ def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     sessions = data / "records" / "agentic_process"
     project = data / "workspace" / "my-project"  # the person's own project, inside the instance folder
     mounted = [assistant, sessions / "p1" / "execution" / "assets", dep, other, project]
-    trust.trust_mounted_dirs([str(p) for p in mounted], [str(dep)])
+    ClaudeAgentOptions(add_dirs=[str(p) for p in mounted]).prepare_launch(None, [str(dep)])
     trusted = {Path(k) for k in json.loads((home / ".claude.json").read_text())["projects"]}
     assert trusted == {p.resolve() for p in (tmp_path, sessions, assistant, dep)}  # product folders + the dependency
     assert screen.trust_prompt_folder(ADD_DIR) == "/x/assets"

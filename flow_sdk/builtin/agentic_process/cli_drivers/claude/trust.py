@@ -1,4 +1,6 @@
-"""Claude Code's workspace trust and non-blocking launch preparation."""
+"""Claude Code's workspace trust and launch preparation. A workdir's trust stays the person's step in Claude's
+prompt; the folders Flowpad itself mounts with ``--add-dir`` (its own folders and the project's dependencies) are
+trusted before launch, and Claude's one-time launch prompts are answered."""
 
 from __future__ import annotations
 
@@ -88,37 +90,20 @@ def trust_mounted_dirs(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) 
 
 
 def prepare_claude_launch(
-    workdir: str | None,
     add_dirs: Sequence[str],
     dependency_dirs: Sequence[str],
     *,
     bypass: bool = False,
 ) -> None:
-    """Pre-trust the spawned workdir and mounted dirs and suppress one-time interactive launch prompts.
+    """Trust the folders Flowpad mounts (``trust_mounted_dirs``) and suppress one-time interactive launch prompts.
 
-    Runs in one atomic write (and skips writing entirely when everything is already recorded in
-    ``.claude.json``) so interactive PTY sessions start directly at Claude's composer instead of
-    stalling on the workspace-trust, bypass-permissions, or auto-mode default prompts.
+    The workdir is not trusted here: accepting its trust prompt is the person's step. The prompt flags are written
+    only when ``.claude.json`` does not record them yet.
     """
     from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
 
+    trust_mounted_dirs(add_dirs, dependency_dirs)
     settings = _settings_data()
-    projects = settings.get("projects")
-    projects = projects if isinstance(projects, dict) else {}
-
-    roots = _flowpad_roots()
-    wanted: list[Path] = []
-
-    def _want(target: Path) -> None:
-        if target not in wanted and not _trusted(target, projects):
-            wanted.append(target)
-
-    if workdir:
-        _want(Path(workdir).expanduser().resolve())
-    for raw in (*add_dirs, *dependency_dirs):
-        folder = Path(raw).expanduser().resolve()
-        target = next((root for root in roots if root == folder or root in folder.parents), folder)
-        _want(target)
 
     need_onboarding = not settings.get("hasCompletedOnboarding")
     need_bypass = bool(
@@ -126,9 +111,8 @@ def prepare_claude_launch(
     )
     need_auto_nudge = not settings.get("hasSeenAutoDefaultNudge")
 
-    if wanted or need_onboarding or need_bypass or need_auto_nudge:
+    if need_onboarding or need_bypass or need_auto_nudge:
         write_claude_flags(
-            trust_folders=[str(f) for f in wanted],
             onboarding=need_onboarding,
             bypass=need_bypass,
             dismiss_auto_mode_nudge=need_auto_nudge,

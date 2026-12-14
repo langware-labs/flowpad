@@ -2127,12 +2127,9 @@ class AgenticProcess(Entity):
                         cmd.env_vars["CLAUDE_PROJECT_DIR"] = session_rec.cwd
                         cmd.workdir = session_rec.cwd
 
-            # Prepare launch after resume/fork cwd resolution so both cmd.workdir and
-            # self.workdir (the PTY's OS cwd) are pre-trusted before spawning the worker.
-            dep_dirs = list(self.__dict__.get("_project_context_dirs") or [])
-            if self.workdir and cmd.workdir and self.workdir != cmd.workdir:
-                dep_dirs.append(self.workdir)
-            cmd.prepare_launch(cmd.workdir or self.workdir, dep_dirs)
+            # Prepare launch after resume/fork cwd resolution, so its --worktree trust
+            # check reads the resolved resume/fork workdir.
+            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Runtime env injection: process identity + backend-pinned `flow`
             # CLI — the shared chokepoint all spawn paths use.

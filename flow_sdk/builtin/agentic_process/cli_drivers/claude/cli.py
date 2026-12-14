@@ -188,12 +188,11 @@ class ClaudeAgentOptions(AgentOptions):
         return ["claude"]
 
     def prepare_launch(self, workdir: str | None, dependency_dirs: Sequence[str] = ()) -> None:
-        """Pre-trust the spawned workdir and mounted dirs and suppress one-time interactive launch prompts.
-
-        If ``workdir`` still has no accepted trust entry (e.g. ``workdir`` is None), fall back to
-        launching without ``--worktree`` so Claude does not exit immediately."""
+        """Claude exits on --worktree in a folder whose workspace trust it has not been given: launch it plainly
+        there so its own trust prompt shows (accepting it is the person's step); then Open in Worktree works.
+        The folders Flowpad mounts with --add-dir are trusted here and Claude's one-time launch prompts are
+        answered, so they never stop the launch."""
         prepare_claude_launch(
-            workdir,
             self.add_dirs,
             dependency_dirs,
             bypass=self.permission_mode == "bypassPermissions",
