@@ -117,6 +117,50 @@ def test_signs_the_machine_in_as_the_identity_named_by_identity(app):
     assert calls[-1][2]["identity"] == "agent"
 
 
+def test_machine_size_and_values_travel_in_the_request_and_values_come_from_the_environment(app, monkeypatch):
+    calls, _ = app
+    monkeypatch.setenv("NOTION_API_KEY", "s3cret")
+
+    result = CliRunner().invoke(
+        flow_cli.app,
+        ["agent", "deploy", AGENT_ID, "--machine-size", "md", "--value", "notion.NOTION_API_KEY", "--no-blocking"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert calls[-1][2]["machine_size"] == "md"
+    assert calls[-1][2]["values"] == {"notion": {"NOTION_API_KEY": "s3cret"}}
+    assert "s3cret" not in result.stdout
+
+
+def test_a_value_whose_variable_is_not_in_the_environment_is_refused(app, monkeypatch):
+    monkeypatch.delenv("NOTION_API_KEY", raising=False)
+
+    result = CliRunner().invoke(
+        flow_cli.app, ["agent", "deploy", AGENT_ID, "--value", "notion.NOTION_API_KEY", "--no-blocking"]
+    )
+
+    assert result.exit_code != 0
+
+
+def test_deployments_lists_the_projects_deployments_and_deploys_nothing(app, monkeypatch):
+    calls, _ = app
+    agent_rows = agent_cmd.get_graph_json
+
+    def get(url, *, params=None, on_error, **_):
+        if url.endswith("/deployment"):
+            calls.append(("GET", url, params))
+            return [{"id": "d-1", "name": "prod", "environment": "production", "status": {"provider_state": "running"}}]
+        return agent_rows(url, params=params, on_error=on_error)
+
+    monkeypatch.setattr(agent_cmd, "get_graph_json", get)
+
+    result = CliRunner().invoke(flow_cli.app, ["agent", "deployments", AGENT_ID])
+
+    assert result.exit_code == 0, result.stdout
+    assert "d-1" in result.stdout and "running" in result.stdout
+    assert not [c for c in calls if c[0] == "POST"]
+
+
 def test_lists_the_providers_the_hub_offers(app):
     calls, _ = app
 

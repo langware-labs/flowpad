@@ -48,7 +48,11 @@ function useAgentProjectId(agent: Agent): string | null {
  */
 export function useAgentSecrets(agent: Agent): AgentSecrets {
   const projectId = useAgentProjectId(agent);
-  const project = useMemo(() => (projectId ? new Project({ id: projectId }) : null), [projectId]);
+  // The cached project when there is one: a bare `new Project({ id })` replaces it in the cache, name and all.
+  const project = useMemo(
+    () => (projectId ? (Project.getByIdFromCache<Project>(projectId) ?? new Project({ id: projectId })) : null),
+    [projectId],
+  );
   const required = useMemo(() => requiredCredentials(agent.requirements), [agent.requirements]);
   const [rows, setRows] = useState<SecretRow[] | null>(null);
   const [setNames, setSetNames] = useState<Set<string>>(new Set());

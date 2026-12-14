@@ -16,10 +16,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, field_validator
 
+from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.credential_contract import is_valid_environment
 from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
@@ -27,6 +29,7 @@ from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_TOOL,
     REQUIREMENT_VARIABLE,
 )
+from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.token_allocation_spec import TokenAllocationSpec
 from flow_sdk.worldview.models import AgentMode
@@ -59,14 +62,19 @@ class DeployRequest(DataSpec):
     provider: str = ""
     environment: Optional[str] = None
     token_allocation: Optional[TokenAllocationSpec] = None
-    #: The cloud box size for THIS deploy (``sm`` | ``md`` | ``lg``); empty: the main agent's ``machine_size``.
+    #: The cloud box size for THIS deploy; empty: the main agent's ``machine_size``.
     #: Sent with the deploy, never written into agent.json: a deploy must not dirty the checkout it deploys.
-    machine_size: Optional[Literal["sm", "md", "lg"]] = None
+    machine_size: Optional[DeployMachineSize] = None
     #: The planned placement this deploy is for (the one a refused deploy named); empty: a new one.
     deployment_id: Optional[str] = None
     #: Values typed in the deploy dialog, ``{credential: {variable: value}}``: stored on the placement before
     #: the readiness gate, so one Launch is enough and an abandoned dialog leaves no row. Never logged.
     values: dict[str, dict[str, str]] = Field(default_factory=dict, repr=False)
+    #: A value named by where it lives instead of typed, ``{credential: {variable: {vault, key}}}``: only the
+    #: reference travels; the machine reads the vault itself during its setup. A variable in both is the typed value.
+    references: dict[str, dict[str, SecretRefSpec]] = Field(default_factory=dict)
+    #: The hub makes the deployment's read-only cloud key at Launch (a requirement marked ``hub_made``): nothing is typed.
+    monitor_key: bool = False
     #: What to deploy: a tag, a release or a commit; ``source_ref`` names it (empty: the checkout's HEAD).
     source_kind: Literal["tag", "release", "commit"] = "commit"
     source_ref: Optional[str] = None
@@ -139,6 +147,19 @@ class AlreadyPlaced(RuntimeError):
         self.deployment_id = deployment_id
 
 
+class PlacedInOtherEnvironment(RuntimeError):
+    """The main agent already answers from a placement in another environment of this provider: a second one
+    beside it would leave the hub two places to send its conversations, and it refuses them all."""
+
+    def __init__(self, agent: str, environment: str, deployment_id: str) -> None:
+        super().__init__(
+            f"{agent} already runs in {environment}. Nothing was deployed. Deploy it to {environment}, or delete "
+            "that deployment first."
+        )
+        self.environment = environment
+        self.deployment_id = deployment_id
+
+
 @dataclass
 class DeployContext:
     """What one deploy's steps share: what was asked, then what the steps found. ``token_allocation`` keeps
@@ -156,6 +177,8 @@ class DeployContext:
     deployment: Optional["Deployment"] = None
     ready: Optional["ReadinessSpec"] = None
     values: Optional[dict[str, dict[str, str]]] = field(default=None, repr=False)
+    references: dict[str, dict[str, Any]] = field(default_factory=dict)
+    monitor_key: bool = False
     source_kind: str = "commit"
     source_ref: Optional[str] = None
     #: ``DeployRequest.mode_fields``, sent with the hub's deploy.
@@ -208,6 +231,43 @@ async def _unplaced(ctx: DeployContext) -> Optional[str]:
     return str(row.id) if row.main_agent_id == _main_typeid(ctx) else None
 
 
+async def _shared_placements(ctx: DeployContext, rows: Optional[list] = None) -> list["Deployment"]:
+    """The main agent's shared placements of the project (``rows``, default: all of them): not private, not a
+    per-person template. Empty for a deploy with no agent or a private one — those never meet another placement."""
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+
+    if ctx.agent is None or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
+        return []
+    if rows is None:
+        rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
+    return [
+        row
+        for row in rows
+        if row is not None
+        and row.main_agent_id == _main_typeid(ctx)
+        and row.agent_mode != AgentMode.PRIVATE
+        and not row.template_deployment_id
+    ]
+
+
+async def _placed_in_other_environment(ctx: DeployContext) -> Optional["Deployment"]:
+    """The main agent's shared placement on this deploy's provider in another environment than the one asked for.
+    A deploy naming its row, or a private one (a template per environment), never meets it."""
+    from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
+
+    if ctx.deployment_id:
+        return None
+    provider = ctx.provider or DEFAULT_CLOUD_PROVIDER
+    return next(
+        (
+            row
+            for row in await _shared_placements(ctx)
+            if row.target.provider == provider and row.environment != ctx.environment
+        ),
+        None,
+    )
+
+
 async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
     """The main agent's deployment on another machine than the one this deploy names, which deploying would have to
     move. None when it already runs there (a redeploy) or nowhere else. A cloud deploy only moves it off a person's
@@ -216,25 +276,17 @@ async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
     from flow_sdk.config import ComputeProviderType  # noqa: PLC0415
 
-    if ctx.agent is None or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
-        return None
     node_id = ctx.mode_fields.get("node_id")
+    rows = None
     if ctx.deployment_id:
         # A named deployment with no provider and no node is a redeploy of it, wherever it is.
         if not node_id and not ctx.provider:
             return None
         rows = [await Deployment.get_by_id(ctx.deployment_id)]
-    else:
-        rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
     placed = [
         row
-        for row in rows
-        if row is not None
-        and row.main_agent_id == _main_typeid(ctx)
-        and row.target.provider != ComputeProviderType.LOCAL
-        and row.compute_node_id
-        and row.agent_mode != AgentMode.PRIVATE
-        and not row.template_deployment_id
+        for row in await _shared_placements(ctx, rows)
+        if row.target.provider != ComputeProviderType.LOCAL and row.compute_node_id
     ]
     if node_id:
         return None if any(row.compute_node_id == node_id for row in placed) else next(iter(placed), None)
@@ -304,12 +356,13 @@ async def _store_values(ctx: DeployContext) -> None:
 
     deployment_id = str(ctx.deployment.id)
     for name, values in (ctx.values or {}).items():
-        # A bare variable the agent reads by name (``{VAR: {VAR: value}}``) has no credential yet. Declared for this
-        # person, not in the project: a deploy must not dirty the checkout it deploys.
-        bare = list(values) == [name] and not (await credential_named(name, ctx.project) or await template_named(name))
-        if bare:
+        # A credential the project never declared (an agent requirement with no credential asset behind it) and a bare
+        # variable the agent reads by name (``{VAR: {VAR: value}}``) have nothing to fill. Declared for this person,
+        # not in the project: a deploy must not dirty the checkout it deploys.
+        if not (await credential_named(name, ctx.project) or await template_named(name)):
+            bare = list(values) == [name]
             await save_credential(
-                manifest={"name": "", "vars": {name: {}}},
+                manifest={"name": "" if bare else name, "vars": {var: {} for var in values}},
                 scope=SCOPE_USER,
                 values=values,
                 deployment_id=deployment_id,
@@ -317,6 +370,67 @@ async def _store_values(ctx: DeployContext) -> None:
             )
             continue
         await set_credential_by_name(name, values, project_id=str(ctx.project.id), deployment_id=deployment_id)
+    await _store_vault_refs(ctx)
+
+
+async def _store_vault_refs(ctx: DeployContext) -> None:
+    # Which vault a variable is read from is this placement's setting, not the project's: the machine signs in to the
+    # vault and reads the value itself, so no value passes through here and the checkout being deployed stays clean.
+    # A typed value takes its variable's reference off, or the machine would go on reading the vault instead.
+    from flow_sdk.secrets.hub import save_vault_refs  # noqa: PLC0415
+
+    typed = {var for values in (ctx.values or {}).values() for var in values}
+    picked = {
+        var: SecretRefSpec.model_validate(ref)
+        for refs in (ctx.references or {}).values()
+        for var, ref in refs.items()
+        if var not in typed
+    }
+    if picked or typed:
+        await save_vault_refs(str(ctx.deployment.id), picked, drop=typed)
+
+
+class MonitorKeyRefusal(StrEnum):
+    """Why the hub made no read-only cloud key (its ``data.error_code``); mirrors the hub's own enum."""
+
+    DEPLOYMENT_DELETING = "monitor_key_deployment_deleting"
+    VARIABLE_IS_PLAIN = "monitor_key_variable_is_plain"
+    VARIABLE_TAKEN = "monitor_key_variable_taken"
+    NOT_SET_UP = "monitor_key_not_set_up"
+    OWN_KEY_ONLY = "monitor_key_own_key_only"
+
+
+#: What the person deploying can do about each refusal; ``{variable}`` is the name the key would be stored as.
+_MONITOR_KEY_FIXES = {
+    MonitorKeyRefusal.DEPLOYMENT_DELETING: "this deployment is being deleted. Deploy again once it is gone.",
+    MonitorKeyRefusal.VARIABLE_IS_PLAIN: (
+        "{variable} is set on this deployment as a plain value. Delete it on the Env tab, then deploy again."
+    ),
+    MonitorKeyRefusal.VARIABLE_TAKEN: (
+        "{variable} already holds another secret on this deployment. Delete it on the Env tab, then deploy again."
+    ),
+    MonitorKeyRefusal.NOT_SET_UP: (
+        "this hub cannot make Google Cloud keys. Set your own read-only key on the Env tab instead."
+    ),
+    MonitorKeyRefusal.OWN_KEY_ONLY: (
+        "keys from this hub's cloud are for its own team. Set {variable} to a read-only key of your own cloud."
+    ),
+}
+
+
+async def _make_monitor_key(ctx: DeployContext) -> None:
+    # The hub makes the key, stores it as the placement's own value and places it on the machine: it never comes back here.
+    if not ctx.monitor_key:
+        return
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+    try:
+        await ctx.deployment.renew_monitor_key(ctx.agent)
+    except HubError as exc:
+        fix = _MONITOR_KEY_FIXES.get(exc.code or "")
+        data = exc.data if isinstance(exc.data, dict) else {}
+        why = fix.format(variable=data.get("variable") or "The key's variable") if fix else str(exc)
+        raise RuntimeError(f"Cannot make the read-only cloud key: {why}") from exc
 
 
 async def _check_readiness(ctx: DeployContext) -> str:
@@ -406,6 +520,7 @@ DEPLOYMENT_STEPS = [
     DeployStep("dependencies", "Share its dependencies", _share_dependencies, inline=True),
     DeployStep("plan", "Plan the deployment", _plan, inline=True),
     DeployStep("values", "Store the values you typed", _store_values, inline=True),
+    DeployStep("monitor_key", "Make the read-only cloud key", _make_monitor_key, inline=True),
     # The gate: a missing blocking item refuses the deploy before a machine is paid for; a missing secret warns.
     DeployStep("readiness", "Check what it needs", _check_readiness, inline=True),
     DeployStep("machine", "Start a machine", _start_machine),
@@ -447,6 +562,8 @@ async def run_deployment_steps(
     machine_size: Optional[str] = None,
     deployment_id: Optional[str] = None,
     values: Optional[dict[str, dict[str, str]]] = None,
+    references: Optional[dict[str, dict[str, Any]]] = None,
+    monitor_key: bool = False,
     source_kind: str = "commit",
     source_ref: Optional[str] = None,
     mode_fields: Optional[dict[str, Any]] = None,
@@ -461,6 +578,7 @@ async def run_deployment_steps(
     :class:`AlreadyPlaced`, before anything is done, unless ``mode_fields`` confirms the move.
     """
     from flow_sdk.activity import Activity  # noqa: PLC0415
+    from flow_sdk.builtin.cloud_deploy import default_cloud_environment  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import DEPLOY_TIMEOUT  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
@@ -468,12 +586,16 @@ async def run_deployment_steps(
         project,
         main_agent,
         actor,
-        environment,
+        # The deploy dialog's own default: a deploy that names no environment (the CLI) continues the placement
+        # the dialog made, never a second one beside it in another environment.
+        environment or default_cloud_environment(),
         provider,
         token_allocation,
         machine_size,
         deployment_id,
         values=values,
+        references=dict(references or {}),
+        monitor_key=monitor_key,
         source_kind=source_kind,
         source_ref=source_ref,
         mode_fields=dict(mode_fields or {}),
@@ -483,6 +605,8 @@ async def run_deployment_steps(
             name = main_agent.name or str(main_agent.id)
             raise AlreadyPlaced(name, await _machine_name(elsewhere), str(elsewhere.id))
         ctx.move_from = elsewhere
+    elif other := await _placed_in_other_environment(ctx):
+        raise PlacedInOtherEnvironment(main_agent.name or str(main_agent.id), other.environment, str(other.id))
     subject = str(project.typeid)
     try:
         # Held for as long as the hub may take to place the machine; a holder past it is claimable again.
@@ -513,7 +637,8 @@ async def run_deployment_steps(
             logger.warning("cloud deploy of %s failed: %s", subject, exc)
             if ctx.move_from is None:  # a failed move leaves the deployment running where it was
                 await _record_deploy_failed(ctx.deployment, reason)
-            await _tell_deploy_failed(project, reason)
+            if not ctx.mode_fields.get("node_id"):  # a deploy to your own machine shows its failure in its dialog
+                await _tell_deploy_failed(project, reason)
             return
         root.done()
 

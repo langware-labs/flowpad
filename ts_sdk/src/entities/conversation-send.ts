@@ -7,7 +7,7 @@ import {
   ConversationParticipant,
   createProjectConversation,
   deleteConversation,
-  agentTypeIdOf,
+  deploymentTypeIdOf,
   AGENT_MEMBER_ROLES,
   isAgentParticipant,
 } from './conversation';
@@ -220,7 +220,7 @@ export async function createConversationForShare(
     // An agent is no invitee: the hub adds it as a principal, with nothing to accept.
     const agents: TypeId[] = [];
     for (const p of params.members) {
-      const agent = agentTypeIdOf(p);
+      const agent = deploymentTypeIdOf(p);
       if (agent) {
         agents.push(agent);
         continue;
