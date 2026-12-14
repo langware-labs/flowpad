@@ -87,7 +87,10 @@ export function ShareAgentDialog({ open, onOpenChange, agent }: ShareAgentDialog
         </div>
 
         <div className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-          <Trans>People you share with can view this agent and its files. They can't edit, deploy or share it on.</Trans>
+          <Trans>
+            People you share with can view this agent and its files, and run it in their own box when it is public. They
+            can't edit, deploy or share it on.
+          </Trans>
         </div>
 
         {problems.length > 0 && (
