@@ -40,6 +40,11 @@ describe('invitableDeployments', () => {
     expect(invitableDeployments([deployment(1)], [AGENT])).toEqual([{ id: UUID(1), name: 'helper · cloud-1' }]);
   });
 
+  it('offers one to its owner, whose actions the hub spells out by type', () => {
+    const owned = deployment(1, { expand: { roles: ['owner'], allowed_actions: ['agent.use', 'deployment.use'] } });
+    expect(invitableDeployments([owned], [AGENT])).toHaveLength(1);
+  });
+
   it('offers a private deployment: the hub places the person their own machine', () => {
     expect(invitableDeployments([deployment(1, { agent_mode: 'private' })], [AGENT])).toHaveLength(1);
   });

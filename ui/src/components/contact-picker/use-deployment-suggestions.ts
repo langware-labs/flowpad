@@ -44,6 +44,10 @@ export interface HubAgentRow {
 /** Who a box signs in as when the agent on it can call the conversation API: an Identity of its own or its agent's. */
 const ANSWERING_IDENTITIES = new Set(['agent', 'deployment']);
 
+/** How the hub names `use` in `allowed_actions`: plainly from a role's allow list (`runner`, `admin`), or by type
+ *  when it spells out an owner's `*` (`deployment.use`). */
+const USE_ACTIONS = new Set(['use', 'deployment.use', '*']);
+
 /**
  * Whether a person may add this deployment to a conversation and have it answer: the caller may `use` it (what the
  * hub asks of the deployment the conversation is added to), it runs an agent, and its machine signs in as an
@@ -54,7 +58,7 @@ function answersConversations(row: HubDeploymentRow): boolean {
   return (
     !!row.id &&
     !!row.main_agent_id &&
-    (actions.includes('use') || actions.includes('*')) &&
+    actions.some((action) => USE_ACTIONS.has(action)) &&
     row.agent_mode !== AgentMode.Public &&
     !row.template_deployment_id &&
     ANSWERING_IDENTITIES.has(row.identity ?? '') &&
