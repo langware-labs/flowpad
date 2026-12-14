@@ -8,7 +8,7 @@
  * corrected later. For the agent transport the channel IS `config.connector`,
  * which the form does set — through the field that owns it.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Agent, DataSource, dataContext, type SourceStatus } from '@sdk';
 import apiClient from '@sdk/client';
 import { CopyButton } from '@src/components/ui/copy-button';
@@ -28,9 +28,14 @@ import { Label } from '@src/components/ui/label';
 import { Switch } from '@src/components/ui/switch';
 import { ScopeBar } from '@src/components/ui/scope-bar';
 import { Textarea } from '@src/components/ui/textarea';
-import { SetupWizardPanel } from '@src/components/setup-wizard/SetupWizardDialog';
-import { SourceSetupPanel } from '@src/components/setup-wizard/SourceSetupDialog';
 import { GroupChoice } from './GroupChoice';
+
+const SetupWizardPanel = lazy(() =>
+  import('@src/components/setup-wizard/SetupWizardDialog').then((m) => ({ default: m.SetupWizardPanel })),
+);
+const SourceSetupPanel = lazy(() =>
+  import('@src/components/setup-wizard/SourceSetupDialog').then((m) => ({ default: m.SourceSetupPanel })),
+);
 import {
   accountKeyFor,
   buildConfig,
@@ -46,7 +51,7 @@ import {
 } from './source-form';
 import { ChoiceField } from './ChoiceField';
 import { OpenFolderButton } from './OpenFolderButton';
-import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
+import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreateTiles';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 import {
@@ -223,7 +228,7 @@ export function DataSourceDialog({
   const placeProjectId = asksPlace && place === 'project' ? (project?.typeId?.id ?? '') : '';
   const placeName = draft.name || offer?.title || spec?.title || '';
   useEffect(() => {
-    if (!asksPlace) return setSavedAt(null);
+    if (!open || !asksPlace) return setSavedAt(null);
     let live = true;
     const query = new URLSearchParams({ name: placeName, project_id: placeProjectId });
     // Asked once typing pauses, not on every keystroke of the name.
@@ -237,7 +242,7 @@ export function DataSourceDialog({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [asksPlace, placeName, placeProjectId]);
+  }, [open, asksPlace, placeName, placeProjectId]);
   const [settingUp, setSettingUp] = useState<DataSource | null>(null);
   // A source added that reads through a sign-in (its driver's `auth.connector`): the dialog goes on to its
   // setup — the sign-in asked in place, then its tree — instead of closing on "Added".
@@ -544,9 +549,13 @@ export function DataSourceDialog({
         }
       >
         {settingUpSource ? (
-          <SourceSetupPanel source={settingUpSource} onDone={close} lead onListening={setListening} />
+          <Suspense fallback={null}>
+            <SourceSetupPanel source={settingUpSource} onDone={close} lead onListening={setListening} />
+          </Suspense>
         ) : settingUp ? (
-          <SetupWizardPanel source={settingUp} autoStart />
+          <Suspense fallback={null}>
+            <SetupWizardPanel source={settingUp} autoStart />
+          </Suspense>
         ) : step === 'provider' ? (
           <TileSection title={<Trans>Provider</Trans>}>
             {specs.length === 0 && (

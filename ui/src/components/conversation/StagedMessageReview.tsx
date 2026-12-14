@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { UploadFlowMessageResult } from '@sdk';
-import { AssetReviewDialog } from '@src/components/conversation/asset-review/AssetReviewDialog';
 import { useFlowMessageAttachments } from '@src/components/conversation/useMessageAttachments';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
+
+const AssetReviewDialog = lazy(() =>
+  import('@src/components/conversation/asset-review/AssetReviewDialog').then((m) => ({ default: m.AssetReviewDialog })),
+);
 
 interface UploadedMessage {
   messageId: string;
@@ -24,13 +27,15 @@ function UploadedMessageReview({
   const attachments = useFlowMessageAttachments(messageId);
   if (attachments.length === 0) return null;
   return (
-    <AssetReviewDialog
-      open
-      onClose={onClose}
-      attachments={attachments}
-      initialAttachmentId={firstAttachmentId}
-      attachmentProjectId={projectId}
-    />
+    <Suspense fallback={null}>
+      <AssetReviewDialog
+        open
+        onClose={onClose}
+        attachments={attachments}
+        initialAttachmentId={firstAttachmentId}
+        attachmentProjectId={projectId}
+      />
+    </Suspense>
   );
 }
 
