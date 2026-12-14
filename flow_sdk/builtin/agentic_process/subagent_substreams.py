@@ -11,7 +11,6 @@ The list lives in memory, per process, like ``background_work``: a backend resta
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -24,8 +23,6 @@ from flow_sdk.transcript_analyzer.entry import EntryKind
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
-#: OpenCode wraps a task's answer in this envelope.
-_TASK_RESULT = re.compile(r"<task_result>([\s\S]*?)</task_result>")
 _TURN_END_TYPES = frozenset({FlowElementType.RESULT, FlowElementType.END})
 
 
@@ -103,7 +100,7 @@ class _TrackedSubagent:
         return changed
 
     def take_reply(self, frame: FlowData) -> None:
-        text = frame.flow_value if isinstance(frame.flow_value, str) else ""
+        text = _frame_text(frame)
         message = _message_id(frame)
         if not (self.replying and message and message == self.reply_message):
             self.reply = []
@@ -140,7 +137,7 @@ class SubagentSubstreams:
             changed = self._list_in_this_turn(call_id) or changed
             changed = self._agents[call_id].read_launch(frame) or changed
         elif call_id in self._agents and frame.element_type == FlowElementType.TOOL_RESULT:
-            self._agents[call_id].answer = _task_answer(frame)
+            self._agents[call_id].answer = _frame_text(frame)
         elif not owner and _starts_a_turn(frame):
             changed = self.new_turn()
         return changed
@@ -193,10 +190,8 @@ def _transcript_entry(frame: FlowData) -> dict[str, object]:
     return entry if isinstance(entry, dict) else {}
 
 
-def _task_answer(frame: FlowData) -> str:
-    text = frame.flow_value if isinstance(frame.flow_value, str) else ""
-    wrapped = _TASK_RESULT.search(text)
-    return (wrapped.group(1) if wrapped else text).strip()
+def _frame_text(frame: FlowData) -> str:
+    return frame.flow_value if isinstance(frame.flow_value, str) else ""
 
 
 _PROCESS_SUBAGENTS: dict[str, SubagentSubstreams] = {}

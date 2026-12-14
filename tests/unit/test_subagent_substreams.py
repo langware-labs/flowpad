@@ -124,7 +124,7 @@ def test_its_words_alone_do_not_change_the_list() -> None:
 
 def test_a_subagent_whose_cli_streams_nothing_shows_its_calls_answer() -> None:
     tracked = SubagentSubstreams()
-    answer = frame("tool-result", "<task_result>\n12 files\n</task_result>", **{"tool-use-id": "call-1"})
+    answer = frame("tool-result", "\n12 files\n", **{"tool-use-id": "call-1"})
     feed(tracked, spawn("call-1"), answer, *turn_end("call-1"))
     [agent] = tracked.snapshot()
     assert (agent.state, agent.has_output, agent.last_words) == (SubagentState.DONE, False, "12 files")

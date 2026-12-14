@@ -18,6 +18,7 @@ Two vendor quirks shape the mapping:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -54,6 +55,9 @@ _SEARCH_TOOLS = {"grep", "glob", "list"}
 # day one, which is exactly what that table exists to prevent.
 _FETCH_TOOLS = {"webfetch", "websearch"}
 _SPAWN_TOOLS = {"task"}
+#: A ``task`` call's output wraps the subagent's answer:
+#: ``<task id="…" state="…"><task_result>answer</task_result></task>``.
+_TASK_RESULT = re.compile(r"<task_result>([\s\S]*?)</task_result>")
 
 
 def _as_int(value: Any) -> int | None:
@@ -62,6 +66,11 @@ def _as_int(value: Any) -> int | None:
     except (TypeError, ValueError):
         return None
 
+
+def _task_answer(output: str) -> str:
+    """A ``task`` call's answer, without the envelope OpenCode wraps it in."""
+    wrapped = _TASK_RESULT.search(output)
+    return wrapped.group(1).strip() if wrapped else output
 
 
 def _iso_timestamp(value: Any) -> str:
@@ -220,11 +229,11 @@ class OpenCodeParser:
         # OpenCode collapses call and result into one event. Only a completed
         # (or errored) call actually has a result to pair.
         if status in {"completed", "error"}:
-            output = state.get("output")
+            output = "" if state.get("output") is None else str(state.get("output"))
             out.append(
                 ToolResultEntry(
                     tool_use_id=call_id,
-                    tool_output="" if output is None else str(output),
+                    tool_output=_task_answer(output) if name.lower() in _SPAWN_TOOLS else output,
                     is_error=status == "error",
                     tool_name=name,
                     file_path=tool_input.get("filePath") or tool_input.get("path"),
