@@ -2650,9 +2650,11 @@ class AgenticProcess(Entity):
         if blocked:
             await self.exit()
         result = await self.start_pty(retry=True)
-        return (
-            result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
-        )
+        if not isinstance(result, ApiFailResponse):
+            # A server-side relaunch: tell the open terminal to re-attach to the new PTY, as self-restart does.
+            await self.emit_entity_event("worker.restarted", result.data or {})
+            result = ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        return result
 
     @action.post(action_name="self-restart")
     async def http_self_restart(self) -> ApiSuccessResponse:
