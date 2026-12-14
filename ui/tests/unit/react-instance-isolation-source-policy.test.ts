@@ -79,6 +79,7 @@ describe('React launched-instance isolation source policy', () => {
       'pty_corruption.test.ts',
       'reactivity.test.ts',
       'shell_stress.test.ts',
+      'ticket-page-settles.test.tsx',
       'unit/hooks/useClaudeHistory.test.tsx',
       'unit/hooks/useEntityByPath.test.tsx',
       'unit/useFS.test.tsx',

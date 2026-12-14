@@ -9,20 +9,26 @@ when it starts, and that machine reads them from its own env file.
 from __future__ import annotations
 
 import logging
-from typing import Any, ClassVar, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, ClassVar, Iterable, Mapping
 
 from pydantic import ConfigDict, Field, SecretStr
 
-from flow_sdk.core.entity.entity_env.env_types import EnvVarType
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.active import VAULT_REFS_VAR, dump_vault_refs, parse_vault_refs
 from flow_sdk.secrets.store import SecretStore, plain_values, register_store
 
+if TYPE_CHECKING:
+    from flow_sdk.core.entity.entity_env.env_types import EnvVarType
+
 logger = logging.getLogger(__name__)
 
-#: The hub's confidential kinds: a stored value, never a plain variable.
-_CONFIDENTIAL = (EnvVarType.API_KEY, EnvVarType.OAUTH_TOKEN)
+
+def _confidential() -> tuple[EnvVarType, ...]:
+    """The hub's confidential kinds: a stored value, never a plain variable."""
+    from flow_sdk.core.entity.entity_env.env_types import EnvVarType  # noqa: PLC0415 - the contract imports no core
+
+    return (EnvVarType.API_KEY, EnvVarType.OAUTH_TOKEN)
 
 
 class HubStoreConfig(DataSpec):
@@ -53,7 +59,7 @@ class HubStore(SecretStore):
         return [r for r in rows or [] if isinstance(r, dict)]
 
     async def _rows(self) -> list[dict]:
-        return [r for r in await self._all() if r.get("var_type") in _CONFIDENTIAL]
+        return [r for r in await self._all() if r.get("var_type") in _confidential()]
 
     async def visible_value(self, name: str) -> str | None:
         """The value the hub shows of variable ``name`` (a plain variable's own value); None when it holds none."""
@@ -68,13 +74,17 @@ class HubStore(SecretStore):
         return [str(r.get("name")) for r in await self._rows()]
 
     async def save(
-        self, values: Mapping[str, Any], *, description: str = "", var_type: EnvVarType = EnvVarType.API_KEY
+        self, values: Mapping[str, Any], *, description: str = "", var_type: EnvVarType | None = None
     ) -> None:
         """``values`` into the deployment's store, each a ``var_type`` row (default: a confidential ``api_key``)."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.core.entity.entity_env.env_types import EnvVarType  # noqa: PLC0415
         from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
 
-        held = set(await self.names()) if var_type in _CONFIDENTIAL else {str(r.get("name")) for r in await self._all()}
+        var_type = var_type or EnvVarType.API_KEY
+        held = (
+            set(await self.names()) if var_type in _confidential() else {str(r.get("name")) for r in await self._all()}
+        )
         for name, value in plain_values(values).items():
             if name in held:
                 await HubProxy.call(
@@ -114,6 +124,8 @@ class HubStore(SecretStore):
 async def save_vault_refs(deployment_id: str, picked: Mapping[str, SecretRefSpec], drop: Iterable[str]) -> None:
     """The deployment's vault choices (``VAULT_REFS_VAR``): ``picked`` added over what it holds, ``drop`` (variables
     that now have a value of their own) removed. A plain value: names, placed on the machine as they are."""
+    from flow_sdk.core.entity.entity_env.env_types import EnvVarType  # noqa: PLC0415
+
     store = HubStore(HubStoreConfig(deployment_id=deployment_id))
     before = parse_vault_refs(await store.visible_value(VAULT_REFS_VAR) or "")
     gone = set(drop)
