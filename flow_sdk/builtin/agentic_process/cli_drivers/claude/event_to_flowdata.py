@@ -20,9 +20,9 @@ from typing import Any
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     final_end_frame,
     safe_dump,
-    stamp_owner,
     status_frame,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -91,7 +91,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: assistant parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return stamp_owner(str(event.get("parent_tool_use_id") or ""), out)
+        return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "user":
         try:
@@ -100,7 +100,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: user parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return stamp_owner(str(event.get("parent_tool_use_id") or ""), out)
+        return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
         return [_system_frame(event)]
@@ -147,19 +147,19 @@ def _system_frame(event: dict[str, Any]) -> FlowData:
     one runs again under the same ``task_id``."""
     subtype = str(event.get("subtype") or "system")
     frame = status_frame(subtype, safe_dump(event))
-    state = _run_state(subtype, event)
-    if state:
+    subagent_state = _subagent_run_state(subtype, event)
+    if subagent_state:
         run = {
             "agent-run": str(event.get("task_id") or ""),
             "agent-run-call": str(event.get("tool_use_id") or ""),
-            "agent-run-state": state,
+            "agent-run-state": subagent_state,
             "agent-description": str(event.get("description") or ""),
         }
         frame.attributes.update({name: field for name, field in run.items() if field})
     return frame
 
 
-def _run_state(subtype: str, event: dict[str, Any]) -> str:
+def _subagent_run_state(subtype: str, event: dict[str, Any]) -> str:
     """How a subagent run stands after this ``task_*`` event; empty when it says nothing about one."""
     if subtype == "task_notification":
         return "done" if event.get("status") == "completed" else "stopped"

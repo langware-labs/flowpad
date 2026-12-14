@@ -70,19 +70,6 @@ def status_frame(subtype: str, value: str = "") -> FlowData:
     )
 
 
-#: Which subagent produced a frame: the ``tool-use-id`` of the call that started it. Main-agent
-#: frames do not carry it, so a live frame matches the same frame replayed from the transcript.
-OWNER_ATTRIBUTE = "owned_by_agent"
-
-
-def stamp_owner(call_id: str, frames: list[FlowData]) -> list[FlowData]:
-    """Say which subagent produced ``frames``; an empty ``call_id`` (the main agent) leaves them as they are."""
-    if call_id:
-        for frame in frames:
-            frame.attributes[OWNER_ATTRIBUTE] = call_id
-    return frames
-
-
 def error_frame(message: str) -> FlowData:
     """An ``<flow-error>`` frame."""
     return FlowData(

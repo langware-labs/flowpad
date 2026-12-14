@@ -18,9 +18,9 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     final_end_frame,
     safe_dump,
-    stamp_owner,
     status_frame,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class CopilotEventConverter:
         if event.get("type") == "subagent.started" and agent_id and isinstance(data, dict):
             # A subagent's events name only its agent; this one also names the call that started it.
             self._subagent_calls[agent_id] = str(data.get("toolCallId") or "")
-        return stamp_owner(self._subagent_calls.get(agent_id, ""), self._convert(event))
+        return stamp_owning_agent(self._subagent_calls.get(agent_id, ""), self._convert(event))
 
     def _convert(self, event: dict[str, Any]) -> list[FlowData]:
         event_type = event.get("type")

@@ -15,10 +15,10 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     final_end_frame,
     safe_dump,
-    stamp_owner,
     status_frame,
     wrap_live,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -67,7 +67,7 @@ class DeepAgentsEventConverter:
         out = [wrap_live(entry, _element_type_for_kind) for entry in entries]
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
-        return stamp_owner(str(event.get("owned_by_agent") or ""), out)
+        return stamp_owning_agent(str(event.get("owned_by_agent") or ""), out)
 
     def convert_line(self, line: str) -> list[FlowData]:
         line = line.strip()
