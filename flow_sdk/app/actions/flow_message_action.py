@@ -5046,7 +5046,7 @@ async def message_classification_settings() -> ApiResponse:
     """Instance-owned incoming-message policy; omitted settings retain their value. ``enabled`` is the
     classifier automation's own switch, read and moved here for the tag screens."""
     from flow_sdk.builtin.trigger import set_trigger_on
-    from flow_sdk.stream_inbox.message_tags import classifier, save_settings, settings
+    from flow_sdk.stream_inbox.message_tags import classifier, classifier_on, save_settings, settings
 
     info = get_current_request_info()
     if info is None:
@@ -5054,22 +5054,21 @@ async def message_classification_settings() -> ApiResponse:
     current, rule = settings(), await classifier()
     if info.request.method.upper() == "POST":
         body = await info.get_post_data()
-        if not isinstance(body, dict) or set(body) - {"enabled", "include_flow_tags", "root"}:
+        if not isinstance(body, dict) or set(body) - {"enabled", "include_flow_tags", "root", "trigger_id"}:
             return ApiFailResponse(message="Expected enabled, include_flow_tags and/or root settings", status_code=400)
-        if not isinstance(body.get("enabled", False), bool):
+        if "enabled" in body and not isinstance(body["enabled"], bool):
             return ApiFailResponse(message="enabled must be true or false", status_code=400)
-        if "enabled" in body and rule is not None:
-            await set_trigger_on(rule, body["enabled"])
+        patch = {k: v for k, v in body.items() if k != "trigger_id"}
         try:
-            current = save_settings(
-                {**current.model_dump(mode="json"), **{k: v for k, v in body.items() if k != "enabled"}}
-            )
+            current = save_settings({**current.model_dump(mode="json"), **patch})
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+        if "enabled" in body and rule is not None:
+            await set_trigger_on(rule, body["enabled"])
     return ApiSuccessResponse(
         data={
             **current.model_dump(mode="json"),
-            "enabled": rule is None or bool(rule.enabled),
+            "enabled": await classifier_on(),
             "trigger_id": str(rule.id) if rule is not None else None,
         }
     )
