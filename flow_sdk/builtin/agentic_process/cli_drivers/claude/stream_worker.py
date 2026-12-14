@@ -68,6 +68,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.credential import (
     ensure_fresh_before_turn,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.event_to_flowdata import (
+    ClaudeSubagentTasks,
     convert_event,
     final_end_frame,
 )
@@ -375,6 +376,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         # Drain stderr in the background so the OS pipe buffer never fills.
         stderr_task = asyncio.create_task(self._drain_stderr(self._proc))
         durability_gate = _TranscriptDurabilityGate()
+        subagent_tasks = ClaudeSubagentTasks()
         cancelled = False
 
         try:
@@ -386,7 +388,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                 # up to 4 MB, so a re-parse per concern is not free.
                 decoded = line.decode("utf-8", errors="replace")
                 event = stream_event(decoded)
-                frames = convert_event(event) if event is not None else []
+                frames = convert_event(event) + subagent_tasks.frames_for(event) if event is not None else []
                 for fd in frames:
                     # Capture session_id from the first ``system:init`` event.
                     if self._session_id is None and fd.attributes.get("subtype") == "init":

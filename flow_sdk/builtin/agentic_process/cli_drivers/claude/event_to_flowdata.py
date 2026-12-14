@@ -59,9 +59,6 @@ _line_index = 0
 # pane can't match it to its observe-turn twin and renders the answer twice.
 _message_started_at: dict[str, str] = {}
 _MESSAGE_STARTED_AT_CAP = 512
-#: A subagent's ``task_id`` to the call that first started it. Its end, and a resumed run, arrive
-#: under the task id, a resume with another call id.
-_subagent_calls: dict[str, str] = {}
 
 
 def convert_event(event: dict[str, Any]) -> list[FlowData]:
@@ -106,7 +103,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
         return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
-        return _system_frames(event)
+        return [status_frame(event.get("subtype") or "system", safe_dump(event))]
     if etype == "rate_limit_event":
         return [status_frame("rate-limit", safe_dump(event))]
     if etype == "result":
@@ -130,6 +127,27 @@ def convert_line(line: str) -> list[FlowData]:
     return convert_event(event)
 
 
+class ClaudeSubagentTasks:
+    """One Claude run's subagents, by ``task_id``: the call that first started each. Its end, and a
+    resumed run, arrive under the task id, a resume with another call id."""
+
+    def __init__(self) -> None:
+        self._calls: dict[str, str] = {}
+
+    def frames_for(self, event: dict[str, Any]) -> list[FlowData]:
+        """A subagent's turn end when ``event`` is its ``task_notification``: a background subagent
+        outlives its call's result, so only this says it is done."""
+        subtype = event.get("subtype")
+        task_id = str(event.get("task_id") or "")
+        ends: list[FlowData] = []
+        if event.get("type") == "system" and task_id:
+            if subtype == "task_started" and event.get("task_type") == "local_agent":
+                self._calls.setdefault(task_id, str(event.get("tool_use_id") or ""))
+            elif subtype == "task_notification" and task_id in self._calls:
+                ends = subagent_turn_end(self._calls[task_id], failed=event.get("status") != "completed")
+        return ends
+
+
 # ── Internals ─────────────────────────────────────────────────────────────────
 
 
@@ -142,19 +160,6 @@ def _base_for_event(event: dict[str, Any], line_index: int, block_index: int, fa
         "parent_id": str(event.get("parentUuid") or "") or None,
         "is_sidechain": bool(event.get("isSidechain", False)),
     }
-
-
-def _system_frames(event: dict[str, Any]) -> list[FlowData]:
-    """A ``system`` event's status frame. A subagent's ``task_notification`` also ends that subagent's
-    turn: a background subagent outlives its call's result, so only this says it is done."""
-    subtype = str(event.get("subtype") or "system")
-    frames = [status_frame(subtype, safe_dump(event))]
-    task_id = str(event.get("task_id") or "")
-    if subtype == "task_started" and task_id and event.get("task_type") == "local_agent":
-        _subagent_calls.setdefault(task_id, str(event.get("tool_use_id") or ""))
-    elif subtype == "task_notification" and task_id in _subagent_calls:
-        frames += subagent_turn_end(_subagent_calls[task_id], failed=event.get("status") != "completed")
-    return frames
 
 
 def _content_blocks(event: dict[str, Any]) -> list[Any]:
