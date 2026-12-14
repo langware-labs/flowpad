@@ -14,6 +14,7 @@ import {
   TypeId,
   budgetsService,
   dataManager,
+  tokenPlanService,
   type APIEntity,
   type MemberBudget,
   type MyScope,
@@ -123,6 +124,16 @@ export function useSetPayingProvider() {
   return useMutation({
     mutationFn: ({ orgId, provider, baseUrl }: { orgId: string; provider: string; baseUrl?: string }) =>
       budgetsService.setPayingProvider(orgId, { provider, base_url: baseUrl }),
+    onSuccess: () => invalidate(),
+  });
+}
+
+/** Draw the org's pool on an endpoint the caller may already allocate from, instead of a key of its own. */
+export function useSetupOrgFromEndpoint() {
+  const invalidate = useInvalidateBudgets();
+  return useMutation({
+    mutationFn: ({ orgId, sourceEndpointId }: { orgId: string; sourceEndpointId: string }) =>
+      tokenPlanService.setupOrg(orgId, sourceEndpointId),
     onSuccess: () => invalidate(),
   });
 }

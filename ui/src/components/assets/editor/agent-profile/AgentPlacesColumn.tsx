@@ -1,4 +1,4 @@
-import { agentParticipant, type Agent, type PublicDeploymentsState, AgentMode } from '@sdk';
+import { deploymentParticipant, type Agent, type PublicDeploymentsState, AgentMode } from '@sdk';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight, Loader2, Mail, MessageSquarePlus, Server, Ticket } from 'lucide-react';
@@ -37,8 +37,8 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
   // The hub answers what is wired to the agent (links, connections) in one read.
   const wired = useAgentChannels(agent);
   const hub = isHubOnly();
-  /** The deployment a new conversation is being opened with. */
-  const [talkingTo, setTalkingTo] = useState<string | null>(null);
+  // The place a new conversation is being opened with: its deployment is the conversation's member.
+  const [talkingTo, setTalkingTo] = useState<AgentPlace | null>(null);
   const stateOf = usePlaceState();
 
   const modeLabel = useModeLabel();
@@ -147,7 +147,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
                     variant="ghost"
                     size="icon"
                     className="shrink-0 text-muted-foreground"
-                    onClick={() => setTalkingTo(place.deployment.id)}
+                    onClick={() => setTalkingTo(place)}
                     aria-label={t`New conversation`}
                     title={t`New conversation`}
                     data-testid={`agent-place-new-conversation-${place.deployment.id}`}
@@ -220,10 +220,17 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
         </div>
       )}
       <NewConversationDialog
-        open={!!talkingTo}
+        open={talkingTo !== null}
         onClose={() => setTalkingTo(null)}
         initialParticipants={
-          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+          talkingTo
+            ? [
+                deploymentParticipant(
+                  talkingTo.deployment.id,
+                  `${agent.displayName || agent.name || ''} · ${talkingTo.deployment.name}`,
+                ),
+              ]
+            : []
         }
       />
     </section>
@@ -306,7 +313,7 @@ export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: Ag
         open={!!talkingTo}
         onClose={() => setTalkingTo(null)}
         initialParticipants={
-          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+          talkingTo ? [deploymentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
         }
       />
     </>

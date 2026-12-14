@@ -2,10 +2,10 @@
 
 Offline by construction — the hub is a transport the source is handed, so these hand it a fake
 one. The traps: every record carries the hub's OWN ids (or the projection mints a twin beside the
-row the hub bridge mirrored); every read and answer goes through the AGENT's ``conversation_router``
-(the machine's Identity holds no role on a conversation); only a plain conversation is read (a ticket
-belongs to the help-desk source); the agent's own message is its own; and a person's login reads
-nothing at all.
+row the hub bridge mirrored); every read and answer goes through the regular conversation API as the
+agent's Identity (the hub granted it the roles on the conversation); only a plain conversation is read
+(a ticket belongs to the help-desk source); the agent's own message is its own; and a person's login
+reads nothing at all.
 """
 
 from __future__ import annotations
@@ -39,13 +39,14 @@ from flow_sdk.sources.values.items import MessageData
 
 ConversationsSource = asset_module("conversations").ConversationsSource
 REJECTED = asset_module("conversations").REJECTED
-ROUTER = asset_module("conversations").ROUTER
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
 CONVERSATION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 TICKET = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 AGENT = "11111111-1111-4111-8111-111111111111"
+#: The agent's Identity: who this machine is signed in as, and who the hub granted the conversation's roles to.
+IDENTITY = "44444444-4444-4444-8444-444444444444"
 PERSON = "22222222-2222-4222-8222-222222222222"
 ROW = {
     "id": CONVERSATION,
@@ -75,8 +76,9 @@ class Call(NamedTuple):
 
 
 class _Hub:
-    """A hub whose agent's ``conversation_router`` lists the conversations it holds, answers each one's messages
-    and takes an answer as the agent; every call is recorded. The router answers only its own agent."""
+    """A hub that lists the conversations the signed-in agent Identity holds a role on, answers each one's
+    messages and takes an answer as that Identity, through the regular conversation API; every call is
+    recorded."""
 
     def __init__(self, rows=None, threads=None, *, agent: str = AGENT):
         self.rows = list(rows or [])
@@ -84,54 +86,51 @@ class _Hub:
         self.signed_in_agent = agent
         self.calls: list[Call] = []
 
-    def _route(self, entity_type: str, entity_id: str, action: str) -> None:
-        if (entity_type, action) != ("agent", ROUTER):
+    @staticmethod
+    def _route(entity_type: str, entity_id: str, action: str) -> None:
+        if entity_type != "conversation":
             raise AccessDenied(f"the machine holds no role on {entity_type}/{entity_id}/{action}")
-        if not entity_id or entity_id != self.signed_in_agent:
-            raise AccessDenied("not this machine's agent")
 
     async def get(self, entity_type, entity_id, action, *, params=None, sub_path=None):
         self.calls.append(Call("get", entity_type, entity_id, action, sub_path or ""))
         self._route(entity_type, entity_id, action)
-        if not sub_path:
+        if not entity_id:
             return list(self.rows)
-        conversation, _, leaf = sub_path.partition("/")
-        assert leaf == "messages", f"test setup failure: unexpected router read {sub_path!r}"
-        return self.threads.get(conversation, [])
+        assert action == "messages", f"test setup failure: unexpected read {entity_id}/{action}"
+        return self.threads.get(entity_id, [])
 
     async def post(self, entity_type, payload, entity_id, action, *, sub_path=None):
         self.calls.append(Call("post", entity_type, entity_id, action, sub_path or ""))
         self._route(entity_type, entity_id, action)
-        conversation, _, leaf = (sub_path or "").partition("/")
-        assert leaf == "add_message", f"test setup failure: unexpected router post {sub_path!r}"
-        if conversation not in self.threads or payload.get("conversation_id") != conversation:
+        assert action == "add_message", f"test setup failure: unexpected post {entity_id}/{action}"
+        if entity_id not in self.threads or payload.get("conversation_id") != entity_id:
             raise NotFound("no such conversation")
         sent = {
             "id": str(uuid.uuid4()),
             "text": payload["text"],
-            "sender_id": self.signed_in_agent,  # the router posts as the agent, not the machine's Identity
+            "sender_id": self.me(),  # the Identity posts as itself
             "created_date": "2026-09-06T11:00:00+00:00",
             "updated_date": "2026-09-06T11:00:00+00:00",
         }
-        self.threads[conversation].append(sent)
+        self.threads[entity_id].append(sent)
         return sent
 
     def me(self) -> str:
-        return self.signed_in_agent or PERSON
+        return IDENTITY if self.signed_in_agent else PERSON
 
     async def agent(self) -> str:
         return self.signed_in_agent
 
     def reads(self) -> list[str]:
-        return [c.sub_path.removesuffix("/messages") for c in self.calls if c.sub_path.endswith("/messages")]
+        return [c.entity_id for c in self.calls if c.action == "messages"]
 
     def posts(self) -> list[Call]:
         return [c for c in self.calls if c.verb == "post"]
 
 
 def _answer(conversation: str) -> Call:
-    """The router post that answers ``conversation`` as the agent."""
-    return Call("post", "agent", AGENT, ROUTER, f"{conversation}/add_message")
+    """The post that answers ``conversation`` as the agent's Identity."""
+    return Call("post", "conversation", conversation, "add_message", "")
 
 
 def _row(identities: Optional[list[str]] = None):
@@ -283,21 +282,21 @@ class TestReading:
         result = await _serve(monkeypatch, fake).traverse(_row(), position())
         assert result.items == [] and fake.reads() == []
 
-    async def test_the_list_and_the_messages_are_read_through_the_agents_router(self, monkeypatch, hub):
+    async def test_the_list_and_the_messages_are_read_through_the_conversation_api(self, monkeypatch, hub):
         await _serve(monkeypatch, hub).traverse(_row(), position())
         assert hub.calls == [
-            Call("get", "agent", AGENT, ROUTER, ""),
-            Call("get", "agent", AGENT, ROUTER, f"{CONVERSATION}/messages"),
-        ], "the machine's Identity holds no role on a conversation: only the agent's router reaches it"
+            Call("get", "conversation", "", "", ""),
+            Call("get", "conversation", CONVERSATION, "messages", ""),
+        ], "the hub granted the agent's Identity a role on the conversation: it reads it as itself"
 
-    async def test_an_older_page_of_one_conversation_is_read_through_the_router(self, hub):
+    async def test_an_older_page_of_one_conversation_is_read_from_the_conversation(self, hub):
         async with ConversationsSource(SourceBinding(config={}), hub=hub) as source:
             before = datetime(2026, 9, 7, tzinfo=timezone.utc)
             page = await source.fetch(
                 None, narrow={"conversation": source.conversation_origin(CONVERSATION), "before": before}
             )
         assert [i.data.hub_message_id for i in page.items] == [MSG["id"]]
-        assert hub.calls == [Call("get", "agent", AGENT, ROUTER, f"{CONVERSATION}/messages")]
+        assert hub.calls == [Call("get", "conversation", CONVERSATION, "messages", "")]
 
 
 class TestAnswering:
@@ -307,25 +306,25 @@ class TestAnswering:
         assert hub.posts() == [_answer(CONVERSATION)]
         assert out.recorded is True and out.external_id == hub.threads[CONVERSATION][-1]["id"]
 
-    async def test_a_reply_to_one_message_goes_to_its_conversation_as_the_agent(self, hub):
+    async def test_a_reply_to_one_message_goes_to_its_conversation_as_the_agents_identity(self, hub):
         async with ConversationsSource(SourceBinding(config={}), hub=hub) as source:
             (asked,) = (await source.fetch(None)).items
             sent = await source.reply(asked.origin, MessageData(text="the build is green"))
         assert hub.posts() == [_answer(CONVERSATION)]
         assert sent.data.hub_conversation_id == CONVERSATION and sent.data.in_reply_to == asked.origin
-        assert sent.data.sender is not None and sent.data.sender.origin.key == AGENT, "the router posts as the agent"
+        assert sent.data.sender is not None and sent.data.sender.origin.key == IDENTITY, "the Identity posts as itself"
 
 
 class TestTheLoopGuard:
-    async def test_the_agent_is_who_the_source_answers_as(self, hub):
+    async def test_the_agents_identity_is_who_the_source_answers_as(self, hub):
         async with ConversationsSource(SourceBinding(config={}), hub=hub) as source:
             (me,) = await source.whoami()
-        assert me.origin.key == AGENT
+        assert me.origin.key == IDENTITY
 
     async def test_the_agents_own_message_is_recognised_as_its_own(self, monkeypatch):
-        own = {**MSG, "id": "m-own", "sender_id": AGENT, "sender_name": "Agent"}
+        own = {**MSG, "id": "m-own", "sender_id": IDENTITY, "sender_name": "Agent"}
         fake = _Hub([ROW], {CONVERSATION: [MSG, own]})
-        row = _row([AGENT])
+        row = _row([IDENTITY])
         result = await _serve(monkeypatch, fake).traverse(row, position())
         authors = {i.external_id: i.author_external_id for i in result.items}
         assert is_own_outgoing(row, authors["m-own"]) is True, "the loop never answers the agent's own message"
@@ -353,7 +352,7 @@ class TestAPersonsLogin:
 
 
 class TestTheAgentItAnswersAs:
-    """The agent id the router is addressed by: the subject of the Identity this machine is signed in as when that
+    """The agent this machine answers as: the subject of the Identity this machine is signed in as when that
     is an agent, else the main agent of the Deployment that is (the box's adopted copy of the hub's row)."""
 
     DEPLOYMENT = "33333333-3333-4333-8333-333333333333"
@@ -403,8 +402,8 @@ class TestTheAgentItAnswersAs:
 
 
 class TestRecoveryOnSignIn:
-    """As the help desk's: a source parked because its login could not read answers again once this machine reads
-    the agent's conversation router (``ensure_sources``, run on sign-in and start). A box signs in afresh on every
+    """As the help desk's: a source parked because its login could not read answers again once this machine lists
+    its Identity's conversations (``ensure_sources``, run on sign-in and start). A box signs in afresh on every
     resume, so a source parked once must not stay parked."""
 
     @staticmethod
@@ -416,12 +415,10 @@ class TestRecoveryOnSignIn:
         return source
 
     @staticmethod
-    def _sign_in_as(monkeypatch: pytest.MonkeyPatch, agent: Optional[str], *, router_answers: bool = True) -> None:
-        async def call(
-            method: str, entity_type: str, entity_id: str, action: str, *_a: object, **_k: object
-        ) -> list[dict]:
-            assert (method, entity_type, entity_id, action) == ("GET", "agent", agent, ROUTER)
-            if not router_answers:
+    def _sign_in_as(monkeypatch: pytest.MonkeyPatch, agent: Optional[str], *, hub_answers: bool = True) -> None:
+        async def call(method: str, entity_type: str, *_a: object, **_k: object) -> list[dict]:
+            assert (method, entity_type, _a) == ("GET", "conversation", ())
+            if not hub_answers:
                 raise HubError(401, "Forbidden access")
             return [ROW]
 
@@ -458,9 +455,9 @@ class TestRecoveryOnSignIn:
 
         assert await self._health_of(source) == SourceHealth.CONFIG_ERROR.value
 
-    async def test_a_refused_router_read_leaves_it_parked(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_a_refused_list_leaves_it_parked(self, monkeypatch: pytest.MonkeyPatch):
         source = await self._park_source(REJECTED)
-        self._sign_in_as(monkeypatch, AGENT, router_answers=False)
+        self._sign_in_as(monkeypatch, AGENT, hub_answers=False)
 
         await ConversationsSource.ensure_sources()
 
