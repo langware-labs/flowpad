@@ -1,7 +1,7 @@
 import { ThemeToggle } from '@src/components/theme-toggle/theme-toggle';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
-import { useIsDev, useIsVibe, ViewMode } from '@src/components/view-mode';
+import { useIsDev, useIsVibe } from '@src/components/view-mode';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
@@ -94,19 +94,16 @@ function useRailItems(): RailEntry[] {
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
     // Glyph from the type registry: the rail slot and an AgenticProcess entity
-    // are one thing to a user, so one TypeInfo. Chats always opens the tabs
-    // view. From Vibe it states Advanced: a bare shell URL would resolve to the
-    // last chat in its remembered Vibe mode and redirect back to its display.
+    // are one thing to a user, so one TypeInfo. Chats opens the tabs view. From
+    // inside a Vibe that is the one way out (`exitVibe`): the session's own tab.
     chats: {
       title: t`Chats`,
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
-      // Only an address that STATES Vibe: a page that states no mode (Stream Inbox) reads as Vibe
-      // too, and from there the last chat must reopen in the mode it was left in.
-      open: () =>
-        currentDock?.viewMode === ViewMode.Vibe
-          ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
-          : navigation.openTab(ViewType.SHELL),
+      // Anywhere else the last chat reopens in the mode it was left in.
+      open: () => {
+        if (!navigation.exitVibeHere()) navigation.openTab(ViewType.SHELL);
+      },
       badge: needsYou.length,
       needsYou,
     },

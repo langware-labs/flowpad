@@ -82,6 +82,7 @@ class TaskSpec(FrontMatter):
     task_type: Optional[str] = None
     kind: Optional[str] = None
     parent_id: Optional[str] = ""
+    assignee_id: Optional[str] = None
     assignee: Optional[str] = None
     priority: Optional[str] = None
     tags: List[str] = Field(default_factory=list)

@@ -14,12 +14,20 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { apiContext, REPO_ROOT } from '../_shared/api';
 
 const DOC = path.join(REPO_ROOT, 'docs/navigation/navigation-sentences.md');
 const OUT = path.join(REPO_ROOT, 'ui/tests/manual_regression/_results');
 const JSONL = path.join(OUT, 'navigation-scoreboard.jsonl');
+
+// The .md's precondition: Smart navigation log ON (Preferences > Advanced), else no decision leaves a row.
+const PREF = 'preferences.advanced.smart_navigation_log';
+const PREFS_FILE = path.join(os.homedir(), '.flow', 'instances', process.env.FLOW_INSTANCE ?? '', 'preferences.json');
+function prefOn(): boolean {
+  return existsSync(PREFS_FILE) && JSON.parse(readFileSync(PREFS_FILE, 'utf-8'))[PREF] === true;
+}
 
 type Row = { group: string; n: number; sentence: string; target: string };
 type LogRow = { id: string; input: any; output: any; data: any };
@@ -126,6 +134,11 @@ test.describe.serial('navigation sentences', () => {
     // NAV_RESUME=1 keeps the rows already run (rerun the rest with -g); otherwise start clean.
     if (!process.env.NAV_RESUME) writeFileSync(JSONL, '');
     page = await browser.newPage();
+    if (!prefOn()) {
+      await page.goto('/dock/preferences/advanced');
+      await page.locator(`[id="pref-${PREF}"]`).click();
+      await expect.poll(prefOn, { message: 'the switch is saved to preferences.json' }).toBe(true);
+    }
   });
 
   for (const r of ROWS) {

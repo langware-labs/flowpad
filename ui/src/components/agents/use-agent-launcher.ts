@@ -3,7 +3,6 @@ import { useLingui } from '@lingui/react/macro';
 import { Agent, AgenticProcess, lastChatQuery, mostRecentProcess, tabManager, TypeId } from '@sdk';
 
 import { notify } from '@src/notifications';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { embedVibeSubagent } from '@src/pages/flow-page/use-start-vibe-session';
@@ -94,7 +93,7 @@ export async function agentSessionDock(agent: Agent, projectId: string): Promise
   } else {
     processId = await startAgentSession(agent, projectId);
   }
-  return DockPointer.forSession(processId).withViewMode(ViewMode.Vibe);
+  return DockPointer.forVibeSession(processId);
 }
 
 /** `agentSessionDock` for an agent known only by its typeid; null when the agent is gone. */
@@ -120,7 +119,7 @@ export function useAgentLauncher(): {
           navigation.openDock(await agentSessionDock(agent, project), undefined, { topLevel: true });
         } else {
           const processId = await startAgentSession(agent, project);
-          await navigation.openShellProcess(processId, { viewMode: ViewMode.Vibe });
+          await navigation.enterVibe({ processId });
         }
       } catch (e) {
         notify.error({

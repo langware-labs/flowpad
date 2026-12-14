@@ -3,14 +3,15 @@
  * count). `splitHelpRows` decides it from real Task rows — the same function the button renders from.
  */
 import { describe, expect, it } from 'vitest';
-import { Task } from '@sdk';
+import { Conversation, Task } from '@sdk';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import {
-  SHARED_PLAIN_TASKS,
+  OPEN_DESK_TICKETS,
+  OPEN_PLAIN_TASKS,
   VIBE_HELP_TASKS,
-  incomingHelpTasks,
-  openHelpTasks,
+  pendingTaskGroups,
   splitHelpRows,
+  staffTicketsOnMe,
   vibeTaskRows,
   type VibeTaskRow,
 } from '@src/hooks/use-my-vibe-tasks';
@@ -69,25 +70,26 @@ function answers(node: Node | undefined, row: Record<string, unknown>): boolean 
   if (!node) return true;
   const [a, b] = node.operands;
   if (node.op === '$EQ') return row[a as string] === b;
+  if (node.op === '$NE') return row[a as string] !== b;
   if (node.op === '$IN') return (b as unknown[]).includes(row[a as string]);
+  if (node.op === '$NIN') return !(b as unknown[]).includes(row[a as string]);
   if (node.op === '$OR') return (node.operands as Node[]).some((n) => answers(n, row));
   if (node.op === '$AND') return (node.operands as Node[]).every((n) => answers(n, row));
   throw new Error(`help-needs-me: teach answers() the operator ${node.op}`);
 }
 
+const matches = (request: { queryKey: string }, row: Record<string, unknown>) =>
+  answers(JSON.parse(request.queryKey).filter?.match as Node | undefined, row);
+
 function waitsOn(fields: Record<string, unknown>): string[] {
   const task = Object.assign(new Task(), { id: 't', title: 't', status: TaskStatus.TO_DO, ...fields });
-  const asked = [VIBE_HELP_TASKS, SHARED_PLAIN_TASKS].some((request) =>
-    answers(JSON.parse(request.queryKey).filter?.match as Node | undefined, task as unknown as Record<string, unknown>),
+  const [help, plain] = [VIBE_HELP_TASKS, OPEN_PLAIN_TASKS].map((request) =>
+    matches(request, task as unknown as Record<string, unknown>) ? [task] : [],
   );
-  const tasks = asked ? [task] : [];
   return [ERAN, AMI].filter((me) => {
-    const s = splitHelpRows(
-      vibeTaskRows(openHelpTasks(tasks, me), []).rows,
-      vibeTaskRows(incomingHelpTasks(tasks, me), []).rows,
-      [],
-    );
-    return s.incoming.length + s.outgoing.length > 0;
+    const { open, asked, local } = pendingTaskGroups(help, plain, me);
+    const s = splitHelpRows(vibeTaskRows(open, []).rows, vibeTaskRows(asked, []).rows, []);
+    return s.incoming.length + s.outgoing.length + local.length > 0;
   });
 }
 
@@ -104,8 +106,58 @@ describe('an open shared task waits on exactly one person', () => {
     expect(waitsOn({ kind: 'standard', remote: true, reporter: AMI, assignee: ERAN })).toEqual([ERAN]);
   });
 
-  it('a Task-it task waits on the person I assign it to; kept to myself it is nobody else\'s turn', () => {
+  it('a Task-it task waits on the person I assign it to; kept to myself it waits on me', () => {
     expect(waitsOn({ kind: 'standard', remote: true, reporter: ERAN, assignee: AMI })).toEqual([AMI]);
-    expect(waitsOn({ kind: 'standard', reporter: ERAN, assignee: ERAN })).toEqual([]);
+    expect(waitsOn({ kind: 'standard', reporter: ERAN, assignee: ERAN })).toEqual([ERAN]);
+  });
+
+  it('a person is their hub user id: a task with ids and no emails waits on its assignee', () => {
+    const task = Object.assign(new Task(), { id: 't', title: 't', status: TaskStatus.TO_DO });
+    Object.assign(task, { kind: 'standard', remote: true, reporter_id: 'u-ami', assignee_id: 'u-eran' });
+    const seenBy = (me: { user_id: string; email: string }) => pendingTaskGroups([], [task], me);
+    expect(seenBy({ user_id: 'u-eran', email: ERAN }).asked).toEqual([task]);
+    expect(seenBy({ user_id: 'u-ami', email: AMI }).open).toEqual([task]);
+    expect(seenBy({ user_id: 'u-ami', email: AMI }).asked).toEqual([]);
+    // The id decides even when an email on the row says otherwise (an address changed, a stale copy).
+    Object.assign(task, { assignee: AMI });
+    expect(seenBy({ user_id: 'u-eran', email: ERAN }).asked).toEqual([task]);
+  });
+});
+
+/** A task of this machine only is seen by one person: the one whose machine it is. */
+const onMyMachine = (fields: Record<string, unknown>) => waitsOn({ kind: 'standard', ...fields }).includes(ERAN);
+
+describe('a task of this machine only waits on me while it is mine', () => {
+  it('assigned to me, or to nobody: mine', () => {
+    expect(onMyMachine({ assignee: ERAN })).toBe(true);
+    expect(onMyMachine({})).toBe(true);
+  });
+
+  it('assigned to someone else, done, an agent\'s or a group member row: not mine', () => {
+    expect(onMyMachine({ assignee: AMI })).toBe(false);
+    expect(onMyMachine({ assignee: ERAN, status: TaskStatus.DONE })).toBe(false);
+    expect(onMyMachine({ owner: 'subagent:general-worker' })).toBe(false);
+    expect(onMyMachine({ assignee: ERAN, parent_id: 'group-task' })).toBe(false);
+  });
+});
+
+describe('a desk ticket waits on me as staff until someone else has it', () => {
+  const ME = 'u-eran';
+  const onMe = (fields: Record<string, unknown>) => {
+    const ticket = Object.assign(new Conversation(), { id: 't', channel: 'helpdesk', status: 'open', initiated_by: 'u-guest', ...fields });
+    const listed = matches(OPEN_DESK_TICKETS, ticket as unknown as Record<string, unknown>) ? [ticket] : [];
+    return staffTicketsOnMe(listed, ME).length > 0;
+  };
+
+  it('nobody picked it up, or I did: on me', () => {
+    expect(onMe({})).toBe(true);
+    expect(onMe({ picked_up_by: [ME], staffed: true })).toBe(true);
+  });
+
+  it('another staffer picked it up, it is closed or archived, or I opened it: not on me', () => {
+    expect(onMe({ picked_up_by: ['u-gadi'], staffed: true })).toBe(false);
+    expect(onMe({ status: 'closed' })).toBe(false);
+    expect(onMe({ archived: true })).toBe(false);
+    expect(onMe({ initiated_by: ME })).toBe(false);
   });
 });

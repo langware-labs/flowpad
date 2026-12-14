@@ -1273,9 +1273,10 @@ export function ConversationView({
   const taskOfMessage = (id: string): Task | null =>
     messageTasks.get(id) ?? refTaskById.get(refs.byMessage.get(id) ?? '') ?? null;
   const myEmail = useMyEmail();
+  const myUserId = useAuth().cloudUser?.id ?? null;
   const handleTaskIt = useCallback(
-    (message: TaskableMessage) => void taskIt(message, { me: myEmail, projectId: attachmentProjectId }),
-    [myEmail, attachmentProjectId],
+    (message: TaskableMessage) => void taskIt(message, { me: myEmail, meId: myUserId, projectId: attachmentProjectId }),
+    [myEmail, myUserId, attachmentProjectId],
   );
   // Staged bundle attachments (one query for the whole panel). Drives the
   // dashed staged chips + review modal in each bubble.
@@ -1287,8 +1288,8 @@ export function ConversationView({
   const { cloudUser } = useAuth();
   const cloudUserId = cloudUser?.id ?? null;
   const taskPeople = useMemo(
-    () => ({ members: participants ?? [], me: myEmail, cloudUserId }),
-    [participants, myEmail, cloudUserId],
+    () => ({ members: participants ?? [], me: myEmail, cloudUserId, sourceBacked: !!channel }),
+    [participants, myEmail, cloudUserId, channel],
   );
   // Every id this account sends under: the cloud user, and the backend's local user (which `localUser`
   // is not while signed in) — a message a channel projected as ours names the latter.

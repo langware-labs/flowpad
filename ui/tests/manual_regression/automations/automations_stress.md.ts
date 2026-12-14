@@ -190,14 +190,16 @@ test('the Automations screen stays truthful under load', async ({ page }) => {
       ...failing.map((_, i) => `st${RUN}.fail${i}.ping`),
       `st${RUN}.ui.ping`,
     ];
-    const burst: Promise<unknown>[] = [];
-    for (let i = 0; i < 260; i++) {
-      burst.push(rq.post(`/api/v1/debug/emit_tag`, { data: { tag: tags[i % tags.length], target: `task:${i}`, data: { i } } }));
-    }
-    for (let i = 0; i < 40; i++) {
-      burst.push(rq.post(`/api/v1/debug/emit_tag`, { data: { tag: `st${RUN}.storm.ping`, target: `task:s${i}`, data: {} } }));
-    }
-    await Promise.all(burst);
+    const events = [
+      ...Array.from({ length: 260 }, (_, i) => ({ tag: tags[i % tags.length], target: `task:${i}`, data: { i } })),
+      ...Array.from({ length: 40 }, (_, i) => ({ tag: `st${RUN}.storm.ping`, target: `task:s${i}`, data: {} })),
+    ];
+    // The 300 events go back to back over 100 parallel sockets: macOS caps a listen backlog at
+    // kern.ipc.somaxconn (128), so 300 simultaneous connects are reset by the kernel, not the app.
+    const SOCKETS = 100;
+    await Promise.all(Array.from({ length: SOCKETS }, async (_, lane) => {
+      for (let i = lane; i < events.length; i += SOCKETS) await rq.post(`/api/v1/debug/emit_tag`, { data: events[i] });
+    }));
 
     // ── 20 concurrent "Run once now" ─────────────────────────────────────────────────
     const once = await Promise.all(

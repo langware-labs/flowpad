@@ -14,23 +14,25 @@ root (`conversation-transcript`).
 What is proved. Each side opens the conversation from its base stream inbox (`stream-inbox-conversation-row`).
 
 B — receiver of the root, sender of the reply:
-- ⋮ → Reply on A's root (`message-reply`, `composer-reply-banner`), send;
-- B's own feed packs root + reply into one thread (`thread-stack-open`: "1 earlier in this thread").
+- Reply on A's root (hover `message-reply`, `composer-reply-banner`), send;
+- the reply only quotes (`message-quote` names the root) and stays in the timeline: no `thread-stack-open`.
 
 A — receiver of the reply, sender into the thread:
-- the reply arrives packed with the root;
+- the quoted reply arrives in the timeline, no thread;
+- [api] A writes into the thread rooted at the root (`add_message` with `thread_root_id` — `send(in_thread=)`),
+  which opens it: "1 earlier in this thread";
 - the thread opens by URL (`?thread=`); `thread-header` is titled by the root and says "2 messages";
-- B's reply shows the quote of the root (`message-quote`);
 - A writes into the open thread (`composer-thread-banner`): "3 messages", and A's message carries no quote.
 
 B again:
-- the thread grew ("2 earlier in this thread");
-- opened, it holds A's message unquoted, beside B's quote of the root.
+- the thread arrived and grew ("2 earlier in this thread");
+- opened, it holds A's message unquoted.
 
 Back on both: `thread-header-all` drops `?thread=`.
 
-The wire: B's reply reaches A's machine with `reply_to_id` + `thread_root_id`, and each machine files it into its
+The wire: B's reply reaches A's machine with `reply_to_id` only; A's in-thread message carries `thread_root_id`, and each machine files it into its
 OWN `MessageThread` row (`("flowpad", <root id>, <owner>, "")`). `flow conversation show <conv>` on either
 instance lists the thread and labels each message `🧵 <title>`.
 
 Verified 2026-10-05: thr-6 (A) + thr-7 (B) on the local hub :8093, 1 passed (repeated 3×).
+Re-verified 2026-12-10 after "a reply quotes and opens no thread" (35d187603): dev-1 (A) + dev-2 (B), 1 passed.

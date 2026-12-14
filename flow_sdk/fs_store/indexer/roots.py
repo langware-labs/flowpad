@@ -122,10 +122,10 @@ def resolve_project_id_for_cwd(cwd: str | None) -> str | None:
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.fs_store.path_utils import (  # noqa: PLC0415
         canonical_posix_path,
-        is_valid_project_cwd,
+        is_valid_project_folder,
     )
 
-    if not is_valid_project_cwd(cwd, include_temp=True):
+    if not is_valid_project_folder(cwd):
         return None
 
     try:
@@ -138,7 +138,7 @@ def resolve_project_id_for_cwd(cwd: str | None) -> str | None:
     # project created later in this process's lifetime (e.g. by a project
     # walker in the same index run) is picked up on the next call instead of
     # being masked by a stale alias. Keyed by the CANONICAL cwd so one folder
-    # is one entry however a session spells it; the ``is_valid_project_cwd``
+    # is one entry however a session spells it; the ``is_valid_project_folder``
     # check above already costs several times what canonicalising does, so a
     # repeat hit — many sessions sharing one project cwd — still skips only
     # what matters, the project-table scan.
@@ -164,30 +164,23 @@ async def load_project_mounts() -> tuple[tuple[str, str], ...]:
     Returns an empty tuple when there are no projects / any DB error.
     """
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.fs_store.path_utils import (  # noqa: PLC0415
-        canonical_posix_path,
-        is_valid_project_mount,
-    )
+    from flow_sdk.fs_store.path_utils import stored_mount_keys  # noqa: PLC0415
 
     try:
         # Two stored fields, not every project built: this runs on every tab list.
         projects = await Project.get_all_rows(["fs_storage_mount_path", "cwd"])
     except Exception:
         return ()
-    mounts: list[tuple[str, str]] = []
-    for proj in projects or []:
-        mount = proj.get("fs_storage_mount_path") or proj.get("cwd")
-        if not mount or not proj.get("id"):
-            continue
-        # Ownership gate, NOT the worker-cwd/delete gate: a shipped system
-        # project is undeletable but perfectly ownable, and excluding it here
-        # hands its files to the enclosing checkout instead.
-        if not is_valid_project_mount(mount, include_temp=True):
-            continue
-        try:
-            mounts.append((canonical_posix_path(str(mount)).rstrip("/"), str(proj["id"])))
-        except OSError:
-            continue
+    by_id = {
+        str(proj["id"]): str(proj.get("fs_storage_mount_path") or proj.get("cwd") or "")
+        for proj in projects or []
+        if proj.get("id")
+    }
+    # The ownership gate, NOT the worker-cwd/delete gate: a shipped system project is
+    # undeletable but perfectly ownable, and excluding it here hands its files to the
+    # enclosing checkout instead.
+    keys = stored_mount_keys(by_id.values())
+    mounts = [(keys[mount], project_id) for project_id, mount in by_id.items() if mount in keys]
     mounts.sort(key=lambda m: len(m[0]), reverse=True)
     return tuple(mounts)
 

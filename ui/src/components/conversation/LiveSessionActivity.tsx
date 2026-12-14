@@ -1,12 +1,10 @@
 import { useLingui } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { AgenticProcess, RemoteWorkerSession, TypeId } from '@sdk';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { ChatActivityLine } from '@src/components/entity-execution-panel/ChatActivityLine';
 import { useObservedTurn } from '@src/components/entity-execution-panel/hooks/useObservedTurn';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /** The icon that opens the chat a live session's prompts run in — the host's Claude Code. */
@@ -19,7 +17,7 @@ export function OpenSessionChatButton({ processId }: { processId: string }) {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        navigation.openDock(DockPointer.forShell(`${AgenticProcess.type}-${processId}`).withViewMode(ViewMode.Vibe));
+        void navigation.enterVibe({ processId });
       }}
       data-testid="live-session-open-chat"
       title={t`Open the chat this session runs in`}

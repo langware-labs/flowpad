@@ -289,6 +289,73 @@ async def test_the_hubs_echo_of_a_published_agent_leaves_its_file_and_version(tm
 
 
 @pytest.mark.asyncio
+async def test_the_hubs_echo_after_a_publish_whose_answer_was_lost_leaves_the_file(tmp_path, monkeypatch):
+    """A first publish pushed the files, the hub registered the agent, and its answer never arrived
+    (a timeout). The hub still announces the row back, and the desk had no record of the publish, so
+    the echo was saved as an edit: ``starter_prompts``, ``vibe_only`` … replaced by the hub's defaults."""
+    from flow_sdk.assets import hub_repo_sync
+    from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
+    from flow_sdk.builtin.asset_publishing import publish_git_asset
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+    from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
+    from flow_sdk.fs_store.type_id import TypeId
+
+    hub = tmp_path / "hub.git"
+    subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(hub)], check=True)
+    answers = {"lost": True}
+
+    async def hub_call(method, entity_type, entity_id=None, action=None, sub_path=None, *, payload=None, **_kw):
+        if action == "publish_asset":
+            if answers["lost"]:
+                raise HubError(0, "transport error")
+            return {"asset": payload["asset"]}
+        return {"repo": "git_repo-" + "1" * 32, "clone_url": str(hub), "default_branch": "main"}
+
+    async def no_files(self):
+        return None
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(hub_call))
+    monkeypatch.setattr("flow_sdk.cloud_client.transport.hub_http.hub_graph_url", lambda *_a, **_k: str(hub))
+    monkeypatch.setattr("flow_sdk.cli.auth.hub_login.resolve_hub_api_key", lambda **_: "hub-token")
+    monkeypatch.setattr(hub_repo_sync, "mirror_root", lambda repo_id: tmp_path / "hub_git" / "mirrors" / repo_id)
+    monkeypatch.setattr(Project, "publish_files_to_hub", no_files)
+
+    project = await seed_project(tmp_path / "lost-answer-project", remote=True)
+    agent = await seed_agent(
+        Path(project.fs_storage_mount_path),
+        "lost-answer",
+        project_id=project.id,
+        vibe_only=True,
+        auto_launch_prompt="Hi!",
+        starter_prompts=["a", "b"],
+    )
+    document = Path(agent.asset_ref) / "agent.json"
+    before = document.read_bytes()
+    actor = TypeId(type="user", id="11111111-2222-4333-8444-555555555555")
+
+    with pytest.raises(AssetPublishError) as raised:
+        await publish_git_asset(agent, actor)
+    assert raised.value.code is AssetPublishCode.HUB_PUBLISH_FAILED
+
+    row = await Agent.get_by_id(agent.id)
+    hub_row = {
+        **row.model_dump(mode="json"),
+        "machine_size": "sm",
+        "starter_prompts": [],
+        "vibe_only": False,
+        "auto_launch_prompt": "",
+    }
+    await Agent.upsert_from_hub_child(hub_row, None, notify=False)
+    assert document.read_bytes() == before
+
+    answers["lost"] = False  # trying again registers it: the earlier record does not stand in the way
+    await publish_git_asset(agent, actor)
+    assert isinstance(agent.origin, HubRepoOrigin) and document.read_bytes() == before
+
+
+@pytest.mark.asyncio
 async def test_publish_force_republishes_an_agent_already_on_the_hub(tmp_path, monkeypatch):
     from flow_sdk.builtin import asset_publishing
     from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin

@@ -1154,6 +1154,11 @@ msgstr "{0} problems"
 msgid "{0} queued"
 msgstr "{0} queued"
 
+#. placeholder {0}: check.title
+#: src/components/footer/BrowserChip.tsx
+msgid "{0} reaches this browser"
+msgstr "{0} reaches this browser"
+
 #. js-lingui-explicit-id
 #. placeholder {0}: grandTotal.toLocaleString()
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -1464,6 +1469,14 @@ msgstr "{changedCount} changed"
 #: src/components/stakeholders/StakeholderProjects.tsx
 msgid "{channel} room"
 msgstr "{channel} room"
+
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "{childCount, plural, one {Hide # child conversation} other {Hide # child conversations}}"
+msgstr "{childCount, plural, one {Hide # child conversation} other {Hide # child conversations}}"
+
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "{childCount, plural, one {Show # child conversation} other {Show # child conversations}}"
+msgstr "{childCount, plural, one {Show # child conversation} other {Show # child conversations}}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "{cloudPlaces} cloud deployments"
@@ -3539,6 +3552,7 @@ msgstr "Activity"
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
@@ -3864,6 +3878,11 @@ msgstr "Add note"
 msgid "Add package"
 msgstr "Add package"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Add participant"
+msgstr "Add participant"
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Add people"
 msgstr "Add people"
@@ -4065,6 +4084,7 @@ msgstr "Added to this project."
 msgid "Added vibe agent"
 msgstr "Added vibe agent"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Adding…"
 msgstr "Adding…"
@@ -4588,6 +4608,10 @@ msgstr "Allow all unix socket connections"
 msgid "Allow All Unix Sockets"
 msgstr "Allow All Unix Sockets"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "Allow anyone with the link to run it"
+msgstr "Allow anyone with the link to run it"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow binding to local ports"
 msgstr "Allow binding to local ports"
@@ -4637,6 +4661,10 @@ msgstr "Allowed senders — empty means nobody"
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Already a member — change their role in the list above"
 msgstr "Already a member — change their role in the list above"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Already a participant"
+msgstr "Already a participant"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Already attached to this project."
@@ -5119,8 +5147,8 @@ msgid "Anyone else"
 msgstr "Anyone else"
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
-msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
-msgstr "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
+#~ msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
+#~ msgstr "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
 
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 msgid "Anyone with access can open this {entityType} directly via the link below."
@@ -5765,6 +5793,7 @@ msgstr "Assets unavailable. Retry"
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/task-it.tsx
 msgid "Assign"
 msgstr "Assign"
 
@@ -5779,6 +5808,14 @@ msgstr "Assign to"
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 msgid "Assign to {selectedMemberCount} members"
 msgstr "Assign to {selectedMemberCount} members"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Assigned to"
+msgstr "Assigned to"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Assigned to you"
+msgstr "Assigned to you"
 
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Assignee"
@@ -7441,8 +7478,8 @@ msgid "Chat"
 msgstr "Chat"
 
 #: src/components/assets/editor/ViewerChatToggle.tsx
-msgid "Chat about this file"
-msgstr "Chat about this file"
+#~ msgid "Chat about this file"
+#~ msgstr "Chat about this file"
 
 #. placeholder {0}: workerLabel(worker)
 #: src/components/workers/ContextWorkerToolbar.tsx
@@ -7608,6 +7645,10 @@ msgstr "Checking once it finishes…"
 #: src/components/task-receive/LaunchDialog.tsx
 msgid "Checking out the projects and opening the session."
 msgstr "Checking out the projects and opening the session."
+
+#: src/components/conversation/task-it.tsx
+msgid "Checking permissions…"
+msgstr "Checking permissions…"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -8358,8 +8399,8 @@ msgid "Close bookmark"
 msgstr "Close bookmark"
 
 #: src/components/assets/editor/ViewerChatToggle.tsx
-msgid "Close chat"
-msgstr "Close chat"
+#~ msgid "Close chat"
+#~ msgstr "Close chat"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Close details"
@@ -9761,7 +9802,6 @@ msgid "Could not ask for help"
 msgstr "Could not ask for help"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
-#: src/components/conversation/task-it.tsx
 msgid "Could not assign"
 msgstr "Could not assign"
 
@@ -9874,6 +9914,10 @@ msgstr "Could not collect the context"
 #: src/hooks/use-git-share-gate.ts
 msgid "Could not commit and push"
 msgstr "Could not commit and push"
+
+#: src/components/conversation/task-it.tsx
+msgid "Could not confirm task permissions."
+msgstr "Could not confirm task permissions."
 
 #: src/components/connections-manager.tsx
 msgid "Could not connect to {displayName}."
@@ -10195,6 +10239,10 @@ msgstr "Could not load automations"
 msgid "Could not load collaboration room {0}. Try again in a moment."
 msgstr "Could not load collaboration room {0}. Try again in a moment."
 
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "Could not load conversations"
+msgstr "Could not load conversations"
+
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 msgid "Could not load LLM endpoints"
@@ -10390,6 +10438,10 @@ msgstr "Could not publish {title}"
 msgid "Could not publish to vault {vault}."
 msgstr "Could not publish to vault {vault}."
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Could not reach {title}."
+msgstr "Could not reach {title}."
+
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not reach the backend. Try again in a moment."
 msgstr "Could not reach the backend. Try again in a moment."
@@ -10468,6 +10520,10 @@ msgstr "Could not recover this session's project."
 msgid "Could not recover this session’s project."
 msgstr "Could not recover this session’s project."
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Could not refresh participants."
+msgstr "Could not refresh participants."
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Could not reject the message"
 msgstr "Could not reject the message"
@@ -10476,6 +10532,7 @@ msgstr "Could not reject the message"
 msgid "Could not release the message"
 msgstr "Could not release the message"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -10983,6 +11040,7 @@ msgid "Could not turn off public deployments"
 msgstr "Could not turn off public deployments"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 msgid "Could not turn on public deployments"
 msgstr "Could not turn on public deployments"
 
@@ -11959,6 +12017,10 @@ msgstr "Default assistant"
 msgid "Default bash command timeout in milliseconds"
 msgstr "Default bash command timeout in milliseconds"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Default browser"
+msgstr "Default browser"
+
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Default budget per member"
 msgstr "Default budget per member"
@@ -12685,6 +12747,10 @@ msgstr "Description:"
 #: src/pages/flow-page/vibe-starter-prompts.ts
 msgid "Design a pricing page"
 msgstr "Design a pricing page"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Desk tickets"
+msgstr "Desk tickets"
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -13676,8 +13742,12 @@ msgid "Each variable needs a unique name."
 msgstr "Each variable needs a unique name."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "Each visitor gets a copy of this agent's project in their own sandbox."
-msgstr "Each visitor gets a copy of this agent's project in their own sandbox."
+#~ msgid "Each visitor gets a copy of this agent's project in their own sandbox."
+#~ msgstr "Each visitor gets a copy of this agent's project in their own sandbox."
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
+msgstr "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Earlier message"
@@ -14177,6 +14247,14 @@ msgstr "Enter trigger description"
 #: src/components/hooks-manager/TriggerForm.tsx
 msgid "Enter trigger name"
 msgstr "Enter trigger name"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode"
+msgstr "Enter Vibe mode"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Enter Vibe mode (opens by itself on the first item)"
+msgstr "Enter Vibe mode (opens by itself on the first item)"
 
 #: src/components/account/db-stats.tsx
 msgid "Entities"
@@ -14690,6 +14768,11 @@ msgstr "exit {0}"
 msgid "exit {0} · {1}"
 msgstr "exit {0} · {1}"
 
+#: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/image-editor/SmartImageEditor.tsx
+msgid "Exit edit mode"
+msgstr "Exit edit mode"
+
 #: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/ui/full-screen.tsx
@@ -14700,6 +14783,10 @@ msgstr "Exit full screen"
 #: src/components/graph-view/ui/TopBar.tsx
 msgid "Exit local"
 msgstr "Exit local"
+
+#: src/components/view-mode/use-vibe-switch.ts
+msgid "Exit Vibe mode"
+msgstr "Exit Vibe mode"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/browseable-tree/BrowseableTree.tsx
@@ -16273,8 +16360,10 @@ msgid "from {0}"
 msgstr "from {0}"
 
 #. placeholder {0}: origin.label
-#. placeholder {0}: row.task.reporter ?? ''
+#. placeholder {0}: people.label(taskReporter(row.task))
+#. placeholder {0}: row.task.sender_name
 #: src/components/ask/AskOrigin.tsx
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "From {0}"
 msgstr "From {0}"
@@ -20368,6 +20457,7 @@ msgid "Logical line"
 msgstr "Logical line"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
@@ -20420,6 +20510,7 @@ msgid "Login: {0}"
 msgstr "Login: {0}"
 
 #: src/components/connections-manager/flowpad-connection-row.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Logout"
 msgstr "Logout"
@@ -22377,6 +22468,10 @@ msgstr "No assets available."
 msgid "No assets match those filters."
 msgstr "No assets match those filters."
 
+#: src/components/help/AskForHelpButton.tsx
+msgid "No assignee"
+msgstr "No assignee"
+
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No assistance requests yet"
 msgstr "No assistance requests yet"
@@ -23246,6 +23341,10 @@ msgstr "No project context available"
 msgid "No project has open tabs yet."
 msgstr "No project has open tabs yet."
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "no project linked"
+msgstr "no project linked"
+
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "No project matches \"{normalizedCode}\"."
 msgstr "No project matches \"{normalizedCode}\"."
@@ -24082,6 +24181,10 @@ msgstr "not installed"
 msgid "Not installed"
 msgstr "Not installed"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "not installed here"
+msgstr "not installed here"
+
 #. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
 msgid "not installed here · {0}"
@@ -24120,6 +24223,7 @@ msgstr "Not logged in · Please run /login"
 msgid "Not moved"
 msgstr "Not moved"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/install/AddAssetDialog.tsx
@@ -25102,6 +25206,10 @@ msgstr "Only the other members can open it — they save it as a credential."
 msgid "Only the steps below"
 msgstr "Only the steps below"
 
+#: src/components/conversation/task-it.tsx
+msgid "Only the task owner or an admin can add people or assign someone new."
+msgstr "Only the task owner or an admin can add people or assign someone new."
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Only these people can make it act. Anyone else's mail is kept but not answered."
 msgstr "Only these people can make it act. Anyone else's mail is kept but not answered."
@@ -25646,6 +25754,10 @@ msgstr "Open in terminal"
 msgid "Open in the conversation"
 msgstr "Open in the conversation"
 
+#: src/components/links/LinkMenu.tsx
+msgid "Open in Vibe"
+msgstr "Open in Vibe"
+
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open in Worktree"
 msgstr "Open in Worktree"
@@ -26173,6 +26285,10 @@ msgstr "Opened a different terminal"
 msgid "Opened Asset compare."
 msgstr "Opened Asset compare."
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Opened by"
+msgstr "Opened by"
+
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/open-project-component/use-open-project.ts
 msgid "Opened existing project"
@@ -26232,6 +26348,10 @@ msgstr "OpenRouter hosts to avoid (one per line)"
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Opens a support conversation with {0}"
 msgstr "Opens a support conversation with {0}"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "opens in"
+msgstr "opens in"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/webapp-display/AppOpenInToggle.tsx
@@ -26592,14 +26712,17 @@ msgstr "owner default"
 msgid "Owner:"
 msgstr "Owner:"
 
-#. placeholder {0}: owner.includes('@') ? nameFromEmail(owner) : owner
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Owner: {0}"
-msgstr "Owner: {0}"
+#~ msgid "Owner: {0}"
+#~ msgstr "Owner: {0}"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Owner: {assigned}"
 msgstr "Owner: {assigned}"
+
+#: src/components/conversation/ConversationTasksPanel.tsx
+msgid "Owner: {owner}"
+msgstr "Owner: {owner}"
 
 #: src/components/credentials/CredentialDialog.tsx
 #~ msgid "Pack keys into credentials"
@@ -26717,6 +26840,7 @@ msgstr "Part of its structure, like a document's project"
 msgid "Participant"
 msgstr "Participant"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Participants"
 msgstr "Participants"
@@ -26990,6 +27114,15 @@ msgstr "People & teams"
 msgid "People ask it like a contact. You and your team answer."
 msgstr "People ask it like a contact. You and your team answer."
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
+msgstr "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
+
+#. placeholder {0}: source.name
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+msgstr "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "People without their own limit get this."
 msgstr "People without their own limit get this."
@@ -26999,8 +27132,12 @@ msgid "People you add here can see this organization. An admin can run its teams
 msgstr "People you add here can see this organization. An admin can run its teams and divide its budget; only the owner can change the organization's own total, its provider key, or its name."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
-msgstr "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+msgid "People you share with can view this agent and its files, and run it in their own box when it is public. They can't edit, deploy or share it on."
+msgstr "People you share with can view this agent and its files, and run it in their own box when it is public. They can't edit, deploy or share it on."
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#~ msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+#~ msgstr "People you share with can view this agent and its files. They can't edit, deploy or share it on."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "per day · resets {at} UTC"
@@ -27231,6 +27368,7 @@ msgstr "Picked up by {by}"
 
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/TicketStatusControl.tsx
+#: src/components/help/AskForHelpButton.tsx
 msgid "Picked up by you"
 msgstr "Picked up by you"
 
@@ -29305,8 +29443,9 @@ msgstr "Remove"
 
 #. placeholder {0}: asset.label
 #. placeholder {0}: c.label
-#. placeholder {0}: nameOf(code)
+#. placeholder {0}: m.email ?? m.name ?? ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -30394,6 +30533,11 @@ msgstr "Retrying"
 msgid "Retrying…"
 msgstr "Retrying…"
 
+#. placeholder {0}: taskPeople.name(reporter)
+#: src/components/conversation/task-it.tsx
+msgid "Return to {0}"
+msgstr "Return to {0}"
+
 #: src/pages/NotFound.tsx
 msgid "Return to Flowpad.ai"
 msgstr "Return to Flowpad.ai"
@@ -30683,6 +30827,7 @@ msgstr "Rules"
 
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
@@ -31745,6 +31890,7 @@ msgstr "Search"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Search a contact or type an email"
 msgstr "Search a contact or type an email"
 
@@ -33170,6 +33316,10 @@ msgstr "Share this agent with specific people"
 msgid "Share this plan with someone"
 msgstr "Share this plan with someone"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Share this task and its discussion without changing the assignee."
+msgstr "Share this task and its discussion without changing the assignee."
+
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Share to a conversation"
 msgstr "Share to a conversation"
@@ -33303,6 +33453,10 @@ msgstr "Sharing & privacy"
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Sharing failed."
 msgstr "Sharing failed."
+
+#: src/components/conversation/task-it.tsx
+msgid "Sharing is unavailable in Local mode."
+msgstr "Sharing is unavailable in Local mode."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sharing options"
@@ -33694,6 +33848,10 @@ msgstr "sidechain"
 msgid "Sigma graph view"
 msgstr "Sigma graph view"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Sign {title} out on this computer, in every terminal"
+msgstr "Sign {title} out on this computer, in every terminal"
+
 #: src/components/account/user-info.tsx
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
@@ -33800,6 +33958,10 @@ msgstr "Sign in to see who has access."
 msgid "Sign in to see who's a member"
 msgstr "Sign in to see who's a member"
 
+#: src/components/conversation/task-it.tsx
+msgid "Sign in to share this task."
+msgstr "Sign in to share this task."
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Sign in to the hub to deploy to a cloud machine."
 msgstr "Sign in to the hub to deploy to a cloud machine."
@@ -33873,6 +34035,7 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "Sign-in wasn't completed. Try again when you're ready."
 
 #: src/components/credentials-view/CredentialView.tsx
+#: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "signed in"
 
@@ -33939,6 +34102,7 @@ msgstr "Signed in to Flowpad."
 msgid "Signed in to the remote"
 msgstr "Signed in to the remote"
 
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "signed out"
@@ -34867,6 +35031,7 @@ msgstr "status"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/data-sources/DataSourceDetail.tsx
 #: src/components/data-sources/DataSourcesView.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -36031,6 +36196,10 @@ msgstr "The \"{skillName}\" skill is not installed."
 msgid "the {typeNoun}"
 msgstr "the {typeNoun}"
 
+#: src/pages/flow-page/asset-work-context.ts
+msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+msgstr "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr "The agent · a person approves its answers"
@@ -36411,6 +36580,7 @@ msgstr "The hub makes this call itself, down this endpoint's chain. A vendor OAu
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
@@ -37396,6 +37566,10 @@ msgstr "This is its first start, so it takes a few minutes."
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
 msgstr "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
+
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "This is the link to share. People the project is shared with launch it on their desktop; anyone else gets a machine of their own when the agent has a public deployment."
+msgstr "This is the link to share. People the project is shared with launch it on their desktop; anyone else gets a machine of their own when the agent has a public deployment."
 
 #. placeholder {0}: conversation?.title ?? ''
 #: src/components/conversation/AutomationMessageActions.tsx
@@ -38796,6 +38970,10 @@ msgstr "uid"
 msgid "Unarchive — back to Stream Inbox"
 msgstr "Unarchive — back to Stream Inbox"
 
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Unassigned"
+msgstr "Unassigned"
+
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/conversation/AttachmentChip.tsx
 msgid "Unavailable"
@@ -38882,6 +39060,10 @@ msgstr "Unit"
 #: src/components/assets/DependencyChips.tsx
 msgid "unknown"
 msgstr "unknown"
+
+#: src/components/conversation/TaskParticipantsLine.tsx
+msgid "Unknown"
+msgstr "Unknown"
 
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "Unknown · {unknown}"
@@ -39034,6 +39216,7 @@ msgstr "Unsure"
 msgid "Untitled event"
 msgstr "Untitled event"
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
 msgid "Untitled request"
@@ -39797,7 +39980,6 @@ msgstr "Via {path}"
 msgid "via {via}"
 msgstr "via {via}"
 
-#: src/components/links/LinkMenu.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/types/ViewType.ts
 msgid "Vibe"
@@ -39979,10 +40161,9 @@ msgstr "visible"
 msgid "Visitor"
 msgstr "Visitor"
 
-#. placeholder {0}: nameFromEmail(other)
 #: src/components/help/help-request.tsx
-msgid "Waiting for {0}"
-msgstr "Waiting for {0}"
+#~ msgid "Waiting for {0}"
+#~ msgstr "Waiting for {0}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Waiting for {hostName} to approve the live session…"
@@ -39991,6 +40172,10 @@ msgstr "Waiting for {hostName} to approve the live session…"
 #: src/components/conversation/SessionCard.tsx
 msgid "waiting for {other}"
 msgstr "waiting for {other}"
+
+#: src/components/help/help-request.tsx
+msgid "Waiting for {other}"
+msgstr "Waiting for {other}"
 
 #: src/components/conversation/MessageFormCard.tsx
 msgid "Waiting for {otherName} to answer"
@@ -40029,6 +40214,10 @@ msgstr "waiting for input"
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"
 msgstr "Waiting for keychain approval…"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Waiting for pickup"
+msgstr "Waiting for pickup"
 
 #: src/components/conversation/MessageBubble.tsx
 msgid "Waiting for sign-in"
@@ -41518,6 +41707,10 @@ msgstr "Your Slack account is linked. The agent will post as you."
 #: src/components/assets/editor/task/AnalyzeStatusButton.tsx
 msgid "Your status report is ready"
 msgstr "Your status report is ready"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Your tasks"
+msgstr "Your tasks"
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "Your teams"

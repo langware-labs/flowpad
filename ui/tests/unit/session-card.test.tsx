@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RemoteWorkerSession, RemoteWorkerSessionStatus } from '@sdk';
 import { SessionCard } from '@src/components/conversation/SessionCard';
 
-const openDock = vi.fn();
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock } }) }));
+const enterVibe = vi.fn();
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { enterVibe } }) }));
 
 const SID = 'a1a1a1a1-0000-4000-8000-000000000001';
 
@@ -181,7 +181,7 @@ describe("SessionCard — the session's one line in the conversation", () => {
   });
 
   it('host: an icon opens the chat the session runs in, without opening the session', () => {
-    openDock.mockClear();
+    enterVibe.mockClear();
     const { onOpen } = renderCard({
       session: session(RemoteWorkerSessionStatus.RUNNING),
       role: 'host',
@@ -189,8 +189,7 @@ describe("SessionCard — the session's one line in the conversation", () => {
     });
     fireEvent.click(screen.getByTestId('live-session-open-chat'));
     expect(onOpen).not.toHaveBeenCalled();
-    expect(openDock).toHaveBeenCalledTimes(1);
-    expect(String(openDock.mock.calls[0][0].pointer)).toContain('911219a8-bff1-4a69-9cdb-438e33a43a5c');
+    expect(enterVibe.mock.calls).toEqual([[{ processId: '911219a8-bff1-4a69-9cdb-438e33a43a5c' }]]);
   });
 
   it('a failed last prompt keeps the session live and offers the guest Retry, once', async () => {

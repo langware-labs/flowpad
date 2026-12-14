@@ -501,7 +501,10 @@ export function AgentAutoLaunchTab({
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       </label>
       <p className="-mt-3 ms-6 text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
-        <Trans>Each visitor gets a copy of this agent&apos;s project in their own sandbox.</Trans>
+        <Trans>
+          Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before
+          enabling public deployments. Earlier commits may include names and email addresses.
+        </Trans>
       </p>
       {!enabled && sources.length === 0 && (
         <p className="-mt-2 ms-6 text-xs text-destructive" data-testid="agent-autolaunch-no-source">

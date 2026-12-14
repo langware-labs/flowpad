@@ -134,7 +134,7 @@ export function VibeChatPane({
         const agent = agentTypeId ? await Agent.getById<Agent>(new TypeId(agentTypeId).id) : null;
         if (agent) {
           const processId = await startAgentSession(agent, projectId);
-          await navigation.openShellProcess(processId, { viewMode: ViewMode.Vibe });
+          await navigation.enterVibe({ processId });
           return;
         }
         rememberLaunch('vibe', ViewMode.Vibe);
@@ -306,13 +306,13 @@ export function VibeChatPane({
         // New and Recent open a Vibe tab beside this one (`openVibeTabBeside`) —
         // or, for a vibe-only agent, replace this session in place.
         onProcessSelected={(processId) => {
-          if (vibeOnlyAgent) void navigation.openShellProcess(processId, { viewMode: ViewMode.Vibe });
+          if (vibeOnlyAgent) void navigation.enterVibe({ processId });
           else void navigation.openVibeTabBeside(processId);
         }}
         onProcessCreated={async (newProcess) => {
           await newProcess.enableAssistant();
           await embedVibeSubagent(newProcess);
-          if (vibeOnlyAgent) void navigation.openShellProcess(newProcess.id, { viewMode: ViewMode.Vibe });
+          if (vibeOnlyAgent) void navigation.enterVibe({ processId: newProcess.id });
           else void navigation.openVibeTabBeside(newProcess.id);
         }}
       />

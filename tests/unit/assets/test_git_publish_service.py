@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, GitAuthor
+from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.asset_publishing import publish_git_asset
 from flow_sdk.builtin.project import Project
@@ -67,10 +67,7 @@ def hub(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "flow_sdk.assets.hub_repo_sync.mirror_root", lambda repo_id: tmp_path / "hub_git" / "mirrors" / repo_id
     )
-    monkeypatch.setattr(
-        "flow_sdk.builtin.asset_publishing.actor_author",
-        lambda actor: _async(GitAuthor(name="Q", email="q@example.com", typeid=str(actor))),
-    )
+
     async def notify_updated(self):
         saved.append(("announced", self.remote))
 

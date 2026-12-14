@@ -205,7 +205,7 @@ export function useTerminalStripController({
   const handleStartTerminal = useCallback(() => startTerminalTab(), [startTerminalTab]);
   // "New Vibe": the tabless Vibe home, whose prompt opens the next Vibe tab.
   const handleNewVibe = useCallback(() => {
-    const home = DockPointer.root().withViewMode(ViewMode.Vibe);
+    const home = DockPointer.vibeHome();
     return navigation.openDock(spawnProjectId ? home.withScopeFilter(projectScope(spawnProjectId)) : home);
   }, [navigation, spawnProjectId]);
 

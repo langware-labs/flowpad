@@ -555,6 +555,9 @@ for (const surface of SURFACES) {
               await page.waitForTimeout(100);
             }
           }
+          // Hovering redraws the row (the underline), so the node under the pointer is replaced; a real
+          // pointer moves on over the new row before it leaves, and only then does the leave reach xterm.
+          await page.mouse.move(point.x + 1, point.y);
           // Off the text again, so the next hover starts from no link.
           await page.mouse.move(0, 0);
           await expect(screen).not.toHaveClass(/xterm-cursor-pointer/);

@@ -1,6 +1,7 @@
-import { WorkerMode, type AgenticProcess } from '@sdk';
+import type { AgenticProcess } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { MODE_ICONS, MODE_LABELS, MODE_TAGS } from '@src/components/view-mode/mode-vocabulary';
+import { VibeSwitch } from '@src/components/view-mode/VibeSwitch';
 import { tagAttrs } from '@src/tags/tag-attrs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import {
@@ -10,7 +11,7 @@ import {
   SEGMENTED_GROUP,
   SEGMENTED_IDLE,
 } from '@src/components/ui/segmented';
-import { surfaceForViewMode, useViewMode, ViewMode } from '@src/contexts/view-mode-context';
+import { runsAsViewMode, surfaceForViewMode, useViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { askSessionTransport, statedTransport, surfaceTransportGate, useAskedTransport } from './use-process-surface';
 
@@ -27,9 +28,10 @@ const RUNS_AS = [ViewMode.Advanced, ViewMode.Standard] as const;
  *    address does not change, the left pane does. A pick whose transport cannot
  *    change now (mid-turn) is greyed and inert, the reason in its tooltip
  *    (`surfaceTransportGate`).
- *  - **Vibe** — the workspace LAYOUT, on or off. It never changes what the
- *    session runs as: on opens the workspace around it, off goes to the tab of
- *    whichever of Terminal | Chat is lit.
+ *  - **Vibe** — the workspace LAYOUT, in or out (`VibeSwitch`, the one control
+ *    every tab enters and leaves Vibe with). It never changes what the session
+ *    runs as: in opens the workspace around it, out goes to the tab of whichever
+ *    of Terminal | Chat is lit.
  *
  * `workspace`: this switch is drawn by a workspace (its strip), as opposed to
  * the session's own tab.
@@ -42,19 +44,14 @@ export function SessionSurfaceSwitch({ process, workspace = false }: { process: 
   // In Vibe the session says what it runs as — a pick still waiting (a turn, background
   // work) is lit as picked, so picking the other one takes it back.
   const asked = useAskedTransport(workspace ? process.id : null);
-  const onPty = asked ? asked === WorkerMode.Interactive : !process.isHeadless;
-  const runsAsMode = onPty ? ViewMode.Advanced : ViewMode.Standard;
+  const runsAsMode = runsAsViewMode(asked, process.isHeadless);
   const runsAs = vibe ? surfaceForViewMode(runsAsMode) : surface;
-  const VibeIcon = MODE_ICONS[ViewMode.Vibe];
-  const vibeLabel = MODE_LABELS[ViewMode.Vibe];
 
   const pick = (mode: ViewMode) => {
     const transport = statedTransport(mode);
     if (workspace && transport) askSessionTransport(process.id, transport);
     else navigation.switchSessionSurface(process.id, mode);
   };
-  const toggleVibe = () =>
-    navigation.switchSessionSurface(process.id, vibe ? runsAsMode : ViewMode.Vibe);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -90,24 +87,7 @@ export function SessionSurfaceSwitch({ process, workspace = false }: { process: 
             );
           })}
         </div>
-        <div className={SEGMENTED_GROUP}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-pressed={vibe}
-                aria-label={vibeLabel}
-                data-testid="session-surface-vibe"
-                {...tagAttrs(MODE_TAGS[ViewMode.Vibe], 'button')}
-                onClick={toggleVibe}
-                className={`${SEGMENTED_BUTTON} ${vibe ? SEGMENTED_ACTIVE : SEGMENTED_IDLE}`}
-              >
-                <VibeIcon className="h-3 w-3" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{vibeLabel}</TooltipContent>
-          </Tooltip>
-        </div>
+        <VibeSwitch target={{ processId: process.id }} workspace={workspace} />
       </div>
     </TooltipProvider>
   );

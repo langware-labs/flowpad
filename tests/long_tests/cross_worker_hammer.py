@@ -26,7 +26,7 @@ import uuid
 
 import httpx
 
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 
 BASE = os.environ.get("FLOWPAD_HAMMER_URL", "http://localhost:9008").rstrip("/") + "/api/v1"
 ITER = 10
@@ -34,13 +34,7 @@ DETECT_BUDGET = 8.0  # user-msg lands early; >8s = broken
 TURN_BUDGET = 25.0  # serialize: wait out the turn (codex/copilot run ~15s) before next
 AP = "/graph/agentic_process"
 RUNNING = "running"
-# worker_type → (CLI binary, model). Persist the portable small tier for every
-# worker; native Copilot resolves it to vendor auto and omits --model.
-WORKERS = {
-    "claude_code": ("claude", small_model_for("claude_code")),
-    "codex": ("codex", small_model_for("codex")),
-    "copilot": ("copilot", small_model_for("copilot")),
-}
+WORKERS = {"claude_code": "claude", "codex": "codex", "copilot": "copilot"}
 
 
 def _status(c: httpx.Client, pid: str) -> str | None:
@@ -105,8 +99,7 @@ def hammer(c: httpx.Client, cnid: str, worker_type: str, transport: str) -> list
         "visible": pty,
         "pty_mode": pty,
     }
-    if WORKERS[worker_type][1]:
-        body["context"]["model"] = WORKERS[worker_type][1]
+    body["context"].update(defaults_for(worker_type).cli_config())
     r = c.post(f"/graph/compute_node/{cnid}/createProcess", json=body)
     assert r.status_code == 200, f"createProcess {r.status_code}: {r.text[:200]}"
     pid = (r.json().get("data") or r.json())["id"]
@@ -174,7 +167,7 @@ def main() -> None:
 
     only = [a for a in sys.argv[1:] if a in WORKERS]  # optional worker filter
     all_ok = True
-    for wt, (binary, _) in WORKERS.items():
+    for wt, binary in WORKERS.items():
         if only and wt not in only:
             continue
         if shutil.which(binary) is None:

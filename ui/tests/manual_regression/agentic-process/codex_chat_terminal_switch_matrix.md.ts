@@ -88,7 +88,7 @@ test('C02-C16: transport switching stays one URL-first process with busy and acc
   expect(modeSwitch).toContain('aria-label={label}');
   expect(modeSwitch).toContain('aria-checked={active}');
   expect(sdk).toContain('_pendingTransport');
-  expect(sdk).toMatch(/async switchMode\(\s*mode: WorkerMode\b/);
+  expect(sdk).toMatch(/switchMode\(\s*mode: WorkerMode\b/);
   expect(backend).toContain('@action.post(action_name="switch-mode")');
   expect(backend).toContain('message="a turn is in flight"');
 });

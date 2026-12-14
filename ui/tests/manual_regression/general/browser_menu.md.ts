@@ -79,7 +79,7 @@ test.describe('Footer browser menu', () => {
     try {
       await openMenu(page);
       await row(page, target!.id, '-setup').click();
-      await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true });
+      await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true, url: '' });
       // The page the profile would show: a plain SDK page; serving it marks the browser with its id.
       const setup = await api.get(`/api/v1/browser-setup?browser=${encodeURIComponent(target!.id)}`);
       expect(await setup.text()).toContain('/sdk/flowpad-sdk.js');

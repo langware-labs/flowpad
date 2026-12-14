@@ -29,8 +29,7 @@ def tmp_mounts_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
     """tmp_path is a temp dir, which the cwd policy gate rejects before seeding is
     reached. Admit temp paths so the test exercises the seeding itself, as a real
     (non-temp) project root would."""
-    real = path_utils.is_valid_project_cwd
-    monkeypatch.setattr(path_utils, "is_valid_project_cwd", lambda p, **kw: real(p, include_temp=True))
+    monkeypatch.setattr(path_utils, "is_indexable_project_folder", path_utils.is_valid_project_folder)
 
 
 def _manifest(root: Path) -> Path:

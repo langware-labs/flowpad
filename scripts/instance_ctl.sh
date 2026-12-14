@@ -271,6 +271,11 @@ cmd_launch() {
   done
   email="${email:-$name@local.test}"
   password="${password:-$name-pw-1234}"
+  # A relaunch stays on the hub the instance was launched against, not the caller's env hub.
+  if [ "$hub" = "$HUB_URL_DEFAULT" ] && [ -f "$(env_file "$name")" ]; then
+    local kept; kept="$(sed -n 's/^FLOWPAD_HUB_URL=//p' "$(env_file "$name")" | tail -1)"
+    [ -n "$kept" ] && hub="$kept"
+  fi
 
   require_uv; require_npm
 

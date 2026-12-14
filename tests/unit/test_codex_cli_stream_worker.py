@@ -80,9 +80,12 @@ def test_build_spawn_uses_absolute_discovered_codex_path(tmp_path: Path, monkeyp
     monkeypatch.setenv("PATH", _STRIPPED_SERVICE_PATH)  # service PATH lacks nvm dir
     seed_harness_capability(monkeypatch, "codex", bin_dir)
 
-    argv, env, stdin = CodexCLIStreamWorker()._build_spawn(AgenticContext(workdir=str(tmp_path)), "hello")
+    context = AgenticContext.from_cli_config({"model": "gpt-5.2", "effort": "high"}, workdir=str(tmp_path))
+    argv, env, stdin = CodexCLIStreamWorker()._build_spawn(context, "hello")
 
     assert argv[0] == str(codex)
+    assert argv[argv.index("-m") + 1] == "gpt-5.2"
+    assert 'model_reasoning_effort="high"' in argv
     assert env["PATH"].split(os.pathsep)[0] == str(bin_dir)
     assert stdin == "hello"
 

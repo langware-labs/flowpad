@@ -291,7 +291,8 @@ def _spec_forms(spec: Any) -> Optional[list]:
             spec = getattr(DatasetSpec.parse(spec), "__authoring__", None)
         except ValueError:
             return None
-    declared = spec.get("rows") if isinstance(spec, dict) else None
+    # ``{"rows": [row]}`` as written, or the row itself: what a declared dataset kind remembers.
+    declared = (spec.get("rows") if "rows" in spec else spec) if isinstance(spec, dict) else None
     rows = declared if isinstance(declared, list) else [declared]
     if not rows or not all(isinstance(row, dict) for row in rows):
         return None

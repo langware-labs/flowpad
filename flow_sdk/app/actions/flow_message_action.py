@@ -590,6 +590,7 @@ async def handle_create_project_conversation(
     someone_typeid: str,
     title: Optional[str] = None,
     shared_context_entities: Optional[list] = None,
+    parent_conversation_id: Optional[str] = None,
 ) -> ApiResponse:
     """Create a Conversation directly under a Project (no Task).
 
@@ -615,13 +616,12 @@ async def handle_create_project_conversation(
         return ApiFailResponse(message=f"Project not found: {effective_project_id}", status_code=404)
 
     resolved = list(members or [])
-    await _learn_address_book(resolved)
-
     derived_name = (title or "").strip() or (", ".join(_participant_label(p) for p in resolved) or None)
 
     conv = Conversation.model_validate(
         {
             "task_id": None,
+            "parent_conversation_id": parent_conversation_id,
             "project_id": project.id,
             "members": resolved,  # roster cache (Entity base); populated at create
             # Stamp the shared context at create so the project chip + context
@@ -634,13 +634,16 @@ async def handle_create_project_conversation(
         }
     )
     conv.id = Conversation.allocate_id(conv.model_dump())
+    await conv.validate_stream_inbox_parent(someone_typeid)
+    await _learn_address_book(resolved)
     conv = await conv.save(someone_typeid)
     await project.attach_child(conv)
 
     # Canonical jsonl path is auto-created under records-data root.
     jsonl_path = default_jsonl_path(conv.id)
     rec = from_jsonl(jsonl_path, project.id, conv.id, parent_type=RecordType.PROJECT)
-    rec.save()
+    # Keep the entity's persisted title and private Stream Inbox parent in the shadow.
+    rec.save_metadata(rec.meta_dict())
 
     return ApiSuccessResponse(
         data={
@@ -1486,7 +1489,10 @@ async def conversation_create() -> ApiResponse:
             someone_typeid=request_info.someone_typeid,
             title=title,
             shared_context_entities=shared_context_entities,
+            parent_conversation_id=body.get("parent_conversation_id"),
         )
+    except ValueError as e:
+        return ApiFailResponse(message=str(e), status_code=400)
     except Exception as e:
         logger.error("[flow_message_action] conversation-create error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed to create conversation: {str(e)}")
@@ -3975,6 +3981,9 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
 
     # The conversation list is walked page by page (the hub pages every list); ``invitation/pending``
     # is an action answering one plain list.
+    # Fetching pages and mirroring them share one foreground budget. Finish the walk
+    # even when it spends that budget: only a complete list can authorize pruning.
+    reconcile_deadline = time.monotonic() + FOREGROUND_RECONCILE_S
     hub_walk, hub_invs_result = await asyncio.gather(
         HubProxy.walk(BuiltinEntityType.CONVERSATION),
         HubProxy.try_call("GET", BuiltinEntityType.INVITATION, action="pending"),
@@ -4087,7 +4096,8 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
     # row by row, the way every row went before.
     async def reconcile_rows(rows: list[dict], deadline: Optional[float] = None) -> list[dict]:
         for start in range(0, len(rows), RECONCILE_BATCH):
-            if deadline is not None and time.monotonic() > deadline:
+            # Keep the newest batch visible on a cold start even if the walk used the budget.
+            if start and deadline is not None and time.monotonic() > deadline:
                 return rows[start:]
             chunk = rows[start : start + RECONCILE_BATCH]
             ids = [str(c.get("id") or "").strip() for c in chunk]
@@ -4114,7 +4124,7 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
         return []
 
     ordered = sorted(hub_convs, key=lambda c: str(c.get("updated_date") or ""), reverse=True)
-    deferred = await reconcile_rows(ordered, time.monotonic() + FOREGROUND_RECONCILE_S)
+    deferred = await reconcile_rows(ordered, reconcile_deadline)
 
     # (d) invitations through the new materializer: the hub embeds the
     # target Conversation + first FlowMessage in each invitation, so the
@@ -4228,8 +4238,7 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
     return response
 
 
-#: Seconds the conversation-list request spends mirroring hub rows before it answers; the rest
-#: continues in the background (``_dispatch_deferred_reconcile``).
+#: Foreground budget from the start of the hub walk. Remaining writes continue in the background.
 FOREGROUND_RECONCILE_S = 3.0
 #: Hub rows mirrored per writer transaction — small, because the batch holds the SQLite writer lock.
 RECONCILE_BATCH = 50

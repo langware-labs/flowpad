@@ -13,6 +13,7 @@ export interface ClaudeAgentOptionsOptions {
   resume?: boolean
   fork_session_id?: string | null
   model?: string | null
+  effort?: string | null
   debug?: boolean
   permission_mode?: string
   chrome?: boolean
@@ -33,6 +34,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
   resume: boolean
   fork_session_id?: string | null
   model?: string | null
+  effort?: string | null
   debug: boolean
   permission_mode: string
   chrome: boolean
@@ -49,6 +51,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
     this.resume = opts.resume ?? false
     this.fork_session_id = opts.fork_session_id ?? undefined
     this.model = opts.model ?? undefined
+    this.effort = opts.effort ?? undefined
     this.debug = opts.debug ?? true
     this.permission_mode = opts.permission_mode ?? 'bypassPermissions'
     this.chrome = opts.chrome ?? false
@@ -75,6 +78,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
       resume: this.resume,
       fork_session_id: this.fork_session_id,
       model: this.model,
+      ...(this.effort ? { effort: this.effort } : {}),
       debug: this.debug,
       permission_mode: this.permission_mode,
       chrome: this.chrome,
@@ -93,6 +97,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
       resume: Boolean(data['resume'] ?? false),
       fork_session_id: data['fork_session_id'] ?? undefined,
       model: data['model'] ?? undefined,
+      effort: data['effort'] ?? undefined,
       debug: data['debug'] !== undefined ? Boolean(data['debug']) : true,
       permission_mode: data['permission_mode'] ?? 'bypassPermissions',
       chrome: Boolean(data['chrome'] ?? false),

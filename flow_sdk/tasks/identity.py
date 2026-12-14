@@ -40,6 +40,13 @@ def local_email() -> str:
     return normalize_email((get_user() or {}).get("email")) or ""
 
 
+def local_user_id() -> str:
+    """The hub user id this instance is logged in to the cloud as, or ``""`` when it is not."""
+    from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
+
+    return str((get_user() or {}).get("id") or "")
+
+
 def local_author() -> str:
     """Who this instance's person is, as an author: their cloud email, else ``user:local`` — the same
     principal their Tasks channel is keyed by, so their own words read as theirs either way."""

@@ -9,6 +9,7 @@ from pydantic import PrivateAttr, computed_field, field_validator, model_validat
 
 from flow_sdk._compat import UTC, StrEnum  # 3.10-safe StrEnum (project pins py3.10)
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
@@ -201,6 +202,8 @@ class Conversation(ProjectedFields, Entity):
     # `None` on rows written before the field existed; `stream_inbox.projection.owner_of`
     # resolves those to the local user. PRIVATE — never travels.
     owner: Optional[TypeId] = APIField(default=None, sharing=Sharing.PRIVATE)
+    # Local Stream Inbox grouping only. This never changes containment, membership or sharing.
+    parent_conversation_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     # The channel this conversation replies through. Every conversation has one: born
     # ``flowpad`` (Flowpad's own chat, `conversation_channel.HOME_CHANNEL`), and adopted by
     # a data source's channel (``gmail``, ``slack``, ``helpdesk``) when the stream inbox
@@ -343,6 +346,39 @@ class Conversation(ProjectedFields, Entity):
     picked_up_by: List[str] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
+
+    def check_stream_inbox_parent_unchanged(self, parent_id: str | None) -> None:
+        if parent_id != self.parent_conversation_id:
+            raise ValueError("parent_conversation_id can only be set at creation")
+
+    async def validate_stream_inbox_parent(self, someone_typeid: str) -> None:
+        """A new child and its parent must both belong to the caller's personal Stream Inbox."""
+        parent_id = self.parent_conversation_id
+        if parent_id is None:
+            return
+        if not is_valid_entity_id(parent_id) or parent_id == self.id:
+            raise ValueError("Invalid parent_conversation_id")
+
+        from flow_sdk.stream_inbox.projection import default_owner, owner_of
+
+        local = await default_owner()
+        parent = await Conversation.get_by_id(parent_id)
+        if (
+            not local
+            or str(local) != str(someone_typeid)
+            or not parent
+            or parent.system
+            or await owner_of(parent, local_owner=local) != local
+            or await owner_of(self, local_owner=local) != local
+        ):
+            raise ValueError("Parent conversation is unavailable in this Stream Inbox")
+        if parent.parent_conversation_id:
+            raise ValueError("A child conversation cannot have children")
+
+    def apply_field_updates(self, fields: dict):
+        if "parent_conversation_id" in fields:
+            self.check_stream_inbox_parent_unchanged(fields["parent_conversation_id"])
+        return super().apply_field_updates(fields)
 
     @classmethod
     async def mirror_from_hub(
@@ -1091,13 +1127,7 @@ class Conversation(ProjectedFields, Entity):
 
         owed_bodies = []
         async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
-            if self.awaits_hub and self.remote:
-                # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
-                # read-modify-write) can bring the flag back; opening again would re-share with people who
-                # already joined ("User has already accepted") and hold every later message back.
-                self.awaits_hub = False
-                await self.save()
-            elif self.awaits_hub and not await self._open_on_hub(force=force):
+            if not await self._stage_zero(force=force):
                 return
             for fm in await self._owed_messages(force=force):
                 if delivery_rank(fm.delivery_status) < delivery_rank(DeliveryStatus.SENT):
@@ -1114,6 +1144,24 @@ class Conversation(ProjectedFields, Entity):
         if bodies:
             for fm in owed_bodies:
                 await _upload_body_and_finalize(fm, **upload_options)
+
+    async def open_on_hub_only(self) -> None:
+        """Stage 0 alone — create the conversation on the hub without sending any message (a person
+        ask shared before its request message is ready). Under the delivery lock, so it never races
+        ``deliver()``; a failure lands on the opening message and the next delivery tries again."""
+        async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
+            await self._stage_zero(force=False)
+
+    async def _stage_zero(self, *, force: bool) -> bool:
+        """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and self.remote:
+            # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
+            # read-modify-write) can bring the flag back; opening again would re-share with people who
+            # already joined ("User has already accepted") and hold every later message back.
+            self.awaits_hub = False
+            await self.save()
+            return True
+        return not self.awaits_hub or await self._open_on_hub(force=force)
 
     async def _open_on_hub(self, *, force: bool) -> bool:
         """Stage 0: a conversation captured here for the hub (an ask for help) is created there

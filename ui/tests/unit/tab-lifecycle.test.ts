@@ -373,7 +373,8 @@ describe('workspace child adoption guard', () => {
     tabManager.adoptGlobal([
       new Tab({
         id: PARENT,
-        pointer: DockPointer.forShell(HOST).toJSON() ?? '',
+        // A host is a session IN VIBE (one stored as a terminal is re-pointed — tested below).
+        pointer: DockPointer.forShell(HOST).withViewMode('vibe').toJSON() ?? '',
         target_type: 'agentic_process',
         target_id: MD,
         visible: true,
@@ -585,8 +586,12 @@ describe('the URL names the workspace host', () => {
     // The parent edge comes from the URL, resolved by a pure store lookup — no
     // project resolve, no "which chat discusses this asset" query, no process
     // creation, none of which a route loader should ever await.
-    expect(mint).toHaveBeenCalledTimes(1);
-    expect(mint.mock.calls[0][1]).toMatchObject({ parentTabId: host.id });
+    const forDock = (key: string | null) => mint.mock.calls.filter(([dock]) => dock.tabHash === key);
+    expect(forDock(hosted.tabHash)).toHaveLength(1);
+    expect(forDock(hosted.tabHash)[0][1]).toMatchObject({ parentTabId: host.id });
+    // A tab inside a workspace says its host is in Vibe: Back, Forward and a reload land
+    // here without loading the host's own dock, so the host row (a terminal's) is re-pointed.
+    expect(forDock(host.getKey()).map(([dock]) => dock.viewType)).toEqual(['vibe']);
   });
 
   it('falls back cleanly when the host tab is not open yet (cold link)', async () => {

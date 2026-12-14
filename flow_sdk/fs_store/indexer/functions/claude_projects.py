@@ -19,7 +19,7 @@ from flow_sdk.fs_store import RecordType
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
-from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import canonical_posix_path, is_indexable_project_folder, scan_admits_project_folder
 
 # ── Helpers (moved from ProjectFsRecord) ─────────────────────────────────────
 
@@ -56,10 +56,7 @@ def claude_projects_fn(
             if not child.is_dir():
                 continue
             decoded = decode_claude_project_dir(child)
-            if decoded is None or not is_valid_project_cwd(
-                decoded,
-                include_temp=opts.include_temp,
-            ):
+            if decoded is None or not scan_admits_project_folder(decoded, include_temp=opts.include_temp):
                 continue
             out.append(
                 FSRef(
@@ -392,7 +389,7 @@ async def extract_claude_project(ref: FSRef, resolved_id: str) -> list[FSRecord]
     ref_path = Path(ref._path)
     if _is_claude_encoded_ref(ref_path):
         real = _decode_claude_encoded(ref_path)
-        if real is None or not is_valid_project_cwd(real):
+        if real is None or not is_indexable_project_folder(real):
             return []
         rec = await _upsert_project_for_cwd(
             real,
@@ -402,7 +399,7 @@ async def extract_claude_project(ref: FSRef, resolved_id: str) -> list[FSRecord]
         )
         return [rec]
     ref_str = str(ref_path)
-    if not is_valid_project_cwd(ref_str):
+    if not is_indexable_project_folder(ref_str):
         return []
     rec = await _upsert_project_for_cwd(ref_str, resolved_id=resolved_id, codex_project=True)
     return [rec]

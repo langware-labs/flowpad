@@ -1,9 +1,31 @@
 import { useMemo } from 'react';
-import { Conversation, normalizeEmail, QueryRequest, Task, TaskKind } from '@sdk';
-import { useEntitiesQuery } from '@sdk/react/hooks';
+import {
+  Conversation,
+  ConversationStatus,
+  ExpressionNode,
+  isSelfAssigned,
+  isTaskAssignee,
+  isTaskReporter,
+  QueryFilter,
+  QueryRequest,
+  Task,
+  taskAssignee,
+  TaskKind,
+  type TaskViewer,
+} from '@sdk';
+import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
+import { ticketStaff, ticketState } from '@src/components/conversation/conversation-category';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
-import { byNewestTask, isOpenTask, TaskStatus } from '@src/components/task-bar/task-utils';
-import { useMyEmail } from '@src/hooks/use-my-email';
+import { allOf } from '@src/components/stream-inbox-view/channel-owner';
+import {
+  ALL_TASK_STATUSES,
+  byNewestTask,
+  isDelegatedTask,
+  isOpenTask,
+  statusFamily,
+  TaskStatus,
+} from '@src/components/task-bar/task-utils';
+import { useTaskViewer } from '@src/hooks/use-my-email';
 
 export interface VibeTaskRow {
   task: Task;
@@ -16,26 +38,52 @@ export interface VibeTaskRow {
 
 /**
  * My open help tasks, newest first: still going (not done / failed / canceled, not archived) and
- * opened by me. "Opened by me" is the task's `reporter` — assigning stamps the asker's email there —
- * so the helper's received copy (reporter unset, assignee = them) is never listed on their button.
+ * opened by me. "Opened by me" is the task's reporter — assigning stamps the asker there — so the
+ * helper's received copy (reporter unset, assignee = them) is never listed on their button.
+ * `me` is a person (hub user id and email) or a bare email; the user id decides when both sides have one.
  */
-export function openHelpTasks(tasks: Task[], myEmail: string | null): Task[] {
-  return tasks
-    .filter((task) => !!myEmail && normalizeEmail(task.reporter) === myEmail && isOpenTask(task))
-    .sort(byNewestTask);
+export function openHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
+  return tasks.filter((task) => isTaskReporter(task, me) && isOpenTask(task)).sort(byNewestTask);
 }
 
 /** Open help tasks someone else asked of me: assigned to me, reported by another person. */
-export function incomingHelpTasks(tasks: Task[], myEmail: string | null): Task[] {
+export function incomingHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
   return tasks
-    .filter(
-      (task) =>
-        !!myEmail &&
-        normalizeEmail(task.assignee) === myEmail &&
-        normalizeEmail(task.reporter) !== myEmail &&
-        isOpenTask(task),
-    )
+    .filter((task) => isTaskAssignee(task, me) && !isTaskReporter(task, me) && isOpenTask(task))
     .sort(byNewestTask);
+}
+
+/**
+ * Of the open plain tasks, the ones of this machine only that are mine to do: assigned to me ("Task it",
+ * the board) or to nobody. One with another assignee, an agent's (delegated) or a group's member row is not.
+ */
+export function myLocalTasks(tasks: Task[], me: TaskViewer): Task[] {
+  return tasks
+    .filter((task) => {
+      if (task.remote || task.parent_id || isDelegatedTask(task)) return false;
+      return (!taskAssignee(task) || isTaskAssignee(task, me)) && isOpenTask(task);
+    })
+    .sort(byNewestTask);
+}
+
+/**
+ * Of the open desk tickets, the ones that wait on me as staff: one nobody picked up yet, or one I picked up.
+ * A ticket I opened myself, one another staffer picked up, a closed or an archived one does not.
+ */
+export function staffTicketsOnMe(tickets: Conversation[], cloudUserId: string | null): Conversation[] {
+  return tickets.filter((ticket) => {
+    if (ticket.archived || (!!cloudUserId && ticket.initiated_by === cloudUserId)) return false;
+    const inputs = {
+      status: ticket.status,
+      initiatedBy: ticket.initiated_by,
+      members: ticket.members,
+      pickedUpBy: ticket.picked_up_by,
+      staffed: ticket.staffed,
+    };
+    const state = ticketState(inputs);
+    if (state === 'waiting') return true;
+    return state === 'picked' && !!cloudUserId && ticketStaff(inputs).some((member) => member.user_id === cloudUserId);
+  });
 }
 
 /** Each open task with its conversation's waiting messages, and the total — what the button shows. */
@@ -75,53 +123,102 @@ export function splitHelpRows<T extends { unread: number }>(
   };
 }
 
+/** How a row reached the button: asked of me, asked by me, or my own task of this machine only. */
+export type HelpDirection = 'incoming' | 'outgoing' | 'local';
+
 /** One request waits on me: asked of me and it is the helper's turn; asked by me and the helper handed it
- *  back (Fixed / a question), or I hold it myself (I took it back). A message alone is not a turn — it is
- *  the unread count, not the badge. */
-export function needsMe(row: VibeTaskRow, direction: 'incoming' | 'outgoing'): boolean {
+ *  back (Fixed / a question), or I hold it myself (I took it back); my own task of this machine, always.
+ *  A message alone is not a turn — it is the unread count, not the badge. */
+export function needsMe(row: VibeTaskRow, direction: HelpDirection): boolean {
+  if (direction === 'local') return true;
   if (direction === 'incoming') return !isWaitingForReply(row.task);
-  const { assignee, reporter } = row.task;
-  return isWaitingForReply(row.task) || (!!assignee && normalizeEmail(assignee) === normalizeEmail(reporter));
+  return isWaitingForReply(row.task) || isSelfAssigned(row.task);
 }
 
 // Every project and none: a request does not follow the project on screen.
 export const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
-/** A plain task two people hold (assigned from the board, or from "Task it"): it waits on one of them
- *  like a help request does. `remote` is "the hub has it", which is what assigning to a person makes. */
-export const SHARED_PLAIN_TASKS = new QueryRequest({
+/** Every plain task still to do. One two people hold (`remote`: the hub has it, which is what assigning to
+ *  a person makes) waits on one of them like a help request does; one of this machine only waits on me
+ *  when it is mine ({@link myLocalTasks}). */
+export const OPEN_PLAIN_TASKS = new QueryRequest({
   type: Task.type,
-  name: 'sharedPlainTasks',
-  query: { kind: TaskKind.STANDARD, remote: true },
+  name: 'openPlainTasks',
+  query: new QueryFilter({
+    match: allOf([
+      new ExpressionNode({ op: '$EQ', operands: ['kind', TaskKind.STANDARD] }),
+      // Not in the Done bucket, as `isOpenTask` reads it; `archived` is a status older rows carry.
+      new ExpressionNode({
+        op: '$NIN',
+        operands: ['status', [...ALL_TASK_STATUSES.filter((s) => statusFamily(s) === TaskStatus.DONE), 'archived']],
+      }),
+    ]),
+  }),
+});
+/** The open tickets a help-desk source delivered here: the ones this login staffs. */
+export const OPEN_DESK_TICKETS = new QueryRequest({
+  type: Conversation.type,
+  name: 'openDeskTickets',
+  query: new QueryFilter({
+    match: allOf([
+      new ExpressionNode({ op: '$EQ', operands: ['channel', 'helpdesk'] }),
+      new ExpressionNode({ op: '$NE', operands: ['status', ConversationStatus.CLOSED] }),
+    ]),
+  }),
 });
 
 const NO_TASKS: Task[] = [];
+const NO_TICKETS: Conversation[] = [];
+
+/** The tasks the button reads, by how each waits: `open` I asked, `asked` asked of me (both shared),
+ *  `local` mine on this machine only. */
+export function pendingTaskGroups(help: Task[], plain: Task[], me: TaskViewer) {
+  const shared = [...help, ...plain.filter((task) => task.remote)];
+  return {
+    open: openHelpTasks(shared, me),
+    asked: incomingHelpTasks(shared, me),
+    local: myLocalTasks(plain, me),
+  };
+}
 
 /**
- * The "Ask for help" button's state: every open help task I opened or was asked, and every plain task
- * I share with someone, in any project or none, each with its conversation's unread count. Live: a new reply, a read, or the helper closing
- * the task repaints it.
+ * The "Ask for help" button's state: every open help task I opened or was asked, every plain task I share
+ * with someone, my own tasks of this machine and the desk tickets waiting on me as staff, in any project
+ * or none, each task with its conversation's unread count. Live: a new reply, a read, an assignment, a
+ * pickup or a close repaints it.
  */
 export function useMyVibeTasks(): {
   rows: VibeTaskRow[];
   incoming: VibeTaskRow[];
+  /** My own tasks of this machine only: all of them wait on me. */
+  local: VibeTaskRow[];
+  /** Desk tickets waiting on me as staff. */
+  staffTickets: Conversation[];
   unread: number;
 } {
   const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS);
-  const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(SHARED_PLAIN_TASKS);
-  const tasks = useMemo(() => [...help, ...plain], [help, plain]);
-  const myEmail = useMyEmail();
+  const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS);
+  const { data: tickets = NO_TICKETS } = useEntitiesQuery<Conversation>(OPEN_DESK_TICKETS);
+  const me = useTaskViewer();
+  const cloudUserId = useAuth().cloudUser?.id ?? null;
 
-  const open = useMemo(() => openHelpTasks(tasks, myEmail), [tasks, myEmail]);
-  const asked = useMemo(() => incomingHelpTasks(tasks, myEmail), [tasks, myEmail]);
+  const { open, asked, local } = useMemo(() => pendingTaskGroups(help, plain, me), [help, plain, me]);
+  const staffTickets = useMemo(() => staffTicketsOnMe(tickets, cloudUserId), [tickets, cloudUserId]);
   const conversationIds = useMemo(
-    () => [...open, ...asked].map((task) => task.conversationId).filter((id): id is string => !!id),
-    [open, asked],
+    () => [...open, ...asked, ...local].map((task) => task.conversationId).filter((id): id is string => !!id),
+    [open, asked, local],
   );
   const conversations = useEntityBatch<Conversation>(Conversation.type, conversationIds);
 
   return useMemo(() => {
     const mine = vibeTaskRows(open, conversations);
     const theirs = vibeTaskRows(asked, conversations);
-    return { rows: mine.rows, incoming: theirs.rows, unread: mine.unread + theirs.unread };
-  }, [open, asked, conversations]);
+    const own = vibeTaskRows(local, conversations);
+    return {
+      rows: mine.rows,
+      incoming: theirs.rows,
+      local: own.rows,
+      staffTickets,
+      unread: mine.unread + theirs.unread + own.unread,
+    };
+  }, [open, asked, local, staffTickets, conversations]);
 }

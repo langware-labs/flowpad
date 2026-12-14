@@ -1,4 +1,4 @@
-/** Prompt requests over the real hub, two users (alice = sender/guest, bob = runner/host).
+/** prompt_request.md — prompt requests over the real hub, two users (alice = sender/guest, bob = runner/host).
  *
  * A plain prompt (`flow conversation send --prompt` — the sender's own backend
  * `add_message {prompt_text}`) opens a one-prompt session shown as a
@@ -9,12 +9,13 @@
  *
  * Run (both instances up, cloud-logged-in to the local hub, bob's conversation
  * project-mapped via HOST_PROJECT_ID):
- *   npx playwright test --config ui/tests/hub_playwright/playwright.config.ts prompt_request
+ *   ALICE_UI_URL=… ALICE_BACKEND_URL=… BOB_UI_URL=… BOB_BACKEND_URL=… BOB_CLOUD_EMAIL=… HOST_PROJECT_ID=… \
+ *   npx playwright test --config tests/manual_regression/collaboration/playwright.config.ts prompt_request
  */
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 
-import { ALICE, BOB, assertPreconditions } from './helpers';
-import { HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from './_live_session_setup';
+import { ALICE, BOB, assertPreconditions } from '../../hub_playwright/helpers';
+import { BOB_EMAIL, HOST_PROJECT_ID, sendOpeningPrompt, sessionCards, setupLiveConversation, shot } from '../../hub_playwright/_live_session_setup';
 
 const SPEC_BUDGET_MS = 120_000;
 const TURN_BUDGET_MS = 60_000; // a real Claude turn on bob's machine
@@ -56,12 +57,14 @@ async function expectEnded(sid: string, used: number) {
 
 test.describe.configure({ mode: 'serial' });
 
+// One browser per test: each setup opens an alice and a bob page, and pages kept open from earlier
+// tests keep loading both backends (every one renames the same tab), which slows the next setup's calls.
 let browser: Browser;
-test.beforeAll(async () => {
-  await assertPreconditions();
+test.beforeAll(assertPreconditions);
+test.beforeEach(async () => {
   browser = await chromium.launch();
 });
-test.afterAll(async () => browser?.close());
+test.afterEach(async () => browser?.close());
 
 test('Run & Update: bob runs it, alice gets the update, the session ends', async () => {
   test.setTimeout(SPEC_BUDGET_MS);
@@ -71,7 +74,7 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   const sid = await sendPrompt(convId, 'Run this when you can.', `Reply with exactly the text ${token} and nothing else.`);
 
   await expect(row(alice.page, sid)).toHaveAttribute('data-kind', 'prompt-request', { timeout: 10_000 });
-  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText('Prompt request · prb-2');
+  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText(`Prompt request · ${BOB_EMAIL.split('@')[0]}`);
   await expect(row(alice.page, sid).getByTestId('session-card-status')).toHaveText(/waiting for/);
   await expect(alice.page.getByText('Run this when you can.')).toBeVisible(); // the sender's text stays
   await expect(row(bob.page, sid).getByTestId('session-card-run-update')).toBeVisible({ timeout: 10_000 });
@@ -87,6 +90,15 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   await expect(anchor(bob.page, sid).getByTestId('session-card-update-sent')).toBeVisible({ timeout: 10_000 });
   await shot(alice.page, 'pr-02-alice-update');
   expect((await sessionRow(BOB.backendUrl, sid))?.reply_policy).toBe('auto');
+
+  // 5. A prompt into the ended request never runs.
+  const late = await fetch(`${ALICE.backendUrl}/api/v1/graph/conversation/${convId}/add_message`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Too late.', prompt_text: 'echo nope', remote_worker_session_id: sid }),
+  });
+  expect(late.status).toBe(409);
+  expect(await late.text()).toContain('this live session has ended — send a new prompt to start another');
 });
 
 test('Run: bob runs it, nothing goes back, the session ends', async () => {

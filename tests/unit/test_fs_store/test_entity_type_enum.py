@@ -215,6 +215,7 @@ EXPECTED = {
     "CREDENTIAL": "credential",
     "SECRET_MANAGER": "secret_manager",
     "BROWSER_DRIVER": "browser_driver",
+    "CLOUD_DRIVER": "cloud_driver",
     "DATA_DRIVER": "data_driver",
     "DATA_SCHEMA": "data_schema",
     "SOURCE_ITEM": "source_item",

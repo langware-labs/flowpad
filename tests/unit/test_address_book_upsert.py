@@ -6,9 +6,21 @@ Conversations tab (scoped).
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
+
+
+@pytest.mark.asyncio
+async def test_concurrent_rosters_learn_one_new_contact():
+    from flow_sdk.builtin.user import User
+
+    email = "shared-participant@example.com"
+    contacts = await asyncio.gather(*(User.upsert_contact(email=email) for _ in range(5)))
+    assert len({c.id for c in contacts}) == 1
+    assert len(await User.get_all({"email": email})) == 1
 
 
 @pytest.mark.asyncio

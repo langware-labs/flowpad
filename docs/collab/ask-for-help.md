@@ -249,8 +249,9 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** keeps its three steps; Send opens the conversation at once, and the request reaches the helper
-  once its diagnosis is folded in.
+- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent
+  reviews the reported symptom and the completed checks, then records its assessment in the same message.
+  If the evidence is inconclusive it suggests what the helper can check next. It does not attempt a repair.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 
@@ -283,6 +284,22 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - Steps: `helpdesk-ensure`, then index only if `never_indexed`, then open.
 - Any failure calls `onNoPortal` with the reason, and the ask dialog shows "Guides couldn't load — Retry guides".
 - On `not_configured`, the ask dialog opens on the person picker.
+
+### What the top bar button counts (2026-12-13)
+
+The badge is how many things wait on me, and the "Asked of you" tab lists them. One rule, in
+`ui/src/hooks/use-my-vibe-tasks.ts`, read by the badge and the list alike:
+
+| Waits on me | Leaves my list when |
+|---|---|
+| A request someone asked of me | I answer and it waits for them (`waiting_reply`), or it is done |
+| A request I asked that was handed back to me (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
+| My own desk ticket with an unread reply | I read it, or it is closed |
+| A plain task of this machine only, assigned to me or to nobody | it gets another assignee, or it is done or archived |
+| A desk ticket I staff that nobody picked up, or that I picked up | another staffer picks it up, or it is closed or archived |
+
+Never counted: a task assigned to someone else, a task an agent owns (delegated), a group task's member
+rows. "Open tasks" lists all of the above plus the requests that wait for the other side.
 
 ## 7. Plan
 

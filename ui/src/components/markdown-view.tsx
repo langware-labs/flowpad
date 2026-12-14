@@ -329,6 +329,17 @@ export const MarkdownView = ({
   // blocks with no strong characters of their own — content still wins.
   const localeDir = useLocaleInfo().dir;
   const anchors = useMemo(() => (links ? linkedAnchors(links) : undefined), [links]);
+  // One element map per settings: a fresh map is a fresh component type per element, and React
+  // remounts the whole rendered message on every re-render (a link under the cursor detaches).
+  const elements = useMemo(
+    () => ({
+      ...markdownComponents({ compact, dense, codeChrome, localeDir }),
+      ...(dataImages ? { img: DataImage } : {}),
+      ...anchors,
+      ...components,
+    }),
+    [compact, dense, codeChrome, localeDir, dataImages, anchors, components],
+  );
   return (
     <ReactMarkdown
       remarkPlugins={[
@@ -344,12 +355,7 @@ export const MarkdownView = ({
         rehypeHighlight,
       ]}
       urlTransform={dataImages ? withDataImages : undefined}
-      components={{
-        ...markdownComponents({ compact, dense, codeChrome, localeDir }),
-        ...(dataImages ? { img: DataImage } : {}),
-        ...anchors,
-        ...components,
-      }}
+      components={elements}
     >
       {value}
     </ReactMarkdown>

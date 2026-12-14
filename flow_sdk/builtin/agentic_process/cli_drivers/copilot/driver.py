@@ -326,12 +326,10 @@ class CopilotDriver:
             setup_error = None
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=cli_cfg.get("model"),
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
-            effort=cli_cfg.get("effort"),
             add_dirs=list(process.resolved_add_dirs or []),
             session_id=process.session_id if not resumable else None,
             resume_session_id=process.session_id if resumable else None,

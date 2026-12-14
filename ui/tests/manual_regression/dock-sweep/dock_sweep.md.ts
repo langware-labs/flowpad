@@ -148,11 +148,13 @@ test.describe('dock sweep', () => {
       // content the fixture invents, and its absence is correct behaviour.
       // An option can name content too (`automations?trigger=<id>`): a 404 on
       // exactly the id the address invents is that same correct absence, and
-      // nothing else is excused.
+      // nothing else is excused. Asked of the hub, that absence is a 403: the
+      // hub's authorizer answers a missing target as forbidden, so a 403 does
+      // not tell an outsider whether an id exists.
       if (!c.pointer) {
         const invented = Object.values(c.options ?? {}).filter((v) => UUID.test(v));
         const unexpected = badResponses.filter(
-          (r) => !(r.startsWith('404 ') && invented.some((id) => r.includes(`/${id}`))),
+          (r) => !(/^40[34] /.test(r) && invented.some((id) => r.includes(`/${id}`))),
         );
         expect(unexpected, `failed API requests for ${address}`).toEqual([]);
       }
