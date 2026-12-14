@@ -33,7 +33,7 @@ from flow_sdk.ingest.testing import position
 from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected
-from flow_sdk.sources.hub_conversations import try_resolve_login_agent
+from flow_sdk.sources.hub_conversations import CONVERSATIONS_PER_PAGE, try_resolve_login_agent
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import MessageData
 
@@ -198,6 +198,14 @@ class TestTheSource:
         assert "traits" not in manifest, "a builtin never declares traits"
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.conversation_read_pass.rules: FAILING? a pass over every conversation
+#       outgrows the read limit - read this tag's rules before touching CONVERSATIONS_PER_PAGE
+#       or pages_per_pass
+# flowpad:endcapsule tag
 class TestReading:
     async def test_a_new_message_is_fetched_once_with_the_hub_ids_on_it(self, monkeypatch, hub):
         driver = _serve(monkeypatch, hub)
@@ -225,6 +233,41 @@ class TestReading:
         second = await driver.traverse(_row(), position(first))
         assert [i.external_id for i in second.items] == [reply["id"]]
         assert hub.reads() == [CONVERSATION]
+
+    async def test_a_pass_reads_a_few_conversations_newest_first_and_the_next_pass_reads_the_rest(self, monkeypatch):
+        """Each conversation is one request to the hub: a pass over all of them would outgrow the read limit and
+        save nothing, so no message would ever be answered."""
+        ids = [str(uuid.uuid4()) for _ in range(CONVERSATIONS_PER_PAGE + 2)]
+        stamps = [f"2026-09-06T10:{n:02d}:00+00:00" for n in range(len(ids))]
+        fake = _Hub(
+            [{**ROW, "id": c, "updated_date": at} for c, at in zip(ids, stamps)],
+            {c: [{**MSG, "id": str(uuid.uuid4()), "updated_date": at}] for c, at in zip(ids, stamps)},
+        )
+        driver = _serve(monkeypatch, fake)
+        first = await driver.traverse(_row(), position())
+
+        assert fake.reads() == ids[::-1][:CONVERSATIONS_PER_PAGE]
+        fake.calls.clear()
+        second = await driver.traverse(_row(), position(first))
+
+        assert fake.reads() == ids[::-1][CONVERSATIONS_PER_PAGE:]
+        assert len(first.items) + len(second.items) == len(ids)
+
+    async def test_a_busy_conversation_at_the_top_never_keeps_an_older_changed_one_waiting(self, monkeypatch):
+        """A pass starts where the last one stopped: the newest ones moving again do not hold the older ones back."""
+        ids = [str(uuid.uuid4()) for _ in range(CONVERSATIONS_PER_PAGE + 2)]
+        stamps = [f"2026-09-06T10:{n:02d}:00+00:00" for n in range(len(ids))]
+        rows = [{**ROW, "id": c, "updated_date": at} for c, at in zip(ids, stamps)]
+        fake = _Hub(rows, {c: [{**MSG, "id": str(uuid.uuid4()), "updated_date": at}] for c, at in zip(ids, stamps)})
+        driver = _serve(monkeypatch, fake)
+        first = await driver.traverse(_row(), position())
+        top = ids[-1]
+        rows[-1]["updated_date"] = "2026-09-06T11:00:00+00:00"  # the newest moves again before the next pass
+        fake.calls.clear()
+        await driver.traverse(_row(), position(first))
+
+        assert fake.reads()[:2] == ids[::-1][CONVERSATIONS_PER_PAGE:]
+        assert top in fake.reads(), "and once round, the moved one is read again"
 
     @pytest.mark.parametrize("kind", ["helpdesk", "it", "monitoring"])
     async def test_only_a_plain_conversation_is_read(self, monkeypatch, kind):

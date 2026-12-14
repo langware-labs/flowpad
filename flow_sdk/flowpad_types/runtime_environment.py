@@ -121,6 +121,15 @@ _LEGACY_SIZES = {
 }
 
 
+class DeployMachineSize(StrEnum):
+    """The cloud machine sizes a deploy can ask the hub for — the hub's own ``ComputeNodeSize``, which has no ``xl``
+    (it builds its default for a size it does not know)."""
+
+    SMALL = ComputeNodeSize.SMALL.value
+    MEDIUM = ComputeNodeSize.MEDIUM.value
+    LARGE = ComputeNodeSize.LARGE.value
+
+
 class ExecutionEnvironmentStatus(StrEnum):
     """Execution environment status enumeration."""
 

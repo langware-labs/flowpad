@@ -168,8 +168,10 @@ A credential's values travel from one person to another ONLY through one of the 
 (`{manager, config}` — an installed `agentic-assets/secret_manager/<name>/`, e.g. `gcp` or
 `onepassword`; the hub vault is not offered yet). A vault names a place, never a value, and travels
 with every clone; `credential_store.vaults_of(project)` is the one reader. Each variable may carry a
-**secret ref** (`vars.<VAR>.secret_ref` = `{vault, key}`) — where its value lives. It is not where
-any process reads: a process still reads its deployment's binding (above).
+**secret ref** (`vars.<VAR>.secret_ref` = `{vault, key}`) — where its value lives. A process still
+gets its deployment's binding (above) in its environment, plus the variables its deployment points at a
+vault (`FLOWPAD_VAULT_REFS`, read when the process starts); a ref is what `read_from_vault` reads a
+missing variable from (the active vault, below).
 
 - **Publish** (`credential_service.publish`, `flow secrets publish`,
   `POST …/credentials/publish`): this computer's values into a vault; a variable with no ref gets `{vault, key: VAR}`.
@@ -203,7 +205,21 @@ the vault its variables point into), else its **project**'s default (`default_se
 vault (`preferences.secrets.vault` in `preferences.json`, written by `set_global_vault`, which refuses an
 unknown manager). `active_vault_of(target)` returns it as an `ActiveVaultSpec` (title, `usable` here,
 `is_default`); it runs no manager, so reading it never raises an unlock prompt. `read_from_vault(names,
-target)` is the read: from that vault, never a write, refused as `sealed` before the manager is asked.
+target)` is the read — never a write, each vault refused as `sealed` before its manager is asked. Each
+name is read from the first place that points it at one of the project's vaults, under that place's key:
+
+1. **The deployment's vault choices**, on the machine it runs on. The deploy dialog's "Set value → from
+   a vault" sends `{VAR: {vault, key}}` with the deploy as the deployment's own `FLOWPAD_VAULT_REFS`
+   value (`secrets/hub.py:save_vault_refs`, `VAULT_REFS_VAR`) — names only, placed on the machine like
+   any other value; no project file changes and nothing is committed. A variable typed directly in
+   the dialog drops its choice.
+2. **The person's pick** on their own computer: it wins over a credential's own ref, as it wins over
+   every other scope.
+3. **The credential's `secret_ref`.**
+4. Anything else: **the active vault**, under its own name.
+
+A ref naming a vault the project does not declare is ignored; a name the chosen vault lacks raises
+`MissingSecrets`.
 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one

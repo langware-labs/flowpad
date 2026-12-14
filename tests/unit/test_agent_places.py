@@ -97,7 +97,6 @@ async def test_a_place_override_reaches_the_launch_and_only_that_place(tmp_path)
     await set_place_override(agent, local.id, "model", "sonnet")
     await set_place_override(agent, local.id, "permission_mode", "askUser")
 
-    fresh = await Agent.get_by_id(agent.id)
     here = await (await Deployment.get_by_id(local.id)).create_process("hi")
     there = await (await Deployment.get_by_id(cloud.id)).create_process("hi")
     assert here.cli_config["model"] == "sonnet"
@@ -325,8 +324,12 @@ async def test_the_hubs_echo_after_a_publish_whose_answer_was_lost_leaves_the_fi
 
     project = await seed_project(tmp_path / "lost-answer-project", remote=True)
     agent = await seed_agent(
-        Path(project.fs_storage_mount_path), "lost-answer", project_id=project.id,
-        vibe_only=True, auto_launch_prompt="Hi!", starter_prompts=["a", "b"],
+        Path(project.fs_storage_mount_path),
+        "lost-answer",
+        project_id=project.id,
+        vibe_only=True,
+        auto_launch_prompt="Hi!",
+        starter_prompts=["a", "b"],
     )
     document = Path(agent.asset_ref) / "agent.json"
     before = document.read_bytes()
@@ -337,8 +340,13 @@ async def test_the_hubs_echo_after_a_publish_whose_answer_was_lost_leaves_the_fi
     assert raised.value.code is AssetPublishCode.HUB_PUBLISH_FAILED
 
     row = await Agent.get_by_id(agent.id)
-    hub_row = {**row.model_dump(mode="json"), "machine_size": "sm", "starter_prompts": [], "vibe_only": False,
-               "auto_launch_prompt": ""}
+    hub_row = {
+        **row.model_dump(mode="json"),
+        "machine_size": "sm",
+        "starter_prompts": [],
+        "vibe_only": False,
+        "auto_launch_prompt": "",
+    }
     await Agent.upsert_from_hub_child(hub_row, None, notify=False)
     assert document.read_bytes() == before
 
@@ -425,7 +433,12 @@ async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the
     async def store(name, values, *, project_id=None, deployment_id=None):
         stored[name] = (values, deployment_id)
 
+    async def declared(*_, **__):
+        return object()
+
     monkeypatch.setattr("flow_sdk.builtin.credential_service.set_credential_by_name", store)
+    monkeypatch.setattr("flow_sdk.builtin.credential_service.credential_named", declared)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", declared)
     agent = await _agent(tmp_path, "typed")
     project = await agent._owning_project()
     ctx = DeployContext(
@@ -439,3 +452,75 @@ async def test_values_typed_in_the_dialog_are_stored_on_the_placement_before_the
     assert stored and project is not None
     names = [step.name for step in DEPLOYMENT_STEPS]
     assert names.index("values") < names.index("readiness")
+
+
+async def test_an_owner_asked_install_starts_once_and_tells_the_hub_how_it_ended(tmp_path, monkeypatch):
+    import asyncio
+
+    from flow_sdk.builtin import agent_places
+
+    agent = await _agent(tmp_path, "installer")
+    record = {"id": str(uuid.uuid4()), "main_agent_id": str(agent.typeid)}
+    started, told, release = [], [], asyncio.Event()
+
+    async def missing(_agent, _worker):
+        return ["claude-code"]
+
+    async def install(names, root):
+        started.append(names)
+        await release.wait()
+        return {}
+
+    async def hub(*args, payload, strict):
+        told.append((args[-1], payload))
+
+    monkeypatch.setattr("flow_sdk.builtin.readiness.installable_missing", missing)
+    monkeypatch.setattr("flow_sdk.builtin.project_setup.install_tools", install)
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
+
+    assert await agent_places.install_missing(record, install=False) == {
+        "missing": ["claude-code"],
+        "installing": False,
+    }
+    assert await agent_places.install_missing(record, install=True) == {"missing": ["claude-code"], "installing": True}
+    await agent_places.install_missing(record, install=True)
+    await asyncio.sleep(0)
+    release.set()
+    while (await agent_places.install_missing(record, install=False))["installing"]:
+        await asyncio.sleep(0)
+    assert started == [["claude-code"]]
+    assert told == [("installed", {"problems": {}})]
+
+
+async def test_an_install_that_crashes_still_tells_the_hub_it_failed(monkeypatch):
+    from flow_sdk.builtin import agent_places
+
+    told = []
+
+    async def crash(*_args, **_kwargs):
+        raise RuntimeError("disk full")
+
+    async def hub(*args, payload, strict):
+        told.append((args[-1], payload))
+
+    monkeypatch.setattr("flow_sdk.builtin.readiness.prepare_tools", crash)
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
+
+    await agent_places._install_and_tell(object(), "dep-1", "claude")
+
+    assert told == [("installed", {"problems": {"install": "The install failed: disk full"}})]
+
+
+async def test_a_machine_without_git_is_missing_it_whatever_the_agent_declares(monkeypatch):
+    from flow_sdk.builtin import readiness
+
+    async def declared(_agent):
+        return []
+
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr("flow_sdk.builtin.readiness.missing_tools", declared)
+    monkeypatch.setattr(
+        "flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver.worker_is_installed", lambda _key: True
+    )
+
+    assert await readiness.installable_missing(object(), "") == ["git"]
