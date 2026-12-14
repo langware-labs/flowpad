@@ -4560,6 +4560,10 @@ msgstr "السماح بجميع اتصالات مقابس Unix"
 msgid "Allow All Unix Sockets"
 msgstr "السماح بجميع مقابس Unix"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "Allow anyone with the link to run it"
+msgstr ""
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow binding to local ports"
 msgstr "السماح بالربط بالمنافذ المحلية"
@@ -5083,8 +5087,8 @@ msgid "Anyone else"
 msgstr "أي شخص آخر"
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
-msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
-msgstr "يستطيع تشغيله من خلال هذا الرابط كل من تمت مشاركة مشروعه معه. جعل الوكيل عاماً يتيح للجميع رؤيته، لكن التشغيل ما يزال يتطلب مشاركة المشروع معهم."
+#~ msgid "Anyone its project is shared with can launch it from this link. Making the agent public lets everyone see it; launching still needs the project shared with them."
+#~ msgstr "يستطيع تشغيله من خلال هذا الرابط كل من تمت مشاركة مشروعه معه. جعل الوكيل عاماً يتيح للجميع رؤيته، لكن التشغيل ما يزال يتطلب مشاركة المشروع معهم."
 
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 msgid "Anyone with access can open this {entityType} directly via the link below."
@@ -10449,6 +10453,7 @@ msgstr "تعذّر رفض الرسالة"
 msgid "Could not release the message"
 msgstr "تعذّر تحرير الرسالة"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -10948,6 +10953,7 @@ msgid "Could not turn off public deployments"
 msgstr "تعذّر إيقاف النشر العام"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 msgid "Could not turn on public deployments"
 msgstr "تعذّر تفعيل النشر العام"
 
@@ -24050,6 +24056,7 @@ msgstr "غير مسجّل الدخول · شغّلوا /login"
 msgid "Not moved"
 msgstr "لم يتم النقل"
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/install/AddAssetDialog.tsx
@@ -26915,6 +26922,15 @@ msgstr "الأشخاص والفرق"
 msgid "People ask it like a contact. You and your team answer."
 msgstr "يتواصل الناس معه مثل جهة اتصال. وأنتم وفريقكم تجيبون."
 
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
+msgstr ""
+
+#. placeholder {0}: source.name
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+msgstr ""
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "People without their own limit get this."
 msgstr "الأشخاص الذين ليس لهم حد خاص يحصلون على هذا الحد."
@@ -26924,8 +26940,12 @@ msgid "People you add here can see this organization. An admin can run its teams
 msgstr "يمكن للأشخاص المضافين هنا رؤية هذه المؤسسة. يمكن للمشرف إدارة فرقها وتقسيم ميزانيتها، بينما لا يغيّر إجمالي المؤسسة أو مفتاح المزوّد أو اسمها سوى المالك."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
-msgstr "يمكن للأشخاص الذين تشاركهم معهم عرض هذا الوكيل وملفاته. لا يمكنهم تحريره أو نشره أو إعادة مشاركته."
+msgid "People you share with can view this agent and its files, and run it in their own box when it is public. They can't edit, deploy or share it on."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#~ msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+#~ msgstr "يمكن للأشخاص الذين تشاركهم معهم عرض هذا الوكيل وملفاته. لا يمكنهم تحريره أو نشره أو إعادة مشاركته."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "per day · resets {at} UTC"
@@ -29231,8 +29251,9 @@ msgstr "إزالة"
 
 #. placeholder {0}: asset.label
 #. placeholder {0}: c.label
-#. placeholder {0}: nameOf(code)
+#. placeholder {0}: m.email ?? m.name ?? ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -30605,6 +30626,7 @@ msgid "Rules"
 msgstr "القواعد"
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
@@ -36308,6 +36330,7 @@ msgstr "ينفّذ الـ Hub هذا الاستدعاء بنفسه عبر سلس
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
@@ -37284,6 +37307,10 @@ msgstr "هذا هو أول تشغيل لها، لذا يستغرق عدة دقا
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
 msgstr "هذا أول مفتاح وصول في حسابك. للتحقق من هويتك، أرسلنا رمزًا من 6 أرقام إلى {email}."
+
+#: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
+msgid "This is the link to share. People the project is shared with launch it on their desktop; anyone else gets a machine of their own when the agent has a public deployment."
+msgstr ""
 
 #. placeholder {0}: conversation?.title ?? ''
 #: src/components/conversation/AutomationMessageActions.tsx
