@@ -1607,9 +1607,11 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         workspace_root, error = self._workspace_base(body)
         if error:
             return error
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
         suggested = self._next_free_leaf(name, base=workspace_root)
         return ApiSuccessResponse(
-            data={"available": not self._leaf_taken(name, base=workspace_root), "suggested": suggested}
+            data={"available": suggested == clone_leaf(name), "suggested": suggested}
         )
 
     @action.post(action_name="set-default-project")

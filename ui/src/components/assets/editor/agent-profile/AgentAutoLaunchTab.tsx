@@ -16,6 +16,7 @@ import { ChevronLeft, Loader2, Ticket } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { endpointIdFromTypeId, endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
+import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
@@ -159,7 +160,7 @@ export function AgentAutoLaunchTab({
   // (`agent._source_refusal`) -- the same list the New deployment wizard offers.
   const { endpoints } = useLlmEndpoints();
   const sources = useMemo(
-    () => endpoints.filter((e) => e.enabled !== false && e.isAllowedAction('allocate')),
+    () => fundingSources(endpoints),
     [endpoints],
   );
   // The saved source's name when this account cannot see it in its endpoints list.
