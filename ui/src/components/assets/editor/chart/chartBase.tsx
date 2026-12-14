@@ -3,6 +3,7 @@ import { Database, RefreshCw, StickyNote, type LucideIcon } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Trans } from '@lingui/react/macro';
 import type { Chart, FSRef } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { Button } from '@src/components/ui/button';
 import { AssetEditorHeader } from '@src/components/assets/editor/AssetEditorHeader';
 import { chartFolder, writeChartMermaid } from './chartDoc';
@@ -45,6 +46,7 @@ type Point = { clientX: number; clientY: number };
 const CHART_SVG_STYLE = { width: '100%', height: 'calc(100dvh - 290px)', minHeight: 360, direction: 'ltr' } as const;
 
 export function ChartLoading() {
+  usePrimaryContentPending(true);
   return (
     <div data-testid="chart-loading" className="flex h-full items-center justify-center text-sm text-muted-foreground">
       <RefreshCw className="me-2 h-4 w-4 animate-spin" />
