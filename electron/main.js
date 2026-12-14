@@ -1141,6 +1141,37 @@ async function updateDesktopBeforeEngineInstall(reason) {
 }
 
 // ----------------------------------------------------------------------------
+// EULA gate. Nothing starts until the user clicks "I Agree" in eula.html.
+// Acceptance is stored with the documents' version: when the EULA or Privacy
+// Policy changes, bump EULA_VERSION (and the date in eula.html) and every user
+// is asked again.
+// ----------------------------------------------------------------------------
+const EULA_VERSION = '2026-10-05';
+const eulaStatePath = () => path.join(app.getPath('userData'), 'eula-accepted.json');
+
+async function ensureEulaAccepted() {
+  try {
+    if (JSON.parse(fs.readFileSync(eulaStatePath(), 'utf8')).version === EULA_VERSION) return true;
+  } catch { /* not accepted yet */ }
+
+  const agreed = await new Promise((resolve) => {
+    const onClosed = () => resolve(false);
+    ipcMain.once('eula-decision', (_event, decision) => {
+      mainWindow.removeListener('closed', onClosed);
+      resolve(decision === true);
+    });
+    mainWindow.once('closed', onClosed);
+    mainWindow.loadFile(path.join(__dirname, 'eula.html'));
+  });
+  if (!agreed) return false;
+
+  fs.writeFileSync(eulaStatePath(), JSON.stringify({ version: EULA_VERSION, acceptedAt: new Date().toISOString() }), 'utf8');
+  log.info(`[eula] accepted version ${EULA_VERSION}`);
+  await mainWindow.loadFile(path.join(__dirname, 'loading.html'));
+  return true;
+}
+
+// ----------------------------------------------------------------------------
 // Desktop wrapper version tracking.
 //
 // We persist the Electron app version that last ran so the next launch can
@@ -2819,6 +2850,13 @@ async function startApp() {
     await new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
   }
   markPhase('renderer-loaded');
+
+  if (!(await ensureEulaAccepted())) {
+    log.info('[eula] declined — quitting');
+    quitGate.allow('the EULA was declined');
+    app.quit();
+    return;
+  }
 
   // macOS App Translocation: an app launched from Downloads / the .dmg runs from a read-only temporary copy
   // and cannot update itself. Ask once per version to move to /Applications — BEFORE any install work, so an
