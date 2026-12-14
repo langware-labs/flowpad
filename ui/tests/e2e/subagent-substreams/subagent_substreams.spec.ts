@@ -1,17 +1,23 @@
 /**
  * Subagent output shows in its own substream, not in the main chat (FLOWPAD-2352).
  *
- * The scripted `claude` runs two subagents and one nested inside the first, then holds until
- * the release file exists.
+ * Runs the real `claude` CLI on the machine's own Claude login, so it is not part of CI. The main
+ * agent starts two subagents in parallel; each begins every message with its own tag, so the
+ * main chat and each subagent's stream can be told apart.
  */
-import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { graphCall, skipLlmSetup } from '../../manual_regression/_shared/conversation';
 import { withViewMode } from '../../manual_regression/_shared/view-mode';
 
 const BE = `http://localhost:${process.env.SS_BE_PORT || '6111'}`;
+
+const PROMPT =
+  'Start two subagents in parallel and wait for both. Do not do the work yourself. ' +
+  'Subagent "Count files": begin every message with COUNT:, list the files in the current folder and say how many there are. ' +
+  'Subagent "Spell word": begin every message with SPELL:, do these steps one at a time and before each step say in one ' +
+  'short sentence what you are about to do: 1) use a shell command to print the word PINEAPPLE, 2) use a shell command ' +
+  'to count its letters, 3) report the word and its length. ' +
+  'When both are done, reply with one line starting with FINISHED: and both answers. Never write COUNT: or SPELL: yourself.';
 
 let projectId = '';
 
@@ -36,8 +42,6 @@ const CHATS = { vibe: 'entity-execution-panel', standard: 'simple-chat-pane' } a
 
 for (const mode of ['vibe', 'standard'] as const) {
   test(`each subagent streams on its own, listed under the composer (${mode})`, async ({ page }) => {
-    const release = join(tmpdir(), `ss-release-${Date.now()}`).replace(/\\/g, '/');
-
     await page.goto(`/dock/project/${projectId}`);
     await expect(page).toHaveURL(/\/dock\/(shell|vibe)\/agentic_process-[0-9a-f-]+/);
     if (mode === 'standard') {
@@ -49,40 +53,39 @@ for (const mode of ['vibe', 'standard'] as const) {
     // Standard mode's composer sits beside its pane, not inside it.
     const composer = page.locator('[data-testid="entity-execution-input"]:visible');
     await expect(composer).toBeEnabled();
-    await composer.fill(`Find why the login test fails. release=${release}`);
+    await composer.fill(PROMPT);
     await composer.press('Enter');
 
-    // Main chat: one launch row per subagent the main agent started, none of their output.
+    const answers = panel.locator('[data-testid="execution-message"][data-role="assistant"]');
     const launches = panel.getByTestId('subagent-launch');
-    await expect(launches).toHaveText([/Launched subagent.*Debug login test/, /Launched subagent.*Check the docs/]);
-    await expect(panel.getByText('MAIN: sending two subagents')).toBeVisible();
-    await expect(panel.getByText('DEBUG: running the failing test first')).toHaveCount(0);
-    await expect(panel.getByText('NESTED: looking for every token')).toHaveCount(0);
-
-    // The list: flat, every subagent (the nested one too), each with its activity line.
     const entries = panel.getByTestId('subagent-entry');
-    await expect(entries).toHaveText([/Debug login test/, /Check the docs/, /Search token usage/]);
-    await expect(entries.getByTestId('chat-activity-line')).toHaveCount(3);
+    const spell = entries.filter({ hasText: 'Spell word' });
 
-    // One subagent: only its own output.
-    await entries.filter({ hasText: 'Debug login test' }).click();
-    await expect(panel.getByTestId('subagent-header')).toContainText('Debug login test');
-    await expect(panel.getByText('DEBUG: running the failing test first')).toBeVisible();
-    await expect(panel.getByText('MAIN: sending two subagents')).toHaveCount(0);
-    await expect(panel.getByText('NESTED: looking for every token')).toHaveCount(0);
-    await expect(launches).toHaveText([/Launched subagent.*Search token usage/]);
+    // The list under the composer: both subagents.
+    await expect(entries).toHaveCount(2);
+    await expect(entries.filter({ hasText: 'Count files' })).toHaveCount(1);
+    await expect(spell).toHaveCount(1);
 
-    await entries.filter({ hasText: 'Search token usage' }).click();
-    await expect(panel.getByTestId('subagent-header')).toContainText('Search token usage');
-    await expect(panel.getByText('NESTED: looking for every token')).toBeVisible();
-    await expect(panel.getByText('DEBUG: running the failing test first')).toHaveCount(0);
+    // One subagent, opened while it works: its own output streams in, nothing of the other's.
+    await spell.click();
+    await expect(panel.getByTestId('subagent-header')).toContainText('Spell word');
+    await expect(answers.filter({ hasText: 'SPELL:' }).first()).toBeVisible();
+    await expect(answers.filter({ hasText: 'COUNT:' })).toHaveCount(0);
+    await expect(launches).toHaveCount(0);
 
+    // Main chat, once both are done: one launch row per subagent and the main answer, none of
+    // their output.
     await panel.getByTestId('subagent-back').click();
-    await expect(panel.getByText('MAIN: sending two subagents')).toBeVisible();
-    await expect(panel.getByText('NESTED: looking for every token')).toHaveCount(0);
+    await expect(answers.filter({ hasText: 'FINISHED:' })).toBeVisible();
+    await expect(launches.filter({ hasText: /Launched subagent.*Count files/ })).toHaveCount(1);
+    await expect(launches.filter({ hasText: /Launched subagent.*Spell word/ })).toHaveCount(1);
+    await expect(answers.filter({ hasText: /COUNT:|SPELL:/ })).toHaveCount(0);
+    await expect(entries.filter({ hasText: 'Count files' })).toContainText('Done');
+    await expect(spell).toContainText('Done');
 
-    writeFileSync(release, 'go');
-    await expect(panel.getByText('MAIN: the fixture is stale and the docs are current')).toBeVisible();
-    await expect(entries).toHaveText([/Done.*Stale token fixture/, /Done.*Docs are current/, /Done.*Six places/]);
+    // A finished subagent still opens on its own stream, with its report and not the main answer.
+    await spell.click();
+    await expect(answers.filter({ hasText: /SPELL:.*PINEAPPLE/ }).last()).toBeVisible();
+    await expect(answers.filter({ hasText: 'FINISHED:' })).toHaveCount(0);
   });
 }

@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "${FAKE_CLAUDE_PYTHON:-python3}" "$(dirname "$0")/fake_claude.py" "$@"
