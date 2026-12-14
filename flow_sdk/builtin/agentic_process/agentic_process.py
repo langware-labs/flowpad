@@ -1743,6 +1743,7 @@ class AgenticProcess(Entity):
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
         from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
 
+        dismissed: set[str] = set()
         async with shell._output_feed() as feed:
             text, shown = strip_pty_controls(feed.initial[-16384:]) if feed else "", None
             while feed is not None:
@@ -1751,6 +1752,10 @@ class AgenticProcess(Entity):
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
+                    if verdict and verdict not in dismissed:
+                        auto_dismiss = getattr(screen, "auto_dismiss", None)
+                        if auto_dismiss is not None and await auto_dismiss(shell, verdict):
+                            dismissed.add(verdict)
                     shown = verdict
                 chunk = await feed.next()
                 if feed.closed:
@@ -2093,7 +2098,6 @@ class AgenticProcess(Entity):
             process_assets = await self.prepare_process_assets()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
-            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Fork & CLAUDE_PROJECT_DIR resume-cwd pinning are Claude-only —
             # Codex/Copilot mint their own session and use ``-C <cwd>``, not
@@ -2122,6 +2126,13 @@ class AgenticProcess(Entity):
                     if session_rec and session_rec.cwd:
                         cmd.env_vars["CLAUDE_PROJECT_DIR"] = session_rec.cwd
                         cmd.workdir = session_rec.cwd
+
+            # Prepare launch after resume/fork cwd resolution so both cmd.workdir and
+            # self.workdir (the PTY's OS cwd) are pre-trusted before spawning the worker.
+            dep_dirs = list(self.__dict__.get("_project_context_dirs") or [])
+            if self.workdir and cmd.workdir and self.workdir != cmd.workdir:
+                dep_dirs.append(self.workdir)
+            cmd.prepare_launch(cmd.workdir or self.workdir, dep_dirs)
 
             # Runtime env injection: process identity + backend-pinned `flow`
             # CLI — the shared chokepoint all spawn paths use.
