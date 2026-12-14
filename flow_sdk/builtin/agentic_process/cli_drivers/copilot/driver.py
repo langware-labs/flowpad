@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
@@ -34,6 +35,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
     copilot_transcript_path_for_process,
     find_copilot_session_jsonl,
     find_latest_copilot_session_jsonl,
+    session_covers_stream,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     load_session_history as _copilot_load_session_history,
@@ -43,12 +45,12 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     user_turn_count as _user_turn_count,
-    session_covers_stream,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.stream_worker import (
     CopilotCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -114,6 +116,20 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: process_capability(),
 }
 
+def _session_model(event: dict) -> str | None:
+    data = event.get("data")
+    if not isinstance(data, dict) or data.get("agentId"):
+        return None
+    key = {
+        "session.model_change": "newModel",
+        "session.shutdown": "currentModel",
+        "session.tools_updated": "model",
+        "assistant.message": "model",
+        "assistant.usage": "model",
+    }.get(event.get("type"))
+    return data.get(key) if key else None
+
+
 class CopilotDriver:
     """Vendor glue for GitHub Copilot CLI."""
 
@@ -156,6 +172,21 @@ class CopilotDriver:
     def pty_turn_complete(entry: "Any", *, active_turn_id: str | None) -> bool:  # noqa: ARG004
         """Copilot records ``assistant.turn_end`` at the close of a turn."""
         return getattr(entry, "subtype", "") == "assistant.turn_end"
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        from flow_sdk.instance_settings import get_instance_settings
+        from flow_sdk.instances.atomic import read_json
+
+        def configured():
+            env = (process.cli_config or {}).get("env_vars") or {}
+            return env.get("COPILOT_MODEL", os.environ.get("COPILOT_MODEL")) or read_json(
+                get_instance_settings().copilot_config_path
+            ).get("model")
+
+        return await observe_model(
+            process, lambda: latest_model(find_copilot_session_jsonl(process.session_id), _session_model, process=process),
+            configured,
+        )
 
     def cli_options(self, process: "AgenticProcess") -> CopilotAgentOptions:
         cmd = CopilotAgentOptions.from_json(process.cli_config)

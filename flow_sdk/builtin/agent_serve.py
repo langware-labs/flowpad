@@ -350,8 +350,12 @@ class TurnEngine:
             # (an update that moved the agent to another model must not leave every ongoing
             # conversation on the old one -- on a hub endpoint, one it may no longer price).
             model = await self._current_model()
-            if model and (process.cli_config or {}).get("model") != model:
-                process.cli_config = {**(process.cli_config or {}), "model": model}
+            previous = (process.context_data or {}).get("agent_model")
+            requested = (process.cli_config or {}).get("model")
+            if model != previous or (model and requested != model):
+                process.context_data = {**(process.context_data or {}), "agent_model": model}
+                if model or requested == previous:
+                    process.cli_config = {**(process.cli_config or {}), "model": model}
                 changed = True
             if changed:
                 await process.save()

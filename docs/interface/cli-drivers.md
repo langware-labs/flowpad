@@ -270,10 +270,29 @@ endpoint — or, for a **public** one on a box with no login, the `PUBLIC_ENDPOI
 placeholder, since the hub admits whoever holds the id — the stored key otherwise — never the environment, so a spawn cannot be
 funded by something the picker never counted), folds the provider env into the
 spawn through `apply_worker_secret_env`, and resolves the slug from the endpoint's
-model declarations. With no model request, a device login uses its configured
-mapping for the instance size if present, otherwise the CLI chooses. API and Hub
-sources use their endpoint default, falling back to `sm`. A missing key raises
+model declarations. API and Hub sources use their endpoint default when the
+request is omitted or `na`, falling back to `sm`. A missing key raises
 `WorkerSpawnError` rather than silently falling back to the device-login picker.
+
+#### Native model selection
+
+On device logins, an omitted request inherits the instance size. The initial
+size is `na` (Default). An explicit session `na` bypasses even a saved size.
+In both cases delegating to the worker means no model argument, generated
+model setting or model environment override. `flow llm size na` restores this
+policy without deleting mappings. Only `sm`, `md` and `lg` are model tiers.
+
+When a user changes models in the terminal, let the worker decide what
+survives a resume or a new session. Reapply only an edited request or a required
+agent model on resume. Opening a view or reading the current model must leave
+the session, worker files, saved request and restart state unchanged.
+
+Every driver implements `async get_current_model(process) -> str | None`.
+`await process.get_current_model()` and the SDK's `getCurrentModel()` read the
+effective model for this session. Use the worker's own session evidence and
+configuration precedence. If a change is only recorded at the next turn, the
+display can lag until then. Show `Default(<model>)` when known and `Default`
+otherwise. Never copy the observation into `cli_config.model` or a resume command.
 
 The same binding also has to reach a **person at a prompt**, which is what
 `flow llm` spends: `shell_binding` renders it for one terminal (exports, plus a

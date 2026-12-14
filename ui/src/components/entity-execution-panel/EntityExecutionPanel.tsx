@@ -232,7 +232,6 @@ interface EntityExecutionPanelProps {
   onActiveWorkerChange?: (args: {
     workerType: WorkerType;
     activeProcess: AgenticProcess;
-    model: string | null;
     projectId: string | null;
     workdir: string | null | undefined;
   }) => void | Promise<void>;
@@ -583,12 +582,13 @@ export function EntityExecutionPanel({
 
   const handleModelChange = useCallback(
     async (model: string | null) => {
-      if (activeProcess && modelSavePending) return;
-      setPendingModel(model);
-      if (!activeProcess) return;
+      if (!activeProcess) {
+        setPendingModel(model);
+        return;
+      }
+      if (modelSavePending) return;
 
       const previous = activeProcess.cli_config ?? {};
-      const previousModel = typeof previous.model === 'string' && previous.model ? previous.model : null;
       const next = { ...previous };
       if (model) next.model = model;
       else delete next.model;
@@ -598,7 +598,6 @@ export function EntityExecutionPanel({
         await activeProcess.save();
       } catch (err) {
         activeProcess.cli_config = previous;
-        setPendingModel(previousModel);
         console.error('[EntityExecutionPanel] model save failed', err);
         notify.error({ title: t`Model not saved`, message: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -616,15 +615,15 @@ export function EntityExecutionPanel({
         await onActiveWorkerChange?.({
           workerType,
           activeProcess,
-          model: effectiveModel,
           projectId: activeProcess.project_id ?? effectiveProjectId,
           workdir: effectiveWorkdir,
         });
         return;
       }
+      if (workerType !== effectiveWorkerType) setPendingModel(null);
       setPendingWorkerType(workerType);
     },
-    [activeProcess, effectiveModel, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
+    [activeProcess, effectiveWorkerType, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
   );
 
   const startNewSession = useCallback(() => {
@@ -634,9 +633,9 @@ export function EntityExecutionPanel({
     setForceNew(true);
     setPendingAttachedRefs([]);
     setPendingProjectId(null);
-    setPendingModel(effectiveModel);
+    setPendingModel(defaultModel ?? null);
     setPendingWorkerType(effectiveWorkerType ?? resolvedDefaultWorkerType);
-  }, [effectiveModel, effectiveWorkerType, resolvedDefaultWorkerType]);
+  }, [defaultModel, effectiveWorkerType, resolvedDefaultWorkerType]);
 
   const selectSession = useCallback(
     (processId: string) => {

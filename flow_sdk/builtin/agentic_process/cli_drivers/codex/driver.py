@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
@@ -57,6 +58,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import (
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.stream_worker import (
     CodexCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_codex_overrides,
@@ -128,6 +130,36 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: process_capability(),
 }
 
+
+def _turn_model(event: dict) -> str | None:
+    payload = event.get("payload")
+    if event.get("type") == "turn_context" and isinstance(payload, dict):
+        return payload.get("model")
+    return None
+
+
+def _configured_model(process: "AgenticProcess") -> str | None:
+    """Read trusted project layers nearest first, then profile and user settings."""
+    from flow_sdk.assets.asset_discovery import project_ancestors
+    from flow_sdk.instance_settings import get_instance_settings
+
+    path = get_instance_settings().codex_config_path
+    config = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if process.workdir:
+        directories = project_ancestors(process.workdir)
+        projects = config.get("projects", {})
+        trust = projects.get(str(directories[0]), projects.get(str(directories[-1]), {})).get("trust_level")
+        # The PTY builder supplies explicit project trust only under full access.
+        mode = (process.cli_config or {}).get("permission_mode", "bypassPermissions")
+        if trust == "trusted" or (process.pty_mode and mode == "bypassPermissions"):
+            for directory in directories:
+                local = directory / ".codex" / "config.toml"
+                if local.is_file() and (model := tomllib.loads(local.read_text(encoding="utf-8")).get("model")):
+                    return model
+    profile = config.get("profile")
+    return config.get("profiles", {}).get(profile, {}).get("model") or config.get("model")
+
+
 class CodexDriver:
     """Vendor glue for OpenAI Codex. Implements the ``WorkerDriver`` Protocol."""
 
@@ -176,6 +208,15 @@ class CodexDriver:
         if not completed_turn_id:
             return True
         return completed_turn_id == active_turn_id
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        def session():
+            # Discovery for launch can fall back to another rollout for the cwd.
+            # A display read must only consult this exact thread.
+            path = find_codex_resumable_session(process.session_id)
+            return latest_model(path, _turn_model, process=process)
+
+        return await observe_model(process, session, lambda: _configured_model(process))
 
     def cli_options(self, process: "AgenticProcess") -> CodexAgentOptions:
         """Build a Codex CLI command for ``process``.

@@ -1,10 +1,9 @@
-import { WorkerModelTier } from '@sdk';
+import { NATIVE_MODEL, WorkerModelTier } from '@sdk';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@src/components/ui/select';
 import { cn } from '@src/lib/utils';
 import { useLingui } from '@lingui/react/macro';
 
 export const VIBE_MODEL_DEFAULT = null;
-const ENDPOINT_DEFAULT_OPTION = '__endpoint_default__';
 
 const VIBE_MODEL_TIERS = [WorkerModelTier.SM, WorkerModelTier.MD, WorkerModelTier.LG] as const;
 
@@ -26,11 +25,12 @@ export function normalizeVibeModelTier(value: unknown): VibeModelChoice {
   return VIBE_MODEL_DEFAULT;
 }
 
-/** Null delegates to the endpoint; a tier, custom name, or concrete ID is an explicit choice. */
+/** Null inherits preferences. An explicit Default bypasses the saved device size. */
 export type VibeModelChoice = string | null;
 
 interface VibeModelSelectProps {
   value: unknown;
+  defaultLabel?: string;
   onChange: (value: VibeModelChoice) => void | Promise<void>;
   disabled?: boolean;
   className?: string;
@@ -49,6 +49,7 @@ const NO_CUSTOM_NAMES: readonly string[] = [];
 
 export function VibeModelSelect({
   value,
+  defaultLabel,
   onChange,
   disabled = false,
   className,
@@ -59,24 +60,24 @@ export function VibeModelSelect({
   customNames = NO_CUSTOM_NAMES,
 }: VibeModelSelectProps) {
   const { t } = useLingui();
-  // Concrete IDs and custom names stay explicit; null leaves resolution to the endpoint.
+  // Use an empty value for inheritance so explicitly picking Default is a change.
   const resolveValue = (v: unknown): VibeModelChoice =>
     typeof v === 'string' && customNames.includes(v) ? v : normalizeVibeModelTier(v);
-  const selected = (pinnedSize ? resolveValue(pinnedSize) : resolveValue(value)) ?? ENDPOINT_DEFAULT_OPTION;
+  const selected = (pinnedSize ? resolveValue(pinnedSize) : resolveValue(value)) ?? '';
   // A size the budget does not offer cannot be run: it is listed, so the person sees it exists, but not pickable.
   const offered = (tier: string) => !availableSizes || availableSizes.includes(tier);
   const labels: Record<string, string> = {
-    [ENDPOINT_DEFAULT_OPTION]: t`Endpoint default`,
+    [NATIVE_MODEL]: defaultLabel ?? t`Default`,
     [WorkerModelTier.SM]: t`Fast`,
     [WorkerModelTier.MD]: t`Balanced`,
     [WorkerModelTier.LG]: t`Accurate`,
   };
-  const labelFor = (v: string) => labels[v] ?? v;
+  const labelFor = (v: string) => labels[v || NATIVE_MODEL] ?? v;
 
   return (
     <Select
       value={selected}
-      onValueChange={(next) => void onChange(next === ENDPOINT_DEFAULT_OPTION ? null : resolveValue(next))}
+      onValueChange={(next) => void onChange(resolveValue(next))}
       disabled={disabled || !!pinnedSize}
     >
       <SelectTrigger
@@ -95,8 +96,8 @@ export function VibeModelSelect({
         </div>
       </SelectTrigger>
       <SelectContent align="start" className="min-w-[7.75rem]">
-        <SelectItem value={ENDPOINT_DEFAULT_OPTION} data-testid="vibe-model-option-default" className="py-1 text-xs">
-          {labels[ENDPOINT_DEFAULT_OPTION]}
+        <SelectItem value={NATIVE_MODEL} data-testid="vibe-model-option-default" className="py-1 text-xs">
+          {selected ? labels[NATIVE_MODEL] : t`Default`}
         </SelectItem>
         {VIBE_MODEL_TIERS.map((tier) => (
           <SelectItem
@@ -109,11 +110,13 @@ export function VibeModelSelect({
             {labels[tier]}
           </SelectItem>
         ))}
-        {customNames.map((name) => (
-          <SelectItem key={name} value={name} data-testid={`vibe-model-option-${name}`} className="py-1 text-xs">
-            {name}
-          </SelectItem>
-        ))}
+        {customNames
+          .filter((name) => name !== NATIVE_MODEL)
+          .map((name) => (
+            <SelectItem key={name} value={name} data-testid={`vibe-model-option-${name}`} className="py-1 text-xs">
+              {name}
+            </SelectItem>
+          ))}
       </SelectContent>
     </Select>
   );
