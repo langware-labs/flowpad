@@ -29,13 +29,13 @@ const STORAGE_KEY = 'flowpad.lastDockUrl';
 let launchPending = isLaunch(window.location, documentNavigationType());
 
 /**
- * A document opened at a bare `/` is a launch — unless the browser reached it through history. The
- * home loader canonicalizes `/?viewMode=…` to the bare `/` now, so Home's own history entries are bare
- * too: Back onto Home after a document load (a reload, a full navigation) re-ran this as a launch and
- * bounced the user straight back to the place they had just left.
+ * A document opened at a bare `/` is a launch — unless the browser reached it through history or a
+ * reload. The home loader canonicalizes `/?viewMode=…` to the bare `/` now, so Home's own URL and
+ * history entries are bare too: Back onto Home or reloading Home must keep the user on Home rather
+ * than re-running launch restore (which would bounce to the Stream Inbox or the last dock).
  */
 function isLaunch(url: Pick<URL, 'pathname' | 'search'>, navigationType: string | null): boolean {
-  return isBareRoot(url) && navigationType !== 'back_forward';
+  return isBareRoot(url) && navigationType !== 'back_forward' && navigationType !== 'reload';
 }
 
 /** How this document was reached (`navigate` | `reload` | `back_forward` | `prerender`), when known. */

@@ -32,6 +32,7 @@ import { MdSyncState } from '../../services/md-sync-service';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useContext } from './useContext';
 import { useLazyAsset } from './useLazyAsset';
+import { useAfterPrimaryContent } from '../primary-content';
 import { LazyAsset } from '../../lazy/LazyAsset';
 import { InstallState, type StatusRecord } from '../../entities/status-record';
 import type { LLMFundingStatus } from '../../services/llm-sources-service';
@@ -85,23 +86,26 @@ export function useWarnings() {
   // the global warnings context.
   // Checked in the background whenever the current project changes — the nav bar's setup button
   // says when it cannot run here yet.
+  const started = useAfterPrimaryContent();
   const projectId = context.project?.id ?? null;
   useEffect(() => {
+    if (!started) return;
     void refreshProjectReadiness(projectId);
     // Fetching dependency remotes is network work: in the background, after the readiness read.
     void checkProjectUpdatesOnce(projectId);
-  }, [projectId]);
+  }, [projectId, started]);
   // Markdown sync (syncmd): read on project change here, and again whenever git status is checked.
   useEffect(() => {
+    if (!started) return;
     void refreshMdSync(isDesktop ? projectId : null);
-  }, [isDesktop, projectId]);
+  }, [isDesktop, projectId, started]);
   const mdSync = useMdSync();
   // The backend answers `not_a_repo` first, so this is only ever true for a git project.
   const syncmdMissing =
     mdSync?.state === MdSyncState.UNAVAILABLE || mdSync?.state === MdSyncState.OUTDATED ? mdSync : null;
   // The setup answer the backend pushes on the project row (``local_status``): a skip, a credential, an app coming
   // up or a setup run ending reaches the nav bar's setup button without anyone asking again.
-  const setupValue = useProjectStatus(isDesktop ? projectId : null).part('setup')?.value;
+  const setupValue = useProjectStatus(isDesktop ? projectId : null, ['setup'], { enabled: started }).part('setup')?.value;
   useEffect(() => {
     if (setupValue) setProjectReadiness(setupValue as ProjectReadiness);
   }, [setupValue]);
@@ -113,11 +117,14 @@ export function useWarnings() {
   // Status and funding, both pushed by the backend on change: the warnings re-read them and
   // derive nothing of their own.
   // Desktop only: the hub has no box to ask, and the warnings below are desktop-only anyway.
-  const { data: statusRecord } = useLazyAsset(LazyAsset.Status, undefined, { enabled: isDesktop });
+  const { data: statusRecord } = useLazyAsset(LazyAsset.Status, undefined, {
+    enabled: isDesktop,
+    priority: 'background',
+  });
   const { data: funding } = useLazyAsset(
     LazyAsset.LlmFunding,
     { projectId: projectId ?? undefined },
-    { enabled: isDesktop },
+    { enabled: isDesktop, priority: 'background' },
   );
   const noHarnessFound = isNoHarnessFound(statusRecord);
   const unfundedReason = defaultHarnessUnfunded(funding);

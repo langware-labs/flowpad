@@ -60,6 +60,14 @@ describe('last place restore', () => {
     expect(await homeLoad()).toBeNull();
   });
 
+  it('reloading a bare `/` is not a launch: Home stays Home', async () => {
+    rememberLastPlace(SHELL, SHELL_URL);
+    forgetLastPlace();
+    resetLastPlaceRestoreForTests(LAUNCH_DOCUMENT, 'reload');
+
+    expect(await homeLoad()).toBeNull();
+  });
+
   it('a document opened anywhere but a bare `/` is not a launch (a reload)', async () => {
     rememberLastPlace(SHELL, SHELL_URL);
     resetLastPlaceRestoreForTests('http://flowpad.local/?viewMode=standard');

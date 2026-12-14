@@ -338,16 +338,22 @@ async function routeProcessPointer(
 ): Promise<void> {
   // Scope alignment is the RESOLVE phase's (`resolveShellRoute`), which ran before
   // this one and threw its redirect if the URL diverged from the process's
-  // project. By here the scopes match, so the runtime attaches under the right one.
+  // project. By here the scopes match and the process is already in cache.
+  // If explicit vibe mode has a restorable display pin, redirect BEFORE
+  // `loadProcess`'s re-expand/activate round-trips — the redirected display
+  // route owns its own load and binds the process via `useVibeWorkspaceSessionHost`.
+  const earlyDisplayUrl = restoreDisplayRedirect(processId, requestPath, carry);
+  if (earlyDisplayUrl) {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw redirect(earlyDisplayUrl);
+  }
   try {
     await loadProcess(processId);
     // The URL states its mode by here — `reconcileProcessScope` redirected a bare
     // one onto the session's remembered mode before any tab was minted.
     // Successful load — clear any prior runtime-error banner.
     dataContext.setTerminalRuntimeError(null);
-    // Restore AFTER the load: the process is in cache, and the scope has already
-    // been aligned above, so this only ever fires from a URL `reconcileProcessScope`
-    // has declared canonical — the two redirects can never ping-pong.
+    // Fallback restore after load in case the process was not cached before `loadProcess`.
     const displayUrl = restoreDisplayRedirect(processId, requestPath, carry);
     if (displayUrl) {
       // eslint-disable-next-line @typescript-eslint/only-throw-error

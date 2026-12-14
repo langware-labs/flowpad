@@ -3,7 +3,7 @@ import { useAsyncSdkInit } from '@src/hooks/use-async-sdk-init';
 import { trackEvent } from '@src/utils/analytics';
 import { loadGoogleTagManager } from '@src/utils/google-tag-manager';
 import { settleHeldSignUp, trackSignUpWhenConsented } from '@src/utils/pending-signup';
-import { config, dataContext, navigator } from '@sdk';
+import { config, dataContext, navigator, onDependencyLoaded } from '@sdk';
 import { useLocation } from 'react-router';
 import { useAuth, useGlobalEvents } from '@sdk/react/hooks';
 import { HarnessCapabilitiesProvider } from '@src/contexts/HarnessCapabilitiesContext';
@@ -14,20 +14,20 @@ import { flushAgentAutoLaunchWarning } from '@src/agents/agent-auto-launch-warni
 import { ActivityProgressModalRoot } from '@src/components/search-index/ActivityProgressModalRoot';
 import { ActivityDetailsModalRoot } from '@src/components/footer/ActivityDetailsModal';
 import { WikiModalRoot } from '@src/components/wiki-tip/WikiModalRoot';
-import { RunPreviewRoot } from '@src/components/runs/RunPreviewRoot';
+import { useRunPreviewStore } from '@src/components/runs/run-preview';
 import { FilePreviewRoot } from '@src/components/file-preview/FilePreviewRoot';
 import { DeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { InputPromptModal } from '@src/components/ui/input-prompt-modal';
 import { ImageAnnotatorRoot } from '@src/components/image-annotator/image-annotator-store';
-import { memo, useEffect, useRef } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef } from 'react';
 import { OAuthCodeFlowModal } from '@src/components/oauth/OAuthCodeFlowModal';
 import { GitHubDeviceFlowModal } from '@src/components/oauth/GitHubDeviceFlowModal';
 import { HarnessLoginModalRoot } from '@src/components/harness-login/HarnessLoginModal';
 import { LaunchFailureRoot } from '@src/components/launch-failure/LaunchFailureCard';
 import { UpgradeScreenRoot } from '@src/components/upgrade/UpgradeScreen';
 import { HarnessSignInDialogRoot } from '@src/components/harness-login/HarnessSignInDialog';
-import { ProjectLoadDialogRoot } from '@src/components/project-setup/ProjectLoadDialog';
-import { ProjectSetupDialogRoot } from '@src/components/project-setup/ProjectSetupDialog';
+import { openProjectLoad, useProjectLoadStore } from '@src/components/project-setup/project-load-store';
+import { useProjectSetupStore } from '@src/components/project-setup/project-setup-store';
 import { SourceSetupDialogRoot } from '@src/components/setup-wizard/SourceSetupDialog';
 import { MissingDependenciesDialogRoot } from '@src/components/project-home/MissingDependenciesDialog';
 import MigrateLegacyKeychain from '@src/components/migrate-legacy-keychain';
@@ -35,13 +35,14 @@ import { SessionTakenOverOverlay } from '@src/components/session-taken-over-over
 import { SnifferActiveNotice } from '@src/components/hooks/SnifferActiveNotice';
 import { SnifferProvider } from '@src/contexts/SnifferContext';
 import { RagRootsProvider } from '@src/hooks/use-rag-roots';
-import { FloatingChatProvider } from '@src/components/floating-chat';
+import { FloatingChatProvider } from '@src/components/floating-chat/FloatingChatContext';
 import { usePresenceReporter } from '@src/hooks/use-presence-reporter';
 import { useKeepAliveReporter } from '@src/hooks/use-keep-alive-reporter';
 import { useUiCommandListener } from '@src/hooks/use-ui-command-listener';
 import { useShowTargetListener } from '@src/hooks/use-show-target-listener';
 import { useSyncOsBadge } from '@src/hooks/useStreamInboxManager';
-import { Spotlight, useSpotlightHotkey } from '@src/components/spotlight';
+import { useSpotlightHotkey } from '@src/components/spotlight/useSpotlightHotkey';
+import { useSpotlightStore } from '@src/store/use-spotlight-store';
 import { JourneyController } from '@src/journey/JourneyController';
 import { IncomingDeepLink } from '@src/components/task-receive/IncomingDeepLink';
 import { UiTagEmitter } from '@src/tags/ui.onTag';
@@ -52,10 +53,92 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { queryClient } from '@sdk/lazy';
 import { PrimaryContentProvider } from '@sdk/react/primary-content';
 import { AddAssetDialogRoot } from '@src/components/install/AddAssetDialog';
-import { AskModalRoot } from '@src/components/ask/AskModal';
+import { useAskModalStore } from '@src/components/ask/ask-modal-store';
 import { WizardPopupRoot } from '@src/components/assets/editor/wizard/WizardPopupRoot';
 import { FirstRunGateRoot } from '@src/components/setup-incomplete/first-run-gate';
 import { UiActionRoot } from '@src/navigation/UiActionRoot';
+
+// Heavy global modal roots stay off the cold boot module graph until opened,
+// mirroring FilePreviewRoot: tiny store selectors live here while the modal
+// trees (search, run execution panels, ask forms, project setup) load on demand.
+const LazySpotlight = lazy(() => import('@src/components/spotlight/Spotlight').then((m) => ({ default: m.Spotlight })));
+const LazyRunPreviewRoot = lazy(() =>
+  import('@src/components/runs/RunPreviewRoot').then((m) => ({ default: m.RunPreviewRoot })),
+);
+const LazyAskModalRoot = lazy(() =>
+  import('@src/components/ask/AskModal').then((m) => ({ default: m.AskModalRoot })),
+);
+const LazyProjectSetupDialogRoot = lazy(() =>
+  import('@src/components/project-setup/ProjectSetupDialog').then((m) => ({ default: m.ProjectSetupDialogRoot })),
+);
+const LazyProjectLoadDialogRoot = lazy(() =>
+  import('@src/components/project-setup/ProjectLoadDialog').then((m) => ({ default: m.ProjectLoadDialogRoot })),
+);
+
+const SpotlightGate = () => {
+  const open = useSpotlightStore((s) => s.open);
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazySpotlight />
+    </Suspense>
+  );
+};
+
+const RunPreviewGate = () => {
+  const target = useRunPreviewStore((s) => s.payload);
+  if (!target) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyRunPreviewRoot />
+    </Suspense>
+  );
+};
+
+const AskModalGate = () => {
+  const open = useAskModalStore((s) => s.open);
+  const questionId = useAskModalStore((s) => s.payload);
+  if (!open || !questionId) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyAskModalRoot />
+    </Suspense>
+  );
+};
+
+const ProjectSetupDialogGate = () => {
+  const payload = useProjectSetupStore((s) => s.payload);
+  if (!payload) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyProjectSetupDialogRoot />
+    </Suspense>
+  );
+};
+
+const ProjectLoadDialogGate = () => {
+  const open = useProjectLoadStore((s) => s.open);
+  const payload = useProjectLoadStore((s) => s.payload);
+  useEffect(
+    () =>
+      onDependencyLoaded((dependency) => {
+        if (dependency.project_id && dependency.lifecycle && dependency.lifecycle.state !== 'ready') {
+          openProjectLoad({
+            projectId: dependency.project_id,
+            projectName: dependency.label || dependency.name,
+            initial: dependency.lifecycle,
+          });
+        }
+      }),
+    [],
+  );
+  if (!open || !payload) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyProjectLoadDialogRoot />
+    </Suspense>
+  );
+};
 
 // Bootstrap-error UX is handled by the router's root `errorElement`
 // (`<ErrorScreen/>` in `router.tsx`). The root loader (`loadRoot`) re-throws
@@ -164,7 +247,7 @@ const AppContent = memo(function AppContent({ children }: { children: React.Reac
         <DeleteAssetModal />
         <InputPromptModal />
         <ImageAnnotatorRoot />
-        <Spotlight />
+        <SpotlightGate />
         {/* What a smart-navigation action needs from the tree, and the dialogs it opens anywhere. */}
         <UiActionRoot />
         <UiTagEmitter />
@@ -176,12 +259,12 @@ const AppContent = memo(function AppContent({ children }: { children: React.Reac
         <ActivityProgressModalRoot />
         <ActivityDetailsModalRoot />
         <WikiModalRoot />
-        <RunPreviewRoot />
+        <RunPreviewGate />
         <FilePreviewRoot />
         {/* A ComputeOp `ask` raised on this live tab — see `use-ui-command-listener`.
             Mounted at the root like every other global overlay, so it opens over
             whatever page is showing rather than replacing it. */}
-        <AskModalRoot />
+        <AskModalGate />
         {/* A popup wizard (first-run setup) shown over the current page, which stays as it was. */}
         <WizardPopupRoot />
         {/* A project setup held for first-run setup carries on once that wizard is all green. */}
@@ -201,8 +284,8 @@ const AppContent = memo(function AppContent({ children }: { children: React.Reac
         {desk && <HarnessSignInDialogRoot />}
         {desk && (
           <>
-            <ProjectSetupDialogRoot />
-            <ProjectLoadDialogRoot />
+            <ProjectSetupDialogGate />
+            <ProjectLoadDialogGate />
           </>
         )}
         {desk && <SourceSetupDialogRoot />}

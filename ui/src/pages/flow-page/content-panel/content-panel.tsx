@@ -8,7 +8,6 @@ import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 
 import { PageId } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
-import { TabbedTerminal } from '@src/components/terminal';
 import { useActiveViewer } from '@src/hooks/flow-hooks';
 import { useViewerStore } from '@src/hooks/flow-hooks/useViewerStore';
 import { Tab, tabForDockKey } from '@sdk';
@@ -38,6 +37,7 @@ import { lazyWebglView } from '@src/components/graph-view/webglSupport';
 // Lazy-loaded dock views: only the active view is downloaded on cold route loads,
 // keeping non-shell trees (assets, conversation, milkdown, code-editor, hub views, …)
 // off the /dock/shell hydration critical path.
+const TabbedTerminal = lazy(() => import('@src/components/terminal/TabbedTerminal'));
 const OwnerLoadGate = lazy(() =>
   import('@src/components/project-setup/OwnerLoadGate').then((m) => ({ default: m.OwnerLoadGate })),
 );

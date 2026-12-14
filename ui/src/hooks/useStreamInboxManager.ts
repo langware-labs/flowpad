@@ -1,4 +1,5 @@
 import { ConnectionManager, dataManager, hubModeReady, StreamInboxManager, isHubOnly, TypeId } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEffect, useRef, useState } from 'react';
 import { useEntity } from './entity-hooks/useEntity';
 
@@ -19,6 +20,7 @@ import { useEntity } from './entity-hooks/useEntity';
  *     but updates missed while disconnected are not replayed.
  */
 export function useStreamInboxManager(): { unread: number; unclassified: number } {
+  const started = useAfterPrimaryContent();
   const [uuid, setUuid] = useState<string | null>(null);
 
   const { data, refetch } = useEntity<StreamInboxManager>(uuid ? new TypeId(StreamInboxManager.type, uuid) : null, { watch: true });
@@ -26,6 +28,7 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
   refetchRef.current = refetch;
 
   useEffect(() => {
+    if (!started) return;
     let cancelled = false;
     let listening = false;
     const cm = ConnectionManager.getInstance();
@@ -56,7 +59,7 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
       cancelled = true;
       if (listening) cm.off('on_open', onOpen);
     };
-  }, []);
+  }, [started]);
 
   const manager = data as StreamInboxManager | null;
   return { unread: manager?.unread ?? 0, unclassified: manager?.unclassified ?? 0 };

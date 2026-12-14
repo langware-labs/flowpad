@@ -1218,6 +1218,21 @@ class SQLiteDBDriver(DBDriver):
             result = await session.execute(text(sql), bindings)
             return result.scalar() or 0
 
+    async def count_entities_grouped_by_type(
+        self,
+        scope: "object | None" = None,
+    ) -> dict[str, int]:
+        """Count entities grouped by type in one query, optionally filtered by ScopeFilter."""
+        if not self.session_factory:
+            return {}
+        bindings: dict = {}
+        scope_clause = self._scope_sql_clause(scope, bindings, None)
+        where = (" WHERE " + scope_clause.lstrip(" AND ")) if scope_clause else ""
+        sql = f"SELECT type, COUNT(*) FROM entities{where} GROUP BY type"
+        async with self._session_ctx(write=False) as session:
+            result = await session.execute(text(sql), bindings)
+            return {str(row[0]): int(row[1] or 0) for row in result.fetchall()}
+
     async def count_nested_entities_by_type(
         self,
         parent_types: "tuple[str, ...] | list[str]",

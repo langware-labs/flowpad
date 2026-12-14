@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
+import { PrimaryContentFallback, PrimaryContentRegion } from '@sdk/react/primary-content';
 import { CollapsedSidebar } from '@src/components/collapsed-sidebar';
 import { RailEntriesProvider } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { TopNavBar } from '@src/components/top-nav-bar/TopNavBar';
@@ -100,25 +100,27 @@ export default function FlowPage() {
                 }
               >
                 {fullScreen && <TabFullScreenExit />}
-                {layout === DockLayout.ASSET_WORKSPACE ? (
-                  <Suspense fallback={<PrimaryContentFallback />}>
-                    <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
-                  </Suspense>
-                ) : layout === DockLayout.VIBE_WORKSPACE && vibeSession ? (
-                  <Suspense fallback={<PrimaryContentFallback />}>
-                    <VibeWorkspace session={vibeSession} />
-                  </Suspense>
-                ) : layout === DockLayout.VIBE_NO_PROCESS ? (
-                  <Suspense fallback={<PrimaryContentFallback />}>
-                    <VibeNoProcessWorkspace />
-                  </Suspense>
-                ) : layout === DockLayout.VIBE_NEW_CHAT ? (
-                  <Suspense fallback={<PrimaryContentFallback />}>
-                    <VibeNewChat />
-                  </Suspense>
-                ) : (
-                  <ContentPanel />
-                )}
+                <PrimaryContentRegion>
+                  {layout === DockLayout.ASSET_WORKSPACE ? (
+                    <Suspense fallback={<PrimaryContentFallback />}>
+                      <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
+                    </Suspense>
+                  ) : layout === DockLayout.VIBE_WORKSPACE && vibeSession ? (
+                    <Suspense fallback={<PrimaryContentFallback />}>
+                      <VibeWorkspace session={vibeSession} />
+                    </Suspense>
+                  ) : layout === DockLayout.VIBE_NO_PROCESS ? (
+                    <Suspense fallback={<PrimaryContentFallback />}>
+                      <VibeNoProcessWorkspace />
+                    </Suspense>
+                  ) : layout === DockLayout.VIBE_NEW_CHAT ? (
+                    <Suspense fallback={<PrimaryContentFallback />}>
+                      <VibeNewChat />
+                    </Suspense>
+                  ) : (
+                    <ContentPanel />
+                  )}
+                </PrimaryContentRegion>
               </div>
             </TabStripOwnedAbove.Provider>
 

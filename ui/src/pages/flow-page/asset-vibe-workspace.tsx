@@ -1,3 +1,4 @@
+import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
@@ -7,15 +8,23 @@ import { openActiveDisplay } from '@src/navigation/open-active-display';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@src/components/ui/resizable';
 import type { ImperativePanelGroupHandle, ImperativePanelHandle } from 'react-resizable-panels';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { WorkspaceChildStrip } from './workspace-child-strip';
-import { VibeChatPane } from './vibe-chat-pane';
-import { WorkspaceSessionPane } from './workspace-session-pane';
-import { VibeNoProcessPane } from './vibe-no-process-pane';
 import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
+
+// Lazy-loaded so the document pane (`ContentPanel`) mounts immediately without
+// waiting on the chat/composer/model-selector tree — and Standard mode never
+// downloads the chat pane at all.
+const VibeChatPane = lazy(() => import('./vibe-chat-pane').then((m) => ({ default: m.VibeChatPane })));
+const WorkspaceSessionPane = lazy(() =>
+  import('./workspace-session-pane').then((m) => ({ default: m.WorkspaceSessionPane })),
+);
+const VibeNoProcessPane = lazy(() =>
+  import('./vibe-no-process-pane').then((m) => ({ default: m.VibeNoProcessPane })),
+);
 
 interface AssetVibeWorkspaceProps {
   chatBeside: boolean;
@@ -217,15 +226,17 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
           ].join(' ')}
         >
           {chatBeside ? (
-            session ? (
-              <WorkspaceSessionPane
-                process={process}
-                tabKey={session.processDock.tabHash}
-                chat={<VibeChatPane process={process} workContext={workContext} />}
-              />
-            ) : (
-              <VibeNoProcessPane />
-            )
+            <Suspense fallback={<PrimaryContentFallback />}>
+              {session ? (
+                <WorkspaceSessionPane
+                  process={process}
+                  tabKey={session.processDock.tabHash}
+                  chat={<VibeChatPane process={process} workContext={workContext} />}
+                />
+              ) : (
+                <VibeNoProcessPane />
+              )}
+            </Suspense>
           ) : null}
         </div>
       </ResizablePanel>

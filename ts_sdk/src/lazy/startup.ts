@@ -14,12 +14,13 @@ export async function prefetchStartupAssets(): Promise<void> {
   const { dataContext } = await import('../FlowSync/context');
   const { isHubOnly } = await import('../utils/hub-runtime');
   const scope = defaultScopeFilter(dataContext.project?.id);
-  await Promise.all([
-    ...startupLazyAssets.map(asset => lazyAssets.prefetch(asset)),
-    lazyAssets.prefetch(LazyAsset.IndexStatus), // Global footer; a separate scoped entry is intentional.
-    ...(!isHubOnly() ? [
-      lazyAssets.prefetch(LazyAsset.IndexStatus, { scope }),
-      lazyAssets.prefetch(LazyAsset.AssetStats, { scope }),
-    ] : []),
-  ]);
+  // Stagger the heavy index/stats endpoints after the light startup assets so
+  // background prefetches don't saturate the local server alongside interactive
+  // actions triggered right after first paint.
+  await Promise.all(startupLazyAssets.map(asset => lazyAssets.prefetch(asset)));
+  await lazyAssets.prefetch(LazyAsset.IndexStatus); // Global footer; a separate scoped entry is intentional.
+  if (!isHubOnly()) {
+    await lazyAssets.prefetch(LazyAsset.IndexStatus, { scope });
+    await lazyAssets.prefetch(LazyAsset.AssetStats, { scope });
+  }
 }
