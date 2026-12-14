@@ -6,7 +6,7 @@ import { SessionStatus, sessionStatusLabel, type Agent, type AgenticProcess, typ
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
-import { createSubagentTracker, lastWords, type Subagent, type SubagentTracker } from '@src/components/floating-chat/subagents';
+import { createSubagentTracker, hasOutput, lastWords, type Subagent, type SubagentTracker } from '@src/components/floating-chat/subagents';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
 import { useClock } from '@src/hooks/useActivity';
 import { cn } from '@src/lib/utils';
@@ -59,15 +59,18 @@ export function SubagentList({
           key={agent.id}
           data-testid="subagent-entry"
           className={cn(
-            'flex w-full flex-shrink-0 items-center rounded-lg hover:bg-muted/60',
+            'flex w-full flex-shrink-0 items-center rounded-lg',
+            hasOutput(agent) && 'hover:bg-muted/60',
             agent.id === selectedId && 'bg-muted',
           )}
         >
+          {/* Nothing to open while its CLI has streamed none of its output. */}
           <button
             type="button"
             aria-pressed={agent.id === selectedId}
+            disabled={!hasOutput(agent)}
             onClick={() => onSelect(agent.id)}
-            className="flex min-w-0 flex-1 flex-col px-2 py-1 text-start text-xs"
+            className="flex min-w-0 flex-1 flex-col px-2 py-1 text-start text-xs disabled:cursor-default"
           >
             <span className="w-full truncate font-medium">{agent.name}</span>
             {stateOf(agent, turnActive) === 'running' ? (
@@ -133,7 +136,7 @@ function OneSubagentStream({ items, agent, onBack, runningAs, process }: Subagen
         </button>
         <span className="min-w-0 truncate font-medium">{agent.name}</span>
       </div>
-      {agent.events.length === 0 && (
+      {!hasOutput(agent) && (
         <p className="text-xs text-muted-foreground">
           <Trans>Live output is not available for this subagent.</Trans>
         </p>

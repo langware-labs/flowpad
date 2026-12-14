@@ -54,6 +54,12 @@ export function lastWords(agent: Subagent): string {
   return (/<task_result>([\s\S]*?)<\/task_result>/.exec(text)?.[1] ?? text).trim();
 }
 
+/** Whether its own stream has anything to show beyond its turn's RESULT and END: a CLI that streams
+ * none of a subagent's output (Codex, OpenCode) leaves it only those. */
+export function hasOutput(agent: Subagent): boolean {
+  return agent.events.some((fd) => fd.elementType !== FlowElementTypes.RESULT && fd.elementType !== FlowElementTypes.END);
+}
+
 function isTurnStart(fd: FlowData): boolean {
   return fd.elementType === FlowElementTypes.USER_MESSAGE && fd.attributes['is-meta'] !== 'true';
 }
