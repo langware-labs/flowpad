@@ -7,12 +7,27 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from flow_sdk.fs_store.operations.claude_settings import claude_json_path
 from flow_sdk.instance_settings import get_instance_settings
 
+
+class ClaudeJsonStamp(NamedTuple):
+    """Which ``.claude.json`` was read, and the version of it: a change to any field invalidates the cache."""
+
+    path: Path
+    mtime_ns: int
+    size: int
+
+
+class CachedProjects(NamedTuple):
+    stamp: ClaudeJsonStamp
+    projects: dict
+
+
 #: ``.claude.json``'s projects map, kept until the file changes (it is megabytes, and read per worktree launch).
-_cached: tuple[tuple[Path, int, int], dict] | None = None
+_cached: CachedProjects | None = None
 
 
 def _projects() -> dict:
@@ -22,15 +37,15 @@ def _projects() -> dict:
         stat = path.stat()
     except OSError:
         return {}
-    key = (path, stat.st_mtime_ns, stat.st_size)
-    if _cached is None or _cached[0] != key:
+    stamp = ClaudeJsonStamp(path, stat.st_mtime_ns, stat.st_size)
+    if _cached is None or _cached.stamp != stamp:
         try:
             settings = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         projects = settings.get("projects") if isinstance(settings, dict) else None
-        _cached = (key, projects if isinstance(projects, dict) else {})
-    return _cached[1]
+        _cached = CachedProjects(stamp, projects if isinstance(projects, dict) else {})
+    return _cached.projects
 
 
 def claude_trusts(workdir: str | None) -> bool:
