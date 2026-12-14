@@ -206,7 +206,23 @@ def _capture_reference_screen_sync() -> dict:
     """Blocking reference capture — runs in a thread executor."""
     import signal
 
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE"))}
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
+    from flow_sdk.instance_settings import get_instance_settings
+
+    # Pre-trust FLOWPAD_TEMP_DIR and dismiss one-time launch prompts via the
+    # same launch-prep path AgenticProcess uses, so the raw reference spawn
+    # reaches Claude's composer instead of stopping on the folder-trust or
+    # auto-mode default prompt.
+    ClaudeAgentOptions(permission_mode="bypassPermissions").prepare_launch(FLOWPAD_TEMP_DIR)
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_"))
+    }
+    settings = get_instance_settings()
+    if settings.claude_home != settings.user_home / ".claude":
+        env["CLAUDE_CONFIG_DIR"] = str(settings.claude_home)
     proc = ptyprocess.PtyProcess.spawn(
         ["claude", "--dangerously-skip-permissions"],
         cwd=FLOWPAD_TEMP_DIR,
