@@ -545,7 +545,7 @@ class LLMEndpoint(Entity):
     def _hub_invoke_url(self) -> str:
         from flow_sdk.instance_settings.llm_endpoint import hub_origin  # noqa: PLC0415
 
-        origin = hub_origin()
+        origin = hub_origin(str(self.typeid))
         return f"{origin}{self.invoke_path()}" if origin else ""
 
     async def create_completion(self, system: str, user: str, **kwargs: Any) -> Any:
