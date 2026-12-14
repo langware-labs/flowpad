@@ -5,7 +5,7 @@ into that walk's ``skip`` decision and its tuples into ``WalkEntry`` values."""
 from __future__ import annotations
 
 from pathlib import Path, PurePath
-from typing import Iterator
+from typing import Iterator, Sequence
 
 from flow_sdk.diskio.contract import StreamEnd, WalkEntry, WalkPolicy
 from flow_sdk.diskio.python._stream import unreadable, with_end
@@ -17,17 +17,23 @@ _SKIP_SEGMENTS: tuple[tuple[str, str], ...] = ((".claude", "worktrees"),)
 
 
 def walk_policy(
-    *, gitignore: bool = True, denylist: bool = True, file_exts: tuple[str, ...] | None = None,
+    *,
+    gitignore: bool = True,
+    denylist: bool = True,
+    file_exts: tuple[str, ...] | None = None,
+    extra_deny_basenames: Sequence[str] = (),
 ) -> WalkPolicy:
     """The policy ``gitignore_walk(root, gitignore=, denylist=)`` walks under —
     the three lists filled from ``fs_store/gitignore.py``, never copied into the
     contract. With ``gitignore=True`` the denylist applies whatever ``denylist``
     says, exactly as ``is_ignored`` consults it first."""
     listed = gitignore or denylist
+    denied = set(_WALK_IGNORED) if listed else set()
+    denied.update(extra_deny_basenames)
     return WalkPolicy(
         gitignore=gitignore,
         file_exts=file_exts,
-        deny_basenames=tuple(sorted(_WALK_IGNORED)) if listed else (),
+        deny_basenames=tuple(sorted(denied)),
         skip_segments=_SKIP_SEGMENTS if listed else (),
         force_include=tuple(sorted(_FORCE_INCLUDE)) if gitignore else (),
     )

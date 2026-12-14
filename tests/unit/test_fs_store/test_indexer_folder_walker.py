@@ -201,3 +201,57 @@ async def test_folder_is_transient_not_persisted(tmp_path: Path) -> None:
             "every walked directory"
         )
         assert info.identity_carrier is None
+
+
+@pytest.mark.asyncio
+async def test_folder_walker_prunes_agentic_assets_while_repo_walker_still_finds_them(tmp_path: Path) -> None:
+    """``agentic-assets/`` is owned by ``repo_assets_fn``, never by the FOLDER
+    scaffold walk. Pruning it keeps per-type scans (e.g. ``?type=skill``) from
+    traversing tens of thousands of repo-asset record folders while repo assets
+    and project skills remain fully discovered."""
+    (tmp_path / ".claude" / "skills" / "hello").mkdir(parents=True)
+    (tmp_path / ".claude" / "skills" / "hello" / "SKILL.md").write_text(
+        "---\nname: hello\n---\n# hello\n", encoding="utf-8",
+    )
+    (tmp_path / "tools" / "loose-skill").mkdir(parents=True)
+    (tmp_path / "tools" / "loose-skill" / "SKILL.md").write_text(
+        "---\nname: loose-skill\n---\n# loose\n", encoding="utf-8",
+    )
+    # Thousands-style repo-asset leaf folders under agentic-assets/
+    for i in range(5):
+        leaf = tmp_path / "agentic-assets" / "qa_test_case" / f"case-{i}"
+        leaf.mkdir(parents=True)
+        (leaf / "qa_test_case.json").write_text('{"name": "case"}\n', encoding="utf-8")
+    agent_dir = tmp_path / "agentic-assets" / "agent" / "helper"
+    agent_dir.mkdir(parents=True)
+    (agent_dir / "agent.json").write_text(
+        '{"type": "agent", "name": "helper", "worker_type": "claude"}\n', encoding="utf-8",
+    )
+
+    indexer = build_default_indexer()
+    root = FSRef(tmp_path, record_type=RecordType.REAL_PROJECT_CWD, scope="project", read_only=True)
+
+    # 1. Per-type skill scan must not descend into agentic-assets/ at all, yet finds both skills.
+    skill_refs = await indexer.scan(IndexerOptions(
+        verbose=False,
+        roots=(root,),
+        types=[RecordType.SKILL],
+        gitignore=True,
+    ))
+    walked_folders = [r.path for r in skill_refs if r.record_type == RecordType.FOLDER]
+    assert not any("agentic-assets" in p for p in walked_folders), (
+        f"project_folder_walker_fn descended into agentic-assets/: {walked_folders}"
+    )
+    found_skills = {Path(r.path).name for r in skill_refs if r.record_type == RecordType.SKILL}
+    assert found_skills == {"hello", "loose-skill"}
+
+    # 2. Repo-asset scan still discovers assets inside agentic-assets/ via repo_assets_fn.
+    agent_refs = await indexer.scan(IndexerOptions(
+        verbose=False,
+        roots=(root,),
+        types=[RecordType.AGENT],
+        gitignore=True,
+    ))
+    found_agents = {Path(r.path).name for r in agent_refs if r.record_type == RecordType.AGENT}
+    assert found_agents == {"helper"}
+
