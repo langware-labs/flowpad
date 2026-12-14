@@ -276,6 +276,20 @@ async def _real_home_for_cli_subprocess_tests(request, _rebind_session_db_driver
         yield
 
 
+@pytest.fixture(autouse=True)
+def _seed_claude_launch_answers(request) -> None:
+    """Answer Claude's launch prompts for the tests that spawn it, as the person would on the launch card.
+
+    Flowpad leaves folder trust, first-run setup and the bypass-permissions warning to the person, so a fresh
+    Claude home (``FLOWPAD_CLAUDE_HOME``) stops at the first one instead of reaching the composer. Most of these
+    tests launch in their ``tmp_path`` or a folder below it, which Claude's trust of ``tmp_path`` covers.
+    """
+    if request.path.stem in _REAL_HOME_TEST_MODULES:
+        from flow_sdk.fs_store.operations.claude_settings import write_claude_flags
+
+        write_claude_flags(trust_folders=[str(request.getfixturevalue("tmp_path"))], onboarding=True, bypass=True)
+
+
 from tests.api.conftest import (  # noqa: F401, E402
     _rebind_session_db_driver,
     bootstrap_payload,

@@ -206,14 +206,14 @@ def _capture_reference_screen_sync() -> dict:
     """Blocking reference capture — runs in a thread executor."""
     import signal
 
-    from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
+    from flow_sdk.fs_store.operations.claude_settings import write_claude_flags
     from flow_sdk.instance_settings import get_instance_settings
 
-    # Pre-trust FLOWPAD_TEMP_DIR and dismiss one-time launch prompts via the
-    # same launch-prep path AgenticProcess uses, so the raw reference spawn
-    # reaches Claude's composer instead of stopping on the folder-trust or
-    # auto-mode default prompt.
-    ClaudeAgentOptions(permission_mode="bypassPermissions").prepare_launch(FLOWPAD_TEMP_DIR)
+    # Answer Claude's launch prompts for FLOWPAD_TEMP_DIR (the reference spawn's and every
+    # iteration's workdir) as the person would on the launch card: Flowpad leaves folder
+    # trust, first-run setup and the bypass warning to them, so a fresh Claude home would
+    # stop there instead of reaching the composer.
+    write_claude_flags(trust_folders=[FLOWPAD_TEMP_DIR], onboarding=True, bypass=True)
 
     env = {
         k: v

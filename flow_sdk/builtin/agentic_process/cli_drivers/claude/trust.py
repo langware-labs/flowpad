@@ -1,6 +1,6 @@
-"""Claude Code's workspace trust and launch preparation. A workdir's trust stays the person's step in Claude's
-prompt; the folders Flowpad itself mounts with ``--add-dir`` (its own folders and the project's dependencies) are
-trusted before launch, and Claude's one-time launch prompts are answered."""
+"""Claude Code's workspace trust and launch preparation. A workdir's trust, like Claude's first-run setup and its
+bypass-permissions warning, stays the person's step in Claude's prompt; the folders Flowpad itself mounts with
+``--add-dir`` (its own folders and the project's dependencies) are trusted before launch."""
 
 from __future__ import annotations
 
@@ -8,20 +8,11 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from flow_sdk.fs_store.operations.claude_settings import claude_json_path, claude_settings_json_path
+from flow_sdk.fs_store.operations.claude_settings import claude_json_path
 from flow_sdk.instance_settings import get_instance_settings
 
 #: Parsed ``.claude.json`` snapshot, kept until the file changes (it is megabytes, and read per launch).
 _cached: tuple[tuple[Path, int, int], dict] | None = None
-
-
-def _skip_dangerous_prompt_accepted() -> bool:
-    path = claude_settings_json_path(get_instance_settings())
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return bool(isinstance(data, dict) and data.get("skipDangerousModePermissionPrompt"))
 
 
 def _settings_data() -> dict:
@@ -89,31 +80,19 @@ def trust_mounted_dirs(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) 
         write_claude_flags(trust_folders=[str(f) for f in wanted])
 
 
-def prepare_claude_launch(
-    add_dirs: Sequence[str],
-    dependency_dirs: Sequence[str],
-    *,
-    bypass: bool = False,
-) -> None:
-    """Trust the folders Flowpad mounts (``trust_mounted_dirs``) and suppress one-time interactive launch prompts.
+def prepare_claude_launch(add_dirs: Sequence[str], dependency_dirs: Sequence[str]) -> None:
+    """Trust the folders Flowpad mounts (``trust_mounted_dirs``) and mark Claude's auto-mode default nudge seen.
 
-    The workdir is not trusted here: accepting its trust prompt is the person's step. The prompt flags are written
-    only when ``.claude.json`` does not record them yet.
+    The workdir is not trusted here, and first-run setup and the bypass-permissions warning are not answered: those
+    are the person's steps (the launch card's fixes). The nudge flag is written only when ``.claude.json`` does not
+    record it yet.
     """
     from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
 
     trust_mounted_dirs(add_dirs, dependency_dirs)
     settings = _settings_data()
 
-    need_onboarding = not settings.get("hasCompletedOnboarding")
-    need_bypass = bool(
-        bypass and (not settings.get("bypassPermissionsModeAccepted") or not _skip_dangerous_prompt_accepted())
-    )
     need_auto_nudge = not settings.get("hasSeenAutoDefaultNudge")
 
-    if need_onboarding or need_bypass or need_auto_nudge:
-        write_claude_flags(
-            onboarding=need_onboarding,
-            bypass=need_bypass,
-            dismiss_auto_mode_nudge=need_auto_nudge,
-        )
+    if need_auto_nudge:
+        write_claude_flags(dismiss_auto_mode_nudge=need_auto_nudge)

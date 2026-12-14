@@ -146,15 +146,28 @@ def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(m
     custom_json = claude_home / ".claude.json"
     assert custom_json.exists()
     written = json.loads(custom_json.read_text(encoding="utf-8"))
-    assert written["hasCompletedOnboarding"] is True
-    assert written["bypassPermissionsModeAccepted"] is True
+    # First-run setup and the bypass warning stay the person's answers, given on the launch card.
+    assert "hasCompletedOnboarding" not in written
+    assert "bypassPermissionsModeAccepted" not in written
     assert written["hasSeenAutoDefaultNudge"] is True
-    settings_json = claude_home / "settings.json"
-    assert settings_json.exists()
-    assert json.loads(settings_json.read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"] is True
+    assert not (claude_home / "settings.json").exists()
     # The workdir's trust is the person's step; an added folder that is not Flowpad's still gets Claude's prompt.
     assert trust.claude_trusts(str(workdir)) is False
     assert trust.claude_trusts(str(extra)) is False
+
+
+async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_home(monkeypatch, tmp_path):
+    """The launch card's Allow: Claude Code 2.1+ reads the bypass answer from ``<claude_home>/settings.json``."""
+    home, claude_home = tmp_path / "home", tmp_path / "custom_claude"
+    for d in (home, claude_home):
+        d.mkdir()
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: NS(user_home=home, claude_home=claude_home))
+
+    await screen.apply_launch_fix("accept_bypass", None)
+
+    assert json.loads((claude_home / ".claude.json").read_text(encoding="utf-8"))["bypassPermissionsModeAccepted"]
+    assert json.loads((claude_home / "settings.json").read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"]
+    assert not (home / ".claude.json").exists()
 
 
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
