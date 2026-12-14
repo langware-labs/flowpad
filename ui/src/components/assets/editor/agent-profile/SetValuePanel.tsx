@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, SecretScope, type ActiveVault, type VaultKeyCheck } from '@sdk';
+import { credentialsService, SecretScope, VaultKeyAnswer, type ActiveVault, type VaultKeyCheck } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -16,9 +16,13 @@ import { errorMessage } from '@src/lib/error-message';
 import type { EnvRef, EnvRow } from './DeploymentEnvironmentTable';
 import { SecretManagerSettingsCard } from './SecretManagerSettingsCard';
 
-type Mode = 'manager' | 'direct';
+/** Where a row's value comes from: a key in a secret manager's vault, or typed here. */
+export enum ValueSource {
+  Manager = 'manager',
+  Direct = 'direct',
+}
 
-export type SavedValue = { mode: 'direct'; value: string } | { mode: 'manager'; ref: EnvRef };
+export type SavedValue = { mode: ValueSource.Direct; value: string } | { mode: ValueSource.Manager; ref: EnvRef };
 
 /** The way a deployed agent reads the value from its machine: the SDK's own call, shown so nobody has to guess. */
 const sdkSnippet = (variable: string) =>
@@ -40,7 +44,7 @@ export function SetValuePanel({
   onSave: (value: SavedValue) => void;
 }) {
   const { t } = useLingui();
-  const [mode, setMode] = useState<Mode>(typed ? 'direct' : 'manager');
+  const [mode, setMode] = useState<ValueSource>(typed ? ValueSource.Direct : ValueSource.Manager);
   const [value, setValue] = useState(typed);
   const [vaults, setVaults] = useState<ActiveVault[] | null>(null);
   const [vault, setVault] = useState(ref_?.vault ?? '');
@@ -79,7 +83,7 @@ export function SetValuePanel({
   };
 
   const chosen = vaults?.find((v) => v.name === vault) ?? null;
-  const canSave = mode === 'direct' ? value.length > 0 : vault !== '' && key.trim() !== '';
+  const canSave = mode === ValueSource.Direct ? value.length > 0 : vault !== '' && key.trim() !== '';
 
   if (settingsOpen)
     return (
@@ -95,10 +99,10 @@ export function SetValuePanel({
     <div className="flex flex-col gap-3" data-testid="set-value-panel">
       <div className="flex items-center justify-between">
         <span className="font-mono text-sm">{row.variable}</span>
-        <SegmentedControl<Mode>
+        <SegmentedControl<ValueSource>
           options={[
-            ['manager', t`Secret manager`],
-            ['direct', t`Direct`],
+            [ValueSource.Manager, t`Secret manager`],
+            [ValueSource.Direct, t`Direct`],
           ]}
           value={mode}
           onChange={(next) => {
@@ -109,7 +113,7 @@ export function SetValuePanel({
           ariaLabel={t`Where the value comes from`}
         />
       </div>
-      {mode === 'direct' ? (
+      {mode === ValueSource.Direct ? (
         <>
           <Input
             type="password"
@@ -121,6 +125,34 @@ export function SetValuePanel({
             onChange={(e) => setValue(e.target.value)}
             data-testid="set-value-direct"
           />
+          {row.hubMade && (
+            <label className="w-fit cursor-pointer text-xs text-muted-foreground underline">
+              <Trans>Upload the JSON key file</Trans>
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                data-testid="set-value-upload"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const text = typeof reader.result === 'string' ? reader.result : '';
+                    try {
+                      JSON.parse(text);
+                      setProblem(null);
+                      setValue(text.trim());
+                    } catch {
+                      setProblem(t`That file is not a JSON key.`);
+                    }
+                  };
+                  reader.readAsText(file);
+                }}
+              />
+            </label>
+          )}
           <p className="text-xs text-muted-foreground">
             {row.hubMade ? (
               <Trans>Paste a JSON key of a read-only service account from your own cloud project.</Trans>
@@ -128,6 +160,7 @@ export function SetValuePanel({
               <Trans>Sent with the Launch. A secret manager is safer.</Trans>
             )}
           </p>
+          {problem && <p className="text-xs text-destructive">{problem}</p>}
         </>
       ) : (
         <>
@@ -181,7 +214,7 @@ export function SetValuePanel({
             >
               {answer.found ? (
                 <Trans>Found in {vault}.</Trans>
-              ) : answer.reason === 'not_signed_in' ? (
+              ) : answer.reason === VaultKeyAnswer.NOT_SIGNED_IN ? (
                 <Trans>
                   {chosen?.manager_title ?? vault} is not signed in on this machine.{' '}
                   <button
@@ -191,11 +224,16 @@ export function SetValuePanel({
                       void credentialsService
                         .vaultAccess(projectId, { name: vault, scope: chosen?.scope ?? SecretScope.PROJECT }, 'open')
                         .then(test)
+                        .catch((e) => setProblem(errorMessage(e, t`Could not open the vault.`)))
                     }
                   >
                     Open it
                   </button>
                 </Trans>
+              ) : answer.reason === VaultKeyAnswer.UNKNOWN_VAULT ? (
+                <Trans>This project has no vault named {vault}.</Trans>
+              ) : answer.reason === VaultKeyAnswer.NO_KEY ? (
+                <Trans>Enter the key to look up in {vault}.</Trans>
               ) : (
                 <Trans>Not found in {vault}.</Trans>
               )}
@@ -223,7 +261,11 @@ export function SetValuePanel({
           size="sm"
           disabled={!canSave}
           onClick={() =>
-            onSave(mode === 'direct' ? { mode: 'direct', value } : { mode: 'manager', ref: { vault, key: key.trim() } })
+            onSave(
+              mode === ValueSource.Direct
+                ? { mode: ValueSource.Direct, value }
+                : { mode: ValueSource.Manager, ref: { vault, key: key.trim() } },
+            )
           }
           data-testid="set-value-save"
         >

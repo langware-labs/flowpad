@@ -16,10 +16,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, field_validator
 
+from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.credential_contract import is_valid_environment
 from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
@@ -60,9 +62,9 @@ class DeployRequest(DataSpec):
     provider: str = ""
     environment: Optional[str] = None
     token_allocation: Optional[TokenAllocationSpec] = None
-    #: The cloud box size for THIS deploy (``sm`` | ``md`` | ``lg``); empty: the main agent's ``machine_size``.
+    #: The cloud box size for THIS deploy; empty: the main agent's ``machine_size``.
     #: Sent with the deploy, never written into agent.json: a deploy must not dirty the checkout it deploys.
-    machine_size: Optional[Literal["sm", "md", "lg"]] = None
+    machine_size: Optional[DeployMachineSize] = None
     #: The planned placement this deploy is for (the one a refused deploy named); empty: a new one.
     deployment_id: Optional[str] = None
     #: Values typed in the deploy dialog, ``{credential: {variable: value}}``: stored on the placement before
@@ -229,25 +231,38 @@ async def _unplaced(ctx: DeployContext) -> Optional[str]:
     return str(row.id) if row.main_agent_id == _main_typeid(ctx) else None
 
 
+async def _shared_placements(ctx: DeployContext, rows: Optional[list] = None) -> list["Deployment"]:
+    """The main agent's shared placements of the project (``rows``, default: all of them): not private, not a
+    per-person template. Empty for a deploy with no agent or a private one — those never meet another placement."""
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+
+    if ctx.agent is None or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
+        return []
+    if rows is None:
+        rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
+    return [
+        row
+        for row in rows
+        if row is not None
+        and row.main_agent_id == _main_typeid(ctx)
+        and row.agent_mode != AgentMode.PRIVATE
+        and not row.template_deployment_id
+    ]
+
+
 async def _placed_in_other_environment(ctx: DeployContext) -> Optional["Deployment"]:
     """The main agent's shared placement on this deploy's provider in another environment than the one asked for.
     A deploy naming its row, or a private one (a template per environment), never meets it."""
     from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
-    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
 
-    if ctx.agent is None or ctx.deployment_id or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
+    if ctx.deployment_id:
         return None
     provider = ctx.provider or DEFAULT_CLOUD_PROVIDER
-    rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
     return next(
         (
             row
-            for row in rows
-            if row.main_agent_id == _main_typeid(ctx)
-            and row.target.provider == provider
-            and row.agent_mode != AgentMode.PRIVATE
-            and not row.template_deployment_id
-            and row.environment != ctx.environment
+            for row in await _shared_placements(ctx)
+            if row.target.provider == provider and row.environment != ctx.environment
         ),
         None,
     )
@@ -261,25 +276,17 @@ async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
     from flow_sdk.config import ComputeProviderType  # noqa: PLC0415
 
-    if ctx.agent is None or ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE:
-        return None
     node_id = ctx.mode_fields.get("node_id")
+    rows = None
     if ctx.deployment_id:
         # A named deployment with no provider and no node is a redeploy of it, wherever it is.
         if not node_id and not ctx.provider:
             return None
         rows = [await Deployment.get_by_id(ctx.deployment_id)]
-    else:
-        rows = await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
     placed = [
         row
-        for row in rows
-        if row is not None
-        and row.main_agent_id == _main_typeid(ctx)
-        and row.target.provider != ComputeProviderType.LOCAL
-        and row.compute_node_id
-        and row.agent_mode != AgentMode.PRIVATE
-        and not row.template_deployment_id
+        for row in await _shared_placements(ctx, rows)
+        if row.target.provider != ComputeProviderType.LOCAL and row.compute_node_id
     ]
     if node_id:
         return None if any(row.compute_node_id == node_id for row in placed) else next(iter(placed), None)
@@ -374,7 +381,7 @@ async def _store_vault_refs(ctx: DeployContext) -> None:
 
     typed = {var for values in (ctx.values or {}).values() for var in values}
     picked = {
-        var: {"vault": ref.vault, "key": ref.key}
+        var: SecretRefSpec.model_validate(ref)
         for refs in (ctx.references or {}).values()
         for var, ref in refs.items()
         if var not in typed
@@ -383,17 +390,47 @@ async def _store_vault_refs(ctx: DeployContext) -> None:
         await save_vault_refs(str(ctx.deployment.id), picked, drop=typed)
 
 
+class MonitorKeyRefusal(StrEnum):
+    """Why the hub made no read-only cloud key (its ``data.error_code``); mirrors the hub's own enum."""
+
+    DEPLOYMENT_DELETING = "monitor_key_deployment_deleting"
+    VARIABLE_IS_PLAIN = "monitor_key_variable_is_plain"
+    VARIABLE_TAKEN = "monitor_key_variable_taken"
+    NOT_SET_UP = "monitor_key_not_set_up"
+    OWN_KEY_ONLY = "monitor_key_own_key_only"
+
+
+#: What the person deploying can do about each refusal; ``{variable}`` is the name the key would be stored as.
+_MONITOR_KEY_FIXES = {
+    MonitorKeyRefusal.DEPLOYMENT_DELETING: "this deployment is being deleted. Deploy again once it is gone.",
+    MonitorKeyRefusal.VARIABLE_IS_PLAIN: (
+        "{variable} is set on this deployment as a plain value. Delete it on the Env tab, then deploy again."
+    ),
+    MonitorKeyRefusal.VARIABLE_TAKEN: (
+        "{variable} already holds another secret on this deployment. Delete it on the Env tab, then deploy again."
+    ),
+    MonitorKeyRefusal.NOT_SET_UP: (
+        "this hub cannot make Google Cloud keys. Set your own read-only key on the Env tab instead."
+    ),
+    MonitorKeyRefusal.OWN_KEY_ONLY: (
+        "keys from this hub's cloud are for its own team. Set {variable} to a read-only key of your own cloud."
+    ),
+}
+
+
 async def _make_monitor_key(ctx: DeployContext) -> None:
     # The hub makes the key, stores it as the placement's own value and places it on the machine: it never comes back here.
     if not ctx.monitor_key:
         return
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
     try:
-        await HubProxy.call("POST", "deployment", str(ctx.deployment.id), "monitor-key", strict=True)
+        await ctx.deployment.renew_monitor_key(ctx.agent)
     except HubError as exc:
-        raise RuntimeError(f"Cannot make the read-only cloud key: {exc}") from exc
+        fix = _MONITOR_KEY_FIXES.get(exc.code or "")
+        data = exc.data if isinstance(exc.data, dict) else {}
+        why = fix.format(variable=data.get("variable") or "The key's variable") if fix else str(exc)
+        raise RuntimeError(f"Cannot make the read-only cloud key: {why}") from exc
 
 
 async def _check_readiness(ctx: DeployContext) -> str:

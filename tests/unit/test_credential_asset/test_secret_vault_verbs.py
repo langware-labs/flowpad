@@ -301,6 +301,9 @@ async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, 
     await _cred(pid, {"ACME_KEY": "k-secret"})
     await svc.publish("acme", pid, "z-chosen")
     assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+    await svc.set_vault_pick(pid, "a-first")
+    with pytest.raises(svc.CredentialError, match="a-first"):
+        await svc.vault_read(pid, ["ACME_KEY"])  # the person's pick has the final word over the credential's pointer
 
 
 async def test_a_deploys_vault_choice_travels_on_the_deployment_and_leaves_the_project_alone(
@@ -338,8 +341,45 @@ async def test_a_deploys_vault_choice_travels_on_the_deployment_and_leaves_the_p
     spec = await svc.credential_named("deployment-secrets", None)
     await svc.set_credential_values(str(spec.typeid), dict(rows), None)
     VAULTS["v-z-chosen"] = {"ACME_KEY": "k-secret"}
+    await svc.set_vault_pick(pid, "a-first")  # the deploy's own choice wins over a pick on the machine
     assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+    # ... and reaches the agent's own process environment, not only `flow secrets run`.
+    from flow_sdk.builtin.credential_resolver import resolve_attached_secrets
+
+    assert (await resolve_attached_secrets(project))["ACME_KEY"].get_secret_value() == "k-secret"
+    await svc.set_credential_values(str(spec.typeid), {"FLOWPAD_VAULT_REFS": '{"ACME_KEY": {"vault": 1}}'}, None)
+    assert "ACME_KEY" not in await resolve_attached_secrets(project), "a malformed choice is ignored, never raised"
 
     typed = SimpleNamespace(deployment=deployment, values={"acme": {"ACME_KEY": "mine"}}, references={})
     await _store_vault_refs(typed)
     assert json.loads(rows["FLOWPAD_VAULT_REFS"]) == {}
+
+
+async def test_the_machines_answer_names_each_vault_variable_it_cannot_read_and_why(
+    home, project, pid, monkeypatch, caplog
+):
+    """The hub's health sweep asks the machine ``tool_problems``; the same answer names each variable the deploy's
+    vault choice points at a vault this machine cannot read — names and reasons, never a value or a prompt."""
+    from flow_sdk.builtin.credential_resolver import resolve_attached_secrets
+    from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.secrets import managers
+
+    await _vault(pid, "team")
+    VAULTS["v-team"] = {"HELD": "x"}
+    refs = {"A_KEY": ("team", "HELD"), "B_KEY": ("team", "GONE"), "C_KEY": ("nope", "K")}
+    await svc.declare_vars("deployment-secrets", ["FLOWPAD_VAULT_REFS", *refs], setup="placed")
+    spec = await svc.credential_named("deployment-secrets", None)
+    value = json.dumps({name: {"vault": vault, "key": key} for name, (vault, key) in refs.items()})
+    await svc.set_credential_values(str(spec.typeid), {"FLOWPAD_VAULT_REFS": value}, None)
+    machine = await Deployment.this_computer()
+    machine.project_id = pid
+
+    async def problems() -> dict:
+        return (await machine.tool_problems_action()).data
+
+    assert await problems() == {"tool_problems": {}, "vault_problems": {"B_KEY": "not_found", "C_KEY": "unknown_vault"}}
+    sealed = managers.SecretManagerSpec.model_validate({"name": "memvault", "check": "true", "status": "false"})
+    monkeypatch.setattr(managers, "get_manager", lambda n: sealed)
+    assert (await problems())["vault_problems"] == {"A_KEY": "sealed", "B_KEY": "sealed", "C_KEY": "unknown_vault"}
+    assert "A_KEY" not in await resolve_attached_secrets(project)
+    assert "A_KEY, B_KEY not read from vault team: sealed (VaultSealed)" in caplog.text

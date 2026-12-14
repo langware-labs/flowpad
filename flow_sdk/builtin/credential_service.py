@@ -17,6 +17,7 @@ import logging
 import re
 from contextlib import contextmanager
 from dataclasses import replace
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional
 
@@ -803,7 +804,12 @@ async def place_values(deployment_id: str, project_id: str, file: str, environme
     values = _take_dropped(file)
     deployment, placement = await _on_this_machine(deployment_id, environment)
     project = await _placed_project(project_id, deployment, values)
-    declared = await _declaring(list(values), project, deployment)
+    # A variable the deploy points at a vault comes with no value, only its name in the vault choices: it is declared
+    # here too, or nothing on this machine would read it from its vault.
+    from flow_sdk.secrets.active import VAULT_REFS_VAR, parse_vault_refs  # noqa: PLC0415
+
+    from_vaults = [n for n in parse_vault_refs(values.get(VAULT_REFS_VAR) or "") if n not in values]
+    declared = await _declaring([*values, *from_vaults], project, deployment)
     failed: dict[str, str] = {name: "not declared here" for name in values if name not in declared}
     # One write per store: an env file is rewritten, a vault re-encrypted, once — not once per value.
     stores: dict = {}
@@ -1097,19 +1103,48 @@ async def vault_check(project_id: str, vault: str) -> dict[str, Any]:
     return {"vault": vault, "ready": ready, "reason": reason}
 
 
+class VaultKeyAnswer(StrEnum):
+    """Why :func:`vault_has` answers no (``""``: it holds the key)."""
+
+    HELD = ""
+    #: The vault is reachable and has no such key.
+    NOT_FOUND = "not_found"
+    #: The manager cannot be read from here: signed out, or the vault is sealed on this machine (opening it is the fix).
+    NOT_SIGNED_IN = "not_signed_in"
+    #: The project declares no vault by that name.
+    UNKNOWN_VAULT = "unknown_vault"
+    #: No key was named.
+    NO_KEY = "no_key"
+
+
 async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
-    """Does ``vault`` hold ``key``? ``{vault, key, found, reason}`` — ``reason`` says why the answer is no: ``not_found``
-    (the vault is reachable and has no such key) or ``not_signed_in`` (the manager cannot be read from here). Never a value."""
+    """Does ``vault`` hold ``key``? ``{vault, key, found, reason}`` — ``reason`` (:class:`VaultKeyAnswer`) says why
+    the answer is no. A sealed vault is refused before its manager is asked, which would prompt. Never a value."""
+    from flow_sdk.secrets.active import refuse_sealed  # noqa: PLC0415
+
+    def no(reason: VaultKeyAnswer, detail: str = "") -> dict[str, Any]:
+        return {"vault": vault, "key": key, "found": False, "reason": reason.value, "detail": detail}
+
+    if not key.strip():
+        return no(VaultKeyAnswer.NO_KEY, "name the key to look for")
     vaults = _vault_specs(await _project_of(project_id))
+    if vault not in vaults:
+        return no(VaultKeyAnswer.UNKNOWN_VAULT, f"this project has no vault named {vault!r}")
     try:
+        await refuse_sealed(vaults[vault], vault)
         held = await _vault_store(vaults, vault).load([key])
     except Exception as e:
         refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
         if refusal is None:
             raise
-        return {"vault": vault, "key": key, "found": False, "reason": "not_signed_in", "detail": str(refusal)}
+        return no(VaultKeyAnswer.NOT_SIGNED_IN, str(refusal))
     found = key in held
-    return {"vault": vault, "key": key, "found": found, "reason": "" if found else "not_found"}
+    return {
+        "vault": vault,
+        "key": key,
+        "found": found,
+        "reason": (VaultKeyAnswer.HELD if found else VaultKeyAnswer.NOT_FOUND).value,
+    }
 
 
 async def vault_setup(project_id: str, vault: str) -> dict[str, Any]:
@@ -1223,8 +1258,9 @@ async def active_vault(project_id: str = "", target: str = "") -> dict[str, Any]
 
 
 async def vault_read(project_id: str, names: list[str]) -> dict[str, Any]:
-    """``names`` from the project's active vault: ``{values: {NAME: value}}``. THE ONE verb that answers
-    values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
+    """``names``, each from the vault it is read from — the deployment's vault choice, else the person's pick
+    here, else its credential's ``secret_ref``, else the project's active vault (``secrets.active``):
+    ``{values: {NAME: value}}``. THE ONE verb that answers values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
     It is asked of the backend so that every read uses the backend's own access to the manager: 1Password
     grants its command line a sign-in per process session, and each agent command is a session of its own."""
     from flow_sdk.secrets.active import read_from_vault  # noqa: PLC0415

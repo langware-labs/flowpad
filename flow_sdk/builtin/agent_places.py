@@ -345,18 +345,15 @@ async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
         raise PlaceError(f"{why}, then deploy again.", status_code=409)
 
 
-#: Deployments whose missing tools are being installed on this machine: a second ask joins the first.
-_INSTALLING: set[str] = set()
-
-
 async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str, Any]:
     """``POST deployment/<id>/install-missing`` on a person's own machine: what the record's main agent lacks here
     that Flowpad can install (``readiness.installable_missing``). ``install``: the owner asked for it from the deploy
-    dialog -- the one case a person's own machine installs anything -- so it starts, and the hub is told when it ends
-    (``deployment/<id>/installed``), which tells the owner's app. Answers at once: an install takes minutes."""
+    dialog -- the one case a person's own machine installs anything -- so ``readiness.prepare_tools`` runs it as the
+    deployment's setup run (a second ask joins it), and the hub is told when it ends (``deployment/<id>/installed``),
+    which tells the owner's app. Answers at once: an install takes minutes."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import run_going, start_run  # noqa: PLC0415
     from flow_sdk.builtin.readiness import installable_missing  # noqa: PLC0415
-    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
     deployment_id = str(record.get("id") or "")
     main = str(record.get("main_agent_id") or "")
@@ -369,23 +366,22 @@ async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str,
     logger.info(
         "install-missing %s: worker %r lacks %s (install=%s)", deployment_id, worker, missing or "nothing", install
     )
-    if install and missing and deployment_id not in _INSTALLING:
-        _INSTALLING.add(deployment_id)
-        create_detached_task(_install_and_tell(deployment_id, missing), name=f"install-missing:{deployment_id}")
-    return {"missing": missing, "installing": deployment_id in _INSTALLING}
+    project_id, root = str(agent.project_id or ""), f"deployment-{deployment_id}"
+    if install and missing:
+        start_run(project_id, root, lambda: _install_and_tell(agent, deployment_id, worker))
+    return {"missing": missing, "installing": run_going(project_id, root)}
 
 
-async def _install_and_tell(deployment_id: str, names: list[str]) -> None:
-    from flow_sdk.builtin.project_setup import install_tools  # noqa: PLC0415
+async def _install_and_tell(agent: Any, deployment_id: str, worker: str) -> None:
+    from flow_sdk.builtin.readiness import prepare_tools  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
+    # The hub must hear the end of every install, a crash included: its row stays "installing" until it does.
     try:
-        problems = await install_tools(names, root=f"deployment-{deployment_id}")
-    except Exception as exc:  # noqa: BLE001 -- the owner is told, whatever failed
-        logger.exception("installing %s failed", ", ".join(names))
-        problems = {name: f"{name} could not be installed: {exc}" for name in names}
-    finally:
-        _INSTALLING.discard(deployment_id)
+        problems = await prepare_tools(agent, deployment_id, owner_approved=True, worker_type=worker)
+    except Exception as exc:  # noqa: BLE001 -- told to the hub as a failed install
+        logger.exception("the install for %s failed", deployment_id)
+        problems = {"install": f"The install failed: {exc}"}
     try:
         await HubProxy.call(
             "POST", "deployment", deployment_id, "installed", payload={"problems": problems}, strict=True

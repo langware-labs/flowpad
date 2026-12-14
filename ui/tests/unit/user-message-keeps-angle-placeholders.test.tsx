@@ -13,6 +13,13 @@ const TEXT = 'sm.get_secret(<ENV VAR NAME>)\nuse the secret manager on the <othe
 
 afterEach(cleanup);
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.typed_angle_placeholders.rules: FAILING? a user's <placeholder>
+//       vanished - read this tag's rules before touching MarkdownView's rawHtml
+// flowpad:endcapsule tag
 describe('ExecutionMessage — a user message', () => {
   it('keeps <angle placeholders> as typed', () => {
     const flowData = new FlowData(FlowElementTypes.USER_MESSAGE, TEXT, { i: '1', t: Date.now(), role: 'user' });

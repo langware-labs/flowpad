@@ -2165,6 +2165,10 @@ msgstr "{removed} assets removed."
 msgid "{repeats} of these already have a budget in {teamName}; their caps will be updated."
 msgstr "{repeats} of these already have a budget in {teamName}; their caps will be updated."
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "{requiredLeft} required values missing — they can be set later on the Env tab."
+msgstr "{requiredLeft} required values missing — they can be set later on the Env tab."
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "{rows} rows"
 msgstr "{rows} rows"
@@ -2875,6 +2879,10 @@ msgstr "1 option"
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "1 problem"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "1 required value missing — it can be set later on the Env tab."
+msgstr "1 required value missing — it can be set later on the Env tab."
 
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
@@ -4258,11 +4266,6 @@ msgstr "Agent machine ready"
 msgid "Agent mailbox"
 msgstr "Agent mailbox"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-msgid "Agent mode"
-msgstr "Agent mode"
-
 #: src/routes/loaders/load-agent-stream-inbox.ts
 msgid "Agent not found"
 msgstr "Agent not found"
@@ -4816,8 +4819,8 @@ msgid "An agent for me and other team members, like a QA agent."
 msgstr "An agent for me and other team members, like a QA agent."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "An agent for my personal use, like inbox-manager."
-msgstr "An agent for my personal use, like inbox-manager."
+msgid "An agent for my personal use, like a daily-brief agent."
+msgstr "An agent for my personal use, like a daily-brief agent."
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 #~ msgid "An agent is repairing the app"
@@ -9884,8 +9887,16 @@ msgid "Could not change where the project runs"
 msgstr "Could not change where the project runs"
 
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
-msgid "Could not change whether the agent runs here"
-msgstr "Could not change whether the agent runs here"
+#~ msgid "Could not change whether the agent runs here"
+#~ msgstr "Could not change whether the agent runs here"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Could not change whether the agent runs here: {reason}"
+msgstr "Could not change whether the agent runs here: {reason}"
+
+#: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
+msgid "Could not change whether the agent runs here."
+msgstr "Could not change whether the agent runs here."
 
 #. placeholder {0}: managerLabel(m)
 #: src/components/credentials/SecretVaultPicker.tsx
@@ -10184,10 +10195,13 @@ msgstr "Could not keep this option"
 msgid "Could not launch the agent"
 msgstr "Could not launch the agent"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not launch the deployment"
 msgstr "Could not launch the deployment"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Could not launch: {launchError}"
+msgstr "Could not launch: {launchError}"
 
 #: src/components/entity-actions/CloudAssetPublishButton.tsx
 msgid "Could not link asset to cloud"
@@ -10396,6 +10410,10 @@ msgstr "Could not open the shared version"
 msgid "Could not open the sub-flow"
 msgstr "Could not open the sub-flow"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Could not open the vault."
+msgstr "Could not open the vault."
+
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Could not open the workspace folder"
 msgstr "Could not open the workspace folder"
@@ -10575,8 +10593,8 @@ msgid "Could not remove the link"
 msgstr "Could not remove the link"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Could not remove the machine"
-msgstr "Could not remove the machine"
+msgid "Could not remove the machine."
+msgstr "Could not remove the machine."
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
@@ -12641,12 +12659,8 @@ msgid "Deployment details"
 msgstr "Deployment details"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Deployment running in the background"
-msgstr "Deployment running in the background"
-
-#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Deployment running on your machine"
-msgstr "Deployment running on your machine"
+#~ msgid "Deployment running in the background"
+#~ msgstr "Deployment running in the background"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Deployment WorldView"
@@ -14240,6 +14254,10 @@ msgstr "Enter the 8-character code shown by flow connect."
 msgid "Enter the code here"
 msgstr "Enter the code here"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Enter the key to look up in {vault}."
+msgstr "Enter the key to look up in {vault}."
+
 #: src/components/hooks-manager/TriggerForm.tsx
 msgid "Enter trigger description"
 msgstr "Enter trigger description"
@@ -15773,6 +15791,10 @@ msgstr "Finish signing in on the page that opened in your browser."
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Finish the setup above first."
 msgstr "Finish the setup above first."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Finish the setup in Settings › Code first."
+msgstr "Finish the setup in Settings › Code first."
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 msgid "finishing"
@@ -19370,7 +19392,6 @@ msgid "Latest on PyPI"
 msgstr "Latest on PyPI"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -19427,10 +19448,6 @@ msgstr "Launch link: opens this agent on a desktop or in a cloud sandbox"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Launch sandbox"
 msgstr "Launch sandbox"
-
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-msgid "Launch starts no machine. Each person's machine starts on their first message."
-msgstr "Launch starts no machine. Each person's machine starts on their first message."
 
 #: src/pages/entry/InstallLanding.tsx
 msgid "Launch workspace"
@@ -25182,6 +25199,10 @@ msgstr "Only its row is on the hub: the publishing project isn't linked to the c
 msgid "Only me"
 msgstr "Only me"
 
+#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+msgid "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
+msgstr "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
+
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Only my teams"
 msgstr "Only my teams"
@@ -27789,7 +27810,6 @@ msgstr "primary"
 msgid "Priority"
 msgstr "Priority"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
 msgid "Private"
 msgstr "Private"
@@ -27802,18 +27822,6 @@ msgstr "Private · one machine per person"
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Private Context"
 msgstr "Private Context"
-
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Private deployment: no machine starts now. Each person's starts on their first message."
-msgstr "Private deployment: no machine starts now. Each person's starts on their first message."
-
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-msgid "Private: each machine writes only to its own person — a scheduled email to others is refused."
-msgstr "Private: each machine writes only to its own person — a scheduled email to others is refused."
-
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-msgid "Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine."
-msgstr "Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine."
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Private: this deployment runs no machine of its own. Each person's machine starts on their first message."
@@ -32983,10 +32991,6 @@ msgstr "Set project"
 msgid "Set public"
 msgstr "Set public"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Set the required values first — open Environment."
-msgstr "Set the required values first — open Environment."
-
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
 msgid "Set the value on the agent's Env tab."
 msgstr "Set the value on the agent's Env tab."
@@ -33356,7 +33360,6 @@ msgstr "Share with team"
 msgid "Share without project membership"
 msgstr "Share without project membership"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/terminal/project-list-menu.tsx
@@ -36130,6 +36133,10 @@ msgstr "That doesn't name a hub project — paste its id or a link to it."
 msgid "That file has no rows."
 msgstr "That file has no rows."
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "That file is not a JSON key."
+msgstr "That file is not a JSON key."
+
 #: src/components/automations/AutomationPage.tsx
 msgid "That is not valid JSON."
 msgstr "That is not valid JSON."
@@ -36423,6 +36430,10 @@ msgstr "The default workspace. Every project outside another workspace's folder 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "The deployment failed."
 msgstr "The deployment failed."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The deployment started and keeps running in the background."
+msgstr "The deployment started and keeps running in the background."
 
 #: src/components/version-popover/version-popover.tsx
 msgid "The desktop update could not be started."
@@ -37896,6 +37907,10 @@ msgstr "This project has no secret manager yet — Share secrets continues to se
 #: src/components/machine-overview/node-secrets.tsx
 msgid "This project has no secrets declared yet."
 msgstr "This project has no secrets declared yet."
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "This project has no vault named {vault}."
+msgstr "This project has no vault named {vault}."
 
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 msgid "This project has no vault yet."
@@ -39481,6 +39496,10 @@ msgstr "Upload message"
 msgid "Upload Message"
 msgstr "Upload Message"
 
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+msgid "Upload the JSON key file"
+msgstr "Upload the JSON key file"
+
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Uploading…"
@@ -40586,10 +40605,6 @@ msgstr "What the {0} machine still needs"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "What the check found on this computer: status, findings, versions."
 msgstr "What the check found on this computer: status, findings, versions."
-
-#: src/components/assets/editor/agent-profile/DeploymentValueFields.tsx
-msgid "What the machine needs. Leave a field empty to keep the value it already has."
-msgstr "What the machine needs. Leave a field empty to keep the value it already has."
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "What this machine's assistants are funded by right now"

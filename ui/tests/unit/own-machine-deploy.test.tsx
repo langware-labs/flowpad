@@ -22,7 +22,6 @@ vi.mock('@src/components/assets/editor/agent-profile/TokenAllocationField', asyn
   useTokenAllocationProblem: () => '',
 }));
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
-vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
 
 import { OwnMachineDeploy } from '@src/components/assets/editor/agent-profile/OwnMachineDeploy';
 
@@ -31,6 +30,14 @@ afterEach(() => {
   machines.list = [];
 });
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.own_machine_continue.rules: FAILING? an enrolled machine must
+//       be pickable with no code - read this tag's rules before touching OwnMachineDeploy's
+//       machine list
+// flowpad:endcapsule tag
 describe('Your own machine', () => {
   it('shows why the deploy failed and retries on the same machine', async () => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
@@ -87,6 +94,19 @@ describe('Your own machine', () => {
     fireEvent.click(screen.getByTestId('own-machine-pick'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
     expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2', tokenAllocation: ALLOCATION });
+  });
+
+  it('a machine the hub would not remove says why in the dialog, not in a notification', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    machines.list = [new ComputeNode({ id: 'node-2', name: '@laptop', node_provider: 'user_machine' } as never)];
+    machines.remove.mockRejectedValueOnce(new Error('the machine is still running a deployment'));
+    const agent = new Agent({ id: '12121212-1212-4121-8121-121212121212', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-yours-toggle'));
+    fireEvent.click(screen.getByTestId('own-machine-remove'));
+    expect(await screen.findByTestId('own-machine-remove-failure')).toHaveTextContent('still running a deployment');
   });
 
   it('moves an agent running elsewhere only once confirmed', async () => {

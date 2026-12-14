@@ -208,11 +208,25 @@ async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
     async def project(_):
         return None
 
+    from flow_sdk.secrets import managers
+
+    state = managers.VaultAccess.OPEN
+
+    async def access(_vault):
+        return managers.VaultAccessSpec(state=state)
+
     monkeypatch.setattr(cs, "_project_of", project)
     monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": object()})
     monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store())
+    monkeypatch.setattr(managers, "access_of", access)
     assert (await cs.vault_has("p", "personal", "HELD"))["found"] is True
     assert (await cs.vault_has("p", "personal", "NOPE"))["reason"] == "not_found"
+    assert (await cs.vault_has("p", "other", "HELD"))["reason"] == cs.VaultKeyAnswer.UNKNOWN_VAULT
+    assert (await cs.vault_has("p", "personal", " "))["reason"] == cs.VaultKeyAnswer.NO_KEY
+    state = managers.VaultAccess.SEALED
+    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store(AssertionError("asked while sealed")))
+    assert (await cs.vault_has("p", "personal", "HELD"))["reason"] == "not_signed_in"
+    state = managers.VaultAccess.OPEN
     monkeypatch.setattr(
         cs, "_vault_store", lambda vaults, name: Store(cs.CredentialError("sign in", code="needs_connection"))
     )
@@ -224,16 +238,42 @@ async def test_the_hub_makes_the_cloud_key_only_when_asked(monkeypatch):
     from types import SimpleNamespace
 
     from flow_sdk.builtin import agent_cloud_deploy as acd
+    from flow_sdk.builtin.deployment import Deployment
     from flow_sdk.cloud_client.hub_proxy import HubProxy
 
     calls = []
+    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
-    async def call(method, *parts, **kw):
-        calls.append((method, parts))
+    async def call(method, *parts, payload=None, **kw):
+        calls.append((method, parts, payload))
         return {}
 
     monkeypatch.setattr(HubProxy, "call", call)
-    await acd._make_monitor_key(SimpleNamespace(monitor_key=False, deployment=SimpleNamespace(id="d")))
+    row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
+    agent = SimpleNamespace(
+        requirements=[RequirementSpec(kind="credential", name="gcp", vars=["MY_SA"], hub_made=True)]
+    )
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=False, deployment=row, agent=agent))
     assert calls == []
-    await acd._make_monitor_key(SimpleNamespace(monitor_key=True, deployment=SimpleNamespace(id="d")))
-    assert calls == [("POST", ("deployment", "d", "monitor-key"))]
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=True, deployment=row, agent=agent))
+    assert calls == [("POST", ("deployment", row.id, "monitor-key"), {"variable": "MY_SA"})]
+
+
+async def test_a_refused_monitor_key_says_what_to_do_about_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy as acd
+    from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    async def refuse(*_a, **_kw):
+        data = {"error_code": acd.MonitorKeyRefusal.VARIABLE_IS_PLAIN, "variable": "MY_SA"}
+        raise HubError(409, "MY_SA is a plain value here, not a secret", code=data["error_code"], data=data)
+
+    monkeypatch.setattr(HubProxy, "call", refuse)
+    row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
+    with pytest.raises(RuntimeError, match="MY_SA is set on this deployment as a plain value. Delete it on the Env"):
+        await acd._make_monitor_key(
+            SimpleNamespace(monitor_key=True, deployment=row, agent=SimpleNamespace(requirements=[]))
+        )

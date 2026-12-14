@@ -486,11 +486,29 @@ async def test_an_owner_asked_install_starts_once_and_tells_the_hub_how_it_ended
     await agent_places.install_missing(record, install=True)
     await asyncio.sleep(0)
     release.set()
-    while record["id"] in agent_places._INSTALLING:
+    while (await agent_places.install_missing(record, install=False))["installing"]:
         await asyncio.sleep(0)
-    await asyncio.sleep(0)
     assert started == [["claude-code"]]
     assert told == [("installed", {"problems": {}})]
+
+
+async def test_an_install_that_crashes_still_tells_the_hub_it_failed(monkeypatch):
+    from flow_sdk.builtin import agent_places
+
+    told = []
+
+    async def crash(*_args, **_kwargs):
+        raise RuntimeError("disk full")
+
+    async def hub(*args, payload, strict):
+        told.append((args[-1], payload))
+
+    monkeypatch.setattr("flow_sdk.builtin.readiness.prepare_tools", crash)
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
+
+    await agent_places._install_and_tell(object(), "dep-1", "claude")
+
+    assert told == [("installed", {"problems": {"install": "The install failed: disk full"}})]
 
 
 async def test_a_machine_without_git_is_missing_it_whatever_the_agent_declares(monkeypatch):

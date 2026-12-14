@@ -49,7 +49,9 @@ from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT
 from flow_sdk.schema.data_spec.deployment_secrets_spec import DeploymentSecretsSpec, hub_store
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.service_endpoint_spec import EndpointDeclaration
+from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.types import EntityType
+from flow_sdk.secrets.active import VaultUnread
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 from flow_sdk.worldview.models import (
     AgentMode,
@@ -124,6 +126,25 @@ class DeploymentActionError(RuntimeError):
         self.status_code = status_code
 
 
+async def _hub_made_variable(agent: Optional["Agent"]) -> str:
+    """The variable ``agent``'s ``hub_made`` credential requirement stores the hub-made key in: the one the
+    requirement names, else the one its credential holds when it holds exactly one. ``""`` -- the hub's default
+    name -- when that is not one variable: never a guess among several."""
+    if agent is None:
+        return ""
+    req = next((r for r in agent.requirements or [] if r.hub_made), None)  # an authored mark, never derived
+    if req is None:
+        return ""
+    if req.vars:
+        return req.vars[0] if len(req.vars) == 1 else ""
+    from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import credential_named  # noqa: PLC0415
+
+    spec = await credential_named(req.name, await owning_project(agent))
+    held = spec.stored_var_names() if spec is not None else []
+    return held[0] if len(held) == 1 else ""
+
+
 def _bare_node_id(node_id: str) -> str:
     """A node id without its ``compute_node-`` TypeId prefix.
 
@@ -133,6 +154,16 @@ def _bare_node_id(node_id: str) -> str:
     """
     prefix = "compute_node-"
     return node_id[len(prefix) :] if node_id.startswith(prefix) else node_id
+
+
+class MachineProblemsSpec(DataSpec):
+    """What a deployment's machine still lacks for it (``GET deployment/<id>/tool_problems``), read by the hub's
+    health sweep. Names and reasons only, never a value."""
+
+    #: ``{tool: why}`` — declared tools not installed here.
+    tool_problems: dict[str, str] = {}
+    #: ``{VAR: why}`` — variables the deployment points at a vault this machine cannot read them from.
+    vault_problems: dict[str, VaultUnread] = {}
 
 
 class PlacementOrigin(BaseModel):
@@ -428,11 +459,15 @@ class Deployment(Entity):
             or {}
         )
 
-    async def renew_monitor_key(self) -> dict:
-        """Make a fresh 30-day read-only Google Cloud key for this deployment; the hub stores it and ends the older one."""
+    async def renew_monitor_key(self, agent: Optional["Agent"] = None) -> dict:
+        """Make a fresh 30-day read-only Google Cloud key for this deployment; the hub stores it under the variable
+        ``agent`` (default: the main agent) declares for it (a ``hub_made`` requirement) and ends the older one.
+        An agent declaring none leaves the name to the hub."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
-        return await HubProxy.call("POST", self.type, self.id, "monitor-key", strict=True) or {}
+        variable = await _hub_made_variable(agent or await self.main_agent())
+        payload = {"variable": variable} if variable else None
+        return await HubProxy.call("POST", self.type, self.id, "monitor-key", payload=payload, strict=True) or {}
 
     async def install_on_machine(self, node_id: str, *, install: bool) -> dict:
         """What the person's own machine ``node_id`` lacks for this deployment that Flowpad can install there, and
@@ -499,18 +534,21 @@ class Deployment(Entity):
         """
         rows = await cls.get_all({"match": {"parent_type_id": str(parent_type_id)}})
         wanted = str(provider).strip()
-        for row in rows:
-            if row.target.provider != wanted:
-                continue
-            # One placement per environment: a staging and a production machine
-            # of the same element on the same provider are two rows.
-            if environment is not None and (row.environment or DEFAULT_ENVIRONMENT) != environment:
-                continue
-            # A row planned for an own machine and on none yet (a deploy refused or taken back) is continued there.
-            if node_id is not None and row.compute_node_id not in (node_id, None):
-                continue
-            return row
-        return None
+        # One placement per environment: a staging and a production machine of the same element on the same
+        # provider are two rows.
+        found = [
+            row
+            for row in rows
+            if row.target.provider == wanted
+            and (environment is None or (row.environment or DEFAULT_ENVIRONMENT) == environment)
+        ]
+        if node_id is None:
+            return next(iter(found), None)
+        # The row already on that machine; else one planned for an own machine and on none yet (a deploy refused or
+        # taken back), continued there.
+        return next((row for row in found if row.compute_node_id == node_id), None) or next(
+            (row for row in found if row.compute_node_id is None), None
+        )
 
     @classmethod
     async def upsert(
@@ -1195,13 +1233,30 @@ class Deployment(Entity):
 
     @action.get(action_name="tool_problems")
     async def tool_problems_action(self):
-        """`GET /deployment/<id>/tool_problems` — the declared tools this machine still lacks for it, checked now.
-        The hub asks the machine this on its health sweep, and keeps the answer on its row."""
+        """`GET /deployment/<id>/tool_problems` — what this machine still lacks for it, checked now: the declared
+        tools, and (:class:`MachineProblemsSpec`) each variable its vault choice points at a vault this machine
+        cannot read. The hub asks the machine this on its health sweep, and keeps the answer on its row."""
         from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
-        problems = await recheck_tools(self) if self.is_local else self.tool_problems
-        return ApiSuccessResponse(data={"tool_problems": problems})
+        if self.is_local:
+            answer = MachineProblemsSpec(
+                tool_problems=await recheck_tools(self), vault_problems=await self._vault_problems()
+            )
+        else:
+            answer = MachineProblemsSpec(tool_problems=self.tool_problems)
+        return ApiSuccessResponse(data=answer.model_dump(mode="json"))
+
+    async def _vault_problems(self) -> dict[str, VaultUnread]:
+        """Each variable this deployment points at a vault (``FLOWPAD_VAULT_REFS``) this machine cannot read it from."""
+        from flow_sdk.builtin.credential_store import Placement  # noqa: PLC0415
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+        from flow_sdk.secrets.active import vault_problems  # noqa: PLC0415
+
+        project = await Project.get_by_id(self.project_id) if self.project_id else None
+        if project is None:
+            return {}
+        return await vault_problems(project, placement=await Placement.of(self))
 
     @action.get(action_name="threads")
     async def threads_action(self):

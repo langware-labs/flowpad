@@ -12,7 +12,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useEntity } from '@src/hooks/entity-hooks';
 import { isUserMachine, useSandboxes } from '@src/hooks/use-sandboxes';
 import { errorMessage } from '@src/lib/error-message';
-import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
@@ -22,6 +21,7 @@ import {
   referencedValues,
   type EnvRef,
   type EnvRow,
+  useHubMakesCloudKey,
 } from './DeploymentEnvironmentTable';
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
@@ -80,14 +80,19 @@ export function OwnMachineDeploy({
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
   const rows = useMemo(() => envRows(needs), [needs]);
+  const hubMakesKey = useHubMakesCloudKey();
   const madeAtLaunch = (row: EnvRow) =>
-    row.hubMade && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
+    row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const activity = useActivitySpec('deploy', project.typeId.toString());
   // What the machine lacks that Flowpad can install there, asked once a deploy on it failed; installing: since when.
   const [missing, setMissing] = useState<string[] | null>(null);
   const [installing, setInstalling] = useState<{ before?: string | null } | null>(null);
+  // A failed install is said on its own: the missing list it was started from still shows beside it.
+  const [installFailure, setInstallFailure] = useState<string | null>(null);
   const placementId = machine?.deploymentId;
-  const { data: placed } = useEntity<Deployment>(placementId ? new TypeId(Deployment.type, placementId) : null);
+  const placementTypeId = useMemo(() => (placementId ? new TypeId(Deployment.type, placementId) : null), [placementId]);
+  // Watched: the machine pushes `installed` / `install_failed` as this placement's status, and nothing polls.
+  const { data: placed } = useEntity<Deployment>(placementTypeId, { watch: true });
   const busy = sending || !!placing || !!installing;
   // The command the machine's refusal names for installing what it lacks (`flow wizard run …`), to run there by hand.
   const runThere = failure?.match(/`(flow [^`]+)`/)?.[1];
@@ -113,7 +118,6 @@ export function OwnMachineDeploy({
 
   const done = (deploymentId: string | undefined) => {
     keep(null);
-    notify.info({ title: t`Deployment running on your machine` });
     onClose();
     onDeployed(deploymentId);
   };
@@ -149,7 +153,7 @@ export function OwnMachineDeploy({
       void deployOn(machine);
     } else if (state === MachineInstallState.Failed) {
       setInstalling(null);
-      setFailure(placed?.status?.message ?? t`The install on your machine failed.`);
+      setInstallFailure(placed?.status?.message ?? t`The install on your machine failed.`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installing, state, placed?.status?.observed_at]);
@@ -157,7 +161,7 @@ export function OwnMachineDeploy({
   const installThere = async () => {
     if (!machine || !placed) return;
     setInstalling({ before: placed.status?.observed_at });
-    setFailure(null);
+    setInstallFailure(null);
     try {
       const answer = await placed.installOnMachine(machine.nodeId, true);
       if (!answer.installing) {
@@ -166,7 +170,7 @@ export function OwnMachineDeploy({
       }
     } catch (e) {
       setInstalling(null);
-      setFailure(errorMessage(e, t`Could not start the install on your machine.`));
+      setInstallFailure(errorMessage(e, t`Could not start the install on your machine.`));
     }
   };
 
@@ -174,6 +178,7 @@ export function OwnMachineDeploy({
     keep(target);
     setSending(true);
     setFailure(null);
+    setInstallFailure(null);
     setMissing(null);
     const before = activity?.activity_id;
     try {
@@ -208,6 +213,7 @@ export function OwnMachineDeploy({
   const forget = () => {
     keep(null);
     setFailure(null);
+    setInstallFailure(null);
     setMissing(null);
     setRefused(null);
   };
@@ -265,6 +271,7 @@ export function OwnMachineDeploy({
               projectId={project.id}
               disabled={busy}
               madeAtLaunch={madeAtLaunch}
+              canMakeKey={hubMakesKey}
               onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
               onHubKey={(variable) => setOwnKeys((prev) => prev.filter((v) => v !== variable))}
               onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
@@ -291,6 +298,11 @@ export function OwnMachineDeploy({
           {failure && !runThere && !missing?.length && (missing !== null || !machine || !placed) && (
             <p className="text-sm text-destructive" role="alert" data-testid="own-machine-failure">
               {failure}
+            </p>
+          )}
+          {installFailure && (
+            <p className="text-sm text-destructive" role="alert" data-testid="own-machine-install-failure">
+              {installFailure}
             </p>
           )}
           {installing ? (
@@ -370,13 +382,16 @@ function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; 
   const { t } = useLingui();
   const { sandboxes, deleteSandbox, deletingIds } = useSandboxes();
   const [shown, setShown] = useState(false);
+  // Said here, in the dialog: a notification is only for a message arriving.
+  const [removeFailure, setRemoveFailure] = useState<string | null>(null);
   const machines = sandboxes.filter(isUserMachine);
   if (!machines.length) return null;
   const remove = async (node: ComputeNode) => {
+    setRemoveFailure(null);
     try {
       await deleteSandbox(node);
     } catch (e) {
-      notify.error({ title: t`Could not remove the machine`, message: errorMessage(e, ''), error: e });
+      setRemoveFailure(errorMessage(e, t`Could not remove the machine.`));
     }
   };
   return (
@@ -415,6 +430,11 @@ function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; 
             </div>
           </div>
         ))}
+      {removeFailure && (
+        <p className="text-sm text-destructive" role="alert" data-testid="own-machine-remove-failure">
+          {removeFailure}
+        </p>
+      )}
     </div>
   );
 }

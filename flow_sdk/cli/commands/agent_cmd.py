@@ -39,6 +39,7 @@ from flow_sdk.cli.commands._common import (
     post_graph_json,
     run_async,
 )
+from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 agent_app = typer.Typer(
@@ -117,7 +118,7 @@ def deploy(
         typer.Option("--move", help="The agent runs on another machine: move that deployment, cleaning the old one."),
     ] = False,
     machine_size: Annotated[
-        Optional[str], typer.Option("--machine-size", help="The cloud machine's size for this deploy: sm, md or lg.")
+        Optional[DeployMachineSize], typer.Option("--machine-size", help="The cloud machine's size for this deploy.")
     ] = None,
     value: Annotated[
         Optional[list[str]],
@@ -140,9 +141,7 @@ def deploy(
     if move:
         body["confirm_move"] = True
     if machine_size:
-        if machine_size not in ("sm", "md", "lg"):
-            fail(int(ExitCode.REFUSED), "BAD_MACHINE_SIZE", "--machine-size is sm, md or lg")
-        body["machine_size"] = machine_size
+        body["machine_size"] = machine_size.value
     if value:
         body["values"] = _values_from_env(value)
 

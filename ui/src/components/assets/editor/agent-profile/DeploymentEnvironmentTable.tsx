@@ -3,14 +3,14 @@
  * declared requirements, and where its value comes from (typed here, or a key in a secret manager). Shared by the
  * cloud machine dialog and "Your own machine".
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { type AgentRequirement } from '@sdk';
+import { Deployment, type AgentRequirement } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
-import { SetValuePanel } from './SetValuePanel';
+import { SetValuePanel, ValueSource } from './SetValuePanel';
 
 /** A value named by where it lives instead of typed: the project's vault and the key in it. */
 export interface EnvRef {
@@ -63,6 +63,19 @@ export function referencedValues(rows: EnvRow[], refs: Record<string, EnvRef>) {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Whether the hub makes the caller's read-only cloud key (asked once; false until it answers). */
+export function useHubMakesCloudKey(): boolean {
+  const [makes, setMakes] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void Deployment.hubMakesCloudKey().then((answer) => alive && setMakes(answer));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return makes;
+}
+
 export function DeploymentEnvironmentTable({
   rows,
   typed,
@@ -70,6 +83,7 @@ export function DeploymentEnvironmentTable({
   projectId,
   disabled,
   madeAtLaunch,
+  canMakeKey,
   onOwnKey,
   onHubKey,
   onTyped,
@@ -82,6 +96,8 @@ export function DeploymentEnvironmentTable({
   disabled: boolean;
   /** Rows whose value the hub makes at Launch. */
   madeAtLaunch: (row: EnvRow) => boolean;
+  /** The hub makes the caller's key (its own team only); anyone else sets a key of their own cloud. */
+  canMakeKey: boolean;
   /** The person brings their own value for a row the hub would have made. */
   onOwnKey: (variable: string) => void;
   /** The person goes back to the key the hub makes: their own value for the row is dropped. Absent: no way back. */
@@ -101,7 +117,7 @@ export function DeploymentEnvironmentTable({
         ref_={refs[editing.variable] ?? null}
         onCancel={() => setEditing(null)}
         onSave={(value) => {
-          if (value.mode === 'direct') {
+          if (value.mode === ValueSource.Direct) {
             onRef(editing.variable, null);
             onTyped(editing.variable, value.value);
           } else {
@@ -180,7 +196,7 @@ export function DeploymentEnvironmentTable({
                       <Trans>not set</Trans>
                     </span>
                   )}
-                  {row.hubMade && onHubKey && !madeAtLaunch(row) && (
+                  {row.hubMade && canMakeKey && onHubKey && !madeAtLaunch(row) && (
                     <button
                       type="button"
                       className="text-muted-foreground underline"

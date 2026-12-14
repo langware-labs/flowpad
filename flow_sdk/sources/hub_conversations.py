@@ -21,8 +21,9 @@ watermark. A pass reads messages only of conversations whose token moved, and of
 it has never seen — so an idle conversation costs no fetch.
 
 **A pass reads a few conversations, newest first**, and saves its position: each is a request to
-the hub, so a pass over all of them would outgrow the read limit and save nothing. The rest are
-read by the next passes.
+the hub, so a pass over all of them would outgrow the read limit and save nothing. The next pass
+starts where the last one stopped and wraps round, so a conversation that keeps moving near the top
+never keeps an older changed one waiting.
 
 **No ``since`` on the hub's messages.** A conversation's resume point is a watermark on
 ``updated_date`` plus the ids seen AT it (a burst can share a second); an edited message
@@ -389,21 +390,28 @@ class HubConversationSource(MessageSource):
         items: list[MessageItem] = []
         more = False
         read = 0
-        for entry in pool:
+        # From where the last page stopped, round to it: the newest first again once every one was reached.
+        start = 0
+        if only is None:
+            start = next((i for i, entry in enumerate(pool) if entry.conversation == state.resume), 0)
+            state.resume = ""
+        for entry in pool[start:] + pool[:start]:
             conversation = entry.conversation
             if only is not None and conversation != only:
                 continue
             mark = state.marks.get(conversation)
             if mark is not None and mark.stamp == entry.stamp:
                 continue  # the pool says nothing moved: no fetch
-            if len(items) >= limit or read >= CONVERSATIONS_PER_PAGE:
-                more = True
-                break
             if since is not None and (_parse_time(entry.updated_at) or since) < since:
                 state.marks[conversation] = _ReadMark(
                     stamp=entry.stamp
                 )  # quiet since before the window: nothing to read
                 continue
+            if len(items) >= limit or read >= CONVERSATIONS_PER_PAGE:
+                more = True
+                if only is None:
+                    state.resume = conversation
+                break
             mark = mark or _ReadMark()
             children = await self._read_messages(conversation)
             read += 1
@@ -422,6 +430,8 @@ class HubConversationSource(MessageSource):
                 more = True
             state.marks[conversation] = mark
             if more:
+                if only is None:
+                    state.resume = conversation  # cut off inside it: the next page carries on there
                 break
         if only is None:
             state.watermark = max((entry.updated_at for entry in pool), default=state.watermark)
@@ -582,10 +592,11 @@ class _ReadMark:
 
 
 class _PoolCursor:
-    """A pool's one cursor: the pool watermark and a ``_ReadMark`` per conversation."""
+    """A pool's one cursor: the pool watermark, a ``_ReadMark`` per conversation and ``resume``, the conversation
+    the last page stopped at ("": it walked the whole pool)."""
 
-    def __init__(self, watermark: str = "", marks: Optional[dict[str, _ReadMark]] = None) -> None:
-        self.watermark, self.marks = watermark, dict(marks or {})
+    def __init__(self, watermark: str = "", marks: Optional[dict[str, _ReadMark]] = None, resume: str = "") -> None:
+        self.watermark, self.marks, self.resume = watermark, dict(marks or {}), resume
 
     @classmethod
     def decode(cls, cursor: object, prefix: str, label: str) -> "_PoolCursor":
@@ -611,12 +622,17 @@ class _PoolCursor:
             ):
                 raise InvalidCursor(f"not a {label} cursor")
             marks[str(conversation)] = _ReadMark(entry[1], [str(i) for i in entry[2]], stamp=entry[0])
-        return cls(state["watermark"], marks)
+        resume = state.get("resume", "")
+        if not isinstance(resume, str):
+            raise InvalidCursor(f"not a {label} cursor")
+        return cls(state["watermark"], marks, resume)
 
     def encode(self, prefix: str) -> str:
         tickets = {c: [m.stamp, m.high_water, m.boundary_ids] for c, m in sorted(self.marks.items())}
         return prefix + json.dumps(
-            {"watermark": self.watermark, "tickets": tickets}, sort_keys=True, separators=(",", ":")
+            {"watermark": self.watermark, "tickets": tickets, "resume": self.resume},
+            sort_keys=True,
+            separators=(",", ":"),
         )
 
 

@@ -20,6 +20,13 @@ import { apiTestSetup } from '../utils/test-utils';
 let conversation: Conversation;
 let root: Root | null = null;
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.ticket_page_settles.rules: FAILING? the ticket page re-renders
+//       in a loop - read this tag's rules before touching groupedItems' deps in ConversationView
+// flowpad:endcapsule tag
 describe('an open ticket', () => {
   beforeAll(async () => {
     await apiTestSetup();

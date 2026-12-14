@@ -260,25 +260,38 @@ async def tools_blocker(agent: "Agent") -> str:
     return "; ".join(_tool_fix(name, op) for name, op in await missing_tools(agent) if op is not None)
 
 
-async def prepare_tools(agent: "Agent", deployment: "Deployment") -> None:
-    """Before ``deployment`` answers on THIS machine: on one the hub made for it, install the declared tools
-    (``project_setup.install_tools``); on any other, install nothing. What is still missing is written on the
-    deployment (``tool_problems``)."""
-    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS  # noqa: PLC0415
+async def prepare_tools(
+    agent: "Agent", deployment_id: str, *, owner_approved: bool = False, worker_type: str = ""
+) -> dict[str, str]:
+    """Before deployment ``deployment_id`` answers on THIS machine, install what it needs where that was approved:
+    on a machine the hub made for it, the declared tools; with ``owner_approved`` (a person's own machine whose owner
+    pressed "Install it there"), what :func:`installable_missing` names for ``worker_type``; on any other, nothing.
+    What is still missing is written on the deployment (``tool_problems``); what this run could not install (or, on
+    no approval, what is missing) is returned."""
+    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS, Deployment  # noqa: PLC0415
     from flow_sdk.builtin.project_setup import install_tools  # noqa: PLC0415
 
-    names = [r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL]
-    if getattr(deployment, "machine_provider", "") not in HUB_MADE_PROVIDERS:
+    row = None if owner_approved else await Deployment.get_by_id(deployment_id)
+    if owner_approved:
+        names = await installable_missing(agent, worker_type)
+    elif row is not None and row.machine_provider in HUB_MADE_PROVIDERS:
+        names = [r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL]
+    else:
+        names = None
+    if names is None:
         problems = {name: _tool_fix(name, op) for name, op in await missing_tools(agent)}
     else:
         try:
-            problems = await install_tools(names, root=f"deployment-{deployment.id}")
+            problems = await install_tools(names, root=f"deployment-{deployment_id}") if names else {}
         except Exception as exc:  # noqa: BLE001 -- the agent still answers; the owner is told
             logger.exception("installing %s failed", ", ".join(names))
             problems = {name: f"{name} could not be installed: {exc}" for name in names}
     if problems:
-        logger.warning("deployment %s: %s", deployment.id, "; ".join(problems.values()))
-    await _record_tool_problems(str(deployment.id), problems)
+        logger.warning("deployment %s: %s", deployment_id, "; ".join(problems.values()))
+    # A declared tool nothing here installs is still missing after an owner's install, though it was not asked for.
+    unsolved = {n: _tool_fix(n, op) for n, op in await missing_tools(agent) if op is None} if owner_approved else {}
+    await _record_tool_problems(deployment_id, {**unsolved, **problems})
+    return problems
 
 
 async def recheck_tools(deployment: "Deployment") -> dict[str, str]:
@@ -481,10 +494,9 @@ async def installable_missing(agent: "Agent", worker_type: str) -> list[str]:
     # Git is Flowpad's own need, whatever the agent declares: a project update and storing a value both run it.
     names = [] if shutil.which("git") and git_usable() else ["git"]
     vendor = vendor_or_none(get_driver(worker_type or None).name)
-    if vendor is not None and not worker_is_installed(vendor.key):
-        cli = vendor.worker_type.replace("_", "-")
-        if await tool_op(cli) is not None:
-            names.append(cli)
+    if vendor is not None and vendor.install_tool and not worker_is_installed(vendor.key):
+        if await tool_op(vendor.install_tool) is not None:
+            names.append(vendor.install_tool)
     return names + [name for name, op in await missing_tools(agent) if op is not None and name not in names]
 
 

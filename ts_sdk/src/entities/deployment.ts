@@ -525,6 +525,19 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     return { missing: data?.missing ?? [], installing: !!data?.installing };
   }
 
+  /** Whether the hub makes the caller's read-only Google Cloud key: only for its own team (verified Langware
+   * users). Anyone else sets a key of their own cloud. False when the hub cannot say. */
+  static async hubMakesCloudKey(): Promise<boolean> {
+    const info = new ActionInfo('current-user-cloud-key', null, null, 'GET');
+    info.hubReflect = true;
+    try {
+      const data = await dataManager.callAction<void, { hub_makes?: boolean }>(info);
+      return !!data?.hub_makes;
+    } catch {
+      return false;
+    }
+  }
+
   /** A fresh 30-day read-only Google Cloud key; the older one ends. */
   async renewMonitorKey(): Promise<void> {
     await this.post('renew_monitor_key', {});

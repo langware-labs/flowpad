@@ -149,7 +149,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // Who may deploy is the hub's policy (owner or admin): anyone else sees none of it. On the desktop the agent is the
   // author's own (its read carries no permissions).
   const canDeploy = canDo(agent, 'public_deployments') ?? !hub;
-  const { places, reload: reloadPlaces } = useAgentPlaces(agent);
+  const { places, settled: placesSettled, reload: reloadPlaces } = useAgentPlaces(agent);
   // An agent with no cloud deployment yet opens on its workbench (IDE) — running it on this computer keeps it there;
   // once it is deployed, on its Summary.
   const runsNowhere = !hub && places !== null && !places.some((p) => !p.is_local && !isPublicPlace(p.deployment));
@@ -298,7 +298,10 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   const pending = version?.pending_changes ?? 0;
   const commitShort = version?.published_commit ? version.published_commit.slice(0, 7) : '';
 
-  if (content.isLoading) return <Loader2 className="m-4 h-5 w-5 animate-spin" />;
+  // The opening tab follows the places (IDE until a cloud deployment exists): until they are read, show neither,
+  // or the Summary's chrome flashes before the IDE.
+  const tabUnknown = !hub && !currentDock?.options?.[EDITOR_TAB_OPTION] && !placesSettled;
+  if (content.isLoading || tabUnknown) return <Loader2 className="m-4 h-5 w-5 animate-spin" />;
   // An unreadable definition (a hub that serves no agent document) fails only the definition column:
   // the deployments beside it come from the agent row, not from this file.
   const definitionError = content.loadError;

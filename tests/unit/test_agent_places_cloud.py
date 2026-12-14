@@ -215,6 +215,13 @@ async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machin
     assert await continued(node_id="22222222-3333-4444-8555-666666666666") is None
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.own_machine_continue.rules: FAILING? a retried own-machine deploy
+#       must continue its planned row - read this tag's rules before touching Deployment.find_existing
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_an_own_machine_deploy_continues_the_row_it_planned_before_a_machine(tmp_path):
     """A refused or taken-back deploy leaves its planned row on no machine: the retry continues it, not a new one."""
@@ -233,6 +240,16 @@ async def test_an_own_machine_deploy_continues_the_row_it_planned_before_a_machi
     ctx = DeployContext(project, agent, None, None, None, None, mode_fields={"node_id": HUB_ID})
 
     assert await _unplaced(ctx) == str(planned.id)
+    on_it = Deployment(
+        name="on-it",
+        parent_type_id=f"project-{agent.project_id}",
+        main_agent_id=str(agent.typeid),
+        environment="production",
+        target={"provider": "user_machine", "scope": "machine"},
+        origin={"kind": "user_machine", "provider": "user_machine", "external_id": f"compute_node-{HUB_ID}"},
+    )
+    await on_it.save()
+    assert await _unplaced(ctx) == str(on_it.id), "the row already on that machine wins over one on none"
 
 
 @pytest.mark.asyncio

@@ -1,9 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Info, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { AGENT_CHANNELS, AgentMode, type AgentChannel } from '@sdk';
 import { Label } from '@src/components/ui/label';
-import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
 import { Switch } from '@src/components/ui/switch';
 import slackMark from '../../../../../../flow_sdk/server/icons/brands/assets/slack.svg';
@@ -39,24 +38,21 @@ function channelLabel(channel: AgentChannel): string {
 }
 
 /**
- * How a deployed agent meets people: Shared (one machine answers everyone) or Private (each person gets their own
- * machine on their first message), the channels it answers on besides Flowpad messages, and how long a machine
- * waits idle before it pauses. One label column, the dialog's own controls.
+ * How a deployed agent meets people: the channels it answers on besides Flowpad messages, and how long a machine
+ * waits idle before it pauses. Who uses it (Only me / My team) is the deploy dialog's own step; the mode stays Shared.
+ * One label column, the dialog's own controls.
  */
 export function AgentModeFields({
   value,
   onChange,
   disabled,
-  sendsEmail = false,
-  hideMode = false,
+  channelsOff = false,
 }: {
   value: AgentModeValue;
   onChange: (next: AgentModeValue) => void;
   disabled?: boolean;
-  /** The agent has its built-in email: Private would let a send reach only the one person it belongs to. */
-  sendsEmail?: boolean;
-  /** The mode is chosen elsewhere (the deploy dialog's "Who uses it"): only channels and idle time show here. */
-  hideMode?: boolean;
+  /** "Only me": the deploy sends no outside channel, so the switches show off and say why instead of being dropped. */
+  channelsOff?: boolean;
 }) {
   const toggle = (channel: AgentChannel, on: boolean) =>
     onChange({
@@ -65,45 +61,6 @@ export function AgentModeFields({
     });
   return (
     <div className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-3" data-testid="new-deployment-agent-mode">
-      {!hideMode && (
-        <>
-          <Label className="text-xs text-muted-foreground">
-            <Trans>Agent mode</Trans>
-          </Label>
-          <div className="flex items-center gap-2">
-            <SegmentedControl<AgentMode>
-              options={[
-                [AgentMode.Shared, t`Shared`],
-                [AgentMode.Private, t`Private`],
-              ]}
-              value={value.mode}
-              onChange={(mode) => onChange({ ...value, mode })}
-              testId="new-deployment-mode"
-              disabled={disabled}
-              ariaLabel={t`Agent mode`}
-            />
-            <span
-              title={t`Private: each person who talks to it gets their own machine, started on their first message. Shared: everyone reaches one machine.`}
-              className="cursor-help text-muted-foreground"
-            >
-              <Info className="size-3.5" />
-            </span>
-          </div>
-          {value.mode === AgentMode.Private && (
-            <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-note">
-              <Trans>Launch starts no machine. Each person's machine starts on their first message.</Trans>
-            </span>
-          )}
-          {sendsEmail && value.mode === AgentMode.Private && (
-            <span className="col-start-2 text-[11px] text-amber-500" data-testid="new-deployment-private-email-note">
-              <Trans>
-                Private: each machine writes only to its own person — a scheduled email to others is refused.
-              </Trans>
-            </span>
-          )}
-        </>
-      )}
-
       <Label className="self-start pt-2 text-xs text-muted-foreground">
         <Trans>Channels</Trans>
       </Label>
@@ -120,17 +77,21 @@ export function AgentModeFields({
               <ChannelMark channel={channel} />
               <span className="flex-1">{channelLabel(channel)}</span>
               <Switch
-                checked={value.channels.includes(channel)}
+                checked={!channelsOff && value.channels.includes(channel)}
                 onCheckedChange={(on) => toggle(channel, on)}
-                disabled={disabled}
+                disabled={disabled || channelsOff}
                 aria-label={channelLabel(channel)}
                 data-testid={`new-deployment-channel-${channel}`}
               />
             </label>
           ))}
         </div>
-        <span className="text-[11px] text-muted-foreground">
-          <Trans>Flowpad messages always reach it.</Trans>
+        <span className="text-[11px] text-muted-foreground" data-testid="new-deployment-channels-note">
+          {channelsOff ? (
+            <Trans>Only me: it answers your Flowpad messages only. Pick My team to turn channels on.</Trans>
+          ) : (
+            <Trans>Flowpad messages always reach it.</Trans>
+          )}
         </span>
       </div>
 

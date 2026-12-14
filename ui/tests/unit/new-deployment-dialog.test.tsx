@@ -9,9 +9,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Agent, credentialsService, Deployment, Project } from '@sdk';
 import { notify } from '@src/notifications';
 
-vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', () => ({
-  AgentDeployChecklist: () => <div data-testid="mock-checklist" />,
-}));
+// What the checklist reports for Launch; each test may set it.
+const checklist = vi.hoisted(() => ({ ready: null as boolean | null }));
+vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', async () => {
+  const { useEffect } = await import('react');
+  return {
+    AgentDeployChecklist: ({ onReadinessChange }: { onReadinessChange?: (ready: boolean | null) => void }) => {
+      useEffect(() => onReadinessChange?.(checklist.ready), [onReadinessChange]);
+      return <div data-testid="mock-checklist" />;
+    },
+  };
+});
 vi.mock('@src/notifications', () => ({
   notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
@@ -34,6 +42,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   published.providers = ['e2b', 'gcp_vm'];
   published.isLoading = false;
+  checklist.ready = null;
 });
 
 /** Step 1: billing and size, then Next into step 2. */
@@ -148,15 +157,27 @@ describe('New deployment', () => {
     );
   });
 
-  it('a monthly machine deploys on its own provider; taken on, the dialog closes and says background', async () => {
+  it('a monthly machine deploys on its own provider; taken on, the dialog says it started, then Done closes', async () => {
     const { deploy, onLaunched, onOpenChange } = renderDialog();
     deploy.mockResolvedValue({ deployment_id: 'dep-3' } as never);
     pick('monthly', 'lg');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
-    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-3'));
+    // Status is said in the dialog, never as a notification.
+    expect(await screen.findByTestId('new-deployment-background')).toBeInTheDocument();
     expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gcp_vm', machineSize: 'lg' }));
+    expect(notify.info).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('new-deployment-hide'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(notify.info).toHaveBeenCalledWith({ title: 'Deployment running in the background' });
+    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-3'));
+  });
+
+  it('a checklist not ready blocks Launch on "Who uses it" too, and says why with a link to fix it', async () => {
+    checklist.ready = false;
+    renderDialog(AGENT_ID);
+    pick('hourly', 'sm');
+    await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeDisabled());
+    fireEvent.click(screen.getByTestId('new-deployment-blocked'));
+    expect(screen.getByTestId('new-deployment-tab-code-button')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('Back returns to step 1 with the pick kept', () => {
@@ -247,19 +268,69 @@ describe('New deployment', () => {
   });
 
   it('a value the hub makes at Launch is asked for no value, and "own key" brings it back', async () => {
+    vi.spyOn(Deployment, 'hubMakesCloudKey').mockResolvedValue(true);
     const { deploy, requirements } = renderDialog(AGENT_ID);
     requirements.mockResolvedValue([{ kind: 'variable', name: 'CLOUD_KEY', vars: [], hub_made: true }] as never);
     pick('hourly', 'sm');
     openEnvironment();
     expect(await screen.findByText(/Created at launch/)).toBeTruthy();
+    expect(screen.queryByTestId('new-deployment-set-CLOUD_KEY')).toBeNull();
+    // "Own key": the row asks for a value again, and nothing is made at Launch.
+    fireEvent.click(screen.getByTestId('new-deployment-own-key-CLOUD_KEY'));
+    expect(screen.getByTestId('new-deployment-set-CLOUD_KEY')).toBeInTheDocument();
+    expect(screen.queryByText(/Created at launch/)).toBeNull();
+    // And back to the key made at Launch.
+    fireEvent.click(screen.getByTestId('new-deployment-hub-key-CLOUD_KEY'));
+    expect(screen.getByText(/Created at launch/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ monitorKey: true })));
+  });
+
+  it("someone outside the hub's own team is made no key: they paste or upload their own", async () => {
+    vi.spyOn(Deployment, 'hubMakesCloudKey').mockResolvedValue(false);
+    const { deploy, requirements } = renderDialog(AGENT_ID);
+    requirements.mockResolvedValue([{ kind: 'variable', name: 'CLOUD_KEY', vars: [], hub_made: true }] as never);
+    pick('hourly', 'sm');
+    openEnvironment();
+    fireEvent.click(await screen.findByTestId('new-deployment-set-CLOUD_KEY'));
+    expect(screen.queryByText(/Created at launch/)).toBeNull();
+    fireEvent.click(screen.getByTestId('set-value-mode-direct'));
+    const key = new File(['{"type": "service_account"}'], 'key.json', { type: 'application/json' });
+    fireEvent.change(screen.getByTestId('set-value-upload'), { target: { files: [key] } });
+    await waitFor(() => expect(screen.getByTestId('set-value-direct')).toHaveValue('{"type": "service_account"}'));
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.not.objectContaining({ monitorKey: true })));
+  });
+
+  it('a required value still unset does not stop Launch on "Who uses it", as on Settings', async () => {
+    const { deploy, requirements } = renderDialog(AGENT_ID);
+    requirements.mockResolvedValue([{ kind: 'variable', name: 'GCP_KEY', vars: [], optional: false }] as never);
+    pick('hourly', 'sm');
+    expect(await screen.findByTestId('new-deployment-environment-required')).toHaveTextContent('1');
+    expect(screen.getByTestId('new-deployment-launch')).toHaveTextContent('Launch anyway');
+    // "Launch anyway" says what it goes without.
+    expect(screen.getByTestId('new-deployment-values-missing')).toHaveTextContent('1 required value missing');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
+  });
+
+  it('a failed Launch says why beside Launch, never as a notification', async () => {
+    const { deploy } = renderDialog();
+    deploy.mockRejectedValue(new Error('the hub is down'));
+    pick('hourly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    expect(await screen.findByTestId('new-deployment-launch-error')).toHaveTextContent('the hub is down');
+    expect(notify.error).not.toHaveBeenCalled();
   });
 
   it('Only me is one machine with no outside channels; My team keeps them', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');
     fireEvent.click(screen.getByTestId('new-deployment-audience-me'));
+    // Settings shows the channels off and says why, rather than dropping them unseen.
+    openSettings();
+    expect(screen.getByTestId('new-deployment-channel-email')).toBeDisabled();
+    expect(screen.getByTestId('new-deployment-channels-note')).toHaveTextContent('Only me');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ agentMode: 'shared', channels: [] })),

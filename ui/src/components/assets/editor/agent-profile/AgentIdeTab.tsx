@@ -10,7 +10,6 @@ import { Agent, Project, type Deployment } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import { errorMessage } from '@src/lib/error-message';
-import { notify } from '@src/notifications';
 
 import { AgentNeedMarks } from './AgentNeedMarks';
 import { DeployedAgentChatPanel } from './DeployedAgentChatPanel';
@@ -52,10 +51,13 @@ export function AgentIdeTab({
 }) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
+  // Said beside Run / Pause: a notification is only for a message arriving.
+  const [toggleFailure, setToggleFailure] = useState<string | null>(null);
 
   const toggle = async () => {
     if (!agent.project_id) return;
     setBusy(true);
+    setToggleFailure(null);
     try {
       if (local) await local.delete();
       else
@@ -65,8 +67,12 @@ export function AgentIdeTab({
         });
       await onChanged();
     } catch (e) {
-      const failure = t`Could not change whether the agent runs here`;
-      notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
+      const reason = errorMessage(e, '');
+      setToggleFailure(
+        reason
+          ? t`Could not change whether the agent runs here: ${reason}`
+          : t`Could not change whether the agent runs here.`,
+      );
     } finally {
       setBusy(false);
     }
@@ -91,6 +97,11 @@ export function AgentIdeTab({
           <Button variant="ghost" size="sm" onClick={onDetails} data-testid="agent-ide-details">
             <Trans>Details</Trans>
           </Button>
+          {toggleFailure && (
+            <span className="text-xs text-destructive" role="alert" data-testid="agent-ide-run-failure">
+              {toggleFailure}
+            </span>
+          )}
           <Button
             size="sm"
             variant={local ? 'outline' : 'default'}

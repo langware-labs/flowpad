@@ -228,12 +228,21 @@ export enum VaultAccess {
   UNKNOWN = 'unknown',
 }
 
+/** Why a vault-has check answered no (`VaultKeyAnswer`); `HELD` (`''`) when the vault holds the key. */
+export enum VaultKeyAnswer {
+  HELD = '',
+  NOT_FOUND = 'not_found',
+  NOT_SIGNED_IN = 'not_signed_in',
+  UNKNOWN_VAULT = 'unknown_vault',
+  NO_KEY = 'no_key',
+}
+
 /** What `vaultHas` answers: whether the vault holds the key, and why not when it does not. */
 export interface VaultKeyCheck {
   vault: string;
   key: string;
   found: boolean;
-  reason: '' | 'not_found' | 'not_signed_in' | string;
+  reason: VaultKeyAnswer;
   detail: string;
 }
 
@@ -660,12 +669,12 @@ export class CredentialsService {
     };
   }
 
-  /** Does `vault` hold `key`? A pure check: no value is read back. `not_signed_in` says the manager cannot be read from here. */
+  /** Does `vault` hold `key`? A pure check: no value is read back; `reason` (`VaultKeyAnswer`) says why the answer is no. */
   async vaultHas(projectId: string, vault: string, key: string): Promise<VaultKeyCheck> {
     const action = this.action('vault-has', 'POST');
     action.bodyParameters = { project_id: projectId, vault, key };
     const res = await dataManager.callAction<unknown, Partial<VaultKeyCheck>>(action);
-    return { vault, key, found: !!res?.found, reason: res?.reason ?? '', detail: res?.detail ?? '' };
+    return { vault, key, found: !!res?.found, reason: res?.reason ?? VaultKeyAnswer.HELD, detail: res?.detail ?? '' };
   }
 
   /** Run `vault`'s secret-manager setup wizard on this computer: install its CLI, sign in, check the vault. */
