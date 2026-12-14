@@ -13,35 +13,15 @@ from pathlib import Path
 
 from flow_sdk.capsules.atomic import capsule_lock
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.instance_settings.base_settings import pinned_claude_config_dir
 from flow_sdk.instances.atomic import write_json_atomic
 
 
-def claude_json_path(settings=None) -> Path:
-    """Resolve the ``.claude.json`` that spawned Claude Code workers read.
-
-    With the native ``~/.claude`` root, ``CLAUDE_CONFIG_DIR`` stays unset and
-    Claude reads ``~/.claude.json`` beside it. With a non-default ``claude_home``
-    (``FLOWPAD_CLAUDE_HOME`` / ``CLAUDE_CONFIG_DIR``), Flowpad pins
-    ``CLAUDE_CONFIG_DIR=<claude_home>`` and Claude reads ``<claude_home>/.claude.json``.
-    """
-    cfg = settings if settings is not None else get_instance_settings()
-    user_home = Path(os.path.abspath(os.path.expanduser(str(cfg.user_home))))
-    claude_home = getattr(cfg, "claude_home", None)
-    if claude_home is not None:
-        claude_home_path = Path(os.path.abspath(os.path.expanduser(str(claude_home))))
-        if claude_home_path != user_home / ".claude":
-            return claude_home_path / ".claude.json"
-    return user_home / ".claude.json"
-
-
-def claude_settings_json_path(settings=None) -> Path:
-    """Resolve ``settings.json`` under the active Claude config dir."""
-    cfg = settings if settings is not None else get_instance_settings()
-    user_home = Path(os.path.abspath(os.path.expanduser(str(cfg.user_home))))
-    claude_home = getattr(cfg, "claude_home", None)
-    if claude_home is not None:
-        return Path(os.path.abspath(os.path.expanduser(str(claude_home)))) / "settings.json"
-    return user_home / ".claude" / "settings.json"
+def claude_json_path() -> Path:
+    """The ``.claude.json`` a spawned Claude worker reads: ``<claude_home>/.claude.json`` when Flowpad pins its
+    ``CLAUDE_CONFIG_DIR`` (``pinned_claude_config_dir``, the rule ``apply_worker_env`` follows), else ``~/.claude.json``."""
+    pinned = pinned_claude_config_dir(get_instance_settings().claude_home)
+    return pinned / ".claude.json" if pinned is not None else Path.home() / ".claude.json"
 
 
 def clear_skill_usage() -> int:
@@ -94,7 +74,7 @@ def write_claude_flags(
     if bypass:
         # Claude Code 2.1+ reads skipDangerousModePermissionPrompt from <claude_home>/settings.json
         # instead of re-migrating bypassPermissionsModeAccepted from .claude.json once migrationVersion >= 14.
-        settings_path = claude_settings_json_path()
+        settings_path = get_instance_settings().claude_settings_json_path
         with capsule_lock(settings_path):
             sdata = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
             if not sdata.get("skipDangerousModePermissionPrompt"):

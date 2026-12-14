@@ -17,7 +17,7 @@ _cached: tuple[tuple[Path, int, int], dict] | None = None
 
 def _projects() -> dict:
     global _cached
-    path = claude_json_path(get_instance_settings())
+    path = claude_json_path()
     try:
         stat = path.stat()
     except OSError:

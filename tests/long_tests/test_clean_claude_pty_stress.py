@@ -217,15 +217,17 @@ def _capture_reference_screen_sync() -> dict:
     import signal
 
     from flow_sdk.instance_settings import get_instance_settings
+    from flow_sdk.instance_settings.base_settings import pinned_claude_config_dir
 
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_"))
+        if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR"))
     }
-    settings = get_instance_settings()
-    if settings.claude_home != settings.user_home / ".claude":
-        env["CLAUDE_CONFIG_DIR"] = str(settings.claude_home)
+    # The Claude config dir a Flowpad worker gets (apply_worker_env's rule).
+    pinned = pinned_claude_config_dir(get_instance_settings().claude_home)
+    if pinned is not None:
+        env["CLAUDE_CONFIG_DIR"] = str(pinned)
     proc = ptyprocess.PtyProcess.spawn(
         ["claude", "--dangerously-skip-permissions"],
         cwd=FLOWPAD_TEMP_DIR,

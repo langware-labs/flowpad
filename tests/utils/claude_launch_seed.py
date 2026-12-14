@@ -24,12 +24,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from flow_sdk.capsules.atomic import capsule_lock
-from flow_sdk.fs_store.operations.claude_settings import (
-    claude_json_path,
-    claude_project_key,
-    claude_settings_json_path,
-    write_claude_flags,
-)
+from flow_sdk.fs_store.operations.claude_settings import claude_json_path, claude_project_key, write_claude_flags
+from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.instances.atomic import write_json_atomic
 
 JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
@@ -123,7 +119,7 @@ def take_snapshot(
         + (AUTO_MODE_SUGGESTIONS_FLAGS if dismiss_auto_mode_suggestions else ())
     )
 
-    settings_json = claude_settings_json_path()
+    settings_json = get_instance_settings().claude_settings_json_path
     with capsule_lock(settings_json):
         settings_json_existed = settings_json.exists()
         settings = read_json_object(settings_json) if bypass else {}

@@ -18,8 +18,10 @@ from tests.utils.claude_launch_seed import ClaudeLaunchSeed
 def claude_home(monkeypatch, tmp_path: Path) -> Path:
     home = tmp_path / "claude-home"
     home.mkdir()
-    settings = SimpleNamespace(user_home=tmp_path / "user", claude_home=home)
-    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
+    monkeypatch.setenv("FLOWPAD_CLAUDE_HOME", str(home))  # Flowpad pins CLAUDE_CONFIG_DIR: Claude reads home/.claude.json
+    settings = SimpleNamespace(claude_home=home, claude_settings_json_path=home / "settings.json")
+    for module in (claude_settings, claude_launch_seed):
+        monkeypatch.setattr(module, "get_instance_settings", lambda: settings)
     return home
 
 

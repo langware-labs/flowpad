@@ -44,6 +44,23 @@ REFUSALS = {
     "budget_used": "budget_used",
     "pinned_elsewhere": "pinned_source_unavailable",
 }
+
+
+def use_native_claude_home(monkeypatch, home: Path) -> NS:
+    """Claude's own ``<home>/.claude``, no Claude-home override: a worker reads ``<home>/.claude.json``."""
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    for name in ("FLOWPAD_CLAUDE_HOME", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    return NS(user_home=home, claude_home=home / ".claude", claude_settings_json_path=home / ".claude" / "settings.json")
+
+
+def use_custom_claude_home(monkeypatch, claude_home: Path) -> NS:
+    """``FLOWPAD_CLAUDE_HOME`` set: Flowpad pins ``CLAUDE_CONFIG_DIR`` and a worker reads ``<claude_home>/.claude.json``."""
+    monkeypatch.setenv("FLOWPAD_CLAUDE_HOME", str(claude_home))
+    return NS(user_home=Path.home(), claude_home=claude_home, claude_settings_json_path=claude_home / "settings.json")
+
+
 src = lambda code: LLMSource(endpoint_typeid=f"llm_endpoint-{code}", reason="r", reason_code=code)  # noqa: E731
 
 
@@ -121,12 +138,7 @@ def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(m
     )
     for d in (home, claude_home, workdir, extra):
         d.mkdir(parents=True)
-    settings = NS(
-        user_home=home,
-        claude_home=claude_home,
-        instance_dir=data,
-        records_root=data / "records",
-    )
+    settings = NS(**vars(use_custom_claude_home(monkeypatch, claude_home)), instance_dir=data, records_root=data / "records")
     [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
     monkeypatch.setattr(config, "instance_temp_dir", lambda *parts: tmp_path.joinpath("temp", *parts))
     monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
@@ -158,7 +170,8 @@ async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_hom
     home, claude_home = tmp_path / "home", tmp_path / "custom_claude"
     for d in (home, claude_home):
         d.mkdir()
-    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: NS(user_home=home, claude_home=claude_home))
+    settings = use_custom_claude_home(monkeypatch, claude_home)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
 
     await screen.apply_launch_fix("accept_bypass", None)
 
@@ -170,12 +183,13 @@ async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_hom
 
 async def test_dismiss_auto_mode_suggestions_fix_answers_no_for_the_person(monkeypatch, tmp_path):
     """The launch card's answer to "Make auto mode your default permission mode?": No, keep the current mode."""
-    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: NS(user_home=tmp_path, claude_home=tmp_path / ".claude"))
+    settings = use_native_claude_home(monkeypatch, tmp_path)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
 
     await screen.apply_launch_fix("dismiss_auto_mode_suggestions", None)
 
     assert json.loads((tmp_path / ".claude.json").read_text(encoding="utf-8")) == {"hasSeenAutoDefaultNudge": True}
-    assert not (tmp_path / ".claude" / "settings.json").exists()
+    assert not settings.claude_settings_json_path.exists()
 
 
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
@@ -183,7 +197,7 @@ def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 
     home, data, assistant, dep, other = (tmp_path / n for n in ("home", "data", "assistant", "dep", "other"))
-    settings = NS(user_home=home, instance_dir=data, records_root=data / "records")
+    settings = NS(**vars(use_native_claude_home(monkeypatch, home)), instance_dir=data, records_root=data / "records")
     [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
     monkeypatch.setattr(config, "instance_temp_dir", lambda *parts: tmp_path.joinpath("temp", *parts))
     monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
@@ -301,10 +315,8 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
     seen = []
     monkeypatch.setattr(AgenticProcess, "start_pty", recorder(seen, "start"))
     monkeypatch.setattr(AgenticProcess, "exit", recorder(seen, "exit"))
-    [
-        monkeypatch.setattr(mod, "get_instance_settings", lambda: NS(user_home=tmp_path))
-        for mod in (trust, claude_settings)
-    ]
+    settings = use_native_claude_home(monkeypatch, tmp_path)
+    [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
     await (
         proc := AgenticProcess(
             id=str(uuid.uuid4()), status="running", workdir=str(tmp_path), shell_id=str(uuid.uuid4())
