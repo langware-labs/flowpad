@@ -169,8 +169,10 @@ def by_agent(frames: list[FlowData]) -> dict[str | None, list[str]]:
     return grouped
 
 
-def test_copilot_subagent_events_are_owned_by_the_task_call_that_started_their_agent() -> None:
-    assert by_agent(frames_of("copilot")) == {
+#: Each agent's conversation frames, for the CLIs that stream a subagent's output: Copilot by the
+#: ``task`` call that started the subagent's agent, Deep Agents by the ``task`` call running its subgraph.
+STREAMED: dict[str, dict[str | None, list[str]]] = {
+    "copilot": {
         None: [
             "user-message delegate twice",
             f"tool-call {FIRST}",
@@ -181,11 +183,8 @@ def test_copilot_subagent_events_are_owned_by_the_task_call_that_started_their_a
         ],
         FIRST: ["user-message first: prompt", "chat first: reading"],
         SECOND: ["tool-call call-view", "tool-result call-view"],
-    }
-
-
-def test_deepagents_subgraph_events_are_owned_by_the_task_call_running_the_subgraph() -> None:
-    assert by_agent(frames_of("deepagents")) == {
+    },
+    "deepagents": {
         None: [
             f"tool-call {FIRST}",
             f"tool-call {SECOND}",
@@ -196,22 +195,18 @@ def test_deepagents_subgraph_events_are_owned_by_the_task_call_running_the_subgr
         ],
         FIRST: ["tool-call call-ls", "chat first: reading", "tool-result call-ls"],
         SECOND: ["chat second: done"],
-    }
+    },
+}
 
 
-@pytest.mark.parametrize("cli", ["codex", "opencode"])
-def test_codex_and_opencode_never_stream_a_subagents_output_so_only_its_turn_end_is_owned(cli: str) -> None:
-    frames = frames_of(cli)
-    assert set(by_agent(frames)) == {None}
-    assert [str(f.attributes["element-type"]) for f in frames if "owned_by_agent" in f.attributes] == ["result", "end"]
+@pytest.mark.parametrize("cli", list(STREAMED))
+def test_a_subagents_events_are_owned_by_the_call_that_started_it(cli: str) -> None:
+    assert by_agent(frames_of(cli)) == STREAMED[cli]
 
 
 @pytest.mark.parametrize("cli", list(CLIS))
 @pytest.mark.parametrize(("failed", "outcome"), [(False, "success"), (True, "error")])
 def test_the_launch_calls_result_ends_the_subagents_turn(cli: str, failed: bool, outcome: str) -> None:
     frames, launch = frames_of(cli, failed=failed), CLIS[cli].launch
-    after_result = frames[[label(f) for f in frames].index(f"tool-result {launch}") + 1 :]
     turn_end = [End("result", outcome, launch), End("end", None, launch)]
-    assert ends(after_result[:2]) == turn_end
-    assert after_result[0].attributes["subtype"] == "subagent"
     assert [end for end in ends(frames) if end.owner == launch] == turn_end

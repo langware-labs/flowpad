@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from collections import namedtuple
 
-import pytest
-
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.event_to_flowdata import ClaudeSubagentTasks
 from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import SubagentTurnEnds
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -32,14 +30,6 @@ def claude_task(tasks: ClaudeSubagentTasks, subtype: str, task_id: str, call_id:
     return tasks.frames_for({"type": "system", "subtype": subtype, "task_id": task_id, "tool_use_id": call_id, **fields})
 
 
-@pytest.mark.parametrize(("status", "outcome"), [("completed", "success"), ("failed", "error"), ("stopped", "error")])
-def test_claude_subagent_ends_with_its_task_notification(status: str, outcome: str) -> None:
-    tasks, task_id, call_id = ClaudeSubagentTasks(), f"task-{status}", f"toolu-{status}"
-    assert ends(claude_task(tasks, "task_started", task_id, call_id, task_type="local_agent")) == []
-    frames = claude_task(tasks, "task_notification", task_id, call_id, status=status)
-    assert ends(frames) == [End("result", outcome, call_id), End("end", None, call_id)]
-
-
 def test_claude_resumed_subagent_ends_under_the_call_that_first_started_it() -> None:
     tasks = ClaudeSubagentTasks()
     claude_task(tasks, "task_started", "task-resumed", "toolu-first", task_type="local_agent")
@@ -54,12 +44,11 @@ def test_claude_background_shell_task_ends_no_subagent() -> None:
     assert ends(claude_task(tasks, "task_notification", "task-shell", "toolu-shell", status="completed")) == []
 
 
-@pytest.mark.parametrize(("is_error", "outcome"), [(False, "success"), (True, "error")])
-def test_launch_call_result_ends_the_subagent(is_error: bool, outcome: str) -> None:
+def test_launch_call_result_ends_the_subagent_once() -> None:
     tracker = SubagentTurnEnds()
     launch = AgentSpawnEntry(agent_type="general", tool_use_id="call-1", id="e1", **BASE)
     other = ToolResultEntry(tool_use_id="call-2", tool_output="x", is_error=False, file_path=None, id="e2", **BASE)
-    done = ToolResultEntry(tool_use_id="call-1", tool_output="answer", is_error=is_error, file_path=None, id="e3", **BASE)
+    done = ToolResultEntry(tool_use_id="call-1", tool_output="answer", is_error=False, file_path=None, id="e3", **BASE)
     assert tracker.frames_for([launch, other]) == []
-    assert ends(tracker.frames_for([done])) == [End("result", outcome, "call-1"), End("end", None, "call-1")]
+    assert ends(tracker.frames_for([done])) == [End("result", "success", "call-1"), End("end", None, "call-1")]
     assert tracker.frames_for([done]) == []

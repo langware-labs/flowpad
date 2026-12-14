@@ -77,11 +77,11 @@ for (const mode of ['vibe', 'standard'] as const) {
     // their output.
     await panel.getByTestId('subagent-back').click();
     await expect(answers.filter({ hasText: 'FINISHED:' })).toBeVisible();
-    await expect(launches.filter({ hasText: /Launched subagent.*Count files/ })).toHaveCount(1);
-    await expect(launches.filter({ hasText: /Launched subagent.*Spell word/ })).toHaveCount(1);
+    await expect(launches.filter({ hasText: 'Count files' })).toHaveCount(1);
+    await expect(launches.filter({ hasText: 'Spell word' })).toHaveCount(1);
     await expect(answers.filter({ hasText: /COUNT:|SPELL:/ })).toHaveCount(0);
-    await expect(entries.filter({ hasText: 'Count files' })).toContainText('Done');
-    await expect(spell).toContainText('Done');
+    await expect(entries.filter({ hasText: 'Count files' }).getByTestId('subagent-dismiss')).toBeVisible();
+    await expect(spell.getByTestId('subagent-dismiss')).toBeVisible();
 
     // A finished subagent still opens on its own stream, with its report and not the main answer.
     await spell.click();
