@@ -576,6 +576,7 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
     endpoint's default, then ``sm``; only device logins retain the instance size preference.
     """
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchErrorCode  # noqa: PLC0415
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
 
     spec = driver_api_auth_spec(worker_type)
@@ -635,7 +636,7 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
             metadata = await fetch_model_config(source.endpoint_typeid, public=endpoint.public, model=wanted)
             slug = metadata.resolve(wanted)
         except LLMError as exc:
-            raise WorkerSpawnError(worker_type, str(exc)) from exc
+            raise WorkerSpawnError(worker_type, str(exc), LaunchErrorCode.MODEL_UNAVAILABLE) from exc
         slug = slug if slug.startswith(spec.slug_prefix) else f"{spec.slug_prefix}{slug}"
     else:
         # The legacy per-harness overrides land on this key row; migrate before reading its sizes.
