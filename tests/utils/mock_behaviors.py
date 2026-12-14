@@ -107,7 +107,7 @@ def chief_of_staff(*, owner: str = "subagent:general-worker", native: str = "gen
         news = task_news(prompt)
         if news is not None:
             show = (await turn.flow("task", "show", news["id"]))["task"]
-            origin = show.get("conversation_id") or ""
+            origin = show.get("origin_conversation") or ""
             if news["event"] == "done":
                 if origin:
                     await turn.flow("conversation", "reply", origin, f"Done: {show.get('result')}")

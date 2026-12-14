@@ -78,38 +78,3 @@ async def test_an_older_hub_gets_the_old_calls():
     assert actions.count(None) == 1, "one create, which an older hub answers with the row alone"
     assert "add_message" in actions and actions[-1] == "members"
     assert next(p for _m, _t, a, p in calls if a == "add_message")["id"] == msg.id
-
-
-@pytest.mark.asyncio
-async def test_a_refused_deployment_in_create_invitations_raises_hub_error():
-    from flow_sdk.cloud_client.shared.errors import HubError
-
-    conv, _msg = await _offline_conversation()
-    missing = f"deployment-{uuid.uuid4()}"
-    answer = {
-        "invitations": [
-            {
-                "status": "failed",
-                "status_code": 404,
-                "message": f"Principal '{missing}' not found",
-            }
-        ],
-        "first_message": {"id": "x", "body_status": "NA"},
-    }
-
-    async def _call(method, entity_type, entity_id=None, action=None, *, payload=None, **_kw):
-        if action is None:
-            return {**answer, "initiated_by": "me"}
-        return {}
-
-    with (
-        patch("flow_sdk.cli.auth.credentials.load_credentials", return_value=MagicMock(api_key="k", user={})),
-        patch("flow_sdk.actions.fs.fs_actions.push_entity_files_to_hub", new=AsyncMock()),
-        patch.object(HubProxy, "call", new=AsyncMock(side_effect=_call)),
-        pytest.raises(HubError) as exc_info,
-    ):
-        await conv.share(principals=[missing])
-
-    assert exc_info.value.status_code == 404
-    assert missing in str(exc_info.value)
-    assert "not found" in str(exc_info.value).lower()

@@ -336,31 +336,28 @@ async def test_agents_ticket_follows_the_mock(hub, desk, desk_agents):
     # The diagram's cards in the team conversation: the customer's messages as screened guest messages, the teammate's
     # steer with how it ended on the machine.
     team_conv = await _call(base, staff, "GET", f"/graph/conversation/{ticket}/team_conversation")
-    team_id = str((team_conv or {}).get("id") or "")
-    if not team_id:
-        gaps.append("team conversation: none was opened for this ticket")
-    else:
-        team_rows = await messages(team_id)
-        if "close" not in str((team_conv or {}).get("status") or (team_conv or {}).get("state") or "").lower():
-            gaps.append(f"closing: the internal conversation does not read as closed: {str(team_conv)[:120]}")
-        screened = [((m.get("metadata") or {}).get("guest_message") or {}).get("status") for m in team_rows]
-        if GuestMessageStatus.PASSED not in screened:
-            gaps.append(f"guest messages: none shows as screened and passed (saw {screened})")
-        steers = [((m.get("metadata") or {}).get("steer") or {}).get("status") for m in team_rows]
-        if SteerStatus.RAN not in steers:
-            gaps.append(f"steer: the teammate's steer never shows as run (saw {steers})")
+    team_id = str((team_conv or {}).get("id"))
+    team_rows = await messages(team_id)
+    if "close" not in str((team_conv or {}).get("status") or (team_conv or {}).get("state") or "").lower():
+        gaps.append(f"closing: the internal conversation does not read as closed: {str(team_conv)[:120]}")
+    screened = [((m.get("metadata") or {}).get("guest_message") or {}).get("status") for m in team_rows]
+    if GuestMessageStatus.PASSED not in screened:
+        gaps.append(f"guest messages: none shows as screened and passed (saw {screened})")
+    steers = [((m.get("metadata") or {}).get("steer") or {}).get("status") for m in team_rows]
+    if SteerStatus.RAN not in steers:
+        gaps.append(f"steer: the teammate's steer never shows as run (saw {steers})")
 
-        # A teammate tags the team agent for a detail of the ticket (the diagram's "@agent" ask) and it answers in the team.
-        before = len(await team_texts())
-        await say(team_id, staff, "@agent in one line: what did the customer report, and is the ticket closed?")
-        before += 1  # the ask itself
-        asked = await _until(
-            "the team agent's answer to the @agent ask",
-            lambda: _more(team_texts(), before),
-            gaps,
-        )
-        if asked and "screenshot" not in asked[-1].lower():
-            gaps.append(f"the team agent's answer does not name the customer's problem: {asked[-1][:120]}")
+    # A teammate tags the team agent for a detail of the ticket (the diagram's "@agent" ask) and it answers in the team.
+    before = len(await team_texts())
+    await say(team_id, staff, "@agent in one line: what did the customer report, and is the ticket closed?")
+    before += 1  # the ask itself
+    asked = await _until(
+        "the team agent's answer to the @agent ask",
+        lambda: _more(team_texts(), before),
+        gaps,
+    )
+    if asked and "screenshot" not in asked[-1].lower():
+        gaps.append(f"the team agent's answer does not name the customer's problem: {asked[-1][:120]}")
 
     # A person picks the ticket up: the ticket reads as staffed, which is what tells the support agent to go quiet.
     await _call(base, staff, "POST", f"/graph/conversation/{ticket}/pickup")
