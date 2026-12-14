@@ -129,6 +129,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.requirement_spec  # noqa: F401  — registers ``agent.requirement`` / ``agent.readiness`` / ``agent.readiness.item``
     import flow_sdk.schema.data_spec.returned_value_spec  # noqa: F401  — registers ``compute.returned`` and its ``.cli`` / ``.prompt`` / ``.ask`` / ``.wizard`` / ``.decision`` answers
     import flow_sdk.schema.data_spec.runtime_info_spec  # noqa: F401 — registers ``runtime.info``
+    import flow_sdk.schema.data_spec.task_recap_spec  # noqa: F401  — registers ``task.recap`` / ``task.recap.action``
     import flow_sdk.schema.data_spec.schema_tree_spec  # noqa: F401  — registers ``schema.tree`` and its ``.node`` / ``.field`` / ``.use`` / ``.dataset``
     import flow_sdk.schema.data_spec.sealed_value_spec  # noqa: F401  — registers ``secrets.device_key`` / ``secrets.sealed_value``
     import flow_sdk.schema.data_spec.secret_manager_spec  # noqa: F401  — registers ``secrets.discovery``

@@ -134,6 +134,11 @@ def status(
     })})
 
 
+@task_app.command("recap", help="Where each task stands, and up to 3 one-click updates (message, assignee, status).")
+def recap(task_ids: Annotated[list[str], typer.Argument(help="One or more task ids.")]) -> None:
+    ok({"recaps": _call("POST", "tasks/recap", payload={"task_ids": task_ids})})
+
+
 @task_app.command("keep", help="Keep a delegated task in its project (a task.md folder, in git). Not for a task's own run.")
 def keep(task_id: str) -> None:
     ok({"task": _call("POST", f"tasks/{task_id}/keep", payload={"caller": _caller()})})

@@ -111,21 +111,22 @@ export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
 }
 
 /**
- * Which open requests wait on ME — what the button counts and the "Asked of you" tab lists:
+ * Which open requests wait on ME — what the button counts and the "Needs you" tab lists:
  * - asked of me, unless I replied and it waits for them (`waiting_reply`);
  * - asked by me, when the helper asked me to check the fix or asked a question (`waiting_reply`);
  * - a desk ticket of mine with an unread reply.
- * Everything open, both ways, is the "Open tasks" tab.
+ * With `onMe` false, the rest: what waits on the other side, the "Open tasks" tab. A request is in exactly one.
  */
 export function splitHelpRows<T extends { unread: number }>(
   rows: VibeTaskRow[],
   incoming: VibeTaskRow[],
   tickets: T[],
+  onMe = true,
 ): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[]; tickets: T[] } {
   return {
-    incoming: incoming.filter((row) => needsMe(row, 'incoming')),
-    outgoing: rows.filter((row) => needsMe(row, 'outgoing')),
-    tickets: tickets.filter((row) => row.unread > 0),
+    incoming: incoming.filter((row) => needsMe(row, 'incoming') === onMe),
+    outgoing: rows.filter((row) => needsMe(row, 'outgoing') === onMe),
+    tickets: tickets.filter((row) => row.unread > 0 === onMe),
   };
 }
 

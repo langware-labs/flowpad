@@ -109,6 +109,7 @@ const LlmSetupView = lazy(() =>
   import('@src/components/llm-setup/LlmSetupView').then((m) => ({ default: m.LlmSetupView })),
 );
 // Lazy like its neighbours: one screen (hub page and desk alike) most sessions never open.
+const MyTasksView = lazy(() => import('@src/components/my-tasks/MyTasksView').then((m) => ({ default: m.MyTasksView })));
 const InboundView = lazy(() => import('@src/components/inbound/InboundView').then((m) => ({ default: m.InboundView })));
 const NotificationsView = lazy(() =>
   import('@src/components/notifications-view/NotificationsView').then((m) => ({ default: m.NotificationsView })),
@@ -363,6 +364,12 @@ function ContentPanelBody({
             <InboundView pointer={currentDock?.pointer} />
           </Suspense>
         );
+      case ViewType.MY_TASKS:
+        return (
+          <Suspense fallback={<PrimaryContentFallback />}>
+            <MyTasksView pointer={currentDock?.pointer} />
+          </Suspense>
+        );
       case ViewType.MACHINES:
         return <HubHome view="machines" />;
       case ViewType.PREFERENCES:
@@ -482,6 +489,12 @@ function ContentPanelBody({
         return (
           <Suspense fallback={<PrimaryContentFallback />}>
             <InboundView pointer={currentDock?.pointer} />
+          </Suspense>
+        );
+      case ViewType.MY_TASKS:
+        return (
+          <Suspense fallback={<PrimaryContentFallback />}>
+            <MyTasksView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.AI_CONFIG:

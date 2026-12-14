@@ -45,6 +45,16 @@ describe('splitHelpRows', () => {
     expect(s.tickets).toHaveLength(1);
   });
 
+  it('a request is in exactly one tab: the rest waits on the other side', () => {
+    const incoming = [row('asked', TaskStatus.TO_DO), row('answered', TaskStatus.WAITING_REPLY)];
+    const mine = [row('quiet', TaskStatus.TO_DO), row('check-the-fix', TaskStatus.WAITING_REPLY)];
+    const tickets = [{ unread: 0 }, { unread: 1 }];
+    const others = splitHelpRows(mine, incoming, tickets, false);
+    expect(others.incoming.map((r) => r.task.id)).toEqual(['answered']);
+    expect(others.outgoing.map((r) => r.task.id)).toEqual(['quiet']);
+    expect(others.tickets).toEqual([{ unread: 0 }]);
+  });
+
   it("Shani's case: 4 open, the answered one drops the badge to 3", () => {
     const incoming = [
       row('shani', TaskStatus.WAITING_REPLY),
