@@ -156,7 +156,7 @@ export function AskForHelpButton({
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
-                  ['needs-me', `${t`Asked of you`} (${needsMeCount})`],
+                  ['needs-me', `${t`Needs you`} (${needsMeCount})`],
                   ['open', `${t`Open tasks`} (${total})`],
                 ]}
                 value={tab}

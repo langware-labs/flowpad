@@ -111,6 +111,13 @@ describe('an open shared task waits on exactly one person', () => {
     expect(waitsOn({ kind: 'standard', reporter: ERAN, assignee: ERAN })).toEqual([ERAN]);
   });
 
+  it('a task I gave myself is my own even when the hub holds it, not one I asked', () => {
+    const task = Object.assign(new Task(), { id: 't', title: 't', status: TaskStatus.TO_DO });
+    Object.assign(task, { kind: 'standard', remote: true, reporter: ERAN, assignee: ERAN });
+    const { open, asked, local } = pendingTaskGroups([], [task], ERAN);
+    expect([open, asked, local]).toEqual([[], [], [task]]);
+  });
+
   it('a person is their hub user id: a task with ids and no emails waits on its assignee', () => {
     const task = Object.assign(new Task(), { id: 't', title: 't', status: TaskStatus.TO_DO });
     Object.assign(task, { kind: 'standard', remote: true, reporter_id: 'u-ami', assignee_id: 'u-eran' });
