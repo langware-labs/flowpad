@@ -31,7 +31,7 @@ import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHyd
 import { closeTabsWithLifecycle, closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
 import { useTerminalStripController } from '@src/tabs/useTerminalStripController';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigation } from 'react-router';
 
 export interface UnifiedTabStripProps {
@@ -248,6 +248,17 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
 
   // Content asking to close the tab it is shown in closes it the same way the X does.
   useTabCloser(tabByKey, handleClose);
+
+  // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
+  // window): its chip vanishes while the URL still names it. Land where the X would.
+  const shownBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = shownBefore.current;
+    shownBefore.current = urlActiveKey && tabByKey.has(urlActiveKey) ? urlActiveKey : null;
+    if (!prev || prev !== urlActiveKey) return;
+    if (allTabs.some((t) => tabKey(t) === prev)) return; // moved (e.g. nested), not closed
+    navigateAfterClose([]);
+  }, [urlActiveKey, tabByKey, allTabs, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new
   // terminal, mod+PgUp/PgDn cycle. Mac=Ctrl, Windows=Meta, Linux=Alt.
