@@ -40,9 +40,9 @@ if sys.platform == "win32":
 import ptyprocess
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
 from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.config import FLOWPAD_TEMP_DIR
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._pty_helpers import read_pty_stream
 from tests.test_settings import test_service_config
 
@@ -298,7 +298,8 @@ async def test_clean_claude_pty_stress(bootstrapped_client):
         process = AgenticProcess(
             compute_node_id=f"compute_node-{cn.id}",
             project_id=local_project.id,
-            cli_config={"permission_mode": "bypassPermissions", "model": ModelTier.SM.value},
+            worker_type="claude_code",
+            **await process_kwargs("claude", cli_config={"permission_mode": "bypassPermissions"}),
             workdir=FLOWPAD_TEMP_DIR,
             visible=True,
         )

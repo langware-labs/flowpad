@@ -228,6 +228,9 @@ class TypeInfo:
     #   id_stable_key_fn:  Callable[[FSRef | Path], str | None] — v5 key
     #   asset_hash_fn:     Callable[[FSRef], int] — cheap freshness fingerprint, integer ns
     from_disk_fn: Any = field(default=None, compare=False, repr=False, metadata=_MERGE)
+    #   listing_fn:        same signature -- what a LISTING reads (``scan-resources``), when that is
+    #                      less than what the index stores; None reads ``from_disk_fn``
+    listing_fn: Any = field(default=None, compare=False, repr=False, metadata=_MERGE)
     identity_carrier: IdentityCarrier | None = field(default=None, compare=False, repr=False)
     id_stable_key_fn: Any = field(default=None, compare=False, repr=False, metadata=_MERGE)
     #   identity_key_fn:   Callable[[FSRef | Path], str] — the type's natural key.

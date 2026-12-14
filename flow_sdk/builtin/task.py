@@ -22,8 +22,17 @@ class Task(Entity):
     start_date: Optional[datetime] = APIField(None)
     ttl: Optional[int] = APIField(None)
     target_entity: Optional[str] = APIField(None)
+    # Who does it and who asked. The hub user id is the identity (``*_id``); the email is an address
+    # only, set when known (a person the hub does not know yet, a row written before the ids).
+    # Compare people with ``is_assignee`` / ``is_reporter``, never the fields.
+    assignee_id: Optional[str] = APIField(None)
     assignee: Optional[str] = APIField(None)
+    reporter_id: Optional[str] = APIField(None)
     reporter: Optional[str] = APIField(None)
+    # A direct task invitation on this machine. Never accept a sender's receipt
+    # or put the receiver's identity in a project file.
+    received_by: Optional[str] = APIField(None, persist=Persist.FALSE, sharing=Sharing.PRIVATE)
+    received_at: Optional[datetime] = APIField(None, persist=Persist.FALSE, sharing=Sharing.PRIVATE)
     workspace_id: Optional[str] = APIField(None)  # Should be a reference to organisation entity
     task_type: str = APIField(TaskType.TASK)
     # GROUP-ONLY (``create_group_task`` is the sole writer of both): ``group`` =
@@ -91,6 +100,36 @@ class Task(Entity):
     #: runtime bookkeeping never touches the project's git tree. ``flow task keep`` promotes one.
     placement: str = APIField("repo", persist=Persist.TRUE, sharing=Sharing.PRIVATE)
 
+    @staticmethod
+    def same_person(a_id: Optional[str], a_email: Optional[str], b_id: Optional[str], b_email: Optional[str]) -> bool:
+        """Are these one person? The ids decide when both sides have one; else the emails do."""
+        from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
+
+        if a_id and b_id:
+            return str(a_id) == str(b_id)
+        a, b = normalize_email(a_email), normalize_email(b_email)
+        return bool(a) and a == b
+
+    def is_assignee(self, user_id: Optional[str] = None, email: Optional[str] = None) -> bool:
+        return self.same_person(self.assignee_id, self.assignee, user_id, email)
+
+    def is_reporter(self, user_id: Optional[str] = None, email: Optional[str] = None) -> bool:
+        return self.same_person(self.reporter_id, self.reporter, user_id, email)
+
+    def reporter_as(self, my_id: str | None, my_email: str | None) -> tuple[str | None, str | None]:
+        """Who asked, as ``(id, email)``, when I am the one acting: me when nobody asked yet, and my id
+        added to a reporter known only by my email. Anyone else stays as they are."""
+        if not (self.reporter_id or self.reporter):
+            return my_id or None, my_email or None
+        if not self.reporter_id and self.is_reporter(None, my_email):
+            return my_id or None, self.reporter
+        return self.reporter_id, self.reporter
+
+    @property
+    def self_assigned(self) -> bool:
+        """The person who asked is the person who does it: one author, nothing to hand over."""
+        return bool(self.assignee_id or self.assignee) and self.is_assignee(self.reporter_id, self.reporter)
+
     def is_file_backed(self) -> bool:
         return bool(self.asset_ref) or self.placement != "instance"
 
@@ -151,7 +190,7 @@ class Task(Entity):
 
         if self.owner:
             return
-        await task_changes.record(self, {field: getattr(before, field, None) for field in task_changes.TRACKED})
+        await task_changes.record(self, task_changes.snapshot(before))
 
     async def find_existing_for_create(self) -> "Task | None":
         """One message, at most one task: a create for a message already made a task ("Task it")

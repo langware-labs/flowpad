@@ -82,14 +82,16 @@ and, on a child's URL, lights the host's chip.
   an opener places it right after that opener and brings those children back —
   never a child the user closed on its own. A Vibe chat's New / Recent use this
   (`NavigationActions.openVibeTabBeside`).
-- **Leaving Vibe carries children out:** re-pointing a host to a non-host
-  presentation (Vibe → chat/terminal) makes its nested tabs top-level tabs right
-  after it; the workspace's active-display row stays attached.
-- **Surface switch:** every session shows a Terminal | Chat | Vibe control
-  (`SessionSurfaceSwitch`, in the terminal/chat headers and the Vibe settings
-  menu) — the footer's switch scoped to one session
-  (`NavigationActions.switchSessionSurface`). The strip's agent openers and
-  history always open a terminal (PTY) session; "New Vibe" opens the Vibe home.
+- **Leaving Vibe carries children out, entering takes them back:** re-pointing a
+  host to a non-host presentation (`exitVibe`) makes its nested tabs top-level
+  tabs right after it; one whose document already has a top-level tab closes into
+  it. A carried-out tab keeps its row and is that document's own tab while out;
+  re-pointing the session to its host presentation (`enterVibe`) nests the ones
+  still open again. See [Vibe Mode → Entering and leaving](modes/vibe_mode.md#entering-and-leaving-vibe).
+- **Surface switch:** every session shows Terminal | Chat (`SessionSurfaceSwitch`)
+  and, beside it, the one Vibe switch (`VibeSwitch`: enter / exit). The strip's
+  agent openers and history always open a terminal (PTY) session; "New Vibe"
+  opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched
   as an agent shows the agent's avatar on its chip.

@@ -228,3 +228,30 @@ def test_tagged_named_list_output_can_be_the_next_transport_input(tmp_path):
             second = _ws_call(ws, 'compute_op', str(op.id), 'run', {'approved': True, 'input': value})
             assert second['status'] == 'SUCCESS', second
             assert second['data']['value'] == value
+
+
+def test_a_slow_call_does_not_hold_the_next_request_on_the_same_socket(tmp_path):
+    """The UI sends every request over one socket. A terminal open queued behind a slow call on it
+    waited for that call to finish (prod 2026-12-13: /open answered in 137 ms, 4.1 s after it was sent)."""
+    gate = tmp_path / 'gate'
+    script = tmp_path / 'wait.py'
+    script.write_text(f"import pathlib, time\nend = time.time() + 3\nwhile time.time() < end and not pathlib.Path({str(gate)!r}).exists():\n    time.sleep(0.02)\nprint('1')\n")
+    spec = ComputeOpSpec(name='slow-call', subkind='cli', output_spec_kind='int',
+                         exe_data=CliOp(commands={sys.platform: f'{shlex.quote(sys.executable)} {shlex.quote(str(script))}'}))
+    op = ComputeOp(name=spec.name, asset_ref=str(tmp_path / 'agentic-assets' / 'compute_op' / spec.name), subkind='cli', exe_data=spec.exe_data, output_spec_kind='int')
+    with TestClient(app) as client:
+        client.portal.call(op.save)
+        with client.websocket_connect(f'/api/v1/connect/ws/{mint_uuid()}') as ws:
+            ws.receive_json()  # handshake
+            slow, quick = mint_uuid(), mint_uuid()
+            ws.send_json(dict(message_type='rest_api_msg', message_id=slow, method='POST',
+                              target_typeid={'type': 'compute_op', 'id': str(op.id)}, action='run', body={'approved': True}))
+            ws.send_json(dict(message_type='rest_api_msg', message_id=quick, method='GET',
+                              target_typeid={'type': 'compute_op', 'id': str(op.id)}))
+            answered = []
+            while len(answered) < 2:
+                reply = ws.receive_json()
+                if reply.get('response_message_id') in (slow, quick):
+                    answered.append(reply['response_message_id'])
+                    gate.touch()  # the slow call may finish once the quick one is answered
+            assert answered == [quick, slow], 'the quick request waited for the slow call ahead of it'

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { credentialsService, type SecretVaultList, type VaultAccessState, type VaultRef } from '@sdk';
+import { credentialsService, type CloudAccessState, type CloudDriver, type SecretVaultList, type VaultAccessState, type VaultRef } from '@sdk';
 
 export const SECRET_MANAGER_KEY = ['secret-manager'] as const;
 
@@ -51,4 +51,27 @@ export function useVaultAccess(projectId: string | null, vault: VaultRef | null)
 export function useRefreshSecretManager() {
   const qc = useQueryClient();
   return useCallback(() => qc.invalidateQueries({ queryKey: SECRET_MANAGER_KEY }), [qc]);
+}
+
+/**
+ * Whether one cloud's command line is signed in on this computer, with a `change` that signs it in or out.
+ * Like a vault's access it asks nothing of the person and goes stale fast: a sign-in expires by itself.
+ */
+export function useCloudAccess(driver: CloudDriver) {
+  const qc = useQueryClient();
+  const id = String(driver.id);
+  const query = useQuery({ queryKey: ['cloud-access', id], queryFn: () => driver.access(), staleTime: 15_000 });
+  const change = useCallback(
+    async (to: 'login' | 'logout') => {
+      qc.setQueryData<CloudAccessState>(['cloud-access', id], await (to === 'login' ? driver.login() : driver.logout()));
+    },
+    [qc, id, driver],
+  );
+  const linkBrowser = useCallback(
+    async (browser: string) => {
+      qc.setQueryData<CloudAccessState>(['cloud-access', id], await driver.linkBrowser(browser));
+    },
+    [qc, id, driver],
+  );
+  return { access: query.data ?? null, loading: query.isFetching, change, linkBrowser };
 }

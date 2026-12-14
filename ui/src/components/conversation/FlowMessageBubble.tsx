@@ -919,13 +919,7 @@ export function FlowMessageBubble({
       )}
       {issueCard && <IssueReplyLine reply={issueCard} />}
       {itSend && itSend.rows.length > 0 && <ItSendTable send={itSend} conversationId={fm.conversation_id ?? ''} />}
-      {diagnosisCard && (
-        <DiagnosisCard
-          conversationId={fm.conversation_id ?? ''}
-          isMine={isCurrentUser}
-          bodyDownloaded={!!fm.body_downloaded}
-        />
-      )}
+      {diagnosisCard && <DiagnosisCard conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
       {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
       {receivedAppPath && fm.conversation_id && (

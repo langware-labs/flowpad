@@ -126,6 +126,11 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 - **Needs this checkout's code on the instance**, same as `agentic_process.load`.
 - **Verified:** not yet on a live instance.
 
+### project_load
+- **Traces:** one `load_project` run, one line per step, each `<project id>: …`: `start`, `N providers loaded, waiting for the lock`, `lock taken`, `tree built, checking prerequisites`, `prerequisites checked (<state>)`, `running the load checks`, `starting the setup|load run`, `done (<state>)`. A provider's own load nests its own lines.
+- **Where:** `flow_sdk/core/setup/load.py` (`load_project`).
+- **Use for:** a `flow project load` or project open that never answers (`did not answer in 15s`, no access line — uvicorn writes one only when the request ends). The LAST line of that project is the await it waits on: `waiting for the lock` with no `lock taken` = an earlier load of the same project still holds it.
+
 ### pty
 - **Traces:** one line per PTY lifecycle event on both sides, never per chunk or keystroke. Backend lines log as `toplog: [pty] …`, frontend lines as `toplog.client: [pty] …`, both in `~/.flow/instances/<name>/logs/*.log`.
   - **Backend:**

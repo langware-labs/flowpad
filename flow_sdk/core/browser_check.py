@@ -3,14 +3,16 @@ own whoami page in it (``/api/v1/browser-setup/whoami?check=<token>``) and reads
 browser answered. A match is the browser's proof (:func:`browser_drivers.record_verified`); any
 other answer is reported on its row.
 
-Two transports, one page:
+A browser is reached by a worker, and one worker can reach it where another cannot, so a check
+is for ONE worker (:func:`workers` lists the ones that can be asked): one short headless turn of
+that worker, given the browser, opens the page.
 
-* a window of Flowpad's own (``managed`` driver, e.g. ``chrome_debug``): the backend asks the
-  window's debugging port for a new tab on the page (``PUT /json/new``) and closes it after;
-* a browser of the person's own, reached by a worker's extension: only an agent session started
-  with that extension can drive it, so one short headless turn of a small model opens the page.
+* a window of Flowpad's own (``managed`` driver, e.g. ``chrome_debug``) is started first when it
+  is not running (``connect``); the worker's turn then opens the page in it (``verify``);
+* a browser of the person's own needs the worker's extension in that profile first.
 
-The check is held in memory for this instance, one per browser; the proof it leaves is a preference.
+The check is held in memory for this instance, one per browser and worker; its result is kept on
+the browser (:func:`browser_drivers.record_check`), so its row says which worker reaches it.
 """
 
 from __future__ import annotations
@@ -27,61 +29,105 @@ from flow_sdk.schema.data_spec.browser_driver_spec import BrowserCheckSpec
 
 logger = logging.getLogger(__name__)
 
-#: How long the backend waits for a page it opened through a debugging port to answer.
-PAGE_ANSWER_SECONDS = 10.0
-#: The model of the one headless turn that drives an extension.
-EXTENSION_MODEL = "haiku"
-
 _lock = threading.Lock()
-_checks: dict[str, BrowserCheckSpec] = {}
-#: A running check's one-use token: the browser it checks, and the page's answer arriving.
-_pending: dict[str, tuple[str, threading.Event]] = {}
+#: By ``(browser, worker type)``.
+_checks: dict[tuple[str, str], BrowserCheckSpec] = {}
+#: The workers a browser's check can be run with, as last found (:func:`choices`).
+_choices: dict[str, list[dict[str, str]]] = {}
+#: A running check's one-use token: the browser and the worker it checks.
+_pending: dict[str, tuple[str, str]] = {}
 #: The headless turn a check runs, by its process id: its session's own whoami answers the check.
 _by_process: dict[str, str] = {}
 
 
-def _current(browser: str) -> BrowserCheckSpec:
-    return _checks.get(browser) or BrowserCheckSpec(browser=browser)
+def workers(browser: str) -> list[dict[str, str]]:
+    """The workers installed here that the browser's driver supports — ``{id, title}``, the worker
+    type and the vendor's own name: who a check can be run with."""
+    from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_is_installed  # noqa: PLC0415
+    from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: PLC0415
+
+    driver = browser_drivers.driver_of(browser)
+    return [
+        {"id": vendor.worker_type, "title": vendor.label}
+        for vendor in VENDORS
+        if not vendor.hidden and worker_is_installed(vendor.key)
+        and browser_drivers.supports(driver, vendor.key, has_switch=browser_choice.has_switch(vendor.worker_type))
+    ]
 
 
-def status(browser: str) -> BrowserCheckSpec:
-    """The browser's check as it stands; ``pending`` steps when none ran since this backend started."""
+_title = browser_drivers.worker_title
+
+
+def choices(browser: str) -> list[dict[str, str]]:
+    """:func:`workers` as the setup page reads it while it polls: found once, and again at each
+    check that starts."""
     with _lock:
-        return _current(browser)
+        found = _choices.get(browser)
+    if found is None:
+        found = workers(browser)
+        with _lock:
+            _choices[browser] = found
+    return found
 
 
-def _set(browser: str, **fields: object) -> None:
+def _current(browser: str, worker: str) -> BrowserCheckSpec:
+    return _checks.get((browser, worker)) or BrowserCheckSpec(browser=browser, worker=worker)
+
+
+def status(browser: str, worker: str = "") -> BrowserCheckSpec:
+    """The browser's check with ``worker`` as it stands; with no worker, the one started last.
+    ``pending`` steps when none ran since this backend started."""
     with _lock:
-        _checks[browser] = _current(browser).model_copy(update=fields)
+        if worker:
+            return _current(browser, worker)
+        ran = [check for (name, _), check in _checks.items() if name == browser]
+    if ran:
+        return max(ran, key=lambda check: check.at)
+    # None ran yet: the one that would — the first worker that can use the browser.
+    return BrowserCheckSpec(browser=browser, worker=next((one["id"] for one in choices(browser)), ""))
 
 
-def start(browser: str) -> BrowserCheckSpec:
-    """Run the round trip for ``browser`` in the background; the answer comes as :func:`status`.
-    A check already running is left to finish. Raises ``ValueError`` for a browser not on this
-    computer."""
+def _set(browser: str, worker: str, **fields: object) -> None:
+    with _lock:
+        _checks[(browser, worker)] = _current(browser, worker).model_copy(update=fields)
+
+
+def start(browser: str, worker: str = "") -> BrowserCheckSpec:
+    """Run the round trip for ``browser`` with ``worker`` (a worker type; none: the first of
+    :func:`workers`) in the background; the answer comes as :func:`status`. A check already
+    running is left to finish. Raises ``ValueError`` for a browser not on this computer."""
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
 
     spec = browser_drivers.get(browser_drivers.driver_of(browser))
     if spec is None:
         raise ValueError(f"{browser!r} is not a browser on this computer")
     with _lock:
-        running = _checks.get(browser)
+        _choices.pop(browser, None)  # a worker installed since the page opened can be asked now
+    able = [one["id"] for one in choices(browser)]
+    worker = worker or next(iter(able), "")
+    at = utc_now_iso()
+    if worker not in able:
+        why = f"{_title(worker)} cannot use this browser on this computer." if worker else "No worker installed here can use this browser."
+        _set(browser, worker, connect="no_answer", verify="pending", error=why, at=at)
+        return status(browser, worker)
+    with _lock:
+        running = _checks.get((browser, worker))
         if running and "running" in (running.connect, running.verify):
             return running
         token = secrets.token_urlsafe(16)
-        _pending[token] = (browser, threading.Event())
-        _checks[browser] = BrowserCheckSpec(browser=browser, connect="running", at=utc_now_iso())
-    run = (lambda: _run_window(browser, spec.name, token)) if spec.managed else (lambda: _run_extension(browser, token))
+        _pending[token] = (browser, worker)
+        _checks[(browser, worker)] = BrowserCheckSpec(browser=browser, worker=worker, connect="running", at=at)
 
-    def worker() -> None:
+    def run() -> None:
         try:
-            run()
+            _run(browser, spec.name if spec.managed else "", worker, token)
         except Exception as exc:  # noqa: BLE001 -- whatever broke ends the check, with its reason on the page
-            logger.exception("browser-check: %s failed", browser)
-            _give_up(browser, token, connect="no_answer", error=f"The check could not run: {exc}")
+            logger.exception("browser-check: %s with %s failed", browser, worker)
+            _give_up(token, connect="no_answer", verify="pending", error=f"The check could not run: {exc}")
 
-    threading.Thread(target=worker, name=f"browser-check:{browser}", daemon=True).start()
-    return status(browser)
+    threading.Thread(target=run, name=f"browser-check:{browser}", daemon=True).start()
+    return status(browser, worker)
 
 
 def whoami_url(token: str) -> str:
@@ -108,82 +154,90 @@ def answered(token: str, found: Optional[str]) -> bool:
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
 
     with _lock:
-        browser, done = _pending.pop(token, (None, None))
-    if browser is None:
+        browser, worker = _pending.pop(token, ("", ""))
+    if not browser:
         return False
     at = utc_now_iso()
     if found == browser:
-        _set(browser, connect="ok", verify="ok", found=found, found_name=browser_drivers.name_of(found), error="", at=at)
-        browser_drivers.record_verified(browser, at)
+        _set(browser, worker, connect="ok", verify="ok", found=found, found_name=browser_drivers.name_of(found), error="", at=at)
+        browser_drivers.record_check(browser, worker, ok=True, at=at)
         if not browser_choice.selected_browser():
             browser_choice.set_selected_browser(browser)
     else:
         name = browser_drivers.name_of(found) if found else ""
         where = (name or found) if found else "a browser that was never set up here"
-        _set(browser, connect="ok", verify="wrong_profile", found=found or "", found_name=name,
-             error=f"The test page opened in {where}, not in this browser.", at=at)
-        browser_drivers.report_error(browser, f"WRONG_PROFILE: setup's test page opened in {where}")
-    done.set()
+        error = f"The test page opened in {where}, not in this browser."
+        _set(browser, worker, connect="ok", verify="wrong_profile", found=found or "", found_name=name, error=error, at=at)
+        browser_drivers.record_check(browser, worker, ok=False, at=at, error=error,
+                                     report=f"WRONG_PROFILE: setup's test page opened in {where}")
     return True
 
 
-def _give_up(browser: str, token: str, **fields: object) -> bool:
-    """The page never answered: the check ends with ``fields`` and its token is spent. False (and
-    nothing written) when the page answered first."""
+def _give_up(token: str, *, record: bool = True, **fields: object) -> bool:
+    """The page never answered: the check ends with ``fields`` and its token is spent; the reason
+    goes on the browser's row too (``record``: not when what is missing already shows there).
+    False (and nothing written) when the page answered first."""
+    from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
+
     with _lock:
-        if _pending.pop(token, None) is None:
-            return False
-    _set(browser, **fields)
+        browser, worker = _pending.pop(token, ("", ""))
+    if not browser:
+        return False
+    at = utc_now_iso()
+    _set(browser, worker, at=at, **fields)
+    if record:
+        error = str(fields.get("error") or "")
+        browser_drivers.record_check(browser, worker, ok=False, at=at, error=error, report=f"{_title(worker)}: {error}")
     return True
 
 
-def _run_window(browser: str, driver: str, token: str) -> None:
-    """A window of Flowpad's own: start it when it is not running, open the page through its port."""
-    from flow_sdk.core import agent_browser  # noqa: PLC0415
+def _run(browser: str, managed: str, worker: str, token: str) -> None:
+    """What must be there before the worker is asked — Flowpad's own window running (``managed``:
+    its driver), or the worker's extension in the person's profile — then the worker's turn."""
+    if managed:
+        from flow_sdk.core import agent_browser  # noqa: PLC0415
 
-    with _lock:
-        done = _pending[token][1]
-    try:
-        port = agent_browser.ensure_running(driver=driver).port
-    except Exception as exc:  # noqa: BLE001 -- the reason goes on the page
-        _give_up(browser, token, connect="no_answer", error=str(exc))
-        return
-    _set(browser, connect="ok", verify="running")
-    target = agent_browser.open_page(port, whoami_url(token))
-    if not target:
-        _give_up(browser, token, verify="failed", error=f"The window on port {port} did not open the test page.")
-        return
-    try:
-        if not done.wait(PAGE_ANSWER_SECONDS):
-            _give_up(browser, token, verify="failed", error="The test page did not answer.")
-    finally:
-        agent_browser.close_page(port, target)
+        try:
+            agent_browser.ensure_running(driver=managed)
+        except Exception as exc:  # noqa: BLE001 -- the reason goes on the page
+            _give_up(token, connect="no_answer", error=str(exc))
+            return
+        _set(browser, worker, connect="ok", verify="running")
+    else:
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+
+        row = next((one for one in browser_choice.machine_view() if one.id == browser), None)
+        if row is None or row.needs == "extension":
+            _give_up(token, record=False, connect="missing", error=f"The {_title(worker)} extension is not in this browser.")
+            return
+        _set(browser, worker, verify="running")
+    detail = asyncio.run(_open_through_worker(browser, worker, token))
+    # The turn ended and the page never said where it opened: the worker did not reach the browser.
+    detail = detail or f"{_title(worker)} did not open the test page in this browser."
+    if managed:
+        _give_up(token, verify="failed", error=detail)
+    else:
+        _give_up(token, connect="no_answer", verify="pending", error=detail)
 
 
-def _run_extension(browser: str, token: str) -> None:
-    """A browser of the person's own: the extension must be in that profile, then one headless turn
-    of a small model with that browser opens the page."""
+def _small_model(worker: str) -> Optional[str]:
+    """The worker's small model, by its size name; None (the worker's own default) where the
+    worker has no model for that size."""
     from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.model_tiers import ModelTier  # noqa: PLC0415
 
-    row = next((one for one in browser_choice.machine_view() if one.id == browser), None)
-    if row is None or row.needs == "extension":
-        _give_up(browser, token, connect="missing", error="The Claude extension is not in this browser.")
-        return
-    _set(browser, verify="running")
-    detail = asyncio.run(_open_through_extension(browser, token))
-    # The turn ended and the page never said where it opened: the extension did not reach it.
-    _give_up(browser, token, connect="no_answer", verify="pending",
-             error=detail or "The Claude extension did not answer in this browser.")
+    size = ModelTier.SM.value
+    return size if browser_choice.worker_options(worker).MODEL_TIERS.get(size) else None
 
 
-async def _open_through_extension(browser: str, token: str) -> str:
-    """One headless turn that only opens the check's page. A session given a browser checks which
-    one its tab is in before anything else, and that answer counts too
+async def _open_through_worker(browser: str, worker: str, token: str) -> str:
+    """One headless turn of ``worker`` that only opens the check's page. A session given a browser
+    checks which one its tab is in before anything else, and that answer counts too
     (:func:`answered_by_process`). What went wrong, "" when the turn finished."""
     from flow_sdk.core.headless_turn import HeadlessTurnRequest, headless_turn  # noqa: PLC0415
 
     request = HeadlessTurnRequest(
-        worker="claude_code_cli", model=EXTENSION_MODEL, browser=browser,
+        worker=worker, model=_small_model(worker), browser=browser,
         prompt=f"Open this page in the browser, in a new tab, and do nothing else: {whoami_url(token)}\nThen reply with the text the page shows.",
     )
     detail, process = "", ""
@@ -199,5 +253,5 @@ async def _open_through_extension(browser: str, token: str) -> str:
     finally:
         with _lock:
             _by_process.pop(process, None)
-    logger.info("browser-check: extension turn for %s took %.1fs", browser, time.monotonic() - started)
+    logger.info("browser-check: %s turn for %s took %.1fs", worker, browser, time.monotonic() - started)
     return detail

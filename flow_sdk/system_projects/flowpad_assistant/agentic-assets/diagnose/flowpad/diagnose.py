@@ -19,6 +19,7 @@ from flow_sdk.diagnose.baseline import newest_boot_log, tail
 #: Below this much free disk under ~/.flow the DB and logs start failing to write.
 LOW_DISK_BYTES = 1 << 30
 #: Below this much available memory (or this share of it) the machine pages and the window freezes.
+#: The amount counts only up to half the machine: a 2 GB cloud box with most of it free is not low.
 LOW_MEMORY_BYTES = 1536 << 20
 LOW_MEMORY_SHARE = 0.10
 #: A page file / swap this full means the machine is already paging hard.
@@ -100,7 +101,7 @@ def memory_verdict(available: int, total: int, swap_percent: float = 0.0) -> str
     """The finding severity for this much available memory and swap use, or None when it is enough."""
     if total <= 0:
         return None
-    if available < LOW_MEMORY_BYTES or available / total < LOW_MEMORY_SHARE:
+    if available < min(LOW_MEMORY_BYTES, total // 2) or available / total < LOW_MEMORY_SHARE:
         return "error"
     if swap_percent >= HIGH_SWAP_PERCENT:
         return "warning"
@@ -274,10 +275,8 @@ def check_logs(settings) -> list[DiagnosisFinding]:
 
 
 def check_network_errors(settings) -> list[DiagnosisFinding]:
-    """The hub calls the running backend saw fail, with how often and when -- a fact for the reader,
-    not a problem by itself (the rules in ``cloud_client/network_error_rules`` decide what alarms)."""
+    """The hub calls the running backend saw fail, with how often and when."""
     import json
-    import time
     import urllib.request
 
     progress("reading failed hub calls")
@@ -287,8 +286,17 @@ def check_network_errors(settings) -> list[DiagnosisFinding]:
             entries = json.load(answer)["data"]["entries"]
     except Exception:  # noqa: BLE001 — no backend to ask is check_backend's finding, not this one's
         return []
+    return failed_calls_finding(entries, url)
+
+
+def failed_calls_finding(entries: list[dict], url: str) -> list[DiagnosisFinding]:
+    """One finding for the failed hub calls: a fact for the reader, and a problem once the rules in
+    ``cloud_client/network_error_rules`` showed one to the user -- that call is what they are reporting."""
+    import time
+
     if not entries:
         return []
+    shown = next((e for e in reversed(entries) if e.get("shown")), None)
     calls: dict[str, tuple[int, float]] = {}  # the call -> (times, last failed at)
     for e in entries:
         call = f"{e['method']} {e['path']} {e['status']}"
@@ -300,8 +308,12 @@ def check_network_errors(settings) -> list[DiagnosisFinding]:
     return [
         DiagnosisFinding(
             id="hub.failed_calls",
-            severity="info",
-            title=f"{len(entries)} hub call(s) failed since Flowpad started",
+            severity="warning" if shown else "info",
+            title=(
+                f"A cloud request failed: {shown['method']} {shown['path']} {shown['status']}"
+                if shown
+                else f"{len(entries)} hub call(s) failed since Flowpad started"
+            ),
             detail="\n".join(lines),
             evidence=url,
         )

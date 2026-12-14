@@ -1,32 +1,31 @@
-"""The ONE definition of what a long test spends when it does not care: token source and model.
+"""Provider, size and effort defaults for long tests.
 
-A test whose subject is not the model takes these. A test that needs a particular provider, tier
-or harness still names it itself, at its own call site.
+Use the local Hub's public Vertex endpoint when available. Codex needs its device
+login because Vertex does not support the Responses API. Without a local endpoint,
+OpenCode and Deep Agents need an OpenRouter key. Other workers use device login.
 
-* **Token source**: a public ``LLMEndpoint`` on the LOCAL hub at ``FLOWPAD_HUB_URL``, over a Vertex
-  root. It is created once per run and reused by every test in the process.
-* **Model**: ``google/gemini-4-neon`` -- every size resolves to it. Two workers need another model
-  on the same root (``_MODEL_BY_WORKER``): opencode a fast one, Claude Code one of its own family.
-
-The machine's own values live in the untracked ``.env.test.local`` at the repo root (or the
-environment, which wins):
+Environment variables take precedence over the repo's untracked ``.env.test.local``.
 
     FLOWPAD_TEST_VERTEX_BASE_URL=https://aiplatform.googleapis.com/v1/projects/<project>/locations/global
     FLOWPAD_TEST_VERTEX_SA_JSON=/abs/path/to/service-account.json
     FLOWPAD_TEST_LLM_MODEL=google/gemini-4-neon      # optional
 
-With no Vertex root configured, or no local hub, ``default_endpoint()`` is ``""`` and a caller
-falls back to what it did before (a provider key, or a skip).
-
-Codex is the exception: it speaks the Responses wire, which the hub's Vertex adapter refuses
-(400), so a Codex row keeps its own login.
+TIER POLICY
+Use sm where the provider maps it, and low effort where supported. The device CLI
+chooses when it has no size mapping. Tests of reasoning behaviour may override
+the tier if measured results warrant it (see test_markdown_index and test_docs_browse_skill).
 """
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
+
+from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_MODEL_TIERS, ModelTier, is_model_tier
+from flow_sdk.flowpad_types.vendors import vendor_for
+from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
 
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env.test.local"
 #: The hub opens a budget to the public only when it carries a money cap; Vertex itself has none here.
@@ -48,8 +47,9 @@ CLAUDE_MODEL = _setting("FLOWPAD_TEST_LLM_CLAUDE_MODEL", "anthropic/claude-haiku
 #: Workers the default model is not enough for. opencode's rows are budgeted for a fast model
 #: (10 s a turn, two calls each).
 _MODEL_BY_WORKER = {"opencode": FAST_MODEL, "claude": CLAUDE_MODEL}
+_DEFAULT_SIZE = ModelTier.SM.value
 #: Budgets already created in this run, by model.
-_ENDPOINTS: dict[str, str] = {}
+_ENDPOINTS: dict[tuple[str, str], str] = {}
 
 
 def model_for(worker: str) -> str:
@@ -58,7 +58,86 @@ def model_for(worker: str) -> str:
 
 
 def _sizes(model: str) -> dict[str, str]:
-    return dict.fromkeys(("sm", "md", "lg"), model)
+    return dict.fromkeys((tier.value for tier in ModelTier), model)
+
+
+@dataclass(frozen=True)
+class WorkerTestDefaults:
+    """All defaults are per launch. Merely requesting the fixture never provisions a budget."""
+
+    worker: str
+    provider: LLMSourceKind
+    endpoint: str | None = None
+    model: str | None = _DEFAULT_SIZE
+    effort: str | None = None
+
+    def cli_config(self, *, tiers: dict[str, str] | None = None, **overrides) -> dict:
+        """Standalone CLI or createProcess context. Only Claude knows native size aliases."""
+        config = {}
+        mapped = (tiers or {}).get(self.model)
+        needs_mapping = self.worker != "claude" and is_model_tier(self.model)
+        if self.model and (not needs_mapping or (mapped and mapped != self.model)):
+            config["model"] = self.model
+        if self.effort:
+            config["effort"] = self.effort
+        return {**config, **overrides}
+
+    async def process_kwargs(self, *, use_test_defaults=True, **kwargs) -> dict:
+        """Supply the normal AgenticProcess fields without changing instance preferences."""
+        if not use_test_defaults:
+            return kwargs
+        if "llm_endpoint_typeid" not in kwargs:
+            kwargs = {**await self._source(), **kwargs}
+        config = self.cli_config(tiers=kwargs.get("llm_endpoint_tiers"))
+        config.update(kwargs.get("cli_config") or {})
+        kwargs["cli_config"] = config
+        return kwargs
+
+    async def _source(self) -> dict:
+        from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+
+        provider = self.provider
+        if provider == LLMSourceKind.ENDPOINT:
+            model = model_for(self.worker)
+            if self.endpoint and self.worker == "opencode":
+                model = os.environ.get("OPENCODE_TEST_LLM_MODEL") or model
+            endpoint = self.endpoint or default_endpoint(model)
+            if endpoint:
+                return dict(llm_endpoint_typeid=endpoint, llm_endpoint_public=True, llm_endpoint_tiers=_sizes(model))
+            provider = LLMSourceKind.API_KEY if self.worker in ("opencode", "deepagents") else LLMSourceKind.DEVICE
+        if provider == LLMSourceKind.API_KEY:
+            row = await _openrouter_endpoint(self.worker, _openrouter_key())
+        else:
+            row = await LLMEndpoint.find_device(self.worker) or LLMEndpoint.device_projection(self.worker)
+        return dict(llm_endpoint_typeid=str(row.typeid), llm_endpoint_tiers=dict(row.tiers or {}))
+
+
+def defaults_for(worker: object, *, model: str | None = _DEFAULT_SIZE) -> WorkerTestDefaults:
+    name = vendor_for(worker).key
+    chosen = os.environ.get("OPENCODE_TEST_LLM_ENDPOINT", "").strip() if name == "opencode" and hub_url() else ""
+    return WorkerTestDefaults(
+        worker=name,
+        provider=LLMSourceKind.DEVICE if name == "codex" else LLMSourceKind.ENDPOINT,
+        endpoint=chosen or None,
+        model=model,
+        effort="low" if name in ("claude", "codex", "copilot") else None,
+    )
+
+
+def claude_args() -> list[str]:
+    """For the two smoke tests that invoke the raw vendor CLI."""
+    config = defaults_for("claude").cli_config()
+    args = []
+    if model := config.get("model"):
+        args.extend(["--model", CLAUDE_MODEL_TIERS.get(model, model)])
+    if effort := config.get("effort"):
+        args.extend(["--effort", effort])
+    return args
+
+
+async def process_kwargs(worker: object, **kwargs) -> dict:
+    """The same process defaults for tests that choose their own worker."""
+    return await defaults_for(worker).process_kwargs(**kwargs)
 
 
 def hub_url() -> str:
@@ -77,10 +156,14 @@ def default_endpoint(model: str) -> str:
     """
     import httpx
 
-    hub, base_url, sa_json = hub_url(), _setting("FLOWPAD_TEST_VERTEX_BASE_URL"), _setting("FLOWPAD_TEST_VERTEX_SA_JSON")
-    if model in _ENDPOINTS:
-        return _ENDPOINTS[model]
-    if not (hub and base_url and sa_json and Path(sa_json).is_file()):
+    hub = hub_url()
+    if not hub:
+        return ""
+    if (hub, model) in _ENDPOINTS:
+        return _ENDPOINTS[hub, model]
+    base_url = _setting("FLOWPAD_TEST_VERTEX_BASE_URL")
+    sa_json = _setting("FLOWPAD_TEST_VERTEX_SA_JSON")
+    if not (base_url and sa_json and Path(sa_json).is_file()):
         return ""
     email, password = _OWNER
     try:
@@ -100,14 +183,13 @@ def default_endpoint(model: str) -> str:
             client.post(f"{one}/public", json={"enabled": True}).raise_for_status()
     except httpx.HTTPError:
         return ""
-    _ENDPOINTS[model] = f"llm_endpoint-{made.json()['data']['id']}"
-    return _ENDPOINTS[model]
+    _ENDPOINTS[hub, model] = f"llm_endpoint-{made.json()['data']['id']}"
+    return _ENDPOINTS[hub, model]
 
 
 async def bind(worker: str, typeid: str, model: str) -> None:
     """Fund ``worker`` from ``typeid`` the way ``flow llm user use <id>`` does on a box that never signed in."""
     from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import select_llm_source
-    from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
 
     await select_llm_source(
         {
@@ -122,6 +204,38 @@ async def bind(worker: str, typeid: str, model: str) -> None:
         }
     )
 
+
+def _openrouter_key() -> str:
+    import re
+
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    for env_file in (
+        Path(__file__).resolve().parents[2] / ".env.local",
+        Path(os.environ.get("FLOWPAD_MAIN_CHECKOUT", "")) / ".env.local",
+    ):
+        if not key and env_file.is_file():
+            match = re.search(r"^\s*OPENROUTER_API_KEY\s*=(.+)$", env_file.read_text(), re.M)
+            key = match.group(1).strip().strip("'\"") if match else ""
+    return key
+
+
+async def _openrouter_endpoint(worker: str, key: str):
+    """Fallback for login-less workers. Never write a key to a developer's store."""
+    import pytest
+
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+    from flow_sdk.instance_settings import SecretsNotEnabledError, get_instance_settings
+    from flow_sdk.lm_api import LMApiProvider
+    from tests.pytest_plugin import _TEST_RUN_ROOT
+
+    if not key:
+        pytest.skip(f"{worker}: no test endpoint or OPENROUTER_API_KEY")
+    if not get_instance_settings().instance_dir.resolve().is_relative_to(_TEST_RUN_ROOT.resolve()):
+        pytest.skip(f"{worker}: refusing to store a key outside the pytest sandbox")
+    try:
+        return await LLMEndpoint.by_provider(LMApiProvider.OPENROUTER, key=key)
+    except (SecretsNotEnabledError, OSError) as exc:
+        pytest.skip(f"{worker}: cannot use the test credential store ({type(exc).__name__})")
 
 
 def local_endpoint():
@@ -144,8 +258,6 @@ def fund_box(base: str, harness: str) -> bool:
     hub as ``host.docker.internal``.
     """
     import httpx
-
-    from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
 
     model = model_for(harness)
     typeid = default_endpoint(model)

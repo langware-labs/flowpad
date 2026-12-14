@@ -20,7 +20,7 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 
 from flow_sdk.builtin.faas.serve_static import inject_api_origin
 from flow_sdk.core.browser_command import grammar_of, with_browser
-from flow_sdk.core.browser_drivers import SETUP_PATH, name_of
+from flow_sdk.core.browser_drivers import SETUP_PATH, name_of, worker_title
 from flow_sdk.core.browser_profiles import (
     BrowserProfileError,
     OpenInProfileRequest,
@@ -154,26 +154,29 @@ async def _check_session(process_id: str, browser: str | None) -> dict:
 
 class BrowserCheckRequest(DataSpec):
     browser: str
+    #: The worker type to check with; "" is the first worker that can use the browser.
+    worker: str = ""
 
 
 @router.post(f"{SETUP_PATH}/check")
 def browser_check_start(req: BrowserCheckRequest):
-    """Start setup's round trip for a browser (``core/browser_check.py``); the setup page polls
-    ``GET`` for its answer."""
+    """Start setup's round trip for a browser with one worker (``core/browser_check.py``); the
+    setup page polls ``GET`` for its answer."""
     from flow_sdk.core import browser_check  # noqa: PLC0415
 
     if refused := _not_local():
         return refused
     try:
-        return ApiSuccessResponse(data=browser_check.start(browser_id_of(req.browser) or req.browser).model_dump(mode="json"))
+        return ApiSuccessResponse(data=browser_check.start(browser_id_of(req.browser) or req.browser, req.worker).model_dump(mode="json"))
     except ValueError as exc:
         return _fail(404, "UNKNOWN_BROWSER", str(exc))
 
 
 @router.get(f"{SETUP_PATH}/check")
-def browser_check_status(browser: str = Query("")):
-    """The browser's round trip as it stands, with what the page shows beside it: its name and
-    where its extension comes from."""
+def browser_check_status(browser: str = Query(""), worker: str = Query("")):
+    """The browser's round trip with ``worker`` as it stands (none: the one started last), with
+    what the page shows beside it: its name, where its extension comes from and the workers a
+    check can be run with."""
     from flow_sdk import browsers  # noqa: PLC0415
     from flow_sdk.core import browser_check  # noqa: PLC0415
 
@@ -181,11 +184,12 @@ def browser_check_status(browser: str = Query("")):
     row = browsers.get_browser(browser)
     if row is None:
         return _fail(404, "UNKNOWN_BROWSER", f"{browser!r} is not a browser on this computer")
-    return ApiSuccessResponse(data={**browser_check.status(browser).model_dump(mode="json"),
+    check = browser_check.status(browser, worker)
+    return ApiSuccessResponse(data={**check.model_dump(mode="json"), "workers": browser_check.choices(browser),
                                     "name": row.name, "needs": row.needs, "state": row.state, "install_url": row.install_url,
                                     "managed": row.owner == "flowpad",
-                                    # Who reaches it: the worker driving its extension, else Flowpad's own window.
-                                    "via": "Flowpad" if row.owner == "flowpad" else "Claude Code"})
+                                    # Who reaches it: the worker the check runs with.
+                                    "via": worker_title(check.worker) or "A worker"})
 
 
 @router.get(SETUP_PATH)

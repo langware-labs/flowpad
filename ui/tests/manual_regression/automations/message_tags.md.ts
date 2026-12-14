@@ -7,7 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiContext, apiOrigin, configuredFileEnv, REPO_ROOT } from '../_shared/api';
 import { dismissSetupModal } from '../triggers/helpers';
 import { approvedMock, MessageTagsCoverage } from './message-tags-coverage';
@@ -60,6 +60,14 @@ async function openQueue(page: Page) {
 async function picker(page: Page) {
   await tags(page).getByTestId('message-tags-menu').click();
   await expect(page.getByTestId('message-tags-picker')).toBeVisible();
+}
+
+async function openTagGraphFromChip(page: Page, container: Locator, name: string) {
+  await container.locator(`[data-message-tag="${name}"] button`).first().click();
+  await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(name);
+  await page.getByRole('button', { name: 'Tag graph', exact: true }).click();
+  await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/dock/tag/graph/${name}` && !url.searchParams.has('manage'));
+  await expect(page.locator('.graph-view-root')).toBeVisible();
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -141,17 +149,24 @@ test.afterAll(async () => {
 /** The rules queued on a message — its queue without the classifier's own first entry (the one with no tag). */
 const ruleQueue = (m: Message) => (m.message_processing?.queue ?? []).filter((entry) => entry.tag);
 
-test('arrival classifies, updates mounted stream_inbox, and stays a single 36px row', async ({ page }, info) => {
+async function deliverAndRelease(page: Page, text: string) {
   await page.goto('/dock/stream_inbox');
-  expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text: body, sender: String(Date.now()) } })).ok()).toBe(true);
+  expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text, sender: String(Date.now()) } })).ok()).toBe(true);
   await graph('post', `data_source/${sourceId}/sync`, {});
+  let arrived: Message | undefined;
   await expect.poll(async () => {
-    const rows = await graph<Message[]>('get', 'flow_message');
-    const arrived = rows.find((item) => item.text === body);
-    conversationId = arrived?.conversation_id ?? '';
-    messageId = arrived?.id ?? '';
-    return conversationId;
+    arrived = (await graph<Message[]>('get', 'flow_message')).find((item) => item.text === text);
+    return arrived?.conversation_id;
   }).toBeTruthy();
+  // A stranger's message is held until the person lets it run.
+  await graph('post', `flow_message/${arrived!.id}/run-once`, {});
+  return arrived!;
+}
+
+test('arrival classifies, updates mounted stream_inbox, and stays a single 36px row', async ({ page }, info) => {
+  const arrived = await deliverAndRelease(page, body);
+  conversationId = arrived.conversation_id!;
+  messageId = arrived.id;
   const row = streamInboxRow(page);
   await expect(row).toBeVisible();
   await expect.poll(async () => (await message()).message_processing?.classification).toMatch(/succeeded|failed|skipped/);
@@ -160,7 +175,8 @@ test('arrival classifies, updates mounted stream_inbox, and stays a single 36px 
   for (const name of [tagNames[1], tagNames[2]]) await graph('post', `flow_message/${messageId}/tags/${encodeURIComponent(name)}`);
   await expect(row.getByTestId('stream-inbox-message-tags')).toBeVisible();
   expect((await row.boundingBox())!.height).toBe(36);
-  expect((await row.getByTestId('stream-inbox-message-tags').boundingBox())!.width).toBeLessThanOrEqual(112);
+  // The chip's own cap, max-w-[10rem]: the first tag, +N and the ⚡ count fit in it (2dd27d067).
+  expect((await row.getByTestId('stream-inbox-message-tags').boundingBox())!.width).toBeLessThanOrEqual(160);
   await coverage.screen('stream_inbox', page, info);
   await coverage.action('stream_inbox', 'open', async () => {
     await row.click();
@@ -221,8 +237,7 @@ test('message tag and automation links resolve exact entities; back/reload retai
     [tagNames[2], 'tag-view-action-required', 'view-action-required'], [tagNames[3], 'tag-view-receipt', 'view-receipt'],
   ]) {
     await coverage.action('tag-picker', action, async () => {
-      await page.getByTestId('message-tags-picker').locator(`[data-message-tag="${name}"] button`).first().click();
-      await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/dock/tag/graph/${name}`);
+      await openTagGraphFromChip(page, page.getByTestId('message-tags-picker'), name);
     });
     await coverage.screen(screen, page, info);
     await page.reload();
@@ -244,6 +259,7 @@ test('message tag and automation links resolve exact entities; back/reload retai
   await coverage.screen('automation', page, info);
   const beforePreview = ruleQueue(await message());
   await coverage.action('automation', 'test', async () => {
+    await page.getByTestId('message-rule-add-condition').click();
     await page.getByTestId('message-rule-fast-test-run').click();
     await expect(page.getByTestId('message-rule-fast-test-verdict')).toHaveAttribute('data-verdict', 'yes');
   });
@@ -292,7 +308,7 @@ test('tag viewer filters stream_inbox by URL and clears through the existing fil
   await coverage.action('tag-view', 'filter', async () => {
     await page.getByTestId('tag-view-messages').click();
     await expect(page).toHaveURL((url) => url.searchParams.get('tags') === tagNames[0]);
-    await expect(page.getByTestId('stream-inbox-tag-filter')).toContainText(tagNames[0]);
+    await expect(page.getByTestId('stream-inbox-tag-filter-button')).toHaveAttribute('aria-pressed', 'true');
   });
   const row = streamInboxRow(page);
   await expect(row).toBeVisible();
@@ -305,6 +321,10 @@ test('tag viewer filters stream_inbox by URL and clears through the existing fil
   });
   await page.goBack();
   expect(new URL(page.url()).searchParams.get('tags')).toBe(tagNames[0]);
+  await page.getByTestId('stream-inbox-tag-filter-button').click();
+  await expect(page.getByTestId(`tag-filter-option-${tagNames[0]}`)).toBeChecked();
+  await page.getByTestId('tag-filter-clear').click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has('tags'));
 });
 
 test('manual reassignment uses the existing picker and does not rerun an automation', async ({ page }) => {
@@ -325,42 +345,41 @@ test('manual reassignment uses the existing picker and does not rerun an automat
 
 test('an unclassified arrival shows the crossed tag and allows manual correction', async ({ page }, info) => {
   const text = `unmatched-message ${Date.now()}`;
+  let arrived!: Message;
   await graph('post', 'flow_message/classification-settings', { root: `${prefix}.nothing-here` });
   try {
-    await page.goto('/dock/stream_inbox');
-    expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text, sender: String(Date.now()) } })).ok()).toBe(true);
-    await graph('post', `data_source/${sourceId}/sync`, {});
-    let arrived: Message | undefined;
+    const { id } = await deliverAndRelease(page, text);
     await expect.poll(async () => {
-      arrived = (await graph<Message[]>('get', 'flow_message')).find((item) => item.text === text);
-      return arrived?.message_processing?.classification;
+      arrived = await graph<Message>('get', `flow_message/${id}`);
+      return arrived.message_processing?.classification;
     }).toBe('succeeded');
-    expect(arrived!.tags).toEqual([]);
-    expect(ruleQueue(arrived!)).toEqual([]);
-    const row = streamInboxRow(page, arrived!.conversation_id);
-    await expect(row).toBeVisible();
-    expect((await row.boundingBox())!.height).toBe(36);
-    await expect(row.getByTestId('message-tags-menu')).toHaveAttribute('aria-label', 'No tags — add one');
-    await row.click();
-    const bubble = page.getByTestId(`message-bubble-${arrived!.id}`);
-    await expect(bubble).toContainText(text);
-    // The queue holds the classifier's own entry only: it ran and no tag fitted, so nothing asks for a look.
-    await expect(bubble.getByTestId('message-automation-queue')).toHaveCount(0);
-    await bubble.getByTestId('message-tags-menu').click();
-    const menu = page.getByTestId('message-tags-picker');
-    await expect(menu).toContainText('No tags yet');
-    const path = info.outputPath('unmatched-message.png');
-    await page.screenshot({ path, animations: 'disabled' });
-    await info.attach('unmatched-message', { path, contentType: 'image/png' });
-    await menu.getByRole('combobox').fill(tagNames[1]);
-    await page.getByTestId(`tag-suggestion-${tagNames[1]}`).click();
-    await expect.poll(async () => (await graph<Message>('get', `flow_message/${arrived!.id}`)).tags).toEqual([tagNames[1]]);
-    await expect.poll(async () => ruleQueue(await graph<Message>('get', `flow_message/${arrived!.id}`)).map((entry) => entry.status)).toEqual(['succeeded']);
-    expect((await graph<Message>('get', `flow_message/${arrived!.id}`)).message_processing!.assignments[tagNames[1]].source).toBe('manual');
-    await expect(bubble).toContainText(text);
   } finally {
     await graph('post', 'flow_message/classification-settings', { root: prefix });
   }
+  const { id, conversation_id } = arrived;
+  expect(arrived.tags).toEqual([]);
+  expect(ruleQueue(arrived)).toEqual([]);
+  const row = streamInboxRow(page, conversation_id);
+  await expect(row).toBeVisible();
+  expect((await row.boundingBox())!.height).toBe(36);
+  await expect(row.getByTestId('message-tags-menu')).toHaveAttribute('aria-label', 'No tags — add one');
+  await row.click();
+  const bubble = page.getByTestId(`message-bubble-${id}`);
+  await expect(bubble).toContainText(text);
+  // The queue holds the classifier's own entry only: it ran and no tag fitted, so nothing asks for a look.
+  await expect(bubble.getByTestId('message-automation-queue')).toHaveCount(0);
+  await bubble.getByTestId('message-tags-menu').click();
+  const menu = page.getByTestId('message-tags-picker');
+  await expect(menu).toContainText('No tags yet');
+  const path = info.outputPath('unmatched-message.png');
+  await page.screenshot({ path, animations: 'disabled' });
+  await info.attach('unmatched-message', { path, contentType: 'image/png' });
+  await menu.getByRole('combobox').fill(tagNames[1]);
+  await page.getByTestId(`tag-suggestion-${tagNames[1]}`).click();
+  await expect.poll(async () => (await graph<Message>('get', `flow_message/${id}`)).tags).toEqual([tagNames[1]]);
+  await expect.poll(async () => ruleQueue(await graph<Message>('get', `flow_message/${id}`)).map((entry) => entry.status)).toEqual(['succeeded']);
+  expect((await graph<Message>('get', `flow_message/${id}`)).message_processing!.assignments[tagNames[1]].source).toBe('manual');
+  await expect(bubble).toContainText(text);
 });
 
 test('FIFO chaining is visible, cycles are suppressed, exact rule and run links work', async ({ page }, info) => {
@@ -542,6 +561,7 @@ for (const [screen, index] of [['automation', 0], ['automation-test', 0], ['auto
       await openQueue(page);
       await page.getByTestId(`queue-entry-${rules[index].id}`).getByRole('button').first().click();
       await expect(page.getByTestId('message-rule-page')).toHaveAttribute('data-automation-id', rules[index].id);
+      if (action.id !== 'save' || screen === 'automation-test') await page.getByTestId('message-rule-add-condition').click();
       if (screen === 'automation-test') {
         await page.getByTestId('message-rule-fast-test-run').click();
         await expect(page.getByTestId('message-rule-fast-test-verdict')).toHaveAttribute('data-verdict', 'yes');
@@ -589,9 +609,7 @@ for (const screen of approvedMock.screens.filter((item) => [
       }
       await coverage.action(screen.id, action.id, async () => {
         if (viewerNames[action.to]) {
-          await tags(page).locator(`[data-message-tag="${viewerNames[action.to]}"] button`).first().click();
-          await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/dock/tag/graph/${viewerNames[action.to]}`);
-          await expect(page.locator('.graph-view-root')).toBeVisible();
+          await openTagGraphFromChip(page, tags(page), viewerNames[action.to]);
           await coverage.screen(action.to, page, info);
         } else if (removedNames[action.to]) {
           await tags(page).getByTestId(`message-tag-remove-${removedNames[action.to]}`).click();

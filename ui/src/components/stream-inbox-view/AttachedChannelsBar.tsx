@@ -59,6 +59,7 @@ import {
 import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
 import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import { SourceSettingsButton } from '@src/components/data-sources/SourceSetupButton';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
 import { CallControls } from '@src/components/voice/CallControls';
@@ -895,6 +896,7 @@ function ChannelRow({
             <RefreshCw className={cn('size-3.5', pulling && 'animate-spin')} />
           </button>
         ))}
+      <SourceSettingsButton source={source} testId="attached-channel-settings" />
       <button
         type="button"
         onClick={onDelete}

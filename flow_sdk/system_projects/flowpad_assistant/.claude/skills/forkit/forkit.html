@@ -9,7 +9,9 @@
 html, body { margin: 0; height: 100%; background: hsl(var(--background)); color: hsl(var(--foreground));
   font-family: var(--font-sans, system-ui, sans-serif); }
 .fk { display: flex; height: 100vh; }
-.fk aside { width: 330px; flex: none; border-right: 1px solid hsl(var(--border)); overflow: auto; }
+.fk aside { width: 330px; min-width: 220px; max-width: 70vw; flex: none; overflow: auto; }
+.gut { flex: none; width: 5px; cursor: col-resize; border-left: 1px solid hsl(var(--border)); touch-action: none; }
+.gut:hover, .gut.on { background: hsl(var(--border)); }
 .hd { padding: 12px; border-bottom: 1px solid hsl(var(--border)); display: grid; gap: 4px; }
 .hd span, .hd small, .it small { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .pg { height: 4px; background: hsl(var(--muted)); border-radius: 2px; }
@@ -59,9 +61,9 @@ main > [hidden] { display: none !important; }
     <div class="hd">
       <b id="title">forkit</b>
       <span>root: <code id="root"></code></span>
-      <label class="tpl" title="The first message every fork starts with. {identifier} is the issue's id.">first message
+      <label class="tpl" title="The first message every fork starts with. {identifier} is the issue's id, {title} its title.">first message
         <input id="tpl" spellcheck="false"></label>
-      <label class="tpl" title="Optional. ✓ Done sends this to the fork, moves the issue to Done at once, and closes the fork when it has finished. Empty: Done closes the fork right away.">done message (optional)
+      <label class="tpl" title="Optional; takes {identifier} and {title} too. ✓ Done sends this to the fork, moves the issue to Done at once, and closes the fork when it has finished. Empty: Done closes the fork right away.">done message (optional)
         <input id="donetpl" spellcheck="false" placeholder="empty: Done closes the fork right away"></label>
       <div class="pg"><i id="bar"></i></div>
       <small id="count"></small>
@@ -72,6 +74,7 @@ main > [hidden] { display: none !important; }
     <ul id="list"></ul>
     <p class="err" id="err" hidden></p>
   </aside>
+  <div class="gut" id="gut" title="Drag to resize"></div>
   <main id="main" class="empty"><div class="view">Pick an issue.</div></main>
 </div>
 <script>window.FORKIT = /*FORKIT_CONFIG*/{};</script>
@@ -91,14 +94,32 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
-const TEMPLATE = 'Lets review issue #{identifier}';
+const TEMPLATE = 'Lets review issue #{identifier}, {title}';
 const TPL_KEY = `forkit.template.${CFG.run}`;
 const DONE_KEY = `forkit.done.${CFG.run}`;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked: it holds for this page */ } };
+
+// The gutter: drag it to give the issue list more room; the width is this browser's.
+const WIDTH_KEY = 'forkit.width';
+const aside = document.querySelector('.fk aside');
+aside.style.width = stored(WIDTH_KEY) || '';
+$('gut').onpointerdown = (down) => {
+  const gut = down.currentTarget;
+  gut.setPointerCapture(down.pointerId);   // the fork's iframe would swallow the move otherwise
+  gut.classList.add('on');
+  gut.onpointermove = (move) => { aside.style.width = `${move.clientX - aside.getBoundingClientRect().left}px`; };
+  gut.onpointerup = () => {
+    gut.onpointermove = gut.onpointerup = null;
+    gut.classList.remove('on');
+    keep(WIDTH_KEY, aside.style.width);
+  };
+};
 const template = () => $('tpl').value.trim() || TEMPLATE;
-const doneMessage = (row) => $('donetpl').value.trim().replaceAll('{identifier}', row.input.id);
-const firstMessage = (row) => row.input.prompt || template().replaceAll('{identifier}', row.input.id);
+const FIELDS = { identifier: 'id', title: 'title' };   // placeholder → the issue's field
+const filled = (text, row) => text.replace(/\{(\w+)\}/g, (all, name) => row.input[FIELDS[name]] ?? all);
+const doneMessage = (row) => filled($('donetpl').value.trim(), row);
+const firstMessage = (row) => row.input.prompt || filled(template(), row);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // The page-state key (flow-js skill §4): a frame cannot inherit it, so its URL carries it.
 const pageKey = () => globalThis.__FLOWPAD_STATE_KEY__ || new URLSearchParams(location.search).get('state');

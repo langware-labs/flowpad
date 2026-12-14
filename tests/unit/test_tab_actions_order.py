@@ -326,6 +326,47 @@ async def test_switching_a_vibe_tab_to_its_terminal_carries_its_children_out() -
     assert ids.index(child.id) == ids.index(host.id) + 1, "carried out right after the terminal tab"
 
 
+async def test_a_tab_carried_out_of_vibe_is_the_documents_own_tab_and_goes_back_in() -> None:
+    # Out of Vibe a nested tab keeps its row (keyed to its host). Opening the same
+    # document un-nested lands on that row — no second tab — and when the session
+    # goes back into Vibe the row is nested again. One the user closed stays closed.
+    proc = "agentic_process-%s" % uuid.uuid4()
+    vibe = '{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc)
+    shell = '{"viewType":"shell","pointer":"%s"}' % proc
+    doc = "t/%s.md" % uuid.uuid4()
+    nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}'
+    host = await ensure_tab(vibe, project_id=P1)
+    child = await ensure_tab(nested % (doc, doc, proc), project_id=P1, parent_tab_id=host.id)
+    gone = await ensure_tab(nested % ("t/gone.md", "t/gone.md", proc), project_id=P1, parent_tab_id=host.id)
+
+    await ensure_tab(shell, project_id=P1)
+    own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
+    assert own.id == child.id and own.parent_tab_id is None, "the carried-out row is the document's tab"
+    await (await Tab.get_one({"id": gone.id})).close()
+
+    await ensure_tab(vibe, project_id=P1)
+    back = await Tab.get_one({"id": child.id})
+    closed = await Tab.get_one({"id": gone.id})
+    assert back is not None and back.parent_tab_id == host.id and back.visible is True
+    assert closed is not None and closed.visible is False, "closed while out: it does not come back"
+
+
+async def test_a_child_whose_document_is_already_a_tab_closes_into_it_on_the_way_out() -> None:
+    proc = "agentic_process-%s" % uuid.uuid4()
+    doc = "t/%s.md" % uuid.uuid4()
+    own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
+    host = await ensure_tab('{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc), project_id=P1)
+    child = await ensure_tab(
+        '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc), project_id=P1, parent_tab_id=host.id
+    )
+
+    await ensure_tab('{"viewType":"shell","pointer":"%s"}' % proc, project_id=P1)
+
+    folded = await Tab.get_one({"id": child.id})
+    assert folded is not None and folded.visible is False, "one document, one tab"
+    assert (await Tab.get_one({"id": own.id})).visible is True
+
+
 async def test_http_close_returns_before_teardown() -> None:
     probe, tab, gate = await _blocking_probe_tab("bg/a")
     try:

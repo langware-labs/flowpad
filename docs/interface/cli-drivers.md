@@ -72,7 +72,7 @@ The execution context handed to a worker for a single turn. camelCase aliases
 | `resume_session_id` | `str \| None` | Source session to `--resume` from |
 | `fork_session` | `bool` | Branch off `resume_session_id` into a new id (claude) |
 | `session_id` | `str \| None` | Pre-assigned id → `--session-id` on fresh runs (no resume) |
-| `effort` | `str \| None` | Reasoning-effort override (claude `--effort`, copilot `--effort`) |
+| `effort` | `str \| None` | Optional reasoning effort (Claude and Copilot `--effort`, Codex `-c model_reasoning_effort=…`) |
 | `add_dirs` | `list[str]` | Extra mounts via the worker's add-dir mechanism |
 
 - `set_defaults()` (`model_validator(mode="after")`) — fills `workdir` and mirrors
@@ -118,10 +118,9 @@ injection or subprocess spawn. Subclasses declare a vendor spec and override `_e
   deepagents `--system-prompt-file`; the composed system prompt — see
   `docs/agent/system-prompt-layers.md` — never rides the prompt body), `MODEL_TIERS`
   (tier→model/auto map; empty base = pass-through).
-- **Model-tier resolution lives here, once:** `model` preserves the raw persisted intent;
-  `resolved_model` runs it through `MODEL_TIERS` only when the command is emitted. A tier
-  may resolve to a concrete model or to vendor auto (`None`, so no model flag); a concrete
-  name passes through.
+- **Model selection:** `cli_config.model` preserves the caller's request. The source binding
+  resolves endpoint tiers at launch. The options builder resolves remaining native aliases
+  (Claude) and rejects unmapped explicit sizes. With no selection it omits the model flag.
 - **argv is the single source of truth.** `cli_cmd(instruction)` →
   argv; `stdin_text(...)` → the stdin string (or `None` for argv-channel vendors);
   `to_spawn(...)` → the one IO contract `(argv, env, stdin|None)`; `to_spawn_args(...)` →
@@ -242,7 +241,7 @@ and a `cli_worker.py`/`code_agentic_worker.py` PTY pair; codex adds `session_det
 | Process lifetime / when the answer is released | one process per turn, EXCEPT while the agent's background work runs (`claude -p` waits for it, then takes one more turn with the outcome). `TranscriptDurabilityGate.result_proves_durability = True`: the answer is released at `result` (measured: the row is already in the transcript, 9/9 turns) instead of at process exit, which can be minutes away | one process per turn (no durability gate) | one process per turn; released at process exit (the gate's default, `result_proves_durability = False`) |
 | Cancel (headless `close_session`) | `control_request/interrupt` on stdin — the CLI aborts the turn itself and records the interrupted tool calls in its JSONL; SIGTERM→SIGKILL escalation only if it ignores the grace | SIGINT to the root — codex reaps its tool child and records `turn_aborted` in the rollout; tree-kill escalation after the grace | SIGTERM→grace→SIGKILL tree kill (copilot ignores SIGINT); worker synthesizes `flowpad.interrupted` | 
 | System-instruction sink | generated `CLAUDE.md` passed with `--append-system-prompt-file` | `developer_instructions` config (`-c developer_instructions=...`) | `COPILOT_CUSTOM_INSTRUCTIONS_DIRS=<assets_dir>` with `.github/instructions/flowpad.instructions.md` |
-| Headless flags | `-p --input-format stream-json --output-format stream-json --verbose` | `exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low … -` | `--output-format=json --stream=on --no-ask-user --no-auto-update --no-custom-instructions` |
+| Headless flags | `-p --input-format stream-json --output-format stream-json --verbose` | `exec --skip-git-repo-check --json … -` | `--output-format=json --stream=on --no-ask-user --no-auto-update --no-custom-instructions` |
 | Bypass-permissions flag | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--allow-all` (gated on `bypassPermissions`) |
 | Session-id semantics | Honours preassigned `--session-id`; `--resume <id>` on multi-turn | Mints its **own** rollout id; ignores a preassigned id — captured from stream, persisted back | Accepts caller `--session-id` on fresh start; `--resume=<id>` when a session file exists |
 | Resume gate (`has_resumable_session`) | `get_claude_session(session_id) is not None` (`claude_sessions.py:430`) | `find_codex_session_jsonl(session_id) is not None` (`session_history.py:74`) | `_has_session` → `find_copilot_session_jsonl(session_id) is not None` (`session_history.py:67`) |
@@ -270,8 +269,10 @@ half that does not care where the choice came from: it reads the driver's
 endpoint — or, for a **public** one on a box with no login, the `PUBLIC_ENDPOINT_TOKEN`
 placeholder, since the hub admits whoever holds the id — the stored key otherwise — never the environment, so a spawn cannot be
 funded by something the picker never counted), folds the provider env into the
-spawn through `apply_worker_secret_env`, and resolves the slug from the spec's
-tier→slug map ⊕ the harness's `Capability.model_map`. A missing key raises
+spawn through `apply_worker_secret_env`, and resolves the slug from the endpoint's
+model declarations. With no model request, a device login uses its configured
+mapping for the instance size if present, otherwise the CLI chooses. API and Hub
+sources use their endpoint default, falling back to `sm`. A missing key raises
 `WorkerSpawnError` rather than silently falling back to the device-login picker.
 
 The same binding also has to reach a **person at a prompt**, which is what
@@ -286,12 +287,32 @@ same `WorkerApiAuth`, and the per-harness facts they need — `prompt_model_env_
 `ApiAuthSpec` beside the rest, so a new harness is one spec literal rather than an
 edit in each renderer.
 
+### Worker defaults in long tests
+
+`tests/long_tests/_llm_default.py` owns the test provider, size and effort.
+The `worker_defaults` fixture selects them for the current worker. Provisioning
+happens when a test requests a process. The fixture passes ordinary endpoint
+fields and `cli_config` to `AgenticProcess`. Production drivers have no test mode.
+
+- `await make_process()` uses the test source, a small model where supported,
+  and low effort on workers that support it.
+- `await make_process(cli_config={"effort": "high"})` changes one field.
+  An explicit `None` clears that field. Passing `llm_endpoint_typeid` skips
+  default provisioning and uses the supplied endpoint's settings.
+- `await make_process(use_test_defaults=False)` exercises production selection.
+  This includes any configured endpoint mapping. To check native CLI defaults,
+  use an isolated device with no mapping.
+
+Tests that select their own worker can use `await process_kwargs(worker, **settings)`
+from the same module. Keep performance choices here so changing a test budget
+cannot change a user's launch.
+
 ### Vendor-specific notes
 
 - **Claude** resolves the real `claude` path via `shutil.which` (and wraps a win32
   `.cmd`/`.bat` through `COMSPEC`). Shell-form quirk: posix places `--add-dir` **after** the
-  instruction; win32 keeps it inline before `-p`. Headless parent defaults to `sonnet`
-  (opus's parent-side latency blows the long-test budget). Fork self-heals: once the forked
+  instruction; win32 keeps it inline before `-p`. Headless and PTY launches leave the
+  model to Claude when the process and source supply none. Fork self-heals: once the forked
   session materialises on disk, `fork_session_id` is stripped from `cli_config` so the next
   launch plain-`--resume`s instead of re-forking (which would error "Session ID is already in
   use").
@@ -300,8 +321,9 @@ edit in each renderer.
   actually exists (`codex exec resume <unknown-id>` errors otherwise), then captures the real
   rollout id from the stream. `transcript_descriptor` prefers the complete rollout over the
   stdout tee (the tee has assistant output but no user-message entry, so `prompts` came back
-  empty for headless). `DEFAULT_REASONING_EFFORT="low"` overrides the user's global
-  `~/.codex/config.toml` so turns stay inside the test budget.
+  empty for headless). Both transports forward explicit `cli_config.effort` once.
+  A device login otherwise inherits Codex's own effort. The Hub binding supplies
+  a compatibility fallback for endpoints requiring reasoning when effort is omitted.
 - **Copilot** mirrors codex's transport-intent argv toggle and rollout-vs-tee descriptor
   preference. Fresh start passes the caller-provided `--session-id` (copilot accepts it);
   resume uses `--resume=<id>` only when the exact vendor session file exists. A process-local

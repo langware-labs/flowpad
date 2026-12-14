@@ -154,9 +154,12 @@ function AnswerInTerminalNotice({ kind }: { kind: 'question' | 'plan' }) {
 
   // URL-first, a mode switch like the session's own: the address carries the
   // mode, so the click navigates (marked, so it counts as the user's selection).
+  // From a Vibe workspace it is the one way out (`exitVibe`): this session runs
+  // in a terminal, so that is the tab it lands on.
   const openTerminal = () => {
-    if (currentDock)
-      navigation.openDock(currentDock.withViewMode(ViewMode.Advanced), undefined, { viewModeSwitch: true });
+    if (!currentDock) return;
+    if (navigation.exitVibeHere()) return;
+    navigation.openDock(currentDock.withViewMode(ViewMode.Advanced), undefined, { viewModeSwitch: true });
   };
 
   return (

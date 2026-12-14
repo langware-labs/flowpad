@@ -19,6 +19,11 @@ def _no_ambient_worker_signal(monkeypatch):
     ``FLOWPAD_EXECUTION_SCOPE`` goes with it: it names the calling session, so a worker or CLI a
     test spawns would act on that live session (a ``flow artifact`` from a long test opened a tab
     in the app that ran pytest). Tests that need a scope set their own.
+
+    The session's sealed API endpoint (``FLOWPAD_API_ENDPOINT_*``) goes too: with it set, an endpoint
+    call a test makes is answered by, or sent to, the real hub with the session's own key.
     """
     monkeypatch.delenv("FLOWPAD_WORKER", raising=False)
     monkeypatch.delenv("FLOWPAD_EXECUTION_SCOPE", raising=False)
+    for name in ("FLOWPAD_API_ENDPOINT_URL", "FLOWPAD_API_ENDPOINT_KEY", "FLOWPAD_API_ENDPOINT_SERVES"):
+        monkeypatch.delenv(name, raising=False)

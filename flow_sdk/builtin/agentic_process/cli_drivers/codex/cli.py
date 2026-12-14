@@ -7,12 +7,13 @@ stream is what gets converted to FlowData.
 Notes on flag mapping:
 - ``--cd <workdir>``                       → workdir
 - ``--add-dir <dir>`` (repeatable)         → add_dirs
-- ``--skip-git-repo-check``                → always set; tests run in tmp dirs
+- ``--skip-git-repo-check``                → allow workdirs outside git repositories
 - ``--dangerously-bypass-approvals-and-sandbox`` → permission_mode == "bypassPermissions"
 - ``--ephemeral``                          → don't persist codex's own session JSONL
                                               (we keep our own transcript file)
 - ``--json``                               → emit JSONL events to stdout
 - ``-m <model>``                           → model
+- ``-c model_reasoning_effort=<value>``    → effort
 
 Logger namespace: ``flow_sdk.builtin.agentic_process.cli_drivers.codex.cli`` so codex-CLI log
 lines are easy to filter independently of the Claude CLI lines.
@@ -57,12 +58,14 @@ class CodexAgentOptions(AgentOptions):
         ephemeral: bool = True,
         bypass_hook_trust: bool = False,
         fork_session_id: str | None = None,
+        effort: str | None = None,
     ) -> None:
         super().__init__(workdir=workdir, env_vars=env_vars)
         self.session_id = session_id
         self.fork_session_id = fork_session_id
         self.resume = resume
         self.model = model
+        self.effort = effort
         self.permission_mode = permission_mode
         # Codex doesn't support per-process inline agents the way Claude does.
         # We track skill names that the worker has materialized into ~/.codex/skills/
@@ -79,10 +82,6 @@ class CodexAgentOptions(AgentOptions):
         # Allows process-scoped command hooks for this launch only. Deliberately
         # absent from ``to_json`` / ``from_json`` so trust is never persisted.
         self.bypass_hook_trust = bypass_hook_trust
-
-    # Overridden per-process in ``_reasoning_effort_flags`` (see there for why).
-    # Chosen to stay under the 30s test timeout — keep in sync if that's relaxed.
-    DEFAULT_REASONING_EFFORT = "low"
 
     EXECUTABLE = "codex"
 
@@ -148,25 +147,14 @@ class CodexAgentOptions(AgentOptions):
         """
         return ["-c", "check_for_update_on_startup=false"]
 
-    def _reasoning_effort_flags(self) -> list[str]:
-        """Process-local reasoning-effort override — required on BOTH transports.
-
-        Without it the turn inherits ``model_reasoning_effort`` from the user's
-        global ~/.codex/config.toml. That is not merely slow: codex maps some
-        values to an effort the API rejects outright (``ultra`` → ``max`` →
-        HTTP 400 ``Invalid value: 'max'``), which fails the turn with no
-        assistant message. A ``-c`` override is process-local, so the user's
-        global config is never mutated (same technique as
-        :meth:`_interactive_update_flags`).
-        """
-        return ["-c", f"model_reasoning_effort={self.DEFAULT_REASONING_EFFORT}"]
-
     def _extra_config_override_flags(self) -> list[str]:
-        """API-key auth provider block: process-local ``-c key=val`` overrides
-        (e.g. the OpenRouter model_providers config). TOML-quoted like the other
-        ``-c`` helpers; empty in device mode."""
+        """Explicit effort supersedes the provider fallback. With neither, Codex decides."""
+        overrides = self.extra_config_overrides
+        if self.effort:
+            overrides = [(key, value) for key, value in overrides if key != "model_reasoning_effort"]
+            overrides.append(("model_reasoning_effort", self.effort))
         flags: list[str] = []
-        for key, value in self.extra_config_overrides:
+        for key, value in overrides:
             flags.extend(["-c", f"{key}={serialize_toml_cli_value(value)}"])
         return flags
 
@@ -214,7 +202,6 @@ class CodexAgentOptions(AgentOptions):
                 + bypass
                 + self._interactive_update_flags()
                 + self._interactive_trust_flags()
-                + self._reasoning_effort_flags()
                 + cfg_overrides
                 + dev_flags
                 + self._common_tail()
@@ -224,7 +211,6 @@ class CodexAgentOptions(AgentOptions):
         if self.ephemeral:
             head.append("--ephemeral")
         head.append("--json")
-        head.extend(self._reasoning_effort_flags())
         head.extend(cfg_overrides)
         return head + dev_flags + self._common_tail() + ["-"]  # trailing "-" → codex reads prompt from stdin
 
@@ -233,7 +219,7 @@ class CodexAgentOptions(AgentOptions):
     # declaration of this vendor's wire shape. Key names and value types are
     # frozen — see tests/unit/test_agent_options_serialization_golden.py.
 
-    SPARSE_FIELDS = ("fork_session_id",)
+    SPARSE_FIELDS = ("fork_session_id", "effort")
     WORKER_TYPE = "codex"
     SERIALIZED_FIELDS = (
         "session_id",

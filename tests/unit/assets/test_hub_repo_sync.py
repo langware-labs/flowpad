@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, GitAuthor
-from flow_sdk.assets.hub_repo_sync import HubRepoMirror, local_tree, sync_asset_with_hub
+from flow_sdk.assets.hub_repo_sync import HubRepoMirror, local_tree, sync_asset_with_hub, sync_project_with_hub
 
 AUTHOR = GitAuthor(name="Alice", email="alice@example.com", typeid="user-alice")
 REL = "agentic-assets/skill/review"
@@ -53,6 +53,20 @@ def _hub_edit(tmp_path: Path, hub: Path, content: str) -> None:
     (other / REL / "SKILL.md").write_text(content)
     _git(other, "-c", "user.name=hub", "-c", "user.email=hub@x", "commit", "-qam", "hub edit")
     _git(other, "push", "-q", "origin", "HEAD:main")
+
+
+async def test_snapshot_identity_never_uses_the_publishers_email(world):
+    hub, project, asset, mirror = world
+    author = GitAuthor(name=AUTHOR.email, email=AUTHOR.email)
+    await sync_project_with_hub(mirror=mirror, checkout=project, author=author, project_typeid="project-1")
+    (asset / "SKILL.md").write_text("v2\n")
+    await _publish(mirror, asset, None)
+
+    identity = "Flowpad <noreply@flowpad.ai>"
+    assert _git(hub, "log", "--format=%an <%ae>%n%cn <%ce>").splitlines() == [identity] * 4
+    messages = _git(hub, "log", "--format=%B")
+    assert AUTHOR.email not in messages
+    assert "FlowPad-User: user-alice" in messages
 
 
 async def test_first_publish_pushes_the_asset_at_its_project_path(world):

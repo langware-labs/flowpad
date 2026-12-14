@@ -56,7 +56,11 @@ export function apiBase(): string {
 
 /** Node-side APIRequestContext bound to the right backend (see apiOrigin). */
 export function apiContext(): Promise<APIRequestContext> {
-  return pwRequest.newContext({ baseURL: apiOrigin() });
+  // The backend listens on IPv4 loopback only. Node tries `localhost` as ::1 first, and under a burst of
+  // parallel requests its fallback to IPv4 loses the race (ECONNREFUSED ::1), so name the address it binds.
+  const url = new URL(apiOrigin());
+  if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+  return pwRequest.newContext({ baseURL: withoutTrailingSlash(url.toString()) });
 }
 
 /**

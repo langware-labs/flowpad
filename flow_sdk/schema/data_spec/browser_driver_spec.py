@@ -78,6 +78,19 @@ class BrowserState(StrEnum):
     FAILING = "failing"
 
 
+class BrowserWorkerCheckSpec(DataSpec):
+    """Setup's last round trip to a browser with one worker (``core/browser_check.py``)."""
+
+    #: The worker type (``claude_code_cli``).
+    worker: str
+    #: The vendor's own name for it, as a person reads it.
+    title: str = ""
+    ok: bool = False
+    at: str = ""
+    #: What went wrong, when it did not pass.
+    error: str = ""
+
+
 class BrowserSpec(DataSpec):
     """One browser a session can be given: a browser app and one profile of it. ``id`` names it —
     ``<app>:<profile>`` (``chrome:Profile 2``). How it is reached (``driver``) is not in its name."""
@@ -104,6 +117,9 @@ class BrowserSpec(DataSpec):
     install_url: str = ""
     #: What a session said, when ``state`` is ``failing``.
     error: str = ""
+    #: Setup's last round trip with each worker it was run with: a browser can be reached by one
+    #: worker and not by another.
+    checks: list[BrowserWorkerCheckSpec] = Field(default_factory=list)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -131,12 +147,15 @@ class BrowserSpec(DataSpec):
 
 
 class BrowserCheckSpec(DataSpec):
-    """Setup's round trip for one browser: Flowpad reaches it through its transport (``connect``),
-    opens its own whoami page in it and reads back which browser answered (``verify``)."""
+    """Setup's round trip for one browser with one worker: what the worker needs is there
+    (``connect``), its turn opens Flowpad's whoami page in the browser, and the page says which
+    browser answered (``verify``)."""
 
     spec_kind: ClassVar[str] = "browser.check"
 
     browser: str
+    #: The worker type the check runs with; "" when none ran.
+    worker: str = ""
     #: ``pending`` (not run), ``running``, ``ok``, ``missing`` (the extension is not in this
     #: profile), ``no_answer`` (the transport did not reach it).
     connect: Literal["pending", "running", "ok", "missing", "no_answer"] = "pending"

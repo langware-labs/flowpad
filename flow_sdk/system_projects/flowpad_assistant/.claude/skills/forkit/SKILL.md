@@ -19,8 +19,8 @@ data (`forkit.issue` rows), so the app, another window or an agent all see the s
 ## Behaviour
 
 - Picking an issue starts nothing. The centre shows the fork's **first message** and **Start fork**. The message
-  comes from the run's template in the header — default `Lets review issue #{identifier}`, editable there — and
-  can still be edited per issue before Start. On Start the fork is made from the snapshot (registered as a hidden,
+  comes from the run's template in the header — default `Lets review issue #{identifier}, {title}`, editable
+  there — and can still be edited per issue before Start. On Start the fork is made from the snapshot (registered as a hidden,
   closed session, `agentic_process/<snapshot>/fork`) and started by ONE call that carries the message as its launch
   prompt (`/open {instruction}`); the terminal frame mounts after that and only attaches. Two clicks never make two forks.
 - **✓ Done** closes the fork (`/close`) and marks the issue done. With the header's optional **done message** set

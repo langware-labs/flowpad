@@ -52,6 +52,13 @@ const live = vi.hoisted(() => ({
 
 const switchMode = vi.hoisted(() => vi.fn((_mode: string) => Promise.resolve()));
 const openDock = vi.hoisted(() => vi.fn());
+/** The navigation the switch reaches: `exitVibe` is the REAL decision (which tab a session leaves to). */
+const nav = vi.hoisted(() => ({
+  openDock,
+  switchSessionSurface: openDock,
+  enterVibe: (target: { processId: string }) => Promise.resolve(openDock(target.processId, 'vibe')),
+  exitVibe: (_processId: string): void => undefined,
+}));
 
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: () => ({ data: live.proc }) }));
 vi.mock('@src/hooks/use-preference', () => ({
@@ -64,20 +71,29 @@ const dock = vi.hoisted(() => ({
   get viewMode() {
     return live.mode;
   },
+  get viewType() {
+    return live.mode === 'vibe' ? 'vibe' : 'shell';
+  },
   withViewMode(next: string) {
     return { pointer: 'agentic_process-x', viewMode: next };
   },
 }));
 vi.mock('@src/navigation', () => ({
-  useDockNavigation: () => ({ currentDock: dock, navigation: { openDock, switchSessionSurface: openDock } }),
+  useDockNavigation: () => ({ currentDock: dock, navigation: nav }),
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => dock,
-  useDockNavigation: () => ({ currentDock: dock, navigation: { openDock, switchSessionSurface: openDock } }),
+  useDockNavigation: () => ({ currentDock: dock, navigation: nav }),
 }));
 
 import { surfaceForViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { SessionSurfaceSwitch } from '@src/components/terminal/interactive-terminal/SessionSurfaceSwitch';
+import { AgenticProcess } from '@sdk';
+import { NavigationActions } from '@src/navigation/NavigationActions';
+
+vi.spyOn(AgenticProcess, 'getByIdFromCache').mockImplementation(() => live.proc as never);
+nav.exitVibe = (processId) =>
+  NavigationActions.prototype.exitVibe.call({ switchSessionSurface: openDock } as never, processId);
 import {
   resetSurfaceReconcileState,
   useProcessSurface,
@@ -186,7 +202,8 @@ describe('the reconcile effect issues exactly the call the route accepts', () =>
 });
 
 describe('the session switch greys exactly what the effect would refuse', () => {
-  const seg = (m: ViewMode) => screen.getByTestId(`session-surface-${surfaceForViewMode(m)}`);
+  const seg = (m: ViewMode) =>
+    screen.getByTestId(m === ViewMode.Vibe ? 'vibe-switch' : `session-surface-${surfaceForViewMode(m)}`);
   const renderSwitch = () => render(<SessionSurfaceSwitch process={live.proc as never} />);
 
   // The switch has no Dev segment: Dev is a switch now (the avatar double-click),
@@ -234,7 +251,8 @@ describe('the session switch greys exactly what the effect would refuse', () => 
 });
 
 describe('the session switch has two parts', () => {
-  const part = (name: 'terminal' | 'chat' | 'vibe') => screen.getByTestId(`session-surface-${name}`);
+  const part = (name: 'terminal' | 'chat' | 'vibe') =>
+    screen.getByTestId(name === 'vibe' ? 'vibe-switch' : `session-surface-${name}`);
   const idle = (ptyMode: boolean) => {
     live.ptyMode = ptyMode;
     live.mode = ptyMode ? ViewMode.Advanced : ViewMode.Standard;

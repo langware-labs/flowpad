@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Hashable, TypeVar
@@ -64,18 +65,53 @@ def _store(cache: dict, process_id: str, key: tuple[str, ...], value: object) ->
     cache[process_id] = (key, value)
 
 
+def _on_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+_MAY_SEARCH: ContextVar[bool] = ContextVar("transcript_may_search", default=True)
+
+
+def may_search() -> bool:
+    """Whether a driver resolving a transcript may search its whole session store for it. False
+    only inside ``transcript_path`` on the event loop, after a search for this process found
+    nothing: the driver then looks only where the process says the file is."""
+    return _MAY_SEARCH.get()
+
+
 def transcript_path(process: "AgenticProcess") -> Path | None:
-    """The process's transcript file, resolving through its driver only when needed."""
-    key = _key(process)
-    entry = _entries.get(str(process.id))
-    if entry is not None and entry[0] == key and (entry[1] is None or entry[1].exists()):
+    """The process's transcript file, resolving through its driver only when needed.
+
+    A search that found nothing is remembered too. Until the process changes, a reader on the
+    event loop then resolves with ``may_search()`` false: a session that has not written yet
+    was searched for on every serialization, one stat per session folder each time (prod
+    2026-12-13: 2,860 folders, 8,007 slow reads). A reader in a thread still searches, and
+    what it finds is remembered: the fast scan (``transcript_scan``) does that for every
+    session with a worker.
+    """
+    pid, key = str(process.id), _key(process)
+    entry = _entries.get(pid)
+    if entry is not None and entry[0] != key:
+        entry = None
+    if entry is not None and entry[1] is not None and entry[1].exists():
         return entry[1]
-    path = process.driver.transcript_path(process)
+    missed = entry is not None and entry[1] is None
+    if missed and _ended(process.status):
+        return None
+    token = _MAY_SEARCH.set(not (missed and _on_event_loop()))
+    try:
+        path = process.driver.transcript_path(process)
+    finally:
+        _MAY_SEARCH.reset(token)
     is_final = getattr(process.driver, "transcript_is_final", None)
-    if _ended(process.status) or (path is not None and is_final is not None and is_final(process, path)):
-        _store(_entries, str(process.id), key, path)
+    if _ended(process.status) or path is None or (is_final is not None and is_final(process, path)):
+        _store(_entries, pid, key, path)
     else:
-        _entries.pop(str(process.id), None)
+        _entries.pop(pid, None)
     return path
 
 

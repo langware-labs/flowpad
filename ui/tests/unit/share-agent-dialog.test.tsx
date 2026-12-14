@@ -18,9 +18,14 @@ vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ),
 }));
 vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBookButton: () => null }));
+const removeMember = vi.fn();
+let roster: { user_id: string; email: string; name?: string; roles: string[] }[] = [];
+vi.mock('@src/hooks/use-members', () => ({
+  useMembers: () => ({ members: roster, ready: true, removeMember, refresh: vi.fn() }),
+}));
 vi.mock('@src/notifications', () => ({ notify: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
-const agent = { id: 'a1', name: 'crm', getDisplayName: () => 'CRM manager' } as never;
+const agent = { id: '6db21f3e-7425-44e7-bafc-8c81b58d6464', name: 'crm', getDisplayName: () => 'CRM manager' } as never;
 
 function renderDialog() {
   const onOpenChange = vi.fn();
@@ -57,6 +62,21 @@ describe('ShareAgentDialog', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('bob@example.com'));
     expect(screen.getByRole('alert').textContent).toContain('Only the agent’s owner can share it');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it('lists who the agent is shared with, not the owner, and removes one', async () => {
+    roster = [
+      { user_id: 'u1', email: 'me@example.com', roles: ['owner'] },
+      { user_id: 'u2', email: 'ozzie@example.com', roles: ['reader'] },
+    ];
+    renderDialog();
+
+    const list = screen.getByTestId('share-agent-members');
+    expect(list.textContent).toContain('ozzie@example.com');
+    expect(list.textContent).not.toContain('me@example.com');
+    fireEvent.click(screen.getByTestId('share-agent-remove-u2'));
+    await waitFor(() => expect(removeMember).toHaveBeenCalledWith('u2'));
+    roster = [];
   });
 
   it('refuses to send with nobody picked', async () => {

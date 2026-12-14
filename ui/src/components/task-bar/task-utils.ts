@@ -51,9 +51,10 @@ export function isOpenTask(task: Pick<Task, 'status' | 'archived_at'>): boolean 
   return statusFamily(task.status) !== TaskStatus.DONE && !isTaskArchived(task);
 }
 
-/** Who owns a task, as the task page names it: a group task's group, else its assignee. */
-export function taskOwner(task: Pick<Task, 'kind' | 'group_name' | 'assignee'>): string | null {
-  return (task.kind === TaskKind.GROUP && task.group_name) || task.assignee || null;
+/** Who owns a task, as stored: a group task's group, else its assignee (their email, else their hub
+ *  user id). Null when nobody does. To show a person, name them with `useTaskPeople`. */
+export function taskOwner(task: Pick<Task, 'kind' | 'group_name' | 'assignee' | 'assignee_id'>): string | null {
+  return (task.kind === TaskKind.GROUP && task.group_name) || task.assignee || task.assignee_id || null;
 }
 
 /** Newest first — by when the task was created. */
