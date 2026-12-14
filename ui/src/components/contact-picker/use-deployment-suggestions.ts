@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Agent,
   AgentMode,
   Deployment,
   deploymentParticipant as deploymentAsParticipant,
@@ -13,7 +12,7 @@ import {
 export interface DeploymentSuggestion {
   /** The deployment's id. */
   id: string;
-  /** The agent it runs, then the deployment: `helper · production`. */
+  /** The deployment's name. */
   name: string;
 }
 
@@ -33,12 +32,6 @@ export interface HubDeploymentRow {
   identity?: string | null;
   target?: { provider?: string | null } | null;
   expand?: HubPermissions | null;
-}
-
-/** An agent as the hub lists it: only its name is read here. */
-export interface HubAgentRow {
-  id?: string | null;
-  name?: string | null;
 }
 
 /** Who a box signs in as when the agent on it can call the conversation API: an Identity of its own or its agent's. */
@@ -67,17 +60,14 @@ function answersConversations(row: HubDeploymentRow): boolean {
 }
 
 /**
- * The deployments to offer (`answersConversations`), each named by its agent and then itself. The hub decides the
- * rest when one is added: which machine answers (a private deployment places the person's own) and whether the
- * caller may use it -- a refusal comes back as the answer.
+ * The deployments to offer (`answersConversations`), each by its own name. The hub decides the rest when one is
+ * added: which machine answers (a private deployment places the person's own) and whether the caller may use it --
+ * a refusal comes back as the answer.
  */
-export function invitableDeployments(deployments: HubDeploymentRow[], agents: HubAgentRow[]): DeploymentSuggestion[] {
-  const agentNames = new Map(agents.map((a) => [`agent-${a.id ?? ''}`, (a.name ?? '').trim()]));
-  return deployments.filter(answersConversations).map((d) => {
-    const own = (d.name ?? '').trim() || (d.id as string);
-    const agent = agentNames.get(d.main_agent_id as string);
-    return { id: d.id as string, name: agent ? `${agent} · ${own}` : own };
-  });
+export function invitableDeployments(deployments: HubDeploymentRow[]): DeploymentSuggestion[] {
+  return deployments
+    .filter(answersConversations)
+    .map((d) => ({ id: d.id as string, name: (d.name ?? '').trim() || (d.id as string) }));
 }
 
 /** Filter deployments by a name query (case-insensitive). Empty → all. */
@@ -109,11 +99,8 @@ export function useDeploymentSuggestions(enabled: boolean): { deployments: Deplo
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void Promise.all([
-      hubRows<HubDeploymentRow>(Deployment.type, { expand: 'permissions' }),
-      hubRows<HubAgentRow>(Agent.type, {}),
-    ])
-      .then(([rows, agents]) => invitableDeployments(rows, agents))
+    void hubRows<HubDeploymentRow>(Deployment.type, { expand: 'permissions' })
+      .then(invitableDeployments)
       .catch(() => [])
       .then((offered) => {
         if (current) setDeployments(offered);

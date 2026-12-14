@@ -225,7 +225,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
             ? [
                 deploymentParticipant(
                   talkingTo.deployment.id,
-                  `${agent.displayName || agent.name || ''} · ${talkingTo.deployment.name}`,
+                  talkingTo.deployment.name,
                 ),
               ]
             : []
