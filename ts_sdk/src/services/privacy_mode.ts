@@ -18,6 +18,14 @@ import type { PrivacyModeMessage } from '../websocket';
 
 export type PrivacyMode = 'local' | 'connected';
 
+type ConnectionManagerRef = (typeof import('../websocket'))['ConnectionManager'];
+let _connectionManagerCache: ConnectionManagerRef | null = null;
+
+/** Pre-bind ConnectionManager from `main.ts` to avoid a dynamic `import()` stall on boot. */
+export function bindPrivacyConnectionManager(cm: ConnectionManagerRef): void {
+  _connectionManagerCache = cm;
+}
+
 class PrivacyManager extends EventEmitter {
   private _mode: PrivacyMode = 'connected';
   private _initialized = false;
@@ -59,7 +67,8 @@ class PrivacyManager extends EventEmitter {
   }
 
   private async _startSubscriptions(): Promise<void> {
-    const { ConnectionManager } = await import('../websocket');
+    const ConnectionManager = _connectionManagerCache ?? (await import('../websocket')).ConnectionManager;
+    _connectionManagerCache = ConnectionManager;
     const cm = ConnectionManager.getInstance();
     cm.on('on_privacy_mode_msg', (msg: PrivacyModeMessage) => {
       this._apply(msg.privacy_mode === 'local' ? 'local' : 'connected');

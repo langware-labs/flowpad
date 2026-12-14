@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { setLaunchSurface, toplog } from '@sdk';
+import { AgenticProcess, setLaunchSurface, Shell, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -21,10 +21,8 @@ import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
 import './styles/highlightjs.css';
 
 function defineGlobals() {
-  void import('@sdk').then((sdk) => {
-    (window as any).AgenticProcess = sdk.AgenticProcess;
-    (window as any).Shell = sdk.Shell;
-  });
+  (window as any).AgenticProcess = AgenticProcess;
+  (window as any).Shell = Shell;
 }
 
 // NOTE: the renderer deliberately does NOT bind the X1/X2 mouse buttons.
