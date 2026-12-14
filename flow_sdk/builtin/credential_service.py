@@ -1095,6 +1095,10 @@ async def set_credential_refs(name: str, refs: Mapping[str, Any], *, project: "P
     unknown = sorted(set(refs) - set(spec.vars or {}))
     if unknown:
         raise CredentialError(f"{', '.join(unknown)} is not a variable of this credential")
+    # A ref names a vault and a key, never a value: it is the project's setup, so it travels with the project to the
+    # machine that reads it. The user's declaration stays where it is; the project gets its own copy.
+    if project is not None and spec.scope != SCOPE_PROJECT:
+        spec = await declare_credential(_manifest_of(spec), project_id=str(project.id), require_setup=False)
     await _write_refs(
         spec, {var: spec.vars[var].secret_ref for var in spec.vars if spec.vars[var].secret_ref} | dict(refs)
     )

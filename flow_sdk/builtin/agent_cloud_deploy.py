@@ -1,7 +1,7 @@
 """A project's cloud deploy over HTTP (``POST project/<id>/deploy``): the request, its steps, and the activity they run under.
 
 A deployment places the whole PROJECT on a machine, with one optional main agent answering every call there.
-The deploy is six plain steps (``DEPLOYMENT_STEPS``) — publish the project, share its hub dependencies, plan its
+The deploy is plain steps (``DEPLOYMENT_STEPS``) — write the vault references into the project, publish it, share its hub dependencies, plan its
 placement on the hub, store the values typed for it, check readiness, have the hub place it on a machine — that know nothing of progress.
 :func:`run_deployment_steps` runs them under the project's ``deploy`` activity, each one a child of it: everything up
 to readiness before it answers, so a refusal (a missing value, a publish problem) is the answer; the machine after,
@@ -343,7 +343,6 @@ async def _store_values(ctx: DeployContext) -> None:
         credential_named,
         save_credential,
         set_credential_by_name,
-        set_credential_refs,
         template_named,
     )
     from flow_sdk.schema.data_spec.credential_contract import SCOPE_USER  # noqa: PLC0415
@@ -364,8 +363,14 @@ async def _store_values(ctx: DeployContext) -> None:
             )
             continue
         await set_credential_by_name(name, values, project_id=str(ctx.project.id), deployment_id=deployment_id)
-    # A reference is written as the variable's ``secret_ref``, never resolved here: the machine signs in to the vault
-    # and reads the value itself during its setup, so the value never passes through this computer or the request.
+
+
+async def _store_references(ctx: DeployContext) -> None:
+    # A reference is written as the variable's ``secret_ref`` in the project, never resolved here: the machine signs
+    # in to the vault and reads the value itself, so the value never passes through this computer or the request.
+    # Before the publish, so the files the machine gets carry it.
+    from flow_sdk.builtin.credential_service import set_credential_refs  # noqa: PLC0415
+
     for name, refs in (ctx.references or {}).items():
         typed = (ctx.values or {}).get(name, {})
         await set_credential_refs(name, {v: r for v, r in refs.items() if v not in typed}, project=ctx.project)
@@ -467,6 +472,7 @@ async def _start_machine(ctx: DeployContext) -> None:
 DEPLOYMENT_STEPS = [
     # A deploy names a project the hub has to already know, at the version being deployed: published every time
     # (a git-backed project pushes its HEAD — a no-op when the hub has it — or refuses uncommitted/unpushed work).
+    DeployStep("references", "Point the values at their vaults", _store_references, inline=True),
     DeployStep("publish", "Publish the project", lambda ctx: _publish(ctx), inline=True),
     DeployStep("dependencies", "Share its dependencies", _share_dependencies, inline=True),
     DeployStep("plan", "Plan the deployment", _plan, inline=True),

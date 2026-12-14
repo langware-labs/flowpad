@@ -15,6 +15,7 @@ The most specific scope wins (:class:`SecretScope`):
 Only :func:`read_from_vault` runs a manager's command line, and a caller asks for it by name: describing a
 vault never raises an unlock prompt.
 """
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -79,8 +80,15 @@ def describe(scope: SecretScope, name: str, vault: SecretVaultSpec, *, is_defaul
     from flow_sdk.secrets import managers  # noqa: PLC0415  (lazy: managers load assets)
 
     missing = managers.missing_tool(vault)
-    return ActiveVaultSpec(scope=scope, name=name, vault=vault, manager_title=managers.title_of(vault.manager),
-                           missing_tool=missing, usable=not missing, is_default=is_default)
+    return ActiveVaultSpec(
+        scope=scope,
+        name=name,
+        vault=vault,
+        manager_title=managers.title_of(vault.manager),
+        missing_tool=missing,
+        usable=not missing,
+        is_default=is_default,
+    )
 
 
 def global_vault() -> Optional[ActiveVaultSpec]:
@@ -114,8 +122,10 @@ def project_vaults(project: Any) -> list[ActiveVaultSpec]:
     root = getattr(project, "fs_storage_mount_path", None) if project is not None else None
     vaults, named = read_secret_vault_setup(Path(root)) if root else ({}, "")
     default = named if named in vaults else min(vaults, default="")
-    return [describe(SecretScope.PROJECT, name, vaults[name], is_default=name == default)
-            for name in sorted(vaults, key=lambda n: (n != default, n))]
+    return [
+        describe(SecretScope.PROJECT, name, vaults[name], is_default=name == default)
+        for name in sorted(vaults, key=lambda n: (n != default, n))
+    ]
 
 
 def vault_pick(project_id: Any) -> str:
@@ -139,7 +149,11 @@ def _picked(rows: list[ActiveVaultSpec], pick: str) -> Optional[ActiveVaultSpec]
 
 
 def active_among(
-    rows: list[ActiveVaultSpec], chosen: Any = None, *, entity_name: str = "", pick: str = "",
+    rows: list[ActiveVaultSpec],
+    chosen: Any = None,
+    *,
+    entity_name: str = "",
+    pick: str = "",
 ) -> Optional[ActiveVaultSpec]:
     """The vault in use given a project's ``rows``, the person's ``pick`` and an entity's own choice (a row's
     name, a vault, or None). The pick wins: the person has the final word on their own computer."""
@@ -164,8 +178,10 @@ async def active_vault_of(target: Any = None) -> Optional[ActiveVaultSpec]:
     project = target if isinstance(target, Project) else await owning_project(target)
     own = getattr(target, "secret_vault", None)
     return active_among(
-        project_vaults(project), own() if callable(own) else None,
-        entity_name=str(getattr(target, "name", "") or ""), pick=vault_pick(getattr(project, "id", None)),
+        project_vaults(project),
+        own() if callable(own) else None,
+        entity_name=str(getattr(target, "name", "") or ""),
+        pick=vault_pick(getattr(project, "id", None)),
     )
 
 
@@ -175,23 +191,77 @@ async def read_from_vault(names: Iterable[str], target: Any = None) -> dict[str,
 
     Call it in the process that holds the manager's access — an instance's backend: a manager that grants its
     command line a sign-in per process session (1Password) asks again in every other one."""
-    from flow_sdk.secrets import managers  # noqa: PLC0415
-
     wanted = list(dict.fromkeys(names))
+    found: dict[str, SecretStr] = {}
+    # A variable pointed at one of the project's vaults (its ``secret_ref``, set by the deploy dialog) reads from
+    # that vault under its key; only the rest fall to the active vault.
+    by_vault: dict[str, dict[str, str]] = {}
+    refs = await _referenced(wanted, target)
+    for name, (vault, key) in refs.items():
+        by_vault.setdefault(vault.name, {})[name] = key
+    for vault in {v.name: v for v, _ in refs.values()}.values():
+        keys = by_vault[vault.name]
+        held = await _load(vault, list(keys.values()))
+        found.update({name: held[key] for name, key in keys.items() if key in held})
+        missing = [name for name in keys if name not in found]
+        if missing:
+            raise MissingSecrets(missing, store=f"{vault.name} vault")
+    rest = [name for name in wanted if name not in refs]
+    if not rest:
+        return found
     active = await active_vault_of(target)
     if active is None:
-        raise NoActiveVault(f"{', '.join(wanted)} not in the environment, and no secret vault is set here or on this instance")
-    if (await managers.access_of(active.vault)).state == managers.VaultAccess.SEALED:
-        raise VaultSealed(f"vault {active.name} ({active.manager_title}) is sealed on this computer")
-    found = await managers.store_for(active.vault).load(wanted)
-    missing = [name for name in wanted if name not in found]
+        raise NoActiveVault(
+            f"{', '.join(rest)} not in the environment, and no secret vault is set here or on this instance"
+        )
+    held = await _load(active, rest)
+    missing = [name for name in rest if name not in held]
     if missing:
         raise MissingSecrets(missing, store=f"{active.name} vault")
-    return found
+    return found | held
+
+
+async def _load(vault: ActiveVaultSpec, keys: list[str]) -> dict[str, SecretStr]:
+    """``keys`` from ``vault`` — refused before the manager is asked when it is sealed: asked then, it prompts."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    if (await managers.access_of(vault.vault)).state == managers.VaultAccess.SEALED:
+        raise VaultSealed(f"vault {vault.name} ({vault.manager_title}) is sealed on this computer")
+    return await managers.store_for(vault.vault).load(keys)
+
+
+async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVaultSpec, str]]:
+    """``{NAME: (vault, key)}`` for each of ``names`` a credential in ``target``'s scope points at one of the
+    project's vaults; a name with no ref, or a ref to a vault the project does not declare, is left out."""
+    from flow_sdk.builtin.credential_resolver import declared_vars  # noqa: PLC0415
+
+    if getattr(target, "fs_storage_mount_path", None) is None:
+        return {}
+    vaults = {v.name: v for v in project_vaults(target)}
+    out: dict[str, tuple[ActiveVaultSpec, str]] = {}
+    for name, declared in (await declared_vars(target)).items():
+        var = (declared.spec.vars or {}).get(name)
+        ref = getattr(var, "secret_ref", None)
+        if name in names and ref is not None and ref.vault in vaults:
+            out[name] = (vaults[ref.vault], ref.key)
+    return out
 
 
 __all__ = [
-    "PICK_GLOBAL", "PREF_GLOBAL_VAULT", "PREF_VAULT_PICK", "ActiveVaultSpec", "NoActiveVault", "SecretScope", "VaultSealed",
-    "active_among", "active_vault_of", "describe", "global_vault", "project_vaults", "read_from_vault", "set_global_vault",
-    "set_vault_pick", "vault_pick",
+    "PICK_GLOBAL",
+    "PREF_GLOBAL_VAULT",
+    "PREF_VAULT_PICK",
+    "ActiveVaultSpec",
+    "NoActiveVault",
+    "SecretScope",
+    "VaultSealed",
+    "active_among",
+    "active_vault_of",
+    "describe",
+    "global_vault",
+    "project_vaults",
+    "read_from_vault",
+    "set_global_vault",
+    "set_vault_pick",
+    "vault_pick",
 ]

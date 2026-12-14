@@ -1,6 +1,7 @@
 """The vault verbs (``credential_service.publish/fetch/vault_check/grant/set_vault``) over a fake
 in-memory secret manager ``memvault``: the store is a ``SecretStore`` registered under that name,
 its vaults are dicts keyed by the config's ``vault``. Names travel, values never print."""
+
 from __future__ import annotations
 
 import json
@@ -56,7 +57,9 @@ def memvault(monkeypatch):
 
     VAULTS.clear(), DENIED.clear(), GRANTS.clear(), READY.clear()
     real_get, real_list = managers.get_manager, managers.list_managers
-    fake = managers.SecretManagerSpec.model_validate({"name": "memvault", "title": "Mem vault", "check": "true", "grant": "true"})
+    fake = managers.SecretManagerSpec.model_validate(
+        {"name": "memvault", "title": "Mem vault", "check": "true", "grant": "true"}
+    )
 
     def store_for(vault):
         return SecretStore.from_ref({"type": "memvault", "config": {"vault": vault.config["vault"]}})
@@ -86,8 +89,13 @@ async def _vault(pid: str, name: str) -> None:
 
 async def _cred(pid: str, values: dict[str, str]):
     spec = await svc.save_credential(
-        manifest={"name": "acme", "vars": {v: {"required": "OPTIONAL"} for v in ("ACME_KEY", "ACME_TOKEN")}, "setup": "ask"},
-        scope="project", project_id=pid,
+        manifest={
+            "name": "acme",
+            "vars": {v: {"required": "OPTIONAL"} for v in ("ACME_KEY", "ACME_TOKEN")},
+            "setup": "ask",
+        },
+        scope="project",
+        project_id=pid,
     )
     if values:
         await svc.set_credential_values(str(spec.typeid), values, None)
@@ -122,7 +130,8 @@ async def test_publish_writes_refs_and_fetch_reads_them_back(home, project, pid)
     assert VAULTS["v-team"] == {"ACME_KEY": "k-secret", "ACME_TOKEN": "t-secret"}
     spec = await svc.credential_named("acme", project)
     assert {v: spec.vars[v].secret_ref.model_dump() for v in spec.vars} == {
-        "ACME_KEY": {"vault": "team", "key": "ACME_KEY"}, "ACME_TOKEN": {"vault": "team", "key": "ACME_TOKEN"},
+        "ACME_KEY": {"vault": "team", "key": "ACME_KEY"},
+        "ACME_TOKEN": {"vault": "team", "key": "ACME_TOKEN"},
     }
     fetched = await svc.fetch("acme", pid)
     assert fetched == {"fetched": ["ACME_KEY", "ACME_TOKEN"], "missing": [], "denied": [], "vaults": ["team"]}
@@ -132,7 +141,9 @@ async def test_an_existing_ref_keeps_its_vault(home, project, pid):
     await _vault(pid, "team"), await _vault(pid, "ops")
     await _cred(pid, {"ACME_KEY": "k1"})
     await svc.publish("acme", pid, "team")
-    await svc.set_credential_values(str((await svc.credential_named("acme", project)).typeid), {"ACME_TOKEN": "t1"}, None)
+    await svc.set_credential_values(
+        str((await svc.credential_named("acme", project)).typeid), {"ACME_TOKEN": "t1"}, None
+    )
     await svc.publish("acme", pid, "ops")
     assert VAULTS["v-team"]["ACME_KEY"] == "k1"
     assert VAULTS["v-team"].get("ACME_TOKEN") == "t1", "ACME_TOKEN got its ref to team on the first publish"
@@ -186,7 +197,9 @@ async def test_active_vault_most_specific_scope_wins(home, project, pid, monkeyp
     """entity > project default > first by name > this instance's vault (flow_sdk/secrets/active.py)."""
     from flow_sdk.secrets import active
 
-    shared = active.describe(active.SecretScope.GLOBAL, "global", SecretVaultSpec(manager="memvault", config={"vault": "v-mine"}))
+    shared = active.describe(
+        active.SecretScope.GLOBAL, "global", SecretVaultSpec(manager="memvault", config={"vault": "v-mine"})
+    )
     monkeypatch.setattr(active, "global_vault", lambda: shared)
     assert (await active.active_vault_of(project)).scope == active.SecretScope.GLOBAL
     await _vault(pid, "team")
@@ -210,7 +223,9 @@ async def test_the_persons_pick_wins_and_never_touches_the_project(home, project
     from flow_sdk.assets.project_manifest import read_secret_vault_setup
     from flow_sdk.secrets import active
 
-    shared = active.describe(active.SecretScope.GLOBAL, "global", SecretVaultSpec(manager="memvault", config={"vault": "v-mine"}))
+    shared = active.describe(
+        active.SecretScope.GLOBAL, "global", SecretVaultSpec(manager="memvault", config={"vault": "v-mine"})
+    )
     monkeypatch.setattr(active, "global_vault", lambda: shared)
     await _vault(pid, "team")
     await _vault(pid, "infra")
@@ -253,10 +268,15 @@ async def test_vault_access_status_open_close(home, project, pid, monkeypatch, t
 
     flag = tmp_path / "open"
     sh = lambda body: f"sh -c '{body}'"  # noqa: E731
-    fake = managers.SecretManagerSpec.model_validate({
-        "name": "memvault", "check": "true", "status": sh(f"test -f {flag}"), "close": sh(f"rm -f {flag}"),
-        "login": {os_name: sh(f"touch {flag}") for os_name in managers.OSES},
-    })
+    fake = managers.SecretManagerSpec.model_validate(
+        {
+            "name": "memvault",
+            "check": "true",
+            "status": sh(f"test -f {flag}"),
+            "close": sh(f"rm -f {flag}"),
+            "login": {os_name: sh(f"touch {flag}") for os_name in managers.OSES},
+        }
+    )
     monkeypatch.setattr(managers, "get_manager", lambda n: fake)
     await _vault(pid, "team")
     sealed = await svc.vault_access(pid, "team")
@@ -271,3 +291,29 @@ async def test_vault_access_status_open_close(home, project, pid, monkeypatch, t
     for bad in ({"scope": "global"}, {"scope": "nope"}, {"change": "nope"}):
         with pytest.raises(svc.CredentialError):
             await svc.vault_access(pid, "team", **bad)
+
+
+async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, project, pid):
+    """The deploy dialog points a variable at one of the project's vaults (its ``secret_ref``); `flow secrets run`
+    reads it from THAT vault, not from the project's default — the first vault by name here holds nothing."""
+    await _vault(pid, "a-first")
+    await _vault(pid, "z-chosen")
+    await _cred(pid, {"ACME_KEY": "k-secret"})
+    await svc.publish("acme", pid, "z-chosen")
+    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+
+
+async def test_a_deploy_reference_lands_in_the_project_so_it_travels_to_the_machine(home, project, pid):
+    """The deploy dialog points a user-scope credential's variable at a project vault: the ref is written into the
+    project's own credential (published with its files), not left in this person's home."""
+    from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
+
+    await _vault(pid, "z-chosen")
+    await svc.save_credential(manifest={"name": "acme", "vars": {"ACME_KEY": {}}, "setup": "ask"}, scope="user")
+    await svc.set_credential_refs(
+        "acme", {"ACME_KEY": SecretRefSpec(vault="z-chosen", key="ACME_KEY")}, project=project
+    )
+    saved = json.loads(
+        (Path(project.fs_storage_mount_path) / "agentic-assets/credential/acme/credential.json").read_text()
+    )
+    assert saved["vars"]["ACME_KEY"]["secret_ref"] == {"vault": "z-chosen", "key": "ACME_KEY"}
