@@ -14,9 +14,14 @@ vi.mock('@sdk/react/hooks', async (original) => ({
 // The picker needs auth context this test doesn't stand up; only its presence matters here.
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({ ContactPicker: () => null }));
 vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBookButton: () => null }));
+// The owner's token sources: the deploy offer funds a public box from the first one it may allocate from.
+vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
+  useLlmEndpoints: () => ({ endpoints: [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'My key', enabled: true, isAllowedAction: () => true }] }),
+}));
 
 const { Agent, cloudManager, dataManager } = await import('@sdk');
 const { AgentVisibilitySection } = await import('@src/components/assets/editor/agent-profile/AgentVisibilitySection');
+const { endpointTypeId } = await import('@src/components/llm-endpoints/llm-endpoints-pointer');
 const { TooltipProvider } = await import('@src/components/ui/tooltip');
 type AgentVersionState = import('@sdk').AgentVersionState;
 
@@ -69,7 +74,9 @@ describe('AgentVisibilitySection', () => {
 
     rerender(tree(PUBLISHED));
     expect(screen.getByTestId('agent-launch-link')).toHaveTextContent(`${HUB}/launch?agent=${AGENT_ID}`);
-    expect(screen.getByTestId('agent-launch-link-hint')).toHaveTextContent('launching still needs the project shared with them');
+    const hint = screen.getByTestId('agent-launch-link-hint');
+    expect(hint).toHaveTextContent('This is the link to share');
+    expect(hint).not.toHaveTextContent('launching still needs the project shared');
   });
 
   it('omits the launch link while the version is unknown', () => {
@@ -115,6 +122,37 @@ describe('AgentVisibilitySection', () => {
 
     await waitFor(() => expect(screen.getByTestId('agent-public-access')).toHaveTextContent('Remove public access'));
     expect(hub.calls[1]).toEqual({ method: 'PUT', url: AUDIENCE_URL, body: { roles: ['reader'] } });
+  });
+
+  it('Set public on an agent with no public deployment offers one in place, and accepting turns it on', async () => {
+    const hub = fakeHub(null);
+    vi.spyOn(Agent.prototype, 'publicDeployments').mockResolvedValue({ settings: null, codes: [], deployments: [] });
+    const enable = vi.spyOn(Agent.prototype, 'enablePublicDeployments').mockResolvedValue({} as never);
+    render(tree(PUBLISHED));
+    await waitFor(() => expect(screen.getByTestId('agent-public-access')).toHaveTextContent('Set public'));
+
+    fireEvent.click(screen.getByTestId('agent-public-access'));
+    fireEvent.click(await screen.findByTestId('agent-public-deploy-offer-accept'));
+
+    await waitFor(() => expect(screen.queryByTestId('agent-public-deploy-offer')).not.toBeInTheDocument());
+    expect(enable).toHaveBeenCalledWith(expect.objectContaining({ mode: 'link', llm_source: endpointTypeId('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee') }));
+    expect(hub.calls.at(-1)).toEqual({ method: 'PUT', url: AUDIENCE_URL, body: { roles: ['reader', 'runner'] } });
+  });
+
+  it('does not offer a deployment when the agent already has public deployments on', async () => {
+    fakeHub(null);
+    vi.spyOn(Agent.prototype, 'publicDeployments').mockResolvedValue({
+      settings: { allow_visitor_deployment: true } as never,
+      codes: [],
+      deployments: [],
+    });
+    render(tree(PUBLISHED));
+    await waitFor(() => expect(screen.getByTestId('agent-public-access')).toHaveTextContent('Set public'));
+
+    fireEvent.click(screen.getByTestId('agent-public-access'));
+
+    await waitFor(() => expect(screen.getByTestId('agent-public-access')).toHaveTextContent('Remove public access'));
+    expect(screen.queryByTestId('agent-public-deploy-offer')).not.toBeInTheDocument();
   });
 
   it('offers Remove public access for an already-public agent, and revokes it on click', async () => {
